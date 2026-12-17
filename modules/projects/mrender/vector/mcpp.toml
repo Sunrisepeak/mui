@@ -40,18 +40,18 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 sprite = { sources = ["src/sprite/*.cppm", "src/sprite/*.cpp"] }
 
 [build-dependencies]
-mlibs.shader.rules = { path = "../../../gfx/shader/rules", host-module = true }
+mlibs.shader.rules = { workspace = true, host-module = true }
 
 [dependencies]
-mlibs.math = { path = "../../../base/math" }
-mlibs.utils = { path = "../../../base/utils" }
-mrender.graph = { path = "../graph" }
-mrender.display = { path = "../display" }  # the display list it renders (re-exported)
-mlibs.rhi    = { path = "../../../gfx/rhi" }
-mlibs.geom   = { path = "../../../base/geom" }
-mlibs.memory = { path = "../../../base/memory" }
-mrender.raster = { path = "../raster" }
-mlibs.compose = { path = "../../../base/compose" }  # the effects' slot
+mlibs.math.workspace = true
+mlibs.utils.workspace = true
+mrender.graph.workspace = true
+mrender.display.workspace = true  # the display list it renders (re-exported)
+mlibs.rhi.workspace = true
+mlibs.geom.workspace = true
+mlibs.memory.workspace = true
+mrender.raster.workspace = true
+mlibs.compose.workspace = true  # the effects' slot
 
 # The files of tests/vector/ are one program, run a file at a time: one link of the closure for all of them. Files
 # directly in tests/ stay a program each: they count allocations with an operator new of their own.
@@ -60,6 +60,6 @@ programs = "directory"
 features = ["sprite"]  # tests/vector/sprite_test.cpp
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
-mlibs.image   = { path = "../../../base/image" }
-mcpplibs.os     = "0.4.14"
+mcpplibs.mtest.workspace = true
+mlibs.image.workspace = true
+mcpplibs.os.workspace = true

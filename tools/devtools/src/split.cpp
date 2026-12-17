@@ -5,9 +5,12 @@ import mcpplibs.os;
 import mlibs.json;
 import mlibs.xdef.tool;
 import omui.devtools.members;
+import omui.devtools.deps;
 import omui.devtools.run;
 
 namespace omui::devtools::split {
+
+namespace deps = omui::devtools::deps;
 
 namespace {
 
@@ -80,7 +83,8 @@ std::expected<Plan, std::string> plan(const std::filesystem::path& root, std::st
         all.insert(all.end(), children.begin(), children.end());
     }
     std::map<std::string, std::vector<std::string>> uses;
-    for (const auto& member : all) uses[member] = members::uses_of(member, read(root / mcpplibs::os::fs::from_utf8(member) / "mcpp.toml"), all);
+    const auto inherited = members::inherited(manifest);
+    for (const auto& member : all) uses[member] = members::uses_of(member, read(root / mcpplibs::os::fs::from_utf8(member) / "mcpp.toml"), all, inherited);
     std::set<std::string> chosen;
     std::vector<std::string> pending;
     // A tier: its directories and the tiers' below; else one directory.
@@ -167,7 +171,30 @@ std::expected<void, std::string> write(const std::filesystem::path& root, const 
     std::string listed = "[\n";
     for (const auto& member : plan.members) listed += std::format("    \"{}\",\n", member);
     listed += "]";
-    std::ofstream(out / "mcpp.toml", std::ios::binary) << manifest.substr(0, open) << listed << manifest.substr(close + 1);
+    std::string written = manifest.substr(0, open) + listed + manifest.substr(close + 1);
+    // The root's table (D-311) keeps what the tree holds: a member's path among its members, every version.
+    const std::string header = "\n[workspace.dependencies]\n";
+    if (const auto start = written.find(header); start != std::string::npos) {
+        const auto next = written.find("\n[", start + header.size() - 1);
+        std::map<std::string, std::string> kept;
+        for (const auto part : std::views::split(std::string_view(written).substr(start + header.size(), next == std::string::npos ? std::string::npos : next - start - header.size() + 1), '\n')) {
+            const std::string_view line(part.begin(), part.end());
+            const auto equals = line.find('=');
+            if (equals == std::string_view::npos || line.starts_with('#')) continue;
+            std::string key(line.substr(0, equals));
+            while (!key.empty() && key.back() == ' ') key.pop_back();
+            if (key.size() >= 2 && key.front() == '"') key = key.substr(1, key.size() - 2);
+            std::string value(line.substr(equals + 1));
+            while (!value.empty() && value.front() == ' ') value.erase(0, 1);
+            if (const auto path = value.find("path = \""); path != std::string::npos) {
+                const auto from = path + 8;
+                if (!std::ranges::contains(plan.members, value.substr(from, value.find('"', from) - from))) continue;
+            }
+            kept.emplace(std::move(key), std::move(value));
+        }
+        written = written.substr(0, start + 1) + deps::table_text(kept) + (next == std::string::npos ? std::string() : written.substr(next + 1));
+    }
+    std::ofstream(out / "mcpp.toml", std::ios::binary) << written;
     return {};
 }
 

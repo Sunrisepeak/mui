@@ -26,14 +26,14 @@ cxxflags = ["-fno-fast-math", "-ffp-contract=off"]
 
 [dependencies]
 # With the characters as an agent's subject and glTF's clips: this package's tests hold both.
-hanim.skeleton = { path = "..", features = ["agent", "gltf"] }
-mlibs.cts      = { path = "../../../../base/cts" }
-mlibs.math     = { path = "../../../../base/math" }
+hanim.skeleton = { workspace = true, features = ["agent", "gltf"] }
+mlibs.cts.workspace = true
+mlibs.math.workspace = true
 
 [dev-dependencies]
-mcpplibs.mtest  = "0.11.6"
-mlibs.agent.cts = { path = "../../../../base/agent/cts" }
-mlibs.json      = { path = "../../../../base/json" }
-mlibs.image     = { path = "../../../../base/image" }
-mlibs.utils     = { path = "../../../../base/utils" }
-mcpplibs.os     = "0.4.14"
+mcpplibs.mtest.workspace = true
+mlibs.agent.cts.workspace = true
+mlibs.json.workspace = true
+mlibs.image.workspace = true
+mlibs.utils.workspace = true
+mcpplibs.os.workspace = true

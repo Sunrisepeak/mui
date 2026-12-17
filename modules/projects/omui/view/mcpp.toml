@@ -34,38 +34,38 @@ sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-mrender.text = { path = "../../mrender/text" }
-mlibs.math = { path = "../../../base/math" }
-mlibs.utils = { path = "../../../base/utils" }
-omui.core     = { path = "../core" }
-mlibs.geom     = { path = "../../../base/geom" }
-mlibs.memory   = { path = "../../../base/memory" }
-hanim.core            = { path = "../../hanim/core" }
-sunrisepeak.hanim     = { path = "../../hanim", default-features = false, features = ["engine"] }
-mlibs.layout   = { path = "../../../content/layout" }
-mrender.raster   = { path = "../../mrender/raster" }
-mrender.vector   = { path = "../../mrender/vector" }
-hanim.visual = { path = "../../hanim/visual" }
-mlibs.image    = { path = "../../../base/image" }
-mlibs.text     = { path = "../../../content/text" }
-mlibs.pipeline = { path = "../../../base/pipeline" }
+mrender.text.workspace = true
+mlibs.math.workspace = true
+mlibs.utils.workspace = true
+omui.core.workspace = true
+mlibs.geom.workspace = true
+mlibs.memory.workspace = true
+hanim.core.workspace = true
+sunrisepeak.hanim = { workspace = true, default-features = false, features = ["engine"] }
+mlibs.layout.workspace = true
+mrender.raster.workspace = true
+mrender.vector.workspace = true
+hanim.visual.workspace = true
+mlibs.image.workspace = true
+mlibs.text.workspace = true
+mlibs.pipeline.workspace = true
 # A world drawn on the host's device and shown as it is (Services::device, add_device_picture).
-mlibs.rhi      = { path = "../../../gfx/rhi" }
+mlibs.rhi.workspace = true
 # What else a process holds for agents beside the interface (Services::add_subject): the kernel's Subject (D-173).
-mlibs.agent    = { path = "../../../base/agent" }
-mlibs.i18n     = { path = "../../../content/i18n" }
-mlibs.compose  = { path = "../../../base/compose" }  # the morphs' slot (and mrender's effects and mlibs.image's decoder, read at theirs)
-mcpplibs.os      = "0.4.14"
+mlibs.agent.workspace = true
+mlibs.i18n.workspace = true
+mlibs.compose.workspace = true  # the morphs' slot (and mrender's effects and mlibs.image's decoder, read at theirs)
+mcpplibs.os.workspace = true
 
 # The files of tests/view/ are one program, run a file at a time: one link of the closure for all of them.
 [test]
 programs = "directory"
 
 [dev-dependencies]
-mlibs.text.harfbuzz = { path = "../../../content/text/harfbuzz" }  # the shaper its tests draw text with (mlibs.text's slot)
+mlibs.text.harfbuzz.workspace = true  # the shaper its tests draw text with (mlibs.text's slot)
 # Tests are mtest's (D-147).
-mcpplibs.mtest = "0.11.6"
-mlibs.cts = { path = "../../../base/cts" }
+mcpplibs.mtest.workspace = true
+mlibs.cts.workspace = true
 
 # Optional native adapter. Ordinary views do not force the full Hanim player.
 [features]
@@ -73,4 +73,4 @@ default = []
 hanim = { sources = ["src/hanim/*.cppm", "src/hanim/*.cpp"] }
 
 [feature-deps.hanim]
-sunrisepeak.hanim = { path = "../../hanim", default-features = false, features = ["engine", "render-vector"] }
+sunrisepeak.hanim = { workspace = true, default-features = false, features = ["engine", "render-vector"] }

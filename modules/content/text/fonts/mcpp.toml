@@ -17,7 +17,7 @@ separate = "dependency: one name for every pack, which a distribution then carri
 kind = "runtime"
 
 [dependencies]
-mlibs.text.fonts.han    = { path = "han" }
-mlibs.text.fonts.arabic = { path = "arabic" }
-mlibs.text.fonts.emoji  = { path = "emoji" }
-mlibs.text.fonts.mono   = { path = "mono" }
+mlibs.text.fonts.han.workspace = true
+mlibs.text.fonts.arabic.workspace = true
+mlibs.text.fonts.emoji.workspace = true
+mlibs.text.fonts.mono.workspace = true

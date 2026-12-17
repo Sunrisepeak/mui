@@ -26,12 +26,12 @@ sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-openlifa.openmui = { path = "../../../../spec" }
-mlibs.unicode  = { path = "../../../base/unicode" }
-hanim.core            = { path = "../../hanim/core" }
-mlibs.i18n     = { path = "../../../content/i18n" }
+openlifa.openmui.workspace = true
+mlibs.unicode.workspace = true
+hanim.core.workspace = true
+mlibs.i18n.workspace = true
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
-mlibs.math = { path = "../../../base/math" }
-mlibs.utils = { path = "../../../base/utils" }
+mcpplibs.mtest.workspace = true
+mlibs.math.workspace = true
+mlibs.utils.workspace = true

@@ -33,13 +33,13 @@ kind = "lib"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [dependencies]
-omui.core     = { path = "../core" }
-omui.view     = { path = "../view" }
-omui.semantic = { path = "../semantic" }
-mlibs.utils     = { path = "../../../base/utils" }
-mlibs.compose   = { path = "../../../base/compose" }  # the slot a platform's service is installed at
+omui.core.workspace = true
+omui.view.workspace = true
+omui.semantic.workspace = true
+mlibs.utils.workspace = true
+mlibs.compose.workspace = true  # the slot a platform's service is installed at
 
 [dev-dependencies]
-mlibs.text.harfbuzz = { path = "../../../content/text/harfbuzz" }  # the shaper its tests draw text with (mlibs.text's slot)
-mcpplibs.mtest = "0.11.6"
-mlibs.cts = { path = "../../../base/cts" }  # the slot contract (slot_test)
+mlibs.text.harfbuzz.workspace = true  # the shaper its tests draw text with (mlibs.text's slot)
+mcpplibs.mtest.workspace = true
+mlibs.cts.workspace = true  # the slot contract (slot_test)

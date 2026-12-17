@@ -21,10 +21,10 @@ sources = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-hanim.timeline = { path = "../../../../hanim/timeline" }
-meng.audio = { path = ".." }
-hanim.core = { path = "../../../../hanim/core" }
-mlibs.utils = { path = "../../../../../base/utils" }
+hanim.timeline.workspace = true
+meng.audio.workspace = true
+hanim.core.workspace = true
+mlibs.utils.workspace = true
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest.workspace = true

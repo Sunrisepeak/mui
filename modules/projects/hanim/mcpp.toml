@@ -24,7 +24,7 @@ sources = ["src/*.cppm"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-hanim.core = { path = "core" }
+hanim.core.workspace = true
 
 [test]
 # hanim.render.vector's own checks (its error codes) run in hanim's tests (mcpp 2026.11.16.1, #941).
@@ -45,33 +45,33 @@ agent = { implies = ["control"], sources = ["src/agent/*.cppm", "src/agent/*.cpp
 
 # The engine steps simulated bodies with mlibs.dynamics' xpbd solver on mlibs.simulation's timeline (D-131, D-133, D-231).
 [feature-deps.engine]
-mlibs.dynamics   = { path = "../../base/dynamics" }
-mlibs.simulation = { path = "../../base/simulation" }
+mlibs.dynamics.workspace = true
+mlibs.simulation.workspace = true
 
 [feature-deps.object]
-mlibs.geom = { path = "../../base/geom" }
-mlibs.memory = { path = "../../base/memory" }
-mlibs.utils = { path = "../../base/utils" }
+mlibs.geom.workspace = true
+mlibs.memory.workspace = true
+mlibs.utils.workspace = true
 
 [feature-deps.effect]
-mlibs.utils = { path = "../../base/utils" }
+mlibs.utils.workspace = true
 
 [feature-deps.render-vector]
-mrender.vector = { path = "../mrender/vector" }
-mlibs.geom = { path = "../../base/geom" }
+mrender.vector.workspace = true
+mlibs.geom.workspace = true
 
 [feature-deps.control]
-mlibs.control = { path = "../../base/control" }
+mlibs.control.workspace = true
 
 # The stage among a process's subjects (src/agent/, module hanim.agent): the kernel's requests read, its records written.
 [feature-deps.agent]
-mlibs.agent     = { path = "../../base/agent" }
-mlibs.json      = { path = "../../base/json" }
-mlibs.utils     = { path = "../../base/utils" }
-openlifa.openas = "0.2.1"
+mlibs.agent.workspace = true
+mlibs.json.workspace = true
+mlibs.utils.workspace = true
+openlifa.openas.workspace = true
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
-mlibs.utils = { path = "../../base/utils" }
-mlibs.cts   = { path = "../../base/cts" }
-mcpplibs.os = "0.4.14"
+mcpplibs.mtest.workspace = true
+mlibs.utils.workspace = true
+mlibs.cts.workspace = true
+mcpplibs.os.workspace = true

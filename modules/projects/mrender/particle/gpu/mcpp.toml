@@ -31,15 +31,15 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 cts = { sources = ["src/cts/*.cppm", "src/cts/*.cpp"] }
 
 [feature-deps.cts]
-mlibs.cts  = { path = "../../../../base/cts" }
-mlibs.geom = { path = "../../../../base/geom" }
+mlibs.cts.workspace = true
+mlibs.geom.workspace = true
 
 [build-dependencies]
-mlibs.shader.rules = { path = "../../../../gfx/shader/rules", host-module = true }
+mlibs.shader.rules = { workspace = true, host-module = true }
 
 [dependencies]
-mrender.particle = { path = ".." }
+mrender.particle.workspace = true
 # A batch's picture on the device: the one way pictures are put there (`picture_on`, `sampler_of`).
-mrender.mesh.gpu = { path = "../../mesh/gpu" }
-mlibs.rhi          = { path = "../../../../gfx/rhi" }
-mlibs.math         = { path = "../../../../base/math" }
+mrender.mesh.gpu.workspace = true
+mlibs.rhi.workspace = true
+mlibs.math.workspace = true

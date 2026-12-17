@@ -20,10 +20,10 @@ kind = "lib"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [build-dependencies]
-mlibs.shader.rules = { path = "../../../../../gfx/shader/rules", host-module = true }
+mlibs.shader.rules = { workspace = true, host-module = true }
 
 [dependencies]
-meng.cellular = { path = ".." }
-mlibs.rhi = { path = "../../../../../gfx/rhi" }
-mlibs.utils = { path = "../../../../../base/utils" }
-mlibs.math = { path = "../../../../../base/math" }
+meng.cellular.workspace = true
+mlibs.rhi.workspace = true
+mlibs.utils.workspace = true
+mlibs.math.workspace = true

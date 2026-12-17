@@ -26,19 +26,19 @@ sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [build-dependencies]
-mlibs.shader.rules = { path = "../../../gfx/shader/rules", host-module = true }
+mlibs.shader.rules = { workspace = true, host-module = true }
 
 [dependencies]
-hanim.core  = { path = "../core" }
-mlibs.math  = { path = "../../../base/math" }
-mlibs.rhi   = { path = "../../../gfx/rhi" }
-mlibs.utils = { path = "../../../base/utils" }
-mlibs.cts   = { path = "../../../base/cts" }
+hanim.core.workspace = true
+mlibs.math.workspace = true
+mlibs.rhi.workspace = true
+mlibs.utils.workspace = true
+mlibs.cts.workspace = true
 
 # The suite on the page's WebGPU (tests/*_webgpu_test.cpp; omui-devtools check browser runs it in a
 # browser): the owner takes a backend for its tests, never a backend its consumers (D-161).
 # Its run on SDL_GPU is in a native-only package: this one runs on the Web too.
 [dev-dependencies]
-mcpplibs.mtest     = "0.11.6"
-mrender.rhi.webgpu = { path = "../../mrender/rhi/webgpu" }
-mcpplibs.os        = "0.4.14"
+mcpplibs.mtest.workspace = true
+mrender.rhi.webgpu.workspace = true
+mcpplibs.os.workspace = true

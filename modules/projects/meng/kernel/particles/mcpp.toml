@@ -36,14 +36,14 @@ cxxflags = ["-fno-fast-math", "-ffp-contract=off", "-O2"]
 agent = { sources = ["src/agent/*.cppm", "src/agent/*.cpp"] }
 
 [feature-deps.agent]
-mlibs.agent = { path = "../../../../base/agent" }
+mlibs.agent.workspace = true
 
 [dependencies]
-meng.matter = { path = "../matter", default-features = false }
-mlibs.math     = { path = "../../../../base/math" }
-mlibs.geom     = { path = "../../../../base/geom" }
-mlibs.utils    = { path = "../../../../base/utils" }
+meng.matter = { workspace = true, default-features = false }
+mlibs.math.workspace = true
+mlibs.geom.workspace = true
+mlibs.utils.workspace = true
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
-meng.matter = { path = "../matter" }  # with its default features: the standard definition (json)
+mcpplibs.mtest.workspace = true
+meng.matter.workspace = true  # with its default features: the standard definition (json)

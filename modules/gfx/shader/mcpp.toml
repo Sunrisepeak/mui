@@ -32,10 +32,10 @@ sources = ["src/*.cppm", "src/*.cpp"]
 "xim:slang" = ">=2026.14.1"
 
 [dependencies]
-mlibs.rhi   = { path = "../rhi" }
-mlibs.utils = { path = "../../base/utils" }  # mlibs.apart: the mark a page's shader texts are carried after
-mcpplibs.os   = "0.4.14"
-nlohmann.json = "3.12.0"
+mlibs.rhi.workspace = true
+mlibs.utils.workspace = true  # mlibs.apart: the mark a page's shader texts are carried after
+mcpplibs.os.workspace = true
+nlohmann.json.workspace = true
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest.workspace = true

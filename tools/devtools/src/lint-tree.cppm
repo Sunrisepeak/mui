@@ -13,11 +13,16 @@ std::filesystem::path path_of(std::string_view utf8);  // a "/" path from the ro
 std::string utf8_of(const std::filesystem::path& path);  // the other way, "/" separated
 
 // A member: its path from the root, its manifest's text, and the manifest read (absent when it is not TOML).
+// Its manifest as the rules read it: an entry that inherits (`x.workspace = true`, D-311) carries the root's
+// source, its path made the member's, under the member's own fields.
 struct Member {
     std::string path;
     std::string text;
     std::optional<toml::table> data;
-    std::string error;  // why it is not TOML, with its line
+    std::string error;                 // why it is not TOML, with its line
+    std::vector<std::string> sourced;  // its entries that write a source of their own (a path, a version)
+    std::vector<std::string> missing;  // its entries that inherit a key the root's table does not hold
+    std::vector<std::string> inherited;  // its entries the root's table answers
 };
 
 struct Workspace {

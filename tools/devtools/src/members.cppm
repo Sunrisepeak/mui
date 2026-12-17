@@ -15,9 +15,14 @@ struct Member {
 // The paths in the root manifest's `[workspace] members`.
 std::vector<std::string> listed(std::string_view root_manifest);
 
+// The root manifest's [workspace.dependencies] that name a path (D-311): each key and its path from the root.
+std::map<std::string, std::string> inherited(std::string_view root_manifest);
+
 // The members a manifest depends on by `path`, resolved against its own
-// directory and kept when they are members.
-std::vector<std::string> uses_of(std::string_view member, std::string_view manifest, std::span<const std::string> all);
+// directory, or by `x.workspace = true`, resolved through the root's table;
+// kept when they are members.
+std::vector<std::string> uses_of(std::string_view member, std::string_view manifest, std::span<const std::string> all,
+                                 const std::map<std::string, std::string>& inherited = {});
 
 // The member a file (a path from the workspace's root) belongs to: the
 // longest member path it lies under, or empty.

@@ -29,26 +29,26 @@ sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-fno-fast-math", "-ffp-contract=off", "-O2"]
 
 [dependencies]
-meng.matter = { path = "../matter", default-features = false }
-mlibs.math     = { path = "../../../../base/math" }
-mlibs.utils    = { path = "../../../../base/utils" }
+meng.matter = { workspace = true, default-features = false }
+mlibs.math.workspace = true
+mlibs.utils.workspace = true
 
 [features]
 # The air as an agent's subject (meng.field.agent): taken alone, the carrier stays the small tool it is.
 agent = { sources = ["src/agent/*.cppm", "src/agent/*.cpp"] }
 
 [feature-deps.agent]
-mlibs.simulation = { path = "../../../../base/simulation" }
-mlibs.agent      = { path = "../../../../base/agent" }
-mlibs.control    = { path = "../../../../base/control" }
-mlibs.json       = { path = "../../../../base/json" }
-openlifa.openas  = "0.2.1"
+mlibs.simulation.workspace = true
+mlibs.agent.workspace = true
+mlibs.control.workspace = true
+mlibs.json.workspace = true
+openlifa.openas.workspace = true
 
 [test]
 # The air as a subject is tested by its owner (mcpp 2026.11.16.1, #941): the agent contract and a fire lit through the session.
 features = ["agent"]
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
-meng.matter = { path = "../matter" }  # with its default features: the standard definition (json)
-mlibs.agent.cts = { path = "../../../../base/agent/cts" }
+mcpplibs.mtest.workspace = true
+meng.matter.workspace = true  # with its default features: the standard definition (json)
+mlibs.agent.cts.workspace = true

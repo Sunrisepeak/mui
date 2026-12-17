@@ -28,5 +28,5 @@ sources = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
-mlibs.utils = { path = "../utils" }
+mcpplibs.mtest.workspace = true
+mlibs.utils.workspace = true

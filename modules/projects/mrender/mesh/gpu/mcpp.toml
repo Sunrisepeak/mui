@@ -27,12 +27,12 @@ sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [build-dependencies]
-mlibs.shader.rules = { path = "../../../../gfx/shader/rules", host-module = true }
+mlibs.shader.rules = { workspace = true, host-module = true }
 
 [dependencies]
-mrender.mesh  = { path = ".." }
-mrender.scene = { path = "../../scene" }
-mlibs.rhi     = { path = "../../../../gfx/rhi" }
-mlibs.geom    = { path = "../../../../base/geom" }
-mlibs.math    = { path = "../../../../base/math" }
-mlibs.utils   = { path = "../../../../base/utils" }  # mlibs.message: its errors without a locale
+mrender.mesh.workspace = true
+mrender.scene.workspace = true
+mlibs.rhi.workspace = true
+mlibs.geom.workspace = true
+mlibs.math.workspace = true
+mlibs.utils.workspace = true  # mlibs.message: its errors without a locale

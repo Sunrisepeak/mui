@@ -2,6 +2,7 @@ module omui.devtools.release;
 
 import std;
 import tomlplusplus;
+import omui.devtools.deps;
 import mcpplibs.os;
 import omui.devtools.members;
 
@@ -211,11 +212,19 @@ void collect_outside(std::string_view file, std::string_view text, std::vector<s
 std::expected<Closure, std::string> closure(const fs::path& root) {
     std::vector<Manifest> manifests;
     std::map<std::string, std::size_t> by_path, by_name;
+    toml::table root_data;
+    try {
+        root_data = toml::parse(read(root / "mcpp.toml"));
+    } catch (const toml::parse_error& failure) {
+        return std::unexpected(std::format("mcpp.toml: not TOML: {}", failure.description()));
+    }
     for (const auto& path : listed_members(root)) {
         Manifest manifest{.path = path,
                           .text = read(root / mcpplibs::os::fs::from_utf8(path) / "mcpp.toml")};
         try {
             manifest.data = toml::parse(manifest.text);
+            // D-311: an entry's source is the root's table's.
+            static_cast<void>(omui::devtools::deps::resolve(*manifest.data, path, root_data));
             const auto* package = table_at(&*manifest.data, "package");
             const std::string name = string_at(package, "name"),
                               space = string_at(package, "namespace");

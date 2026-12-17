@@ -32,31 +32,31 @@ sources  = ["src/*/*.cppm", "src/*/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-meng.input    = { path = "../../modules/projects/meng/game/input" }
-meng.nav      = { path = "../../modules/projects/meng/game/nav" }
-meng.runtime  = { path = "../../modules/projects/meng/game/runtime" }
-meng.dynamics = { path = "../../modules/projects/meng/kernel/dynamics", features = ["rigid3"] }
-meng.audio    = { path = "../../modules/projects/meng/kernel/audio" }
-mrender.mesh     = { path = "../../modules/projects/mrender/mesh" }
-"mrender.mesh.gpu" = { path = "../../modules/projects/mrender/mesh/gpu" }
-mrender.particle = { path = "../../modules/projects/mrender/particle" }
-"mrender.particle.gpu" = { path = "../../modules/projects/mrender/particle/gpu" }
-mrender.scene    = { path = "../../modules/projects/mrender/scene" }
-hanim.skeleton   = { path = "../../modules/projects/hanim/skeleton" }
-mlibs.rhi        = { path = "../../modules/gfx/rhi" }
-mlibs.simulation = { path = "../../modules/base/simulation" }
-mlibs.geom       = { path = "../../modules/base/geom" }
-mlibs.math       = { path = "../../modules/base/math" }
-mlibs.utils      = { path = "../../modules/base/utils" }
+meng.input.workspace = true
+meng.nav.workspace = true
+meng.runtime.workspace = true
+meng.dynamics = { workspace = true, features = ["rigid3"] }
+meng.audio.workspace = true
+mrender.mesh.workspace = true
+"mrender.mesh.gpu".workspace = true
+mrender.particle.workspace = true
+"mrender.particle.gpu".workspace = true
+mrender.scene.workspace = true
+hanim.skeleton.workspace = true
+mlibs.rhi.workspace = true
+mlibs.simulation.workspace = true
+mlibs.geom.workspace = true
+mlibs.math.workspace = true
+mlibs.utils.workspace = true
 
 [build-dependencies]
-omui.build = { path = "../../mcpp/build", host-module = true }
+omui.build = { workspace = true, host-module = true }
 
 [dev-dependencies]
-mcpplibs.mtest   = "0.11.6"
-mcpplibs.os      = "0.4.14"
-mlibs.agent      = { path = "../../modules/base/agent" }
-mlibs.json       = { path = "../../modules/base/json" }
-mlibs.image      = { path = "../../modules/base/image" }
-meng.playtest = { path = "../../modules/projects/meng/game/playtest" }
-mrender.rhi.webgpu = { path = "../../modules/projects/mrender/rhi/webgpu" }
+mcpplibs.mtest.workspace = true
+mcpplibs.os.workspace = true
+mlibs.agent.workspace = true
+mlibs.json.workspace = true
+mlibs.image.workspace = true
+meng.playtest.workspace = true
+mrender.rhi.webgpu.workspace = true

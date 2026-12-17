@@ -27,16 +27,16 @@ sources  = ["src/*.cppm", "src/*.cpp", "src/native/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-mlibs.math = { path = "../../../base/math" }
-"gongfu"                = { path = ".." }
-"gongfu.data"         = { path = "../data" }
-marzer.tomlplusplus   = "3.4.0"
-hanim.core                 = { path = "../../hanim/core" }
-mlibs.geom          = { path = "../../../base/geom" }
-mrender.vector = { path = "../../mrender/vector", features = ["sprite"] }  # mrender.sprite
+mlibs.math.workspace = true
+"gongfu".workspace = true
+"gongfu.data".workspace = true
+marzer.tomlplusplus.workspace = true
+hanim.core.workspace = true
+mlibs.geom.workspace = true
+mrender.vector = { workspace = true, features = ["sprite"] }  # mrender.sprite
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
-mlibs.utils = { path = "../../../base/utils" }
-mrender.raster  = { path = "../../mrender/raster" }
-mlibs.image   = { path = "../../../base/image" }
+mcpplibs.mtest.workspace = true
+mlibs.utils.workspace = true
+mrender.raster.workspace = true
+mlibs.image.workspace = true

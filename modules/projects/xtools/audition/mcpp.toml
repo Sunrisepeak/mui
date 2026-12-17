@@ -31,19 +31,19 @@ kind = "lib"
 sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
 
 [dependencies]
-mlibs.agent             = { path = "../../../base/agent" }
-mlibs.image             = { path = "../../../base/image" }
-openlifa.openas         = "0.2.1"
-hanim.timeline          = { path = "../../hanim/timeline" }
-meng.audio           = { path = "../../meng/kernel/audio" }
-"meng.audio.timeline" = { path = "../../meng/kernel/audio/timeline" }
-omui.core               = { path = "../../omui/core" }
-omui.lang.ts            = { path = "../../omui/lang/ts" }
-omui.host.headless      = { path = "../../omui/host/headless" }
-omui.ui.base            = { path = "../../omui/components/base" }
-mrender.vector          = { path = "../../mrender/vector" }
-mcpplibs.os             = "0.4.14"
+mlibs.agent.workspace = true
+mlibs.image.workspace = true
+openlifa.openas.workspace = true
+hanim.timeline.workspace = true
+meng.audio.workspace = true
+"meng.audio.timeline".workspace = true
+omui.core.workspace = true
+omui.lang.ts.workspace = true
+omui.host.headless.workspace = true
+omui.ui.base.workspace = true
+mrender.vector.workspace = true
+mcpplibs.os.workspace = true
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
-mlibs.utils    = { path = "../../../base/utils" }  # mlibs.testing's scratch directories
+mcpplibs.mtest.workspace = true
+mlibs.utils.workspace = true  # mlibs.testing's scratch directories

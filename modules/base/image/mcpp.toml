@@ -45,17 +45,17 @@ sources = ["src/*.cppm", "src/*.cpp", "src/native/*.cpp"]
 ktx2 = { sources = ["src/ktx2/*.cppm", "src/ktx2/native/*.cpp"] }
 
 [feature-deps.ktx2]
-mcpplibs.mwrap.basis_universal = "2.50.1"
+mcpplibs.mwrap.basis_universal.workspace = true
 
 [test]
 features = ["ktx2"]
 
 [dependencies]
-mlibs.compose = { path = "../compose" }  # the decoder's slot
-mcpplibs.mwrap.libpng = "1.6.43"
-mcpplibs.mwrap.libjpeg_turbo = "3.2.1"
-mcpplibs.mwrap.libwebp = { version = "1.5.0", features = ["demux", "mux"] }
+mlibs.compose.workspace = true  # the decoder's slot
+mcpplibs.mwrap.libpng.workspace = true
+mcpplibs.mwrap.libjpeg_turbo.workspace = true
+mcpplibs.mwrap.libwebp = { workspace = true, features = ["demux", "mux"] }
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
-mlibs.utils = { path = "../utils" }
+mcpplibs.mtest.workspace = true
+mlibs.utils.workspace = true

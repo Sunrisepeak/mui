@@ -27,32 +27,32 @@ main = "src/main.cpp"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [dependencies]
-mlibs.text.fonts = { path = "../../content/text/fonts" }  # every script it shows carried with it (D-214)
-mlibs.agent           = { path = "../../base/agent" }
-"omui.cli"            = { path = "../omui/tools/cli" }
-"hanim.studio"        = { path = "../hanim/studio" }
-"hanim.timeline.tool" = { path = "../hanim/timeline/tool" }
-"mrender.tool"        = { path = "../mrender/tool" }
-"gongfu.studio"       = { path = "../gongfu/studio" }
-"xtools.audition"     = { path = "audition" }
+mlibs.text.fonts.workspace = true  # every script it shows carried with it (D-214)
+mlibs.agent.workspace = true
+"omui.cli".workspace = true
+"hanim.studio".workspace = true
+"hanim.timeline.tool".workspace = true
+"mrender.tool".workspace = true
+"gongfu.studio".workspace = true
+"xtools.audition".workspace = true
 # films (films.cpp): the video toolkit with omui's sources — a view's frames on a headless host, its data kinds
-meng.video          = { path = "../meng/kernel/video" }
-"meng.video.tool"   = { path = "../meng/kernel/video/tool" }
-"omui.core"            = { path = "../omui/core" }
-"omui.viewdoc"         = { path = "../omui/viewdoc" }
-"omui.host.headless"   = { path = "../omui/host/headless" }
-"omui.lang.ts"         = { path = "../omui/lang/ts" }
-"omui.ui.base"         = { path = "../omui/components/base" }
-"omui.ui.markdown"     = { path = "../omui/components/markdown" }
-mcpplibs.os           = "0.4.14"
+meng.video.workspace = true
+"meng.video.tool".workspace = true
+"omui.core".workspace = true
+"omui.viewdoc".workspace = true
+"omui.host.headless".workspace = true
+"omui.lang.ts".workspace = true
+"omui.ui.base".workspace = true
+"omui.ui.markdown".workspace = true
+mcpplibs.os.workspace = true
 
 [test]
 programs = "directory"  # tests/tool/: one program, each file run and filtered as before (not named as the program `xtools`: mcpp#1028)
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest.workspace = true
 # workspace_test: the interface's and hanim's design adapters in one workspace (RC3.10's bar).
-mlibs.agent.cts = { path = "../../base/agent/cts" }
-mlibs.json      = { path = "../../base/json" }
-"omui.designer" = { path = "../omui/designer" }
-"omui.ui.base"  = { path = "../omui/components/base" }
+mlibs.agent.cts.workspace = true
+mlibs.json.workspace = true
+"omui.designer".workspace = true
+"omui.ui.base".workspace = true

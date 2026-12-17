@@ -21,10 +21,10 @@ kind = "bin"
 main = "src/main.cpp"
 
 [dependencies]
-mrender.mesh.gpu   = { path = "../../../modules/projects/mrender/mesh/gpu" }
-mrender.rhi.webgpu = { path = "../../../modules/projects/mrender/rhi/webgpu" }
-mrender.rhi.webgl  = { path = "../../../modules/projects/mrender/rhi/webgl" }
-mlibs.rhi          = { path = "../../../modules/gfx/rhi" }
-mlibs.geom         = { path = "../../../modules/base/geom" }
-mlibs.math         = { path = "../../../modules/base/math" }
-mlibs.utils        = { path = "../../../modules/base/utils" }
+mrender.mesh.gpu.workspace = true
+mrender.rhi.webgpu.workspace = true
+mrender.rhi.webgl.workspace = true
+mlibs.rhi.workspace = true
+mlibs.geom.workspace = true
+mlibs.math.workspace = true
+mlibs.utils.workspace = true

@@ -27,15 +27,15 @@ sources  = ["src/*/*.cppm", "src/*/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-meng.runtime = { path = "../../../modules/projects/meng/game/runtime" }
-meng.input   = { path = "../../../modules/projects/meng/game/input" }
-meng.world   = { path = "../../../modules/projects/meng/game/world" }
-mlibs.dynamics   = { path = "../../../modules/base/dynamics" }
-mlibs.simulation = { path = "../../../modules/base/simulation" }
-mlibs.math      = { path = "../../../modules/base/math" }
-mlibs.utils     = { path = "../../../modules/base/utils" }
+meng.runtime.workspace = true
+meng.input.workspace = true
+meng.world.workspace = true
+mlibs.dynamics.workspace = true
+mlibs.simulation.workspace = true
+mlibs.math.workspace = true
+mlibs.utils.workspace = true
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
-mlibs.agent    = { path = "../../../modules/base/agent" }
-mlibs.json     = { path = "../../../modules/base/json" }
+mcpplibs.mtest.workspace = true
+mlibs.agent.workspace = true
+mlibs.json.workspace = true

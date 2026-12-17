@@ -26,12 +26,12 @@ kind = "lib"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [dependencies]
-mlibs.agent   = { path = ".." }
-mlibs.cts     = { path = "../../cts" }
-mlibs.control = { path = "../../control" }
-mlibs.json    = { path = "../../json" }
-mlibs.utils   = { path = "../../utils" }
-openlifa.openas = "0.2.1"
+mlibs.agent.workspace = true
+mlibs.cts.workspace = true
+mlibs.control.workspace = true
+mlibs.json.workspace = true
+mlibs.utils.workspace = true
+openlifa.openas.workspace = true
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest.workspace = true

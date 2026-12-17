@@ -26,21 +26,21 @@ sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-mlibs.text.fonts = { path = "../../../modules/content/text/fonts" }  # every script it shows carried with it (D-214)
-omui.showcase.quay = { path = ".." }
-omui.sdk         = { path = "../../../modules/projects/omui/sdk" }
-meng.ui       = { path = "../../../modules/projects/meng/game/ui" }
-meng.input    = { path = "../../../modules/projects/meng/game/input" }
-meng.audio.device = { path = "../../../modules/projects/meng/kernel/audio/device" }
-mrender.raster   = { path = "../../../modules/projects/mrender/raster" }
-mlibs.rhi        = { path = "../../../modules/gfx/rhi" }
-mcpplibs.cmdline = "0.6.0"
-mcpplibs.os      = "0.4.14"
+mlibs.text.fonts.workspace = true  # every script it shows carried with it (D-214)
+omui.showcase.quay.workspace = true
+omui.sdk.workspace = true
+meng.ui.workspace = true
+meng.input.workspace = true
+meng.audio.device.workspace = true
+mrender.raster.workspace = true
+mlibs.rhi.workspace = true
+mcpplibs.cmdline.workspace = true
+mcpplibs.os.workspace = true
 
 [build-dependencies]
-omui.build = { path = "../../../mcpp/build", host-module = true }
+omui.build = { workspace = true, host-module = true }
 
 [dev-dependencies]
-mlibs.text.harfbuzz = { path = "../../../modules/content/text/harfbuzz" }  # the shaper its tests draw text with (mlibs.text's slot)
-mcpplibs.mtest = "0.11.6"
-omui.host.headless = { path = "../../../modules/projects/omui/host/headless" }
+mlibs.text.harfbuzz.workspace = true  # the shaper its tests draw text with (mlibs.text's slot)
+mcpplibs.mtest.workspace = true
+omui.host.headless.workspace = true

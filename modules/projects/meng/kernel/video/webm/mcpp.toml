@@ -28,11 +28,11 @@ sources  = ["src/*.cppm", "src/native/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-mlibs.utils = { path = "../../../../../base/utils" }
-meng.video         = { path = ".." }
-mcpplibs.mwrap.libvpx = "1.17.0"
-mcpplibs.mwrap.opus   = "1.6.1"
+mlibs.utils.workspace = true
+meng.video.workspace = true
+mcpplibs.mwrap.libvpx.workspace = true
+mcpplibs.mwrap.opus.workspace = true
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
-hanim.core = { path = "../../../../hanim/core" }
+mcpplibs.mtest.workspace = true
+hanim.core.workspace = true

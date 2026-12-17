@@ -31,10 +31,10 @@ sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-hanim.core          = { path = "../core" }
-mlibs.utils         = { path = "../../../base/utils" }
-mlibs.json          = { path = "../../../base/json" }
-mlibs.xdef = { path = "../../../base/xdef" }  # a snapshot's format checked first (D-209)
+hanim.core.workspace = true
+mlibs.utils.workspace = true
+mlibs.json.workspace = true
+mlibs.xdef.workspace = true  # a snapshot's format checked first (D-209)
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): a show's rules (`direction@1`, read by
 # read_direction), written as JSON (no define module).
@@ -42,5 +42,5 @@ mlibs.xdef = { path = "../../../base/xdef" }  # a snapshot's format checked firs
 kinds = { direction = 1 }
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
-mlibs.cts = { path = "../../../base/cts" }
+mcpplibs.mtest.workspace = true
+mlibs.cts.workspace = true

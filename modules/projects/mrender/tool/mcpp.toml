@@ -32,23 +32,23 @@ sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
 
 [dependencies]
 # The command is the subject `mrender` behind the tool kernel's entries (mlibs.agent:host, T0).
-mlibs.agent = { path = "../../../base/agent" }
-mlibs.json  = { path = "../../../base/json" }
-openlifa.openas = "0.2.1"
-mrender.vector  = { path = "../vector" }
-mrender.raster  = { path = "../raster" }
-mrender.effect  = { path = "../effect" }
-mrender.cts   = { path = "../cts" }
-mrender.asset = { path = "../asset" }
-mrender.mesh  = { path = "../mesh" }
-mrender.scene = { path = "../scene" }
-mrender.rhi.sdl = { path = "../rhi/sdl" }
-mlibs.rhi       = { path = "../../../gfx/rhi" }
-mlibs.cts       = { path = "../../../base/cts" }
-mlibs.image     = { path = "../../../base/image" }
-mlibs.geom      = { path = "../../../base/geom" }
-mcpplibs.os     = "0.4.14"
-nlohmann.json   = "3.12.0"
+mlibs.agent.workspace = true
+mlibs.json.workspace = true
+openlifa.openas.workspace = true
+mrender.vector.workspace = true
+mrender.raster.workspace = true
+mrender.effect.workspace = true
+mrender.cts.workspace = true
+mrender.asset.workspace = true
+mrender.mesh.workspace = true
+mrender.scene.workspace = true
+mrender.rhi.sdl.workspace = true
+mlibs.rhi.workspace = true
+mlibs.cts.workspace = true
+mlibs.image.workspace = true
+mlibs.geom.workspace = true
+mcpplibs.os.workspace = true
+nlohmann.json.workspace = true
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest.workspace = true

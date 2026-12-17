@@ -36,16 +36,16 @@ kind = "bin"
 main = { from = "omui.entry.player/closure" }  # the components its scripts name (build.mcpp: closure(), B7b)
 
 [dependencies]
-omui.entry.player = { path = "../../modules/projects/omui/entry/player" }
+omui.entry.player.workspace = true
 
 # Its build program (build.mcpp): the page on the Web (omui build --web).
 [build-dependencies]
-omui.build = { path = "../../mcpp/build", host-module = true }
+omui.build = { workspace = true, host-module = true }
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
-mlibs.utils = { path = "../../modules/base/utils" }
-omui.player  = { path = "../../modules/projects/omui/player" }
-omui.lang.js = { path = "../../modules/projects/omui/lang/js" }
+mcpplibs.mtest.workspace = true
+mlibs.utils.workspace = true
+omui.player.workspace = true
+omui.lang.js.workspace = true
 # generation_e2e_test reads the application as an agent does.
-omui.agent = { path = "../../modules/projects/omui/agent" }
+omui.agent.workspace = true

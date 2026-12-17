@@ -35,6 +35,6 @@ cxx_runtime = "host-coupled"
 cxx_runtime = "host-coupled"
 
 [dependencies]
-omui.agent         = { path = "../../../modules/projects/omui/agent" }
-omui.host.terminal = { path = "../../../modules/projects/omui/host/terminal" }
-omui.ui.base       = { path = "../../../modules/projects/omui/components/base" }
+omui.agent.workspace = true
+omui.host.terminal.workspace = true
+omui.ui.base.workspace = true

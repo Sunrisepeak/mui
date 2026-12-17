@@ -27,26 +27,26 @@ main = "src/main.cpp"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [dependencies]
-mlibs.utils = { path = "../../../../base/utils" }
-mlibs.text.subset = { path = "../../../../content/text/subset" }  # the faces a page delivers, cut to what it shows (the packer)
-omui.lang.ts = { path = "../../lang/ts" }
-mlibs.ts = { path = "../../../../base/ts" }  # closure: a script's imports, read without running it (B7b)
-mlibs.json = { path = "../../../../base/json" }
-mlibs.xdef = { path = "../../../../base/xdef" }  # a snapshot's format checked first (D-209)
-"mlibs.xdef.tool" = { path = "../../../../base/xdef/tool" }  # the embed emitters (D-73), one owner
-nlohmann.json       = "3.12.0"
-marzer.tomlplusplus = "3.4.0"  # a page carries an application's mcpp.toml as its JSON snapshot (dist-toy)
-mcpplibs.cmdline    = "0.6.0"
-mcpplibs.os         = "0.4.14"  # the packer runs Binaryen's wasm-opt and wasm-split (a world in parts)
+mlibs.utils.workspace = true
+mlibs.text.subset.workspace = true  # the faces a page delivers, cut to what it shows (the packer)
+omui.lang.ts.workspace = true
+mlibs.ts.workspace = true  # closure: a script's imports, read without running it (B7b)
+mlibs.json.workspace = true
+mlibs.xdef.workspace = true  # a snapshot's format checked first (D-209)
+"mlibs.xdef.tool".workspace = true  # the embed emitters (D-73), one owner
+nlohmann.json.workspace = true
+marzer.tomlplusplus.workspace = true  # a page carries an application's mcpp.toml as its JSON snapshot (dist-toy)
+mcpplibs.cmdline.workspace = true
+mcpplibs.os.workspace = true  # the packer runs Binaryen's wasm-opt and wasm-split (a world in parts)
 
 [test]
 programs = "directory"  # tests/gen/: one program, each file run and filtered as before
 
 [dev-dependencies]
-"mlibs.text.harfbuzz" = { path = "../../../../content/text/harfbuzz" }  # the shaper its tests draw text with (mlibs.text's slot)
-mcpplibs.mtest = "0.11.6"
-mrender.text = { path = "../../../mrender/text" }
-mlibs.text    = { path = "../../../../content/text" }
+"mlibs.text.harfbuzz".workspace = true  # the shaper its tests draw text with (mlibs.text's slot)
+mcpplibs.mtest.workspace = true
+mrender.text.workspace = true
+mlibs.text.workspace = true
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major
 # version, and the define module a data module imports each from (none: only tools write it).

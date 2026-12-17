@@ -72,10 +72,50 @@ std::vector<std::string> listed(std::string_view root_manifest) {
     return paths;
 }
 
-std::vector<std::string> uses_of(std::string_view member, std::string_view manifest, std::span<const std::string> all) {
+namespace {
+
+// A line's key, before `=` (or before `.workspace`): its spaces trimmed, its quotes taken off.
+std::string key_of(std::string_view text) {
+    while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) text.remove_prefix(1);
+    while (!text.empty() && (text.back() == ' ' || text.back() == '\t')) text.remove_suffix(1);
+    if (text.size() >= 2 && text.front() == '"' && text.back() == '"') text = text.substr(1, text.size() - 2);
+    return std::string(text);
+}
+
+}  // namespace
+
+std::map<std::string, std::string> inherited(std::string_view root_manifest) {
+    std::map<std::string, std::string> out;
+    bool in_table = false;
+    for (const auto part : std::views::split(root_manifest, '\n')) {
+        const std::string_view line(part.begin(), part.end());
+        if (line.starts_with('[')) {
+            in_table = line.starts_with("[workspace.dependencies]");
+            continue;
+        }
+        const auto equals = line.find('=');
+        const auto path = line.find("path");
+        if (!in_table || equals == std::string_view::npos || path == std::string_view::npos || line.find('{') == std::string_view::npos) continue;
+        const auto values = quoted(line.substr(line.find('=', path)));
+        if (!values.empty()) out.emplace(key_of(line.substr(0, equals)), normal(values.front()));
+    }
+    return out;
+}
+
+std::vector<std::string> uses_of(std::string_view member, std::string_view manifest, std::span<const std::string> all,
+                                 const std::map<std::string, std::string>& inherited) {
     std::vector<std::string> uses;
     for (const auto part : std::views::split(manifest, '\n')) {
         const std::string_view line(part.begin(), part.end());
+        // `x.workspace = true` or `x = { workspace = true, … }` (D-311): the root's table says where x is.
+        if (const auto dotted = line.find(".workspace"), inline_ = line.find("workspace = true");
+            !inherited.empty() && (dotted != std::string_view::npos || (inline_ != std::string_view::npos && line.find('{') != std::string_view::npos))) {
+            const std::string key = dotted != std::string_view::npos ? key_of(line.substr(0, dotted)) : key_of(line.substr(0, line.find('=')));
+            if (const auto found = inherited.find(key); found != inherited.end() && std::ranges::contains(all, found->second) &&
+                                                         !std::ranges::contains(uses, found->second))
+                uses.push_back(found->second);
+            continue;
+        }
         const auto key = line.find("path");
         if (key == std::string_view::npos || line.find('{') == std::string_view::npos) continue;
         const auto equals = line.find('=', key);

@@ -31,17 +31,17 @@ main = "src/main.cpp"
 sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
 
 [dependencies]
-mlibs.agent      = { path = "../../../../../base/agent" }
-mlibs.image      = { path = "../../../../../base/image" }
-mlibs.xdef.tool  = { path = "../../../../../base/xdef/tool" }
-openlifa.openas  = "0.2.1"
-meng.video    = { path = ".." }
-"meng.video.webm" = { path = "../webm" }
-meng.audio    = { path = "../../audio" }
-mcpplibs.os      = "0.4.14"
-nlohmann.json    = "3.12.0"
+mlibs.agent.workspace = true
+mlibs.image.workspace = true
+mlibs.xdef.tool.workspace = true
+openlifa.openas.workspace = true
+meng.video.workspace = true
+"meng.video.webm".workspace = true
+meng.audio.workspace = true
+mcpplibs.os.workspace = true
+nlohmann.json.workspace = true
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
-mlibs.utils    = { path = "../../../../../base/utils" }  # mlibs.testing's scratch directories
-mlibs.json     = { path = "../../../../../base/json" }
+mcpplibs.mtest.workspace = true
+mlibs.utils.workspace = true  # mlibs.testing's scratch directories
+mlibs.json.workspace = true

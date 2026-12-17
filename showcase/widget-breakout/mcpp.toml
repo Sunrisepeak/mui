@@ -39,33 +39,33 @@ sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-mlibs.text.fonts = { path = "../../modules/content/text/fonts" }  # every script it shows carried with it (D-214)
-mcpplibs.cmdline = "0.6.0"
-mrender.text = { path = "../../modules/projects/mrender/text" }
-mlibs.math = { path = "../../modules/base/math" }
-mlibs.utils = { path = "../../modules/base/utils" }
-omui.sdk = { path = "../../modules/projects/omui/sdk" }
+mlibs.text.fonts.workspace = true  # every script it shows carried with it (D-214)
+mcpplibs.cmdline.workspace = true
+mrender.text.workspace = true
+mlibs.math.workspace = true
+mlibs.utils.workspace = true
+omui.sdk.workspace = true
 # The game itself, as it runs with no interface (meng.runtime): the window shows that same game (D-162).
-omui.showcase.widget_breakout.headless = { path = "headless" }
-meng.input = { path = "../../modules/projects/meng/game/input" }
-meng.ui    = { path = "../../modules/projects/meng/game/ui" }
-omui.theme = { path = "../../modules/projects/omui/theme" }
-omui.ui.canvas = { path = "../../modules/projects/omui/components/canvas" }
-meng.audio = { path = "../../modules/projects/meng/kernel/audio" }
-omui.abi = { path = "../../modules/projects/omui/abi" }
-omui.lang = { path = "../../modules/projects/omui/lang" }
-"omui.lang.js" = { path = "../../modules/projects/omui/lang/js" }
-"meng.audio.device" = { path = "../../modules/projects/meng/kernel/audio/device" }
+omui.showcase.widget_breakout.headless.workspace = true
+meng.input.workspace = true
+meng.ui.workspace = true
+omui.theme.workspace = true
+omui.ui.canvas.workspace = true
+meng.audio.workspace = true
+omui.abi.workspace = true
+omui.lang.workspace = true
+"omui.lang.js".workspace = true
+"meng.audio.device".workspace = true
 
 [build-dependencies]
-omui.build = { path = "../../mcpp/build", host-module = true }
-openlifa.openmui = { path = "../../spec" }  # its registry/: what the contracts are generated against
+omui.build = { workspace = true, host-module = true }
+openlifa.openmui.workspace = true  # its registry/: what the contracts are generated against
 
 [test]
 programs = "directory"  # tests/widget-breakout/: one program, each file run and filtered as before
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest.workspace = true
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major
 # version, and the define module a data module imports each from (none: only tools write it).

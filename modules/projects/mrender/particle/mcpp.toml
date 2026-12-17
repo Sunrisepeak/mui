@@ -26,10 +26,10 @@ sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-O2", "-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-mrender.mesh = { path = "../mesh" }
-mlibs.math     = { path = "../../../base/math" }
+mrender.mesh.workspace = true
+mlibs.math.workspace = true
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
-mlibs.geom     = { path = "../../../base/geom" }
-mlibs.image    = { path = "../../../base/image" }
+mcpplibs.mtest.workspace = true
+mlibs.geom.workspace = true
+mlibs.image.workspace = true

@@ -25,8 +25,8 @@ kind = "lib"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
-mlibs.utils = { path = "../../../base/utils" }  # mlibs.testing: the repository's root, a scratch directory
-mlibs.text    = { path = ".." }                  # the cut face read back: coverage, fallback, metrics, shaping
-"mlibs.text.harfbuzz" = { path = "../harfbuzz" }
-"mlibs.text.fonts" = { path = "../fonts" }         # the faces cut in the tests
+mcpplibs.mtest.workspace = true
+mlibs.utils.workspace = true  # mlibs.testing: the repository's root, a scratch directory
+mlibs.text.workspace = true                  # the cut face read back: coverage, fallback, metrics, shaping
+"mlibs.text.harfbuzz".workspace = true
+"mlibs.text.fonts".workspace = true         # the faces cut in the tests

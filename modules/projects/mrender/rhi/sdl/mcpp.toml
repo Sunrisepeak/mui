@@ -23,17 +23,17 @@ kind = "lib"
 sources = ["src/*.cppm", "src/*.cpp", "src/native/*.cpp"]
 
 [dependencies]
-mlibs.rhi    = { path = "../../../../gfx/rhi" }
-mlibs.memory = { path = "../../../../base/memory" }
-mcpplibs.mwrap.sdl3 = "3.4.18"
+mlibs.rhi.workspace = true
+mlibs.memory.workspace = true
+mcpplibs.mwrap.sdl3.workspace = true
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
-mlibs.utils = { path = "../../../../base/utils" }
-mlibs.rhi.cts = { path = "../../../../gfx/rhi/cts" }
-mrender.cts = { path = "../../cts" }
-mrender.mesh.gpu.cts = { path = "../../mesh/gpu/cts" }
-mrender.particle.gpu = { path = "../../particle/gpu", features = ["cts"] }  # its suite (feature cts)
-mrender.graph = { path = "../../graph" }
-mlibs.image = { path = "../../../../base/image" }
-mcpplibs.os     = "0.4.14"
+mcpplibs.mtest.workspace = true
+mlibs.utils.workspace = true
+mlibs.rhi.cts.workspace = true
+mrender.cts.workspace = true
+mrender.mesh.gpu.cts.workspace = true
+mrender.particle.gpu = { workspace = true, features = ["cts"] }  # its suite (feature cts)
+mrender.graph.workspace = true
+mlibs.image.workspace = true
+mcpplibs.os.workspace = true

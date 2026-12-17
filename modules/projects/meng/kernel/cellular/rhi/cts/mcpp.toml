@@ -23,22 +23,22 @@ sources = ["src/*.cppm", "src/*.cpp"]
 [dependencies]
 # With the feature `matter`, and the standard definition: matter lowered (encoding 3 — a table, reactions,
 # cells that move by it) is one of the scenarios.
-meng.cellular = { path = "../..", features = ["matter"] }
-"meng.cellular.rhi" = { path = ".." }
-mlibs.rhi = { path = "../../../../../../gfx/rhi" }
-mlibs.utils = { path = "../../../../../../base/utils" }
-mlibs.cts = { path = "../../../../../../base/cts" }
-mlibs.math = { path = "../../../../../../base/math" }
-meng.matter = { path = "../../../matter" }
+meng.cellular = { workspace = true, features = ["matter"] }
+"meng.cellular.rhi".workspace = true
+mlibs.rhi.workspace = true
+mlibs.utils.workspace = true
+mlibs.cts.workspace = true
+mlibs.math.workspace = true
+meng.matter.workspace = true
 
 # The suite on the page's WebGPU (tests/*_webgpu_test.cpp; omui-devtools check browser runs it in a
 # browser): the owner takes a backend for its tests, never a backend its consumers (D-161).
 # Its run on SDL_GPU, and the field on screen from the device's own cells (tests/native/), are native only:
 # selected by target (mcpp 2026.11.16.1, #942), with what they import.
 [dev-dependencies]
-mcpplibs.mtest     = "0.11.6"
-mrender.rhi.webgpu = { path = "../../../../../mrender/rhi/webgpu" }
-mcpplibs.os        = "0.4.14"
+mcpplibs.mtest.workspace = true
+mrender.rhi.webgpu.workspace = true
+mcpplibs.os.workspace = true
 
 [test]
 discover = ["tests/*.cpp", "tests/native/*.cpp"]
@@ -47,8 +47,8 @@ discover = ["tests/*.cpp", "tests/native/*.cpp"]
 discover = ["!tests/native/**"]
 
 [target.'cfg(not(os = "emscripten"))'.dev-dependencies]
-mrender.rhi.sdl            = { path = "../../../../../mrender/rhi/sdl" }
-"meng.cellular.present" = { path = "../../present" }
-mrender.vector             = { path = "../../../../../mrender/vector" }
-mrender.raster             = { path = "../../../../../mrender/raster" }
-mlibs.geom                 = { path = "../../../../../../base/geom" }
+mrender.rhi.sdl.workspace = true
+"meng.cellular.present".workspace = true
+mrender.vector.workspace = true
+mrender.raster.workspace = true
+mlibs.geom.workspace = true

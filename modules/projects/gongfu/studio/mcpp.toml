@@ -29,15 +29,15 @@ sources  = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-mlibs.agent      = { path = "../../../base/agent" }  # the command is the subject `gongfu` behind the tool kernel (T0)
-gongfu           = { path = ".." }  # with its computer opponent (gongfu.ai)
-"gongfu.data"      = { path = "../data" }
-"gongfu.present2d" = { path = "../present2d" }
-nlohmann.json    = "3.12.0"
-mrender.raster   = { path = "../../mrender/raster" }
-mlibs.image    = { path = "../../../base/image" }
-mlibs.utils     = { path = "../../../base/utils" }
-mrender.vector = { path = "../../mrender/vector" }
+mlibs.agent.workspace = true  # the command is the subject `gongfu` behind the tool kernel (T0)
+gongfu.workspace = true  # with its computer opponent (gongfu.ai)
+"gongfu.data".workspace = true
+"gongfu.present2d".workspace = true
+nlohmann.json.workspace = true
+mrender.raster.workspace = true
+mlibs.image.workspace = true
+mlibs.utils.workspace = true
+mrender.vector.workspace = true
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest.workspace = true

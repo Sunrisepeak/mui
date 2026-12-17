@@ -32,24 +32,24 @@ sources  = ["src/*.cppm", "src/*.cpp", "src/kit/*.cppm", "src/kit/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-mrender.text = { path = "../../../mrender/text" }
-omui.core   = { path = "../../core" }
-omui.view   = { path = "../../view" }
-mrender.vector = { path = "../../../mrender/vector" }
-mlibs.memory = { path = "../../../../base/memory" }
-mrender.raster = { path = "../../../mrender/raster" }
-mlibs.geom   = { path = "../../../../base/geom" }
-mlibs.text   = { path = "../../../../content/text" }
-hanim.core          = { path = "../../../hanim/core" }
-mlibs.utils  = { path = "../../../../base/utils" }
-omui.expr    = { path = "../../expr" }              # the kit's declarative behaviours
-mlibs.json   = { path = "../../../../base/json" }   # … read as their JSON
-mlibs.xdef   = { path = "../../../../base/xdef" }   # … their snapshot's format checked first (D-209)
+mrender.text.workspace = true
+omui.core.workspace = true
+omui.view.workspace = true
+mrender.vector.workspace = true
+mlibs.memory.workspace = true
+mrender.raster.workspace = true
+mlibs.geom.workspace = true
+mlibs.text.workspace = true
+hanim.core.workspace = true
+mlibs.utils.workspace = true
+omui.expr.workspace = true              # the kit's declarative behaviours
+mlibs.json.workspace = true   # … read as their JSON
+mlibs.xdef.workspace = true   # … their snapshot's format checked first (D-209)
 
 [build-dependencies]
-omui.build = { path = "../../../../../mcpp/build", host-module = true }
-openlifa.openmui = { path = "../../../../../spec" }  # its registry/: what the contracts are generated against
+omui.build = { workspace = true, host-module = true }
+openlifa.openmui.workspace = true  # its registry/: what the contracts are generated against
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
-omui.host.headless = { path = "../../host/headless" }
+mcpplibs.mtest.workspace = true
+omui.host.headless.workspace = true

@@ -29,12 +29,12 @@ sources  = ["src/*.cppm", "src/*.cpp", "src/native/*.cpp"]
 cxxflags = ["-fno-fast-math", "-ffp-contract=off"]
 
 [dependencies]
-hanim.core         = { path = "../core" }
-mlibs.math         = { path = "../../../base/math" }
-mlibs.utils        = { path = "../../../base/utils" }
+hanim.core.workspace = true
+mlibs.math.workspace = true
+mlibs.utils.workspace = true
 # Whether the target can start threads (the Web cannot): step_all's workers.
-mcpplibs.os        = "0.4.14"
-mcpplibs.mwrap.acl = "2.1.0"
+mcpplibs.os.workspace = true
+mcpplibs.mwrap.acl.workspace = true
 
 [features]
 # glTF's skins and animations (mrender.asset reads them as numbers) as skeletons and clips: module hanim.skeleton.gltf.
@@ -43,10 +43,10 @@ gltf  = { sources = ["src/gltf/*.cppm", "src/gltf/*.cpp"] }
 agent = { sources = ["src/agent/*.cppm", "src/agent/*.cpp"] }
 
 [feature-deps.gltf]
-mrender.asset = { path = "../../mrender/asset" }
+mrender.asset.workspace = true
 
 [feature-deps.agent]
-mlibs.agent     = { path = "../../../base/agent" }
-mlibs.control   = { path = "../../../base/control" }
-mlibs.json      = { path = "../../../base/json" }
-openlifa.openas = "0.2.1"
+mlibs.agent.workspace = true
+mlibs.control.workspace = true
+mlibs.json.workspace = true
+openlifa.openas.workspace = true

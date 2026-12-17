@@ -313,6 +313,23 @@ namespace omui::devtools::consumer {
   [[nodiscard]] std::optional<std::pair<std::uint32_t, std::uint32_t>> png_size(std::string_view bytes);
   [[nodiscard]] std::set<std::string> ninja_outputs(std::string_view text);
 }
+== omui.devtools.deps
+namespace omui::devtools::deps {
+  struct Plan {
+    std::map<std::string, std::string> root;
+    std::vector<std::pair<std::string, std::string>> manifests;
+    std::size_t entries = 0;
+    std::vector<std::string> problems;
+  };
+  [[nodiscard]] std::expected<Plan, std::string> plan(const std::filesystem::path& root);
+  [[nodiscard]] std::expected<void, std::string> write(const std::filesystem::path& root, const Plan& plan);
+  struct Inherited {
+    std::vector<std::string> sourced, missing, answered;
+  };
+  Inherited resolve(toml::table& member, std::string_view member_path, const toml::table& root);
+  [[nodiscard]] std::string table_text(const std::map<std::string, std::string>& entries, std::string_view header = "[workspace.dependencies]");
+  [[nodiscard]] std::string key_text(std::string_view key, const std::set<std::string>& keys);
+}
 == omui.devtools.docs
 namespace omui::devtools::docs {
   struct Package {
@@ -617,7 +634,8 @@ namespace omui::devtools::members {
     std::vector<std::string> uses;
   };
   std::vector<std::string> listed(std::string_view root_manifest);
-  std::vector<std::string> uses_of(std::string_view member, std::string_view manifest, std::span<const std::string> all);
+  std::map<std::string, std::string> inherited(std::string_view root_manifest);
+  std::vector<std::string> uses_of(std::string_view member, std::string_view manifest, std::span<const std::string> all, const std::map<std::string, std::string>& inherited = {…});
   std::string owner_of(std::string_view file, std::span<const Member> all);
   std::vector<std::string> with_consumers(std::span<const std::string> chosen, std::span<const Member> all);
   std::vector<std::vector<std::string>> blocks(std::span<const std::string> members, std::size_t count);

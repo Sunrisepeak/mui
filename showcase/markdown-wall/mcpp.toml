@@ -39,23 +39,23 @@ sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-mlibs.text.fonts = { path = "../../modules/content/text/fonts" }  # every script it shows carried with it (D-214)
-mcpplibs.cmdline = "0.6.0"
-mrender.text = { path = "../../modules/projects/mrender/text" }
-mlibs.utils = { path = "../../modules/base/utils" }
-omui.sdk           = { path = "../../modules/projects/omui/sdk" }
-omui.ui.canvas     = { path = "../../modules/projects/omui/components/canvas" }
-omui.ui.markdown   = { path = "../../modules/projects/omui/components/markdown" }
+mlibs.text.fonts.workspace = true  # every script it shows carried with it (D-214)
+mcpplibs.cmdline.workspace = true
+mrender.text.workspace = true
+mlibs.utils.workspace = true
+omui.sdk.workspace = true
+omui.ui.canvas.workspace = true
+omui.ui.markdown.workspace = true
 
 [build-dependencies]
-omui.build = { path = "../../mcpp/build", host-module = true }
+omui.build = { workspace = true, host-module = true }
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
-omui.abi      = { path = "../../modules/projects/omui/abi" }
-omui.agent    = { path = "../../modules/projects/omui/agent" }
-omui.lang.js  = { path = "../../modules/projects/omui/lang/js" }
-mcpplibs.os      = "0.4.14"
+mcpplibs.mtest.workspace = true
+omui.abi.workspace = true
+omui.agent.workspace = true
+omui.lang.js.workspace = true
+mcpplibs.os.workspace = true
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major
 # version, and the define module a data module imports each from (none: only tools write it).

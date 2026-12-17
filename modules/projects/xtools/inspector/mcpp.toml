@@ -32,19 +32,19 @@ main = "src/main.cpp"
 sources = ["src/*.cppm", "src/*.cpp", "src/cellular/*.cppm", "src/cellular/*.cpp", "src/motion/*.cppm", "src/motion/*.cpp", "src/catalog/*.cppm"]
 
 [dependencies]
-mcpplibs.cmdline = "0.6.0"
-mlibs.utils = { path = "../../../base/utils" }
-mlibs.control = { path = "../../../base/control" }
-omui.sdk = { path = "../../../projects/omui/sdk" }
-mlibs.simulation = { path = "../../../base/simulation" }
-meng.cellular = { path = "../../../projects/meng/kernel/cellular" }
-"meng.cellular.present" = { path = "../../../projects/meng/kernel/cellular/present" }
+mcpplibs.cmdline.workspace = true
+mlibs.utils.workspace = true
+mlibs.control.workspace = true
+omui.sdk.workspace = true
+mlibs.simulation.workspace = true
+meng.cellular.workspace = true
+"meng.cellular.present".workspace = true
 # The motion workbench reads, draws and tunes hanim's animation documents.
-hanim.studio = { path = "../../../projects/hanim/studio" }
-mcpplibs.os = "0.4.14"
+hanim.studio.workspace = true
+mcpplibs.os.workspace = true
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest.workspace = true
 
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major

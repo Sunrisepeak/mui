@@ -35,16 +35,16 @@ kind = "bin"
 main = "src/markdown.cpp"
 
 [dependencies]
-mcpplibs.cmdline = "0.6.0"
-hanim.core = { path = "../../../modules/projects/hanim/core" }
-sunrisepeak.hanim = { path = "../../../modules/projects/hanim", features = ["render-vector"] }
-mrender.vector = { path = "../../../modules/projects/mrender/vector" }
-mrender.raster = { path = "../../../modules/projects/mrender/raster" }
-mlibs.geom = { path = "../../../modules/base/geom" }
-mlibs.utils = { path = "../../../modules/base/utils" }
-mlibs.math = { path = "../../../modules/base/math" }
-mlibs.image = { path = "../../../modules/base/image" }
-mlibs.markdown = { path = "../../../modules/content/markdown" }
+mcpplibs.cmdline.workspace = true
+hanim.core.workspace = true
+sunrisepeak.hanim = { workspace = true, features = ["render-vector"] }
+mrender.vector.workspace = true
+mrender.raster.workspace = true
+mlibs.geom.workspace = true
+mlibs.utils.workspace = true
+mlibs.math.workspace = true
+mlibs.image.workspace = true
+mlibs.markdown.workspace = true
 
 # The Web's programs read their input (the markdown corpus) from node's file system.
 [target.'cfg(os = "emscripten")'.build]

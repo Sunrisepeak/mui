@@ -35,21 +35,21 @@ sources = ["src/*.cppm", "src/*.cpp"]
 session = { sources = ["src/session/*.cppm", "src/session/*.cpp"] }
 
 [feature-deps.session]
-nlohmann.json = "3.12.0"
+nlohmann.json.workspace = true
 
 [dependencies]
-mlibs.utils   = { path = "../utils" }
-mlibs.json    = { path = "../json" }
+mlibs.utils.workspace = true
+mlibs.json.workspace = true
 # Authority: every request of a subject is decided there first (openas).
-mlibs.control = { path = "../control" }
-openlifa.openas = "0.2.1"
-mcpplibs.os   = "0.4.14"
+mlibs.control.workspace = true
+openlifa.openas.workspace = true
+mcpplibs.os.workspace = true
 
 [test]
 features = ["session"]  # tests/session_test.cpp
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest.workspace = true
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major
 # version, and the define module a data module imports each from (none: only tools write it).

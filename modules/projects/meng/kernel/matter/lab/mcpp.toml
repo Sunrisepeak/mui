@@ -31,26 +31,26 @@ sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-mcpplibs.cmdline = "0.6.0"
-meng.matter   = { path = ".." }
+mcpplibs.cmdline.workspace = true
+meng.matter.workspace = true
 # The lattice's world of matter as an agent's subjects (`matter-agent`: the field and the matter subject).
-meng.cellular = { path = "../../cellular", features = ["matter-agent"] }
+meng.cellular = { workspace = true, features = ["matter-agent"] }
 # Its picture: cells shaded by the look into an image, drawn through the renderer's frame entry.
-"meng.cellular.present" = { path = "../../cellular/present" }
-mrender.frame    = { path = "../../../../mrender/frame" }
-mrender.vector   = { path = "../../../../mrender/vector" }
-mrender.raster   = { path = "../../../../mrender/raster" }
-mlibs.agent      = { path = "../../../../../base/agent" }
-mlibs.control    = { path = "../../../../../base/control" }
-mlibs.json       = { path = "../../../../../base/json" }
-mlibs.image      = { path = "../../../../../base/image" }
-mlibs.geom       = { path = "../../../../../base/geom" }
-mlibs.utils      = { path = "../../../../../base/utils" }
-openlifa.openas  = "0.2.1"
-mcpplibs.os      = "0.4.14"
-nlohmann.json    = "3.12.0"
+"meng.cellular.present".workspace = true
+mrender.frame.workspace = true
+mrender.vector.workspace = true
+mrender.raster.workspace = true
+mlibs.agent.workspace = true
+mlibs.control.workspace = true
+mlibs.json.workspace = true
+mlibs.image.workspace = true
+mlibs.geom.workspace = true
+mlibs.utils.workspace = true
+openlifa.openas.workspace = true
+mcpplibs.os.workspace = true
+nlohmann.json.workspace = true
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest.workspace = true
 # lab_test: the agent contract's suite on the lab.
-mlibs.agent.cts = { path = "../../../../../base/agent/cts" }
+mlibs.agent.cts.workspace = true

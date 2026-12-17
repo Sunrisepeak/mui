@@ -34,34 +34,34 @@ sources  = ["src/*.cppm", "src/*.cpp", "src/shots/*.cpp", "code/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-mlibs.text.fonts = { path = "../../modules/content/text/fonts" }  # every script it shows carried with it (D-214)
-mrender.text = { path = "../../modules/projects/mrender/text" }
-hanim.core = { path = "../../modules/projects/hanim/core" }
-mlibs.utils = { path = "../../modules/base/utils" }
-omui.sdk                         = { path = "../../modules/projects/omui/sdk" }
-mlibs.text.harfbuzz              = { path = "../../modules/content/text/harfbuzz" }  # the shaper its shots' fonts are read with
-omui.theme                     = { path = "../../modules/projects/omui/theme" }
-hanim.timeline                    = { path = "../../modules/projects/hanim/timeline" }
-meng.video                     = { path = "../../modules/projects/meng/kernel/video" }
-"meng.video.webm"                = { path = "../../modules/projects/meng/kernel/video/webm" }
-meng.audio                       = { path = "../../modules/projects/meng/kernel/audio" }
-omui.ui.canvas                 = { path = "../../modules/projects/omui/components/canvas" }
-omui.ui.timeline                 = { path = "../../modules/projects/omui/components/timeline" }
-omui.abi                         = { path = "../../modules/projects/omui/abi" }
-omui.lang                      = { path = "../../modules/projects/omui/lang" }
-"omui.lang.js"                   = { path = "../../modules/projects/omui/lang/js" }
-"omui.lang.ts"                   = { path = "../../modules/projects/omui/lang/ts" }  # --dir: an edited data module evaluated
-mlibs.json                       = { path = "../../modules/base/json" }
-mlibs.xdef = { path = "../../modules/base/xdef" }  # a snapshot's format checked first (D-209)
-omui.showcase.markdown_wall      = { path = "../markdown-wall" }
-omui.showcase.style_gallery      = { path = "../style-gallery" }
-omui.showcase.widget_breakout  = { path = "../widget-breakout" }
-"omui.showcase.widget_breakout.headless" = { path = "../widget-breakout/headless" }  # its simulation (src/sim)
-mcpplibs.cmdline                    = "0.6.0"
-mcpplibs.os                         = "0.4.14"
+mlibs.text.fonts.workspace = true  # every script it shows carried with it (D-214)
+mrender.text.workspace = true
+hanim.core.workspace = true
+mlibs.utils.workspace = true
+omui.sdk.workspace = true
+mlibs.text.harfbuzz.workspace = true  # the shaper its shots' fonts are read with
+omui.theme.workspace = true
+hanim.timeline.workspace = true
+meng.video.workspace = true
+"meng.video.webm".workspace = true
+meng.audio.workspace = true
+omui.ui.canvas.workspace = true
+omui.ui.timeline.workspace = true
+omui.abi.workspace = true
+omui.lang.workspace = true
+"omui.lang.js".workspace = true
+"omui.lang.ts".workspace = true  # --dir: an edited data module evaluated
+mlibs.json.workspace = true
+mlibs.xdef.workspace = true  # a snapshot's format checked first (D-209)
+omui.showcase.markdown_wall.workspace = true
+omui.showcase.style_gallery.workspace = true
+omui.showcase.widget_breakout.workspace = true
+"omui.showcase.widget_breakout.headless".workspace = true  # its simulation (src/sim)
+mcpplibs.cmdline.workspace = true
+mcpplibs.os.workspace = true
 
 [build-dependencies]
-omui.build = { path = "../../mcpp/build", host-module = true }
+omui.build = { workspace = true, host-module = true }
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest.workspace = true

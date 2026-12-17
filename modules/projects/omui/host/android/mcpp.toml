@@ -39,14 +39,14 @@ libraries = ["android", "log"]
 link_library_dirs = ["link"]
 
 [dependencies]
-omui.core      = { path = "../../core" }
-omui.view      = { path = "../../view" }
-omui.semantic  = { path = "../../semantic" }
-omui.agent     = { path = "../../agent" }
-mrender.raster = { path = "../../../mrender/raster" }
-mrender.vector = { path = "../../../mrender/vector" }
+omui.core.workspace = true
+omui.view.workspace = true
+omui.semantic.workspace = true
+omui.agent.workspace = true
+mrender.raster.workspace = true
+mrender.vector.workspace = true
 # The frame's entry: the host hands its layers to the renderer, which composes (D-162).
-mrender.frame = { path = "../../../mrender/frame" }
-mrender.text   = { path = "../../../mrender/text" }
-mlibs.text     = { path = "../../../../content/text" }
-mcpplibs.os    = "0.4.14"
+mrender.frame.workspace = true
+mrender.text.workspace = true
+mlibs.text.workspace = true
+mcpplibs.os.workspace = true

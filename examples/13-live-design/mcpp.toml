@@ -40,17 +40,17 @@ kind = "bin"
 main = { from = "omui.entry.player/closure" }  # the components its scripts name (build.mcpp: closure(), B7b)
 
 [dependencies]
-omui.entry.player = { path = "../../modules/projects/omui/entry/player" }
+omui.entry.player.workspace = true
 
 # Its build program (build.mcpp): the page on the Web (omui build --web).
 [build-dependencies]
-omui.build = { path = "../../mcpp/build", host-module = true }
+omui.build = { workspace = true, host-module = true }
 
 [dev-dependencies]
-mcpplibs.mtest     = "0.11.6"
-mcpplibs.os        = "0.4.14"
-mlibs.agent        = { path = "../../modules/base/agent" }
-omui.player        = { path = "../../modules/projects/omui/player" }
-omui.designer      = { path = "../../modules/projects/omui/designer" }
-omui.lang.js       = { path = "../../modules/projects/omui/lang/js" }
-omui.lang.ts     = { path = "../../modules/projects/omui/lang/ts" }
+mcpplibs.mtest.workspace = true
+mcpplibs.os.workspace = true
+mlibs.agent.workspace = true
+omui.player.workspace = true
+omui.designer.workspace = true
+omui.lang.js.workspace = true
+omui.lang.ts.workspace = true

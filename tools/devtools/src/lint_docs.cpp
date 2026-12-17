@@ -5,16 +5,19 @@
 // An excerpt is marked by the line right before its block:
 //   <!-- code: examples/03-counter/src/tally.cpp#view -->   the region `view` of that file
 //   <!-- code: modules/…/toast.animation.xdef.json -->      the whole file (data, which has no comments)
+//   <!-- code: omui:examples/03-counter/src/tally.cpp#view -->  another repository's file, by its path there
 // and the region is delimited in the file by the lines `// docs: view` and `// docs: end`. The block is the
 // region's text with its common indentation removed.
 module mlibs.devtools.lint;
 
 import std;
 import :tree;
+import mlibs.devtools.repos;
 
 namespace mlibs::devtools::lint {
 
 namespace fs = std::filesystem;
+namespace repos = mlibs::devtools::repos;
 
 namespace {
 
@@ -138,16 +141,21 @@ Guide check_guide(const Workspace& workspace, const std::string& rel, std::strin
         const auto hash = named.find('#');
         const std::string file(named.substr(0, hash));
         const std::string region = hash == std::string_view::npos ? std::string{} : std::string(named.substr(hash + 1));
-        if (file.contains("..") || file.starts_with('/') || file.contains("/target/")) {
+        // `<repository>:<path>`: a file of that repository (its own CI runs it), found through the repositories' table
+        // here and beside this checkout in a repository of its own; a plain path is this tree's.
+        const auto colon = file.find(':');
+        const bool elsewhere = colon != std::string::npos && file.find('/') > colon;
+        const std::string path = elsewhere ? file.substr(colon + 1) : file;
+        if (path.contains("..") || path.starts_with('/') || path.contains("/target/")) {
             add(*marker + 1, std::format("`{}`: name the file from the repository's root", file));
             continue;
         }
-        const auto source = read_text(workspace.root / path_of(file));
+        const auto source = read_text(elsewhere ? repos::in_tree(workspace.root, file.substr(0, colon), path) : workspace.root / path_of(path));
         if (!source) {
-            add(*marker + 1, std::format("`{}` does not exist: name a file from the repository's root", file));
+            add(*marker + 1, std::format("`{}` does not exist: name a file from the repository's root (`<repository>:<path>` for another repository's)", file));
             continue;
         }
-        if (!in_member(file)) {
+        if (!elsewhere && !in_member(file)) {
             add(*marker + 1, std::format("`{}` is in no workspace member, so CI neither builds nor runs it: take the excerpt from a member's source, test or data", file));
             continue;
         }

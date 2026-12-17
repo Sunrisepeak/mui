@@ -8,7 +8,7 @@
 
 标准定义自带 17 种材料（空气、水、冰、蒸汽、木、灰、石、沙、油、岩浆、火药、铁……）和 19 条规律，可以直接用。自己的定义是一份数据，作为包叠加在它上面——甚至可以是世界原本没有的规律，比如这里的磁：
 
-<!-- code: modules/projects/meng/kernel/matter/packs/magnetism.matter.xdef.ts -->
+<!-- code: meng:modules/kernel/matter/packs/magnetism.matter.xdef.ts -->
 ```ts
 // A law the world did not have (meng.matter; the foundation plan's §6.15, D-181, D-182): magnetism, as a pack
 // laid over the standard definition. A lodestone gives a field; the field spreads through everything and fades;
@@ -46,7 +46,7 @@ export default defineMatter({
 
 世界是一张 0.1 米一格的格点，加上由格子组成的刚体和飞在空中的格子。下面出自物质套件的测试（其中的 `material` 取标准定义里的一种材料）：
 
-<!-- code: modules/projects/meng/kernel/matter/cts/tests/cts/ladder_test.cpp#cavern -->
+<!-- code: meng:modules/kernel/matter/cts/tests/cts/ladder_test.cpp#cavern -->
 ```cpp
 // A cavern with a fire of its own: a floor, a post of wood alight at its foot, a crate afloat in a pool.
 std::unique_ptr<bodies::MatterWorld> cavern() {
@@ -66,7 +66,7 @@ std::unique_ptr<bodies::MatterWorld> cavern() {
 
 游戏的关卡是数据：`defineWorld`（`omui/define`）由图例（一格一个字符，每个字符是一种材料，或者游戏赋予它的角色）和若干行组成，行可以由模块用代码画出来；它求值成游戏读取的 JSON。Kiln 的洞穴就是这样写的（`showcase/kiln/levels/`；图例与画笔在 `cavern.ts`）：
 
-<!-- code: showcase/kiln/levels/first.world.xdef.ts -->
+<!-- code: showcase:works/kiln/levels/first.world.xdef.ts -->
 ```ts
 // The first cavern: a barricade of wood to burn, a pool with a crate afloat, a stone wall to blast, lava to cool
 // into a floor, the exit beyond. Two bombs.
@@ -91,7 +91,7 @@ export default defineWorld({
 
 世界是一个确定的值；下面出自物质套件的测试（`make` 搭出一个有刚体、水和着火木头的场景）：
 
-<!-- code: modules/projects/meng/kernel/matter/cts/tests/cts/coupling_test.cpp#branch -->
+<!-- code: meng:modules/kernel/matter/cts/tests/cts/coupling_test.cpp#branch -->
 ```cpp
 auto world = make(true);
 for (int frame = 0; frame < 60; ++frame) world->step();
@@ -119,7 +119,7 @@ expect(branched) << "the branch ran on as the original did";
 
 画一个世界：画面读取世界，再把显示列表交给 CPU 参考渲染器（出自阶梯的测试）：
 
-<!-- code: modules/projects/meng/kernel/matter/cts/tests/cts/ladder_test.cpp#shown -->
+<!-- code: meng:modules/kernel/matter/cts/tests/cts/ladder_test.cpp#shown -->
 ```cpp
 struct Shown {
     mrender::ImageStore images;
@@ -155,7 +155,7 @@ matter-lab run lab            # 一行一个请求
 
 实验台的测试回放的一段会话，画面存在它旁边（`media/`）：
 
-<!-- code: modules/projects/meng/kernel/matter/lab/media/coal-beside-wood.jsonl -->
+<!-- code: meng:modules/kernel/matter/lab/media/coal-beside-wood.jsonl -->
 ```jsonl
 {"op":"matter.place","material":"stone","region":[0,29,64,3]}
 {"op":"matter.place","material":"stone","region":[30,22,2,7]}

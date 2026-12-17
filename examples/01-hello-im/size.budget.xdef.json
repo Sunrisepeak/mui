@@ -1,5 +1,5 @@
 {
-  "about": "What the smallest desktop application loads (B3; omui-devtools check size --native): example 01 built as dist builds it (-O3, NDEBUG) with its symbol table kept, the allocated sections of its program counted (.bss and the symbols left out). Bytes.",
+  "about": "What the smallest desktop application loads (B3; check size --native): example 01 built as dist builds it (-O3, NDEBUG) with its symbol table kept, the allocated sections of its program counted (.bss and the symbols left out). Bytes.",
   "budgets": [
     {
       "metric": "program.shipped",

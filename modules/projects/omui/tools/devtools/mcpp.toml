@@ -49,4 +49,4 @@ mcpplibs.mtest = "0.11.6"
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major version.
 [package.metadata.openmui.xdef]
-kinds = { budget = 1, sweep = 1 }
+kinds = { sweep = 1 }

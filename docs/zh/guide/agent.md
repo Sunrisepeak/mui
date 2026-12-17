@@ -30,7 +30,7 @@ omui mcp            # 一个 MCP 服务：读树、找节点、操作、等待�
 - Agent 不能冒充人，不能替自己批准。
 - 权限由人定，写在 `omui.config.ts`；`omui new` 写下的就是这一份（开发时全开；发布后不可撤销的先问人）：
 
-<!-- code: modules/projects/omui/sdk/templates/app-ts/omui.config.ts.in -->
+<!-- code: omui:templates/app-ts/omui.config.ts.in -->
 ```ts
 // How far agents may go and what the recorder keeps, in development (`omui
 // dev`) and in a release (`omui run`). These are the defaults; a switch given

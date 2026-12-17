@@ -401,8 +401,14 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
                     "(D-174: the surface is designed first)");
             } else if (text == "subject") {
                 if (!catalogs()) add("agent-surface", where, "is a subject without a catalog of its own (<product>.ops.xdef.ts)");
-                if (!std::regex_search(read_text(root / path_of(one.member) / "README.md").value_or(""), heading))
-                    add("agent-surface", one.member + "/README.md",
+                // The package's README as its repository has it (hanim's package is a directory of its own there, its
+                // README a file of the project's repository/ here).
+                const Place landed = workspace.place(one.member);
+                const std::string readme = (landed.repository ? workspace.here(landed.repository->name, landed.path.empty() ? "README.md" : landed.path + "/README.md")
+                                                              : std::nullopt)
+                                               .value_or(one.member + "/README.md");
+                if (!std::regex_search(read_text(root / path_of(readme)).value_or(""), heading))
+                    add("agent-surface", readme,
                         "is a subject's and has no \"Agent surface\" section (subject and addresses, observation, operations and effects, causes, preview and "
                         "time, budgets and tiers, what it cannot do)");
                 std::vector<std::string> holders{one.member};

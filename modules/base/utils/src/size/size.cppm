@@ -1,4 +1,4 @@
-// omui.gen.size — where a program's bytes go: a WebAssembly program's (W8,
+// mlibs.size — where a program's bytes go: a WebAssembly program's (W8,
 // the Web's delivery: what a page downloads before its first frame, and what
 // splitting the heavy pages would save, Q-38) and an ELF program's (B3: a
 // desktop distribution's, its symbol table read). Its sections; its code by
@@ -8,11 +8,11 @@
 // name section an analysis build keeps (emscripten's --profiling-funcs: the
 // same code, its functions' names kept; an ELF program's symbol table, which
 // a build that is not stripped has). Without one, the sections only.
-export module omui.gen.size;
+export module mlibs.size;
 
 import std;
 
-export namespace omui::gen {
+export namespace mlibs::size {
 
 struct SizeEntry {
     std::string name;
@@ -61,4 +61,4 @@ struct WasmSizeAsked {
 [[nodiscard]] std::string to_json(const SizeReport& report);
 [[nodiscard]] std::string to_markdown(const SizeReport& report, std::size_t owners = 40);
 
-}  // namespace omui::gen
+}  // namespace mlibs::size

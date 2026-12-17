@@ -28,7 +28,7 @@ omui dev                      # 开发模式：保存即生效；有 Meng Studio
 
 `app/main.ts` 就是整个应用（[Meng Studio 的 Live Design 例子](../../../modules/projects/mstudio/examples/live-design) 就从它开始）：
 
-<!-- code: modules/projects/mstudio/examples/live-design/design/start.ts#counter -->
+<!-- code: mstudio:examples/live-design/design/start.ts#counter -->
 ```ts
 import { signal, fmt, column, text, button, mount } from "openmui";
 

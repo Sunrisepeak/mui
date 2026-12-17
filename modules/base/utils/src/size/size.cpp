@@ -1,9 +1,9 @@
 // Reading a WebAssembly binary's sections, code bodies and name section.
-module omui.gen.size;
+module mlibs.size;
 
 import std;
 
-namespace omui::gen {
+namespace mlibs::size {
 
 namespace {
 
@@ -352,4 +352,4 @@ std::string to_markdown(const SizeReport& r, std::size_t owners) {
     return out;
 }
 
-}  // namespace omui::gen
+}  // namespace mlibs::size

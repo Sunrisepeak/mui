@@ -123,7 +123,9 @@ std::filesystem::path in_tree(const std::filesystem::path& root, std::string_vie
     // A repository of its own: its own path, or the checkout of a repository below beside it.
     std::error_code error;
     if (std::filesystem::exists(root / at(std::format("{}.project.xdef.ts", repository)), error)) return root / at(path);
-    return root.parent_path() / at(repository) / at(path);
+    auto here = std::filesystem::absolute(root).lexically_normal();
+    if (!here.has_filename()) here = here.parent_path();  // "x/." is "x/": its directory, not its parent
+    return here.parent_path() / at(repository) / at(path);
 }
 
 }  // namespace mlibs::devtools::repos

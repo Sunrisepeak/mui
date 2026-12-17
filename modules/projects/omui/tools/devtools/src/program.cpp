@@ -82,19 +82,6 @@ int check_step(std::string_view name, const cmd::ParsedArgs& given, const fs::pa
     }
     if (name == "web") return step::web(root, given.value("profile").value_or("wasm-test"));
     if (name == "reflect") return step::reflect(root, given.value("profile").value_or("dev"));
-    if (name == "size") {
-        if (!given.value("package")) {
-            std::cerr << "omui-devtools check size: -p MEMBER\n";
-            return 2;
-        }
-        step::Size asked;
-        asked.package = *given.value("package");
-        asked.json = mcpplibs::os::fs::from_utf8(given.value("json").value_or(""));
-        asked.markdown = mcpplibs::os::fs::from_utf8(given.value("markdown").value_or(""));
-        asked.native = given.is_flag_set("native");
-        asked.budget = mcpplibs::os::fs::from_utf8(given.value("budget").value_or(""));
-        return step::size(root, asked);
-    }
     std::vector<std::string> profile;
     if (const auto chosen = given.value("profile")) profile = {"--profile", *chosen};
     if (name == "sweep") return step::sweep(root, profile);
@@ -181,14 +168,6 @@ std::vector<Command> commands() {
                        .action([](const cmd::ParsedArgs& given) { return atspi_command(given, root()); })});
     out.push_back({.app = cmd::App("features").description("M0 ⑤: a feature selects one of two exclusive sources; both at once is refused")
                        .action([](const cmd::ParsedArgs& given) { return check_step("features", given, root()); }), .group = "check", .group_description = "CI's acceptance steps: each builds what it needs, runs it and holds the result"});
-    out.push_back({.app = cmd::App("size")
-        .description("A package's WebAssembly bytes as a release ships them (or, --native, this machine's program as dist builds it), by owner; held to a budget when given")
-        .option(Option("native").help("this machine's program in the size profile (dist's code, its symbols kept), not the Web's"))
-        .option(Option("package").short_name('p').takes_value().value_name("MEMBER").help("the program's package"))
-        .option(Option("json").takes_value().value_name("FILE").help("the report (default: target/<package>.wasm-size.json)"))
-        .option(Option("markdown").takes_value().value_name("FILE").help("the report as a table"))
-        .option(Option("budget").takes_value().value_name("FILE").help("its budgets (<name>.budget.xdef.json)"))
-                       .action([](const cmd::ParsedArgs& given) { return check_step("size", given, root()); }), .group = "check"});
     out.push_back({.app = cmd::App("templates")
         .description("Each template rendered as mcpp new renders it, pointed at this checkout, built and tested; a site's (oweb:docs) built and its site read")
         .option(Option("only").takes_value().value_name("NAME").help("one template: app-ts, component, oweb:docs …"))

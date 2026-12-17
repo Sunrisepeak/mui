@@ -8,7 +8,7 @@
 
 一个游戏是一个类型：它的状态、输入、一步、给玩家看的东西。下面是运行时自己测试里的一个小游戏，一条线上的追逐：
 
-<!-- code: modules/projects/meng/game/runtime/tests/runtime_test.cpp#chase -->
+<!-- code: meng:modules/game/runtime/tests/runtime_test.cpp#chase -->
 ```cpp
 // The player walks a line after a mark that jumps when reached; five catches end it.
 struct Chase {

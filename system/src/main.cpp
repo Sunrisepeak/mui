@@ -10,6 +10,7 @@ import mlibs.hash;
 import mlibs.image;
 import mlibs.version;
 import mlibs.devtools.program;
+import mlibs.devtools.repos;
 import mlibs.devtools.run;
 import omui.devtools.check;
 import omui.devtools.program;
@@ -519,6 +520,27 @@ int platforms(const cmd::ParsedArgs& options, const fs::path& root) {
 
 // `split REPOSITORY` / `split --all [--test]`: a repository of the split exported from this tree (SP7).
 int split_command(const cmd::ParsedArgs& asked, const fs::path& root) {
+    if (const auto where = asked.value("where")) {
+        // Where each path of this tree lands: `<repository>:<path>` (the form a document names another repository's file
+        // by), `<address>` for the specification's, or nothing.
+        const auto table = mlibs::devtools::repos::read(root);
+        if (!table || !*table) {
+            std::cerr << run::program_name() << " split --where: " << (table ? std::string("this tree has no mui.repos.xdef.ts") : table.error()) << '\n';
+            return 2;
+        }
+        int missing = 0;
+        for (const auto part : std::views::split(std::string_view(*where), ',')) {
+            const std::string path(part.begin(), part.end());
+            if (const auto external = (*table)->external_of(path)) std::println("{}\t{}", path, (*table)->external.at(*external));
+            else if (const auto landed = (*table)->place(path))
+                std::println("{}\t{}:{}", path, (*table)->repositories[landed->repository].name, landed->path);
+            else {
+                std::println("{}\t(none)", path);
+                ++missing;
+            }
+        }
+        return missing == 0 ? 0 : 1;
+    }
     if (asked.is_flag_set("all")) {
         const fs::path out = asked.value("out") ? mcpplibs::os::fs::from_utf8(*asked.value("out")) : root / "target" / "split";
         auto written = mui::system::split::write_all(root, out);
@@ -602,6 +624,7 @@ std::vector<Command> commands() {
         .description("A repository of the split exported from this tree (mui.repos.xdef.ts; design 2026-12-17 SP7): its files where they land, its members' dependencies rewritten, a root manifest of its own")
         .arg(cmd::Arg("repository").help("its name (omui, mlibs, …); with --all, none"))
         .option(Option("all").help("every repository and the specification beside one another under --out (the drill: a lower repository reached beside it, by path)"))
+        .option(Option("where").takes_value().value_name("PATH,…").help("only say where each path of this tree lands, as <repository>:<path>"))
         .option(Option("test").help("with --all: then each repository tested as a workspace of its own, lowest first (mcpp test --workspace)"))
         .option(Option("only").takes_value().value_name("A,B").help("with --test: these repositories only"))
         .option(Option("profile").takes_value().value_name("NAME").help("with --test: the profile (default: ci)"))

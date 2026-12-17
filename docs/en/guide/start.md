@@ -28,7 +28,7 @@ omui dev                      # development mode: a save shows at once; with Men
 
 `app/main.ts` is the whole application (as [Meng Studio's Live Design example](../../../modules/projects/mstudio/examples/live-design) starts):
 
-<!-- code: modules/projects/mstudio/examples/live-design/design/start.ts#counter -->
+<!-- code: mstudio:examples/live-design/design/start.ts#counter -->
 ```ts
 import { signal, fmt, column, text, button, mount } from "openmui";
 

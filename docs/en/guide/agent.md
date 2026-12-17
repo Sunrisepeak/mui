@@ -30,7 +30,7 @@ Registered as an agent's MCP server, it lets the agent drive your running applic
 - An agent cannot claim to be the person, nor approve its own request.
 - Permission is a person's, written in `omui.config.ts`; `omui new` writes this one (everything in development; in a release, a person is asked before what cannot be undone):
 
-<!-- code: modules/projects/omui/sdk/templates/app-ts/omui.config.ts.in -->
+<!-- code: omui:templates/app-ts/omui.config.ts.in -->
 ```ts
 // How far agents may go and what the recorder keeps, in development (`omui
 // dev`) and in a release (`omui run`). These are the defaults; a switch given

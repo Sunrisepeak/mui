@@ -8,7 +8,7 @@ A game here is three things: a **state** (data copied whole), a **step** (a stat
 
 A game is a type with its state, its input, a step and what a player is shown. A small one from the runtime's own tests, a chase on a line:
 
-<!-- code: modules/projects/meng/game/runtime/tests/runtime_test.cpp#chase -->
+<!-- code: meng:modules/game/runtime/tests/runtime_test.cpp#chase -->
 ```cpp
 // The player walks a line after a mark that jumps when reached; five catches end it.
 struct Chase {

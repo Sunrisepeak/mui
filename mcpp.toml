@@ -283,16 +283,16 @@ opt     = 1
 debug   = false
 ldflags = ["-sASYNCIFY=1", "-sASYNCIFY_STACK_SIZE=65536", "-sEXIT_RUNTIME=1"]
 
-# The Web's bytes, looked into (W8; omui-devtools check size): the release
+# The Web's bytes, looked into (W8; check size, mlibs.devtools): the release
 # build's code (-O2) with its functions' names kept in a name section, for
-# `omui-gen wasm-size` to say where they go.
+# mlibs.size to say where they go.
 [workspace.profile.wasm-size]
 opt     = 2
 debug   = false
 ldflags = ["--profiling-funcs"]
 
-# A program's bytes, looked into (B3; omui-devtools check size --native): dist's code (-O3, NDEBUG, trimmed paths)
-# with its symbol table kept, for `omui-gen size` to say which owner each byte is; dist strips it.
+# A program's bytes, looked into (B3; check size --native, mlibs.devtools): dist's code (-O3, NDEBUG, trimmed paths)
+# with its symbol table kept, for mlibs.size to say which owner each byte is; dist strips it.
 [workspace.profile.size]
 opt        = 3
 debug      = false
@@ -300,9 +300,9 @@ strip      = false
 ndebug     = true
 trim_paths = true
 
-# A program built for the fewest bytes, looked into (omui-devtools check size --native, for a budget whose rows say
+# A program built for the fewest bytes, looked into (check size --native, for a budget whose rows say
 # `"profile": "small"`): the terminal's two tiers are compiled size-optimised (terminal design §5) — -Oz, NDEBUG, trimmed
-# paths, its symbol table kept for `omui-gen size` as the size profile's is.
+# paths, its symbol table kept for mlibs.size as the size profile's is.
 [workspace.profile.small]
 opt        = "z"
 debug      = false

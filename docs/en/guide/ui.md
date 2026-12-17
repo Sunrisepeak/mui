@@ -16,7 +16,7 @@ The three mix in one application and share state and commands ([example 12](../.
 
 [Example 02](../../../examples/02-hello-ts), text statistics, whole:
 
-<!-- code: examples/02-hello-ts/logic/main.ts#statistics -->
+<!-- code: omui:examples/02-hello-ts/logic/main.ts#statistics -->
 ```ts
 import { signal, fmt, call, select, eq, column, row, text, textBox, button, mount } from "openmui";
 
@@ -53,7 +53,7 @@ mount("main", column({ padding: 16, gap: 10 }, [
 
 In C++ it is the same tree, with the same signals: [example 03](../../../examples/03-counter)'s tally (its TypeScript twin, `ts/tally.ts`, builds the same tree; immediate mode is [example 01](../../../examples/01-hello-im)):
 
-<!-- code: examples/03-counter/src/tally.cpp#view -->
+<!-- code: omui:examples/03-counter/src/tally.cpp#view -->
 ```cpp
 omui::View view(const State& s) {
     using namespace omui;

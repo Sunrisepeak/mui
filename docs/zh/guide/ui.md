@@ -16,7 +16,7 @@
 
 [例子 02](../../../examples/02-hello-ts)（文本统计）的全部代码：
 
-<!-- code: examples/02-hello-ts/logic/main.ts#statistics -->
+<!-- code: omui:examples/02-hello-ts/logic/main.ts#statistics -->
 ```ts
 import { signal, fmt, call, select, eq, column, row, text, textBox, button, mount } from "openmui";
 
@@ -53,7 +53,7 @@ mount("main", column({ padding: 16, gap: 10 }, [
 
 C++ 里是同一棵树、同样的 signal：[例子 03](../../../examples/03-counter) 的计数器（它的 TypeScript 版 `ts/tally.ts` 建出同一棵树；即时模式见[例子 01](../../../examples/01-hello-im)）：
 
-<!-- code: examples/03-counter/src/tally.cpp#view -->
+<!-- code: omui:examples/03-counter/src/tally.cpp#view -->
 ```cpp
 omui::View view(const State& s) {
     using namespace omui;

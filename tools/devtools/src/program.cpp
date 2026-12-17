@@ -23,6 +23,7 @@ import mlibs.devtools.members;
 import mlibs.devtools.rename;
 import mlibs.devtools.repos;
 import mlibs.devtools.run;
+import mlibs.devtools.size;
 
 namespace mlibs::devtools::program {
 
@@ -790,9 +791,34 @@ int gpu_command(const cmd::ParsedArgs& given) {
 
 const fs::path& root() { return line_root(); }
 
+namespace {
+
+// `check size -p MEMBER`: a program's bytes, held to its budget when given.
+int size_command(const cmd::ParsedArgs& given, const fs::path& root) {
+    if (!given.value("package")) {
+        std::cerr << run::program_name() << " check size: -p MEMBER\n";
+        return 2;
+    }
+    return mlibs::devtools::size::size(root, {.package = *given.value("package"),
+                                              .json = mcpplibs::os::fs::from_utf8(given.value("json").value_or("")),
+                                              .markdown = mcpplibs::os::fs::from_utf8(given.value("markdown").value_or("")),
+                                              .budget = mcpplibs::os::fs::from_utf8(given.value("budget").value_or("")),
+                                              .native = given.is_flag_set("native")});
+}
+
+}  // namespace
+
 std::vector<Command> generic() {
     using cmd::Arg, cmd::Option;
     std::vector<Command> out;
+    out.push_back({.app = cmd::App("size")
+        .description("A package's WebAssembly bytes as a release ships them (or, --native, this machine's program as dist builds it), by owner; held to a budget when given")
+        .option(Option("native").help("this machine's program in the size profile (dist's code, its symbols kept), not the Web's"))
+        .option(Option("package").short_name('p').takes_value().value_name("MEMBER").help("the program's package"))
+        .option(Option("json").takes_value().value_name("FILE").help("the report (default: target/<package>.wasm-size.json)"))
+        .option(Option("markdown").takes_value().value_name("FILE").help("the report as a table"))
+        .option(Option("budget").takes_value().value_name("FILE").help("its budgets (<name>.budget.xdef.json)"))
+                       .action([](const cmd::ParsedArgs& given) { return size_command(given, root()); }), .group = "check", .group_description = "The acceptance steps: each builds what it needs, runs it and holds the result"});
     out.push_back({.app = cmd::App("ci")
             .description("A CI run read row by row and set against STATUS's red list (exit 1 when a failure is new)")
             .option(Option("status").takes_value().value_name("FILE").help("the red list (default: .agents/docs/STATUS.md)"))

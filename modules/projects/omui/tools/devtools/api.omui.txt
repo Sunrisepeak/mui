@@ -154,15 +154,7 @@ namespace omui::devtools::cdp {
 }
 == omui.devtools.check
 namespace omui::devtools::check {
-  struct Size {
-    std::string package;
-    std::filesystem::path json;
-    std::filesystem::path markdown;
-    std::filesystem::path budget;
-    bool native = false;
-  };
   [[nodiscard]] int features(const std::filesystem::path& root);
-  [[nodiscard]] int size(const std::filesystem::path& root, const Size& asked);
   [[nodiscard]] int templates(const std::filesystem::path& root, std::string_view only = {…});
   [[nodiscard]] int reflect(const std::filesystem::path& root, std::string_view profile);
   [[nodiscard]] int sweep(const std::filesystem::path& root, const std::vector<std::string>& profile_args);
@@ -198,8 +190,6 @@ namespace omui::devtools::check {
   };
   [[nodiscard]] int scroll(const std::filesystem::path& root, const Scroll& asked);
   [[nodiscard]] std::expected<std::string, std::string> render(std::string_view text, const std::map<std::string, std::string>& values);
-  [[nodiscard]] std::vector<std::string> over_budget(const std::map<std::string, std::uint64_t>& measured, std::string_view budget_text, std::string_view profile = {…}, std::string_view fallback = {…});
-  [[nodiscard]] std::vector<std::string> budget_profiles(std::string_view budget_text, std::string_view fallback);
 }
 == omui.devtools.pages
 namespace omui::devtools::pages {

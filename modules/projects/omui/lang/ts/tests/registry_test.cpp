@@ -24,7 +24,8 @@ UTest cases{"lang.ts registry", [] {
         };
         const auto written = [](std::span<const std::string_view> kinds) { return std::set<std::string>(kinds.begin(), kinds.end()); };
         expect(registered("openmui/define") == written(omui::lang::ts::spec_kinds));
-        expect(registered("omui/define") == written(omui::lang::ts::omui_kinds));
+        // omui's define module: what its owners register (omui.lang.ts; mrender.effect the effect, the kind it reads).
+        expect(registered("omui/define", true) == written(omui::lang::ts::omui_kinds));
         // The foundation's, which omui's tools read: what its owners register (mlibs.control.gen, mlibs.project).
         expect(registered("mlibs/define", true) == written(omui::lang::ts::foundation_kinds));
     };

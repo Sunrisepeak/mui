@@ -399,3 +399,16 @@ namespace mlibs::devtools::run {
   [[nodiscard]] std::string_view program_name();
   void name_program(std::string_view name);
 }
+== mlibs.devtools.size
+namespace mlibs::devtools::size {
+  struct Size {
+    std::string package;
+    std::filesystem::path json;
+    std::filesystem::path markdown;
+    std::filesystem::path budget;
+    bool native = false;
+  };
+  [[nodiscard]] int size(const std::filesystem::path& root, const Size& asked);
+  [[nodiscard]] std::vector<std::string> over_budget(const std::map<std::string, std::uint64_t>& measured, std::string_view budget_text, std::string_view profile = {…}, std::string_view fallback = {…});
+  [[nodiscard]] std::vector<std::string> budget_profiles(std::string_view budget_text, std::string_view fallback);
+}

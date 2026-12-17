@@ -44,7 +44,7 @@
 //   omui-gen size <program: .wasm or ELF> [--json <out.json>] [--markdown <out.md>] [--top N]
 //       where a program's bytes go (WebAssembly or ELF): its sections, its code
 //       by owner (module, namespace, C library) and its largest symbols (W8, B3;
-//       omui.gen.size — names from a name section or a symbol table)
+//       mlibs.size — names from a name section or a symbol table)
 //       openmui.i18n's locale packs (*.locale.xdef.json) and likely subtags
 //       openmui.unicode's tables (and a subset of the UCD's conformance tests)
 //
@@ -59,7 +59,7 @@ import omui.gen.emit;
 import omui.gen.unicode;
 import omui.gen.cldr;
 import omui.gen.dist_toy;
-import omui.gen.size;
+import mlibs.size;
 import omui.gen.closure;
 import omui.lang.ts;
 import nlohmann.json;
@@ -515,14 +515,14 @@ int size_main(const mcpplibs::cmdline::ParsedArgs& args) {
     }
     const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     // A release's functions named by its symbol map, and some of them only (a split program's first half).
-    omui::gen::WasmSizeAsked asked{.top = top};
+    mlibs::size::WasmSizeAsked asked{.top = top};
     if (const auto map = args.value("names")) {
         const auto text = read(std::filesystem::path(*map));
         if (!text) {
             std::println(std::cerr, "omui-gen size: cannot read {}", *map);
             return 1;
         }
-        asked.names = omui::gen::symbol_map(*text);
+        asked.names = mlibs::size::symbol_map(*text);
     }
     if (const auto listed = args.value("only")) {
         const auto text = read(std::filesystem::path(*listed));
@@ -537,7 +537,7 @@ int size_main(const mcpplibs::cmdline::ParsedArgs& args) {
             if (std::from_chars(entry.data(), entry.data() + entry.size(), index).ec == std::errc{}) asked.only->insert(index);
         }
     }
-    auto r = asked.names.empty() && !asked.only ? omui::gen::program_size(bytes, top) : omui::gen::wasm_size(bytes, asked);
+    auto r = asked.names.empty() && !asked.only ? mlibs::size::program_size(bytes, top) : mlibs::size::wasm_size(bytes, asked);
     if (!r) {
         std::println(std::cerr, "omui-gen size: {}: {}", file, r.error());
         return 1;
@@ -547,8 +547,8 @@ int size_main(const mcpplibs::cmdline::ParsedArgs& args) {
         o << text;
         return static_cast<bool>(o);
     };
-    if (!json.empty() && !write(json, omui::gen::to_json(*r))) return 1;
-    const std::string md = omui::gen::to_markdown(*r);
+    if (!json.empty() && !write(json, mlibs::size::to_json(*r))) return 1;
+    const std::string md = mlibs::size::to_markdown(*r);
     if (!markdown.empty() && !write(markdown, md)) return 1;
     std::print("{}", md);
     return 0;

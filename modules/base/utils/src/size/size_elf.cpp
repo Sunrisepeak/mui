@@ -1,9 +1,9 @@
 // Reading an ELF program's sections and symbol table (B3): where a desktop program's bytes go, by owner.
-module omui.gen.size;
+module mlibs.size;
 
 import std;
 
-namespace omui::gen {
+namespace mlibs::size {
 
 namespace {
 
@@ -99,4 +99,4 @@ std::expected<SizeReport, std::string> program_size(std::span<const std::uint8_t
     return wasm_size(program, top);
 }
 
-}  // namespace omui::gen
+}  // namespace mlibs::size

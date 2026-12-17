@@ -1,6 +1,6 @@
 # omui.size.terminal-agent — the least application in a terminal with its agent endpoint (terminal design §5, the
 # second tier; CF1's F4): terminal's program, and the agent surface installed, so an agent reads its tree and its
-# picture and operates it at the endpoint as it does a window's. omui-devtools check size --native holds its bytes to
+# picture and operates it at the endpoint as it does a window's. check size --native holds its bytes to
 # size.budget.xdef.json; what it weighs over terminal's is what the endpoint costs.
 [package]
 namespace   = "omui.size"

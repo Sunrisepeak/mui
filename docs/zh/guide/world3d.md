@@ -6,7 +6,7 @@
 
 港口是一个三维刚体世界（`meng.dynamics` 的 rigid3：在引擎契约之下的 Jolt）：集装箱固定，板条箱可动，守夜人是角色。集装箱的三角形同时组成射线与声音所遇的网格；钢板让声音透过 0.15，并把 800 Hz 以上变闷。
 
-<!-- code: showcase/quay/src/sim/sim.cpp#bodies -->
+<!-- code: showcase:works/quay/src/sim/sim.cpp#bodies -->
 ```cpp
 auto bodies = rigid3::World::make();
 if (!bodies) return state;
@@ -27,7 +27,7 @@ const auto keeper = bodies->add(rigid3::CharacterDef{.at = level.start});
 
 守卫走在用同一批三角形建的导航网格上（`meng.nav`：Detour 的人群），各有巡逻路线：
 
-<!-- code: showcase/quay/src/sim/sim.cpp#crowd -->
+<!-- code: showcase:works/quay/src/sim/sim.cpp#crowd -->
 ```cpp
 auto ground = nav::World::build({.points = statics->mesh.positions, .corners = statics->mesh.indices}, {.radius = warden_radius, .height = warden_height});
 if (!ground) return state;
@@ -43,7 +43,7 @@ for (const Patrol& round : level.wardens) {
 
 两个原生世界都由 `mlibs::simulation::Branching` 持有，所以整个状态是一个值：复制它就是一个分叉，Agent 可以在上面先玩下去；运行时的 `world.seek` 回到任意一步，逐位相同。
 
-<!-- code: showcase/quay/src/sim/sim.cpp#branching -->
+<!-- code: showcase:works/quay/src/sim/sim.cpp#branching -->
 ```cpp
 state.bodies = mlibs::simulation::Branching<rigid3::World>(std::move(*bodies));
 state.ground = mlibs::simulation::Branching<nav::World>(std::move(*ground));
@@ -53,7 +53,7 @@ state.ground = mlibs::simulation::Branching<nav::World>(std::move(*ground));
 
 人的视图（`quay::observe`）从不说出任何东西的位置。声音经 `meng.audio.space` 的 `reach`（扬声器播放所依的同一条规则）穿过集装箱的钢板到达耳朵；太轻的听不到：
 
-<!-- code: showcase/quay/src/headless/headless.cpp#hearing -->
+<!-- code: showcase:works/quay/src/headless/headless.cpp#hearing -->
 ```cpp
 const space::Listener ears{.at = eye, .forward = {static_cast<float>(det::sin(yaw)), 0, static_cast<float>(-det::cos(yaw))}, .up = {0, 1, 0}};
 bool first = true;
@@ -68,7 +68,7 @@ for (const Noise& noise : state.recent) {
 
 `quay::Picture` 用 `mrender.mesh`（CPU 参考）从状态画出一帧：每台机器上像素相同。雨是 `mrender.particle`；辉光属于这一帧。`OnDevice` 在设备上画同一帧，并以这些像素为准。
 
-<!-- code: showcase/quay/src/picture/picture.cpp#draw -->
+<!-- code: showcase:works/quay/src/picture/picture.cpp#draw -->
 ```cpp
 prepare(state, between);
 // The reference's shadows are traced through each mesh's tree: the bent bodies' made again (a device's maps need none).

@@ -2,7 +2,7 @@ module omui.gen.part;
 
 import std;
 import mcpplibs.os;
-import omui.gen.size;
+import mlibs.size;
 import mlibs.apart;
 
 namespace omui::gen {
@@ -418,8 +418,8 @@ std::expected<PartReport, std::string> cut_part(const PartCut& cut) {
     if (!whole_text) return std::unexpected(std::format("{} (the whole program's symbol map: --emit-symbol-map)", whole_text.error()));
     const auto first_text = read(cut.first_names);
     if (!first_text) return std::unexpected(std::format("{} (the first part's program's symbol map)", first_text.error()));
-    const std::map<std::size_t, std::string> names = symbol_map(*whole_text);
-    const std::map<std::size_t, std::string> first_names = symbol_map(*first_text);
+    const std::map<std::size_t, std::string> names = mlibs::size::symbol_map(*whole_text);
+    const std::map<std::size_t, std::string> first_names = mlibs::size::symbol_map(*first_text);
     std::set<std::string> first;
     for (const auto& [index, name] : first_names) first.emplace(linked_name(name));
     if (names.empty() || first.empty()) return std::unexpected("a symbol map names no function");

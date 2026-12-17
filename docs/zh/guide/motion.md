@@ -10,7 +10,7 @@
 
 组件只画状态。按钮被按下、面板出现、列表重排时怎么动，由主题和风格包里的配方决定。应用只做选择；[例子 06](../../../examples/06-theming) 叠加一个主题和它的覆盖层，其中有减弱动效（用户的系统设置也会加上这一层）：
 
-<!-- code: examples/06-theming/logic/main.ts#compose -->
+<!-- code: omui:examples/06-theming/logic/main.ts#compose -->
 ```ts
 // The composition the controls say: a theme, then overlays.
 function compose(): void {
@@ -29,7 +29,7 @@ function compose(): void {
 
 想换一种“手感”，换风格包或在主题里重设动效令牌，而不是去改组件。omui 默认主题里的减弱动效覆盖层就是这样一处改动，把每个动效令牌都换成瞬时的：
 
-<!-- code: modules/projects/omui/theme/packs/default/default.theme.xdef.ts#reduced-motion -->
+<!-- code: omui:modules/theme/packs/default/default.theme.xdef.ts#reduced-motion -->
 ```ts
 // The person asked for less motion (spec/registry/motion.json, reduced_motion):
 // every transition shows its target at once, springs settle at once.
@@ -56,7 +56,7 @@ reduced_motion: {
 
 hanim studio 的文档之一，一个提示条：
 
-<!-- code: modules/projects/hanim/studio/examples/toast.animation.xdef.json -->
+<!-- code: hanim:tools/studio/examples/toast.animation.xdef.json -->
 ```json
 {
   "version": 1,
@@ -105,7 +105,7 @@ hanim document.render --file toast.animation.xdef.json --out toast --frames 16 -
 
 出自 hanim 的配方测试：两个对象交换位置——播放、暂停、跳转，并读出每个时刻（那里的 `take` 取出结果）：
 
-<!-- code: modules/projects/hanim/tests/program/recipes_test.cpp#swap -->
+<!-- code: hanim:modules/hanim/tests/program/recipes_test.cpp#swap -->
 ```cpp
 // Two objects.
 Engine engine = take(Engine::make());

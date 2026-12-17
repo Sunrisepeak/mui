@@ -59,6 +59,10 @@ static UTest cases{"devtools.eval", [] {
     };
 
     "a ledger line as the ledgers hold it: every committed compare-v1 line written back the same"_test = [] {
+        if (!std::filesystem::exists(root() / ".agents/docs/evaluation/ledger.eval.xdef.jsonl")) {
+            skip("no ledger here: the system's records stay in mui (a repository of the split)");
+            return;
+        }
         std::ifstream in(root() / ".agents/docs/evaluation/ledger.eval.xdef.jsonl", std::ios::binary);
         expect(fatal(static_cast<bool>(in)));
         int compared = 0;

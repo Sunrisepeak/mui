@@ -213,7 +213,7 @@ UTest cases{"player", [] {
         expect(h.runtime().verbs().find("design.edit") == nullptr);
     };
 
-    "development mode without a designer linked: no design verbs, and it says so"_test = [] {
+    "development mode without a designer linked: it runs, no design verbs, and asked for the design it says so"_test = [] {
         const auto dir = scratch_dir("player-no-designer");
         write(dir / "logic" / "side.stub", R"j({"omui": "0.1", "view": {"root": {"type": "column", "children": [{"type": "text", "id": "hello", "props": {"text": "hi"}}]}}})j");
         player::Manifest m;
@@ -222,8 +222,12 @@ UTest cases{"player", [] {
         m.scripts = {{"stub", "logic/side.stub"}};
         Headless h(HeadlessOptions{.size = {320, 240}});
         player::Player p(h.runtime(), m, {stub()}, {.design = true});
+        // Development mode without a designer is hot reload and the agent endpoint (D-316): it starts; asked for the
+        // design, it says that the program has none and where one comes from.
         const auto started = p.start();
-        expect(!started.has_value() && started.error().text().contains("no designer")) << (started ? std::string("started") : started.error().text());
+        expect(started.has_value()) << (started ? std::string() : started.error().text());
+        const auto design = p.begin_design();
+        expect(!design.has_value() && design.error().text().contains("no designer")) << (design ? std::string("a designer") : design.error().text());
         h.settle();
         expect(eq(name_of(h, "side/hello"), std::string("hi"))) << "the application runs all the same";
         expect(h.runtime().verbs().find("design.edit") == nullptr);

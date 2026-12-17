@@ -114,7 +114,13 @@ static UTest cases{"site.design", [] {
     "the page designed live from omui new: the agent's drafts, Mui, the person's touch, the facts, a branch left, and the design it ships"_test = [] {
         // 1. The application as `omui new` leaves it, in a scratch copy (the replay is written beside it).
         const std::string start = file_text(here() / "design" / "start.ts");
-        std::string from_template = file_text(here().parent_path() / "modules/projects/omui/sdk/templates/app-ts/app/main.ts.in");
+        // omui's template: in this tree (modules/projects/omui/sdk/templates), or omui's checkout beside the site's (../omui/templates).
+        std::filesystem::path template_file;
+        std::error_code missing;
+        for (const auto& candidate : {here().parent_path() / "modules/projects/omui/sdk/templates/app-ts/app/main.ts.in",
+                                      here().parent_path() / "omui/templates/app-ts/app/main.ts.in"})
+            if (template_file.empty() && std::filesystem::exists(candidate, missing)) template_file = candidate;
+        std::string from_template = file_text(template_file);
         for (std::size_t at = from_template.find("{{project.name}}"); at != std::string::npos; at = from_template.find("{{project.name}}", at))
             from_template.replace(at, std::string_view("{{project.name}}").size(), "site");
         expect(start == from_template) << "design/start.ts is what omui new writes";

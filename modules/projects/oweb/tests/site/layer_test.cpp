@@ -17,6 +17,14 @@ namespace {
 
 std::filesystem::path package() { return std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path().parent_path(); }
 
+// oweb's templates: beside the package here, at the repository's root in oweb's own (the package is modules/oweb there).
+std::filesystem::path templates() {
+    std::error_code error;
+    for (auto at = package(); at.has_relative_path() && at != at.parent_path(); at = at.parent_path())
+        if (std::filesystem::is_directory(at / "templates" / "docs", error)) return at / "templates";
+    return templates();
+}
+
 std::string read(const std::filesystem::path& file) {
     std::ifstream in(file, std::ios::binary);
     return {std::istreambuf_iterator<char>(in), {}};
@@ -51,7 +59,7 @@ void words(const Value& piece, std::string& text, std::unordered_map<std::string
 
 static UTest cases{"oweb.layer", [] {
     "one mapping: a node is the same element in the page before the program and in the layer over the canvas"_test = [] {
-        const auto pages = package() / "templates" / "docs" / "pages";
+        const auto pages = templates() / "docs" / "pages";
         std::size_t documents = 0, nodes = 0, links = 0, marked = 0;
         for (const auto& entry : std::filesystem::recursive_directory_iterator(pages)) {
             if (!entry.is_regular_file() || entry.path().extension() != ".md") continue;
@@ -122,7 +130,7 @@ static UTest cases{"oweb.layer", [] {
     };
 
     "a drawn text stands line by line where the canvas draws it: each line's words in its box, a link going on into the next line"_test = [] {
-        const auto pages = package() / "templates" / "docs" / "pages";
+        const auto pages = templates() / "docs" / "pages";
         std::size_t texts = 0, lines_seen = 0, words_seen = 0, wrapped = 0, parts = 0, anchors = 0, in_tree = 0;
         for (const auto& entry : std::filesystem::recursive_directory_iterator(pages)) {
             if (!entry.is_regular_file() || entry.path().extension() != ".md") continue;

@@ -13,6 +13,7 @@ license     = "Apache-2.0"
 repo        = "https://github.com/Sunrisepeak/mui"
 
 [package.metadata.openmui]
+primary-module = "*"  # its modules, each a part of the tool (<name>.program, …); none is the package's name
 maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "product: omui's tool"
 lower = ["mcpplibs.mpal", "mlibs.delivery"]  # lower-labelled parts it uses, each marked in its README

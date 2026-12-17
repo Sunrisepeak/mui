@@ -17,6 +17,14 @@ namespace {
 
 std::filesystem::path package() { return std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path().parent_path(); }
 
+// oweb's templates: beside the package here, at the repository's root in oweb's own (the package is modules/oweb there).
+std::filesystem::path templates() {
+    std::error_code error;
+    for (auto at = package(); at.has_relative_path() && at != at.parent_path(); at = at.parent_path())
+        if (std::filesystem::is_directory(at / "templates" / "docs", error)) return at / "templates";
+    return templates();
+}
+
 std::string read(const std::filesystem::path& file) {
     std::ifstream in(file, std::ios::binary);
     return {std::istreambuf_iterator<char>(in), {}};
@@ -93,7 +101,7 @@ std::string_view body_of(std::string_view html) {
 
 static UTest cases{"oweb.template", [] {
     "the minimal documents: every route's HTML read back and its Markdown parsed again are its source's document"_test = [] {
-        const auto site = package() / "templates" / "docs";
+        const auto site = templates() / "docs";
         const auto out = std::filesystem::temp_directory_path() / "openmui-tests" / "oweb" / "template";
         std::error_code error;
         std::filesystem::remove_all(out, error);
@@ -169,7 +177,7 @@ static UTest cases{"oweb.template", [] {
 
     "a page read back from its own HTML is the page as it was written: the program a page loads needs nothing else"_test = [] {
         using namespace omui;
-        const auto site = package() / "templates" / "docs";
+        const auto site = templates() / "docs";
         auto options = oweb::configured(site);
         expect(options.has_value());
         if (!options) return;
@@ -215,7 +223,7 @@ static UTest cases{"oweb.template", [] {
     "the search box on a page: for the words typed it shows the sections the query answers, in its order, each led to; a late answer for other words is not shown"_test = [] {
         using namespace omui;
         namespace shell = oweb::shell;
-        const auto site = package() / "templates" / "docs";
+        const auto site = templates() / "docs";
         const auto options = oweb::configured(site);
         expect(options.has_value());
         if (!options) return;
@@ -340,7 +348,7 @@ static UTest cases{"oweb.template", [] {
             held.push_back(row({.id = "page", .padding = 24, .gap = 32}, std::move(across)));
             return shell::view(std::move(held), layout);
         };
-        const auto site = package() / "templates" / "docs";
+        const auto site = templates() / "docs";
         auto options = oweb::configured(site);
         expect(options.has_value());
         if (!options) return;
@@ -402,7 +410,7 @@ static UTest cases{"oweb.template", [] {
 
     "a live example: in the page before any program, its source the block's; operated, it answers; the document is the block alone"_test = [] {
         using namespace omui;
-        const auto site = package() / "templates" / "docs";
+        const auto site = templates() / "docs";
         auto options = oweb::configured(site);
         expect(options.has_value());
         if (!options) return;
@@ -512,7 +520,7 @@ static UTest cases{"oweb.template", [] {
     };
 
     "its reference is the catalog's, generated at the build: no page of its own, the catalog's own reference its text; pages link to it by its address"_test = [] {
-        const auto site = package() / "templates" / "docs";
+        const auto site = templates() / "docs";
         const auto options = oweb::configured(site);
         expect(options.has_value());
         if (!options) return;
@@ -543,7 +551,7 @@ static UTest cases{"oweb.template", [] {
     };
 
     "the questions asked of it: each answered by the section that holds the answer"_test = [] {
-        const auto sections = oweb::sections_of(package() / "templates" / "docs", oweb::configured(package() / "templates" / "docs").value_or(oweb::SiteOptions{}));
+        const auto sections = oweb::sections_of(templates() / "docs", oweb::configured(templates() / "docs").value_or(oweb::SiteOptions{}));
         expect(sections.has_value());
         if (!sections) return;
         struct Question {

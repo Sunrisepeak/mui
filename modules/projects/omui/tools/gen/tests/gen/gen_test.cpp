@@ -21,7 +21,19 @@ std::filesystem::path repository() {
     return at;
 }
 std::filesystem::path here() { return std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path(); }
-std::filesystem::path spec_dir() { return repository() / "spec"; }
+// The specification: the repository's spec/ (mui's submodule), or its checkout beside the repository.
+std::filesystem::path spec_dir() {
+    return std::filesystem::exists(repository() / "spec" / "registry") ? repository() / "spec" : repository().parent_path() / "spec";
+}
+// A path of a project as this tree has it: under modules/projects/<name> here (mui), in the project's repository — this
+// one, or its checkout beside — where its packages are under modules/ (omui's abi is modules/abi there).
+std::filesystem::path in_project(std::string_view name, std::string_view sub) {
+    const auto root = repository();
+    if (std::filesystem::exists(root / "modules" / "projects" / name)) return root / "modules" / "projects" / name / sub;
+    const auto project = std::filesystem::exists(root / std::format("{}.project.xdef.ts", name)) ? root : root.parent_path() / name;
+    const std::string_view first = sub.substr(0, sub.find('/'));
+    return std::filesystem::exists(project / "modules" / first) ? project / "modules" / sub : project / sub;
+}
 
 std::string read(const std::filesystem::path& p) {
     std::ifstream in(p, std::ios::binary);
@@ -50,7 +62,7 @@ static UTest cases{"gen", [] {
                  mlibs::xdef::emit_embed(read(spec_dir() / "stubs" / file), std::format("spec/stubs/{}", file), "openmui.spec", "omui::spec::stubs", name, gen::embedded_by));
         same(spec_dir() / "schema" / "core.components.json", gen::emit_view_schema(reg.contracts, "the Core profile"));
         // modules/projects/omui/abi's view of the same ABI.
-        const auto abi = spec_dir().parent_path() / "modules" / "projects" / "omui" / "abi" / "src";
+        const auto abi = in_project("omui", "abi/src");
         auto current = [](const std::filesystem::path& p, const std::string& now) {
             expect(read(p) == now) << std::format("{} is out of date: run omui-gen abi spec/registry --out modules/projects/omui/abi/src", p.generic_string());
         };
@@ -63,7 +75,7 @@ static UTest cases{"gen", [] {
         // modules/projects/omui/components/base/src/generated holds `omui-gen cpp` of the Core contracts it implements.
         gen::Diagnostics diags;
         auto reg = gen::read_registry(spec_dir() / "registry", diags);
-        const auto dir = spec_dir().parent_path() / "modules" / "projects" / "omui" / "components" / "base" / "src" / "generated";
+        const auto dir = in_project("omui", "components/base/src/generated");
         const gen::CppOptions o{"omui.ui.base", "omui", true};
         int seen = 0;
         for (const auto& entry : std::filesystem::directory_iterator(dir)) {
@@ -158,7 +170,7 @@ static UTest cases{"gen", [] {
     "the official native modules' generated code and stubs are current (modules/projects/omui/native/modules/*)"_test = [] {
         gen::Diagnostics diags;
         auto reg = gen::read_registry(spec_dir() / "registry", diags);
-        const auto root = spec_dir().parent_path() / "modules" / "projects" / "omui" / "native" / "modules";
+        const auto root = in_project("omui", "native/modules");
         std::error_code ec;
         int seen = 0;
         for (const auto& pkg : std::filesystem::directory_iterator(root, ec)) {
@@ -185,7 +197,7 @@ static UTest cases{"gen", [] {
     };
 
     "the theme packs' embedded files are current (modules/projects/omui/theme/packs/*)"_test = [] {
-        const auto root = spec_dir().parent_path() / "modules" / "projects" / "omui" / "theme" / "packs";
+        const auto root = in_project("omui", "theme/packs");
         std::error_code ec;
         int seen = 0;
         for (const auto& pkg : std::filesystem::directory_iterator(root, ec)) {
@@ -222,7 +234,7 @@ static UTest cases{"gen", [] {
     };
 
     "the effect template the renderer carries is current (modules/projects/mrender/vector)"_test = [] {
-        const auto render = spec_dir().parent_path() / "modules" / "projects" / "mrender" / "vector";
+        const auto render = in_project("mrender", "vector");
         std::ifstream in(render / "effects" / "lib" / "openmui_effect.slang", std::ios::binary);
         const std::string text{std::istreambuf_iterator<char>(in), {}};
         expect(!text.empty()) << "effects/lib/openmui_effect.slang";
@@ -233,7 +245,7 @@ static UTest cases{"gen", [] {
 
     "every matter definition's and appearance's committed snapshot is what its data module stands for (D-139)"_test = [] {
         // The kernel reads the JSON (meng.matter is below the scripts): the two must not part.
-        const auto repo = spec_dir().parent_path();
+        const auto repo = repository();
         // Where a module carries a standard snapshot, that too: the file, its place, its module and name.
         struct Carried {
             std::string_view suffix, standard, place, module, name;

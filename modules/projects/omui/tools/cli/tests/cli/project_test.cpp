@@ -27,6 +27,15 @@ Ran invoke(std::vector<std::string> args) {
     return {code, out.str(), err.str()};
 }
 
+// The TypeScript template's manifest: omui's project directory is four up from here (tools/cli/tests/cli) in this tree
+// and in omui's repository; the templates are its sdk/templates here, its templates/ there.
+std::optional<std::string> template_manifest_text() {
+    const auto project = (std::filesystem::path(std::source_location::current().file_name()).parent_path() / ".." / ".." / ".." / "..").lexically_normal();
+    if (auto text = mcpplibs::os::fs::read(project / "sdk/templates/app-ts/mcpp.toml.in")) return *text;
+    if (auto text = mcpplibs::os::fs::read(project / "templates/app-ts/mcpp.toml.in")) return *text;
+    return std::nullopt;
+}
+
 // What a command wrote: the data records of an operation's answer (the subject `omui`), or the step records of the
 // commands that hold a terminal (dev, run); an answer's error and result records are not what it wrote.
 std::vector<Value> records(const std::string& text) {
@@ -52,8 +61,7 @@ static UTest cases{"cli.project", [] {
         expect(!omui::cli::names_shipped_player("[dependencies]\nomui.entry.player = \"0.0.9\"\n")) << "another release's: built";
         expect(!omui::cli::names_shipped_player("[dependencies]\nomui.sdk = \"0.1.0\"\n") && !omui::cli::names_shipped_player("not toml [")) << "none, or no manifest";
         // The template's manifest names it, at the template package's version.
-        const auto template_manifest = mcpplibs::os::fs::read(
-            std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path().parent_path() / "../../sdk/templates/app-ts/mcpp.toml.in");
+        const auto template_manifest = template_manifest_text();
         expect(template_manifest && template_manifest->contains("omui.entry.player = \"{{self.version}}\"")) << "a new project's player is its release's";
     };
 
@@ -64,8 +72,7 @@ static UTest cases{"cli.project", [] {
         expect(!omui::cli::declares_runtime("[package.metadata.openmui]\nkind = \"app\"\n")) << "none declared: the tool's own player";
         expect(!omui::cli::declares_runtime("[package.metadata.openmui]\nruntime = \"0.4\"\n")) << "not a table: not a declaration";
         expect(!omui::cli::declares_runtime("not toml [")) << "no manifest";
-        const auto template_manifest = mcpplibs::os::fs::read(
-            std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path().parent_path() / "../../sdk/templates/app-ts/mcpp.toml.in");
+        const auto template_manifest = template_manifest_text();
         std::string made = template_manifest.value_or("");  // as `omui new` fills it
         for (const auto& [placeholder, value] : {std::pair{std::string_view("{{project.name}}"), std::string_view("hello")},
                                                  std::pair{std::string_view("{{self.version}}"), omui::cli::release_version}})
@@ -93,9 +100,10 @@ static UTest cases{"cli.project", [] {
     };
 
     "omui doctor's profile is its declaration's snapshot; a project that breaks the rules is told each fix"_test = [] {
-        const auto repository = (std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path() / ".." / ".." / ".." / ".." / ".." / "..").lexically_normal();
-        // The profile omui carries is its declaration's snapshot as it is now (omui-gen embed makes it again).
-        std::ifstream declared(repository / "modules" / "projects" / "omui" / "tools" / "cli" / "omui.profile.xdef.json", std::ios::binary);
+        // The profile omui carries is its declaration's snapshot as it is now (omui-gen embed makes it again): tools/cli's,
+        // two up from here wherever omui is.
+        const auto cli = (std::filesystem::path(std::source_location::current().file_name()).parent_path() / ".." / "..").lexically_normal();
+        std::ifstream declared(cli / "omui.profile.xdef.json", std::ios::binary);
         expect(std::string{std::istreambuf_iterator<char>(declared), {}} == std::string(omui::cli::omui_profile))
             << "run omui-gen embed modules/projects/omui/tools/cli/omui.profile.xdef.json --module omui.cli --name omui_profile --namespace omui::cli --out modules/projects/omui/tools/cli/src/generated";
         // A project that breaks them says so, each finding with its fix.

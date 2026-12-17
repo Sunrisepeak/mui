@@ -10,6 +10,7 @@ description = "The repositories' common tool: the lint, CI's lanes and runs, the
 license     = "Apache-2.0"
 
 [package.metadata.openmui]
+primary-module = "*"  # its modules, each a part of the tool (<name>.program, …); none is the package's name
 maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "product: the repositories' common tool, the library each repository's own is made on"
 lower = ["mlibs.xdef.tool", "mlibs.project"]  # lower-labelled parts it uses, each marked in its README

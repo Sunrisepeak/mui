@@ -30,9 +30,13 @@ const Json* recorded(const Json& record) {
 }  // namespace
 
 std::filesystem::path directory() {
-    // modules/projects/omui/cts/src/cts.cpp → the workspace → spec/conformance/S.
+    // The specification's scenarios, from this file up: the repository's spec/ (mui's submodule), or the checkout of
+    // the specification beside the repository (a repository of the split).
     const std::filesystem::path here = os::fs::from_utf8(std::source_location::current().file_name());
-    return here.parent_path().parent_path().parent_path().parent_path().parent_path().parent_path() / "spec" / "conformance" / "S";
+    std::error_code ec;
+    for (std::filesystem::path at = here.parent_path(); at.has_relative_path() && at != at.parent_path(); at = at.parent_path())
+        if (std::filesystem::is_directory(at / "spec" / "conformance" / "S", ec)) return at / "spec" / "conformance" / "S";
+    return here.parent_path() / "spec" / "conformance" / "S";  // none: the lister says the directory is not there
 }
 
 std::expected<std::vector<Scenario>, CtsFailure> scenarios() {

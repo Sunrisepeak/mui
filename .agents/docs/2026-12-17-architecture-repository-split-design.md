@@ -352,9 +352,9 @@ mui 根下 `tools/` 的其余按 owner 分：`tools/lint` 的规则数据（能�
 | lint（规则内核与通用规则） | 3,438 | mlibs 的工具包；层级表、项目表、允许清单改成各仓库的数据 |
 | `govern`、`ci` 与车道、`api`、`docs` | 1,810 | mlibs 的工具包 |
 | 浏览器、CDP、AT-SPI 的驱动 | 2,536 | omui |
-| `check`（站点、接管、滚动、分发、无障碍、Android、Pages） | 4,690 | omui 为主；站点的随 site |
-| `bench`（应用、站点、窗口、Material 3） | 3,850 | 应用的随 omui；窗口与系统基准随 showcase |
-| `eval`（冷启动、任务、热重载、动画、对局） | 2,518 | Live Design 的随 mstudio；对局随 gongfu |
+| `check`（站点、接管、滚动、分发、无障碍、Android、Pages） | 4,690 | omui 为主；站点的（`site` 页面工具与 `check site`）随 site；`check size` 与预算的种类进 mlibs 的工具包（分析是 `mlibs.size`） |
+| `bench`（应用、站点、窗口、Material 3） | 3,850 | 全部随 showcase（`showcase.devtools`）：对手的运行时都在它的 `bench/competitors`，一处钉住；页面驱动取 omui 的 `omui.devtools.browser` 与 `cdp` |
+| `eval`（冷启动、任务、热重载、动画、对局） | 2,518 | 随 mstudio（`mstudio.devtools`）；对局驱动的是 showcase 的格斗作品，共用评测的会话与台账，留在 eval 里 |
 | `closure`、`consumer` | 1,952 | 检查的内核进 mlibs，各项目的条目是数据 |
 | `release`、台账、平台表 | 1,419 | mui |
 | 其余（媒体、改名、对比、GPU） | 1,135 | 随各自的 owner |
@@ -414,7 +414,7 @@ SP0 工具链 ─► SP1 仓库表与仓库图 ─┬─► SP2 切边与改名 
 | SP2 | 改名一次改完：hanim 的子包 `sunrisepeak.hanim.<名>`（模块名不变）；`omui.showcase.*` → `showcase.*`，`omui.bench` → `showcase.bench`，`omui.site` → `site`；xtools → `meng.cli`（命令 `meng`）。切边：`meng.runtime` 的测试对 gongfu 的依赖 | lint 0（`legacy-import` 拦旧名）；所属成员与直接消费者的测试 |
 | SP3 | 依赖的来源：成员各自写（根表的写法待 mcpp，§6 第 1 条）；`omui.devtools.deps`：逐行改写来源（导出与列车用）、按构建的读法读继承条目（lint、`release index`）；lint `manifest` 拦“继承了根表没有的键”与“根表里没人继承的条目” | 改写器的用例；lint 0；全量构建与测试结果与改动前相同 |
 | SP4 | 工具按仓库分开（§5.1，RL7、RL8，D-312）：`mlibs.devtools` 是与仓库无关的部分；每个仓库一个薄程序 `<仓库>-devtools`；mui 的 `mui-system` 管发布门、台账、平台表、列车与导出。规则的数据（层级表、能力的 owner、允许清单）是各仓库的数据文件。贡献清单 `[package.metadata.<前端>]`：前端在构建时从依赖图生成登记表；层在它之上的提供者（`omui dev` 的开发播放器、`meng` 下的 gongfu 与 Meng Studio）在运行时从当前工程的依赖图发现，不在场时说出怎样加上 | `lint --self-test`；每个工具包只依赖它那一层；同一条规则在导出物里与在 mui 里结论相同；`omui` 与 `meng` 的用例不改就通过 |
-| SP5 | 目录归位（§4.5、§5.2）：`mcpp/`、`examples/`、`tests/`、`docs/` 进各自项目的目录，使每个仓库的映射是少数几个前缀；`spec/` 改为 git 依赖 | 全量预检 |
+| SP5 | 目录归位（§4.5、§5.2）：`mcpp/`、`examples/`、`tests/`、`docs/` 进各自项目的目录，使每个仓库的映射是少数几个前缀；`spec/` 改为 git 依赖 | 全量预检（D-317：由仓库表与导出完成，mui 里不搬目录） |
 | SP6 | 每个仓库的 README（≤ 100 行，lint `readme`）、`AGENTS.md`、STATUS、车道数据与身份；声明数据按 §4.6 归到一种形式；lint `root-shape` 检查 §4.3 的根 | lint 0 |
 | SP7 | 导出：`mui-system split <仓库>` 按仓库表复制、把成员行里下层仓库的 `path` 改写成 `git` 与 `rev`、改写地址，检查导出物里没有内部资料、没有越出映射的相对路径；CI 的 `split` 车道每个仓库一行 | 每行从零构建并通过全部测试 |
 | SP8 | Meng Studio 立项（§3.3）：身份、README、Agent 面；槽的一致性测试进 omui；设计器、目录与命令、开发宿主、开发播放器、示例 13、工作区组合与评测归到它的目录；`omui dev` 按贡献清单找提供者 | 它的导出物构建并通过测试；没有它时 `omui dev` 仍能用并说出怎样加上；编辑到像素仍是 1 帧 |
@@ -498,6 +498,7 @@ SP0 工具链 ─► SP1 仓库表与仓库图 ─┬─► SP2 切边与改名 
 | D-314 | 设计器的槽的一致性测试归槽的 owner：`omui.player.cts`（契约 `omui.player.designer@1`：`design.sources`、编辑到像素 ≤ 1 帧、提交、丢弃、拒绝带 `way`）与它的替身 `provide_stand_in()`；omui 自己的测试用替身，`mstudio.designer` 在自己的测试里跑同一套（SP8） |
 | D-315 | omui 的命令行与 MCP 只带协议的目录；上层的工具把自己的动词目录交给它（`omui::cli::Verbs`：`mstudio agent`、`mstudio mcp`）；没有目录的动词由应用自述：按名字发出、应用答“没有这个操作”而它的 `describe` 列着这个动词时，改作 `invoke` 再发（`omui page design.edit` 因此不依赖 Meng Studio）（SP8） |
 | D-316 | 开发播放器是 omui 的播放器入口加上链接的设计器（`mstudio-player`，入口不再有 `design` feature）；没有设计器的开发模式是热重载加 Agent 端点，不算问题；发布时带设计器的应用自己依赖 `mstudio.designer`（官网）（SP8） |
+| D-317 | 目录归位（SP5）不在 mui 里移动目录：仓库表逐个文件给出落点，导出按 §4.5 写出每个仓库的布局；mui 的布局保持到切换（D-297 之后不再改），在 mui 里搬一次只增加改动面。`spec/` 在 mui 里仍是子模块；导出里按路径（并排检出）或按地址与子模块的提交（`git` 与 `rev`）取它（2026-12-18） |
 
 ## 13. 多视角自我 review（2026-12-17，AGENTS §6 的角度）
 

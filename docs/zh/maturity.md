@@ -17,9 +17,8 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | omui | 30 | 4 | 1 |
 | hanim | 5 | 4 | 0 |
 | mrender | 11 | 9 | 0 |
-| meng | 0 | 21 | 2 |
+| meng | 1 | 21 | 4 |
 | gongfu | 0 | 0 | 5 |
-| xtools | 1 | 0 | 2 |
 | mlibs | 33 | 6 | 0 |
 | 例子 | 12 | 0 | 0 |
 | 构建插件（mcpp） | 1 | 0 | 0 |
@@ -128,6 +127,9 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | `meng.video.webm` | [modules/projects/meng/kernel/video/webm](../../modules/projects/meng/kernel/video/webm) | 预览 |
 | `meng.video.tool` | [modules/projects/meng/kernel/video/tool](../../modules/projects/meng/kernel/video/tool) | 预览 |
 | `meng.audio.timeline` | [modules/projects/meng/kernel/audio/timeline](../../modules/projects/meng/kernel/audio/timeline) | 预览 |
+| `meng.cli` | [modules/projects/meng/tools/cli](../../modules/projects/meng/tools/cli) | 实验 |
+| `meng.inspector` | [modules/projects/meng/tools/inspector](../../modules/projects/meng/tools/inspector) | 稳定 |
+| `meng.audition` | [modules/projects/meng/tools/audition](../../modules/projects/meng/tools/audition) | 实验 |
 | `meng.world` | [modules/projects/meng/game/world](../../modules/projects/meng/game/world) | 预览 |
 | `meng.runtime` | [modules/projects/meng/game/runtime](../../modules/projects/meng/game/runtime) | 预览 |
 | `meng.playtest` | [modules/projects/meng/game/playtest](../../modules/projects/meng/game/playtest) | 预览 |
@@ -145,14 +147,6 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | `gongfu.present2d` | [modules/projects/gongfu/present2d](../../modules/projects/gongfu/present2d) | 实验 |
 | `gongfu.rules` | [modules/projects/gongfu/rules](../../modules/projects/gongfu/rules) | 实验 |
 | `gongfu.studio` | [modules/projects/gongfu/studio](../../modules/projects/gongfu/studio) | 实验 |
-
-### xtools
-
-| 包 | 目录 | 标注 |
-|---|---|---|
-| `xtools` | [modules/projects/xtools](../../modules/projects/xtools) | 实验 |
-| `xtools.inspector` | [modules/projects/xtools/inspector](../../modules/projects/xtools/inspector) | 稳定 |
-| `xtools.audition` | [modules/projects/xtools/audition](../../modules/projects/xtools/audition) | 实验 |
 
 ### mlibs
 

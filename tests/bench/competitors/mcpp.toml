@@ -6,8 +6,8 @@
 #
 #   omui-devtools bench competitors      everything, three runs each
 [package]
-namespace   = "showcase"
-name        = "bench.competitors"
+namespace   = "showcase.bench"
+name        = "competitors"
 version     = "0.1.0"
 description = "omui's side of the competitor benchmarks: hanim's motion and its Lottie-like playback, mrender's vector raster and mlibs.markdown, native and on the Web"
 license     = "Apache-2.0"

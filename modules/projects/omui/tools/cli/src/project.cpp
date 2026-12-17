@@ -530,7 +530,7 @@ int operation(std::string_view op, const mlibs::agent::Arguments& a, std::ostrea
     if (name == "design.sync") return design_sync(mcpplibs::os::fs::from_utf8(a.value("dir").value_or(".")), true, out, err);
     if (name == "design.film") {
         // The film: the application, with its designer, makes the frames and the description (design.film);
-        // the engine's video toolkit renders them, as a program (`xtools video render`): omui's command line does not
+        // the engine's video toolkit renders them, as a program (`meng video render`): omui's command line does not
         // build the engine in (D-231), and without it the frames stay where they were made.
         const std::string branch = a.value("branch").value_or("");
         const std::string frames = std::format(".omui/design/film/{}", branch.empty() ? "head" : branch);
@@ -542,10 +542,10 @@ int operation(std::string_view op, const mlibs::agent::Arguments& a, std::ostrea
         record(out, true, "frames", made);
         if (made.code != 0) return made.code;
         const std::string film = a.value("out").value_or("design.webm");
-        Ran rendered = run_tool("xtools", {"video", "render", frames + "/design.video.xdef.json", "--out", film}, err);
+        Ran rendered = run_tool("meng", {"video", "render", frames + "/design.video.xdef.json", "--out", film}, err);
         record(out, true, "film", rendered);
         if (rendered.code == 127)
-            err << std::format("omui: the frames are in {}; the engine's toolkit renders them: xtools video render {}/design.video.xdef.json --out {}\n", frames,
+            err << std::format("omui: the frames are in {}; the engine's toolkit renders them: meng video render {}/design.video.xdef.json --out {}\n", frames,
                                frames, film);
         return rendered.code;
     }

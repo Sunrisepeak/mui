@@ -32,6 +32,26 @@ Packages: `meng.field` · [README](../../modules/projects/meng/kernel/field/READ
 - **Limits**: a coarse grid (1 m cells); bodies do not block the wind; a cell is one instance of matter (its heat capacity not by its volume); the CPU only.
 - **Graduation to preview**: R11's magnitudes within tolerance, a contract suite run on every tier-1 row, a second consumer.
 
+## meng
+
+Packages: `meng.cli` · [README](../../modules/projects/meng/tools/cli/README.md)
+
+- **Target**: (plan §4.5, RC3.10): the toolchain's whole is one entry and one workbench: each project's toolkit reached the same way alone or composed, and the cross-project tools (the inspector, Live Design's composition of the UI and animation adapters) here as compositions.
+- **Now**: the unified command and MCP server over six toolkits; the Inspector composed here; Live Design's composition: the interface's and hanim's design adapters in one workspace under one history, headless (`tests/workspace_test.cpp`, RC3.10's bar), each adapter and the composition passing the adapter's contract (mlibs.agent.sources@1).
+- **Gap**: the workbench (an omui application composing the toolkits' panels and the workspace's history); the workspace reached through `meng` as operations; the interface's live script sources (the player's) as an adapter beside the view documents'.
+- **Limits**: nothing of its own beyond the wiring: a toolkit not linked into it is not reachable through it.
+- **Graduation to preview**: the workbench and both compositions here, with a headless case that designs a UI and an animation in one workspace (RC3.10's bar).
+
+## meng.audition
+
+Packages: `meng.audition` · [README](../../modules/projects/meng/tools/audition/README.md)
+
+- **Target**: audition any automated property of any track (gain, pan, a filter's cut-off) against the track's own sounds, beside the timeline it came from.
+- **Now**: one clip's keyed gain on a real bus under a reference tone; the view's frames, sheet, animation and report; the sound the same at any observation rate.
+- **Gap**: one property (gain), a reference tone rather than the track's sounds, whole seconds 1–10.
+- **Limits**: a bounded tool, not a resampler or a scene player; sample rates 8–192 kHz.
+- **Graduation to preview**: the track's own sounds and any automated property, reached from the timeline editor.
+
 ## gongfu
 
 Packages: `gongfu`, `gongfu.data`, `gongfu.present2d`, `gongfu.rules`, `gongfu.studio` · [README](../../modules/projects/gongfu/README.md)
@@ -41,26 +61,6 @@ Packages: `gongfu`, `gongfu.data`, `gongfu.present2d`, `gongfu.rules`, `gongfu.s
 - **Gap**: presentation (supers, hit impact, interface) is behind SF6 in the side-by-side; drawing is 2D only; agents as remote rollback opponents are not done.
 - **Limits**: one playfield — a flat floor between two walls (`stage_width`), the work's six stages pictures over it — and 2D; no network transport (meng.net has none).
 - **Graduation to preview**: two characters play a whole match from the release's packages; an agent plays one at a person's tier; the match's contract runs green on every tier-1 row; the SF6 comparison at par on hit feel and readability.
-
-## xtools
-
-Packages: `xtools` · [README](../../modules/projects/xtools/README.md)
-
-- **Target**: (plan §4.5, RC3.10): the toolchain's whole is one entry and one workbench: each project's toolkit reached the same way alone or composed, and the cross-project tools (the inspector, Live Design's composition of the UI and animation adapters) here as compositions.
-- **Now**: the unified command and MCP server over six toolkits; the Inspector composed here; Live Design's composition: the interface's and hanim's design adapters in one workspace under one history, headless (`tests/workspace_test.cpp`, RC3.10's bar), each adapter and the composition passing the adapter's contract (mlibs.agent.sources@1).
-- **Gap**: the workbench (an omui application composing the toolkits' panels and the workspace's history); the workspace reached through `xtools` as operations; the interface's live script sources (the player's) as an adapter beside the view documents'.
-- **Limits**: nothing of its own beyond the wiring: a toolkit not linked into it is not reachable through it.
-- **Graduation to preview**: the workbench and both compositions here, with a headless case that designs a UI and an animation in one workspace (RC3.10's bar).
-
-## xtools.audition
-
-Packages: `xtools.audition` · [README](../../modules/projects/xtools/audition/README.md)
-
-- **Target**: audition any automated property of any track (gain, pan, a filter's cut-off) against the track's own sounds, beside the timeline it came from.
-- **Now**: one clip's keyed gain on a real bus under a reference tone; the view's frames, sheet, animation and report; the sound the same at any observation rate.
-- **Gap**: one property (gain), a reference tone rather than the track's sounds, whole seconds 1–10.
-- **Limits**: a bounded tool, not a resampler or a scene player; sample rates 8–192 kHz.
-- **Graduation to preview**: the track's own sounds and any automated property, reached from the timeline editor.
 
 ## 格斗游戏 — the fighting game
 

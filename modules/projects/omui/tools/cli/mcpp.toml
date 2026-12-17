@@ -1,8 +1,8 @@
 # omui — the openmui command line (plan §2.2): agent operations against any
 # running application; check, fmt and schema for view documents; add and bench
 # as their members land. A view's films are the engine's video toolkit with
-# omui's sources, composed by xtools (the engine's tier, D-231); `omui
-# design.film` runs `xtools video render` as a program.
+# omui's sources, composed by meng (the engine's tier, D-231); `omui
+# design.film` runs `meng video render` as a program.
 [package]
 namespace   = "omui"
 name        = "cli"
@@ -20,7 +20,7 @@ kind = "tool"
 agent = { part = "omui.agent" }  # the `omui` command: the agent operations of omui.agent's catalog, at the application's endpoint (D-174)
 
 [targets.omui-cli]
-kind = "lib"  # the toolkit's library: what `omui` runs, and what a composition (xtools) runs the same way
+kind = "lib"  # the toolkit's library: what `omui` runs, and what a composition (meng) runs the same way
 
 [targets.omui]
 kind = "bin"

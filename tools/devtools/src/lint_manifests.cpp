@@ -60,7 +60,7 @@ constexpr std::pair<std::string_view, std::string_view> path_layers[]{
     {"modules/projects/omui/lang", "lang"},
     {"modules/projects/omui/sdk", "sdk"},
     {"modules/projects/omui/tools", "tools"},  // omui's toolkit: the command line, MCP, the generator (plan §4.5)
-    {"modules/projects/xtools", "tools"},      // the toolchain whole: every project's toolkit composed (plan §4.5, D-208)
+    {"modules/projects/meng/tools", "tools"},  // the toolchain's total entry and its tools: every project's toolkit composed (D-305)
     {"modules/projects/oweb", "site"},         // the site framework on omui, beside the game layer (0.1.0 plan §4.4, D-275)
     {"modules/ui", "ui"},
     {"components", "components"},
@@ -598,11 +598,10 @@ std::vector<Problem> check_projects(const Workspace& workspace) {
 namespace {
 
 // The edges across repositories still to be cut, each with its task (design §8): passed, and named when gone.
-constexpr std::array<Pending, 4> pending_repo_cuts{{
-    {"modules/projects/xtools", "modules/projects/gongfu/studio", "SP4: the total entry finds gongfu's at run time by its contribution manifest (RL9)"},
+constexpr std::array<Pending, 3> pending_repo_cuts{{
     {"modules/projects/omui/entry/player", "modules/projects/omui/designer", "SP8: the designer leaves omui for Meng Studio; the player keeps its slot"},
     {"modules/projects/omui/lang/js", "modules/projects/omui/designer", "SP8: the tests take the slot's conformance stand-in"},
-    {"modules/projects/xtools", "modules/projects/omui/designer", "SP8: the workspace's composition goes with the designer"},
+    {"modules/projects/meng/tools/cli", "modules/projects/omui/designer", "SP8: the workspace's composition goes with the designer"},
 }};
 
 // Files a build writes beside the sources, in no repository.

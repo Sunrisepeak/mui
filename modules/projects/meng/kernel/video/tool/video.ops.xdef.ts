@@ -1,7 +1,7 @@
 // The video toolkit's operations (convergence plan RC3.3, D-204): what an Agent does with films without a GUI,
 // through the `video` command — the subject `video` behind the tool kernel's entries (`video render card.video.xdef.ts
 // --out card.webm`, `video mcp`; records out, exit 0 done, 1 failed with why, 2 a request that is not one). Frames
-// come from the built-in sync card or PNG files; a view's frames are omui's, given by a composition (xtools) that
+// come from the built-in sync card or PNG files; a view's frames are omui's, given by a composition (meng) that
 // adds omui's view source — the same operations there take a view document. ops-gen makes the catalog
 // (src/catalog/catalog.cppm), the listing (video.ops.json) and the reference (video.ops.md).
 import { defineOps } from "mlibs/define";

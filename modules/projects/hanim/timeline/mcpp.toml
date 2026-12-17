@@ -8,8 +8,8 @@
 # library, hanim.core (its eases and keyed tracks), mlibs.time (flicks and
 # rates) and mlibs.json.
 [package]
-namespace   = "sunrisepeak"
-name        = "hanim.timeline"
+namespace   = "sunrisepeak.hanim"
+name        = "timeline"
 version     = "0.1.0"
 description = "Tracks of clips in exact time, keyed properties, edits that undo exactly, and a readable file"
 license     = "Apache-2.0"

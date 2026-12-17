@@ -2,7 +2,7 @@
 // MCP give it): a description written as its author writes it (a TypeScript data module) rendered to Y4M and WAV and
 // to WebM and probed back, frame and sample counts exact; a still; the timing of 29.97 fps; a description's problem
 // at its line; a request without its output refused before it runs; and a view's frames refused with the way out
-// (they are omui's: xtools adds them).
+// (they are omui's: meng adds them).
 import std;
 import mcpplibs.mtest;
 import mlibs.json;
@@ -93,6 +93,6 @@ static UTest cases{"video.tool", [] {
 
         std::ofstream(dir / "hello.view.xdef.json", std::ios::binary) << R"({"omui": "0.1", "view": {"root": {"type": "text", "props": {"text": "openmui"}}}})";
         answered = ask(session, std::format(R"({{"op":"video.render","file":{},"frames":3,"out":{}}})", quoted(dir / "hello.view.xdef.json"), quoted(dir / "view/")));
-        expect(eq(answered.code, 1) && answered.error.contains("xtools")) << "a view's frames are omui's: " << answered.error;
+        expect(eq(answered.code, 1) && answered.error.contains("meng")) << "a view's frames are omui's: " << answered.error;
     };
 }};

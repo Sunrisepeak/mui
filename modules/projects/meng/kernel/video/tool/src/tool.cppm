@@ -4,7 +4,7 @@
 //
 // Frames come from the sync card or PNG files (meng.video's own sources). A description whose frames are a
 // view's (`frames: { view: … }`, or a view document given directly) needs a view source, which a composition adds
-// (L4): xtools gives this subject omui's, which draws the view on a headless host's clock. Without one, such a file
+// (L4): meng gives this subject omui's, which draws the view on a headless host's clock. Without one, such a file
 // is refused with the way out.
 export module meng.video.tool;
 

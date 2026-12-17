@@ -7,8 +7,8 @@
 #
 #   omui-devtools bench apps        every side built, launched in a window and measured from outside
 [package]
-namespace   = "showcase"
-name        = "bench.competitors.apps"
+namespace   = "showcase.bench.competitors"
+name        = "apps"
 version     = "0.1.0"
 description = "omui's side of the application comparisons: hello and a counter, built in each of omui.sdk's worlds"
 license     = "Apache-2.0"

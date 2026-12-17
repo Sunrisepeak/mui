@@ -181,9 +181,9 @@ std::expected<Loaded, int> load(const mlibs::agent::Arguments& p, Record& report
 
 std::expected<std::unique_ptr<vid::FrameSource>, std::string> frames_of(const Loaded& l, const Sources& sources) {
     if (l.d.from == vid::FramesFrom::view) {
-        // A view's frames are omui's: a composition gives them (xtools adds omui's view source).
+        // A view's frames are omui's: a composition gives them (meng adds omui's view source).
         if (!sources.view)
-            return std::unexpected(std::format("{}: a view's frames are drawn by omui — run this through xtools (`xtools video.render …`), which adds "
+            return std::unexpected(std::format("{}: a view's frames are drawn by omui — run this through meng (`meng video.render …`), which adds "
                                                "omui's view source, or render the frames to PNG files and describe those",
                                                l.d.source));
         return sources.view(l.d, l.base / path_of(l.d.source));

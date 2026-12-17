@@ -6,8 +6,8 @@
 # of its own: ACL is a dependency a consumer of hanim's engine does not carry (D-99), and glTF's clips reach
 # mrender.asset (feature `gltf`). No contraction and no fast math: the same bits everywhere.
 [package]
-namespace   = "sunrisepeak"
-name        = "hanim.skeleton"
+namespace   = "sunrisepeak.hanim"
+name        = "skeleton"
 version     = "0.1.0"
 description = "Skeletal animation as hanim's channels: skeletons, clips compressed by ACL, blending, root motion, a pluggable pose-choosing stage, skin matrices"
 license     = "Apache-2.0"

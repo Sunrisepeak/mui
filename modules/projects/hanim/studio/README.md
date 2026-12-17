@@ -34,7 +34,7 @@ An object whose first step is an entrance is not on the stage before that entran
 
 ## As a design's sources
 
-`DocumentSources` (`:sources`, D-160's L0, D-204) is a directory's animation documents as `mlibs::agent::Sources`, so Live Design's history and a workspace hold them beside another domain's (xtools composes them with the interface's view documents).
+`DocumentSources` (`:sources`, D-160's L0, D-204) is a directory's animation documents as `mlibs::agent::Sources`, so Live Design's history and a workspace hold them beside another domain's (meng composes them with the interface's view documents).
 
 - An edit is read and opened whole before anything is written.
 - Documents may be added and removed.

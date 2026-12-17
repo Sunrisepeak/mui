@@ -3,8 +3,8 @@
 # alike), and the characters as an agent's subject held to the agent contract; the procedural biped and its clips
 # the tests and the benchmark play. A package of its own so the skeletal core carries no test framework.
 [package]
-namespace   = "sunrisepeak"
-name        = "hanim.skeleton.cts"
+namespace   = "sunrisepeak.hanim.skeleton"
+name        = "cts"
 version     = "0.1.0"
 description = "Conformance of hanim.skeleton: the world contract on a crowd of characters, a procedural biped and its clips for tests and benchmarks"
 license     = "Apache-2.0"

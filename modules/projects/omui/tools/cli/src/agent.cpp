@@ -129,7 +129,7 @@ int run(std::span<const std::string> argv, std::ostream& out, std::ostream& err)
                "  omui design sync | film   Live Design's history carried into git, or made a film\n"
                "Its documents\n"
                "  omui check [FILE…]; omui describe [--llms FILE]; omui fmt FILE… [--check]; omui schema\n"
-               "  films: the `video` command; a view's film and a timeline's audition through xtools\n"
+               "  films: the `video` command; a view's film and a timeline's audition through meng\n"
                "Running applications\n"
                "  omui agent <operation> <app> …   the protocol's operations and verbs (omui agent --help lists them)\n"
                "  omui mcp             an MCP server: agents operate running applications and the project's commands\n"

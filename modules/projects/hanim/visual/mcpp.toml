@@ -7,8 +7,8 @@
 # decides when a drawing changed; anything that draws a display list can
 # move between two of its drawings.
 [package]
-namespace   = "sunrisepeak"
-name        = "hanim.visual"
+namespace   = "sunrisepeak.hanim"
+name        = "visual"
 version     = "0.1.0"
 description = "Hanim's visual representation: matter from display lists, matching and morphs between two drawings, deterministic and seekable"
 license     = "Apache-2.0"

@@ -1,6 +1,6 @@
 # tools
 
-The repository's own tools (plan §4.5): lint, ci, devtools, eval. The inspector, a composition of several projects' toolkits, is in the toolchain whole, [xtools](../modules/projects/xtools/inspector). A project's tools live with the project: omui's command line, MCP server and generator are in [modules/projects/omui/tools](../modules/projects/omui/tools), hanim's in `modules/projects/hanim/studio`.
+The repository's own tools (plan §4.5): lint, ci, devtools, eval. The inspector, a composition of several projects' toolkits, is in the toolchain whole, [meng](../modules/projects/meng/tools/inspector). A project's tools live with the project: omui's command line, MCP server and generator are in [modules/projects/omui/tools](../modules/projects/omui/tools), hanim's in `modules/projects/hanim/studio`.
 
 Every tool has two faces that read the same records: a command line (JSON, exit codes) and an interface written in omui (D-61).
 

@@ -3,8 +3,8 @@
 # samples and renders it without a GUI. Its own package: the CLI's
 # dependencies (JSON, image encoding, the CPU raster) stay out of hanim's.
 [package]
-namespace   = "sunrisepeak"
-name        = "hanim.studio"
+namespace   = "sunrisepeak.hanim"
+name        = "studio"
 version     = "0.1.0"
 description = "hanim's animation tool: animation documents checked, sampled and rendered headless (the hanim command)"
 license     = "Apache-2.0"

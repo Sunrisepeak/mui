@@ -76,7 +76,7 @@ std::expected<std::unique_ptr<FrameSource>, std::vector<Problem>> frame_source(c
             return std::make_unique<PngFrames>(base, d.source, d.width, d.height);
         case FramesFrom::view: break;
     }
-    return std::unexpected(std::vector{problem(d.source, "a view's frames are rendered by a host", "xtools video render (omui's view source composed in)")});
+    return std::unexpected(std::vector{problem(d.source, "a view's frames are rendered by a host", "meng video render (omui's view source composed in)")});
 }
 
 std::expected<Description, std::vector<Problem>> with_timeline(Description d, const std::filesystem::path& base, const DataReader& read) {

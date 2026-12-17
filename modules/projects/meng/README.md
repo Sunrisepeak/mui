@@ -6,6 +6,7 @@ It is two halves with omui between them (D-161), each in a directory of its own,
 
 - [kernel](kernel) — the engine kernels **below** the interface: simulation (dynamics, cellular; matter next) and media (audio, video). hanim and omui may use them; they depend on `mlibs` and [mrender](../mrender), never on the game layer or omui. Domain subsystems that have not graduated into projects of their own live here (convergence plan §4.3).
 - [game](game) — the game layer **above** the interface: a game is the engine's (its world, steps, rules and scenes) and runs without omui, headless; only [ui](game/ui), the bridge, knows omui (D-162).
+- [tools](tools) — the toolchain's total entry `meng` (meng.cli, D-305) over every project's toolkit, the Inspector and the audition: compositions above the game layer that nothing depends on.
 
 **Signature features — candidates** (plan §9.5; none is claimed outside the repository before its evidence exists):
 

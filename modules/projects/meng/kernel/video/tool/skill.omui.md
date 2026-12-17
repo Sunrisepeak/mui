@@ -1,6 +1,6 @@
 # video — skill
 
-How an Agent (or a person at a terminal) makes and checks a film without a GUI. The operations are the catalog's: [`video.ops.xdef.ts`](video.ops.xdef.ts), listed in [`src/catalog/video.ops.json`](src/catalog/video.ops.json) and [`src/catalog/video.ops.md`](src/catalog/video.ops.md). Each is the `video` command (`video.render` is `video render FILE --out OUT`): records out, exit 0 done, 1 failed with why, 2 a wrong command. A film of an omui view goes through xtools (`xtools video render x.view.xdef.json …`), which adds omui's view source.
+How an Agent (or a person at a terminal) makes and checks a film without a GUI. The operations are the catalog's: [`video.ops.xdef.ts`](video.ops.xdef.ts), listed in [`src/catalog/video.ops.json`](src/catalog/video.ops.json) and [`src/catalog/video.ops.md`](src/catalog/video.ops.md). Each is the `video` command (`video.render` is `video render FILE --out OUT`): records out, exit 0 done, 1 failed with why, 2 a wrong command. A film of an omui view goes through meng (`meng video render x.view.xdef.json …`), which adds omui's view source.
 
 ## Before
 

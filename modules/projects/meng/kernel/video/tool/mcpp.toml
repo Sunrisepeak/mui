@@ -2,7 +2,7 @@
 # agents and CI (convergence plan RC3.3, D-204): a description rendered to WebM, Y4M, PNG or WAV, a still, a
 # description checked, a file probed, the timing. The subject `video` behind the tool kernel's entries
 # (mlibs.agent:host, T0). Frames come from the sync card or PNG files; a view's frames are omui's, added by a
-# composition (xtools gives this subject omui's view source). Its own package: a tool's dependencies (the WebM
+# composition (meng gives this subject omui's view source). Its own package: a tool's dependencies (the WebM
 # codec, the data evaluator) stay out of the library's.
 [package]
 namespace   = "meng.video"

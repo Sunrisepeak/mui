@@ -209,6 +209,8 @@ struct Patterns {
     // `compat.xrender`, no module and no namespace).
     std::regex renamed_engine{R"((^|[^\w])xengine(::|\.[a-z]))"};
     std::regex renamed_renderer{R"((^|[^\w])xrender(::|\.[a-z]))"};
+    // The toolchain's total entry was xtools (its module `xtools`, namespace `xtools::`): meng.cli (D-305).
+    std::regex renamed_toolchain{R"((^|[^\w])(xtools(::|\.[a-z])|(import|module) xtools;))"};
     std::regex testing_import{R"((export\s+)?import\s+(mlibs|openmui)\.testing\b)"};
     std::regex hand_parsed{R"(==\s*"--[A-Za-z]|starts_with\("--[A-Za-z]|\bargv\[[a-z_]\w*\])"};
     std::regex bare_mui{R"(\bmui(::|_[a-z])|\bMUI_|\bnamespace\s+mui\b|\bmodule\s+mui\b|import\s+mui\b)"};
@@ -278,6 +280,8 @@ void check_source(std::string_view rel, std::string_view text, const Patterns& r
             add("legacy-import", at(no), "xengine is meng now (D-234): `meng.*` modules, `meng::` (omui-devtools rename did the rest)");
         if (stripped.contains("xrender") && search(stripped, re.renamed_renderer))
             add("legacy-import", at(no), "xrender is mrender now (D-276): `mrender.*` modules, `mrender::` (omui-devtools rename did the rest)");
+        if (stripped.contains("xtools") && search(stripped, re.renamed_toolchain))
+            add("legacy-import", at(no), "xtools is meng.cli now (D-305): the module `meng.cli`, `meng::cli`, the command `meng`");
         // Test programs (a package's tests/) are mtest's; the benchmark runners under tests/bench are programs.
         if ((line.contains("--") || line.contains("argv[")) && search(line, re.hand_parsed) && (!in_tests || rel.starts_with("tests/bench/")))
             add("cmdline", at(no),
@@ -607,6 +611,7 @@ int self_test(const fs::path& repository, const fs::path& scratch, std::ostream&
         {"legacy-import", "modules/ui/core/src/l.cpp", "module x;\nimport openmui.geom;\n"},
         {"legacy-import", "modules/ui/core/src/e.cpp", "module x;\nimport xengine.dynamics;\n"},
         {"legacy-import", "modules/ui/core/src/r.cpp", "module x;\nimport xrender.vector;\n"},
+        {"legacy-import", "modules/ui/core/src/t.cpp", "module x;\nimport xtools;\n"},
         {"thirdparty", "modules/base/hanim/core/src/w.cpp", "module x;\nimport mcpplibs.mwrap.md4c;\n"},
         // the manifests'
         {"toml", "modules/ui/core/mcpp.toml", "[package]\nnamespace = \"omui\"\nname = \"core\"\n[dependencies]\na.b = \"1\"\na.b.c = \"2\"\n"},

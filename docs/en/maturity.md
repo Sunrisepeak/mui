@@ -17,9 +17,8 @@ A capability below its package's label is marked in its project's feature table 
 | omui | 30 | 4 | 1 |
 | hanim | 5 | 4 | 0 |
 | mrender | 11 | 9 | 0 |
-| meng | 0 | 21 | 2 |
+| meng | 1 | 21 | 4 |
 | gongfu | 0 | 0 | 5 |
-| xtools | 1 | 0 | 2 |
 | mlibs | 33 | 6 | 0 |
 | examples | 12 | 0 | 0 |
 | build plugins (mcpp) | 1 | 0 | 0 |
@@ -128,6 +127,9 @@ A capability below its package's label is marked in its project's feature table 
 | `meng.video.webm` | [modules/projects/meng/kernel/video/webm](../../modules/projects/meng/kernel/video/webm) | preview |
 | `meng.video.tool` | [modules/projects/meng/kernel/video/tool](../../modules/projects/meng/kernel/video/tool) | preview |
 | `meng.audio.timeline` | [modules/projects/meng/kernel/audio/timeline](../../modules/projects/meng/kernel/audio/timeline) | preview |
+| `meng.cli` | [modules/projects/meng/tools/cli](../../modules/projects/meng/tools/cli) | experimental |
+| `meng.inspector` | [modules/projects/meng/tools/inspector](../../modules/projects/meng/tools/inspector) | stable |
+| `meng.audition` | [modules/projects/meng/tools/audition](../../modules/projects/meng/tools/audition) | experimental |
 | `meng.world` | [modules/projects/meng/game/world](../../modules/projects/meng/game/world) | preview |
 | `meng.runtime` | [modules/projects/meng/game/runtime](../../modules/projects/meng/game/runtime) | preview |
 | `meng.playtest` | [modules/projects/meng/game/playtest](../../modules/projects/meng/game/playtest) | preview |
@@ -145,14 +147,6 @@ A capability below its package's label is marked in its project's feature table 
 | `gongfu.present2d` | [modules/projects/gongfu/present2d](../../modules/projects/gongfu/present2d) | experimental |
 | `gongfu.rules` | [modules/projects/gongfu/rules](../../modules/projects/gongfu/rules) | experimental |
 | `gongfu.studio` | [modules/projects/gongfu/studio](../../modules/projects/gongfu/studio) | experimental |
-
-### xtools
-
-| Package | Directory | Label |
-|---|---|---|
-| `xtools` | [modules/projects/xtools](../../modules/projects/xtools) | experimental |
-| `xtools.inspector` | [modules/projects/xtools/inspector](../../modules/projects/xtools/inspector) | stable |
-| `xtools.audition` | [modules/projects/xtools/audition](../../modules/projects/xtools/audition) | experimental |
 
 ### mlibs
 

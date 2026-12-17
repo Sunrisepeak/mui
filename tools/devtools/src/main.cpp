@@ -236,7 +236,7 @@ cmd::App app() {
                         .option(Option("report").takes_value().value_name("FILE").help("default: target/incremental.report.xdef.json")))
         .subcommand(cmd::App("rename")
                         .description("An internal code name renamed everywhere it is a word (D-208): packages, modules, namespaces, programs, paths, docs; .agents/ kept")
-                        .arg(cmd::Arg("from").required().help("the code name now (xtools)"))
+                        .arg(cmd::Arg("from").required().help("the code name now (meng)"))
                         .arg(cmd::Arg("to").required().help("the new one"))
                         .option(Option("write").help("carry it out (else: what would change)")))
         .subcommand(cmd::App("split")

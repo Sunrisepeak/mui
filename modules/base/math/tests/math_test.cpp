@@ -24,6 +24,20 @@ UTest cases{"math", [] {
         }
     };
 
+    "the README's start: a stream, a number from a key, a unit number, a sine"_test = [] {
+        // docs: readme
+        math::SplitMix64 rng{1234567};
+        const auto first = rng.next();                       // 6457827717110365317, Vigna's reference stream
+        const auto keyed = math::mix64(1234567);             // the same number from the key alone
+        const double unit = math::unit53(first);             // [0, 1), never 1
+        const double wave = math::det::sin(0.5);             // the same bits on every platform
+        // docs: end
+        expect(eq(first, std::uint64_t{6457827717110365317ull}));
+        expect(eq(keyed, first));
+        expect(unit >= 0.0 && unit < 1.0);
+        expect(math::det::sin(0.5) == wave);
+    };
+
     "[0, 1): from the top 24 or 53 bits, never 1"_test = [] {
         expect(math::unit24(0) == 0.0 && math::unit53(0) == 0.0);
         expect(math::unit24(~0ull) < 1.0 && math::unit53(~0ull) < 1.0);

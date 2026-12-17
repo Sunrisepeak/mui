@@ -34,9 +34,8 @@ export default defineRepos({
             name: "mlibs",
             paths: {
                 "modules/mlibs.project.xdef.ts": "mlibs.project.xdef.ts",
-                // Its root files: mlibs has no directory of its own here.
-                "modules/mlibs": "",
-                "modules/README.md": "modules/README.md",
+                // Its root files: beside its identity, in the directory it has of its own here.
+                ...root("modules/mlibs"),
                 "modules/base": "modules/base",
                 "modules/gfx": "modules/gfx",
                 "modules/content": "modules/content",
@@ -161,6 +160,7 @@ export default defineRepos({
                 "mui.repos.xdef.ts": "mui.repos.xdef.ts",
                 "system": "system",
                 "mcpp/README.md": "mcpp/README.md",
+                "modules/README.md": "modules/README.md",
                 "modules/projects/README.md": "modules/projects/README.md",
                 "tests/README.md": "tests/README.md",
                 "docs/release.claims.xdef.json": "docs/release.claims.xdef.json",

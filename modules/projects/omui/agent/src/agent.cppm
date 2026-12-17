@@ -6,7 +6,6 @@ export import omui.core;
 export import omui.view;
 export import omui.semantic;
 export import :catalog;
-export import :design;
 export import :generate;
 export import :broker;
 export import :tasks;

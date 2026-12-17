@@ -35,14 +35,14 @@ int live_page(const fs::path& root, const fs::path& built) {
         fs::file_time_type newest{};
         std::error_code walked;
         for (const auto& out : fs::directory_iterator(root / "target/.build-mcpp/out", walked)) {
-            const fs::path candidate = out.path() / "omui.example.live-design/toy/subscription";
+            const fs::path candidate = out.path() / "mstudio.example.live_design/toy/subscription";
             std::error_code missing;
             const auto written = fs::last_write_time(candidate / "index.html", missing);
             if (!missing && (page_dir.empty() || written > newest)) page_dir = candidate, newest = written;
         }
     }
     if (!fs::is_regular_file(page_dir / "index.html"))
-        return failed(std::format("no page at {} (omui build --web in examples/13-live-design first)", mcpplibs::os::fs::utf8(page_dir)));
+        return failed(std::format("no page at {} (omui build --web in modules/projects/mstudio/examples/live-design first)", mcpplibs::os::fs::utf8(page_dir)));
     const fs::path pictures = root / "target/live-page";
     std::error_code error;
     fs::create_directories(pictures, error);

@@ -1,0 +1,33 @@
+== mstudio.cli
+export import :catalog;
+export import mlibs.agent;
+namespace mstudio::cli {
+  int run(std::span<const std::string> argv, std::ostream& out, std::ostream& err);
+  [[nodiscard]] std::span<const omui::cli::Verbs> designer_verbs() noexcept;
+  class Studio final : public mlibs::agent::Subject {
+    [[nodiscard]] std::string_view name() const noexcept override;
+    [[nodiscard]] std::string_view interface_name() const noexcept override;
+    [[nodiscard]] mlibs::agent::Capabilities capabilities() const noexcept override;
+    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] mlibs::control::Guide guide() const noexcept override;
+    [[nodiscard]] std::string_view listing() const noexcept override;
+    void operate(std::string_view op, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) override;
+    std::ostream* live_out = nullptr;
+    std::ostream* live_errors = nullptr;
+  };
+}
+== mstudio.cli:catalog
+namespace mstudio::cli::ops {
+  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_mstudio_design_sync{…};
+  inline constexpr std::array<mlibs::control::Parameter, 4> parameters_mstudio_design_film{…};
+  inline constexpr std::array<mlibs::control::Parameter, 6> parameters_mstudio_mcp{…};
+  inline constexpr std::array<std::string_view, 1> examples_mstudio_design_sync{…};
+  inline constexpr std::array<std::string_view, 1> examples_mstudio_design_film{…};
+  inline constexpr std::array<mlibs::control::CatalogEntry, 3> catalog{…};
+  inline constexpr std::array<std::string_view, 2> steps_keep_the_design{…};
+  inline constexpr std::array<mlibs::control::Task, 1> guide_tasks{…};
+  inline constexpr mlibs::control::Guide guide{…};
+}
+namespace mstudio::cli::ops {
+  inline constexpr std::string_view listing{…};
+}

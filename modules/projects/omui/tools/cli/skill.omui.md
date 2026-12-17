@@ -6,7 +6,7 @@ What the commands are, their arguments and effects: `cli.ops.xdef.ts` (the `omui
 
 1. `omui doctor`: what is installed. A required tool missing (`mcpp`, `xlings`) is the person's to install. Say which, and stop.
 2. `omui new NAME`: a project from a template (`app-ts` unless asked). It writes a directory to keep, so the person is asked first. Never answer for them.
-3. `omui dev`: the application with its designer (Live Design). From here the work goes through the application's own tools (`ui_*`, `design_*`), not through files.
+3. `omui dev`: the application in development mode — hot reload and the agent endpoint; with Meng Studio in the project, with its designer (Live Design, `design_*` under `mstudio mcp`). From here the work goes through the application's own tools (`ui_*`), not through files.
 4. `omui check`: the TypeScript against the API the application registers. Fix every problem it lists before running the tests. `--portable` also reports what ties the scripts to omui.
 5. `omui test`: the project's tests. A failure is a fact to read (its records), not to retry blindly.
 6. `omui build --release`: what people get, with no designer linked.
@@ -14,8 +14,7 @@ What the commands are, their arguments and effects: `cli.ops.xdef.ts` (the `omui
 
 ## The design's history
 
-- `omui design sync` carries `.omui/design/` into git as `design/<branch>`. It writes references to keep, so the person is asked.
-- `omui design film --out design.webm` makes a film of the history.
+Live Design's history (`.omui/design/`) is Meng Studio's to carry: `mstudio design sync` into git, `mstudio design film` as a film. With Meng Studio in the project, `omui dev` starts its development player; without it, `omui dev` says how to add it.
 
 ## How it is verified
 

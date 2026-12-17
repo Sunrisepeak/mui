@@ -18,7 +18,7 @@ import mcpplibs.os;
 import omui;
 import omui.player;
 import omui.entry.player;
-import omui.designer;
+import mstudio.designer;
 import omui.lang.js;
 import omui.lang.ts;
 import mlibs.agent;

@@ -1,0 +1,18 @@
+# mstudio — Meng Studio's command line
+
+`mstudio` is Live Design's commands over omui's (D-294). They were `omui design …`; they moved with the designer, so omui's command line carries no designer and finds Meng Studio's development player at run time.
+
+```text
+mstudio design sync [--dir DIR]          Live Design's history carried into git as design/<branch>, the work tree untouched
+mstudio design film [--out F] [--branch B] [--fps N] [--seconds S]
+                                         the history as a captioned film: the development player makes the frames,
+                                         `meng video render` encodes them
+mstudio agent <verb> <app> …             omui's agent command with the designer's catalog: design.* typed by it
+mstudio mcp                              omui's MCP server with Live Design's verbs as design_* tools
+```
+
+Every command is an operation of its catalog ([`mstudio.ops.xdef.ts`](mstudio.ops.xdef.ts)), the subject `mstudio` behind the tool kernel: `mstudio describe`, `mstudio find WORDS`, `mstudio <command> --help`. `mcp` holds the terminal: a person's command line runs it. `mstudio agent` and `mstudio mcp` are omui's own command and server (`omui::cli::agent`, `omui::cli::serve_mcp`) given the designer's catalog (`omui::cli::Verbs`): omui types and lists the verbs a tool above it carries, and knows none itself.
+
+It offers itself to meng (`[package.metadata.meng.contributes] toolkit = { name = "studio", program = "mstudio" }`): `meng studio …` runs it.
+
+Tests: `mcpp test -p mstudio.cli` (design sync into git, the designer's verbs typed, the MCP server's design_* tools and their hints).

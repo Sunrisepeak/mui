@@ -255,7 +255,7 @@ std::expected<std::vector<Tested>, std::string> test(const fs::path& root, const
     // What a workspace run leaves out wherever it lands, as the main rows do: omui.reflect (C++26, its own script),
     // the development host (its end-to-end case runs mcpp itself, alone), and the repository's tool (its tests read
     // the whole of mui's records until SP4 splits it by repository).
-    constexpr std::array outside_a_workspace_run{std::string_view("omui.reflect"), std::string_view("omui.entry.devhost"),
+    constexpr std::array outside_a_workspace_run{std::string_view("omui.reflect"), std::string_view("mstudio.devhost"),
                                                  std::string_view("omui.devtools")};
     const auto read_table = repos::read(root);
     if (!read_table || !*read_table) return std::unexpected(read_table ? std::string("no repositories' table") : read_table.error());

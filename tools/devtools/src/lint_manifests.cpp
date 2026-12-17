@@ -145,11 +145,7 @@ struct Pending {
 };
 // Edges the split still has to cut (design 2026-12-17 §8.2), each with the task that cuts it: lint `repo-dag` and
 // `project-dag` let them stand, and repo-dag says when one is gone, to be struck off.
-constexpr std::array<Pending, 3> pending_repo_cuts{{
-    {"modules/projects/omui/entry/player", "modules/projects/omui/designer", "SP8: the designer leaves omui for Meng Studio; the player keeps its slot"},
-    {"modules/projects/omui/lang/js", "modules/projects/omui/designer", "SP8: the tests take the slot's conformance stand-in"},
-    {"modules/projects/meng/tools/cli", "modules/projects/omui/designer", "SP8: the workspace's composition goes with the designer"},
-}};
+constexpr std::array<Pending, 0> pending_repo_cuts{};  // SP8's three are cut
 
 struct ProjectPart {
     std::string path;  // "modules/projects/meng/kernel/matter"

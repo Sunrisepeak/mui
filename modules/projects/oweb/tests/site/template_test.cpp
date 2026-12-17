@@ -163,7 +163,7 @@ static UTest cases{"oweb.template", [] {
         expect(ui.contains("<img") && ui.contains("src=\"../media/mark.svg\"") && ui.contains("title=\"omui's mark\"") && ui.contains("<blockquote")) << "a picture, found from its route; a quotation";
         expect(std::filesystem::exists(out / "media" / "mark.svg")) << "what stands beside the pages is copied";
         expect(agent.contains("align=\"right\"") && agent.contains("type=\"checkbox\" disabled checked") && agent.contains("type=\"checkbox\" disabled aria-label=")) << "a table's alignment; a task list, done and open";
-        expect(start.contains("<!-- code: examples/13-live-design/design/start.ts#counter -->")) << "a comment of the source is kept, and shown by nothing";
+        expect(start.contains("<!-- code: modules/projects/mstudio/examples/live-design/design/start.ts#counter -->")) << "a comment of the source is kept, and shown by nothing";
         expect(read(out / "zh/index.html").contains("<html lang=\"zh\">") && read(out / "zh/start/index.md").contains("# 开始"));
     };
 

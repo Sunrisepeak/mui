@@ -9,7 +9,7 @@ import mlibs.testing;
 import omui;
 import omui.player;
 import omui.entry.player;
-import omui.designer;  // what a release that links it starts once the person's agent pairs (omui.config.ts)
+import mstudio.designer;  // what a release that links it starts once the person's agent pairs (omui.config.ts)
 import omui.lang.js;
 
 using namespace mcpplibs::mtest;

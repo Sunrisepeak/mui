@@ -6,7 +6,7 @@ export default defineProject({
     display: "omui",
     summary: "A UI framework in which one semantic tree drives pixels, strong motion, accessibility, agents and tests.",
     packages: "omui",
-    programs: ["omui", "omui-gen", "omui-mcp", "omui-devhost", "omui-devtools"],
+    programs: ["omui", "omui-gen", "omui-mcp", "omui-devtools"],
     stateDir: ".omui",
     metadata: "package.metadata.openmui",
     tier: "framework",

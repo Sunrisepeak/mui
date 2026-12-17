@@ -73,4 +73,41 @@ struct Profile {
 // profile's over the packages that say it.
 [[nodiscard]] std::vector<Finding> check(const Project& project, std::span<const Profile> profiles);
 
+// ── Contributions (D-313): what a package offers a front end that sits below it ──
+//
+// A front end (omui, meng) never depends on what sits above it; a package above offers itself in its manifest, and
+// the front end finds it at run time in the dependency graph of the project it was started in:
+//
+//     [package.metadata.omui.contributes]
+//     dev-player = "mstudio-player"                                      # a role and the program that fills it
+//     [package.metadata.meng.contributes]
+//     toolkit = { name = "studio", program = "mstudio" }                  # … named as the front end calls it
+//
+// Absent, the front end does without it and says how to add it.
+struct Contribution {
+    std::string           frontend;  // "omui"
+    std::string           role;      // "dev-player", "toolkit", "designer"
+    std::string           name;      // what the front end calls it ("studio"; the program's name when none is said)
+    std::string           program;   // the program that fills the role ("mstudio-player"; empty for a library's role)
+    std::string           package;   // "mstudio.player"
+    std::filesystem::path dir;       // its manifest's directory, absolute
+};
+
+// Every contribution to `frontend` (of `role`; every role when empty) in the dependency graph of the project at
+// `root`: its package or its workspace's members, the workspace `root` is a member of, and every package their
+// path dependencies reach (of every kind: dev, build, a feature's, a platform's) — each package once, the nearest
+// first. A manifest that cannot be read is skipped; no manifest at `root`, why.
+[[nodiscard]] std::expected<std::vector<Contribution>, std::string> contributions(const std::filesystem::path& root, std::string_view frontend,
+                                                                                  std::string_view role = {});
+
+// How a contribution's program is started from a front end: the program on PATH (an installed toolkit), else
+// `mcpp run -q <program> --` in its package's directory (`cwd`), which builds it first.
+struct Launch {
+    std::filesystem::path    program;  // what to run
+    std::vector<std::string> args;     // its words before the caller's
+    std::filesystem::path    cwd;      // where (empty: here)
+    bool                     built = false;  // the program as installed (no build first)
+};
+[[nodiscard]] std::optional<Launch> launch_of(const Contribution& contribution);
+
 }  // namespace mlibs::project

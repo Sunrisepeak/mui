@@ -8,7 +8,15 @@ namespace omui::cli {
   [[nodiscard]] bool declares_runtime(std::string_view manifest);
   int run(std::span<const std::string> argv, std::ostream& out, std::ostream& err);
   using Transport = std::function<std::vector<Value>(const Value& request, std::chrono::milliseconds limit)>;
-  int operate_running(std::vector<std::string> words, const Transport& send, std::ostream& out, std::ostream& err);
+  struct Verbs {
+    std::string_view name;
+    std::span<const mlibs::control::CatalogEntry> operations;
+    mlibs::control::Guide guide;
+    std::string_view listing;
+  };
+  int operate_running(std::vector<std::string> words, const Transport& send, std::ostream& out, std::ostream& err, std::span<const Verbs> more = {…});
+  int agent(std::vector<std::string> words, const std::optional<std::string>& dir, std::ostream& out, std::ostream& err, std::span<const Verbs> more = {…});
+  int serve_mcp(const mlibs::agent::Arguments& a, std::ostream& err, std::span<const Verbs> more = {…});
   [[nodiscard]] std::expected<Value, std::string> raw_request(std::span<const std::string> words);
   int print_records(std::vector<Value> records, std::ostream& out);
   struct BridgeStart {
@@ -39,9 +47,7 @@ namespace omui::cli::ops {
   inline constexpr std::array<mlibs::control::Parameter, 1> parameters_omui_add{…};
   inline constexpr std::array<mlibs::control::Parameter, 1> parameters_omui_remove{…};
   inline constexpr std::array<mlibs::control::Parameter, 1> parameters_omui_package{…};
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_omui_design_sync{…};
-  inline constexpr std::array<mlibs::control::Parameter, 4> parameters_omui_design_film{…};
-  inline constexpr std::array<mlibs::control::CatalogEntry, 23> catalog{…};
+  inline constexpr std::array<mlibs::control::CatalogEntry, 21> catalog{…};
   inline constexpr mlibs::control::Guide guide{…};
 }
 namespace omui::cli::ops {

@@ -494,6 +494,10 @@ SP0 工具链 ─► SP1 仓库表与仓库图 ─┬─► SP2 切边与改名 
 | D-310 | 声明数据只有一种写法：人写的是 TS，程序写的是 JSON，同一份数据不提交两种；仓库的根只有一个身份文件 `<仓库>.project.xdef.ts`（§4.6） |
 | D-311 | 依赖的来源：成员各自写，导出与列车逐行把下层仓库的 `path` 改写成 `git` 与 `rev`；每个来源只写一次的根表等 mcpp 在规划工作区之外解析路径包的继承条目再用（2026-12-18 修订，§6） |
 | D-312 | 每个仓库一个薄程序 `<仓库>-devtools`，建在 `mlibs.devtools`（程序 `mlibs-devtools`）之上；mui 的发布门、台账、列车与导出是 `mui-system`（§5.1） |
+| D-313 | 层在前端之上的提供者在运行时发现：包在清单里写 `[package.metadata.<前端>.contributes]`（角色与程序，或 `{name, program}`），前端从当前工程的依赖图（本包或工作区成员、所在的工作区、它们的 path 依赖，含 dev、build、feature 与平台块）找它，不加静态依赖；找不到就照常工作并说出怎样加上。T1 的 `mlibs.project`（`contributions`、`launch_of`：PATH 上的程序，否则在包目录里 `mcpp run`）；`omui dev`（`dev-player`、`dev-host`）、`omui build` 与 `omui-gen closure`（`designer`）、`meng`（`toolkit`：gongfu 的 studio、`meng studio`）都用它（SP8） |
+| D-314 | 设计器的槽的一致性测试归槽的 owner：`omui.player.cts`（契约 `omui.player.designer@1`：`design.sources`、编辑到像素 ≤ 1 帧、提交、丢弃、拒绝带 `way`）与它的替身 `provide_stand_in()`；omui 自己的测试用替身，`mstudio.designer` 在自己的测试里跑同一套（SP8） |
+| D-315 | omui 的命令行与 MCP 只带协议的目录；上层的工具把自己的动词目录交给它（`omui::cli::Verbs`：`mstudio agent`、`mstudio mcp`）；没有目录的动词由应用自述：按名字发出、应用答“没有这个操作”而它的 `describe` 列着这个动词时，改作 `invoke` 再发（`omui page design.edit` 因此不依赖 Meng Studio）（SP8） |
+| D-316 | 开发播放器是 omui 的播放器入口加上链接的设计器（`mstudio-player`，入口不再有 `design` feature）；没有设计器的开发模式是热重载加 Agent 端点，不算问题；发布时带设计器的应用自己依赖 `mstudio.designer`（官网）（SP8） |
 
 ## 13. 多视角自我 review（2026-12-17，AGENTS §6 的角度）
 

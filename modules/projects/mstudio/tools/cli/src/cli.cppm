@@ -1,0 +1,43 @@
+// mstudio.cli — Meng Studio's command line, `mstudio` (D-294): Live Design's commands over omui's. The design's
+// history carried into git or made a film; a running application's design.* verbs typed by the designer's catalog
+// (`mstudio agent`, omui's agent command with it); an MCP server that adds the designer's verbs as design_* tools to
+// omui's (`mstudio mcp`). Its project operations are its catalog's (mstudio.ops.xdef.ts), the subject `mstudio`
+// behind the tool kernel; `meng studio …` is the same command (it offers itself to meng, D-313).
+export module mstudio.cli;
+
+export import :catalog;  // its commands (mstudio.ops.xdef.ts)
+import omui.cli;
+import std;
+export import mlibs.agent;
+
+export namespace mstudio::cli {
+
+// Runs a command line (argv[0] included); writes to `out` and `err`; its exit code.
+int run(std::span<const std::string> argv, std::ostream& out, std::ostream& err);
+
+// The designer's catalog as omui's command line and MCP server carry a catalog of verbs from above (design.*).
+[[nodiscard]] std::span<const omui::cli::Verbs> designer_verbs() noexcept;
+
+// The project's Live Design commands (design sync, design film, mcp) as the subject `mstudio`.
+class Studio final : public mlibs::agent::Subject {
+public:
+    [[nodiscard]] std::string_view name() const noexcept override { return "mstudio"; }
+    [[nodiscard]] std::string_view interface_name() const noexcept override { return "mstudio.cli@1"; }
+    [[nodiscard]] mlibs::agent::Capabilities capabilities() const noexcept override { return {.observation = true, .control = true}; }
+    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override { return ops::catalog; }
+    [[nodiscard]] mlibs::control::Guide guide() const noexcept override { return ops::guide; }
+    [[nodiscard]] std::string_view listing() const noexcept override { return ops::listing; }
+    void operate(std::string_view op, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) override;
+    // The command line's own streams: what holds the terminal writes there as it goes (none: this process's).
+    std::ostream* live_out = nullptr;
+    std::ostream* live_errors = nullptr;
+};
+
+}  // namespace mstudio::cli
+
+namespace mstudio::cli {
+
+// mstudio design sync (design.cpp): Live Design's history (.omui/design) carried into git as design/<branch>.
+int design_sync(const std::filesystem::path& app, bool json, std::ostream& out, std::ostream& err);
+
+}  // namespace mstudio::cli

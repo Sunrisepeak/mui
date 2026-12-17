@@ -27,20 +27,20 @@ Value run_for_agent(std::string_view command, const Value& args) {
     return Value{}.set("exit", static_cast<double>(answered.exit_code)).set("out", written).set("err", said);
 }
 
-namespace {
-
 // omui agent <operation> <app> …: an application by its endpoint's name. `ls` lists them, `sweep` presses every
-// control, `call` sends a request of the protocol's as it is; every other word names an operation of its catalogs.
-int agent(std::vector<std::string> words, const std::optional<std::string>& dir_option, std::ostream& out, std::ostream& err) {
+// control, `call` sends a request of the protocol's as it is; every other word names an operation of its catalogs
+// (the protocol's, and those `more` carries).
+int agent(std::vector<std::string> words, const std::optional<std::string>& dir_option, std::ostream& out, std::ostream& err, std::span<const Verbs> more) {
     const std::filesystem::path dir = dir_option ? mcpplibs::os::fs::from_utf8(*dir_option) : agent::default_directory();
     if (words.empty() || words.front() == "--help" || words.front() == "-h") {
         std::string names;
         for (const auto& entry : agent::catalog) names += std::format(" {}", entry.operation.name.substr(3));
+        std::string carried;
+        for (const Verbs& verbs : more) carried += std::format(", {}.*", verbs.name);
         (words.empty() ? err : out) << "usage: omui agent <operation> <app> [its parameters, in order or --name value] [--actor A] [--out FILE]\n"
                                        "  the protocol's operations:"
-                                    << names
-                                    << "\n  the verbs of Live Design, generation and tasks: design.*, generate.*, task.*\n"
-                                       "  omui agent ls | sweep <app> [--root ID] | call <app> '<request>'; omui agent <operation> --help describes one\n";
+                                    << names << std::format("\n  the verbs of generation and tasks{}: generate.*, task.*{}\n", more.empty() ? "" : ", and those carried here", carried)
+                                    << "  omui agent ls | sweep <app> [--root ID] | call <app> '<request>'; omui agent <operation> --help describes one\n";
         return words.empty() ? 2 : 0;
     }
     if (words.front() == "ls") {
@@ -49,7 +49,7 @@ int agent(std::vector<std::string> words, const std::optional<std::string>& dir_
     }
     const std::string op = words.front();
     if (words.size() > 1 && (words[1] == "--help" || words[1] == "-h"))  // described by the catalog: no application needed
-        return operate_running(std::move(words), [](const Value&, std::chrono::milliseconds) { return std::vector<Value>{}; }, out, err);
+        return operate_running(std::move(words), [](const Value&, std::chrono::milliseconds) { return std::vector<Value>{}; }, out, err, more);
     if (words.size() < 2 || words[1].starts_with("--")) {
         err << std::format("omui agent {}: which application? (omui agent ls lists them)\n", op);
         return 2;
@@ -70,12 +70,10 @@ int agent(std::vector<std::string> words, const std::optional<std::string>& dir_
         }
         return print_records(client->call(*request, std::chrono::seconds(30)), out);
     }
-    return operate_running(std::move(words), [&](const Value& request, std::chrono::milliseconds limit) { return client->call(request, limit); }, out, err);
+    return operate_running(std::move(words), [&](const Value& request, std::chrono::milliseconds limit) { return client->call(request, limit); }, out, err, more);
 }
 
-}  // namespace
-
-int serve_mcp(const mlibs::agent::Arguments& a, std::ostream& err) {
+int serve_mcp(const mlibs::agent::Arguments& a, std::ostream& err, std::span<const Verbs> more) {
     // The protocol is this process's standard streams, whatever `out` is.
     mcp::ServerOptions o;
     if (auto v = a.value("app")) o.app = *v;
@@ -104,6 +102,9 @@ int serve_mcp(const mlibs::agent::Arguments& a, std::ostream& err) {
         }
         o.listings.push_back(std::move(*listing));
     }
+    // The verbs a tool above omui carries (Meng Studio's design.*), under the rules generate.*'s keep.
+    for (const Verbs& verbs : more)
+        if (auto listing = parse_json(verbs.listing)) o.verbs.push_back(std::move(*listing));
     // The command line's own commands, for the agent to run here (W15: what writes something to keep asks first).
     o.commands = parse_json(ops::listing).value_or(Value{});
     o.run_command = run_for_agent;
@@ -121,12 +122,12 @@ int run(std::span<const std::string> argv, std::ostream& out, std::ostream& err)
         out << "omui — the openmui command line\n\n"
                "A project\n"
                "  omui new NAME [--template app-ts]   a project from a template (omui templates lists them)\n"
-               "  omui dev [--headless]   the application in development mode: its own designer (person and agent, live)\n"
+               "  omui dev [--headless]   the application in development mode: hot reload and the agent endpoint; with Meng\n"
+               "                          Studio in the project, its own designer (person and agent, live)\n"
                "  omui run | build | test [--release]   run, build, test (mtest) — over mcpp (after --, passed on)\n"
                "  omui replay FILE     a recording played in a fresh instance, its end checked byte for byte\n"
                "  omui package [--format F]   the application packaged to give away (mcpp pack)\n"
                "  omui add | remove PKG; omui deps; omui tools [install]; omui config; omui doctor\n"
-               "  omui design sync | film   Live Design's history carried into git, or made a film\n"
                "Its documents\n"
                "  omui check [FILE…]; omui describe [--llms FILE]; omui fmt FILE… [--check]; omui schema\n"
                "  films: the `video` command; a view's film and a timeline's audition through meng\n"
@@ -155,9 +156,9 @@ int run(std::span<const std::string> argv, std::ostream& out, std::ostream& err)
         if (paired_page) return page(std::move(words), dir ? std::optional(mcpplibs::os::fs::from_utf8(*dir)) : std::nullopt, out, err);
         return agent(std::move(words), dir, out, err);
     }
-    // The project's operations (omui build, omui design sync, omui.check …): the subject `omui` through the tool kernel's
+    // The project's operations (omui build, omui tools install, omui.check …): the subject `omui` through the tool kernel's
     // command line, a person's — what holds the terminal runs here too —, the product's own names without it; a name of
-    // two words (design sync) is one.
+    // two words (tools install) is one.
     Project project;
     project.live_out = &out;
     project.live_errors = &err;

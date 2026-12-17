@@ -152,17 +152,17 @@ public:
 // person's are), or why not.
 using TwinFn = std::function<std::expected<std::unique_ptr<Twin>, Failure>(bool design)>;
 
-// Live Design's designer (omui.designer, D-149): the design verbs, the
+// Live Design's designer (Meng Studio's mstudio.designer, D-149, D-294): the design verbs, the
 // history, previews and the timeline, made for a player in development mode
 // when the program links one — it says so as it starts (provide_designer). A
-// release links none: development mode then says it has no designer.
+// release links none: development mode then has hot reload and the agent endpoint, and no design verbs.
 class Designer {
 public:
     virtual ~Designer() = default;
 };
 using DesignerFactory = std::unique_ptr<Designer> (*)(Player& player);
 void provide_designer(DesignerFactory factory) noexcept;
-// Whether this program links a designer (omui dev's builds; a release whose omui.config.ts says `designer.release`).
+// Whether this program links a designer (Meng Studio's development player; a release whose omui.config.ts says `designer.release`).
 [[nodiscard]] bool designer_linked() noexcept;
 
 struct PlayerOptions {
@@ -198,7 +198,7 @@ public:
     // names them), as design.edit runs an edit: what a stand-in shows.
     Status show(const std::map<std::string, std::string>& texts);
 
-    // ── The sources, as Live Design's designer (omui.designer) works with them ──
+    // ── The sources, as Live Design's designer (Meng Studio's mstudio.designer) works with them ──
     // A source of the application: a script, or a module a script imports by path.
     struct Source {
         std::string path;         // from the manifest's directory, as the design verbs name it

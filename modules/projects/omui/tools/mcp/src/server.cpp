@@ -289,9 +289,7 @@ struct Server::Impl {
     bool always_listed(const Value& listed) const { return everyday(listed) || asked.contains(std::string(str(listed, "name"))); }
 
     explicit Impl(ServerOptions o) : options(std::move(o)), actor(options.actor.empty() ? "agent:mcp" : options.actor) {
-        std::vector<Value> listings;
-        if (options.design)
-            if (auto design = parse_json(agent::design::listing)) listings.push_back(std::move(*design));
+        std::vector<Value> listings(options.verbs.begin(), options.verbs.end());
         if (options.generate)
             if (auto generate = parse_json(agent::generate::listing)) listings.push_back(std::move(*generate));
         // Background tasks (task.*, W8): what a background draft (or any task) is doing, and its cancel.

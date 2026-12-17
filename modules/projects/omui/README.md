@@ -16,7 +16,7 @@ The reference implementation of the [openmui](../../../spec) specification: a vi
 | Part | |
 |---|---|
 | [sdk](sdk) | `omui.sdk`: the umbrella package users name (`import omui;`): the runtime, the base components, the default theme, `omui::run`; runtime generation (D-144, `omui.generate`, preview) |
-| [entry](entry) | omui's programs: the player (a TypeScript application run from its manifest) and the development host (`omui dev`: the window held, the designer linked) |
+| [entry](entry) | omui's programs: the player (a TypeScript application run from its manifest) and the launcher; the development player with the designer and the development host are Meng Studio's, found by `omui dev` at run time |
 | [tools](tools) | omui's toolkit: the `omui` command, the MCP server, the generator `omui-gen` |
 | [components](components) | The component libraries (`omui.ui.*`) |
 | [lang](lang) | The language binding: TypeScript, over the C ABI |
@@ -36,7 +36,6 @@ The reference implementation of the [openmui](../../../spec) specification: a vi
 | [native](native) | The native-module registry: contract-typed C++ functions scripts call; the official modules inside it |
 | [abi](abi) | The C ABI (`openmui.h`) |
 | [player](player) | The player: an application's views, components and scripts, run and reloaded in place |
-| [designer](designer) | Live Design's designer: the design verbs, history, previews, variants and timeline of an application in development mode; linked by `omui dev`, left out of a release |
 | [reflect](reflect) | C++26 reflection: forms from structs (GCC 16) |
 | [host](host) | Hosts: headless and the SDL3 desktop |
 
@@ -56,9 +55,9 @@ Each package's manifest says its label (`maturity`); lint `maturity` holds stabl
 | Components (base, window, markdown, canvas) | stable | `omui.ui.*` | [base components' tests](components/base/tests/base) |
 | TypeScript and JavaScript, view documents | stable | `omui.lang.*`, `omui.viewdoc`, `omui.expr` | [define_test](lang/ts/tests/define_test.cpp), [viewdoc_test](viewdoc/tests/viewdoc_test.cpp) |
 | Desktop and Web hosts, headless | stable; the desktop host's system notifications go through `mpal` (preview, `lower`) | `omui.host.sdl3`, `omui.host.web`, `omui.host.headless` | [sdl3_test](host/sdl3/tests/sdl3_test.cpp), [headless_test](host/headless/tests/headless_test.cpp), [the Web's drawing_test](host/web/tests/drawing_test.cpp) |
-| The agent surface, the `omui` command, MCP, the inspector | stable; films with omui's sources (`films()`, meng's media kernels), the inspector's reaction lab (`meng.cellular`) and hanim studio, and the dev host's designer are preview (`lower`) | `omui.agent`, `tools/cli`, `tools/mcp`, the repository's `tools/inspector`, `entry/devhost` | [agent_session_test](agent/tests/agent/agent_session_test.cpp), [cli_test](tools/cli/tests/cli_test.cpp) |
+| The agent surface, the `omui` command, MCP, the inspector | stable; films with omui's sources (`films()`, meng's media kernels), the inspector's reaction lab (`meng.cellular`) and hanim studio are preview (`lower`) | `omui.agent`, `tools/cli`, `tools/mcp`, the repository's `tools/inspector` | [agent_session_test](agent/tests/agent/agent_session_test.cpp), [cli_test](tools/cli/tests/cli_test.cpp) |
 | The SDK (`import omui;`) | stable; carries `omui.generate` and the Android host as preview (`lower`) | `omui.sdk` | [agent_startup_test](sdk/tests/agent_startup_test.cpp) |
-| Runtime generation, the designer (development mode) | preview | `omui.generate`, `omui.designer` | [generation_test](sdk/tests/generation_test.cpp), [designer_test](designer/tests/designer_test.cpp) |
+| Runtime generation; the designer slot and its suite (the designer itself is Meng Studio's) | preview; the slot's suite stable | `omui.generate`, `omui.player.cts` | [generation_test](sdk/tests/generation_test.cpp), [stand_in_test](player/cts/tests/stand_in_test.cpp) |
 | The Android host | preview (tier-2 platform) | `omui.host.android` | [example 01 as an APK on the emulator](../../../.github/workflows/ci.yml) (CI's Android job) |
 | C++26 reflection | experimental | `omui.reflect` | [reflect_test](reflect/tests/reflect_test.cpp) |
 

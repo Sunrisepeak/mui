@@ -2,7 +2,7 @@
 // `omui` (omui.cli's Project) behind the tool kernel's entries — `omui build
 // --release` is omui.build, and `omui mcp` serves them as omui_* tools in the
 // project the server runs in. A command that writes something to keep — a project, a
-// package, a film, git references — is irreversible: the person is asked first.
+// package — is irreversible: the person is asked first.
 // `dev`, `run`, `connect` and `mcp` hold a window or the terminal: they are
 // `terminal` — a person's command line runs them, an agent's entries do not
 // list them. `agent` and `page` are the protocol's catalogs (omui.agent). ops-gen makes the table the
@@ -14,7 +14,7 @@ export default defineOps({
   product: "omui-cli",
   module: "omui.cli",
   namespace: "omui::cli::ops",
-  doc: "The project's commands: create, build, test, check, describe, package; dependencies, tools and the design's history.",
+  doc: "The project's commands: create, build, test, check, describe, package; dependencies and tools.",
   generated: "src/catalog",
   operations: [
     {
@@ -45,7 +45,7 @@ export default defineOps({
       name: "omui.dev",
       effect: "reversible",
       terminal: true,
-      summary: "Runs the application in development mode: it is its own designer, a person and an agent design it live (D-149); an application in C++ runs in the development host, rebuilt as its sources change (W16)",
+      summary: "Runs the application in development mode: hot reload and the agent endpoint; with Meng Studio in the project, its development player — the application its own designer, a person and an agent design it live (D-149) — or, for an application in C++, its development host, rebuilt as its sources change (W16); without it, says how to add it",
       params: [
         { name: "headless", type: "bool", doc: "no window: an agent designs through the protocol (the same operations, the same pixels)", optional: true },
         { name: "rest", type: "json", doc: "words passed on to the application as they are (after --)", optional: true },
@@ -156,29 +156,6 @@ export default defineOps({
       result: "json",
       cost: "heavy",
       undo: "none: delete the package it wrote",
-    },
-    {
-      name: "omui.design.sync",
-      effect: "irreversible",
-      summary: "Carries Live Design's history into git: each design commit a commit on design/<branch>, tags as design/<tag> (the work tree untouched)",
-      params: [{ name: "dir", type: "path", doc: "the application's directory (here when absent)", optional: true }],
-      result: "json",
-      cost: "bounded",
-      undo: "none: delete the design/* references",
-    },
-    {
-      name: "omui.design.film",
-      effect: "irreversible",
-      summary: "The design's history as a film (WebM): each step as it was presented, captioned",
-      params: [
-        { name: "out", type: "path", doc: "the film (design.webm)", optional: true },
-        { name: "branch", type: "string", doc: "whose commits", optional: true },
-        { name: "fps", type: "integer", doc: "frames a second (30)", optional: true },
-        { name: "seconds", type: "number", doc: "each step's time on screen (1.5)", optional: true },
-      ],
-      result: "json",
-      cost: "heavy",
-      undo: "none: delete the film",
     },
   ],
 });

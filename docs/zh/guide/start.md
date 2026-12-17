@@ -23,12 +23,12 @@ omui doctor                   # 缺什么工具、各自干什么用
 ```sh
 omui new hello                # 默认 TypeScript 模板；--template app-cpp 用 C++；`omui templates` 看全部
 cd hello
-omui dev                      # 开发模式：窗口加设计器，保存即生效
+omui dev                      # 开发模式：保存即生效；有 Meng Studio 时窗口就是设计器
 ```
 
-`app/main.ts` 就是整个应用（[例子 13](../../../examples/13-live-design) 就从它开始）：
+`app/main.ts` 就是整个应用（[Meng Studio 的 Live Design 例子](../../../modules/projects/mstudio/examples/live-design) 就从它开始）：
 
-<!-- code: examples/13-live-design/design/start.ts#counter -->
+<!-- code: modules/projects/mstudio/examples/live-design/design/start.ts#counter -->
 ```ts
 import { signal, fmt, column, text, button, mount } from "openmui";
 

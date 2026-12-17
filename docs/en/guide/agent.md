@@ -40,7 +40,7 @@ Registered as an agent's MCP server, it lets the agent drive your running applic
 //           to it. dual-user — it asks you before what cannot be undone.
 //           automatic — what the build profile says.
 //   record: off, errors, actions, interactions, full (what input did: `ui.explain`).
-//   designer: whether Live Design is linked; a release leaves it out at compile time.
+//   designer: whether Live Design's designer (Meng Studio's) is used: omui dev starts its player; a release links none.
 //   generation: where interface generated while it runs may go (a view's slots) and how
 //           open it is — e.g. { surfaces: { extras: "cards an agent adds" },
 //           open: { release: "data" } }; without surfaces, none.
@@ -69,7 +69,7 @@ Reading a person's record needs their consent in a release.
 
 ## An agent designing the interface
 
-While `omui dev` runs, an agent can change the running interface: it sends TypeScript or structured edits, they show within a frame, and the source is the one truth. You can take over at any moment; every step is in a history that can be committed, branched and gone back in. A whole session is [example 13](../../../examples/13-live-design).
+With Meng Studio in the project, `omui dev` starts its development player, and an agent can change the running interface: it sends TypeScript or structured edits (`design.*`, MCP `design_*` through `mstudio mcp`), they show within a frame, and the source is the one truth. You can take over at any moment; every step is in a history that can be committed, branched and gone back in. Without Meng Studio, `omui dev` is development mode with hot reload and the agent endpoint, and says how to add it. A whole session is [Meng Studio's Live Design example](../../../modules/projects/mstudio/examples/live-design).
 
 ## When something goes wrong
 

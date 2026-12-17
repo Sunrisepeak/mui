@@ -33,12 +33,30 @@ int run(std::span<const std::string> argv, std::ostream& out, std::ostream& err)
 // A running application reached — omui agent: its endpoint; omui page: the bridge to the paired page — a request
 // sent and its records taken, waiting at most `limit`.
 using Transport = std::function<std::vector<Value>(const Value& request, std::chrono::milliseconds limit)>;
+// A catalog of an application's verbs that a tool above omui carries (Meng Studio's design.*, D-294): the command line
+// types its operations by it (`mstudio agent`), and the MCP server lists them as tools (`mstudio mcp`). omui itself
+// carries only the protocol's catalogs.
+struct Verbs {
+    std::string_view                              name;  // the subject's: "design"
+    std::span<const mlibs::control::CatalogEntry> operations;
+    mlibs::control::Guide                         guide;
+    std::string_view                              listing;  // its <product>.ops.json
+};
 // `omui agent <op> <app> …` (the app taken out) and `omui page <op> …` (running.cpp): the operation's words through the
-// tool kernel's command line over the protocol's catalogs (ui.*, design.*, generate.*, task.*); `--out FILE` keeps a
-// picture, its vectors or a trace the answer carries in that file. An operation of none of these catalogs with a dot
-// in its name (`site.describe`, `world.observe` — a subject the application holds beside its interface) and `subjects`
-// go to the application as the request the words make, and its own session answers. The exit code is the answer's.
-int operate_running(std::vector<std::string> words, const Transport& send, std::ostream& out, std::ostream& err);
+// tool kernel's command line over the protocol's catalogs (ui.*, generate.*, task.*) and those `more` carries; `--out
+// FILE` keeps a picture, its vectors or a trace the answer carries in that file. An operation of none of these catalogs
+// with a dot in its name (`site.describe`, `world.observe` — a subject the application holds beside its interface) and
+// `subjects` go to the application as the request the words make, and its own session answers; refused as no operation
+// of its while the application says it has a verb of that name (a designer's `design.*`), it goes again as that verb's
+// `invoke`, its arguments by name. The exit code is the
+// answer's.
+int operate_running(std::vector<std::string> words, const Transport& send, std::ostream& out, std::ostream& err, std::span<const Verbs> more = {});
+// `omui agent …` (agent.cpp): an application by its endpoint's name (in `dir`, else the per-user directory), with the
+// catalogs `more` carries beside the protocol's — what `mstudio agent` runs with its designer's.
+int agent(std::vector<std::string> words, const std::optional<std::string>& dir, std::ostream& out, std::ostream& err, std::span<const Verbs> more = {});
+// `omui mcp` (agent.cpp): the MCP server on this process's standard streams, until they end, with the verbs `more`
+// carries listed as tools beside the protocol's — what `mstudio mcp` runs with its designer's.
+int serve_mcp(const mlibs::agent::Arguments& a, std::ostream& err, std::span<const Verbs> more = {});
 // `call`: one request of the protocol's as it is (the first word, a JSON object), or why the words make none.
 [[nodiscard]] std::expected<Value, std::string> raw_request(std::span<const std::string> words);
 // The records an application answered, a line each as it sent them (without `re`); the result's exit code.
@@ -90,8 +108,6 @@ void register_components();
 
 // omui connect and omui page (page.cpp, agent connect §4): the bridge a page pairs with, and the paired page operated.
 int connect(const mlibs::agent::Arguments& a, std::ostream& out, std::ostream& err);
-// omui mcp (agent.cpp): the MCP server on this process's standard streams, until they end.
-int serve_mcp(const mlibs::agent::Arguments& a, std::ostream& err);
 int page(std::vector<std::string> words, std::optional<std::filesystem::path> dir, std::ostream& out, std::ostream& err);
 
 // omui agent sweep and omui page sweep (sweep.cpp): every action of every
@@ -125,8 +141,6 @@ public:
     std::ostream* live_out = nullptr;
     std::ostream* live_errors = nullptr;
 };
-// omui design sync (design.cpp): Live Design's history (.omui/design) carried into git as design/<branch>.
-int design_sync(const std::filesystem::path& app, bool json, std::ostream& out, std::ostream& err);
 
 }  // namespace omui::cli
 

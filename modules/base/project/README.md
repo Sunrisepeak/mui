@@ -21,3 +21,16 @@ A **profile** is a set of rules over the same model. The **general** rules hold 
 | `workspace.members` | every member listed has a manifest; every manifest under the root is listed |
 
 The repository's examples and showcases are the corpus: its tests hold them to the general rules, and omui.cli's tests to omui's profiles (`omui doctor`).
+
+## Contributions
+
+A front end never depends on what sits above it (D-313). A package above offers itself in its manifest, and the front end finds it at run time in the dependency graph of the project it was started in: the project's package or its workspace's members, the workspace it is a member of, and every package their path dependencies reach (dev, build, a feature's, a platform's), the nearest first.
+
+```toml
+[package.metadata.omui.contributes]
+dev-player = "mstudio-player"                          # a role, and the program that fills it
+[package.metadata.meng.contributes]
+toolkit = { name = "studio", program = "mstudio" }      # … named as the front end calls it
+```
+
+`contributions(root, "omui", "dev-player")` lists them; `launch_of` says how one is started — the program on PATH (an installed toolkit), else `mcpp run -q <program> --` in its package's directory. `omui dev` finds Meng Studio's development player and host this way, `meng` the toolkits above it (gongfu's studio, Meng Studio); absent, each does without and says how to add it.

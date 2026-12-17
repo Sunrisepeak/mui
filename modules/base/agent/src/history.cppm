@@ -7,7 +7,7 @@
 //   refs/heads/<name>   a branch's last commit; refs/tags/<name> a tag's
 //   HEAD                the branch being worked on
 // What a source is — an interface's TypeScript, a definition of matter, a scene — is the owner's: a design
-// adapter gives the texts and takes them back. Live Design's verbs for an interface are omui.designer's over
+// adapter gives the texts and takes them back. Live Design's verbs for an interface are Meng Studio's designer's (mstudio.designer) over
 // this store; a material lab's are its own over the same.
 export module mlibs.agent:history;
 

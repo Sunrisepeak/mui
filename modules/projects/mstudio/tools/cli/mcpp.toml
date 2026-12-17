@@ -1,0 +1,54 @@
+# mstudio.cli — Meng Studio's command line, `mstudio` (D-294): Live Design's commands over omui's — the design's
+# history carried into git or made a film, the designer's verbs typed for a running application (`mstudio agent`)
+# and served over MCP (`mstudio mcp`). The commands moved here from `omui design` with the designer; omui's command
+# line carries none of them and finds Meng Studio's development player at run time.
+[package]
+namespace   = "mstudio"
+name        = "cli"
+version     = "0.1.0"
+description = "Meng Studio's command line: Live Design's history into git or a film, the designer's verbs to a running application and over MCP"
+license     = "Apache-2.0"
+platforms   = ["linux", "macos", "windows"]
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "product: the mstudio command"
+reexports = ["mlibs.agent"]  # what its interface re-exports (lint module-closure): Studio is an mlibs.agent Subject
+kind = "tool"
+agent = "tool"  # the subject `mstudio`, its catalog mstudio.ops.xdef.ts; the designer's verbs are its catalog's (design.ops.xdef.ts)
+
+# What it offers meng below it (D-313): `meng studio …` runs this program.
+[package.metadata.meng.contributes]
+toolkit = { name = "studio", program = "mstudio" }
+
+[targets.mstudio-cli]
+kind = "lib"  # the toolkit's library: what `mstudio` runs
+
+[targets.mstudio]
+kind = "bin"
+main = "src/main.cpp"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
+
+[dependencies]
+# The tool kernel (T0): the subject `mstudio`, its command line and MCP entries.
+mlibs.agent      = { path = "../../../../base/agent" }
+mlibs.control    = { path = "../../../../base/control" }
+openlifa.openas  = "0.2.1"
+# The development player found as omui dev finds it (design film).
+mlibs.project    = { path = "../../../../base/project" }
+# omui's agent command and MCP server, which carry the designer's catalog here.
+omui.cli         = { path = "../../../omui/tools/cli" }
+omui.core        = { path = "../../../omui/core" }
+# The designer's catalog (design.ops.xdef.ts): the design.* verbs as declared.
+mstudio.designer = { path = "../../designer" }
+mcpplibs.os      = "0.4.14"
+
+[test]
+programs = "directory"  # tests/cli/: one program, each file run and filtered as before
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.6"
+omui.mcp       = { path = "../../../omui/tools/mcp" }

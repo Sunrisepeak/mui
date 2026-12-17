@@ -28,11 +28,33 @@ static UTest cases{"meng", [] {
     "every toolkit's subject is here: what answers is the toolkit's own"_test = [] {
         const Ran here = run({"subjects"});
         expect(eq(here.code, 0)) << here.err;
-        for (const std::string_view subject : {R"("omui")", R"("document")", R"("timeline")", R"("mrender")", R"("gongfu")", R"("video")", R"("audition")"})
+        for (const std::string_view subject : {R"("omui")", R"("document")", R"("timeline")", R"("mrender")", R"("video")", R"("audition")"})
             expect(here.out.contains(subject)) << subject << " in " << here.out;
-        // What answers an intent, across them: fighters' hurtboxes are gongfu's.
-        const Ran found = run({"find", "baked hurtboxes current"});
-        expect(eq(found.code, 0) && found.out.contains("fighter.check")) << found.out;
+        // What answers an intent, across them: compiling an effect's shader is mrender's.
+        const Ran found = run({"find", "compile effect shader device formats"});
+        expect(eq(found.code, 0) && found.out.contains("effect.check")) << found.out;
+    };
+
+    "the toolkits a project offers, found at run time and never linked: run as their own programs (D-313)"_test = [] {
+        // A project outside any workspace whose graph has a package that offers meng a toolkit — here a program every
+        // machine running these tests has (mcpp), as gongfu's studio offers `gongfu-studio` and Meng Studio `mstudio`.
+        const auto dir = std::filesystem::temp_directory_path() / std::format("meng-offered-{}", std::random_device{}());
+        std::filesystem::create_directories(dir / "app");
+        std::filesystem::create_directories(dir / "kit");
+        std::ofstream(dir / "app" / "mcpp.toml", std::ios::binary) << "[package]\nname = \"app\"\n[dev-dependencies]\ndemo.kit = { path = \"../kit\" }\n";
+        std::ofstream(dir / "kit" / "mcpp.toml", std::ios::binary)
+            << "[package]\nnamespace = \"demo\"\nname = \"kit\"\n[package.metadata.meng.contributes]\ntoolkit = { name = \"pm\", program = \"mcpp\" }\n";
+        const auto here = std::filesystem::current_path();
+        std::filesystem::current_path(dir / "app");
+        const Ran listed = run({"toolkits"});
+        const Ran passed = run({"pm", "--version"});
+        const Ran unknown = run({"fighter.check", "fighters"});
+        std::filesystem::current_path(here);
+        expect(eq(listed.code, 0) && listed.out.contains(R"({"toolkit":"pm","program":"mcpp","package":"demo.kit"})")) << listed.out;
+        expect(eq(passed.code, 0) && passed.out.contains("mcpp")) << "its words passed on, its output relayed: " << passed.out << passed.err;
+        expect(eq(unknown.code, 1) && unknown.err.contains("`meng pm fighter.check …`")) << "an operation none linked has: the offered toolkits said" << unknown.err;
+        std::error_code ignored;
+        std::filesystem::remove_all(dir, ignored);
     };
 
     "a toolkit's command is its own under meng: the same request, the same answer"_test = [] {
@@ -48,16 +70,16 @@ static UTest cases{"meng", [] {
         const Ran omui = run({"omui", "templates"});
         expect(eq(omui.code, 0) && omui.out.contains(R"("template":"app-ts")")) << omui.out << omui.err;
         // An operation by its whole name reaches the toolkit that has it; a name none has is not found, with the nearest.
-        const Ran described = run({"describe", "fighter.check"});
-        expect(eq(described.code, 0) && described.out.contains(R"("name":"fighter.check")")) << described.out;
-        const Ran unknown = run({"fighter.chek", "here"});
-        expect(eq(unknown.code, 1) && unknown.out.contains("not-found") && unknown.out.contains("fighter.check")) << unknown.out;
+        const Ran described = run({"describe", "effect.check"});
+        expect(eq(described.code, 0) && described.out.contains(R"("name":"effect.check")")) << described.out;
+        const Ran unknown = run({"effect.chek", "here"});
+        expect(eq(unknown.code, 1) && unknown.out.contains("not-found") && unknown.out.contains("effect.check")) << unknown.out;
     };
 
     "one MCP server over every toolkit: what holds a terminal is not a tool"_test = [] {
         const Ran served = run({"mcp"}, R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})" "\n" R"({"jsonrpc":"2.0","id":2,"method":"tools/list"})" "\n");
         expect(eq(served.code, 0)) << served.err;
-        for (const std::string_view tool : {"omui_build", "document_check", "timeline_check", "effect_check", "fighter_check", "video_render"})
+        for (const std::string_view tool : {"omui_build", "document_check", "timeline_check", "effect_check", "video_render"})
             expect(served.out.contains(std::format(R"("name":"{}")", tool))) << tool;
         for (const std::string_view held : {"omui_dev", "omui_run", "omui_connect", "omui_mcp"})
             expect(!served.out.contains(std::format(R"("name":"{}")", held))) << held << " holds a terminal";

@@ -1,5 +1,5 @@
 // A running application's operations behind the tool kernel (RC3.9): `omui agent <op> <app> …` and `omui page <op> …`
-// are the protocol's catalogs (omui.agent: ui.*, and the verbs design.*, generate.*, task.*) through
+// are the protocol's catalogs (omui.agent: ui.*, and the verbs generate.*, task.*; a tool above adds its own, D-294) through
 // mlibs.agent's command line — each operation's parameters its catalog's, in its order, with no table of their own.
 // A ui.* operation goes out as the protocol's request ({"op":"snapshot",…}); a verb as `invoke`. The application
 // decides what it admits; its records come back as they are.
@@ -77,6 +77,37 @@ void Running::operate(std::string_view op, const mlibs::agent::Request& request,
     if (!ended) answer.fail("unavailable", "the application gave no answer");
 }
 
+// Whether the application answered that no operation of its is `name` (the protocol's own refusal).
+bool unknown_operation(const std::vector<Value>& records, std::string_view name) {
+    return std::ranges::any_of(records, [&](const Value& record) {
+        return record.get("kind") && record.get("kind")->as_string() == "error" && record.get("text") &&
+               record.get("text")->as_string().contains(std::format("no operation `{}`", name));
+    });
+}
+
+// Whether the application has a verb of that name, as it says (`describe`'s verbs).
+bool offers_verb(const Transport& send, std::string_view name) {
+    for (const Value& record : send(Value{}.set("op", "describe"), std::chrono::seconds(10)))
+        if (const Value* data = record.get("data"); data && data->get("verbs") && data->get("verbs")->list())
+            for (const Value& verb : *data->get("verbs")->list())
+                if (verb.get("name") && verb.get("name")->as_string() == name) return true;
+    return false;
+}
+
+// A request made by the words (`{"op": name, …}`) as the invoke of the verb of that name: what the request itself
+// carries beside it (who acts, an answer, a dry run), the rest its arguments; who acts said where it was not.
+Value as_invoke(const Value& request) {
+    Value wire = Value{}.set("op", "invoke").set("verb", request.get("op") ? std::string(request.get("op")->as_string()) : std::string());
+    Value args(Value::Map{});
+    for (const auto& [key, value] : *request.map()) {
+        if (key == "op" || key == "re") continue;
+        if (key == "actor" || key == "answer" || key == "dry_run") wire.set(key, value);
+        else args.set(key, value);
+    }
+    if (!wire.get("actor")) wire.set("actor", std::string(default_actor));
+    return wire.set("args", std::move(args));
+}
+
 // `--out FILE`: what an answer carries to keep — a picture (base64), its vectors (svg), a trace (chrome) — written
 // there, the record saying where; the command line's own, as a person keeps a file.
 std::string kept(std::string_view line, const std::string& file, std::ostream& err, bool& failed) {
@@ -129,17 +160,20 @@ std::expected<Value, std::string> raw_request(std::span<const std::string> words
     return std::move(*request);
 }
 
-int operate_running(std::vector<std::string> words, const Transport& send, std::ostream& out, std::ostream& err) {
+int operate_running(std::vector<std::string> words, const Transport& send, std::ostream& out, std::ostream& err, std::span<const Verbs> more) {
     std::optional<std::string> out_file;
     if (const auto at = std::ranges::find(words, std::string("--out")); at != words.end() && at + 1 != words.end()) {
         out_file = *(at + 1);
         words.erase(at, at + 2);
     }
     Running ui("ui", agent::catalog, agent::guide, agent::listing, send);
-    Running design("design", agent::design::catalog, agent::design::guide, agent::design::listing, send);
     Running generate("generate", agent::generate::catalog, agent::generate::guide, agent::generate::listing, send);
     Running task("task", agent::tasks::catalog, agent::tasks::guide, agent::tasks::listing, send);
-    mlibs::agent::SubjectSession session({&ui, &design, &generate, &task});
+    // The catalogs a tool above carries (Meng Studio's design.*), each a subject beside the protocol's.
+    std::vector<std::unique_ptr<Running>> carried_here;
+    std::vector<mlibs::agent::Subject*> subjects{&ui, &generate, &task};
+    for (const Verbs& verbs : more) subjects.push_back(carried_here.emplace_back(std::make_unique<Running>(verbs.name, verbs.operations, verbs.guide, verbs.listing, send)).get());
+    mlibs::agent::SubjectSession session(subjects);
     // `describe` and `find` are the protocol's here (ui.describe, ui.find), as every name the ui catalog has.
     if (!words.empty() && std::ranges::any_of(agent::catalog, [&](const auto& e) { return e.operation.name == "ui." + words.front(); })) words.front() = "ui." + words.front();
     const std::vector<std::string_view> viewed(words.begin(), words.end());
@@ -149,7 +183,8 @@ int operate_running(std::vector<std::string> words, const Transport& send, std::
     // application's own session answers it — its refusal too, with the ways on.
     const auto carried = [&](std::string_view operation) {
         const auto has = [&](std::span<const mlibs::control::CatalogEntry> catalog) { return std::ranges::any_of(catalog, [&](const auto& entry) { return entry.operation.name == operation; }); };
-        return has(agent::catalog) || has(agent::design::catalog) || has(agent::generate::catalog) || has(agent::tasks::catalog);
+        return has(agent::catalog) || has(agent::generate::catalog) || has(agent::tasks::catalog) ||
+               std::ranges::any_of(more, [&](const Verbs& verbs) { return has(verbs.operations); });
     };
     if (!words.empty() && (words.front() == "subjects" || (words.front().contains('.') && !carried(words.front())))) {
         const auto made = mlibs::agent::request_from(viewed);
@@ -162,7 +197,13 @@ int operate_running(std::vector<std::string> words, const Transport& send, std::
             err << "omui: the words make no request\n";
             return 2;
         }
-        return print_records(send(*request, std::chrono::seconds(30)), out);
+        auto records = send(*request, std::chrono::seconds(30));
+        // A verb of the application's own that no catalog here carries (a designer's design.*, linked from above,
+        // D-294): no subject knows it as an operation, the application says it has it (`describe`), and it goes
+        // again as an `invoke` — its arguments by name, what the request itself carries beside them.
+        if (words.front() != "subjects" && unknown_operation(records, words.front()) && offers_verb(send, words.front()))
+            records = send(as_invoke(*request), std::chrono::seconds(30));
+        return print_records(std::move(records), out);
     }
     if (!out_file) return mlibs::agent::command_line(session, viewed, out, err, {.product = "ui"});
     std::ostringstream answered;

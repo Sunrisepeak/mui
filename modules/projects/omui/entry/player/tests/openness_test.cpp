@@ -1,7 +1,7 @@
 // omui.config.ts's openness, end to end (AG7; D-144): an application as it ships — ship_headless, what the released
 // program runs without a window — its configuration saying how far interface may be generated while it runs (off,
 // data, limited, all), and a user's agent asking through the agent protocol: what each level lets in, and what it
-// refuses, saying why. Example 13 (a plans page with an `extras` place) under each level in turn.
+// refuses, saying why. A plans page with an `extras` place (tests/fixtures/plans) under each level in turn.
 import std;
 import mcpplibs.mtest;
 import mlibs.testing;
@@ -14,22 +14,18 @@ using namespace omui;
 
 namespace {
 
-std::filesystem::path repository() {
-    return std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path().parent_path().parent_path().parent_path().parent_path().parent_path();
-}
-
 std::string file_text(const std::filesystem::path& file) {
     std::ifstream in(file, std::ios::binary);
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
-// Example 13 as it ships, its omui.config.ts saying only how open a release is: `level`, its `extras` place, and the
+// The plans page as it ships, its omui.config.ts saying only how open a release is: `level`, its `extras` place, and the
 // components a `limited` draft may use.
 player::Manifest example_at(std::string_view level) {
-    const std::filesystem::path example = repository() / "examples" / "13-live-design";
+    const std::filesystem::path example = std::filesystem::path(std::source_location::current().file_name()).parent_path() / "fixtures" / "plans";
     const std::filesystem::path dir = mlibs::testing::scratch_dir(std::format("openness-{}", level));
     std::filesystem::create_directories(dir / "app");
-    std::filesystem::copy_file(example / "mcpp.toml", dir / "mcpp.toml", std::filesystem::copy_options::overwrite_existing);
+    std::filesystem::copy_file(example / "manifest.toml", dir / "mcpp.toml", std::filesystem::copy_options::overwrite_existing);
     std::filesystem::copy_file(example / "app" / "main.ts", dir / "app" / "main.ts", std::filesystem::copy_options::overwrite_existing);
     std::ofstream(dir / "omui.config.ts", std::ios::binary) << std::format(R"(import {{ defineConfig }} from "omui/define";
 

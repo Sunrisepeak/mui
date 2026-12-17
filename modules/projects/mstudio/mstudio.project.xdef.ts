@@ -8,7 +8,7 @@ export default defineProject({
     display: "Meng Studio",
     summary: "Live Design's product: the application is its own designer, people and several agents work on one design, and its course replays as a work.",
     packages: "mstudio",
-    programs: ["mstudio"],
+    programs: ["mstudio", "mstudio-player", "mstudio-devhost"],
     tier: "product",
     layer: 5,
     repository: "https://github.com/meng-engine/mstudio",

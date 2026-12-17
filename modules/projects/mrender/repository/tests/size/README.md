@@ -1,0 +1,7 @@
+# tests/size
+
+Programs whose weight is what is measured: each the least that does one thing, built as a release is, its bytes held to a budget beside it.
+
+| | |
+|---|---|
+| [yard](yard) | The least program that shows a 3D scene on a page: a yard drawn once by `mrender.mesh.gpu` on the page's WebGPU or WebGL2, with no interface; held to `yard/size.budget.xdef.json` (610,306 B of Wasm, 65,797 B of JavaScript on 2026-11-14) |

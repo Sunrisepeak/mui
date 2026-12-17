@@ -34,8 +34,8 @@ lines = { sources = ["src/lines/*.cppm", "src/lines/*.cpp"] }
 net = { sources = ["src/net/*.cppm", "src/net/*.cpp"] }
 
 [feature-deps.lines]
-mcpplibs.os      = "0.4.8"
-mcpplibs.cmdline = "0.0.3"
+mcpplibs.os      = "0.4.14"
+mcpplibs.cmdline = "0.6.0"
 
 [dependencies]
 mlibs.agent      = { path = "../../../../base/agent" }
@@ -49,7 +49,7 @@ openlifa.openas  = "0.2.1"
 features = ["net"]  # tests/net_test.cpp
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.3"
+mcpplibs.mtest = "0.11.6"
 gongfu         = { path = "../../../gongfu" }  # tests/net_test.cpp: gongfu's match on two peers
 mlibs.utils    = { path = "../../../../base/utils" }
 mlibs.agent.cts = { path = "../../../../base/agent/cts" }

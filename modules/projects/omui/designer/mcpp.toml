@@ -38,7 +38,7 @@ omui.agent    = { path = "../agent" }
 mlibs.agent   = { path = "../../../base/agent" }
 # View documents as a design's sources (:view_sources): read and put in canonical form by their owner.
 omui.viewdoc  = { path = "../viewdoc" }
-mcpplibs.os   = "0.4.8"
+mcpplibs.os   = "0.4.14"
 mlibs.json    = { path = "../../../base/json" }
 # The show (design.show, FE4): a step's changed regions read from two pictures, the timeline directed from them.
 mrender.raster = { path = "../../mrender/raster" }
@@ -50,7 +50,7 @@ programs = "directory"  # tests/designer/: one program, each file run and filter
 
 [dev-dependencies]
 # Tests are mtest's (D-147).
-mcpplibs.mtest     = "0.11.3"
+mcpplibs.mtest     = "0.11.6"
 # view_sources_test: the design adapter's contract on the view documents' sources.
 mlibs.agent.cts    = { path = "../../../base/agent/cts" }
 mlibs.image        = { path = "../../../base/image" }

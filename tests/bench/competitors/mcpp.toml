@@ -35,7 +35,7 @@ kind = "bin"
 main = "src/markdown.cpp"
 
 [dependencies]
-mcpplibs.cmdline = "0.0.3"
+mcpplibs.cmdline = "0.6.0"
 hanim.core = { path = "../../../modules/projects/hanim/core" }
 sunrisepeak.hanim = { path = "../../../modules/projects/hanim", features = ["render-vector"] }
 mrender.vector = { path = "../../../modules/projects/mrender/vector" }

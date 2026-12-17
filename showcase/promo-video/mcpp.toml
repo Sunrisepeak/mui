@@ -57,11 +57,11 @@ omui.showcase.markdown_wall      = { path = "../markdown-wall" }
 omui.showcase.style_gallery      = { path = "../style-gallery" }
 omui.showcase.widget_breakout  = { path = "../widget-breakout" }
 "omui.showcase.widget_breakout.headless" = { path = "../widget-breakout/headless" }  # its simulation (src/sim)
-mcpplibs.cmdline                    = "0.0.3"
-mcpplibs.os                         = "0.4.8"
+mcpplibs.cmdline                    = "0.6.0"
+mcpplibs.os                         = "0.4.14"
 
 [build-dependencies]
 omui.build = { path = "../../mcpp/build", host-module = true }
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.3"
+mcpplibs.mtest = "0.11.6"

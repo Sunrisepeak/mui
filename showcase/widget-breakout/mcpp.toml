@@ -40,7 +40,7 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
 mlibs.text.fonts = { path = "../../modules/content/text/fonts" }  # every script it shows carried with it (D-214)
-mcpplibs.cmdline = "0.0.3"
+mcpplibs.cmdline = "0.6.0"
 mrender.text = { path = "../../modules/projects/mrender/text" }
 mlibs.math = { path = "../../modules/base/math" }
 mlibs.utils = { path = "../../modules/base/utils" }
@@ -65,7 +65,7 @@ openlifa.openmui = { path = "../../spec" }  # its registry/: what the contracts 
 programs = "directory"  # tests/widget-breakout/: one program, each file run and filtered as before
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.3"
+mcpplibs.mtest = "0.11.6"
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major
 # version, and the define module a data module imports each from (none: only tools write it).

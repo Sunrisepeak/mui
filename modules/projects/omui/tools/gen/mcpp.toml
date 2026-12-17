@@ -36,15 +36,15 @@ mlibs.xdef = { path = "../../../../base/xdef" }  # a snapshot's format checked f
 "mlibs.xdef.tool" = { path = "../../../../base/xdef/tool" }  # the embed emitters (D-73), one owner
 nlohmann.json       = "3.12.0"
 marzer.tomlplusplus = "3.4.0"  # a page carries an application's mcpp.toml as its JSON snapshot (dist-toy)
-mcpplibs.cmdline    = "0.0.3"
-mcpplibs.os         = "0.4.8"  # the packer runs Binaryen's wasm-opt and wasm-split (a world in parts)
+mcpplibs.cmdline    = "0.6.0"
+mcpplibs.os         = "0.4.14"  # the packer runs Binaryen's wasm-opt and wasm-split (a world in parts)
 
 [test]
 programs = "directory"  # tests/gen/: one program, each file run and filtered as before
 
 [dev-dependencies]
 "mlibs.text.harfbuzz" = { path = "../../../../content/text/harfbuzz" }  # the shaper its tests draw text with (mlibs.text's slot)
-mcpplibs.mtest = "0.11.3"
+mcpplibs.mtest = "0.11.6"
 mrender.text = { path = "../../../mrender/text" }
 mlibs.text    = { path = "../../../../content/text" }
 

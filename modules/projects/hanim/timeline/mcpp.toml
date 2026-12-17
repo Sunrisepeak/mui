@@ -42,5 +42,5 @@ mlibs.xdef = { path = "../../../base/xdef" }  # a snapshot's format checked firs
 kinds = { direction = 1 }
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.3"
+mcpplibs.mtest = "0.11.6"
 mlibs.cts = { path = "../../../base/cts" }

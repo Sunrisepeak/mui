@@ -28,11 +28,11 @@ sources = ["src/*.cppm", "src/*.cpp"]
 [dependencies]
 mlibs.cts     = { path = "../../../base/cts" }
 nlohmann.json = "3.12.0"
-mcpplibs.os   = "0.4.8"
+mcpplibs.os   = "0.4.14"
 mlibs.utils   = { path = "../../../base/utils" }  # mlibs.error: why the scenarios cannot be read
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.3"
+mcpplibs.mtest = "0.11.6"
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major
 # version, and the define module a data module imports each from (none: only tools write it).

@@ -67,12 +67,12 @@ omui.theme = { path = "../../theme" }  # with its packs
 omui.host.headless = { path = "../../host/headless" }  # a show's film is drawn on it (film_show)
 hanim.timeline = { path = "../../../hanim/timeline" }  # a show's rate and length (film_show)
 mlibs.json = { path = "../../../../base/json" }  # the manifest's declaration, read as JSON
-mcpplibs.os = "0.4.8"
-mcpplibs.cmdline = "0.0.3"
+mcpplibs.os = "0.4.14"
+mcpplibs.cmdline = "0.6.0"
 
 # Tests are mtest's (D-147): the application as it ships, headless (ship_headless), asked as a user's agent asks.
 [dev-dependencies]
-mcpplibs.mtest = "0.11.3"
+mcpplibs.mtest = "0.11.6"
 mlibs.utils    = { path = "../../../../base/utils" }  # scratch directories (mlibs.testing)
 
 [target.'cfg(not(os = "emscripten"))'.dependencies]

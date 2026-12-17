@@ -46,6 +46,6 @@ compat.harfbuzz = { version = "14.3.0", features = ["no-freetype", "no-unused-ap
 no-aat-vertical = { forward = ["compat.harfbuzz/no-aat-vertical"] }
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.3"
+mcpplibs.mtest = "0.11.6"
 mlibs.utils = { path = "../../../base/utils" }
 mlibs.text.fonts = { path = "../fonts" }  # the fixed set the tests draw with (D-214)

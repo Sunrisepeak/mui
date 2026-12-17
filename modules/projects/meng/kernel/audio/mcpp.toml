@@ -63,10 +63,10 @@ mlibs.json = { path = "../../../../base/json" }
 mlibs.xdef = { path = "../../../../base/xdef" }  # a snapshot's format checked first (D-209)
 nlohmann.json       = "3.12.0"
 # omui-music's command line (the tool target).
-mcpplibs.cmdline    = "0.0.3"
+mcpplibs.cmdline    = "0.6.0"
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.3"
+mcpplibs.mtest = "0.11.6"
 # tests/matter_test.cpp: the standard definition, read, with the pack of acoustics over it.
 meng.matter = { path = "../matter" }
 # tests/bodies_test.cpp: bodies land and are heard by their material (M6.5 T5.4).

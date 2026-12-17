@@ -30,13 +30,13 @@ main = "src/main.cpp"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [dependencies]
-mcpplibs.cmdline = "0.0.3"
+mcpplibs.cmdline = "0.6.0"
 omui.core  = { path = "../../core" }
 omui.agent = { path = "../../agent" }
-mcpplibs.os   = "0.4.8"
+mcpplibs.os   = "0.4.14"
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.3"
+mcpplibs.mtest = "0.11.6"
 mlibs.utils       = { path = "../../../../base/utils" }
 omui.host.headless = { path = "../../host/headless" }
 omui.ui.base       = { path = "../../components/base" }

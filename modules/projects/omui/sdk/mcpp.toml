@@ -118,13 +118,13 @@ omui.ui.base       = { path = "../components/base" }
 omui.host.headless = { path = "../host/headless" }
 mlibs.i18n        = { path = "../../../content/i18n" }
 "mlibs.i18n.cldr"   = { path = "../../../content/i18n/cldr" }
-mcpplibs.os           = "0.4.8"
+mcpplibs.os           = "0.4.14"
 # The development host (:devhost) draws the application's frames itself, glyphs too.
 mrender.vector        = { path = "../../mrender/vector" }
 mrender.frame         = { path = "../../mrender/frame" }
 mrender.raster        = { path = "../../mrender/raster" }
 mrender.text          = { path = "../../mrender/text" }
-mcpplibs.cmdline      = "0.0.3"
+mcpplibs.cmdline      = "0.6.0"
 
 # Where `omui::run` shows an application (D-84): a desktop window, on the
 # Web the page's canvas, on Android the NativeActivity's window (W10) — the host, and the partition (openmui:host) and unit
@@ -156,7 +156,7 @@ mlibs.build = { path = "../../../base/build", host-module = true }  # compose: t
 # SDK startup CTS exercise the actual generated profile and AppSpec run path.
 [dev-dependencies]
 # Tests are mtest's (D-147).
-mcpplibs.mtest = "0.11.3"
+mcpplibs.mtest = "0.11.6"
 omui.theme     = { path = "../theme" }  # quality_lab_test: the controls in the theme's style packs
 
 [test]

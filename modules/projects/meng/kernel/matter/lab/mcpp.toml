@@ -31,7 +31,7 @@ sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-mcpplibs.cmdline = "0.0.3"
+mcpplibs.cmdline = "0.6.0"
 meng.matter   = { path = ".." }
 # The lattice's world of matter as an agent's subjects (`matter-agent`: the field and the matter subject).
 meng.cellular = { path = "../../cellular", features = ["matter-agent"] }
@@ -47,10 +47,10 @@ mlibs.image      = { path = "../../../../../base/image" }
 mlibs.geom       = { path = "../../../../../base/geom" }
 mlibs.utils      = { path = "../../../../../base/utils" }
 openlifa.openas  = "0.2.1"
-mcpplibs.os      = "0.4.8"
+mcpplibs.os      = "0.4.14"
 nlohmann.json    = "3.12.0"
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.3"
+mcpplibs.mtest = "0.11.6"
 # lab_test: the agent contract's suite on the lab.
 mlibs.agent.cts = { path = "../../../../../base/agent/cts" }

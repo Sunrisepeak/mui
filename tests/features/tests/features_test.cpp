@@ -1,7 +1,7 @@
 // Whichever feature chose the sink, the constants agree with it and the code
 // took the matching branch at compile time.
 import std;
-import omui.features;
+import mlibs.features;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;

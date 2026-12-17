@@ -27,10 +27,10 @@ kind = "lib"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [dependencies]
-mlibs.agent.workspace = true
-mlibs.json.workspace = true
+mlibs.agent = { path = "../../../../base/agent" }
+mlibs.json  = { path = "../../../../base/json" }
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
-meng.runtime.workspace = true
-meng.input.workspace = true
+mcpplibs.mtest  = "0.11.6"
+meng.runtime = { path = "../runtime" }
+meng.input   = { path = "../input" }

@@ -1,4 +1,4 @@
-module omui.showcase.glade.headless;
+module showcase.glade.headless;
 
 import std;
 import meng.input;

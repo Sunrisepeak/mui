@@ -3,7 +3,7 @@
 // readings (startup, frame advantage, the combo). Numbers are seven-segment
 // bars, so they cost no shaping and look the same everywhere; the few words
 // are shaped once and kept.
-export module omui.showcase.fighting:hud;
+export module showcase.fighting:hud;
 
 import std;
 import omui.core;

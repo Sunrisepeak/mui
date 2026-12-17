@@ -1,6 +1,6 @@
 // The film's look: its palette and style packs, code coloured by what it
 // is, the drawing paper, labels shaped once.
-module omui.showcase.promo_video;
+module showcase.promo_video;
 
 import std;
 import mlibs.hash;

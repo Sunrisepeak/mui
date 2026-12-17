@@ -1,4 +1,4 @@
-module omui.showcase.fighting.headless;
+module showcase.fighting.headless;
 
 import std;
 import gongfu.data;

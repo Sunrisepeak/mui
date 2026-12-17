@@ -1,4 +1,4 @@
-module omui.bench;
+module showcase.bench;
 
 import std;
 import mrender.scene;
@@ -7,7 +7,7 @@ import mrender.mesh.gpu;
 import mrender.rhi.sdl;
 import mlibs.rhi;
 
-namespace omui::bench {
+namespace showcase::bench {
 
 namespace {
 
@@ -370,4 +370,4 @@ void add_render_benchmarks() {
         });
 }
 
-}  // namespace omui::bench
+}  // namespace showcase::bench

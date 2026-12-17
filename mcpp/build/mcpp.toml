@@ -35,6 +35,6 @@ sources = ["src/*.cppm", "src/*/*.cppm", "src/*/*.cpp"]
 # that uses these plugins (a generating plugin compiles no device language, so
 # it is a plain library of build programs: mcpp's 08-build-rules shape).
 [dependencies]
-omui.gen = { workspace = true, tools = ["omui-gen"], reexport = true }
+omui.gen = { path = "../../modules/projects/omui/tools/gen", tools = ["omui-gen"], reexport = true }
 # The foundation's build plugins (D-231): the shared plumbing and plain data files carried (xdef embed).
-mlibs.build = { workspace = true, reexport = true }
+mlibs.build = { path = "../../modules/base/build", reexport = true }

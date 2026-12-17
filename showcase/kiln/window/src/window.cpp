@@ -1,4 +1,4 @@
-module omui.showcase.kiln.window;
+module showcase.kiln.window;
 
 import std;
 

@@ -2,7 +2,7 @@
 // d-pad and the left stick move the paddle, south launches the ball.
 import std;
 import omui;
-import omui.showcase.widget_breakout;
+import showcase.widget_breakout;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;

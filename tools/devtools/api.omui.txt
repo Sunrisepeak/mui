@@ -315,16 +315,13 @@ namespace omui::devtools::consumer {
 }
 == omui.devtools.deps
 namespace omui::devtools::deps {
-  struct Plan {
-    std::map<std::string, std::string> root;
-    std::vector<std::pair<std::string, std::string>> manifests;
-    std::size_t entries = 0;
-    std::vector<std::string> problems;
+  struct Rewritten {
+    std::string text;
+    std::vector<std::string> changed;
   };
-  [[nodiscard]] std::expected<Plan, std::string> plan(const std::filesystem::path& root);
-  [[nodiscard]] std::expected<void, std::string> write(const std::filesystem::path& root, const Plan& plan);
+  [[nodiscard]] std::expected<Rewritten, std::string> rewrite(std::string_view text, const std::function<std::optional<std::string>(const std::string&, const toml::node&)>& decide);
   struct Inherited {
-    std::vector<std::string> sourced, missing, answered;
+    std::vector<std::string> missing, answered;
   };
   Inherited resolve(toml::table& member, std::string_view member_path, const toml::table& root);
   [[nodiscard]] std::string table_text(const std::map<std::string, std::string>& entries, std::string_view header = "[workspace.dependencies]");

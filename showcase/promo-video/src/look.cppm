@@ -4,7 +4,7 @@
 // Mono. Its scenes are shown in the blueprint style pack
 // (blueprint.style.xdef.ts); what the film draws by hand reads the same
 // palette here.
-export module omui.showcase.promo_video:look;
+export module showcase.promo_video:look;
 
 import std;
 import omui;

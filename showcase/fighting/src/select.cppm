@@ -5,7 +5,7 @@
 // says whom (the `chosen` event). The stage's keys and gamepads move it, as
 // do an agent's actions. The main theme plays under it, rising as the
 // players choose, with a cue for each move, choice and step back.
-export module omui.showcase.fighting:select;
+export module showcase.fighting:select;
 
 import std;
 import omui.core;

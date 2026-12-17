@@ -505,5 +505,5 @@ jobs:
         if: matrix.profile == 'release'
         env:
           OMUI_BENCH: "1"
-        run: mcpp test -p omui.bench --profile release budgets
+        run: mcpp test -p showcase.bench --profile release budgets
 

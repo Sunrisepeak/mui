@@ -64,7 +64,7 @@
 
 ## 格斗游戏 — the fighting game
 
-包：`omui.showcase.fighting`, `omui.showcase.fighting.headless` · [README](../../showcase/fighting/README.md)
+包：`showcase.fighting`, `showcase.fighting.headless` · [README](../../showcase/fighting/README.md)
 
 - **目标**：a fighting game of top independent quality, side by side with Street Fighter 6 (2D against 3D the only allowance).
 - **现状**：seven fighters, title and select screens, six home stages, training mode with boxes and a frame meter; gongfu's deterministic rollback core underneath; the fight on its own at the runtime, played through by an agent on a person's tier (`headless`).
@@ -74,7 +74,7 @@
 
 ## Glade
 
-包：`omui.showcase.glade.headless` · [README](../../showcase/glade/README.md)
+包：`showcase.glade.headless` · [README](../../showcase/glade/README.md)
 
 - **目标**：emergence of the class of an open-world sandbox (side by side with a comparable scene of Breath of the Wild, T5.8f): fire, water, wind, ice and lightning answering by the laws, every answer explainable.
 - **现状**：the simulation (T5.8a) — terrain, carriers in one state that is a value, the seven verbs as causes; the game at the runtime (T5.8b): an agent reading only the view meets three of the four goals by trying the hand on branches (3 branches), each answer back to the hand (`glade.headless`).
@@ -84,7 +84,7 @@
 
 ## Swarm
 
-包：`omui.showcase.swarm.headless`, `omui.showcase.swarm.window` · [README](../../showcase/swarm/README.md)
+包：`showcase.swarm.headless`, `showcase.swarm.window` · [README](../../showcase/swarm/README.md)
 
 - **目标**：a game an agent makes from one prompt on the engine, as good as one made by hand (T2.8).
 - **现状**：the rules, the runtime, the program over lines, and a window that draws the arena (`swarm::picture`) and is played by a person; the one-prompt run took 538 s and 55 turns.

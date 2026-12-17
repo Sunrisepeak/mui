@@ -1,4 +1,4 @@
-module omui.showcase.fighting;
+module showcase.fighting;
 
 import std;
 import omui.core;

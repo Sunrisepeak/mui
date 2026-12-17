@@ -9,9 +9,9 @@
 // the law that shatters; wood's burning rose), and the sound of an event for a material is made from the
 // material's own numbers (meng.audio.matter). It is of the presentation, as the picture is: the state is
 // read, and the game is the same game with or without it.
-export module omui.showcase.kiln.sound;
+export module showcase.kiln.sound;
 import std;
-export import omui.showcase.kiln.sim;
+export import showcase.kiln.sim;
 export import meng.audio.matter;
 
 export namespace kiln {

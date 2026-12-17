@@ -3,7 +3,7 @@
 import std;
 import mcpplibs.cmdline;
 import omui;
-import omui.showcase.style_gallery;
+import omui.gallery.style_gallery;
 
 int main(int argc, char** argv) {
     using mcpplibs::cmdline::App, mcpplibs::cmdline::Arg, mcpplibs::cmdline::Option;

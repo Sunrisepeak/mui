@@ -1,8 +1,8 @@
-module omui.showcase.widget_breakout;
+module showcase.widget_breakout;
 
 import std;
 import omui;
-import omui.showcase.widget_breakout.sim;
+import showcase.widget_breakout.sim;
 
 namespace omui::breakout {
 

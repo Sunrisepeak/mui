@@ -1,6 +1,6 @@
 # 格斗游戏 — the fighting game
 
-`omui-fight` is gongfu's match (`modules/projects/gongfu`) on openmui's stage: two fighters at 60 frames a second, from the keyboard or an agent, drawn in 2D by `gongfu.present2d`, with a training mode that shows every box and a frame meter (D-85 §8.7). Its working title is 拳意. It opens on a title and a select screen. Seven fighters, chosen there or by the stage's `player1` and `player2` properties:
+`fighting` is gongfu's match (`modules/projects/gongfu`) on openmui's stage: two fighters at 60 frames a second, from the keyboard or an agent, drawn in 2D by `gongfu.present2d`, with a training mode that shows every box and a frame meter (D-85 §8.7). Its working title is 拳意. It opens on a title and a select screen. Seven fighters, chosen there or by the stage's `player1` and `player2` properties:
 - Kata, the training fighter;
 - the six designed ([characters design](../../.agents/docs/2026-10-28-gongfu-characters-design.md), [characters design 2](../../.agents/docs/2026-10-28-gongfu-characters-2-design.md)): 墨 (Mo), the ink brush-staff fighter — keep-away with waves of ink and a long reach (her art generated and skinned on bones: the [art pipeline](../../.agents/docs/2026-10-29-fighting-art-pipeline-design.md)); 霓 (Ni), the street fighter — rushdown; 璃 (Li), glass — set-ups with panes (rebuilt on generated art like 墨: a glass artisan with knife-hands, palms and glass bracers); 岳 (Yue), the giant — throws and armour; 刻 (Ke), time — rewinds and a clone; 坤 (Kun), the cold idol — Bajiquan's close bursts on a dancer's footwork, a ball only in his specials and supers.
 
@@ -9,11 +9,11 @@ How it was made, layer by layer, and what making it taught: [dev story](dev-stor
 ![墨's level-3 super: the eyes cut-in, eight cuts of ink from every side, the strike cut-in, her finishing picture and the slam (drawn headless, the same on every platform)](media/mo-level-3.webp)
 
 ```sh
-mcpp run -p omui.showcase.fighting
-mcpp run -p omui.showcase.fighting -- --training
-mcpp run -p omui.showcase.fighting -- --fight kun,ni --computer 1 --computer-level 3   # straight into a fight, the computer as 霓
-mcpp run -p omui.showcase.fighting -- --fight kata,mo --turns 10 --serve # by turns: agents (tools/eval/duel.sh)
-mcpp run -p omui.showcase.fighting -- --headless --png fight.png
+mcpp run -p showcase.fighting
+mcpp run -p showcase.fighting -- --training
+mcpp run -p showcase.fighting -- --fight kun,ni --computer 1 --computer-level 3   # straight into a fight, the computer as 霓
+mcpp run -p showcase.fighting -- --fight kata,mo --turns 10 --serve # by turns: agents (tools/eval/duel.sh)
+mcpp run -p showcase.fighting -- --headless --png fight.png
 ```
 
 The feature `arenas` (on by default) carries the stages and their painted layers, their music and the announcer, about 4 MB of the program. Without it those tables are empty and training's plain room still works: openmui's site depends on the game with `default-features = false` to show its move list.
@@ -46,7 +46,7 @@ The feature `art-later` (off by default) matters only on the Web. There the figh
 - **The fight is heard** (`meng.audio`). Each impact profile in a look names its sounds — attack, body, tail — from `sounds/fight.sound.xdef.ts`.
   - The library has shared thuds, cracks, blocks and booms, and each fighter's own: ink for 墨, neon for 霓, glass for 璃, the mountain for 岳, the clock for 刻.
   - Sounds play on the frame the simulation made them, panned by where on the stage and louder for more damage. A super's flash has its sweep.
-  - `omui-fight` hears them through the system's output (`meng.audio.device`); headless or with `--quiet`, nothing is heard.
+  - `fighting` hears them through the system's output (`meng.audio.device`); headless or with `--quiet`, nothing is heard.
   - The fighters have voices (CC0 takes processed into each, in `voice/`): the struck cry out under a heavy blow or a counter, a breath apart; 坤 strains with his heavy blows; a K.O. is a fall.
   - An announcer calls the round: "fight", "time", the winner, a flawless victory or a tie (Kenney's CC0 Voiceover Pack: Fighter, in `voice/`, played through `meng.audio`'s recording layers).
   - Offline, each sound starts on its frame's very sample, so a match's sound is as determined as its pixels: the tests pin a fight's audio and write it as a WAV.
@@ -84,7 +84,7 @@ The feature `art-later` (off by default) matters only on the Web. There the figh
 
   `gongfu-studio stage` previews a stage with two fighters for scale.
 
-**The fight on its own** ([headless](headless), `omui.showcase.fighting.headless`): a match of the work's fighters — the seat's player on the left, the computer on the right — as [meng.runtime](../../modules/projects/meng/game/runtime) plays it, with no omui: stepped, sought back and branched ahead, and played by an agent through `world.observe`, `world.act`, `world.step` on a person's tier (a fifth of a second's reaction, ten actions a second). The seat's actions are a pad: the first two axes the stick, buttons 0 to 5 the punches and kicks (`world.state` names them: `left` … `heavy-kick`); the view says the clock and each fighter's health, place, what it is doing, whether it can act and its `reach`. `mcpp test -p omui.showcase.fighting.headless`: two fighters play a whole round; the same inputs the same bits, sought back and played again the same; the game's three tasks as written; an agent on a person's tier playing a whole round against the computer through requests alone (no request refused; 34 strikes, the computer down to 4,920 of 10,600, the agent knocked out at frame 1,391); the agent contract's suite.
+**The fight on its own** ([headless](headless), `showcase.fighting.headless`): a match of the work's fighters — the seat's player on the left, the computer on the right — as [meng.runtime](../../modules/projects/meng/game/runtime) plays it, with no omui: stepped, sought back and branched ahead, and played by an agent through `world.observe`, `world.act`, `world.step` on a person's tier (a fifth of a second's reaction, ten actions a second). The seat's actions are a pad: the first two axes the stick, buttons 0 to 5 the punches and kicks (`world.state` names them: `left` … `heavy-kick`); the view says the clock and each fighter's health, place, what it is doing, whether it can act and its `reach`. `mcpp test -p showcase.fighting.headless`: two fighters play a whole round; the same inputs the same bits, sought back and played again the same; the game's three tasks as written; an agent on a person's tier playing a whole round against the computer through requests alone (no request refused; 34 strikes, the computer down to 4,920 of 10,600, the agent knocked out at frame 1,391); the agent contract's suite.
 
 `tests/select_test.cpp` covers the menus: the title's modes, choosing by keys and by gamepad, and the title and the select screen with pinned pixels. `tests/sound_test.cpp` covers what the game sounds like, each with pinned sound: the menus' music and cues, the announcer's calls, and the fighters' voices. `tests/fighting_test.cpp` covers:
 - the roster read;

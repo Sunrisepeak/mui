@@ -1,4 +1,4 @@
-# omui.bench.competitors.apps
+# showcase.bench.competitors.apps
 
 Whole applications side by side (implementation plan C1, lead design §2a task N2): the same app written in omui, Slint, Flutter and NSH, built at pinned versions on one machine, launched in a real window and measured from outside its process. `omui-devtools bench apps` ([tools/devtools](../../../../tools/devtools)) does all of it; the sides and the pins are [`apps.bench.xdef.json`](apps.bench.xdef.json).
 
@@ -11,7 +11,7 @@ It needs, besides each side's own toolchain (Rust through rustup, the system's c
 
 | | |
 |---|---|
-| `src/` | omui's side, package `omui.bench.competitors.apps`: `hello` (a title and a button), `counter` (the counter of tests/bench's `core/*` scenes), `market` (the live market board of `core/live-dashboard`), `list` (the 10,000 rows of `core/list-scroll`); the world is the package's feature (`full`, `app`, `lean`, `minimal`). `omui-app-cpu` is `app`'s hello told `--cpu` (no device made): the CPU window of the same program, which the GPU window's start is held to (UI9) and its rest compared with (red 154) |
+| `src/` | omui's side, package `showcase.bench.competitors.apps`: `hello` (a title and a button), `counter` (the counter of tests/bench's `core/*` scenes), `market` (the live market board of `core/live-dashboard`), `list` (the 10,000 rows of `core/list-scroll`); the world is the package's feature (`full`, `app`, `lean`, `minimal`). `omui-app-cpu` is `app`'s hello told `--cpu` (no device made): the CPU window of the same program, which the GPU window's start is held to (UI9) and its rest compared with (red 154) |
 | `slint/` | Slint 1.19.0's `hello`, `counter` and `list` (`Cargo.lock` pins the rest); its defaults: winit, FemtoVG over OpenGL, the fluent style |
 | `flutter/` | Flutter 3.50.0's `hello`, `counter` and `list` (Material 3; `pubspec.lock`); the Linux runner is the one `flutter create` writes for that SDK, its window set to the side's size |
 | `nsh/` | NSH's side where NSH has no app of its own for the work: `list`, the same 10,000 rows in its `List`. Its hello worlds are `nsh init`'s templates (`rust`, `ts`), its counter `examples/counter`, its board the gallery's Stocks (`NSH_GALLERY_DEMO=Stocks`), all at commit `83d5c4a5` (0.6.0) |

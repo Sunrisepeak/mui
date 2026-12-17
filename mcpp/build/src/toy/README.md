@@ -14,7 +14,7 @@ With `.part = {.first = "<program target>", .needs = "<selector>"}` the program 
 // build.mcpp
 import mcpp;
 import omui.build.toy;
-int main() { return omui::build::dist_toy({.target = "omui-fight", .title = "格斗"}) ? 0 : 1; }
+int main() { return omui::build::dist_toy({.target = "fighting", .title = "格斗"}) ? 0 : 1; }
 ```
 
 ```
@@ -29,7 +29,7 @@ Language fonts can keep a small amount of initial coverage:
 
 ```cpp
 omui::build::dist_toy({
-    .target = "omui-site", .fonts = {"Inter", "JetBrainsMono", "NotoSansSC"}, .sdk = false,
+    .target = "site", .fonts = {"Inter", "JetBrainsMono", "NotoSansSC"}, .sdk = false,
     .font_languages = {{"NotoSansSC", {"zh"}}},
     .font_initial = {{"NotoSansSC", "中文"}}
 });

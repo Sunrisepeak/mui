@@ -1,4 +1,4 @@
-module omui.showcase.quay.picture;
+module showcase.quay.picture;
 
 import std;
 import mlibs.rhi;

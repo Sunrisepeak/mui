@@ -26,9 +26,9 @@ kind = "lib"
 sources = ["src/*.cppm", "src/*.cpp", "src/native/*.cpp"]
 
 [dependencies]
-meng.audio.workspace = true
-mcpplibs.mwrap.miniaudio.workspace = true
+meng.audio            = { path = ".." }
+mcpplibs.mwrap.miniaudio = "0.11.25"
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
-mlibs.utils.workspace = true
+mcpplibs.mtest = "0.11.6"
+mlibs.utils = { path = "../../../../../base/utils" }

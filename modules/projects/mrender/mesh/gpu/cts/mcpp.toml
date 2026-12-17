@@ -25,21 +25,21 @@ sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-"mrender.mesh.gpu".workspace = true
-mrender.mesh.workspace = true
-mrender.scene.workspace = true
-mrender.graph.workspace = true
-mlibs.rhi.workspace = true
-mlibs.cts.workspace = true
-mlibs.geom.workspace = true
-mlibs.math.workspace = true
-mlibs.image = { workspace = true, features = ["ktx2"] }
+"mrender.mesh.gpu" = { path = ".." }
+mrender.mesh     = { path = "../.." }
+mrender.scene    = { path = "../../../scene" }
+mrender.graph    = { path = "../../../graph" }
+mlibs.rhi        = { path = "../../../../../gfx/rhi" }
+mlibs.cts        = { path = "../../../../../base/cts" }
+mlibs.geom       = { path = "../../../../../base/geom" }
+mlibs.math       = { path = "../../../../../base/math" }
+mlibs.image      = { path = "../../../../../base/image", features = ["ktx2"] }
 # A picture packed for devices (KTX2), read as the importer reads it: the case mesh.blocks.
-mrender.asset.workspace = true
+mrender.asset    = { path = "../../../asset" }
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
-mcpplibs.os.workspace = true
+mcpplibs.mtest     = "0.11.6"
+mcpplibs.os        = "0.4.14"
 # The page's backends: the suite on WebGPU and on WebGL2 (tests/, run in a browser by omui-devtools check browser).
-mrender.rhi.webgpu.workspace = true
-mrender.rhi.webgl.workspace = true
+mrender.rhi.webgpu = { path = "../../../rhi/webgpu" }
+mrender.rhi.webgl  = { path = "../../../rhi/webgl" }

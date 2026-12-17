@@ -5,7 +5,7 @@ import std;
 import mlibs.agent;
 import mlibs.agent.cts;
 import mlibs.json;
-import omui.showcase.swarm.headless;
+import showcase.swarm.headless;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;

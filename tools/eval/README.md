@@ -57,7 +57,7 @@ omui-devtools eval animate --agent codex --only bounce,spring
 
 ## duel
 
-Two codex agents play the fighting game against each other by turns (`omui-fight --fight P1,P2 --turns N`: the stage's `turn` action says what a player holds for the next N frames), each its own actor (`agent:codex-p1`, `agent:codex-p2`). Every turn is recorded — the stage's state as the semantic tree says it, and its picture — and a third codex, read-only, gets contact sheets of the recording, the log and the players' notes, and writes `reports/<date>-fighting-duel-<p1>-<p2>.md`.
+Two codex agents play the fighting game against each other by turns (`fighting --fight P1,P2 --turns N`: the stage's `turn` action says what a player holds for the next N frames), each its own actor (`agent:codex-p1`, `agent:codex-p2`). Every turn is recorded — the stage's state as the semantic tree says it, and its picture — and a third codex, read-only, gets contact sheets of the recording, the log and the players' notes, and writes `reports/<date>-fighting-duel-<p1>-<p2>.md`.
 
 ```text
 omui-devtools eval duel kata mo

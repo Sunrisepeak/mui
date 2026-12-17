@@ -7,7 +7,7 @@ import mlibs.agent;
 import mlibs.json;
 import mlibs.testing;
 import mlibs.dynamics;
-import omui.showcase.widget_breakout.headless;
+import showcase.widget_breakout.headless;
 import mcpplibs.mtest;
 
 using namespace mlibs::testing;

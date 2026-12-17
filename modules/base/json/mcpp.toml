@@ -26,7 +26,7 @@ kind = "lib"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [dependencies]
-nlohmann.json.workspace = true
+nlohmann.json = "3.12.0"
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
+mcpplibs.mtest = "0.11.6"

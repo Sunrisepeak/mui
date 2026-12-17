@@ -10,10 +10,10 @@
 // lit), and each walking warden's servos, which go with it. They are heard by meng.audio.space at the
 // watchkeeper's ears, through the containers' steel — the rule the wardens hear by (`reach`). It is of the
 // presentation, as the picture is: the state is read, and the game is the same game with or without it.
-export module omui.showcase.quay.sound;
+export module showcase.quay.sound;
 
 import std;
-export import omui.showcase.quay.sim;
+export import showcase.quay.sim;
 export import meng.audio.space;
 export import :quay_sound;  // the sounds' data (sounds/quay.sound.xdef.ts, embedded)
 

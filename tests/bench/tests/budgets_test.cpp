@@ -4,7 +4,7 @@
 // (budgets.bench.xdef.json) are the bounds on those metrics: the runner judges them at the case's end, keeps the
 // numbers with the run, and compares them with the runs before (`mtest analyze trend`, `[policy.bench]`).
 //
-//   OMUI_BENCH=1 mcpp test -p omui.bench --profile release budgets
+//   OMUI_BENCH=1 mcpp test -p showcase.bench --profile release budgets
 //
 // A budget says what a release build may cost on a machine nothing else uses, so the cases run only where that
 // is said (OMUI_BENCH); elsewhere they are skipped with the reason. `OMUI_BENCH=quick` runs a pass of each and
@@ -13,7 +13,7 @@
 // Heap allocations are counted by this program's own `operator new` (a file of its own program for that reason):
 // the libraries measured are the ones every application links.
 import std;
-import omui.bench;
+import showcase.bench;
 import mcpplibs.os;
 import mcpplibs.mtest;
 import mcpplibs.mtest.bench;
@@ -30,7 +30,7 @@ void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
 void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); }
 
 using namespace mcpplibs::mtest;
-namespace harness = omui::bench;
+namespace harness = showcase::bench;
 
 namespace {
 

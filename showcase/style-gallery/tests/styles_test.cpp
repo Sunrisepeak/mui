@@ -7,7 +7,7 @@ import std;
 import omui;
 import omui.theme;
 import omui.theme.styles;
-import omui.showcase.style_gallery;
+import omui.gallery.style_gallery;
 import mlibs.testing;
 import mcpplibs.mtest;
 

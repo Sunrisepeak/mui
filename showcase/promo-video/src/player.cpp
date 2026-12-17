@@ -1,6 +1,6 @@
 // A cut's frames: its shots' scenes on their headless hosts, the film's own
 // frames played back, the overlay over them.
-module omui.showcase.promo_video;
+module showcase.promo_video;
 
 import std;
 import mlibs.text.harfbuzz;

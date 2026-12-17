@@ -1,11 +1,11 @@
-module omui.showcase.widget_breakout;
+module showcase.widget_breakout;
 
 import std;
 import omui;
 import meng.input;
 import meng.ui;
-import omui.showcase.widget_breakout.sim;
-import omui.showcase.widget_breakout.headless;
+import showcase.widget_breakout.sim;
+import showcase.widget_breakout.headless;
 import omui.ui.canvas;
 
 namespace omui::breakout {

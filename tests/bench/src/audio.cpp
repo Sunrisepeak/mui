@@ -1,4 +1,4 @@
-module omui.bench;
+module showcase.bench;
 
 import std;
 import meng.audio;
@@ -6,7 +6,7 @@ import hanim.timeline;
 import meng.audio.timeline;
 import hanim.core;
 
-namespace omui::bench {
+namespace showcase::bench {
 
 namespace {
 
@@ -71,4 +71,4 @@ void add_audio_benchmarks() {
         });
 }
 
-}  // namespace omui::bench
+}  // namespace showcase::bench

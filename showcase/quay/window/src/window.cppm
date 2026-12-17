@@ -12,14 +12,14 @@
 // renders them a block at a time on its own thread and keeps the system's output a little ahead (a `Feed`).
 // Every step's input is recorded: what the window played is the game with no window — the recording
 // played by the runtime alone gives the same bits (`quay-play replay`).
-export module omui.showcase.quay.window;
+export module showcase.quay.window;
 
 import std;
 export import omui;
 export import meng.ui;
-export import omui.showcase.quay;
-export import omui.showcase.quay.picture;
-export import omui.showcase.quay.sound;
+export import showcase.quay;
+export import showcase.quay.picture;
+export import showcase.quay.sound;
 export import meng.audio.device;
 
 export namespace quay::window {

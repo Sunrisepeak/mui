@@ -10,7 +10,7 @@
 // (they blast what is there, stone too, and heat it). Every puzzle is what the laws do.
 //
 // Coordinates are the field's, in cells: x across, y down. Mui's position is the middle of her feet.
-export module omui.showcase.kiln.sim;
+export module showcase.kiln.sim;
 import std;
 export import meng.input;
 export import meng.cellular.rigid;

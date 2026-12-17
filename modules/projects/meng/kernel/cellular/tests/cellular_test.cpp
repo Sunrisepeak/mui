@@ -971,7 +971,7 @@ UTest cases{"simulation.cellular", [] {
         }
         const ca::ForEach in_order = [](std::uint32_t count, mlibs::memory::FunctionRef<void(std::uint32_t)> piece) { for (std::uint32_t index = 0; index < count; ++index) piece(index); };
         const auto backwards_body = [](std::uint32_t count, mlibs::memory::FunctionRef<void(std::uint32_t)> piece) { for (std::uint32_t index = count; index-- > 0;) piece(index); };
-        // Odd pieces first, then even: neighbours never one after another. (Pieces on real threads: omui.bench's
+        // Odd pieces first, then even: neighbours never one after another. (Pieces on real threads: showcase.bench's
         // simulation/matter-1024-* on omui's pool check their bits against one after another — natively; this test
         // runs on the Web too, where a program has no threads.)
         const auto interleaved_body = [](std::uint32_t count, mlibs::memory::FunctionRef<void(std::uint32_t)> piece) {

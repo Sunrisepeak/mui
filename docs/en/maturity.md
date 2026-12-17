@@ -234,39 +234,39 @@ A capability below its package's label is marked in its project's feature table 
 
 | Package | Directory | Label |
 |---|---|---|
-| `omui.showcase.fighting` | [showcase/fighting](../../showcase/fighting) | experimental |
-| `omui.showcase.fighting.headless` | [showcase/fighting/headless](../../showcase/fighting/headless) | experimental |
-| `omui.showcase.markdown_wall` | [showcase/markdown-wall](../../showcase/markdown-wall) | preview |
-| `omui.showcase.promo_video` | [showcase/promo-video](../../showcase/promo-video) | preview |
-| `omui.showcase.style_gallery` | [showcase/style-gallery](../../showcase/style-gallery) | preview |
-| `omui.showcase.widget_breakout` | [showcase/widget-breakout](../../showcase/widget-breakout) | preview |
-| `omui.showcase.widget_breakout.headless` | [showcase/widget-breakout/headless](../../showcase/widget-breakout/headless) | preview |
-| `omui.showcase.kiln` | [showcase/kiln](../../showcase/kiln) | preview |
-| `omui.showcase.kiln.window` | [showcase/kiln/window](../../showcase/kiln/window) | preview |
-| `omui.showcase.quay` | [showcase/quay](../../showcase/quay) | preview |
-| `omui.showcase.quay.play` | [showcase/quay/play](../../showcase/quay/play) | preview |
-| `omui.showcase.quay.window` | [showcase/quay/window](../../showcase/quay/window) | preview |
-| `omui.showcase.glade.headless` | [showcase/glade/headless](../../showcase/glade/headless) | experimental |
-| `omui.showcase.swarm.headless` | [showcase/swarm/headless](../../showcase/swarm/headless) | experimental |
-| `omui.showcase.swarm.window` | [showcase/swarm/window](../../showcase/swarm/window) | experimental |
+| `showcase.fighting` | [showcase/fighting](../../showcase/fighting) | experimental |
+| `showcase.fighting.headless` | [showcase/fighting/headless](../../showcase/fighting/headless) | experimental |
+| `omui.gallery.markdown_wall` | [showcase/markdown-wall](../../showcase/markdown-wall) | preview |
+| `showcase.promo_video` | [showcase/promo-video](../../showcase/promo-video) | preview |
+| `omui.gallery.style_gallery` | [showcase/style-gallery](../../showcase/style-gallery) | preview |
+| `showcase.widget_breakout` | [showcase/widget-breakout](../../showcase/widget-breakout) | preview |
+| `showcase.widget_breakout.headless` | [showcase/widget-breakout/headless](../../showcase/widget-breakout/headless) | preview |
+| `showcase.kiln` | [showcase/kiln](../../showcase/kiln) | preview |
+| `showcase.kiln.window` | [showcase/kiln/window](../../showcase/kiln/window) | preview |
+| `showcase.quay` | [showcase/quay](../../showcase/quay) | preview |
+| `showcase.quay.play` | [showcase/quay/play](../../showcase/quay/play) | preview |
+| `showcase.quay.window` | [showcase/quay/window](../../showcase/quay/window) | preview |
+| `showcase.glade.headless` | [showcase/glade/headless](../../showcase/glade/headless) | experimental |
+| `showcase.swarm.headless` | [showcase/swarm/headless](../../showcase/swarm/headless) | experimental |
+| `showcase.swarm.window` | [showcase/swarm/window](../../showcase/swarm/window) | experimental |
 
 ### site
 
 | Package | Directory | Label |
 |---|---|---|
-| `omui.site` | [site](../../site) | preview |
+| `site` | [site](../../site) | preview |
 
 ### repository tests
 
 | Package | Directory | Label |
 |---|---|---|
-| `omui.bench` | [tests/bench](../../tests/bench) | stable |
-| `omui.bench.competitors` | [tests/bench/competitors](../../tests/bench/competitors) | stable |
-| `omui.bench.competitors.apps` | [tests/bench/competitors/apps](../../tests/bench/competitors/apps) | stable |
+| `showcase.bench` | [tests/bench](../../tests/bench) | stable |
+| `showcase.bench.competitors` | [tests/bench/competitors](../../tests/bench/competitors) | stable |
+| `showcase.bench.competitors.apps` | [tests/bench/competitors/apps](../../tests/bench/competitors/apps) | stable |
 | `omui.size.terminal` | [tests/size/terminal](../../tests/size/terminal) | preview |
 | `omui.size.terminal-agent` | [tests/size/terminal-agent](../../tests/size/terminal-agent) | preview |
 | `omui.size.yard` | [tests/size/yard](../../tests/size/yard) | stable |
-| `omui.features` | [tests/features](../../tests/features) | stable |
+| `mlibs.features` | [tests/features](../../tests/features) | stable |
 | `acme.plugins` | [tests/plugins](../../tests/plugins) | stable |
 
 ### repository tools

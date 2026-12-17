@@ -36,17 +36,17 @@ main = "src/main.cpp"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [dependencies]
-omui.entry.player.workspace = true
-omui.native.workspace = true
-hanim.core.workspace = true
-nlohmann.json.workspace = true
+omui.entry.player = { path = "../../modules/projects/omui/entry/player" }
+omui.native       = { path = "../../modules/projects/omui/native" }
+hanim.core        = { path = "../../modules/projects/hanim/core" }
+nlohmann.json        = "3.12.0"
 
 [build-dependencies]
-omui.build = { workspace = true, host-module = true }
-openlifa.openmui.workspace = true  # its registry/: what the contracts are generated against
+omui.build = { path = "../../mcpp/build", host-module = true }
+openlifa.openmui = { path = "../../spec" }  # its registry/: what the contracts are generated against
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
-mlibs.utils.workspace = true
-omui.player.workspace = true
-omui.lang.js.workspace = true
+mcpplibs.mtest = "0.11.6"
+mlibs.utils = { path = "../../modules/base/utils" }
+omui.player  = { path = "../../modules/projects/omui/player" }
+omui.lang.js = { path = "../../modules/projects/omui/lang/js" }

@@ -8,7 +8,7 @@
 //
 //   swarm::Standalone game(swarm::start(), {.keep = 600});
 //   mlibs::agent::SubjectSession session({&game});      // world.observe, world.act, world.step, world.branch …
-export module omui.showcase.swarm.headless;
+export module showcase.swarm.headless;
 
 import std;
 export import meng.runtime;

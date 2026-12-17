@@ -4,7 +4,7 @@
 import std;
 import mcpplibs.cmdline;
 import omui;
-import omui.showcase.markdown_wall;
+import omui.gallery.markdown_wall;
 
 int main(int argc, char** argv) {
     using mcpplibs::cmdline::App, mcpplibs::cmdline::Arg, mcpplibs::cmdline::Option;

@@ -10,7 +10,7 @@
 // changed — the copy is what moved the program into the runtime).
 import std;
 import meng.runtime.lines;
-import omui.showcase.swarm.headless;
+import showcase.swarm.headless;
 
 int main(int argc, char** argv) {
     return meng::runtime::play_over_lines<swarm::Play>(

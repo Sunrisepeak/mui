@@ -33,20 +33,20 @@ sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-mrender.vector.workspace = true
-mrender.raster.workspace = true
-mlibs.rhi.workspace = true
-mlibs.geom.workspace = true
-mlibs.image.workspace = true
-mlibs.utils.workspace = true
-mlibs.json.workspace = true
-mlibs.agent.workspace = true
-mlibs.control.workspace = true
-openlifa.openas.workspace = true
+mrender.vector  = { path = "../vector" }
+mrender.raster  = { path = "../raster" }
+mlibs.rhi       = { path = "../../../gfx/rhi" }
+mlibs.geom      = { path = "../../../base/geom" }
+mlibs.image     = { path = "../../../base/image" }
+mlibs.utils     = { path = "../../../base/utils" }
+mlibs.json      = { path = "../../../base/json" }
+mlibs.agent     = { path = "../../../base/agent" }
+mlibs.control   = { path = "../../../base/control" }
+openlifa.openas = "0.2.1"
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
-mlibs.agent.cts.workspace = true
+mcpplibs.mtest  = "0.11.6"
+mlibs.agent.cts = { path = "../../../base/agent/cts" }
 # tests/frame_test.cpp: a 3D layer, the mesh pass's picture under a display list, a pixel traced to the triangle.
-mrender.mesh.workspace = true
-mrender.scene.workspace = true
+mrender.mesh    = { path = "../mesh" }
+mrender.scene   = { path = "../scene" }

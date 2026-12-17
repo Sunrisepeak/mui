@@ -5,7 +5,7 @@ import std;
 import mlibs.text.harfbuzz;
 import omui;
 import omui.host.headless;
-import omui.showcase.swarm.window;
+import showcase.swarm.window;
 import mlibs.hash;
 import mcpplibs.mtest;
 

@@ -7,8 +7,8 @@
 // differ where they say; with agent players off it cannot join.
 import std;
 import omui;
-import omui.showcase.widget_breakout;
-import omui.showcase.widget_breakout.headless;
+import showcase.widget_breakout;
+import showcase.widget_breakout.headless;
 import mlibs.testing;
 import mcpplibs.mtest;
 

@@ -7,7 +7,7 @@
 //           choice builds and passes its test — tests/features with its default `sink-stdout` (a workspace member),
 //           and an application asking for `sink-memory` (tools/ci/features-consumer, built standalone: a workspace
 //           build plans every member together and would give the fixture both) — and asking for both is refused
-//           before anything compiles: both files provide the partition `omui.features:sink`.
+//           before anything compiles: both files provide the partition `mlibs.features:sink`.
 // size      where a page's WebAssembly bytes go (W8, Q-38; the foundation plan's M6.3 budget): a package built for
 //           wasm32-emscripten as a release is (-O2, the wasm-size profile: its functions' names kept, left out of
 //           the count), `omui-gen size` over it — sections, code by owner, largest functions — and, given a
@@ -84,7 +84,7 @@ import std;
 export namespace omui::devtools::check {
 
 struct Size {
-    std::string package;             // e.g. omui.site
+    std::string package;             // e.g. site
     std::filesystem::path json;      // the report (default: target/<package>.wasm-size.json)
     std::filesystem::path markdown;  // and as a table, when asked
     std::filesystem::path budget;    // the budgets, when it has them

@@ -1,4 +1,4 @@
-module omui.showcase.kiln.sound;
+module showcase.kiln.sound;
 
 import std;
 

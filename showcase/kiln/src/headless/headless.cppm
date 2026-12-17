@@ -2,7 +2,7 @@
 // what a player is shown; an agent player's actions as Mui's.
 //
 //   kiln::Standalone game(*kiln::start(kiln::level::first()), {.keep = 600});
-export module omui.showcase.kiln;
+export module showcase.kiln;
 
 import std;
 import openas;
@@ -11,7 +11,7 @@ import meng.input;
 import meng.cellular.matter.agent;
 import meng.cellular.rigid.agent;
 export import meng.runtime;
-export import omui.showcase.kiln.sim;
+export import showcase.kiln.sim;
 
 export namespace kiln {
 

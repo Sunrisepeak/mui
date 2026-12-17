@@ -4,7 +4,7 @@
 // openmui program is typed. Under it, the film itself as data: this cut's
 // timeline in omui.ui.timeline's editor, its playhead on this frame.
 // Then the closing line.
-module omui.showcase.promo_video;
+module showcase.promo_video;
 
 import std;
 import hanim.core;

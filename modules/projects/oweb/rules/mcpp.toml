@@ -32,4 +32,4 @@ sources = ["src/*.cppm", "src/*.cpp"]
 # (`oweb = { version = "…", tools = ["oweb"] }` beside this package), and the
 # rule runs it.
 [dependencies]
-mlibs.build = { workspace = true, reexport = true }
+mlibs.build = { path = "../../../base/build", reexport = true }

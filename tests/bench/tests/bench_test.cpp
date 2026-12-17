@@ -3,11 +3,11 @@
 // the 1000-node dashboard of M1 ⑤.
 import std;
 import omui.core;
-import omui.bench;
+import showcase.bench;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace bench = omui::bench;
+namespace bench = showcase::bench;
 
 UTest cases{"bench", [] {
 

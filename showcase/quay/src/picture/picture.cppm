@@ -12,10 +12,10 @@
 //
 // It only reads the state. The scene, the view, the assets and the options of the last frame are what a device
 // draws the same frame from.
-export module omui.showcase.quay.picture;
+export module showcase.quay.picture;
 
 import std;
-export import omui.showcase.quay.sim;
+export import showcase.quay.sim;
 export import mrender.mesh;
 export import mrender.mesh.gpu;
 export import mrender.particle;

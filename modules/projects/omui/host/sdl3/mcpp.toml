@@ -48,35 +48,35 @@ software-present = { forward = ["compat.sdl3/no-render-accelerated"] }
 
 [dependencies]
 # The system's notifications (mpal: the OS's services above mcpplibs.os).
-mcpplibs.mpal.workspace = true
-mrender.text.workspace = true
-omui.core.workspace = true
-omui.view.workspace = true
-omui.semantic.workspace = true
-omui.agent.workspace = true
-omui.accessibility.workspace = true
-mrender.raster.workspace = true
-mrender.vector.workspace = true
+mcpplibs.mpal = { path = "../../../../base/mpal" }
+mrender.text = { path = "../../../mrender/text" }
+omui.core     = { path = "../../core" }
+omui.view     = { path = "../../view" }
+omui.semantic = { path = "../../semantic" }
+omui.agent    = { path = "../../agent" }
+omui.accessibility = { path = "../../accessibility" }
+mrender.raster   = { path = "../../../mrender/raster" }
+mrender.vector   = { path = "../../../mrender/vector" }
 # The frame's entry: the host hands its layers to the renderer, which composes (D-162).
-mrender.frame.workspace = true
-mlibs.text.workspace = true
-mlibs.image.workspace = true
-mlibs.utils.workspace = true
+mrender.frame = { path = "../../../mrender/frame" }
+mlibs.text     = { path = "../../../../content/text" }
+mlibs.image    = { path = "../../../../base/image" }
+mlibs.utils    = { path = "../../../../base/utils" }
 # The device's interface; the SDL_GPU backend and the renderer on it are a provider's (omui.host.sdl3.gpu, at gpu_slot).
-mlibs.rhi.workspace = true
-mlibs.compose.workspace = true
-mrender.effect.workspace = true
-mcpplibs.os.workspace = true
-mcpplibs.mwrap.sdl3.workspace = true
-compat.sdl3.workspace = true  # its build switches (mcpplibs.mwrap.sdl3 wraps this one)
+mlibs.rhi         = { path = "../../../../gfx/rhi" }
+mlibs.compose     = { path = "../../../../base/compose" }
+mrender.effect   = { path = "../../../mrender/effect" }
+mcpplibs.os      = "0.4.14"
+mcpplibs.mwrap.sdl3 = "3.4.18"
+compat.sdl3 = "3.4.18"  # its build switches (mcpplibs.mwrap.sdl3 wraps this one)
 
 [test]
 programs = "directory"  # tests/sdl3/: one program, each file run and filtered as before
 
 [dev-dependencies]
-mlibs.text.harfbuzz.workspace = true  # the shaper its tests draw text with (mlibs.text's slot)
-mcpplibs.mtest.workspace = true
+mlibs.text.harfbuzz = { path = "../../../../content/text/harfbuzz" }  # the shaper its tests draw text with (mlibs.text's slot)
+mcpplibs.mtest = "0.11.6"
 # A web page in the system's own view (the macOS case): the web_view component.
-omui.ui.base.workspace = true
+omui.ui.base = { path = "../../components/base" }
 # The platform's accessibility service, installed by the test as an application's SDK installs it.
-omui.accessibility.bridge.workspace = true
+omui.accessibility.bridge = { path = "../../accessibility/bridge" }

@@ -1,9 +1,9 @@
-# omui.showcase.widget_breakout.sim (in omui.showcase.widget_breakout.headless)
+# showcase.widget_breakout.sim (in showcase.widget_breakout.headless)
 
 The breakout's simulation (S4; [design](../../../../../.agents/docs/2026-10-29-mgame-s4-breakout-design.md) §5, §8). It is a pure function of the state and the frame's actions, at 120 steps a second.
 
 ```cpp
-import omui.showcase.widget_breakout.sim;
+import showcase.widget_breakout.sim;
 
 omui::breakout::State s = omui::breakout::start(room);    // bricks from the room's layout
 omui::breakout::step(s, {player, agent});                   // one frame

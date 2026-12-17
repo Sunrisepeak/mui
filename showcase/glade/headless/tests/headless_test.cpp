@@ -6,7 +6,7 @@ import std;
 import mlibs.agent;
 import mlibs.json;
 import openas;
-import omui.showcase.glade.headless;
+import showcase.glade.headless;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;

@@ -1,4 +1,4 @@
-// omui.bench:harness — how a benchmark's body is measured, and its budgets.
+// showcase.bench:harness — how a benchmark's body is measured, and its budgets.
 //
 // A benchmark is a named body that loops on `State::next()`; each pass of the
 // loop is one timed iteration (setup inside the loop goes between `pause()`
@@ -10,14 +10,14 @@
 // is the test runner's (tests/budgets_test.cpp: a case a benchmark, its
 // budgets the case's bounds).
 //
-//     omui::bench::add("frame/one-label", "…", [](omui::bench::State& s) {
+//     showcase::bench::add("frame/one-label", "…", [](showcase::bench::State& s) {
 //         while (s.next()) step();
 //     });
-export module omui.bench:harness;
+export module showcase.bench:harness;
 
 import std;
 
-export namespace omui::bench {
+export namespace showcase::bench {
 
 struct Options {
     double       min_time_ms = 400;      // per benchmark, after the warm-up
@@ -121,4 +121,4 @@ void add(std::string name, std::string description, Body body);
 // budgets.bench.xdef.json: {"format":"openmui.bench.budgets@0.1","budgets":[{"name":…,"metric":…,"max":…,"why":…,"unless":…}]}
 [[nodiscard]] std::expected<std::vector<Budget>, std::string> parse_budgets(std::string_view json);
 
-}  // namespace omui::bench
+}  // namespace showcase::bench

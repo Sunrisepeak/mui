@@ -1,6 +1,6 @@
 // Reading subtitles: the JSON a `*.subtitles.xdef.ts` evaluates to (D-139),
 // every problem at its JSON pointer and its line and column.
-module omui.showcase.promo_video;
+module showcase.promo_video;
 
 import std;
 import mlibs.xdef;

@@ -59,7 +59,7 @@ std::expected<int, std::string> competitors(const fs::path& root, const Options&
     // Our side, release, natively and for the Web (within the machine's share, AGENTS §5): the products as mcpp reports them.
     std::map<std::string, std::string> program;
     for (const std::vector<std::string>& target : {std::vector<std::string>{}, std::vector<std::string>{"--target", "wasm32-emscripten"}}) {
-        std::vector<std::string> args{"-p", "omui.bench.competitors", "--profile", "release"};
+        std::vector<std::string> args{"-p", "showcase.bench.competitors", "--profile", "release"};
         args.insert(args.end(), target.begin(), target.end());
         const auto built = run::build(root, std::move(args));
         if (!built) return std::unexpected(built.error());

@@ -5,5 +5,5 @@ import mcpp;
 import omui.build.embed;
 
 int main() {
-    return omui::build::embed({.module = "omui.showcase.kiln.sim", .ns = "kiln::level", .dir = "levels", .suffix = ".world.xdef.ts", .tag = "world"}) ? 0 : 1;
+    return omui::build::embed({.module = "showcase.kiln.sim", .ns = "kiln::level", .dir = "levels", .suffix = ".world.xdef.ts", .tag = "world"}) ? 0 : 1;
 }

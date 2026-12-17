@@ -10,7 +10,7 @@ A pocket valley — a stream with a footbridge, grass on both banks, a campfire,
 | [headless](headless) (`src/sim`) | The valley as carriers of matter in one step — bodies (`meng.dynamics`' rigid3 and `Objects`), the air (`meng.field`) and poured water (`meng.particles`) under `rigid3::Scene` — with Glade's own materials as a pack of properties (no law); the verbs as quantities applied from outside and kept as causes; `observe`, `explain` and the task set; the state a value (a copy is a branch) |
 
 ```sh
-mcpp test -p omui.showcase.glade.headless   # the same bits twice and on a branch; across, campfire and ice each solved, with the chain of causes; the valley at the runtime, an agent with a hand
+mcpp test -p showcase.glade.headless   # the same bits twice and on a branch; across, campfire and ice each solved, with the chain of causes; the valley at the runtime, an agent with a hand
 ```
 
 ## Experimental (release 0.1, D-199)

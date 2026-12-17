@@ -1,5 +1,5 @@
 // The film as data: the files, the cuts, what shows at a frame.
-module omui.showcase.promo_video;
+module showcase.promo_video;
 
 import std;
 import mlibs.hash;

@@ -27,11 +27,11 @@ main = "src/main.cpp"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [dependencies]
-omui.sdk.workspace = true
+omui.sdk = { path = "../../modules/projects/omui/sdk" }
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
-mlibs.utils.workspace = true
+mcpplibs.mtest = "0.11.6"
+mlibs.utils = { path = "../../modules/base/utils" }
 
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major

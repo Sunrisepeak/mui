@@ -1,5 +1,5 @@
 // The film's automatic acceptance (promo-video design §5.1).
-module omui.showcase.promo_video;
+module showcase.promo_video;
 
 import std;
 import hanim.core;

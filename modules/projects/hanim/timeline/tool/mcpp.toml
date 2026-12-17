@@ -32,13 +32,13 @@ sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
 
 [dependencies]
 # The command is the subject `timeline` behind the tool kernel's entries (mlibs.agent:host, T0).
-mlibs.agent.workspace = true
-mlibs.json.workspace = true
-openlifa.openas.workspace = true
-hanim.timeline.workspace = true
-mlibs.utils.workspace = true
-mcpplibs.os.workspace = true
-nlohmann.json.workspace = true
+mlibs.agent      = { path = "../../../../base/agent" }
+mlibs.json       = { path = "../../../../base/json" }
+openlifa.openas  = "0.2.1"
+hanim.timeline   = { path = ".." }
+mlibs.utils      = { path = "../../../../base/utils" }
+mcpplibs.os      = "0.4.14"
+nlohmann.json    = "3.12.0"
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major
 # version, and the define module a data module imports each from (none: only tools write it).
@@ -46,4 +46,4 @@ nlohmann.json.workspace = true
 kinds = { history = 1 }
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
+mcpplibs.mtest = "0.11.6"

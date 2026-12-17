@@ -87,9 +87,9 @@ return targets_;
 ## Run it
 
 ```sh
-mcpp test -p omui.showcase.quay           # the harbour, the person's view, the agent playing as a person, the picture, the sound
-mcpp test -p omui.showcase.quay.window    # played in a window; its recording the same bits with no window
-mcpp test -p omui.showcase.quay.play      # on this machine's device, held to the CPU reference
+mcpp test -p showcase.quay           # the harbour, the person's view, the agent playing as a person, the picture, the sound
+mcpp test -p showcase.quay.window    # played in a window; its recording the same bits with no window
+mcpp test -p showcase.quay.play      # on this machine's device, held to the CPU reference
 ```
 
 ## When something goes wrong

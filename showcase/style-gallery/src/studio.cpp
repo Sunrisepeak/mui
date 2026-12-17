@@ -1,4 +1,4 @@
-module omui.showcase.style_gallery;
+module omui.gallery.style_gallery;
 
 import std;
 import omui;

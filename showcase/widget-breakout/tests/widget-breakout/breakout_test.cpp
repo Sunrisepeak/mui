@@ -13,7 +13,7 @@
 // machine pays.
 import std;
 import omui;
-import omui.showcase.widget_breakout;
+import showcase.widget_breakout;
 import mlibs.testing;
 import mcpplibs.mtest;
 import omui.ui.canvas;

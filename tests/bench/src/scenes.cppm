@@ -9,11 +9,11 @@
 // node counts as counters. The others measure pieces alone: rasterising the
 // whole 1080p display list, mounting the scene, the semantic snapshot an
 // agent reads, shaping a paragraph, and what tracing and logging cost when off.
-export module omui.bench:scenes;
+export module showcase.bench:scenes;
 
 import std;
 
-export namespace omui::bench {
+export namespace showcase::bench {
 
 // Registers the benchmarks below with the harness (the first call does).
 void add_framework_benchmarks();
@@ -27,4 +27,4 @@ struct SceneFacts {
 };
 [[nodiscard]] SceneFacts reference_scene_facts();
 
-}  // namespace omui::bench
+}  // namespace showcase::bench

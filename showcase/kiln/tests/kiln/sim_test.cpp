@@ -2,7 +2,7 @@
 // barricade and burns it with fire (the wood catches by the laws), swims and runs out of breath, blasts a hole in
 // the wall, cools lava into a floor with water; the same actions are the same frames, bit for bit.
 import std;
-import omui.showcase.kiln.sim;
+import showcase.kiln.sim;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;

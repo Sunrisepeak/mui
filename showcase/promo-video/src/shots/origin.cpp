@@ -5,7 +5,7 @@
 // path to the button lit. Then the tree's lines leave it and settle on the
 // wordmark's outline, the wordmark fills in, and a band of light crosses it
 // (a wipe within a wipe: mrender's Slang effects).
-module omui.showcase.promo_video;
+module showcase.promo_video;
 
 import std;
 import hanim.core;

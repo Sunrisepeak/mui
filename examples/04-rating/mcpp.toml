@@ -37,17 +37,17 @@ main = "src/main.cpp"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [dependencies]
-omui.entry.player.workspace = true
-omui.ui.base.workspace = true
+omui.entry.player = { path = "../../modules/projects/omui/entry/player" }
+omui.ui.base      = { path = "../../modules/projects/omui/components/base" }
 
 [build-dependencies]
-omui.build = { workspace = true, host-module = true }
-openlifa.openmui.workspace = true  # its registry/: what the contracts are generated against
+omui.build = { path = "../../mcpp/build", host-module = true }
+openlifa.openmui = { path = "../../spec" }  # its registry/: what the contracts are generated against
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
-mlibs.utils.workspace = true
-omui.player.workspace = true
-omui.lang.js.workspace = true
-omui.abi.workspace = true
-omui.viewdoc.workspace = true
+mcpplibs.mtest = "0.11.6"
+mlibs.utils  = { path = "../../modules/base/utils" }
+omui.player   = { path = "../../modules/projects/omui/player" }
+omui.lang.js  = { path = "../../modules/projects/omui/lang/js" }
+omui.abi      = { path = "../../modules/projects/omui/abi" }
+omui.viewdoc  = { path = "../../modules/projects/omui/viewdoc" }

@@ -6,7 +6,7 @@ import std;
 import mlibs.text.harfbuzz;
 import omui;
 import omui.host.headless;
-import omui.showcase.quay.window;
+import showcase.quay.window;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;

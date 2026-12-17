@@ -15,7 +15,7 @@
 //
 // Coordinates: metres, y up; the near bank is x < 0, the stream runs along z between x = 0 and x = 2, the far bank
 // beyond; the ground's top is y = 0.
-export module omui.showcase.glade.sim;
+export module showcase.glade.sim;
 
 import std;
 export import meng.dynamics.scene;

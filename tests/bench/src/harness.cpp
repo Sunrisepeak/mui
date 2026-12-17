@@ -1,11 +1,11 @@
-module omui.bench;
+module showcase.bench;
 
 import std;
 import omui.core;
 import mcpplibs.mtest.bench;
 import mlibs.trace;
 
-namespace omui::bench {
+namespace showcase::bench {
 
 namespace {
 
@@ -200,4 +200,4 @@ std::expected<std::vector<Budget>, std::string> parse_budgets(std::string_view t
     return out;
 }
 
-}  // namespace omui::bench
+}  // namespace showcase::bench

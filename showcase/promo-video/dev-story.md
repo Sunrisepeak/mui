@@ -6,7 +6,7 @@ How the film was made: sixty seconds whose every shot is a live openmui scene, i
 
 ## 1. What we set out to make
 
-A promo at the bar of the agent-made videos that reached millions in 2026 (the design's §2: *Western Civilization / PROMETHEUS*, Remotion's launch video, *I'm Upping My P(doom)*): a hook in the first three seconds, one visual language, chapters, the picture on the music's beat, strong type, "the tool made this", something to copy, a call to action. And a real thing, not a demo (D-63): the film is a tool's output — `omui-promo` renders, checks and re-renders it from data, and the package is a template for anyone's film made the same way.
+A promo at the bar of the agent-made videos that reached millions in 2026 (the design's §2: *Western Civilization / PROMETHEUS*, Remotion's launch video, *I'm Upping My P(doom)*): a hook in the first three seconds, one visual language, chapters, the picture on the music's beat, strong type, "the tool made this", something to copy, a call to action. And a real thing, not a demo (D-63): the film is a tool's output — `promo-video` renders, checks and re-renders it from data, and the package is a template for anyone's film made the same way.
 
 The rule for every shot: it is a real openmui scene showing a real capability, never footage of one. The settings panel the pixel belongs to is the style workshop's; the counter's two versions are run; the wall is S1's; the styles are S2's switch; the agent is acting through the runtime; the game is S4's field played through its actions.
 
@@ -18,7 +18,7 @@ The rule for every shot: it is a real openmui scene showing a real capability, n
 | Video and sound | `meng.video`, `meng.video.webm`, `meng.audio` | encoding on exact frame and sample counts; the score's sequencer and synthesis; the mixer, ducking, limiter |
 | The runtime | `omui.view`, `omui.host.headless` | frames at any time on a virtual clock; glyph motion; pixel effects; the semantic tree; actions, effects, undo |
 | Scenes reused | `openmui.showcase.{style_gallery, markdown_wall, widget_breakout}`, `omui.ui.canvas`, `omui.ui.timeline`, `omui.lang.*` | the panel, the wall, the styles, the game, the editor on the end card, the script hosts |
-| The film | `showcase/promo-video` | the cuts, lines, score and sounds; a scene per chapter; the player; the overlay; the sound track; the acceptance; `omui-promo` |
+| The film | `showcase/promo-video` | the cuts, lines, score and sounds; a scene per chapter; the player; the overlay; the sound track; the acceptance; `promo-video` |
 
 ## 3. How each part was built
 

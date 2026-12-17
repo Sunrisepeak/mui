@@ -1,4 +1,4 @@
-module omui.bench;
+module showcase.bench;
 import std;
 import hanim.core;
 import hanim.object;
@@ -8,7 +8,7 @@ import mlibs.geom;
 import mrender.raster;
 import mrender.vector;
 
-namespace omui::bench {
+namespace showcase::bench {
 namespace {
 constexpr double circle_control = 0.5522847498307936;
 constexpr std::size_t instances = 500;
@@ -348,4 +348,4 @@ void add_public_motion_benchmarks() {
         }
     });
 }
-} // namespace omui::bench
+} // namespace showcase::bench

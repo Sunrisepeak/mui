@@ -51,23 +51,23 @@ space = { sources = ["src/space/*.cppm", "src/space/*.cpp"] }
 
 [feature-deps.matter]
 # The kernel alone — the table and its plan, no JSON.
-meng.matter = { workspace = true, default-features = false }
+meng.matter = { path = "../matter", default-features = false }
 
 [feature-deps.space]
-mlibs.geom.workspace = true
+mlibs.geom = { path = "../../../../base/geom" }
 
 [dependencies]
-mlibs.math.workspace = true
-mlibs.utils.workspace = true
-mlibs.json.workspace = true
-mlibs.xdef.workspace = true  # a snapshot's format checked first (D-209)
-nlohmann.json.workspace = true
+mlibs.math = { path = "../../../../base/math" }
+mlibs.utils = { path = "../../../../base/utils" }
+mlibs.json = { path = "../../../../base/json" }
+mlibs.xdef = { path = "../../../../base/xdef" }  # a snapshot's format checked first (D-209)
+nlohmann.json       = "3.12.0"
 # omui-music's command line (the tool target).
-mcpplibs.cmdline.workspace = true
+mcpplibs.cmdline    = "0.6.0"
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
+mcpplibs.mtest = "0.11.6"
 # tests/matter_test.cpp: the standard definition, read, with the pack of acoustics over it.
-meng.matter.workspace = true
+meng.matter = { path = "../matter" }
 # tests/bodies_test.cpp: bodies land and are heard by their material (M6.5 T5.4).
-meng.dynamics = { workspace = true, features = ["rigid3-matter"] }
+meng.dynamics = { path = "../dynamics", features = ["rigid3-matter"] }

@@ -24,7 +24,7 @@ sources = ["src/*.cppm"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-hanim.core.workspace = true
+hanim.core = { path = "core" }
 
 [test]
 # hanim.render.vector's own checks (its error codes) run in hanim's tests (mcpp 2026.11.16.1, #941).
@@ -45,33 +45,33 @@ agent = { implies = ["control"], sources = ["src/agent/*.cppm", "src/agent/*.cpp
 
 # The engine steps simulated bodies with mlibs.dynamics' xpbd solver on mlibs.simulation's timeline (D-131, D-133, D-231).
 [feature-deps.engine]
-mlibs.dynamics.workspace = true
-mlibs.simulation.workspace = true
+mlibs.dynamics   = { path = "../../base/dynamics" }
+mlibs.simulation = { path = "../../base/simulation" }
 
 [feature-deps.object]
-mlibs.geom.workspace = true
-mlibs.memory.workspace = true
-mlibs.utils.workspace = true
+mlibs.geom = { path = "../../base/geom" }
+mlibs.memory = { path = "../../base/memory" }
+mlibs.utils = { path = "../../base/utils" }
 
 [feature-deps.effect]
-mlibs.utils.workspace = true
+mlibs.utils = { path = "../../base/utils" }
 
 [feature-deps.render-vector]
-mrender.vector.workspace = true
-mlibs.geom.workspace = true
+mrender.vector = { path = "../mrender/vector" }
+mlibs.geom = { path = "../../base/geom" }
 
 [feature-deps.control]
-mlibs.control.workspace = true
+mlibs.control = { path = "../../base/control" }
 
 # The stage among a process's subjects (src/agent/, module hanim.agent): the kernel's requests read, its records written.
 [feature-deps.agent]
-mlibs.agent.workspace = true
-mlibs.json.workspace = true
-mlibs.utils.workspace = true
-openlifa.openas.workspace = true
+mlibs.agent     = { path = "../../base/agent" }
+mlibs.json      = { path = "../../base/json" }
+mlibs.utils     = { path = "../../base/utils" }
+openlifa.openas = "0.2.1"
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
-mlibs.utils.workspace = true
-mlibs.cts.workspace = true
-mcpplibs.os.workspace = true
+mcpplibs.mtest = "0.11.6"
+mlibs.utils = { path = "../../base/utils" }
+mlibs.cts   = { path = "../../base/cts" }
+mcpplibs.os = "0.4.14"

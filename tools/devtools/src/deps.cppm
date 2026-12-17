@@ -1,8 +1,13 @@
-// omui-devtools deps — every dependency in one place (D-311, the split's SP3): the root's
-// [workspace.dependencies] holds each package's source once — a member's path, a version — and a member
-// writes `x.workspace = true` with only what is its own (features, default-features, tools, host-module,
-// reexport, platforms). Without --write it says what would change. The same table writer makes each
-// repository's root table at the export (SP7), its lower repositories by `git` and `rev`.
+// omui.devtools.deps — a manifest's dependency sources, read and rewritten (the split, design 2026-12-17 §6).
+// The export (SP7) rewrites each member's dependency on a lower repository from its `path` to that repository's
+// `git` and `rev`, line by line: the key as written, the member's own fields (features, default-features, tools,
+// host-module, reexport, platforms) and its comment kept. `resolve` reads an inherited entry
+// (`x.workspace = true`) as the build reads it, for the tools that walk the graph (lint, release index).
+//
+// Every source once in the root's [workspace.dependencies] (D-311 as first written) waits for mcpp: 2026.12.13.2
+// refuses `workspace = true` in a path package that the planning workspace does not list — the members' build
+// programs (planned in a workspace of their own) and an out-of-tree consumer by path — so a member that a build
+// program imports cannot inherit (design §6).
 export module omui.devtools.deps;
 
 import std;
@@ -10,24 +15,22 @@ import tomlplusplus;
 
 export namespace omui::devtools::deps {
 
-struct Plan {
-    std::map<std::string, std::string> root;                       // a key → its source as an inline TOML value
-    std::vector<std::pair<std::string, std::string>> manifests;    // a manifest's path from the root → its new text
-    std::size_t entries = 0;                                       // the member entries taken in
-    std::vector<std::string> problems;                             // two sources for one key; an entry it cannot read
+// A manifest's text with each dependency's source rewritten: `decide` is given an entry's name (dotted keys
+// joined) and its node, and answers the new source as inline TOML fields (`git = "…", rev = "…"`), or nothing
+// to keep the entry. Each rewritten line keeps its key as written, the member's own fields and its comment.
+// Every entry `decide` changed; or why the text cannot be rewritten (not TOML, an entry on lines of its own).
+struct Rewritten {
+    std::string text;
+    std::vector<std::string> changed;
 };
-
-// What the tree's manifests become when every member's dependencies are the root's, or why not. Members whose
-// manifest is another repository's (`spec`) keep theirs.
-[[nodiscard]] std::expected<Plan, std::string> plan(const std::filesystem::path& root);
-// The plan written: each member's manifest, and the root's [workspace.dependencies] put in place.
-[[nodiscard]] std::expected<void, std::string> write(const std::filesystem::path& root, const Plan& plan);
+[[nodiscard]] std::expected<Rewritten, std::string> rewrite(std::string_view text,
+                                                           const std::function<std::optional<std::string>(const std::string&, const toml::node&)>& decide);
 
 // A member's manifest as its build reads it: each `workspace = true` entry of its dependency tables given the root's
-// source (its path made the member's), the member's own fields kept. What it found: entries that write a source of
-// their own, entries the root's table does not name, entries it answered.
+// source (its path made the member's), the member's own fields kept. What it found: entries the root's table does not
+// name, entries it answered.
 struct Inherited {
-    std::vector<std::string> sourced, missing, answered;
+    std::vector<std::string> missing, answered;
 };
 Inherited resolve(toml::table& member, std::string_view member_path, const toml::table& root);
 

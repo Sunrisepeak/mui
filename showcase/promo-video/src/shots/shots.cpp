@@ -1,10 +1,10 @@
 // The shots by name, and what a shot reads of its clip.
-module omui.showcase.promo_video;
+module showcase.promo_video;
 
 import std;
 import omui;
 import hanim.timeline;
-import omui.showcase.markdown_wall;
+import omui.gallery.markdown_wall;
 
 namespace omui::promo {
 

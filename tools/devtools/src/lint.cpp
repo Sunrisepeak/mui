@@ -612,8 +612,8 @@ int self_test(const fs::path& repository, const fs::path& scratch, std::ostream&
         {"toml", "modules/ui/core/mcpp.toml", "[package]\nnamespace = \"omui\"\nname = \"core\"\n[dependencies]\na.b = \"1\"\na.b.c = \"2\"\n"},
         {"members", "modules/stray/mcpp.toml", "[package]\nname = \"stray\"\nversion = \"0.1.0\"\n"},
         {.rule = "manifest", .dependencies = {{"modules/ui/core", "[dependencies.compat]\nsdl3 = \"3.4.18\"\n"}}},
-        // a root that holds every source (D-311), and a member that writes its own
-        {.rule = "manifest", .dependencies = {{"modules/ui/core", "[dependencies]\nns.os = \"0.1.0\"\n"}},
+        // a member that inherits what the root's table does not name (and an entry of it no member inherits)
+        {.rule = "manifest", .dependencies = {{"modules/ui/core", "[dependencies]\nns.os.workspace = true\n"}},
          .root_prefix = "[workspace.dependencies]\nns.kernel = \"1.0.0\"\n"},
         // a specification that depends on a library breaks the projects' order too
         {.rule = "layering", .dependencies = {{"spec", "[dependencies]\ncore = { path = \"../modules/ui/core\" }\n"}}, .also_unexpected = {"project-dag"}},

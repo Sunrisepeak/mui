@@ -24,13 +24,13 @@ kind = "lib"
 sources = ["src/*.cppm", "src/*.cpp", "src/native/*.cpp"]
 
 [dependencies]
-mlibs.xdef.workspace = true  # a data file's name, a snapshot's format
-mlibs.json.workspace = true  # the profiles owners declare, as data
-marzer.tomlplusplus.workspace = true      # the manifests
-mcpplibs.os.workspace = true
+mlibs.xdef = { path = "../xdef" }  # a data file's name, a snapshot's format
+mlibs.json = { path = "../json" }  # the profiles owners declare, as data
+marzer.tomlplusplus = "3.4.0"      # the manifests
+mcpplibs.os = "0.4.14"
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
+mcpplibs.mtest = "0.11.6"
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major
 # version, and the define module a data module imports each from.

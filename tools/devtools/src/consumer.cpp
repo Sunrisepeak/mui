@@ -447,7 +447,7 @@ Outcome hanim_api(Probe& probe) {
         for (const auto& entry : metadata->data["graph"]["packages"]) {
             const std::string name = identity(entry["package"]);
             names.push_back(name);
-            if (forbidden.contains(name) || std::ranges::any_of(std::initializer_list<std::string_view>{"omui.ui.", "omui.host.", "omui.site", "openmui.rhi", "mlibs.rhi",
+            if (forbidden.contains(name) || std::ranges::any_of(std::initializer_list<std::string_view>{"omui.ui.", "omui.host.", "site", "openmui.rhi", "mlibs.rhi",
                                                                                                          "openmui.render", "mrender"},
                                                                 [&](std::string_view prefix) { return name.starts_with(prefix); }))
                 return std::unexpected("forbidden UI/renderer dependency: " + name);
@@ -495,7 +495,7 @@ std::expected<json, std::string> play_audit(Probe& probe, const std::string& pro
         const json& item = package["package"];
         const std::string name = identity(item);
         names.push_back(name);
-        if (forbidden.contains(name) || name.starts_with("omui.ui.") || name.starts_with("omui.host.") || name.starts_with("omui.site"))
+        if (forbidden.contains(name) || name.starts_with("omui.ui.") || name.starts_with("omui.host.") || name.starts_with("site"))
             return std::unexpected("forbidden UI/spec/testing/host package: " + name);
         const std::string source = item.value("source", "");
         if (name == "openlifa.openas" && !openas.empty() && (!source.starts_with("path+") || real(source.substr(5)) != openas))
@@ -829,7 +829,7 @@ Outcome omui_hanim(Probe& probe, bool web) {
             }
         std::ranges::sort(packages);
         if (!std::ranges::contains(packages, "omui.view") || !std::ranges::contains(packages, "sunrisepeak.hanim") || std::ranges::contains(packages, "omui.sdk") ||
-            std::ranges::contains(packages, "omui.site"))
+            std::ranges::contains(packages, "site"))
             return std::unexpected("an unexpected application dependency closure");
         std::set<fs::path> sources;
         for (const auto& command : active->commands) sources.insert(source_of(command, probe.project));

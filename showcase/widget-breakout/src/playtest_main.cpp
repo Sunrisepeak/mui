@@ -1,4 +1,4 @@
-// omui-breakout-playtest — the agent as playtester (Part 2 §4.5, G): the
+// widget-breakout-playtest — the agent as playtester (Part 2 §4.5, G): the
 // game plays itself, headless, at a person's tier — the same field, the same
 // protocol and the same reaction and rate an external agent has (the field's
 // `human` tier), no pixels drawn — once per room and player, players of
@@ -10,16 +10,16 @@
 // record (the agent's plays, its tier, the checksum) is written beside the
 // report, and replayed here to the same bytes before it is.
 //
-//   omui-breakout-playtest [--rooms 1,2,3,4,5] [--players 4] [--minutes 2] [--out DIR]
+//   widget-breakout-playtest [--rooms 1,2,3,4,5] [--players 4] [--minutes 2] [--out DIR]
 //
 // DIR/playtest.xdef.json (the report), DIR/<room>-<player>.record.xdef.json
 // (each problem's record); a summary on standard output.
 import std;
 import mcpplibs.cmdline;
-import omui.showcase.widget_breakout;
+import showcase.widget_breakout;
 
 int main(int argc, char** argv) {
-    auto line = mcpplibs::cmdline::App("omui-breakout-playtest")
+    auto line = mcpplibs::cmdline::App("widget-breakout-playtest")
                     .description("The agent as playtester: every room played headless by players of different skill")
                     .option(mcpplibs::cmdline::Option("rooms").takes_value().value_name("1,2,3").help("the rooms (default: all five)"))
                     .option(mcpplibs::cmdline::Option("players").value_type<int>().help("players a room (default 4)"))
@@ -28,7 +28,7 @@ int main(int argc, char** argv) {
     auto parsed = line.parse(argc, argv);
     if (!parsed) {
         if (!parsed.error().is_error()) return 0;
-        std::println(std::cerr, "omui-breakout-playtest: {}", parsed.error().message);
+        std::println(std::cerr, "widget-breakout-playtest: {}", parsed.error().message);
         return 2;
     }
     omui::breakout::PlaytestOptions options{.out = "target/breakout-playtest"};
@@ -38,7 +38,7 @@ int main(int argc, char** argv) {
             int room = 0;
             const std::string_view text(part.begin(), part.end());
             if (std::from_chars(text.data(), text.data() + text.size(), room).ec != std::errc{}) {
-                std::println(std::cerr, "omui-breakout-playtest: --rooms takes room numbers, not `{}`", text);
+                std::println(std::cerr, "widget-breakout-playtest: --rooms takes room numbers, not `{}`", text);
                 return 2;
             }
             options.rooms.push_back(room);

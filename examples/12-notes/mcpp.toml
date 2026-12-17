@@ -38,13 +38,13 @@ main = "src/main.cpp"
 sources = ["src/*.cpp"]
 
 [dependencies]
-mlibs.text.fonts.workspace = true  # every script it shows carried with it (D-214)
-omui.entry.player.workspace = true
+mlibs.text.fonts = { path = "../../modules/content/text/fonts" }  # every script it shows carried with it (D-214)
+omui.entry.player = { path = "../../modules/projects/omui/entry/player" }
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
-mlibs.utils.workspace = true
-omui.player.workspace = true
-omui.lang.js.workspace = true
-omui.ui.markdown.workspace = true
-omui.native.workspace = true  # with its modules (fuzzy, store)
+mcpplibs.mtest = "0.11.6"
+mlibs.utils      = { path = "../../modules/base/utils" }
+omui.player       = { path = "../../modules/projects/omui/player" }
+omui.lang.js      = { path = "../../modules/projects/omui/lang/js" }
+omui.ui.markdown  = { path = "../../modules/projects/omui/components/markdown" }
+omui.native = { path = "../../modules/projects/omui/native" }  # with its modules (fuzzy, store)

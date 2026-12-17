@@ -1,4 +1,4 @@
-module omui.showcase.widget_breakout.headless;
+module showcase.widget_breakout.headless;
 
 import std;
 import meng.world;

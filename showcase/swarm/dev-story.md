@@ -30,7 +30,7 @@ How Swarm was made: by one agent session from one prompt, with no person in betw
 | Interventions by a person | 0 |
 | Cost | 5.14 USD (45,677 tokens written; 164,047 read fresh; 3,421,237 read from cache) |
 | What it made | 841 lines in 8 files: the rules and the game (`headless`, 314 lines of source), the program (`play`, 78 lines), 343 lines of tests, the manifests and the README |
-| Tests, as it ran them | `omui.showcase.swarm.headless`: 18 cases passed, 4 skipped (the four the runtime's own test pins as unsupported: the source of a pixel, who acted, a budget, causes); `omui.showcase.swarm.play`: 1 passed. The lint: 0 problems |
+| Tests, as it ran them | `showcase.swarm.headless`: 18 cases passed, 4 skipped (the four the runtime's own test pins as unsupported: the source of a pixel, who acted, a budget, causes); `showcase.swarm.play`: 1 passed. The lint: 0 problems |
 | Tests, run again afterwards by the session that started the experiment | the same: 18 passed and 4 skipped; 1 passed |
 
 The files of this directory at the commit that adds it are as that session left them; this file was written afterwards from its report and its record.

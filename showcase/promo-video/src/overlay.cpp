@@ -1,6 +1,6 @@
 // What lies over every shot: the lines, the chapter, the timeline along the
 // bottom, and the tape's look over the film's own frames played back.
-module omui.showcase.promo_video;
+module showcase.promo_video;
 
 import std;
 import omui;

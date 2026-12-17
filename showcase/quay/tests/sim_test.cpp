@@ -3,7 +3,7 @@
 // round; a player that walks the quay's paths and shoots the wardens it can see lights the beacon before the tide —
 // the same frames every time.
 import std;
-import omui.showcase.quay.sim;
+import showcase.quay.sim;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;

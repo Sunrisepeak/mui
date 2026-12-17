@@ -20,8 +20,8 @@ kind = "lib"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [dependencies]
-openlifa.openas.workspace = true
-mlibs.utils.workspace = true
+openlifa.openas = "0.2.1"
+mlibs.utils = { path = "../utils" }
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
+mcpplibs.mtest = "0.11.6"

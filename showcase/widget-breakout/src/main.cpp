@@ -1,4 +1,4 @@
-// `omui-breakout [--quiet]` — the rest of the line is openmui's (--headless
+// `widget-breakout [--quiet]` — the rest of the line is openmui's (--headless
 // --png …); headless or --quiet, nothing is heard. The pointer or ← → (A D)
 // move the paddle, Space or a click launches along the aim, R held rewinds
 // (100 sparks), X scans, Z held shows a tall room whole, 1–4 direct the
@@ -9,11 +9,11 @@ import mcpplibs.cmdline;
 import omui;
 import meng.audio;
 import meng.audio.device;
-import omui.showcase.widget_breakout;
+import showcase.widget_breakout;
 
 int main(int argc, char** argv) {
     using mcpplibs::cmdline::App, mcpplibs::cmdline::Arg, mcpplibs::cmdline::Option;
-    auto line = App("omui-breakout")
+    auto line = App("widget-breakout")
         .description("Breakout in a settings panel's widgets")
         .option(Option("quiet").help("nothing is heard (so too headless)"));
     auto command = omui::command_line(std::move(line), argc, argv);
@@ -24,7 +24,7 @@ int main(int argc, char** argv) {
         omui::breakout::hear_with([](omui::breakout::Sounds& s) -> std::shared_ptr<void> {
             auto device = meng::audio::Device::open(s.mixer());
             if (!device) {
-                std::println(std::cerr, "omui-breakout: no sound ({})", device.error());
+                std::println(std::cerr, "widget-breakout: no sound ({})", device.error());
                 return nullptr;
             }
             s.live(true);

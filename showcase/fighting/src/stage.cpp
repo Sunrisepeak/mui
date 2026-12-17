@@ -3,7 +3,7 @@
 // pads from the keyboard or an agent, and the picture: gongfu.present2d's
 // frame scaled into the node, the health and the timer over it, and in
 // training every box and the frame meter.
-module omui.showcase.fighting;
+module showcase.fighting;
 
 import std;
 import omui.core;

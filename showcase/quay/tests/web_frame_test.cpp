@@ -9,7 +9,7 @@
 import std;
 import mlibs.rhi;
 import mrender.rhi.webgpu;
-import omui.showcase.quay.picture;
+import showcase.quay.picture;
 import mcpplibs.os;
 import mcpplibs.mtest;
 

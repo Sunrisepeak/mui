@@ -1,2 +1,2 @@
-export module omui.bench:simulation;
-export namespace omui::bench { void add_simulation_benchmarks(); }
+export module showcase.bench:simulation;
+export namespace showcase::bench { void add_simulation_benchmarks(); }

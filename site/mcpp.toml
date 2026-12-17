@@ -10,7 +10,6 @@
 #   mcpp run                       the page in a window
 #   omui build --web               the page on the Web (build.mcpp)
 [package]
-namespace   = "omui"
 name        = "site"
 version     = "0.1.0"
 description = "omui's site, one page: the logo, one sentence, Live Design and the install, in four states"
@@ -36,27 +35,27 @@ needs   = ["generate"]  # its design, played in place
 [package.metadata.openmui.xdef]
 kinds = { mark = 1, sprite = 1 }
 
-[targets.omui-site]
+[targets.site]
 kind = "bin"
 main = { from = "omui.entry.player/closure" }  # the components its scripts name (build.mcpp: closure(), B7b)
 
 [dependencies]
-omui.entry.player = { workspace = true, features = ["no-aat-text"] }  # its faces are packed with it: OpenType layout, set horizontally
+omui.entry.player = { path = "../modules/projects/omui/entry/player", features = ["no-aat-text"] }  # its faces are packed with it: OpenType layout, set horizontally
 
 # Its build program (build.mcpp): the page on the Web (omui build --web).
 [build-dependencies]
-omui.build = { workspace = true, host-module = true }
+omui.build = { path = "../mcpp/build", host-module = true }
 # The show's sound (AG8): the engine's video command renders what the show's timeline states when the page is packed.
-meng.video.tool = { workspace = true, tools = ["video"] }
+meng.video.tool = { path = "../modules/projects/meng/kernel/video/tool", tools = ["video"] }
 
 # Its tests drive the page without a window, as an agent does (omui doctor's app.headless-test), and design it
 # from what omui new writes through the designer's verbs (tests/design_test.cpp).
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
-mcpplibs.os.workspace = true
-mlibs.utils.workspace = true
-mlibs.agent.workspace = true
-omui.player.workspace = true
-omui.designer.workspace = true
-omui.lang.js.workspace = true
-omui.lang.ts.workspace = true
+mcpplibs.mtest = "0.11.6"
+mcpplibs.os    = "0.4.14"
+mlibs.utils    = { path = "../modules/base/utils" }
+mlibs.agent    = { path = "../modules/base/agent" }
+omui.player    = { path = "../modules/projects/omui/player" }
+omui.designer  = { path = "../modules/projects/omui/designer" }
+omui.lang.js   = { path = "../modules/projects/omui/lang/js" }
+omui.lang.ts   = { path = "../modules/projects/omui/lang/ts" }

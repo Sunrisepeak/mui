@@ -24,11 +24,11 @@ sources = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-fno-fast-math", "-ffp-contract=off", "-O2"]
 
 [dependencies]
-mlibs.utils.workspace = true
+mlibs.utils = { path = "../../../../base/utils" }
 # The numbers an exchange chooses by (mix32: what a shader computes alike).
-mlibs.math.workspace = true
+mlibs.math  = { path = "../../../../base/math" }
 # The host's parallel-for a step may be given (FunctionRef: no allocation, no thread of the kernel's own).
-mlibs.memory.workspace = true
+mlibs.memory = { path = "../../../../base/memory" }
 
 # The field as an agent's subject (src/agent/, module meng.cellular.agent; D-174): its frames on the
 # clock and history library, its operations through the agent kernel. A feature, so that the kernel alone
@@ -65,21 +65,21 @@ matter-agent = { implies = ["agent", "matter", "verbs"], sources = ["src/matter/
 world-agent = { implies = ["matter-agent", "rigid"], sources = ["src/rigid/agent/*.cppm", "src/rigid/agent/*.cpp"] }
 
 [feature-deps.agent]
-mlibs.simulation.workspace = true
-mlibs.agent.workspace = true
-mlibs.control.workspace = true
-mlibs.json.workspace = true
-openlifa.openas.workspace = true
+mlibs.simulation = { path = "../../../../base/simulation" }
+mlibs.agent      = { path = "../../../../base/agent" }
+mlibs.control    = { path = "../../../../base/control" }
+mlibs.json       = { path = "../../../../base/json" }
+openlifa.openas  = "0.2.1"
 
 [feature-deps.matter]
-meng.matter = { workspace = true, default-features = false }
+meng.matter = { path = "../matter", default-features = false }
 
 [feature-deps.rigid]
-meng.dynamics = { workspace = true, features = ["rigid"] }
+meng.dynamics = { path = "../dynamics", features = ["rigid"] }
 # A world of matter as a value (a copy a branch): its `Branching`.
-mlibs.simulation.workspace = true
+mlibs.simulation = { path = "../../../../base/simulation" }
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
-mlibs.simulation.workspace = true
-mlibs.cts.workspace = true
+mcpplibs.mtest = "0.11.6"
+mlibs.simulation   = { path = "../../../../base/simulation" }
+mlibs.cts          = { path = "../../../../base/cts" }

@@ -32,11 +32,11 @@ sources = ["src/native/browser/*.cpp"]
 sources = ["src/native/elsewhere/*.cpp"]
 
 [dependencies]
-mlibs.rhi.workspace = true
-mlibs.memory.workspace = true
+mlibs.rhi    = { path = "../../../../gfx/rhi" }
+mlibs.memory = { path = "../../../../base/memory" }
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
-mlibs.utils.workspace = true
-mlibs.rhi.cts.workspace = true
-mcpplibs.os.workspace = true
+mcpplibs.mtest = "0.11.6"
+mlibs.utils = { path = "../../../../base/utils" }
+mlibs.rhi.cts = { path = "../../../../gfx/rhi/cts" }
+mcpplibs.os     = "0.4.14"

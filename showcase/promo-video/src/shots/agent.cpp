@@ -6,7 +6,7 @@
 // person does. On the right, the tree as the agent reads it, and every
 // request and answer as the protocol's records; at the end, the journal of
 // who did what (openas).
-module omui.showcase.promo_video;
+module showcase.promo_video;
 
 import std;
 import hanim.core;

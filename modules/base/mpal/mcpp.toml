@@ -30,8 +30,8 @@ sources = ["src/macos/*.cpp"]
 sources = ["src/windows/*.cpp"]
 
 [dependencies]
-mcpplibs.os.workspace = true
+mcpplibs.os = "0.4.14"
 
 [dev-dependencies]
 # Tests are mtest's (D-147).
-mcpplibs.mtest.workspace = true
+mcpplibs.mtest = "0.11.6"

@@ -1,4 +1,4 @@
-module omui.showcase.kiln.sim;
+module showcase.kiln.sim;
 import std;
 import mlibs.xdef;
 import meng.matter.json;

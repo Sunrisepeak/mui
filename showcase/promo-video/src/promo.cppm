@@ -6,13 +6,13 @@
 // panel a pixel belongs to, the counter in four languages, the Markdown
 // wall, the style workshop, an agent at work, the haunted breakout), drawn
 // on the headless host from its own time. So any frame renders on its own,
-// the same bytes every time, and the film checks itself (`omui-promo check`).
+// the same bytes every time, and the film checks itself (`promo-video check`).
 //
 //     auto film = omui::promo::load_film();
 //     auto cut = omui::promo::load_cut(film->files, "promo", film->subtitles);
 //     omui::promo::Player player(*film, *cut);
 //     auto frame = player.frame(1800);    // the wall, half a minute in
-export module omui.showcase.promo_video;
+export module showcase.promo_video;
 
 export import :film;
 export import :look;

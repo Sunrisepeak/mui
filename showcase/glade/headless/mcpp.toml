@@ -6,10 +6,10 @@
 #                 a pack, data, no law). The state is a value: a copy is a branch.
 #   src/headless  the valley as meng.runtime plays it (D-162; T5.8b): stepped without omui, sought back and branched
 #                 ahead, poked by a hand a person or an agent holds over it, and asked why.
-# Each keeps its module (import omui.showcase.glade.sim; import omui.showcase.glade.headless;). The picture, the
+# Each keeps its module (import showcase.glade.sim; import showcase.glade.headless;). The picture, the
 # sound and the window (T5.8c–e) are to come beside this package.
 [package]
-namespace   = "omui.showcase.glade"
+namespace   = "showcase.glade"
 name        = "headless"
 version     = "0.1.0"
 description = "Glade on its own: a valley of matter poked by a few verbs and answering by the laws (rewindable, explained), the game an agent plays with a hand as a person does"
@@ -29,18 +29,18 @@ sources  = ["src/*/*.cppm", "src/*/*.cpp", "src/sim/generated/*.cppm"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math", "-O2"]  # stepped many times a test, as the kernels it steps are
 
 [dependencies]
-meng.dynamics = { workspace = true, features = ["rigid3-scene"] }
-meng.matter.workspace = true
-meng.field.workspace = true
-meng.particles.workspace = true
-meng.runtime.workspace = true
-meng.input.workspace = true
-mlibs.simulation.workspace = true
-mlibs.math.workspace = true
-mlibs.utils.workspace = true
+meng.dynamics  = { path = "../../../modules/projects/meng/kernel/dynamics", features = ["rigid3-scene"] }
+meng.matter    = { path = "../../../modules/projects/meng/kernel/matter" }
+meng.field     = { path = "../../../modules/projects/meng/kernel/field" }
+meng.particles = { path = "../../../modules/projects/meng/kernel/particles" }
+meng.runtime   = { path = "../../../modules/projects/meng/game/runtime" }
+meng.input     = { path = "../../../modules/projects/meng/game/input" }
+mlibs.simulation  = { path = "../../../modules/base/simulation" }
+mlibs.math        = { path = "../../../modules/base/math" }
+mlibs.utils       = { path = "../../../modules/base/utils" }
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
-mlibs.agent.workspace = true
-mlibs.json.workspace = true
-openlifa.openas.workspace = true
+mcpplibs.mtest  = "0.11.6"
+mlibs.agent     = { path = "../../../modules/base/agent" }
+mlibs.json      = { path = "../../../modules/base/json" }
+openlifa.openas = "0.2.1"

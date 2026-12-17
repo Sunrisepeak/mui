@@ -1,4 +1,4 @@
-module omui.showcase.promo_video;
+module showcase.promo_video;
 
 import std;
 import hanim.core;

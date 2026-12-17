@@ -26,20 +26,20 @@ sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-omui.core.workspace = true
-omui.view.workspace = true
-mrender.vector.workspace = true
-omui.ui.base.workspace = true
-hanim.timeline.workspace = true
+omui.core          = { path = "../../core" }
+omui.view          = { path = "../../view" }
+mrender.vector = { path = "../../../mrender/vector" }
+omui.ui.base       = { path = "../base" }
+hanim.timeline      = { path = "../../../hanim/timeline" }
 
 [build-dependencies]
-omui.build = { workspace = true, host-module = true }
-openlifa.openmui.workspace = true  # its registry/: what the contracts are generated against
+omui.build = { path = "../../../../../mcpp/build", host-module = true }
+openlifa.openmui = { path = "../../../../../spec" }  # its registry/: what the contracts are generated against
 
 [dev-dependencies]
-mlibs.text.harfbuzz.workspace = true  # the shaper its tests draw text with (mlibs.text's slot)
-mcpplibs.mtest.workspace = true
-mlibs.utils.workspace = true
-omui.host.headless.workspace = true
-omui.semantic.workspace = true
-mlibs.i18n.cldr.workspace = true
+mlibs.text.harfbuzz = { path = "../../../../content/text/harfbuzz" }  # the shaper its tests draw text with (mlibs.text's slot)
+mcpplibs.mtest = "0.11.6"
+mlibs.utils       = { path = "../../../../base/utils" }
+omui.host.headless = { path = "../../host/headless" }
+omui.semantic      = { path = "../../semantic" }
+mlibs.i18n.cldr     = { path = "../../../../content/i18n/cldr" }

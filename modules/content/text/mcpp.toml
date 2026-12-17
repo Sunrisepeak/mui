@@ -46,12 +46,12 @@ deploy = [
 ]
 
 [dependencies]
-mlibs.geom.workspace = true
-mlibs.unicode.workspace = true
-mlibs.compose.workspace = true  # the shaper's slot
-mcpplibs.os.workspace = true
-mcpplibs.mwrap.sheenbidi.workspace = true
+mlibs.geom    = { path = "../../base/geom" }
+mlibs.unicode = { path = "../../base/unicode" }
+mlibs.compose = { path = "../../base/compose" }  # the shaper's slot
+mcpplibs.os     = "0.4.14"
+mcpplibs.mwrap.sheenbidi = "3.0.0"
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
-mlibs.utils.workspace = true
+mcpplibs.mtest = "0.11.6"
+mlibs.utils = { path = "../../base/utils" }

@@ -25,9 +25,9 @@ kind = "lib"
 sources = ["src/*.cppm", "src/*.cpp", "src/native/*.cpp"]
 
 [dependencies]
-gongfu.workspace = true
-marzer.tomlplusplus.workspace = true
+gongfu              = { path = ".." }
+marzer.tomlplusplus = "3.4.0"
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
-mlibs.utils.workspace = true
+mcpplibs.mtest = "0.11.6"
+mlibs.utils = { path = "../../../base/utils" }

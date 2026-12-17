@@ -30,9 +30,9 @@ sources  = ["src/*.cppm", "src/native/*.cpp"]
 cxxflags = ["-fno-fast-math", "-ffp-contract=off"]
 
 [dependencies]
-mcpplibs.mwrap.recastnavigation.workspace = true
-mlibs.math.workspace = true
-mlibs.utils.workspace = true
+mcpplibs.mwrap.recastnavigation = "1.6.0.2"
+mlibs.math  = { path = "../../../../base/math" }
+mlibs.utils = { path = "../../../../base/utils" }
 
 # The world as an agent's subject (src/agent/, module meng.nav.agent; D-174). A feature, so that a game that
 # only asks paths links no agent kernel.
@@ -40,7 +40,7 @@ mlibs.utils.workspace = true
 agent = { sources = ["src/agent/*.cppm", "src/agent/*.cpp"] }
 
 [feature-deps.agent]
-mlibs.agent.workspace = true
-mlibs.control.workspace = true
-mlibs.json.workspace = true
-openlifa.openas.workspace = true
+mlibs.agent     = { path = "../../../../base/agent" }
+mlibs.control   = { path = "../../../../base/control" }
+mlibs.json      = { path = "../../../../base/json" }
+openlifa.openas = "0.2.1"

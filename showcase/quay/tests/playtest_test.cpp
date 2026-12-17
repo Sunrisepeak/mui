@@ -12,7 +12,7 @@ import std;
 import mlibs.agent;
 import mlibs.json;
 import meng.playtest;
-import omui.showcase.quay;
+import showcase.quay;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;

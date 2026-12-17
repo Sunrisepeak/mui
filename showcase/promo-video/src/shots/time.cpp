@@ -5,13 +5,13 @@
 // `film` clip of its own frames, backwards), and this shot plays again
 // from its start: the same frames, and in the corner the simulation's
 // checksum, the same number at the same moment both times.
-module omui.showcase.promo_video;
+module showcase.promo_video;
 
 import std;
 import hanim.core;
 import omui;
-import omui.showcase.widget_breakout;
-import omui.showcase.widget_breakout.sim;
+import showcase.widget_breakout;
+import showcase.widget_breakout.sim;
 import hanim.timeline;
 
 namespace omui::promo {

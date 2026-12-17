@@ -6,7 +6,7 @@
 // smaller than the film's least (painters' labels too), none
 // blank, at 16:9 and 9:16; the rewind the film's own frames, backwards, and
 // the replay the first play's very frames. The full render is a command
-// (`omui-promo render promo --out promo.webm`); the tests draw what CI can
+// (`promo-video render promo --out promo.webm`); the tests draw what CI can
 // afford: pinned frames, short stretches, sampled frames at a quarter scale.
 import std;
 import mlibs.text.harfbuzz;
@@ -15,7 +15,7 @@ import hanim.timeline;
 import meng.audio;
 import mlibs.testing;
 import mcpplibs.mtest;
-import omui.showcase.promo_video;
+import showcase.promo_video;
 
 namespace omui {  // names this file uses unqualified, from their owner
 using mlibs::log::fatal;

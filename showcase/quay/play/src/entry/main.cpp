@@ -15,8 +15,8 @@ import std;
 import mlibs.rhi;
 import mlibs.image;
 import mrender.rhi.sdl;
-import omui.showcase.quay.picture;
-import omui.showcase.quay.window;
+import showcase.quay.picture;
+import showcase.quay.window;
 import mcpplibs.cmdline;
 import mcpplibs.os;
 

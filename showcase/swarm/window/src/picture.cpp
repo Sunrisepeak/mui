@@ -1,4 +1,4 @@
-module omui.showcase.swarm.window;
+module showcase.swarm.window;
 
 import std;
 

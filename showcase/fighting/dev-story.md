@@ -1,6 +1,6 @@
 # Dev story — the fighting game
 
-How `omui-fight` is made, told from the developer's side: what was built, at which layer, with which of the framework's capabilities, how every asset was made and with which tools, how fast it runs, and what the making taught us. The quality bar is the [strict acceptance rubric](../../.agents/docs/2026-10-29-fighting-acceptance-rubric.md); the combat design is in [the hardcore combat design](../../.agents/docs/2026-10-29-fighting-hardcore-combat-design.md).
+How `fighting` is made, told from the developer's side: what was built, at which layer, with which of the framework's capabilities, how every asset was made and with which tools, how fast it runs, and what the making taught us. The quality bar is the [strict acceptance rubric](../../.agents/docs/2026-10-29-fighting-acceptance-rubric.md); the combat design is in [the hardcore combat design](../../.agents/docs/2026-10-29-fighting-hardcore-combat-design.md).
 
 ![墨's level-3 super](media/mo-level-3.webp)
 
@@ -322,4 +322,4 @@ Collected in [best practices](../../docs/en/best-practices.md):
 
 - **Keyboard**: player 1 WASD, U I O (punches) J K L (kicks); player 2 the arrows, Insert Home PageUp, Delete End PageDown.
 - **Gamepad**: the first two connected are players 1 and 2, beside the keyboard. The d-pad and the left stick are directions (opposites held together go to gongfu's SOCD rule, as keys do); the buttons are the six-button layout — west LP, north MP, R1 HP, south LK, east MK, R2 HK — written as data in `controls/pad.controls.xdef.json`, so it can be remapped. The host reads any pad through SDL's mapping database (the browser's standard mapping on the Web) and applies the dead zones; `tests/gamepad_test.cpp` injects pads headless and checks that a press arrives as the move.
-- **Web and Bilibili Toy**: `omui-devtools check toy omui.showcase.fighting` builds it for wasm32-emscripten, packs it with `dist-toy` and checks it with Toy's `toy_doctor.py`; serve `target/toy/omui-fight/` and open it. `#/training` opens training mode (a hash route is the program's flag). Publishing is the publisher's (`toy create`).
+- **Web and Bilibili Toy**: `omui-devtools check toy showcase.fighting` builds it for wasm32-emscripten, packs it with `dist-toy` and checks it with Toy's `toy_doctor.py`; serve `target/toy/fighting/` and open it. `#/training` opens training mode (a hash route is the program's flag). Publishing is the publisher's (`toy create`).

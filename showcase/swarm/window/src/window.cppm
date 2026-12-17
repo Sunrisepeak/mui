@@ -11,12 +11,12 @@
 // button or Space shoots; or a gamepad: the left stick moves, A shoots. The picture is drawn on the CPU each frame and
 // shown cell for cell. Every step's input is recorded: what the window played is the game with no window
 // (`replayed`), the same bits.
-export module omui.showcase.swarm.window;
+export module showcase.swarm.window;
 
 import std;
 export import omui;
 export import meng.ui;
-export import omui.showcase.swarm.headless;
+export import showcase.swarm.headless;
 export import mrender.raster;
 export import mrender.vector;
 export import mlibs.geom;

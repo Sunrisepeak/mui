@@ -1,4 +1,4 @@
-// `omui-fight [--training] [--quiet] [--fight P1,P2] [--arena NAME] [--computer 0|1] [--computer-level 1-3] [--turns N]`
+// `fighting [--training] [--quiet] [--fight P1,P2] [--arena NAME] [--computer 0|1] [--computer-level 1-3] [--turns N]`
 // — the rest of the line is openmui's (--headless --png …); headless or
 // --quiet, nothing is heard. --training is training alone (its fighters --fight's). --fight goes straight into a fight (fighters by
 // their files' names: kata,mo …); --computer has the computer play a side;
@@ -11,11 +11,11 @@ import mcpplibs.cmdline;
 import omui;
 import meng.audio;
 import meng.audio.device;
-import omui.showcase.fighting;
+import showcase.fighting;
 
 int main(int argc, char** argv) {
     using mcpplibs::cmdline::App, mcpplibs::cmdline::Arg, mcpplibs::cmdline::Option;
-    auto line = App("omui-fight")
+    auto line = App("fighting")
         .description("A 2D fighting game: menus, a fight, training")
         .option(Option("training").help("training alone (its fighters --fight's, its stage --arena's)"))
         .option(Option("quiet").help("nothing is heard (so too headless)"))
@@ -31,7 +31,7 @@ int main(int argc, char** argv) {
     if (auto fight = args.value("fight")) {
         const auto comma = fight->find(',');
         if (comma == std::string::npos) {
-            std::println(std::cerr, "omui-fight: --fight takes two fighters, P1,P2");
+            std::println(std::cerr, "fighting: --fight takes two fighters, P1,P2");
             return 2;
         }
         start.player1 = fight->substr(0, comma), start.player2 = fight->substr(comma + 1);
@@ -47,7 +47,7 @@ int main(int argc, char** argv) {
         omui::fighting::hear_with([](omui::fighting::Sounds& s) -> std::shared_ptr<void> {
             auto device = meng::audio::Device::open(s.mixer());
             if (!device) {
-                std::println(std::cerr, "omui-fight: no sound ({})", device.error());
+                std::println(std::cerr, "fighting: no sound ({})", device.error());
                 return nullptr;
             }
             s.live(true);

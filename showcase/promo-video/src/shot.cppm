@@ -8,7 +8,7 @@
 // rule for both — before a moment's frame, the frame before it is drawn —
 // so a shot's frame drawn directly (mounted afresh, its moments replayed)
 // is the frame playing up to it gives. The tests hold every shot to it.
-export module omui.showcase.promo_video:shot;
+export module showcase.promo_video:shot;
 
 import std;
 import omui;

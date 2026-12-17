@@ -8,7 +8,7 @@ import std;
 import mlibs.rhi;
 import mlibs.image;
 import mrender.rhi.sdl;
-import omui.showcase.quay.picture;
+import showcase.quay.picture;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;

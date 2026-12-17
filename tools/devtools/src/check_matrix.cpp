@@ -57,7 +57,7 @@ int matrix(const fs::path& root, const std::vector<std::string>& members) {
     step("llvm@23.1.3 dev");
     row(with({"test"}, {"--toolchain", "llvm@23.1.3"}));
     step("benchmarks against their budgets (release)");
-    row({"test", "-p", "omui.bench", "--profile", "release", "budgets"}, {{"OMUI_BENCH", "1"}});
+    row({"test", "-p", "showcase.bench", "--profile", "release", "budgets"}, {{"OMUI_BENCH", "1"}});
     step("feature selection (M0 ⑤)");
     failures += features(root);
     step("templates (M0 ①)");

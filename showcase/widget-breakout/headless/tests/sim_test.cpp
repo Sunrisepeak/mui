@@ -16,7 +16,7 @@ import meng.input;
 import mlibs.dynamics;
 import mlibs.simulation;
 import mlibs.hash;
-import omui.showcase.widget_breakout.sim;
+import showcase.widget_breakout.sim;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;

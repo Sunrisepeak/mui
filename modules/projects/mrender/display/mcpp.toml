@@ -25,10 +25,10 @@ sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-mlibs.math.workspace = true
-mlibs.utils.workspace = true
-mlibs.geom.workspace = true
-mlibs.memory.workspace = true
+mlibs.math   = { path = "../../../base/math" }
+mlibs.utils  = { path = "../../../base/utils" }
+mlibs.geom   = { path = "../../../base/geom" }
+mlibs.memory = { path = "../../../base/memory" }
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
+mcpplibs.mtest = "0.11.6"

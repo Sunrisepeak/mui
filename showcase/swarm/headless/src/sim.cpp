@@ -1,6 +1,6 @@
 // Swarm's rules: one step. Only +, −, ×, ÷ and √ on floats (the same bits everywhere; the package is built
 // with -ffp-contract=off), the random stream mlibs.math's, the checksum mlibs.hash's. No allocation in a step.
-module omui.showcase.swarm.headless;
+module showcase.swarm.headless;
 
 import std;
 import mlibs.hash;

@@ -3,7 +3,7 @@
 // it; lower, the scenery is as placed and the light is a glow, then baked flames, then the shade alone. The
 // game is the same game at every step: its checksum, frame by frame.
 import std;
-import omui.showcase.kiln.picture;
+import showcase.kiln.picture;
 import mlibs.image;
 import mlibs.json;
 import mlibs.hash;

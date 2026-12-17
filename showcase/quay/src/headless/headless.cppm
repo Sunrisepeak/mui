@@ -16,11 +16,11 @@
 //   fuses    (the second night) the fuse boxes the beacon's power runs through: bearing, distance, across, whether on
 //   depth    how far the eye meets something, at waist height, across the view: what a person sees of the way ahead
 // The full view (`observe(state, true)`, the `assist` tier) adds where everything is, each warden's mind, the hash.
-export module omui.showcase.quay;
+export module showcase.quay;
 
 import std;
 export import meng.runtime;
-export import omui.showcase.quay.sim;
+export import showcase.quay.sim;
 
 export namespace quay {
 

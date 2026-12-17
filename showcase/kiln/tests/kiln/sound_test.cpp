@@ -3,7 +3,7 @@
 // game or in this package says so: the world says what its laws did, and the sounds are made from the materials.
 // The game is the same frames heard or not.
 import std;
-import omui.showcase.kiln.sound;
+import showcase.kiln.sound;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;

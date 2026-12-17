@@ -5,7 +5,7 @@
 // Versus and training frames are pinned: the same pixels everywhere.
 import std;
 import omui;
-import omui.showcase.fighting;
+import showcase.fighting;
 import mlibs.testing;
 import mcpplibs.mtest;
 import gongfu.ai;

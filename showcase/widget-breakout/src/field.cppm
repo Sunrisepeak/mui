@@ -10,15 +10,15 @@
 // an agent does all of it through the actions. It keeps the run: the score,
 // balls and sparks carried from room to room and the contraptions chosen
 // between them. A rewind puts every brick back as the simulation had it.
-export module omui.showcase.widget_breakout:field;
+export module showcase.widget_breakout:field;
 
 import std;
 import omui.core;
 import omui.view;
 import meng.input;
 import meng.ui;
-import omui.showcase.widget_breakout.sim;
-import omui.showcase.widget_breakout.headless;
+import showcase.widget_breakout.sim;
+import showcase.widget_breakout.headless;
 import :field_contract;
 import :rooms;
 import :sound;

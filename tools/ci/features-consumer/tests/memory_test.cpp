@@ -1,6 +1,6 @@
 // The consumer chose `sink-memory`: the constants and the branch follow.
 import std;
-import omui.features;
+import mlibs.features;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;

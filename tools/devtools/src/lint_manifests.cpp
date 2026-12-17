@@ -371,11 +371,10 @@ Workspace Workspace::read(const fs::path& root) {
             workspace.members.push_back(std::move(member));
         }
     }
-    // The root's table (D-311): each member read as its build reads it.
+    // The root's [workspace.dependencies]: each member read as its build reads it.
     for (auto& member : workspace.members)
         if (member.data) {
             auto found = deps::resolve(*member.data, member.path, *workspace.root_data);
-            member.sourced = std::move(found.sourced);
             member.missing = std::move(found.missing);
             member.inherited = std::move(found.answered);
         }
@@ -461,8 +460,6 @@ std::vector<Problem> check_manifests(const Workspace& workspace) {
     }
     std::set<std::string> listed;
     for (const auto& member : workspace.members) listed.insert(member.path);
-    const auto* root_space = workspace.root_data ? table_at(*workspace.root_data, "workspace") : nullptr;
-    const bool rooted = root_space && table_at(*root_space, "dependencies");
 
     // Every manifest under the tree is a listed member (the templates' are not packages).
     std::error_code error;
@@ -508,15 +505,9 @@ std::vector<Problem> check_manifests(const Workspace& workspace) {
                 add("manifest", member.path, std::format("[{}.{}]: write `{}.<name> = ...` under [{}]", table, name, name, table));
             }
         }
-        // D-311: where the root has a table, a member's dependency takes its source from it (the standard's own
-        // manifest aside).
-        if (rooted && member.path != "spec") {
-            for (const auto& name : member.sourced)
-                add("manifest", member.path, std::format("{} writes its own source: the root's [workspace.dependencies] holds it once, the member writes "
-                                                         "`{}.workspace = true` and its own fields (D-311; `omui-devtools deps --write`)", name, name));
-            for (const auto& name : member.missing)
-                add("manifest", member.path, std::format("{} inherits from the root's table, which does not name it: add its source there (D-311)", name));
-        }
+        // A member that inherits (`x.workspace = true`) a key the root's [workspace.dependencies] does not name.
+        for (const auto& name : member.missing)
+            add("manifest", member.path, std::format("{} inherits from the root's [workspace.dependencies], which does not name it: add its source there", name));
         const Allowed* allowed = rule_for(member.path);
         if (!allowed) {
             add("layering", member.path, "a member in no known layer; add it to the lint's layer table (tools/devtools/src/lint_manifests.cpp)");
@@ -550,14 +541,14 @@ std::vector<Problem> check_manifests(const Workspace& workspace) {
             if (!flags.contains("-ffp-contract=off")) add("determinism", member.path + "/mcpp.toml", "missing -ffp-contract=off in [build] cxxflags");
         }
     }
-    // D-311: the root's table names only what a member inherits.
+    // The root's table names only what a member inherits, or what it overrides for the whole graph (`override = true`).
     std::set<std::string> inherited;
     for (const auto& member : workspace.members) inherited.insert(member.inherited.begin(), member.inherited.end());
     if (const auto* space = workspace.root_data ? table_at(*workspace.root_data, "workspace") : nullptr)
         if (const auto* table = table_at(*space, "dependencies"))
-            for (const auto& [name, _] : flatten(*table))
-                if (!inherited.contains(name))
-                    add("manifest", "mcpp.toml", std::format("[workspace.dependencies] names {}, which no member inherits: take it out (D-311)", name));
+            for (const auto& [name, node] : flatten(*table))
+                if (const auto* spec = node->as_table(); !inherited.contains(name) && !(spec && spec->get("override") && spec->get("override")->value_or(false)))
+                    add("manifest", "mcpp.toml", std::format("[workspace.dependencies] names {}, which no member inherits: take it out", name));
     return problems;
 }
 

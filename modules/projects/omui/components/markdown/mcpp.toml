@@ -42,22 +42,22 @@ sources = ["src/web/*.cpp"]
 views = { sources = ["src/views/*.cppm", "src/views/*.cpp"] }
 
 [feature-deps.views]
-omui.viewdoc.workspace = true
+omui.viewdoc = { path = "../../viewdoc" }
 
 [dependencies]
-mlibs.compose.workspace = true  # the slot of who runs a block of code
-mrender.text.workspace = true
-mlibs.utils.workspace = true
-omui.core.workspace = true
-omui.view.workspace = true
-mlibs.markdown.workspace = true
+mlibs.compose = { path = "../../../../base/compose" }  # the slot of who runs a block of code
+mrender.text = { path = "../../../mrender/text" }
+mlibs.utils = { path = "../../../../base/utils" }
+omui.core     = { path = "../../core" }
+omui.view     = { path = "../../view" }
+mlibs.markdown = { path = "../../../../content/markdown" }
 
 [build-dependencies]
-omui.build = { workspace = true, host-module = true }
-openlifa.openmui.workspace = true  # its registry/: what the contracts are generated against
+omui.build = { path = "../../../../../mcpp/build", host-module = true }
+openlifa.openmui = { path = "../../../../../spec" }  # its registry/: what the contracts are generated against
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
-omui.semantic.workspace = true   # markdown_live_test: the document's HTML, read back
-omui.ui.base.workspace = true           # markdown_live_test: the stand-in example's button
-omui.host.headless.workspace = true
+mcpplibs.mtest = "0.11.6"
+omui.semantic = { path = "../../semantic" }   # markdown_live_test: the document's HTML, read back
+omui.ui.base = { path = "../base" }           # markdown_live_test: the stand-in example's button
+omui.host.headless = { path = "../../host/headless" }

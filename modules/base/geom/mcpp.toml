@@ -30,15 +30,15 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 boolean = { sources = ["src/boolean/*.cppm", "src/boolean/native/*.cpp"] }
 
 [feature-deps.boolean]
-mcpplibs.mwrap.manifold.workspace = true
+mcpplibs.mwrap.manifold = "3.5.5.1"
 
 [test]
 features = ["boolean"]
 
 [dependencies]
-mlibs.utils.workspace = true
-mlibs.math.workspace = true
+mlibs.utils = { path = "../utils" }
+mlibs.math  = { path = "../math" }
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
-mlibs.cts.workspace = true
+mcpplibs.mtest = "0.11.6"
+mlibs.cts = { path = "../cts" }

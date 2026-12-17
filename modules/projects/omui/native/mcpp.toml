@@ -29,9 +29,9 @@ sources  = ["src/*.cppm", "src/*.cpp", "modules/*/src/*.cppm", "modules/*/src/*.
 cxxflags = ["-ffp-contract=off"]  # fuzzy's ranking: the same order everywhere
 
 [dependencies]
-nlohmann.json.workspace = true
-mlibs.unicode.workspace = true  # fuzzy's
+nlohmann.json = "3.12.0"
+mlibs.unicode = { path = "../../../base/unicode" }  # fuzzy's
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
-mlibs.utils.workspace = true
+mcpplibs.mtest = "0.11.6"
+mlibs.utils = { path = "../../../base/utils" }

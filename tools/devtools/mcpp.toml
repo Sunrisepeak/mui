@@ -27,23 +27,23 @@ sources = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-O2"]
 
 [dependencies]
-nlohmann.json.workspace = true
-marzer.tomlplusplus.workspace = true  # the lint reads every manifest
-mlibs.json.workspace = true  # the lint holds documents to their schemas
-"mlibs.xdef.tool".workspace = true  # data-format: the container's checker
-mlibs.xdef.workspace = true  # a snapshot's format checked first (the projects' identities)
-mlibs.utils.workspace = true  # mlibs.http: the test page's server; mlibs.hash: bench apps' pictures
-mlibs.image.workspace = true  # eval compare's sheets
-mlibs.delivery.workspace = true  # gzip and the kinds a host compresses: the site served as Pages serves it
-mcpplibs.cmdline.workspace = true
-mcpplibs.os.workspace = true
-mcpplibs.mpal.workspace = true  # its D-Bus: atspi speaks AT-SPI with it
+nlohmann.json    = "3.12.0"
+marzer.tomlplusplus = "3.4.0"  # the lint reads every manifest
+mlibs.json       = { path = "../../modules/base/json" }  # the lint holds documents to their schemas
+"mlibs.xdef.tool" = { path = "../../modules/base/xdef/tool" }  # data-format: the container's checker
+mlibs.xdef       = { path = "../../modules/base/xdef" }  # a snapshot's format checked first (the projects' identities)
+mlibs.utils      = { path = "../../modules/base/utils" }  # mlibs.http: the test page's server; mlibs.hash: bench apps' pictures
+mlibs.image      = { path = "../../modules/base/image" }  # eval compare's sheets
+mlibs.delivery   = { path = "../../modules/base/delivery" }  # gzip and the kinds a host compresses: the site served as Pages serves it
+mcpplibs.cmdline = "0.6.0"
+mcpplibs.os      = "0.4.14"
+mcpplibs.mpal    = { path = "../../modules/base/mpal" }  # its D-Bus: atspi speaks AT-SPI with it
 
 [test]
 programs = "directory"  # tests/devtools/: one program, each file run and filtered as before
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
+mcpplibs.mtest = "0.11.6"
 
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major

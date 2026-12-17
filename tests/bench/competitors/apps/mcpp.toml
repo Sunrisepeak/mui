@@ -1,4 +1,4 @@
-# omui.bench.competitors.apps — omui's side of the application comparisons (C1, N2;
+# showcase.bench.competitors.apps — omui's side of the application comparisons (C1, N2;
 # lead design §2a): the same two apps Slint (slint/), Flutter (flutter/) and NSH
 # write — a title and a button, and a counter — in a window of 800 × 600, and the
 # live market board and the 10,000-row list of tests/bench's core/* scenes, built
@@ -7,7 +7,7 @@
 #
 #   omui-devtools bench apps        every side built, launched in a window and measured from outside
 [package]
-namespace   = "omui"
+namespace   = "showcase"
 name        = "bench.competitors.apps"
 version     = "0.1.0"
 description = "omui's side of the application comparisons: hello and a counter, built in each of omui.sdk's worlds"
@@ -47,4 +47,4 @@ lean-bridge = { forward = ["omui.sdk/lean", "omui.sdk/accessibility-bridge"] }
 lean-agent  = { forward = ["omui.sdk/lean", "omui.sdk/agent"] }
 
 [dependencies]
-omui.sdk = { workspace = true, default-features = false }
+omui.sdk = { path = "../../../../modules/projects/omui/sdk", default-features = false }

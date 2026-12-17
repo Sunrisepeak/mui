@@ -15,7 +15,7 @@
 // to the watchkeeper's head meets nothing on the way. It never reads where the watchkeeper is.
 //
 // Coordinates: metres, y up; the quay is the ground at y = 0, the sea beyond its edges.
-export module omui.showcase.quay.sim;
+export module showcase.quay.sim;
 
 import std;
 export import meng.input;

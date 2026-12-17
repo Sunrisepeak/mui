@@ -6,7 +6,7 @@
 // it is a plain static page (the site's).
 //
 //     // build.mcpp
-//     omui::build::dist_toy({.target = "omui-fight", .title = "格斗"});
+//     omui::build::dist_toy({.target = "fighting", .title = "格斗"});
 //
 //     mcpp pack -p <package> --target wasm32-emscripten --release --pkg-format dist-toy
 //

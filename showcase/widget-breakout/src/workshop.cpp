@@ -1,11 +1,11 @@
-module omui.showcase.widget_breakout;
+module showcase.widget_breakout;
 
 import std;
 import omui;
 import omui.abi;
 import omui.lang;
 import omui.lang.js;
-import omui.showcase.widget_breakout.sim;
+import showcase.widget_breakout.sim;
 
 namespace omui {  // names this file uses unqualified, from their owner
 using mlibs::log::warn;

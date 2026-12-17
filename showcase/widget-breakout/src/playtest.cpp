@@ -1,4 +1,4 @@
-// omui-breakout-playtest — the agent as playtester (Part 2 §4.5, G): the
+// widget-breakout-playtest — the agent as playtester (Part 2 §4.5, G): the
 // game plays itself, headless, at a person's tier — the same field, the same
 // protocol and the same reaction and rate an external agent has (the field's
 // `human` tier), no pixels drawn — once per room and player, players of
@@ -10,11 +10,11 @@
 // record (the agent's plays, its tier, the checksum) is written beside the
 // report, and replayed here to the same bytes before it is.
 //
-//   omui-breakout-playtest [--rooms 1,2,3,4,5] [--players 4] [--minutes 2] [--out DIR]
+//   widget-breakout-playtest [--rooms 1,2,3,4,5] [--players 4] [--minutes 2] [--out DIR]
 //
 // DIR/playtest.xdef.json (the report), DIR/<room>-<player>.record.xdef.json
 // (each problem's record); a summary on standard output.
-module omui.showcase.widget_breakout;
+module showcase.widget_breakout;
 
 import std;
 import omui;

@@ -1,4 +1,4 @@
-module omui.showcase.glade.sim;
+module showcase.glade.sim;
 
 import std;
 import mlibs.hash;

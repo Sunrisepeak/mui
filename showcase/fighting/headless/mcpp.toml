@@ -4,7 +4,7 @@
 # reaction, ten actions a second) as a person plays. One package: the game is one file and its fighters, carried by
 # gongfu.rules as the window's are.
 [package]
-namespace   = "omui.showcase.fighting"
+namespace   = "showcase.fighting"
 name        = "headless"
 version     = "0.1.0"
 description = "The fight on its own: a match of the work's fighters (the seat against gongfu.ai's computer) as a game the runtime steps, rewinds and branches, and an agent plays on a person's tier"
@@ -24,17 +24,17 @@ sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-gongfu.workspace = true
-"gongfu.data".workspace = true
-meng.runtime.workspace = true
-meng.input.workspace = true
-mlibs.utils.workspace = true
+gongfu          = { path = "../../../modules/projects/gongfu" }
+"gongfu.data"    = { path = "../../../modules/projects/gongfu/data" }
+meng.runtime = { path = "../../../modules/projects/meng/game/runtime" }
+meng.input   = { path = "../../../modules/projects/meng/game/input" }
+mlibs.utils     = { path = "../../../modules/base/utils" }
 
 [build-dependencies]
-gongfu.rules = { workspace = true, host-module = true }
+gongfu.rules = { path = "../../../modules/projects/gongfu/rules", host-module = true }
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
-mlibs.agent.workspace = true
-"mlibs.agent.cts".workspace = true
-mlibs.json.workspace = true
+mcpplibs.mtest  = "0.11.6"
+mlibs.agent     = { path = "../../../modules/base/agent" }
+"mlibs.agent.cts" = { path = "../../../modules/base/agent/cts" }
+mlibs.json      = { path = "../../../modules/base/json" }

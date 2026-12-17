@@ -10,7 +10,7 @@
 import std;
 import mlibs.agent;
 import meng.runtime.lines;
-import omui.showcase.kiln;
+import showcase.kiln;
 
 int main(int argc, char** argv) {
     return meng::runtime::play_over_lines<kiln::Play>(

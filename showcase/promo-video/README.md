@@ -7,7 +7,7 @@
 How it was made, and what making it taught: [dev story](dev-story.md).
 
 ```sh
-P="mcpp run --release -p omui.showcase.promo_video --"
+P="mcpp run --release -p showcase.promo_video --"
 $P render promo --out promo.webm                       # VP9 and Opus, 1080p60
 $P render promo --out promo.webm --scale 2             # 4K60
 $P render short --out short.webm                       # the 15 s cut, 16:9
@@ -62,7 +62,7 @@ The data, every file carried in the program (`omui.build.embed`) and read from `
 
 ## Acceptance (§5.1)
 
-`omui-promo check` and `tests/promo_test.cpp` measure each; the tests run what CI affords (every 30th frame and each clip's ends at a quarter scale, 24 frames drawn directly, ten pinned frames at half size, one at 1080p, one at 4K).
+`promo-video check` and `tests/promo_test.cpp` measure each; the tests run what CI affords (every 30th frame and each clip's ends at a quarter scale, 24 frames drawn directly, ten pinned frames at half size, one at 1080p, one at 4K).
 
 | Item | Standard | Measured |
 |---|---|---|
@@ -85,4 +85,4 @@ Not yet: rendering on the GPU and with hardware encoding (the video pipeline dra
 
 ## Make your own
 
-Copy this package: replace the cuts' clips and keys, the lines, the score; write a shot for each scene of your own (`Shot`: a view, what its time says, its moments, its cues). Its timing is a `Choreography` — hanim tweens on one `hanim::Timeline`, a named span each (`span("label.in", 0.45, 0.6, ease::smoothstep)`), declared when the shot is made or, for what an event starts, at its moment — read back each frame (`timing["label.in"]`) and listed by `choreography`; the keyed properties of the cut's clips (cameras, reveals) are hanim tracks too. `omui-promo check` holds yours to the same acceptance.
+Copy this package: replace the cuts' clips and keys, the lines, the score; write a shot for each scene of your own (`Shot`: a view, what its time says, its moments, its cues). Its timing is a `Choreography` — hanim tweens on one `hanim::Timeline`, a named span each (`span("label.in", 0.45, 0.6, ease::smoothstep)`), declared when the shot is made or, for what an event starts, at its moment — read back each frame (`timing["label.in"]`) and listed by `choreography`; the keyed properties of the cut's clips (cameras, reveals) are hanim tracks too. `promo-video check` holds yours to the same acceptance.

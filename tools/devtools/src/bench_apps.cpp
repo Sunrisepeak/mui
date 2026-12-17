@@ -183,7 +183,7 @@ std::expected<void, std::string> build_omui(const fs::path& root, Side& side,
     fs::remove_all(out, error);
     fs::create_directories(out, error);
     const auto packed = step(root, "mcpp",
-                             {"pack", side.program, "-p", "omui.bench.competitors.apps",
+                             {"pack", side.program, "-p", "showcase.bench.competitors.apps",
                               "--profile", "dist", "--features", side.world, "--pkg-format", "dir"},
                              root);
     if (!packed)
@@ -204,7 +204,7 @@ std::expected<void, std::string> build_omui(const fs::path& root, Side& side,
     // What runs: the same program as mcpp built it, beside the package's fonts. The package's own
     // asks for the C library mcpp's toolchain links (glibc 2.43 or later), which a system older
     // than that (Ubuntu 24.04: 2.39) does not have; the build's names the toolchain's own.
-    const auto built = run::build(root, {"-p", "omui.bench.competitors.apps", "--profile", "dist",
+    const auto built = run::build(root, {"-p", "showcase.bench.competitors.apps", "--profile", "dist",
                                          "--features", side.world});
     if (!built)
         return std::unexpected(built.error());

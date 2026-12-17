@@ -26,9 +26,9 @@ sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-mlibs.rhi.workspace = true
-mlibs.utils.workspace = true
+mlibs.rhi   = { path = "../../../gfx/rhi" }
+mlibs.utils = { path = "../../../base/utils" }
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
-mlibs.memory.workspace = true
+mcpplibs.mtest = "0.11.6"
+mlibs.memory  = { path = "../../../base/memory" }

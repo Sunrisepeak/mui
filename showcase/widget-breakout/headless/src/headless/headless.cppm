@@ -3,13 +3,13 @@
 // player's actions as the first paddle's.
 //
 //   meng::runtime::Runtime<omui::breakout::Play> game(omui::breakout::start(level));
-export module omui.showcase.widget_breakout.headless;
+export module showcase.widget_breakout.headless;
 
 import std;
 import meng.input;
 import meng.world;
 export import meng.runtime;
-export import omui.showcase.widget_breakout.sim;
+export import showcase.widget_breakout.sim;
 
 export namespace omui::breakout {
 

@@ -1,4 +1,4 @@
-module omui.showcase.quay.sound;
+module showcase.quay.sound;
 
 import std;
 import mlibs.math;

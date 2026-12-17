@@ -17,7 +17,7 @@
 // views (1: one to one; 2: the overview). A HUD in immediate mode reads the
 // canvas's statistics; `stream` writes into windows at a language model's
 // pace, live windows every tick and textures at most four times a second.
-export module omui.showcase.markdown_wall;
+export module omui.gallery.markdown_wall;
 
 import std;
 import omui;

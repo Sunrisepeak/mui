@@ -10,7 +10,7 @@
 // In a window of its own (app()) a pack styles the whole runtime; inside
 // another program (the site) it is a theme scope (Runtime::set_scope): the
 // workshop in the pack shown, the program around it in its own theme.
-export module omui.showcase.style_gallery;
+export module omui.gallery.style_gallery;
 
 import std;
 import omui;

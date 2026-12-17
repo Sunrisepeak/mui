@@ -46,13 +46,13 @@ int site(const fs::path& root, const fs::path& built, const fs::path& given_omui
     const auto chrome = browser::chromium();
     if (!chrome)
         return failed("no headless Chromium for the site");
-    // The page as `omui build --web` packs it (build.mcpp's dist_toy: <the build's out>/toy/omui-site), the newest.
+    // The page as `omui build --web` packs it (build.mcpp's dist_toy: <the build's out>/toy/site), the newest.
     fs::path page_dir = built.is_absolute() || built.empty() ? built : root / built;
     if (built.empty()) {
         fs::file_time_type newest{};
         std::error_code walked;
         for (const auto& out : fs::directory_iterator(root / "target/.build-mcpp/out", walked)) {
-            const fs::path candidate = out.path() / "omui.site/toy/omui-site";
+            const fs::path candidate = out.path() / "site/toy/site";
             std::error_code missing;
             const auto written = fs::last_write_time(candidate / "index.html", missing);
             if (!missing && (page_dir.empty() || written > newest)) page_dir = candidate, newest = written;

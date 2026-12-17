@@ -13,11 +13,11 @@
 // them, the panel's theme (music/haunt.music.xdef.ts): a music box in F#
 // minor, the chain's pentatonic notes its own; its intensity rises with the
 // chain, the last ball and several in the air, from the next bar.
-export module omui.showcase.widget_breakout:sound;
+export module showcase.widget_breakout:sound;
 
 import std;
 import meng.audio;
-import omui.showcase.widget_breakout.sim;
+import showcase.widget_breakout.sim;
 import :rooms;
 
 export namespace omui::breakout {

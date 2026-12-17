@@ -1,5 +1,5 @@
 // The wall's documents: a folder's Markdown, or the benchmark's synthetic set.
-module omui.showcase.markdown_wall;
+module omui.gallery.markdown_wall;
 
 import std;
 import mlibs.hash;

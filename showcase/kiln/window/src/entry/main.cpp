@@ -8,7 +8,7 @@ import std;
 import mcpplibs.cmdline;
 import mcpplibs.os;
 import omui;
-import omui.showcase.kiln.window;
+import showcase.kiln.window;
 
 int main(int argc, char** argv) {
     using mcpplibs::cmdline::App, mcpplibs::cmdline::Option;

@@ -10,14 +10,14 @@
 // casts the way she faces, Y chooses the next spell. The picture is Kiln's display list drawn on the CPU each frame
 // and shown cell for cell; each frame's events are heard (`kiln::Sound`) through the system's output. Every
 // step's input is recorded: what the window played is the game with no window (`replayed`), the same bits.
-export module omui.showcase.kiln.window;
+export module showcase.kiln.window;
 
 import std;
 export import omui;
 export import meng.ui;
-export import omui.showcase.kiln;
-export import omui.showcase.kiln.picture;
-export import omui.showcase.kiln.sound;
+export import showcase.kiln;
+export import showcase.kiln.picture;
+export import showcase.kiln.sound;
 export import meng.audio.device;
 export import mrender.raster;
 export import mrender.vector;

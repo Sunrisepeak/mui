@@ -1,4 +1,4 @@
-module omui.showcase.kiln.picture;
+module showcase.kiln.picture;
 import std;
 
 namespace kiln {

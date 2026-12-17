@@ -5,7 +5,7 @@
 # systems' only (a window, a command line and standard input); the game itself, which also builds for the Web, is
 # showcase/kiln (D-99).
 [package]
-namespace   = "omui.showcase.kiln"
+namespace   = "showcase.kiln"
 name        = "window"
 version     = "0.1.0"
 description = "Kiln in a window (keys, mouse, gamepad; drawn and heard; its recording the headless game) and kiln-play, the game over lines"
@@ -16,7 +16,7 @@ repo        = "https://github.com/Sunrisepeak/mui"
 maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "platform: Kiln's window program, native only (the game itself runs on the Web)"
 
-[targets.omui-showcase-kiln-window]
+[targets.showcase-kiln-window]
 kind = "lib"
 
 [targets.kiln]
@@ -32,21 +32,21 @@ sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-mlibs.text.fonts.workspace = true  # every script it shows carried with it (D-214)
-omui.showcase.kiln.workspace = true
-meng.runtime = { workspace = true, features = ["lines"] }  # kiln-play's
-mlibs.agent.workspace = true
-omui.sdk.workspace = true
-meng.ui.workspace = true
-meng.input.workspace = true
-meng.audio.device.workspace = true
-mrender.raster.workspace = true
-mrender.vector.workspace = true
-mcpplibs.cmdline.workspace = true
-mcpplibs.os.workspace = true
+mlibs.text.fonts = { path = "../../../modules/content/text/fonts" }  # every script it shows carried with it (D-214)
+showcase.kiln = { path = ".." }
+meng.runtime  = { path = "../../../modules/projects/meng/game/runtime", features = ["lines"] }  # kiln-play's
+mlibs.agent      = { path = "../../../modules/base/agent" }
+omui.sdk         = { path = "../../../modules/projects/omui/sdk" }
+meng.ui       = { path = "../../../modules/projects/meng/game/ui" }
+meng.input    = { path = "../../../modules/projects/meng/game/input" }
+meng.audio.device = { path = "../../../modules/projects/meng/kernel/audio/device" }
+mrender.raster   = { path = "../../../modules/projects/mrender/raster" }
+mrender.vector   = { path = "../../../modules/projects/mrender/vector" }
+mcpplibs.cmdline = "0.6.0"
+mcpplibs.os      = "0.4.14"
 
 [dev-dependencies]
-mlibs.text.harfbuzz.workspace = true  # the shaper its tests draw text with (mlibs.text's slot)
-mcpplibs.mtest.workspace = true
-omui.host.headless.workspace = true
-mlibs.json.workspace = true
+mlibs.text.harfbuzz = { path = "../../../modules/content/text/harfbuzz" }  # the shaper its tests draw text with (mlibs.text's slot)
+mcpplibs.mtest = "0.11.6"
+omui.host.headless = { path = "../../../modules/projects/omui/host/headless" }
+mlibs.json     = { path = "../../../modules/base/json" }

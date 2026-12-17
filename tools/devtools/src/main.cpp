@@ -45,7 +45,6 @@ import omui.devtools.bench;
 import omui.devtools.browser;
 import omui.devtools.check;
 import omui.devtools.ci;
-import omui.devtools.deps;
 import omui.devtools.closure;
 import omui.devtools.consumer;
 import omui.devtools.docs;
@@ -239,9 +238,6 @@ cmd::App app() {
                         .description("An internal code name renamed everywhere it is a word (D-208): packages, modules, namespaces, programs, paths, docs; .agents/ kept")
                         .arg(cmd::Arg("from").required().help("the code name now (xtools)"))
                         .arg(cmd::Arg("to").required().help("the new one"))
-                        .option(Option("write").help("carry it out (else: what would change)")))
-        .subcommand(cmd::App("deps")
-                        .description("Every dependency in one place (D-311): the root's [workspace.dependencies] holds each source once, members write `x.workspace = true`")
                         .option(Option("write").help("carry it out (else: what would change)")))
         .subcommand(cmd::App("split")
                         .description("A project as a repository of its own (RC3.13): its members and all they reach, with the root's files, as a workspace")
@@ -1637,25 +1633,6 @@ int main(int argc, char** argv) {
             return 1;
         }
         std::println("written; next: omui-devtools lint, then build what moved");
-        return 0;
-    }
-    if (parsed->subcommand_name() == "deps") {
-        const cmd::ParsedArgs& asked = parsed->subcommand()->get();
-        auto planned = omui::devtools::deps::plan(root);
-        if (!planned) {
-            std::cerr << "omui-devtools deps: " << planned.error() << '\n';
-            return 2;
-        }
-        for (const auto& problem : planned->problems) std::println(std::cerr, "  {}", problem);
-        std::println("{} entries of {} manifests into the root's {} sources{}", planned->entries, planned->manifests.size(), planned->root.size(),
-                     asked.is_flag_set("write") ? "" : " (nothing written: --write)");
-        if (!planned->problems.empty()) return 1;
-        if (!asked.is_flag_set("write")) return 0;
-        if (auto written = omui::devtools::deps::write(root, *planned); !written) {
-            std::cerr << "omui-devtools deps: " << written.error() << '\n';
-            return 1;
-        }
-        std::println("written; next: omui-devtools lint, then build");
         return 0;
     }
     if (parsed->subcommand_name() == "split") {

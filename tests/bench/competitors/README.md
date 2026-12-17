@@ -1,4 +1,4 @@
-# omui.bench.competitors
+# showcase.bench.competitors
 
 Both sides of the comparisons with the best of each field (plan §10.4: a lead is claimed per metric, against the best, measured): the same work done by our engine and by the competitor, on one machine, with the method and the numbers kept here.
 
@@ -11,7 +11,7 @@ omui-devtools bench competitors --ledger --rounds 15   # the lead ledger: 15 rou
 
 | | |
 |---|---|
-| [src](src) | our side, package `omui.bench.competitors`: `omui-bench-motion` (hanim) and `omui-bench-vector` (mrender), programs that run natively and as WebAssembly |
+| [src](src) | our side, package `showcase.bench.competitors`: `omui-bench-motion` (hanim) and `omui-bench-vector` (mrender), programs that run natively and as WebAssembly |
 | [js](js) | their side, pinned in `package.json`: GSAP, Skia (through @napi-rs/canvas), resvg |
 | [py](py) | their side, pinned in `requirements.txt`: ThorVG and rlottie, Lottie's native players (their C libraries through ctypes) |
 | [apps](apps) | whole applications, both sides (`omui-devtools bench apps`): omui in each world beside Slint, Flutter and NSH — size, start, memory, rest, a click, a live board and a scrolled list, each in a real window and measured from outside the process (C1, N2) |

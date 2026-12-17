@@ -234,39 +234,39 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 
 | 包 | 目录 | 标注 |
 |---|---|---|
-| `omui.showcase.fighting` | [showcase/fighting](../../showcase/fighting) | 实验 |
-| `omui.showcase.fighting.headless` | [showcase/fighting/headless](../../showcase/fighting/headless) | 实验 |
-| `omui.showcase.markdown_wall` | [showcase/markdown-wall](../../showcase/markdown-wall) | 预览 |
-| `omui.showcase.promo_video` | [showcase/promo-video](../../showcase/promo-video) | 预览 |
-| `omui.showcase.style_gallery` | [showcase/style-gallery](../../showcase/style-gallery) | 预览 |
-| `omui.showcase.widget_breakout` | [showcase/widget-breakout](../../showcase/widget-breakout) | 预览 |
-| `omui.showcase.widget_breakout.headless` | [showcase/widget-breakout/headless](../../showcase/widget-breakout/headless) | 预览 |
-| `omui.showcase.kiln` | [showcase/kiln](../../showcase/kiln) | 预览 |
-| `omui.showcase.kiln.window` | [showcase/kiln/window](../../showcase/kiln/window) | 预览 |
-| `omui.showcase.quay` | [showcase/quay](../../showcase/quay) | 预览 |
-| `omui.showcase.quay.play` | [showcase/quay/play](../../showcase/quay/play) | 预览 |
-| `omui.showcase.quay.window` | [showcase/quay/window](../../showcase/quay/window) | 预览 |
-| `omui.showcase.glade.headless` | [showcase/glade/headless](../../showcase/glade/headless) | 实验 |
-| `omui.showcase.swarm.headless` | [showcase/swarm/headless](../../showcase/swarm/headless) | 实验 |
-| `omui.showcase.swarm.window` | [showcase/swarm/window](../../showcase/swarm/window) | 实验 |
+| `showcase.fighting` | [showcase/fighting](../../showcase/fighting) | 实验 |
+| `showcase.fighting.headless` | [showcase/fighting/headless](../../showcase/fighting/headless) | 实验 |
+| `omui.gallery.markdown_wall` | [showcase/markdown-wall](../../showcase/markdown-wall) | 预览 |
+| `showcase.promo_video` | [showcase/promo-video](../../showcase/promo-video) | 预览 |
+| `omui.gallery.style_gallery` | [showcase/style-gallery](../../showcase/style-gallery) | 预览 |
+| `showcase.widget_breakout` | [showcase/widget-breakout](../../showcase/widget-breakout) | 预览 |
+| `showcase.widget_breakout.headless` | [showcase/widget-breakout/headless](../../showcase/widget-breakout/headless) | 预览 |
+| `showcase.kiln` | [showcase/kiln](../../showcase/kiln) | 预览 |
+| `showcase.kiln.window` | [showcase/kiln/window](../../showcase/kiln/window) | 预览 |
+| `showcase.quay` | [showcase/quay](../../showcase/quay) | 预览 |
+| `showcase.quay.play` | [showcase/quay/play](../../showcase/quay/play) | 预览 |
+| `showcase.quay.window` | [showcase/quay/window](../../showcase/quay/window) | 预览 |
+| `showcase.glade.headless` | [showcase/glade/headless](../../showcase/glade/headless) | 实验 |
+| `showcase.swarm.headless` | [showcase/swarm/headless](../../showcase/swarm/headless) | 实验 |
+| `showcase.swarm.window` | [showcase/swarm/window](../../showcase/swarm/window) | 实验 |
 
 ### 官网
 
 | 包 | 目录 | 标注 |
 |---|---|---|
-| `omui.site` | [site](../../site) | 预览 |
+| `site` | [site](../../site) | 预览 |
 
 ### 仓库测试
 
 | 包 | 目录 | 标注 |
 |---|---|---|
-| `omui.bench` | [tests/bench](../../tests/bench) | 稳定 |
-| `omui.bench.competitors` | [tests/bench/competitors](../../tests/bench/competitors) | 稳定 |
-| `omui.bench.competitors.apps` | [tests/bench/competitors/apps](../../tests/bench/competitors/apps) | 稳定 |
+| `showcase.bench` | [tests/bench](../../tests/bench) | 稳定 |
+| `showcase.bench.competitors` | [tests/bench/competitors](../../tests/bench/competitors) | 稳定 |
+| `showcase.bench.competitors.apps` | [tests/bench/competitors/apps](../../tests/bench/competitors/apps) | 稳定 |
 | `omui.size.terminal` | [tests/size/terminal](../../tests/size/terminal) | 预览 |
 | `omui.size.terminal-agent` | [tests/size/terminal-agent](../../tests/size/terminal-agent) | 预览 |
 | `omui.size.yard` | [tests/size/yard](../../tests/size/yard) | 稳定 |
-| `omui.features` | [tests/features](../../tests/features) | 稳定 |
+| `mlibs.features` | [tests/features](../../tests/features) | 稳定 |
 | `acme.plugins` | [tests/plugins](../../tests/plugins) | 稳定 |
 
 ### 仓库工具

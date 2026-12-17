@@ -1,12 +1,12 @@
 // The panel the film's pixel belongs to: the style workshop in the
 // blueprint style on a headless host of its own, its pixel, and what drew it.
-module omui.showcase.promo_video;
+module showcase.promo_video;
 
 import std;
 import mlibs.text.harfbuzz;
 import hanim.core;
 import omui;
-import omui.showcase.style_gallery;
+import omui.gallery.style_gallery;
 
 namespace omui {  // names this file uses unqualified, from their owner
 using mlibs::log::fatal;

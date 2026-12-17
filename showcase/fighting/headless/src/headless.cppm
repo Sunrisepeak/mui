@@ -8,7 +8,7 @@
 //
 //   fighting::Standalone game(*fighting::start("ni", "mo"));
 //   mlibs::agent::SubjectSession session({&game});      // world.observe, world.act, world.step, world.branch …
-export module omui.showcase.fighting.headless;
+export module showcase.fighting.headless;
 
 import std;
 export import gongfu;

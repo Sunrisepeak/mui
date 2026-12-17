@@ -29,12 +29,12 @@ sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-mlibs.math.workspace = true
-mlibs.utils.workspace = true
-mlibs.geom.workspace = true
-hanim.core.workspace = true
-sunrisepeak.hanim = { workspace = true, default-features = false, features = ["object"] }
-mrender.vector.workspace = true
+mlibs.math          = { path = "../../../base/math" }
+mlibs.utils          = { path = "../../../base/utils" }
+mlibs.geom          = { path = "../../../base/geom" }
+hanim.core = { path = "../core" }
+sunrisepeak.hanim = { path = "..", default-features = false, features = ["object"] }
+mrender.vector = { path = "../../mrender/vector" }
 
 # The files of tests/visual/ are one program, run a file at a time: one link of the closure for all of them. Files
 # directly in tests/ stay a program each: they count allocations with an operator new of their own.
@@ -42,8 +42,8 @@ mrender.vector.workspace = true
 programs = "directory"
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
-mrender.raster.workspace = true
+mcpplibs.mtest = "0.11.6"
+mrender.raster  = { path = "../../mrender/raster" }
 # shape_morph_test: a prepared morph drawn by the renderer, written out as pictures.
-mlibs.image.workspace = true
-mcpplibs.os.workspace = true
+mlibs.image     = { path = "../../../base/image" }
+mcpplibs.os     = "0.4.14"

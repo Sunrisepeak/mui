@@ -28,14 +28,14 @@ sources  = ["src/*.cppm", "src/*.cpp", "src/native/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-mrender.mesh.workspace = true
-mrender.scene.workspace = true
-mlibs.math.workspace = true
-mlibs.geom.workspace = true
-mlibs.image = { workspace = true, features = ["ktx2"] }
-mlibs.utils.workspace = true
-mcpplibs.mwrap.cgltf.workspace = true
-mcpplibs.mwrap.meshoptimizer.workspace = true
+mrender.mesh  = { path = "../mesh" }
+mrender.scene = { path = "../scene" }
+mlibs.math    = { path = "../../../base/math" }
+mlibs.geom    = { path = "../../../base/geom" }
+mlibs.image   = { path = "../../../base/image", features = ["ktx2"] }
+mlibs.utils   = { path = "../../../base/utils" }
+mcpplibs.mwrap.cgltf         = "1.15"
+mcpplibs.mwrap.meshoptimizer = "1.3.1"
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
+mcpplibs.mtest = "0.11.6"

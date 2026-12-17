@@ -2,7 +2,7 @@
 // from the right reaches the right ear first and louder; the same shot from behind a container, as far off, is
 // fainter and darker (the steel takes its highs); the guide's game, rendered offline twice, is the same samples.
 import std;
-import omui.showcase.quay.sound;
+import showcase.quay.sound;
 import mlibs.hash;
 import mcpplibs.mtest;
 

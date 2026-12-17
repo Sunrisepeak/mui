@@ -44,27 +44,27 @@ sources = ["src/native/browser/*.cpp"]
 sources = ["src/native/elsewhere/*.cpp"]
 
 [dependencies]
-mrender.text.workspace = true
-omui.core.workspace = true
-omui.view.workspace = true
-omui.semantic.workspace = true
-omui.agent.workspace = true
-omui.native.workspace = true
-mrender.raster.workspace = true
-mrender.vector.workspace = true
+mrender.text = { path = "../../../mrender/text" }
+omui.core     = { path = "../../core" }
+omui.view     = { path = "../../view" }
+omui.semantic = { path = "../../semantic" }
+omui.agent    = { path = "../../agent" }
+omui.native       = { path = "../../native" }
+mrender.raster   = { path = "../../../mrender/raster" }
+mrender.vector = { path = "../../../mrender/vector" }
 # The frame's entry: the host hands its layers to the renderer, which composes (D-162).
-mrender.frame.workspace = true
-mlibs.rhi.workspace = true
-mrender.rhi.webgpu.workspace = true
-mrender.rhi.webgl.workspace = true
-mlibs.text.workspace = true
-mlibs.utils.workspace = true
-mlibs.image.workspace = true
-mcpplibs.os.workspace = true
-openlifa.openas.workspace = true  # src/toy: Toy's errors in openas's words
+mrender.frame = { path = "../../../mrender/frame" }
+mlibs.rhi         = { path = "../../../../gfx/rhi" }
+mrender.rhi.webgpu  = { path = "../../../mrender/rhi/webgpu" }
+mrender.rhi.webgl   = { path = "../../../mrender/rhi/webgl" }
+mlibs.text     = { path = "../../../../content/text" }
+mlibs.utils    = { path = "../../../../base/utils" }
+mlibs.image    = { path = "../../../../base/image" }
+mcpplibs.os      = "0.4.14"
+openlifa.openas  = "0.2.1"  # src/toy: Toy's errors in openas's words
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
-mlibs.agent.workspace = true    # a subject beside the interface, asked through the page (web_test)
-mlibs.control.workspace = true
-mlibs.text.harfbuzz.workspace = true  # the shaper drawing_test's words are drawn with (mlibs.text's slot: the program installs it)
+mcpplibs.mtest = "0.11.6"
+mlibs.agent   = { path = "../../../../base/agent" }    # a subject beside the interface, asked through the page (web_test)
+mlibs.control = { path = "../../../../base/control" }
+mlibs.text.harfbuzz = { path = "../../../../content/text/harfbuzz" }  # the shaper drawing_test's words are drawn with (mlibs.text's slot: the program installs it)

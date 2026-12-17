@@ -1,7 +1,7 @@
 // Glade's simulation: the same verbs are the same bits, a copy is a branch, and each task has a solution the laws
 // give — with the obvious wrong try failing for the reason `explain` says.
 import std;
-import omui.showcase.glade.sim;
+import showcase.glade.sim;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;

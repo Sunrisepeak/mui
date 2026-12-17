@@ -1,6 +1,6 @@
 // eval duel (moved from tools/eval/duel.sh): two codex agents play the fighting game against each other, by turns,
 // and a third looks at the recording (the fighting game's use evidence, and the engine's and openas's). The game
-// runs headless as `omui-fight --fight P1,P2 --turns N`: the match stands until both players have said what they
+// runs headless as `fighting --fight P1,P2 --turns N`: the match stands until both players have said what they
 // hold for the next N frames (the stage's `turn` action), then plays them. Each player is a codex with omui's MCP
 // server, its own actor (agent:codex-p1, agent:codex-p2). Meanwhile every turn is recorded: the stage's state as the
 // tree says it (duel.log.xdef.jsonl) and its picture. Then the analyst — a third codex, read-only — gets contact
@@ -173,12 +173,12 @@ int duel(const Duel& duel) {
         analyse(duel, duel.analyse, report, static_cast<int>(std::ranges::count(log, '\n')));
         return 0;
     }
-    const auto built = run::build(duel.root, {"--profile", "release", "-p", "omui.cli", "-p", "omui.showcase.fighting"});
+    const auto built = run::build(duel.root, {"--profile", "release", "-p", "omui.cli", "-p", "showcase.fighting"});
     fs::path omui, fight;
     if (built)
         for (const auto& artifact : *built) {
             if (artifact.name == "omui") omui = artifact.path;
-            if (artifact.name == "omui-fight") fight = artifact.path;
+            if (artifact.name == "fighting") fight = artifact.path;
         }
     if (omui.empty() || fight.empty()) {
         std::cerr << "omui-devtools eval duel: the release build failed" << (built ? std::string() : ": " + built.error()) << '\n';

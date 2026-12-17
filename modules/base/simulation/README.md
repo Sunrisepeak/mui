@@ -21,4 +21,4 @@ Users: hanim (its soft bodies' history), the breakout (its game is a model), Ins
 
 Minimal Agent/human SOP: prepare the model and a bounded initial state; advance and inspect states without a GUI; record frame/input/configuration identity; seek and compare complete states throughout a process; publish to a separately selected renderer for visual review.
 
-Run `mcpp test -p mlibs.simulation`. Snapshot/step allocation budgets are in the common `omui.bench` suite.
+Run `mcpp test -p mlibs.simulation`. Snapshot/step allocation budgets are in the common `showcase.bench` suite.

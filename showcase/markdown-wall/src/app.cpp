@@ -1,5 +1,5 @@
 // The wall's model (live text, streaming), its HUD and the application.
-module omui.showcase.markdown_wall;
+module omui.gallery.markdown_wall;
 
 import std;
 import mlibs.hash;

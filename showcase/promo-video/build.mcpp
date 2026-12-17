@@ -1,13 +1,13 @@
 // The film's data carried in the program (openmui.build.embed): its cuts,
 // lines, look, score, sounds, script pages and the two versions of the
 // counter its code shot shows — partitions openmui.showcase.promo_video:<name>_<tag>,
-// each tag with a table of them all. `omui-promo --dir` reads edited copies instead.
+// each tag with a table of them all. `promo-video --dir` reads edited copies instead.
 import std;
 import mcpp;
 import omui.build.embed;
 
 int main() {
-    constexpr std::string_view module = "omui.showcase.promo_video";
+    constexpr std::string_view module = "showcase.promo_video";
     struct Set {
         std::string_view dir, suffix, tag;
     };

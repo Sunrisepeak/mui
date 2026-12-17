@@ -1,12 +1,12 @@
-// omui-promo — openmui's film from the command line (D-61: one JSON object
+// promo-video — openmui's film from the command line (D-61: one JSON object
 // out and an exit code — 0 done, 1 failed, 2 a wrong command line).
 //
-//     omui-promo render CUT --out FILE [--size WxH] [--scale S] [--from N] [--to N] [--workers N]
+//     promo-video render CUT --out FILE [--size WxH] [--scale S] [--from N] [--to N] [--workers N]
 //                           [--quality Q] [--speed N] [--realtime] [--dir DIR] [--no-subtitles]
-//     omui-promo still  CUT (--frame N | --at SECONDS) --out x.png [--size WxH] [--scale S]
-//     omui-promo check  CUT [--every N] [--seek N] [--size WxH] [--scale S] [--full]
-//     omui-promo sound  CUT --out x.wav
-//     omui-promo choreography CUT                 every shot's timing: its spans, in its own and the cut's seconds
+//     promo-video still  CUT (--frame N | --at SECONDS) --out x.png [--size WxH] [--scale S]
+//     promo-video check  CUT [--every N] [--seek N] [--size WxH] [--scale S] [--full]
+//     promo-video sound  CUT --out x.wav
+//     promo-video choreography CUT                 every shot's timing: its spans, in its own and the cut's seconds
 //
 // CUT is `promo` (the film, 60 s) or `short` (15 s). FILE's name says the
 // format: x.webm (VP9 and Opus), x.y4m (a WAV beside it), shots/{:05}.png,
@@ -25,7 +25,7 @@ import meng.video;
 import meng.video.webm;
 import meng.audio;
 import hanim.timeline;
-import omui.showcase.promo_video;
+import showcase.promo_video;
 
 namespace {
 
@@ -81,7 +81,7 @@ std::expected<Loaded, int> load(const cmd::ParsedArgs& p, Value& report) {
         const auto x = s->find('x');
         if (x == std::string::npos || std::from_chars(s->data(), s->data() + x, w).ec != std::errc{} ||
             std::from_chars(s->data() + x + 1, s->data() + s->size(), h).ec != std::errc{} || w < 64 || h < 64) {
-            std::cerr << "omui-promo: --size is WIDTHxHEIGHT in logical pixels (1920x1080, 1080x1920)\n";
+            std::cerr << "promo-video: --size is WIDTHxHEIGHT in logical pixels (1920x1080, 1080x1920)\n";
             return std::unexpected(2);
         }
         l.options.size = {static_cast<float>(w), static_cast<float>(h)};
@@ -89,7 +89,7 @@ std::expected<Loaded, int> load(const cmd::ParsedArgs& p, Value& report) {
     if (auto s = p.value("scale")) {
         double v = 0;
         if (std::from_chars(s->data(), s->data() + s->size(), v).ec != std::errc{} || !(v > 0.05 && v <= 4)) {
-            std::cerr << "omui-promo: --scale is physical pixels a logical one (0.25 … 4; 2: 4K)\n";
+            std::cerr << "promo-video: --scale is physical pixels a logical one (0.25 … 4; 2: 4K)\n";
             return std::unexpected(2);
         }
         l.options.scale = static_cast<float>(v);
@@ -235,7 +235,7 @@ int render(const cmd::ParsedArgs& p) {
     if (!l) return l.error();
     const auto target = p.value("out");
     if (!target) {
-        std::cerr << "omui-promo render: --out names the file (x.webm, x.y4m, shots/{:05}.png)\n";
+        std::cerr << "promo-video render: --out names the file (x.webm, x.y4m, shots/{:05}.png)\n";
         return 2;
     }
     const std::int64_t total = l->cut.frames();
@@ -274,7 +274,7 @@ int render(const cmd::ParsedArgs& p) {
         encoders.push_back(vid::png_encoder(name));
         encoders.push_back(vid::wav_encoder("audio.wav"));
     } else {
-        std::cerr << "omui-promo render: --out is x.webm, x.y4m, a pattern (shots/{:05}.png) or x.txt (frame hashes)\n";
+        std::cerr << "promo-video render: --out is x.webm, x.y4m, a pattern (shots/{:05}.png) or x.txt (frame hashes)\n";
         return 2;
     }
     vid::DirectoryOutput output(dir.empty() ? std::filesystem::path(".") : dir);
@@ -341,7 +341,7 @@ int still(const cmd::ParsedArgs& p) {
     }
     const auto target = p.value("out");
     if (frame < 0 || !target) {
-        std::cerr << "omui-promo still: --frame N or --at SECONDS, and --out x.png\n";
+        std::cerr << "promo-video still: --frame N or --at SECONDS, and --out x.png\n";
         return 2;
     }
     const auto t0 = std::chrono::steady_clock::now();
@@ -421,7 +421,7 @@ int sound(const cmd::ParsedArgs& p) {
     if (!l) return l.error();
     const auto target = p.value("out");
     if (!target) {
-        std::cerr << "omui-promo sound: --out x.wav\n";
+        std::cerr << "promo-video sound: --out x.wav\n";
         return 2;
     }
     promo::Player player(l->film, l->cut, l->options);
@@ -487,7 +487,7 @@ int main(int argc, char** argv) {
         if (!std::filesystem::exists(self, ec))
             if (auto found = mcpplibs::os::env::find_executable(argv[0])) self = *found;
     }
-    cmd::App app{"omui-promo"};
+    cmd::App app{"promo-video"};
     (void)app.description("openmui's film: render it, draw a frame, hear it, check it, read its timing");
     cmd::App r = with_cut("render", "Render a cut: WebM (VP9 and Opus), Y4M and WAV, or PNG files and a WAV");
     r.option("out").takes_value().value_name("FILE").help("x.webm, x.y4m, shots/{:05}.png, or x.txt (each frame's pixel hash)");
@@ -520,11 +520,11 @@ int main(int argc, char** argv) {
     auto parsed = app.parse_from(args);
     if (!parsed) {
         if (!parsed.error().is_error()) return 0;
-        std::cerr << "omui-promo: " << parsed.error().message << '\n';
+        std::cerr << "promo-video: " << parsed.error().message << '\n';
         return 2;
     }
     if (!parsed->has_subcommand()) {
-        std::cout << "omui-promo render | still | check | sound | choreography CUT …   (omui-promo <command> --help)\n";
+        std::cout << "promo-video render | still | check | sound | choreography CUT …   (promo-video <command> --help)\n";
         return 0;
     }
     const cmd::ParsedArgs& sub = parsed->subcommand()->get();

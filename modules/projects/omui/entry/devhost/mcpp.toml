@@ -25,18 +25,18 @@ kind = "bin"
 main = "src/main.cpp"
 
 [dependencies]
-omui.sdk.workspace = true
+omui.sdk = { path = "../../sdk" }
 # The design's history is the host's (W16): it goes on while builds come and go.
-omui.designer.workspace = true
+omui.designer = { path = "../../designer" }
 # The design's history store, held here as builds come and go: the agent kernel's.
-mlibs.agent.workspace = true
-omui.agent.workspace = true
-mcpplibs.os.workspace = true
-mcpplibs.cmdline.workspace = true
+mlibs.agent   = { path = "../../../../base/agent" }
+omui.agent = { path = "../../agent" }
+mcpplibs.os = "0.4.14"
+mcpplibs.cmdline = "0.6.0"
 
 [dev-dependencies]
 # Tests are mtest's (D-147); the end-to-end case reads the host as an agent does.
-mcpplibs.mtest.workspace = true
+mcpplibs.mtest = "0.11.6"
 
 # The end-to-end case runs `mcpp build` in this workspace several times (`mcpp test` lets go of the build
 # directory before its tests run, mcpp#915): `mcpp test -p omui.entry.devhost`; CI's workspace run leaves it

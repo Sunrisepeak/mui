@@ -1,5 +1,5 @@
 // The wall as a scene: workspaces and windows, and how each looks at each size.
-module omui.showcase.markdown_wall;
+module omui.gallery.markdown_wall;
 
 import std;
 import mlibs.hash;

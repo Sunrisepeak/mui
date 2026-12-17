@@ -7,7 +7,7 @@
 import std;
 import omui;
 import omui.ui.canvas;
-import omui.showcase.markdown_wall;
+import omui.gallery.markdown_wall;
 import mlibs.testing;
 import mcpplibs.mtest;
 import omui.abi;

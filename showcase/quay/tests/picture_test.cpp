@@ -4,8 +4,8 @@
 // frame by frame), a shot of the watchkeeper's shows its flash, and the beacon worked to the end burns brighter
 // than the display.
 import std;
-import omui.showcase.quay.picture;
-import omui.showcase.quay;
+import showcase.quay.picture;
+import showcase.quay;
 import mlibs.hash;
 import mlibs.image;
 import mlibs.json;

@@ -4,7 +4,7 @@
 // layout — a press arrives as the move in the match.
 import std;
 import omui;
-import omui.showcase.fighting;
+import showcase.fighting;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;

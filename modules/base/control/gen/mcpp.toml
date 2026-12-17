@@ -34,11 +34,11 @@ main = "src/main.cpp"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [dependencies]
-mlibs.json.workspace = true
-mlibs.utils.workspace = true  # mlibs.apart: the mark before a listing (data a page carries apart until it is read)
-mlibs.xdef.tool.workspace = true  # a catalog module evaluated with its workspace's define modules
-mcpplibs.os.workspace = true
-mcpplibs.cmdline.workspace = true
+mlibs.json = { path = "../../json" }
+mlibs.utils = { path = "../../utils" }  # mlibs.apart: the mark before a listing (data a page carries apart until it is read)
+mlibs.xdef.tool = { path = "../../xdef/tool" }  # a catalog module evaluated with its workspace's define modules
+mcpplibs.os = "0.4.14"
+mcpplibs.cmdline = "0.6.0"
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
+mcpplibs.mtest = "0.11.6"

@@ -12,7 +12,7 @@
 //               apart, and no smaller than least_type as drawn; no blank frame
 //   determinism the same bytes drawn twice
 //   seek        frames drawn directly the same as played to
-export module omui.showcase.promo_video:checks;
+export module showcase.promo_video:checks;
 
 import std;
 import omui;

@@ -3,7 +3,7 @@
 # so the window's game and the headless game are the same bits. One package: the picture has no consumer but this
 # host (D-99).
 [package]
-namespace   = "omui.showcase.swarm"
+namespace   = "showcase.swarm"
 name        = "window"
 version     = "0.1.0"
 description = "Swarm in a window (the arena drawn, played with keys, the pointer or a gamepad; its recording the headless game) and swarm-play, the game over lines"
@@ -14,7 +14,7 @@ repo        = "https://github.com/Sunrisepeak/mui"
 maturity = "experimental"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "platform: Swarm's window program, native only"
 
-[targets.omui-showcase-swarm-window]
+[targets.showcase-swarm-window]
 kind = "lib"
 
 [targets.swarm]
@@ -32,21 +32,21 @@ sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-mlibs.text.fonts.workspace = true  # every script it shows carried with it (D-214)
-omui.showcase.swarm.headless.workspace = true
-meng.runtime = { workspace = true, features = ["lines"] }  # swarm-play's
-omui.sdk.workspace = true
-meng.ui.workspace = true
-meng.input.workspace = true
-mrender.raster.workspace = true
-mrender.vector.workspace = true
-mlibs.geom.workspace = true
-mcpplibs.cmdline.workspace = true
-mcpplibs.os.workspace = true
+mlibs.text.fonts = { path = "../../../modules/content/text/fonts" }  # every script it shows carried with it (D-214)
+showcase.swarm.headless = { path = "../headless" }
+meng.runtime  = { path = "../../../modules/projects/meng/game/runtime", features = ["lines"] }  # swarm-play's
+omui.sdk         = { path = "../../../modules/projects/omui/sdk" }
+meng.ui       = { path = "../../../modules/projects/meng/game/ui" }
+meng.input    = { path = "../../../modules/projects/meng/game/input" }
+mrender.raster   = { path = "../../../modules/projects/mrender/raster" }
+mrender.vector   = { path = "../../../modules/projects/mrender/vector" }
+mlibs.geom       = { path = "../../../modules/base/geom" }
+mcpplibs.cmdline = "0.6.0"
+mcpplibs.os      = "0.4.14"
 
 [dev-dependencies]
-mlibs.text.harfbuzz.workspace = true  # the shaper its tests draw text with (mlibs.text's slot)
-mcpplibs.mtest.workspace = true
-mlibs.utils.workspace = true
-mlibs.json.workspace = true
-omui.host.headless.workspace = true
+mlibs.text.harfbuzz = { path = "../../../modules/content/text/harfbuzz" }  # the shaper its tests draw text with (mlibs.text's slot)
+mcpplibs.mtest = "0.11.6"
+mlibs.utils    = { path = "../../../modules/base/utils" }
+mlibs.json     = { path = "../../../modules/base/json" }
+omui.host.headless = { path = "../../../modules/projects/omui/host/headless" }

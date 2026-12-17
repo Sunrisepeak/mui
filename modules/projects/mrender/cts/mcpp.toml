@@ -25,12 +25,12 @@ sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-mrender.graph.workspace = true
-mrender.vector.workspace = true
-mrender.raster.workspace = true
-mlibs.rhi.workspace = true
-mlibs.cts.workspace = true
-mlibs.geom.workspace = true
-mlibs.memory.workspace = true
-mlibs.image.workspace = true
-mlibs.utils.workspace = true
+mrender.graph  = { path = "../graph" }
+mrender.vector = { path = "../vector" }
+mrender.raster = { path = "../raster" }
+mlibs.rhi      = { path = "../../../gfx/rhi" }
+mlibs.cts        = { path = "../../../base/cts" }
+mlibs.geom       = { path = "../../../base/geom" }
+mlibs.memory     = { path = "../../../base/memory" }
+mlibs.image      = { path = "../../../base/image" }
+mlibs.utils      = { path = "../../../base/utils" }

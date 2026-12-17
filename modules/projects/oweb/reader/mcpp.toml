@@ -53,20 +53,20 @@ ndebug     = true
 trim_paths = true
 
 [dependencies]
-omui.sdk = { workspace = true, default-features = false, features = ["app", "no-aat-text"] }  # no runtime generation: it draws documents; its three faces carry OpenType layout
-omui.core.workspace = true
-omui.view.workspace = true
-oweb.shell.workspace = true
-mlibs.agent.workspace = true    # the site as a subject of the page's runtime (AG5)
-mlibs.control.workspace = true  # its catalog
-mlibs.json.workspace = true
-openlifa.openas.workspace = true
+omui.sdk   = { path = "../../omui/sdk", default-features = false, features = ["app", "no-aat-text"] }  # no runtime generation: it draws documents; its three faces carry OpenType layout
+omui.core  = { path = "../../omui/core" }
+omui.view  = { path = "../../omui/view" }
+oweb.shell = { path = "../shell" }
+mlibs.agent   = { path = "../../../base/agent" }    # the site as a subject of the page's runtime (AG5)
+mlibs.control = { path = "../../../base/control" }  # its catalog
+mlibs.json    = { path = "../../../base/json" }
+openlifa.openas = "0.2.1"
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
-omui.host.headless.workspace = true
-omui.semantic.workspace = true
-oweb.workspace = true  # the command, asked of the same built site as the page's subject (doors_test)
+mcpplibs.mtest     = "0.11.6"
+omui.host.headless = { path = "../../omui/host/headless" }
+omui.semantic      = { path = "../../omui/semantic" }
+oweb               = { path = ".." }  # the command, asked of the same built site as the page's subject (doors_test)
 
 [build-dependencies]
-omui.build = { workspace = true, host-module = true }
+omui.build = { path = "../../../../mcpp/build", host-module = true }

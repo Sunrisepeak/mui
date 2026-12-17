@@ -6,12 +6,12 @@
 //   glade::Standalone game(glade::begin(), {.tier = …});
 //   mlibs::agent::SubjectSession session({&game});
 //   → {"op":"world.branch","steps":600,"buttons":[0],"pointer":[0.32,0.13]}   a torch held at the campfire, what would be
-export module omui.showcase.glade.headless;
+export module showcase.glade.headless;
 
 import std;
 import meng.input;
 export import meng.runtime;
-export import omui.showcase.glade.sim;
+export import showcase.glade.sim;
 
 export namespace glade {
 

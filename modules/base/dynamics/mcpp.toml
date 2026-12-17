@@ -28,9 +28,9 @@ sources  = ["src/*.cppm", "src/collision/*.cppm", "src/collision/*.cpp", "src/xp
 cxxflags = ["-fno-fast-math", "-ffp-contract=off", "-O2"]
 
 [dependencies]
-mlibs.utils.workspace = true
+mlibs.utils = { path = "../utils" }
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
+mcpplibs.mtest   = "0.11.6"
 # The solver stepped at the clock library's fixed steps (xpbd_test).
-mlibs.simulation.workspace = true
+mlibs.simulation = { path = "../simulation" }

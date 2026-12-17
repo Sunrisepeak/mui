@@ -15,7 +15,7 @@ namespace fs = std::filesystem;
 using json = nlohmann::json;
 
 int features(const fs::path& root) {
-    const auto [tested, said] = mcpp(root, {"test", "-p", "omui.features"});
+    const auto [tested, said] = mcpp(root, {"test", "-p", "mlibs.features"});
     if (tested != 0 || !has_line(said, "sink: stdout", true)) {
         std::cout << said;
         return failed("sink-stdout (the default) did not build and pass");
@@ -40,9 +40,9 @@ int features(const fs::path& root) {
     }
     std::cout << "ok   sink-memory (an application's choice on its dependency edge) builds and passes\n";
 
-    const auto [both, both_said] = mcpp(root, {"build", "-p", "omui.features", "--features", "sink-memory"});
+    const auto [both, both_said] = mcpp(root, {"build", "-p", "mlibs.features", "--features", "sink-memory"});
     if (both == 0) return failed("both sinks at once built");
-    if (!both_said.contains("module 'omui.features:sink' is provided by")) {
+    if (!both_said.contains("module 'mlibs.features:sink' is provided by")) {
         std::cout << both_said;
         return failed("both sinks at once failed, but not because the partition is provided twice");
     }
@@ -526,11 +526,11 @@ int sweep(const fs::path& root, const std::vector<std::string>& profile_args) {
         {"omui.example.markdown-stream", "md-stream", "examples/09-markdown-stream"},
         {"omui.example.canvas-basics", "space", "examples/10-canvas-basics"},
         {"omui.example.notes", "notes", "examples/12-notes"},
-        {"omui.showcase.style_gallery", "omui-styles", "showcase/style-gallery"},
-        {"omui.showcase.widget_breakout", "omui-breakout", "showcase/widget-breakout"},
-        {"omui.showcase.markdown_wall", "omui-wall", "showcase/markdown-wall"},
-        {"omui.showcase.fighting", "omui-fight", "showcase/fighting"},
-        {"omui.site", "omui-site", "site"},
+        {"omui.gallery.style_gallery", "omui-styles", "showcase/style-gallery"},
+        {"showcase.widget_breakout", "widget-breakout", "showcase/widget-breakout"},
+        {"omui.gallery.markdown_wall", "omui-wall", "showcase/markdown-wall"},
+        {"showcase.fighting", "fighting", "showcase/fighting"},
+        {"site", "site", "site"},
     }};
     std::vector<std::string> args{"-p", "omui.cli"};
     for (const auto& program : programs) args.insert(args.end(), {"-p", std::string(program.package)});
@@ -632,7 +632,7 @@ int toy(const fs::path& root, std::vector<std::string> packages) {
         if (sha256(part) != digest) return failed("toy_doctor.py is not the pinned file");
         fs::rename(part, doctor, error);
     }
-    if (packages.empty()) packages = {"omui.showcase.fighting", "omui.showcase.widget_breakout"};
+    if (packages.empty()) packages = {"showcase.fighting", "showcase.widget_breakout"};
     int failures = 0;
     for (const auto& package : packages) {
         std::cout << "toy: " << package << '\n' << std::flush;

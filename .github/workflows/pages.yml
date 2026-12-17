@@ -84,8 +84,8 @@ jobs:
         run: |
           (cd site && mcpp run -p omui.cli -- build --web)
           rm -rf target/site
-          cp -r "$(dirname "$(ls -t target/.build-mcpp/out/*/omui.site/toy/omui-site/index.html | head -1)")" target/site
-          cp "$(ls -t target/wasm32-emscripten/*/bin/*/omui-site.js.symbols | head -1)" target/site.symbols
+          cp -r "$(dirname "$(ls -t target/.build-mcpp/out/*/site/toy/site/index.html | head -1)")" target/site
+          cp "$(ls -t target/wasm32-emscripten/*/bin/*/site.js.symbols | head -1)" target/site.symbols
       - name: The site's program cut in two by what its first screen runs (D5), its first half by owner
         run: mcpp run omui-devtools -p tools/devtools --profile ci -- site split target/site --names target/site.symbols
         env:
@@ -164,7 +164,7 @@ jobs:
       - name: Where the site's WebAssembly bytes go (W8; Q-38)
         # The release's code with its functions' names kept, by owner (module,
         # namespace, library) and its largest functions.
-        run: mcpp run omui-devtools -p tools/devtools --profile ci -- check size -p omui.site --json target/wasm-size.json --markdown target/wasm-size.md
+        run: mcpp run omui-devtools -p tools/devtools --profile ci -- check size -p site --json target/wasm-size.json --markdown target/wasm-size.md
       - name: Keep the wasm's size report
         uses: actions/upload-artifact@v4
         with:

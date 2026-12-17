@@ -31,26 +31,26 @@ kind = "lib"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [dependencies]
-mrender.text.workspace = true
-omui.core.workspace = true
-omui.view.workspace = true
-omui.semantic.workspace = true
-omui.agent.workspace = true
-mlibs.compose.workspace = true  # the agent surface's slot, read where a session opens
-mrender.raster.workspace = true
-mrender.vector.workspace = true
+mrender.text = { path = "../../../mrender/text" }
+omui.core     = { path = "../../core" }
+omui.view     = { path = "../../view" }
+omui.semantic = { path = "../../semantic" }
+omui.agent    = { path = "../../agent" }
+mlibs.compose = { path = "../../../../base/compose" }  # the agent surface's slot, read where a session opens
+mrender.raster   = { path = "../../../mrender/raster" }
+mrender.vector   = { path = "../../../mrender/vector" }
 # The frame's entry: the host hands its layers to the renderer, which composes, captures and traces (D-162).
-mrender.frame.workspace = true
-mlibs.text.workspace = true
+mrender.frame    = { path = "../../../mrender/frame" }
+mlibs.text     = { path = "../../../../content/text" }
 # The text measure it brings where a program installed none (terminal design §9: the host installs its shaper).
-"mlibs.text.harfbuzz".workspace = true
-mlibs.image.workspace = true
-mlibs.utils.workspace = true
+"mlibs.text.harfbuzz" = { path = "../../../../content/text/harfbuzz" }
+mlibs.image    = { path = "../../../../base/image" }
+mlibs.utils    = { path = "../../../../base/utils" }
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
+mcpplibs.mtest = "0.11.6"
 # headless_test: the agent contract's suite on the interface where a host draws (a pixel's source).
-mlibs.agent.cts.workspace = true
+mlibs.agent.cts = { path = "../../../../base/agent/cts" }
 # tests/component_motion_sweep_test.cpp: every component from a view document, swept through its motions here.
-omui.ui.base.workspace = true
-omui.viewdoc.workspace = true
+omui.ui.base = { path = "../../components/base" }
+omui.viewdoc = { path = "../../viewdoc" }

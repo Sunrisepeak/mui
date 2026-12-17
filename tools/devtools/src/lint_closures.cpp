@@ -445,10 +445,10 @@ std::span<const Closure> repository_closures() {
         {"omui.host.sdl3", {}, {"mrender.mesh", "mrender.scene"}},
         {"omui.host.web", {}, {"mrender.mesh", "mrender.scene"}},
         {"omui.host.headless", {}, {"mrender.mesh", "mrender.scene"}},
-        {"omui.site", {}, {"mrender.mesh", "mrender.scene"}},
+        {"site", {}, {"mrender.mesh", "mrender.scene"}},
         {"meng.ui", {}, {"mrender.mesh", "mrender.scene"}},
         // the breakout on its own: its simulation and the runtime, nothing of omui's interface
-        {"omui.showcase.widget_breakout.headless", {}, {"omui.core", "omui.view", "omui.semantic", "omui.agent", "omui.viewdoc", "omui.player",
+        {"showcase.widget_breakout.headless", {}, {"omui.core", "omui.view", "omui.semantic", "omui.agent", "omui.viewdoc", "omui.player",
                                                         "omui.designer", "omui.sdk", "omui.host", "omui.ui", "omui.theme", "omui.lang", "meng.ui"}},
     };
     return table;

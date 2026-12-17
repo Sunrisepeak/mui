@@ -2,7 +2,7 @@
 // or an agent, drawn by gongfu.present2d into the node's box, with the
 // health and the timer and, in training, every box, the frame meter, the
 // input history, the readings, a saved state and a recording dummy.
-export module omui.showcase.fighting:stage;
+export module showcase.fighting:stage;
 
 import std;
 import omui.core;

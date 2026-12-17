@@ -1,7 +1,7 @@
 // openmui.showcase.fighting — the fighting game (D-85 §8.7).
 //
 //     omui::run(omui::fighting::app(), argc, argv);
-export module omui.showcase.fighting;
+export module showcase.fighting;
 
 export import omui;
 export import gongfu.present2d;

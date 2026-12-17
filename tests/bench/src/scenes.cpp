@@ -1,4 +1,4 @@
-module omui.bench;
+module showcase.bench;
 
 import std;
 import omui.core;
@@ -17,8 +17,8 @@ import hanim.core;
 import mlibs.markdown;
 import omui.ui.canvas;
 import omui.ui.canvas.kit;
-import omui.showcase.markdown_wall;
-import omui.showcase.style_gallery;
+import omui.gallery.markdown_wall;
+import omui.gallery.style_gallery;
 import omui.theme.styles;
 import mlibs.rhi;
 import mrender.rhi.sdl;
@@ -31,7 +31,7 @@ using mlibs::log::set_log_filter;
 using mlibs::log::warn;
 }
 
-namespace omui::bench {
+namespace showcase::bench {
 
 namespace {
 
@@ -547,13 +547,13 @@ void add_framework_benchmarks() {
             if(images)program=hanim::composite(hanim::composite(program).with_effect(hanim::fx::blur(0,2)))
                 .with_effect(hanim::fx::tone({.amount=0},{.amount=.2f}));
             if(!playback->play(program,{.alternate=true})){s.fail("Hanim public program failed");return;}
-            auto added=runtime.stage_plugins().add({.name="omui.bench.playback",.kind="stage",.description="public Hanim host before paint",
+            auto added=runtime.stage_plugins().add({.name="showcase.bench.playback",.kind="stage",.description="public Hanim host before paint",
                 .trace_category="omui.hanim.playback",.cost=mlibs::pipeline::Cost{.cpu_us=500}},
                 [&](const mlibs::pipeline::Config&)->std::expected<std::unique_ptr<mlibs::pipeline::Stage>,std::string>{return std::make_unique<PlaybackStage>(*playback);});
             if(!added){s.fail("Hanim stage registration failed");return;}
             auto graph=runtime.frame_pipeline().description();
             auto bounds=std::ranges::find_if(graph.stages,[](const auto& stage){return stage.name=="bounds";});
-            bounds->after.push_back("hanim");graph.stages.insert(bounds,{"hanim","omui.bench.playback",{"layout"},{}});
+            bounds->after.push_back("hanim");graph.stages.insert(bounds,{"hanim","showcase.bench.playback",{"layout"},{}});
             const std::array inputs{mlibs::pipeline::port<FrameInput>(std::string(frame_resource::input)),mlibs::pipeline::port<FrameTree>(std::string(frame_resource::tree))};
             auto built=mlibs::pipeline::Pipeline::build(graph,runtime.stage_plugins(),inputs);
             if(!built){s.fail(mlibs::pipeline::to_text(built.error()));return;}
@@ -1638,4 +1638,4 @@ void add_framework_benchmarks() {
     });
 }
 
-}  // namespace omui::bench
+}  // namespace showcase::bench

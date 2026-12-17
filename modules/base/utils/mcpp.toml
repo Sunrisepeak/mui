@@ -48,5 +48,5 @@ sources = ["src/testing/targets/threads.cppm"]
 sources = ["src/testing/targets/web.cppm"]
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
-mcpplibs.os.workspace = true
+mcpplibs.mtest = "0.11.6"
+mcpplibs.os = "0.4.14"

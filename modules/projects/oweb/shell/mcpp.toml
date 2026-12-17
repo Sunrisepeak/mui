@@ -24,8 +24,8 @@ kind = "lib"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [dependencies]
-mlibs.json.workspace = true  # the page's projection as its host hands it over
-omui.core.workspace = true
-omui.view.workspace = true
-omui.ui.base.workspace = true
-omui.ui.markdown = { workspace = true, features = ["views"] }  # views: a page's live examples (```view)
+mlibs.json       = { path = "../../../base/json" }  # the page's projection as its host hands it over
+omui.core        = { path = "../../omui/core" }
+omui.view        = { path = "../../omui/view" }
+omui.ui.base     = { path = "../../omui/components/base" }
+omui.ui.markdown = { path = "../../omui/components/markdown", features = ["views"] }  # views: a page's live examples (```view)

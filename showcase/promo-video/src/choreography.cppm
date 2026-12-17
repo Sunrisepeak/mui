@@ -4,13 +4,13 @@
 // hanim tween from 0 to 1 on a named target of one hanim::Timeline, sampled
 // once a frame. Fixed moments are written when the shot is made; moments
 // found while it plays (an answer, the end of the typing) when they are
-// known. `omui-promo choreography CUT` lists every shot's.
+// known. `promo-video choreography CUT` lists every shot's.
 //
 //     Choreography c;
 //     c.span("label.in", 0.45, 0.6, hanim::ease::smoothstep);
 //     c.sample(t);
 //     const double on = c["label.in"];          // 0 before, 1 after
-export module omui.showcase.promo_video:choreography;
+export module showcase.promo_video:choreography;
 
 import std;
 import hanim.core;

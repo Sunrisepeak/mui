@@ -1,17 +1,17 @@
-module omui.bench;
+module showcase.bench;
 
 import std;
 import mrender.vector;
-import omui.showcase.fighting;
+import showcase.fighting;
 import gongfu;
 import gongfu.present2d;
-import omui.showcase.widget_breakout.sim;
+import showcase.widget_breakout.sim;
 import meng.world;
-import omui.showcase.quay.picture;
+import showcase.quay.picture;
 import mrender.rhi.sdl;
 import mlibs.rhi;
 
-namespace omui::bench {
+namespace showcase::bench {
 
 namespace {
 
@@ -279,4 +279,4 @@ void add_game_benchmarks() {
     });
 }
 
-}  // namespace omui::bench
+}  // namespace showcase::bench

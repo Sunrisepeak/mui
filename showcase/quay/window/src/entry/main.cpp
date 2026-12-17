@@ -9,7 +9,7 @@ import std;
 import mcpplibs.cmdline;
 import mcpplibs.os;
 import omui;
-import omui.showcase.quay.window;
+import showcase.quay.window;
 
 int main(int argc, char** argv) {
     using mcpplibs::cmdline::App, mcpplibs::cmdline::Option;

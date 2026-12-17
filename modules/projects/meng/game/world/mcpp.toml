@@ -25,8 +25,8 @@ kind = "lib"
 sources = ["src/*.cppm"]
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
+mcpplibs.mtest = "0.11.6"
 
 [dependencies]
-mlibs.utils.workspace = true
-mlibs.memory.workspace = true
+mlibs.utils  = { path = "../../../../base/utils" }
+mlibs.memory = { path = "../../../../base/memory" }

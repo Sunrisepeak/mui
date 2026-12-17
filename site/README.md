@@ -1,4 +1,4 @@
-# omui's site (`omui.site`)
+# omui's site (`site`)
 
 omui's site is one page: the logo, one sentence, the Live Design key and the install, in four states of one picture (G5; [the site's design](../.agents/docs/2026-11-19-site-live-design-design.md) §4). GitHub Pages publishes it at https://sunrisepeak.github.io/mui/.
 

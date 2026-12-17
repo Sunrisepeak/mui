@@ -6,7 +6,7 @@
 // and its pixels are shown under it. They are the same (the CTS's S level);
 // the last beat shows the two side by side. (Python and Lua were here too
 // until D-138 made TypeScript the one script language.)
-module omui.showcase.promo_video;
+module showcase.promo_video;
 
 import std;
 import mlibs.text.harfbuzz;

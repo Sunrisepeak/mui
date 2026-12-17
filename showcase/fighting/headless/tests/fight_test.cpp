@@ -6,7 +6,7 @@ import std;
 import mlibs.agent;
 import mlibs.agent.cts;
 import mlibs.json;
-import omui.showcase.fighting.headless;
+import showcase.fighting.headless;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;

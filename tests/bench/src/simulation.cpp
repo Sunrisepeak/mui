@@ -1,4 +1,4 @@
-module omui.bench;
+module showcase.bench;
 import std;
 import mlibs.simulation;
 import mlibs.memory;
@@ -20,7 +20,7 @@ import meng.matter.appearance;
 import meng.cellular.rigid;
 import mlibs.trace;
 
-namespace omui::bench {
+namespace showcase::bench {
 namespace {
 namespace ca=meng::cellular;
 struct Model {

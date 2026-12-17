@@ -9,7 +9,7 @@
 // what it saw, a word for the player and where it means to send the ball —
 // as the actor `agent:copilot`, through the runtime's actions, journaled
 // like any other.
-export module omui.showcase.widget_breakout:copilot;
+export module showcase.widget_breakout:copilot;
 
 import std;
 import omui;

@@ -26,9 +26,9 @@ sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-mrender.display.workspace = true
-mlibs.geom.workspace = true
-mlibs.unicode.workspace = true
+mrender.display = { path = "../display" }
+mlibs.geom      = { path = "../../../base/geom" }
+mlibs.unicode   = { path = "../../../base/unicode" }
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
+mcpplibs.mtest = "0.11.6"

@@ -5,7 +5,7 @@
 // are pinned and saved.
 import std;
 import omui;
-import omui.showcase.fighting;
+import showcase.fighting;
 import mlibs.testing;
 import mcpplibs.mtest;
 import gongfu;

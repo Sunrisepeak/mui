@@ -9,9 +9,9 @@
 // that frames of a flame baked once from the glow's own form of a hearth, or the shade alone. The game's state
 // is read, never written: the same game at every step. Over the world: what flies, the wand's bolts, the exit,
 // and Mui — a pixel cat, each pixel a rectangle.
-export module omui.showcase.kiln.picture;
+export module showcase.kiln.picture;
 import std;
-export import omui.showcase.kiln.sim;
+export import showcase.kiln.sim;
 export import meng.cellular.present.world;
 
 export namespace kiln {

@@ -5,10 +5,10 @@
 # real program loads. The semantic tree is the same under every style: only
 # pixels change, and agents act the same.
 #
-#   mcpp run -p omui.showcase.style_gallery
-#   mcpp run -p omui.showcase.style_gallery -- --style neon --headless --png neon.png
+#   mcpp run -p omui.gallery.style_gallery
+#   mcpp run -p omui.gallery.style_gallery -- --style neon --headless --png neon.png
 [package]
-namespace   = "omui.showcase"
+namespace   = "omui.gallery"
 name        = "style_gallery"
 version     = "0.1.0"
 description = "S2, the style workshop: one interface in eight style packs, edited live and exported"
@@ -22,7 +22,7 @@ profile = "app"  # its profile (D-207): what omui doctor holds it to
 id = "org.openmui.style-gallery"
 title = "Style gallery"
 
-[targets.openmui-showcase-style-gallery]
+[targets.omui-gallery-style-gallery]
 kind = "lib"
 
 [targets.omui-styles]
@@ -33,13 +33,13 @@ main = "src/main.cpp"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [dependencies]
-mlibs.text.fonts.workspace = true  # every script it shows carried with it (D-214)
-mcpplibs.cmdline.workspace = true
-omui.sdk.workspace = true
-omui.theme.workspace = true
-mlibs.math.workspace = true
-mcpplibs.os.workspace = true
+mlibs.text.fonts = { path = "../../modules/content/text/fonts" }  # every script it shows carried with it (D-214)
+mcpplibs.cmdline = "0.6.0"
+omui.sdk          = { path = "../../modules/projects/omui/sdk" }
+omui.theme      = { path = "../../modules/projects/omui/theme" }
+mlibs.math         = { path = "../../modules/base/math" }
+mcpplibs.os          = "0.4.14"
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
-mlibs.utils.workspace = true
+mcpplibs.mtest = "0.11.6"
+mlibs.utils = { path = "../../modules/base/utils" }

@@ -27,11 +27,11 @@ cxxflags = ["-fno-fast-math", "-ffp-contract=off"]
 
 [dependencies]
 # With the world as an agent's subject: this package's tests hold it to the agent contract too.
-meng.nav = { workspace = true, features = ["agent"] }
-mlibs.cts.workspace = true
-mlibs.utils.workspace = true
+meng.nav = { path = "..", features = ["agent"] }
+mlibs.cts   = { path = "../../../../../base/cts" }
+mlibs.utils = { path = "../../../../../base/utils" }
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
-mlibs.agent.cts.workspace = true
-mlibs.json.workspace = true
+mcpplibs.mtest  = "0.11.6"
+mlibs.agent.cts = { path = "../../../../../base/agent/cts" }
+mlibs.json      = { path = "../../../../../base/json" }

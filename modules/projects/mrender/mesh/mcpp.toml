@@ -33,11 +33,11 @@ sources = ["src/targets/threads.cppm"]
 sources = ["src/targets/web.cppm"]
 
 [dependencies]
-mrender.scene.workspace = true
-mlibs.math.workspace = true
-mlibs.geom.workspace = true
+mrender.scene = { path = "../scene" }
+mlibs.math    = { path = "../../../base/math" }
+mlibs.geom    = { path = "../../../base/geom" }
 
 [dev-dependencies]
-mcpplibs.mtest.workspace = true
-mlibs.utils.workspace = true
-mlibs.image.workspace = true
+mcpplibs.mtest = "0.11.6"
+mlibs.utils    = { path = "../../../base/utils" }
+mlibs.image    = { path = "../../../base/image" }

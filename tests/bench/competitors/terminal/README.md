@@ -1,4 +1,4 @@
-# omui.bench.competitors.terminal
+# showcase.bench.competitors.terminal
 
 The smallest terminal application side by side (CF1's F4; [terminal design](../../../../.agents/docs/2026-11-19-terminal-host-design.md) §5, size design §5.4): the same counter — a count and two buttons, Tab and Enter, the mouse where the library has one — written with ratatui, FTXUI and Ink, built here at pinned versions as each ecosystem builds a release, stripped, and weighed beside omui's [`tests/size/terminal`](../../../size/terminal) (the first tier: no agent endpoint) and [`tests/size/terminal-agent`](../../../size/terminal-agent) (the second). The verdicts are lines of [the lead ledger](../../../../.agents/docs/evaluation/lead.ledger.xdef.jsonl) (`terminal.size.counter.*`).
 

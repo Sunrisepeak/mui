@@ -1,5 +1,5 @@
 // omui.devtools.bench — the comparisons with the best of each field, driven (tests/bench/competitors; moved
-// from its run.sh, D-206). Our side is built natively and for wasm32-emscripten (omui.bench.competitors); the
+// from its run.sh, D-206). Our side is built natively and for wasm32-emscripten (showcase.bench.competitors); the
 // competitors' own runtimes — GSAP, Skia and resvg in node, ThorVG and rlottie through their Python
 // bindings — are installed at their pinned versions in target/bench-competitors and run as programs. The Web's
 // sides run in the same node, so the same V8.

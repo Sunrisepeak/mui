@@ -30,26 +30,26 @@ main = "src/main.cpp"
 sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm", "src/generated/*.cppm"]
 
 [dependencies]
-omui.core.workspace = true
-omui.agent.workspace = true
+omui.core        = { path = "../../core" }
+omui.agent       = { path = "../../agent" }
 # A design's history store (omui design sync): the agent kernel's, with no designer linked.
-mlibs.agent.workspace = true
-omui.mcp.workspace = true
-omui.viewdoc.workspace = true
-omui.lang.ts.workspace = true
-mlibs.ts.workspace = true  # strip_types: a data module's syntax checked (typecheck)
-omui.ui.base.workspace = true
-omui.ui.markdown.workspace = true
-omui.host.headless.workspace = true
-mcpplibs.os.workspace = true
-mlibs.project.workspace = true  # omui doctor: the project's health (general rules, omui's profiles)
-omui.entry.launcher.workspace = true  # omui doctor: a declared runtime read as omui-launch reads it, and the one it takes
-marzer.tomlplusplus.workspace = true
+mlibs.agent      = { path = "../../../../base/agent" }
+omui.mcp         = { path = "../mcp" }
+omui.viewdoc     = { path = "../../viewdoc" }
+omui.lang.ts     = { path = "../../lang/ts" }
+mlibs.ts         = { path = "../../../../base/ts" }  # strip_types: a data module's syntax checked (typecheck)
+omui.ui.base     = { path = "../../components/base" }
+omui.ui.markdown = { path = "../../components/markdown" }
+omui.host.headless = { path = "../../host/headless" }
+mcpplibs.os      = "0.4.14"
+mlibs.project = { path = "../../../../base/project" }  # omui doctor: the project's health (general rules, omui's profiles)
+omui.entry.launcher = { path = "../../entry/launcher" }  # omui doctor: a declared runtime read as omui-launch reads it, and the one it takes
+marzer.tomlplusplus = "3.4.0"
 
 [test]
 programs = "directory"  # tests/cli/: one program, each file run and filtered as before
 
 [dev-dependencies]
 # Tests are mtest's (D-147).
-mcpplibs.mtest.workspace = true
-mlibs.utils.workspace = true
+mcpplibs.mtest = "0.11.6"
+mlibs.utils       = { path = "../../../../base/utils" }

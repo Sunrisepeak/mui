@@ -7,7 +7,7 @@ import mlibs.text.harfbuzz;
 import omui;
 import omui.host.sdl3;
 import omui.host.sdl3.gpu;
-import omui.showcase.quay.window;
+import showcase.quay.window;
 import mlibs.image;
 import mcpplibs.os;
 import mcpplibs.mtest;

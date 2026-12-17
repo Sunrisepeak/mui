@@ -1,5 +1,5 @@
 // The `sink-memory` feature's partition: lines are kept.
-export module omui.features:sink;
+export module mlibs.features:sink;
 
 import std;
 

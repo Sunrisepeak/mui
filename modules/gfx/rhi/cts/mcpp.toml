@@ -29,8 +29,8 @@ kind = "lib"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [build-dependencies]
-mlibs.shader.rules = { workspace = true, host-module = true }
+mlibs.shader.rules = { path = "../../shader/rules", host-module = true }
 
 [dependencies]
-mlibs.rhi.workspace = true
-mlibs.cts.workspace = true
+mlibs.rhi = { path = ".." }
+mlibs.cts = { path = "../../../base/cts" }

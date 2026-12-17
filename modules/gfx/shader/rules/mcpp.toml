@@ -24,4 +24,4 @@ separate = "build-stage: the build rules that compile a package's shaders"
 kind = "rules"
 
 [dependencies]
-mlibs.shader = { workspace = true, tools = ["omui-shader"], reexport = true }
+mlibs.shader = { path = "..", tools = ["omui-shader"], reexport = true }

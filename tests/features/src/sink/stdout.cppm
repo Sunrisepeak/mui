@@ -1,5 +1,5 @@
 // The `sink-stdout` feature's partition: lines go straight out.
-export module omui.features:sink;
+export module mlibs.features:sink;
 
 import std;
 

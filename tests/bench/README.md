@@ -1,12 +1,12 @@
-# omui.bench
+# showcase.bench
 
 The framework's benchmarks, and the gate made of them. Each benchmark is a
 case of mtest's (`tests/budgets_test.cpp`); what it measured is the case's
 metrics, and its budgets (`budgets.bench.xdef.json`) are the case's bounds:
 
 ```text
-OMUI_BENCH=1 mcpp test -p omui.bench --profile release budgets        # every benchmark, judged
-OMUI_BENCH=quick mcpp test -p omui.bench budgets                       # one pass of each, nothing judged
+OMUI_BENCH=1 mcpp test -p showcase.bench --profile release budgets        # every benchmark, judged
+OMUI_BENCH=quick mcpp test -p showcase.bench budgets                       # one pass of each, nothing judged
 OMUI_BENCH=1 <the built budgets_test> 'bench.budgets/wall/*-gpu*'       # run alone: a case, a group (bench.budgets/wall) or a pattern; numbers printed
 OMUI_BENCH=1 OMUI_BENCH_TRACE=core/rows/swap <the built budgets_test> 'bench.budgets/core/rows/swap'   # and its spans as a table: where the time goes
 ```
@@ -18,7 +18,7 @@ and the allocations this program counts. A scene writes `while (s.next()) …`
 and max and its counters, and under a runner they are in the run's record
 (`mtest analyze bench`, `mtest analyze trend`).
 
-Against the competitors: [competitors](competitors) (`omui.bench.competitors`)
+Against the competitors: [competitors](competitors) (`showcase.bench.competitors`)
 does the same work in our engines and in the best of each field — hanim
 beside GSAP, mrender's CPU renderer beside Skia and resvg — natively and as
 WebAssembly, with the method and the numbers.
@@ -73,7 +73,7 @@ builds; CI's release row runs the cases, and one over its budget fails.
 Writing one:
 
 ```cpp
-omui::bench::add("ui/frame/mine", "what it measures", [](omui::bench::State& s) {
+showcase::bench::add("ui/frame/mine", "what it measures", [](showcase::bench::State& s) {
     Scene scene;                       // setup: not timed
     while (s.next()) {                 // one iteration per pass
         scene.change();

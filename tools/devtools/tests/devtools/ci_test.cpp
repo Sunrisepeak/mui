@@ -116,7 +116,7 @@ static UTest cases{"devtools.ci", [] {
         expect(windows != nullptr && windows->members.size() == 3);
         if (windows && windows->members.size() == 3) {
             const auto& bench = windows->members[1];
-            expect(ci::known_in(ci::names_of(bench, bench.failures.at(0), "omui.bench"), reds).rows == std::vector<int>{82}) << "by its path";
+            expect(ci::known_in(ci::names_of(bench, bench.failures.at(0), "showcase.bench"), reds).rows == std::vector<int>{82}) << "by its path";
         }
         expect(ci::known_in(ci::Names{{"mrender"}, {}}, reds).rows.empty()) << "a name stands whole: `mrender` is not `mrender.mesh`";
     };

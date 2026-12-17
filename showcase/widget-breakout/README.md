@@ -45,7 +45,7 @@ The bricks are real buttons, switches, sliders and progress bars, placed by open
 
 | Package | |
 |---|---|
-| `omui.showcase.widget_breakout` (here) | The game: the field (`field.contract.xdef.ts`) over a room's real components; the rooms as data; the copilot; the contraptions' scripts and their casings; the sounds; what the play looks like (sparks, trails, beams). `omui-breakout` runs it; an agent plays it through the field's actions (`launch`, `aim`, `move_to`, `step`, `rewind`, `order`, `choose`…) |
+| `showcase.widget_breakout` (here) | The game: the field (`field.contract.xdef.ts`) over a room's real components; the rooms as data; the copilot; the contraptions' scripts and their casings; the sounds; what the play looks like (sparks, trails, beams). `widget-breakout` runs it; an agent plays it through the field's actions (`launch`, `aim`, `move_to`, `step`, `rewind`, `order`, `choose`…) |
 | [headless/src/sim](headless/src/sim) | The deterministic simulation: swept balls with spin, circuits, capacitors and beams, kickers, cores, chains and sparks, gifts; rewindable |
 | [headless](headless) | The game on its own (D-162): the simulation as `meng.runtime` plays it — no omui in the program — found by name and played by an agent through the agent kernel, on the human tier; the same play, the same bits |
 

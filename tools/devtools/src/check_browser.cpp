@@ -217,7 +217,7 @@ int browser_checks(const fs::path& root) {
     }
     // 1d. Quay's frame on the page's WebGPU (RC2.1's program): a few frames, that it runs — SwiftShader's times are not
     // performance; the p99 is measured on a real GPU (omui-devtools browser --headed under omui-devtools gpu --real).
-    const auto quay = built({"omui.showcase.quay"}, "Quay's web frame");
+    const auto quay = built({"showcase.quay"}, "Quay's web frame");
     if (!quay) return 1;
     if (const auto program = program_of(*quay, "web_frame_test"); !program || !in_page(*program, {"--require-webgpu", "--frames", "3"}, std::chrono::seconds(600)))
         return failed("Quay's frame failed on the page's WebGPU");

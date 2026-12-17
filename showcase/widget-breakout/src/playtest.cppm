@@ -5,8 +5,8 @@
 // report a designer reads: how often each room is cleared, how long, the
 // lives it costs, its longest stretch with nothing scored, where the paddle
 // misses; each problem (out of lives, out of time, too long quiet) with its
-// record, replayed to the same bytes. omui-breakout-playtest is its command.
-export module omui.showcase.widget_breakout:playtest;
+// record, replayed to the same bytes. widget-breakout-playtest is its command.
+export module showcase.widget_breakout:playtest;
 
 import std;
 import omui;

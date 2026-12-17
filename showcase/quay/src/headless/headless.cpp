@@ -1,4 +1,4 @@
-module omui.showcase.quay;
+module showcase.quay;
 
 import std;
 import mlibs.math;

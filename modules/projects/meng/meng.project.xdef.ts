@@ -19,6 +19,6 @@ export default defineProject({
         ...simulation.map((kernel) => ({ path: `kernel/${kernel}`, name: "meng.sim", dependsOn: ["mlibs", "mrender"] })),
         ...["audio", "video"].map((kernel) => ({ path: `kernel/${kernel}`, name: "meng.media", dependsOn: ["mlibs", "mrender", "meng.sim", "hanim"] })),
         // Above the interface; in it only the bridge knows omui (D-162).
-        { path: "game", name: "meng.game", dependsOn: [...kernels, "spec", "omui", "gongfu.core"], through: { omui: "game/ui" } },
+        { path: "game", name: "meng.game", dependsOn: [...kernels, "spec", "omui"], through: { omui: "game/ui" } },
     ],
 });

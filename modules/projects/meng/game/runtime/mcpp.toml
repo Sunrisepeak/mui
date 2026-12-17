@@ -50,6 +50,5 @@ features = ["net"]  # tests/net_test.cpp
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"
-gongfu         = { path = "../../../gongfu" }  # tests/net_test.cpp: gongfu's match on two peers
 mlibs.utils    = { path = "../../../../base/utils" }
 mlibs.agent.cts = { path = "../../../../base/agent/cts" }

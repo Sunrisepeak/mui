@@ -578,7 +578,8 @@ std::vector<Problem> check_projects(const Workspace& workspace) {
 namespace {
 
 // The edges across repositories still to be cut, each with its task (design §8): passed, and named when gone.
-constexpr std::array<Pending, 3> pending_repo_cuts{{
+constexpr std::array<Pending, 4> pending_repo_cuts{{
+    {"modules/projects/xtools", "modules/projects/gongfu/studio", "SP4: the total entry finds gongfu's at run time by its contribution manifest (RL9)"},
     {"modules/projects/omui/entry/player", "modules/projects/omui/designer", "SP8: the designer leaves omui for Meng Studio; the player keeps its slot"},
     {"modules/projects/omui/lang/js", "modules/projects/omui/designer", "SP8: the tests take the slot's conformance stand-in"},
     {"modules/projects/xtools", "modules/projects/omui/designer", "SP8: the workspace's composition goes with the designer"},

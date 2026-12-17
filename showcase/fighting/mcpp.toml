@@ -66,6 +66,7 @@ programs = "directory"
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"
 mlibs.utils = { path = "../../modules/base/utils" }
+meng.runtime = { path = "../../modules/projects/meng/game/runtime", features = ["net"] }  # tests/fighting/net_test.cpp: the match on rollback netcode
 
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major

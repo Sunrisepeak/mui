@@ -24,6 +24,46 @@ bool has(const std::vector<project::Finding>& findings, std::string_view rule, s
 }  // namespace
 
 UTest cases{"mlibs.project", [] {
+    "contributions: what the packages above a front end offer it, found in the project's graph, the nearest first"_test = [] {
+        // An application, the studio it depends on for its tests, and that studio's player two path steps away; a
+        // workspace around the application holds a tool that offers itself to another front end.
+        const auto root = temp_dir() / "contributed";
+        write(root / "mcpp.toml", "[workspace]\nmembers = [\"app\", \"tools/kit\"]\n");
+        write(root / "app" / "mcpp.toml",
+              "[package]\nname = \"app\"\n[dependencies]\nmcpplibs.os = \"0.4.14\"\n[dev-dependencies]\nstudio.cli = { path = \"../../studio/cli\" }\n");
+        write(root / ".." / "studio" / "cli" / "mcpp.toml",
+              "[package]\nnamespace = \"studio\"\nname = \"cli\"\n[package.metadata.meng.contributes]\ntoolkit = { name = \"studio\", program = \"studio\" }\n"
+              "[feature-deps.play]\n\"studio.player\" = { path = \"../player\" }\n");
+        write(root / ".." / "studio" / "player" / "mcpp.toml",
+              "[package]\nnamespace = \"studio\"\nname = \"player\"\n[package.metadata.omui.contributes]\ndev-player = \"studio-player\"\ndesigner = \"studio.designer\"\n");
+        write(root / "tools" / "kit" / "mcpp.toml",
+              "[package]\nnamespace = \"demo\"\nname = \"kit\"\n[package.metadata.meng.contributes]\ntoolkit = \"kit\"\n");
+        // From the application: its graph (the studio, a feature's dependency of it), then the workspace's other members.
+        const auto for_omui = project::contributions(root / "app", "omui");
+        expect(for_omui.has_value()) << (for_omui ? "" : for_omui.error());
+        if (!for_omui) return;
+        expect(eq(for_omui->size(), std::size_t{2}));
+        const auto player = std::ranges::find(*for_omui, std::string("dev-player"), &project::Contribution::role);
+        expect(player != for_omui->end() && player->program == "studio-player" && player->name == "studio-player" && player->package == "studio.player" &&
+               player->dir == (root / ".." / "studio" / "player").lexically_normal());
+        const auto only = project::contributions(root / "app", "omui", "designer");
+        expect(only && only->size() == 1 && only->front().program == "studio.designer");
+        const auto for_meng = project::contributions(root / "app", "meng", "toolkit");
+        expect(for_meng && for_meng->size() == 2) << "the studio, then the workspace's kit";
+        if (for_meng && for_meng->size() == 2) {
+            expect(for_meng->front().name == "studio" && for_meng->front().program == "studio") << "the nearest first";
+            expect(for_meng->back().name == "kit" && for_meng->back().program == "kit" && for_meng->back().package == "demo.kit");
+        }
+        // Nothing offered to a front end: none; no manifest: why.
+        expect(project::contributions(root / "app", "oweb").value_or(std::vector<project::Contribution>{{}}).empty());
+        expect(!project::contributions(root / "nowhere", "omui").has_value());
+        // How it is started: the program on PATH, else built and run in its package's directory.
+        project::Contribution absent{.program = "no-such-program-anywhere", .dir = root / "app"};
+        const auto started = project::launch_of(absent);
+        expect(started && !started->built && started->cwd == root / "app" && started->args.size() == 4 && started->args[2] == "no-such-program-anywhere");
+        expect(!project::launch_of(project::Contribution{.program = ""}).has_value()) << "a library's role has no program";
+    };
+
     "a workspace read: its members, their names, profiles and dependencies"_test = [] {
         const auto root = temp_dir() / "space";
         write(root / "mcpp.toml", "[workspace]\nmembers = [\"libs/*\", \"app\"]\n");

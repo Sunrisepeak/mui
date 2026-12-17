@@ -158,4 +158,118 @@ std::expected<Project, std::string> read(const std::filesystem::path& given) {
     return project;
 }
 
+namespace {
+
+// Every directory a manifest's path dependencies name, of every kind: its own tables, a feature's, a platform's.
+void path_dependencies(const toml::table& manifest, const std::filesystem::path& dir, std::vector<std::filesystem::path>& out) {
+    const auto from_table = [&](const toml::table& table) {
+        const auto walk = [&](const auto& self, const toml::table& level) -> void {
+            for (const auto& [_, value] : level)
+                if (const auto* inner = value.as_table()) {
+                    if (const auto path = (*inner)["path"].value<std::string>()) out.push_back((dir / mcpplibs::os::fs::from_utf8(*path)).lexically_normal());
+                    else if (!(*inner)["version"] && !(*inner)["git"]) self(self, *inner);  // a dotted name's inner keys
+                }
+        };
+        walk(walk, table);
+    };
+    for (const std::string_view section : {"dependencies", "dev-dependencies", "build-dependencies"})
+        if (const auto* table = manifest[section].as_table()) from_table(*table);
+    if (const auto* features = manifest["feature-deps"].as_table())
+        for (const auto& [_, table] : *features)
+            if (const auto* one = table.as_table()) from_table(*one);
+    if (const auto* platforms = manifest["target"].as_table())
+        for (const auto& [_, platform] : *platforms)
+            if (const auto* one = platform.as_table())
+                for (const std::string_view section : {"dependencies", "dev-dependencies", "build-dependencies"})
+                    if (const auto* table = (*one)[section].as_table()) from_table(*table);
+    if (const auto* shared = manifest.at_path("workspace.dependencies").as_table()) from_table(*shared);
+}
+
+// A workspace's members' directories ("dir/*" expanded).
+std::vector<std::filesystem::path> members_of(const toml::table& manifest, const std::filesystem::path& dir) {
+    std::vector<std::filesystem::path> out;
+    std::error_code error;
+    if (const auto* list = manifest.at_path("workspace.members").as_array())
+        for (const auto& entry : *list) {
+            const auto pattern = entry.value<std::string>();
+            if (!pattern) continue;
+            if (!pattern->ends_with("/*")) {
+                out.push_back((dir / mcpplibs::os::fs::from_utf8(*pattern)).lexically_normal());
+                continue;
+            }
+            for (const auto& child : std::filesystem::directory_iterator(dir / mcpplibs::os::fs::from_utf8(pattern->substr(0, pattern->size() - 2)), error))
+                if (std::filesystem::exists(child.path() / "mcpp.toml", error)) out.push_back(child.path().lexically_normal());
+        }
+    return out;
+}
+
+// The workspace `dir` is a member of: the nearest manifest above it with [workspace] that lists it.
+std::optional<std::filesystem::path> enclosing_workspace(const std::filesystem::path& dir) {
+    std::string problem;
+    for (auto above = dir.parent_path(); !above.empty(); above = above.parent_path()) {
+        std::error_code error;
+        if (std::filesystem::is_regular_file(above / "mcpp.toml", error))
+            if (const auto manifest = parsed(above / "mcpp.toml", problem); manifest && (*manifest)["workspace"]) {
+                const auto members = members_of(*manifest, above);
+                if (std::ranges::contains(members, dir)) return above;
+            }
+        if (above == above.parent_path()) break;
+    }
+    return std::nullopt;
+}
+
+}  // namespace
+
+std::expected<std::vector<Contribution>, std::string> contributions(const std::filesystem::path& given, std::string_view frontend, std::string_view role) {
+    std::error_code error;
+    std::filesystem::path root = std::filesystem::absolute(given, error).lexically_normal();
+    if (root.filename().empty()) root = root.parent_path();
+    std::string problem;
+    if (!parsed(root / "mcpp.toml", problem)) return std::unexpected(problem.empty() ? std::string("no mcpp.toml") : problem);
+    // Breadth first from the project, then the workspace it is a member of: the nearest first, each package once.
+    std::deque<std::filesystem::path> queue{root};
+    if (const auto workspace = enclosing_workspace(root)) queue.push_back(*workspace);
+    std::set<std::filesystem::path> seen;
+    std::vector<Contribution> found;
+    while (!queue.empty()) {
+        const std::filesystem::path dir = queue.front();
+        queue.pop_front();
+        if (!seen.insert(dir).second) continue;
+        const auto manifest = parsed(dir / "mcpp.toml", problem);
+        if (!manifest) continue;
+        if ((*manifest)["package"]) {
+            const auto space = (*manifest)["package"]["namespace"].value<std::string>();
+            const std::string name = (*manifest)["package"]["name"].value<std::string>().value_or("");
+            const std::string package = space ? std::format("{}.{}", *space, name) : name;
+            if (const auto* offered = manifest->at_path(std::format("package.metadata.{}.contributes", frontend)).as_table())
+                for (const auto& [key, value] : *offered) {
+                    if (!role.empty() && key.str() != role) continue;
+                    Contribution contribution{.frontend = std::string(frontend), .role = std::string(key.str()), .package = package, .dir = dir};
+                    if (const auto text = value.value<std::string>()) {
+                        contribution.name = contribution.program = *text;
+                    } else if (const auto* table = value.as_table()) {
+                        contribution.program = (*table)["program"].value<std::string>().value_or("");
+                        contribution.name = (*table)["name"].value<std::string>().value_or(contribution.program);
+                    } else {
+                        continue;
+                    }
+                    found.push_back(std::move(contribution));
+                }
+        }
+        std::vector<std::filesystem::path> next = members_of(*manifest, dir);
+        path_dependencies(*manifest, dir, next);
+        for (auto& one : next)
+            if (!seen.contains(one)) queue.push_back(std::move(one));
+    }
+    return found;
+}
+
+std::optional<Launch> launch_of(const Contribution& contribution) {
+    if (contribution.program.empty()) return std::nullopt;
+    if (const auto installed = mcpplibs::os::env::find_executable(contribution.program)) return Launch{.program = *installed, .built = true};
+    const auto mcpp = mcpplibs::os::env::find_executable("mcpp");
+    if (!mcpp) return std::nullopt;
+    return Launch{.program = *mcpp, .args = {"run", "-q", contribution.program, "--"}, .cwd = contribution.dir};
+}
+
 }  // namespace mlibs::project

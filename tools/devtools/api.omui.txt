@@ -360,6 +360,7 @@ namespace mlibs::devtools::repos {
     std::vector<std::string> problems;
     [[nodiscard]] std::optional<Landing> place(std::string_view path) const;
     [[nodiscard]] std::optional<std::string> external_of(std::string_view path) const;
+    [[nodiscard]] std::optional<std::string> origin(std::string_view repository, std::string_view path) const;
     [[nodiscard]] const Repository* find(std::string_view name) const;
     [[nodiscard]] std::vector<std::string> exported() const;
   };

@@ -170,6 +170,7 @@ members = [
     "modules/projects/gongfu/tools/devtools",
     "modules/projects/oweb/tools/devtools",
     "modules/projects/meng/tools/devtools",
+    "modules/projects/mstudio/tools/devtools",
     "showcase/tools/devtools",
     "site/tools/devtools",
     "system",

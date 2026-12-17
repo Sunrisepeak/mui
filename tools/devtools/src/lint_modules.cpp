@@ -179,6 +179,33 @@ std::vector<Problem> check_modules(const Workspace& workspace) {
             if (source.path.ends_with(".cppm")) interface_owner.try_emplace(std::string(module), package);
         }
     }
+    // … and each package beside the tree that the members reach ("../mlibs/…"): its interfaces' modules, each file the
+    // deepest package's (its own repository checks the rest of it).
+    {
+        std::vector<const Member*> by_depth;
+        for (const auto& external : workspace.externals)
+            if (external.data) by_depth.push_back(&external);
+        std::ranges::sort(by_depth, [](const Member* a, const Member* b) { return a->path.size() > b->path.size(); });
+        constexpr std::array skip{"target", ".git", ".mcpp", ".xlings", ".cache", "build", "node_modules", "fixtures", "tests"};
+        std::set<fs::path> taken;
+        for (const Member* external : by_depth) {
+            const std::string package = package_name(*external->data);
+            std::error_code error;
+            for (auto it = fs::recursive_directory_iterator(workspace.root / path_of(external->path), fs::directory_options::skip_permission_denied, error);
+                 it != fs::recursive_directory_iterator(); it.increment(error)) {
+                if (error) break;
+                if (it->is_directory(error)) {
+                    if (std::ranges::contains(skip, std::string_view(utf8_of(it->path().filename())))) it.disable_recursion_pending();
+                    continue;
+                }
+                if (it->path().extension() != ".cppm" || !taken.insert(it->path().lexically_normal()).second) continue;
+                for (const auto module : exported_modules(strip_comments(read_text(it->path()).value_or("")))) {
+                    owner.try_emplace(std::string(module), package);
+                    interface_owner.try_emplace(std::string(module), package);
+                }
+            }
+        }
+    }
 
     // imports
     std::map<std::tuple<std::string, bool, std::set<std::string>>, std::set<std::string>> reached;
@@ -242,15 +269,20 @@ std::vector<Problem> check_modules(const Workspace& workspace) {
     // module-closure: the libraries under modules/. A package's family is its primary module where it names one
     // (sunrisepeak.hanim's is hanim: hanim.studio, inside it, re-exports it as its own family's root).
     std::map<std::string, std::string> family;
+    for (const auto* group : {&workspace.members, &workspace.externals})
+        for (const auto& member : *group) {
+            if (!member.data) continue;
+            const std::string package = package_name(*member.data);
+            const auto* metadata = table_at(table_at(table_at(&*member.data, "package"), "metadata"), "openmui");
+            const std::string module = metadata && metadata->get("primary-module") ? metadata->get("primary-module")->value_or(std::string{}) : std::string{};
+            family[package] = module.empty() || module == "*" ? package : module;
+        }
     for (const auto& member : workspace.members) {
         if (!member.data) continue;
-        const std::string package = package_name(*member.data);
-        const auto* metadata = table_at(table_at(table_at(&*member.data, "package"), "metadata"), "openmui");
-        const std::string module = metadata && metadata->get("primary-module") ? metadata->get("primary-module")->value_or(std::string{}) : std::string{};
-        family[package] = module.empty() || module == "*" ? package : module;
-    }
-    for (const auto& member : workspace.members) {
-        if (!member.data || !member.path.starts_with("modules/")) continue;
+        // A library: under modules/ or components/ in its repository.
+        const Place at = workspace.place(member.path);
+        const std::string_view own = at.repository ? std::string_view(at.path) : std::string_view(member.path);
+        if (!own.starts_with("modules/") && !own.starts_with("components/")) continue;
         const std::string name = package_name(*member.data);
         std::set<std::string> listed;
         if (const auto* list = [&]() -> const toml::array* {

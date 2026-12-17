@@ -20,73 +20,32 @@ namespace {
 
 constexpr std::array skip_dirs{"target", ".git", ".mcpp", ".xlings", ".claude", ".cache", "build", "node_modules", "fixtures", ".venv", "__pycache__"};
 
-// Layers (D-80, D-82; convergence plan §9.2). A name says who owns a package, a directory which group it
-// is in, and the layer comes from this table: the longest path prefix that holds a member gives its layer,
-// so one project may span layers (hanim.core is base, hanim is gfx). A layer may depend on the layers
-// listed for it (path dependencies in [dependencies] and target dependencies).
+// Layers (D-80, D-82; convergence plan §9.2). A name says who owns a package, a directory which group it is in,
+// and the layer comes from its repository's table (its identity's `lint.layers`, design 2026-12-17 §5.1): the
+// longest prefix of its path there that holds a member gives its layer, so one project may span layers (hanim.core
+// is base, hanim is gfx). A layer may depend on the layers listed for it (path dependencies in [dependencies] and
+// target dependencies).
 //
-// The independent components (mlibs, hanim, mrender, meng's kernels below the UI) know nothing of omui
-// (D-55); omui never depends on the game layer (meng/game, D-161); gongfu's core depends on the standard
-// library alone, so that it can leave the repository unchanged, and the rest of gongfu on no UI.
-constexpr std::pair<std::string_view, std::string_view> path_layers[]{
-    // mlibs: the layer groups
+// The independent components (mlibs, hanim, mrender, meng's kernels below the UI) know nothing of omui (D-55);
+// omui never depends on the game layer (meng/game, D-161); gongfu's core depends on the standard library alone,
+// so that it can leave the repository unchanged, and the rest of gongfu on no UI.
+//
+// A repository whose identity states no table, and a path of none (the specification beside, the system's own),
+// take this one: the mlibs group directories, the build code and the consumers.
+constexpr std::pair<std::string_view, std::string_view> default_layers[]{
     {"modules/base/utils", "utils"},  // the bottom: small tools, the standard library alone
     {"modules/base", "base"},
     {"modules/gfx", "gfx"},
     {"modules/content", "content"},
     {"modules/media", "media"},
-    {"modules/base/mpal", "base"},  // the OS's services above mcpplibs.os: no UI, used by omui's hosts
-    // the projects (plan §9.2)
-    {"modules/projects/hanim/core", "base"},
-    {"modules/projects/hanim/timeline", "base"},  // tracks of clips, their file and edits: hanim.core and mlibs alone
-    {"modules/projects/hanim", "gfx"},
-    {"modules/projects/mrender", "gfx"},
-    {"modules/projects/mrender/text", "content"},  // text as the renderer draws it: above mlibs.text
-    {"modules/base/dynamics", "base"},  // the solver core (hanim and the engine use it, D-133, D-231)
-    {"modules/projects/meng/kernel/dynamics", "base"},  // the engine's families on it (cellular and matter use them)
-    {"modules/projects/meng/kernel/cellular", "base"},  // its CPU part
-    {"modules/projects/meng/kernel/cellular/rhi", "gfx"},
-    {"modules/projects/meng/kernel/cellular/present", "gfx"},  // cells to an mrender image
-    {"modules/projects/meng/kernel/audio", "media"},
-    {"modules/projects/meng/kernel/video", "media"},
-    {"modules/projects/meng/kernel/matter", "base"},     // materials, their states and laws (D-165)
-    {"modules/projects/meng/kernel/particles", "base"},  // things that fly in 3D, a carrier of matter (D-166)
-    {"modules/projects/meng/kernel/field", "base"},      // the air and its wind, a carrier of matter (M6.5 T5.2)
-    {"modules/projects/meng/kernel/matter/lab", "gfx"},  // the material lab: the lattice's presenter and the renderer's frame
-    {"modules/projects/meng/game", "game"},              // above the interface: world, input, net, ui (the bridge), runtime
-    {"modules/projects/gongfu", "gongfu"},
-    {"modules/projects/omui", "ui"},
-    {"modules/projects/omui/host", "host"},
-    {"modules/projects/omui/components", "components"},
-    {"modules/projects/omui/lang", "lang"},
-    {"modules/projects/omui/sdk", "sdk"},
-    {"modules/projects/omui/tools", "tools"},  // omui's toolkit: the command line, MCP, the generator (plan §4.5)
-    {"modules/projects/meng/tools", "tools"},  // the toolchain's total entry and its tools: every project's toolkit composed (D-305)
-    {"modules/base/mpal/tools", "tools"},  // each repository's own tool (design 2026-12-17 §5.1): on mlibs.devtools
-    {"modules/projects/mrender/tools", "tools"},
-    {"modules/projects/hanim/tools", "tools"},
-    {"modules/projects/gongfu/tools", "tools"},
-    {"modules/projects/oweb/tools", "tools"},
-    {"showcase/tools", "tools"},
-    {"site/tools", "tools"},
-    {"modules/projects/oweb", "site"},         // the site framework on omui, beside the game layer (0.1.0 plan §4.4, D-275)
     {"modules/ui", "ui"},
-    {"components", "components"},
-    {"lang", "lang"},
-    {"mgame", "game"},
     {"spec", "spec"},
-    // build code, tools and the consumers
     {"tools", "tools"},
     {"mcpp", "mcpp"},
-    {"modules/projects/omui/entry", "app"},  // omui's programs: the composition roots
     {"tests", "app"},
     {"examples", "app"},
-    {"showcase", "app"},
-    {"site", "app"},
     {".", "app"},
 };
-// A directory that is its own layer, not the prefix of one: gongfu's core.
-constexpr std::pair<std::string_view, std::string_view> exact_layers[]{{"modules/projects/gongfu", "gongfu.core"}};
 constexpr std::array independent{"utils", "base", "gfx", "content", "media"};
 
 struct Allowed {
@@ -166,12 +125,22 @@ constexpr std::string_view repos_table = "mui.repos.xdef.ts";
 
 const ProjectPart* project_of(const Projects& projects, std::string_view member);
 
-Projects read_projects(const fs::path& root) {
+// `under` below `place` ("." the root, "../mlibs" beside it).
+std::string joined(std::string_view place, std::string_view under) {
+    if (place.empty() || place == ".") return std::string(under.empty() ? "." : under);
+    return under.empty() || under == "." ? std::string(place) : std::format("{}/{}", place, under);
+}
+
+Projects read_projects(const Workspace& workspace) {
+    const fs::path& root = workspace.root;
     Projects projects;
     std::error_code error;
     std::vector<std::string> identities;
     for (auto& file : every_file(root))
         if (file.ends_with(".project.xdef.ts")) identities.push_back(std::move(file));
+    // The repositories beside the tree that its packages reach: each says who it is at its checkout's root.
+    for (const auto& repository : workspace.repositories)
+        if (repository.root.starts_with("../") && !repository.identity.empty()) identities.push_back(repository.identity);
     // Every directory under modules/projects/ is a project and says who it is.
     for (const auto& child : fs::directory_iterator(root / path_of(projects_root), error)) {
         if (!child.is_directory(error)) continue;
@@ -225,28 +194,39 @@ Projects read_projects(const fs::path& root) {
         }
         mlibs_said = mlibs_said || leaf == "mlibs";
         projects.parts.push_back({.path = place, .name = leaf, .project = leaf, .tier = *tier, .may = names(project["dependsOn"])});
+        // A part's path is its repository's (the identity lands at the repository's root): found here through the table
+        // or the repository's checkout; an identity that is no repository's root (a project below a tree that is none)
+        // names its parts from its own directory.
+        const Place where = workspace.place(file);
+        const bool root_of_repository = where.repository && where.repository->identity == file;
+        const auto in_tree = [&](std::string_view under) {
+            if (root_of_repository)
+                if (auto here = workspace.here(where.repository->name, under)) return *here;
+            return joined(place, under);
+        };
         for (const auto& part : project["parts"].items()) {
             const std::string under = part["path"].text().value_or(".");
             const auto own_tier = tier_of(part["tier"], *tier);
             if (!own_tier) projects.problems.push_back({"project-dag", file, std::format("a part ({}) names no tier of {} (D-231)", under, list_of(tiers))});
-            ProjectPart one{.path = under == "." ? place : std::format("{}/{}", place, under),
+            ProjectPart one{.path = in_tree(under),
                             .name = part["name"].text().value_or(leaf),
                             .project = leaf,
                             .tier = own_tier.value_or(*tier),
                             .exact = part["exact"].boolean().value_or(false),
                             .may = names(part["dependsOn"])};
-            for (const auto& [other, member] : part["through"].members())
-                one.through[other] = std::format("{}/{}", place, member.text().value_or(""));
+            for (const auto& [other, member] : part["through"].members()) one.through[other] = in_tree(member.text().value_or(""));
             projects.parts.push_back(std::move(one));
         }
     }
-    if (!mlibs_said) projects.parts.push_back({.path = "modules", .name = "mlibs", .project = "mlibs"});  // the foundation, as the specification
+    // The foundation, as the specification, where no identity says it: a tree that is no repository of its own.
+    if (!mlibs_said && workspace.own.empty()) projects.parts.push_back({.path = "modules", .name = "mlibs", .project = "mlibs"});
     projects.parts.push_back({.path = "spec", .name = "spec", .project = "spec"});
+    projects.parts.push_back({.path = "../spec", .name = "spec", .project = "spec"});  // a repository's checkout beside it
     // A repository's paths outside its identity's directory — mlibs' tools/devtools, omui's build plugins (mcpp/build:
     // a package below omui that builds with them would need omui to build), a consumer probe — are its project's, at
     // its tier, as mui.repos.xdef.ts lands them. mui's own (the system's records and tool) are no project's.
-    if (const auto table = repos::read(root); table && *table)
-        for (const auto& repository : (**table).repositories) {
+    if (workspace.table)
+        for (const auto& repository : workspace.table->repositories) {
             const auto home = std::ranges::find_if(projects.parts, [&](const ProjectPart& part) { return part.name == repository.name && part.project == repository.name; });
             if (home == projects.parts.end()) continue;
             const ProjectPart base = *home;
@@ -258,23 +238,30 @@ Projects read_projects(const fs::path& root) {
                 projects.parts.push_back(std::move(part));
             }
         }
-    // Every project an identity names is one of them.
-    std::set<std::string> known;
-    for (const auto& part : projects.parts) known.insert(part.name);
-    for (const auto& part : projects.parts)
-        for (const auto& other : part.may)
-            if (!known.contains(other))
-                projects.problems.push_back({"project-dag", part.path, std::format("{} may depend on {}: no project has that name", part.name, other)});
+    // Every project an identity names is one of them — where the tree holds them all (a repository of its own knows
+    // those its packages reach, not every one its identity may name).
+    if (workspace.own.empty()) {
+        std::set<std::string> known;
+        for (const auto& part : projects.parts) known.insert(part.name);
+        for (const auto& part : projects.parts)
+            for (const auto& other : part.may)
+                if (!known.contains(other))
+                    projects.problems.push_back({"project-dag", part.path, std::format("{} may depend on {}: no project has that name", part.name, other)});
+    }
     return projects;
 }
 
 const ProjectPart* project_of(const Projects& projects, std::string_view member) {
     for (const auto& part : projects.parts)
         if (part.exact && member == part.path) return &part;
+    // The longest part that holds the member; "." (a repository's identity at the tree's root) holds every path of the tree.
+    const auto length = [](const ProjectPart& part) { return part.path == "." ? std::size_t{0} : part.path.size() + 1; };
     const ProjectPart* best = nullptr;
     for (const auto& part : projects.parts) {
-        if (part.exact || !(member == part.path || (member.starts_with(part.path) && member.substr(part.path.size()).starts_with('/')))) continue;
-        if (!best || part.path.size() > best->path.size()) best = &part;
+        const bool holds = part.path == "." ? !member.starts_with("../")
+                                            : member == part.path || (member.starts_with(part.path) && member.substr(part.path.size()).starts_with('/'));
+        if (part.exact || !holds) continue;
+        if (!best || length(part) > length(*best)) best = &part;
     }
     return best;
 }
@@ -283,28 +270,25 @@ const ProjectPart* project_of(const Projects& projects, std::string_view member)
 constexpr std::array library_roots{"modules", "mgame", "components", "lang", "tools", "showcase", "mcpp"};
 constexpr std::array readme_roots{"modules", "mgame", "components", "lang", "tools", "tests", "examples", "showcase", "mcpp"};
 
-// The longest prefix of `member` in a table (".": the root, the shortest of all).
-template <std::size_t N>
-std::optional<std::string_view> longest(std::string_view member, const std::pair<std::string_view, std::string_view> (&table)[N]) {
-    std::optional<std::string_view> best, value;
+// The value of the longest prefix of `path` in a table of (prefix, value) rows ("." the root, the shortest of all).
+std::optional<std::string> longest(std::string_view path, const auto& table) {
+    std::optional<std::string> value;
+    std::size_t best = 0;
     for (const auto& [prefix, named] : table) {
-        if (!(prefix == "." || member == prefix || (member.starts_with(prefix) && member.substr(prefix.size()).starts_with('/')))) continue;
-        if (!best || *best == "." || prefix.size() > best->size()) {
-            best = prefix;
-            value = named;
+        const std::string_view head = prefix;
+        const bool everything = head == "." || head.empty();
+        if (!(everything || path == head || (path.starts_with(head) && path.substr(head.size()).starts_with('/')))) continue;
+        const std::size_t length = everything ? 0 : head.size() + 1;
+        if (!value || length > best) {
+            best = length;
+            value = std::string(named);
         }
     }
     return value;
 }
 
-std::optional<std::string_view> layer_of(std::string_view member) {
-    for (const auto& [path, layer] : exact_layers)
-        if (member == path) return layer;
-    return longest(member, path_layers);
-}
-
-const Allowed* rule_for(std::string_view member) {
-    const auto layer = layer_of(member);
+const Allowed* rule_for(const Workspace& workspace, std::string_view member) {
+    const auto layer = layer_of(workspace, member);
     if (!layer) return nullptr;
     const auto& table = layer_rules();
     const auto found = std::ranges::find(table, *layer, &Allowed::layer);
@@ -336,6 +320,53 @@ bool has_skipped_part(std::string_view path) {
     for (auto part : std::views::split(path, '/'))
         if (std::ranges::contains(skip_dirs, std::string_view(part.begin(), part.end()))) return true;
     return false;
+}
+
+// A path beside the tree's checkout ("../mlibs/modules/base/math"): the checkout that holds it ("../mlibs").
+std::string checkout_of(std::string_view path) {
+    std::size_t at = 0;
+    while (path.substr(at).starts_with("../")) at += 3;
+    const auto slash = path.find('/', at);
+    return std::string(path.substr(0, slash == std::string_view::npos ? path.size() : slash));
+}
+
+// The identities directly in a directory of the tree ("" its root): `<name>.project.xdef.ts`.
+std::vector<std::string> identities_in(const fs::path& root, std::string_view directory) {
+    std::vector<std::string> out;
+    std::error_code error;
+    for (const auto& entry : fs::directory_iterator(root / path_of(directory), error)) {
+        const std::string name = utf8_of(entry.path().filename());
+        if (name.ends_with(".project.xdef.ts") && entry.is_regular_file(error)) out.push_back(directory.empty() ? name : std::format("{}/{}", directory, name));
+    }
+    std::ranges::sort(out);
+    return out;
+}
+
+// What an identity's `lint` says of its repository's paths (design 2026-12-17 §5.1).
+void read_lint(mlibs::json::Node lint, RepositoryData& data, std::vector<Problem>& problems) {
+    if (!lint) return;
+    if (!lint.is_object()) {
+        problems.push_back({"project-dag", data.identity, "`lint` is an object: what the lint keeps of the repository's paths (layers, closures, scripts …)"});
+        return;
+    }
+    const auto texts = [](mlibs::json::Node list) {
+        std::vector<std::string> out;
+        for (const auto& item : list.items())
+            if (auto text = item.text()) out.push_back(std::move(*text));
+        return out;
+    };
+    for (const auto& [path, layer] : lint["layers"].members()) data.layers.emplace_back(std::string(path), layer.text().value_or(""));
+    for (const auto& [path, layer] : lint["exactLayers"].members()) data.exact_layers.emplace_back(std::string(path), layer.text().value_or(""));
+    data.deterministic = texts(lint["deterministic"]);
+    data.agent_surface = texts(lint["agentSurface"]);
+    for (const auto& [path, why] : lint["owed"].members()) data.owed.emplace_back(std::string(path), why.text().value_or(""));
+    for (const auto& rule : lint["closures"].items())
+        data.closures.push_back({.package = rule["package"].text().value_or(""), .only = texts(rule["only"]), .never = texts(rule["never"])});
+    for (const auto& script : lint["scripts"].items())
+        data.scripts.push_back({.pattern = script["pattern"].text().value_or(""),
+                                .kind = script["kind"].text().value_or(""),
+                                .why = script["why"].text().value_or(""),
+                                .until = script["until"].text().value_or("")});
 }
 
 }  // namespace
@@ -399,12 +430,152 @@ Workspace Workspace::read(const fs::path& root) {
             member.missing = std::move(found.missing);
             member.inherited = std::move(found.answered);
         }
+    // The packages the members reach beside the tree (another repository's checkout, "../mlibs/…"), and those they
+    // reach in turn: read for what they are (their names, modules, labels, slots), as their own repository checks them.
+    {
+        std::set<std::string> seen;
+        std::vector<std::string> open;
+        const auto reach = [&](const Member& member) {
+            for (const auto& edge : edges_of(workspace, member))
+                if (edge.dependency.starts_with("../")) open.push_back(edge.dependency);
+        };
+        for (const auto& member : workspace.members) reach(member);
+        while (!open.empty()) {
+            const std::string path = std::move(open.back());
+            open.pop_back();
+            if (!seen.insert(path).second) continue;
+            auto manifest = read_text(root / path_of(path) / "mcpp.toml");
+            if (!manifest) continue;
+            Member external{.path = path, .text = std::move(*manifest)};
+            external.data = parse(external.text, external.error);
+            reach(external);
+            workspace.externals.push_back(std::move(external));
+        }
+        std::ranges::sort(workspace.externals, {}, &Member::path);
+    }
+    // The repositories and what each one's identity says of its paths (`lint`).
+    std::error_code error;
+    if (fs::exists(root / path_of(repos::table_file), error))
+        if (auto table = repos::read(root); table && *table) workspace.table = std::move(**table);
+    const auto registry = mlibs::xdef::Registry::read(root);
+    const auto add = [&](std::string name, std::string directory, std::string identity) {
+        RepositoryData data{.name = std::move(name), .root = std::move(directory), .identity = std::move(identity)};
+        if (registry && !data.identity.empty())
+            if (const auto made = mlibs::xdef::snapshot(root / path_of(data.identity), *registry))
+                if (const auto document = mlibs::json::Document::parse(*made, data.identity))
+                    read_lint(document->root()["project"]["lint"], data, workspace.problems);
+        workspace.repositories.push_back(std::move(data));
+    };
+    const auto leaf_of = [](std::string_view file) {
+        const std::string_view name = file.substr(file.rfind('/') == std::string_view::npos ? 0 : file.rfind('/') + 1);
+        return std::string(name.substr(0, name.size() - std::string_view(".project.xdef.ts").size()));
+    };
+    if (workspace.table) {
+        // mui: the table's repositories, each identity where its root's file comes from.
+        for (const auto& repository : workspace.table->repositories) {
+            const auto identity = workspace.table->origin(repository.name, repository.name + ".project.xdef.ts");
+            add(repository.name, workspace.table->origin(repository.name, "").value_or(""),
+                identity && fs::exists(root / path_of(*identity), error) ? *identity : std::string());
+        }
+    } else {
+        // A repository of its own: the identity at its root. A tree that is none (a planted one): each project's below it.
+        auto here = identities_in(root, "");
+        if (!here.empty()) workspace.own = leaf_of(here.front());
+        if (here.empty())
+            for (auto& file : every_file(root))
+                if (file.ends_with(".project.xdef.ts")) here.push_back(std::move(file));
+        for (const auto& file : here) add(leaf_of(file), file.contains('/') ? file.substr(0, file.rfind('/')) : std::string(), file);
+        // The checkouts beside it that its packages reach, each with its identity (the specification's has none).
+        std::set<std::string> checkouts;
+        for (const auto& external : workspace.externals) checkouts.insert(checkout_of(external.path));
+        for (const auto& checkout : checkouts) {
+            const auto found = identities_in(root, checkout);
+            add(found.empty() ? checkout.substr(checkout.rfind('/') + 1) : leaf_of(found.front()), checkout, found.empty() ? std::string() : found.front());
+        }
+    }
     return workspace;
 }
 
 const Member* Workspace::find(std::string_view path) const {
-    const auto found = std::ranges::find(members, path, &Member::path);
-    return found == members.end() ? nullptr : &*found;
+    if (const auto found = std::ranges::find(members, path, &Member::path); found != members.end()) return &*found;
+    const auto found = std::ranges::find(externals, path, &Member::path);
+    return found == externals.end() ? nullptr : &*found;
+}
+
+const RepositoryData* Workspace::repository(std::string_view name) const {
+    const auto found = std::ranges::find(repositories, name, &RepositoryData::name);
+    return found == repositories.end() ? nullptr : &*found;
+}
+
+Place Workspace::place(std::string_view path) const {
+    if (path == ".") path = "";
+    if (table) {
+        if (table->external_of(path)) return {nullptr, std::string(path)};
+        if (const auto landed = table->place(path)) return {repository(table->repositories[landed->repository].name), landed->path};
+        // A package's directory whose files are taken one by one (gongfu's core): where its manifest lands.
+        if (const auto landed = table->place(std::format("{}/mcpp.toml", path)); landed && landed->path.ends_with("mcpp.toml")) {
+            const std::string_view at = std::string_view(landed->path).substr(0, landed->path.size() - std::string_view("mcpp.toml").size());
+            return {repository(table->repositories[landed->repository].name), std::string(at.empty() ? at : at.substr(0, at.size() - 1))};
+        }
+        return {nullptr, std::string(path)};
+    }
+    // The deepest repository whose directory holds it ("" the tree's root holds what does not climb out of it).
+    const RepositoryData* best = nullptr;
+    for (const auto& data : repositories) {
+        if (data.root.empty() ? path.starts_with("../") : !repos::within(path, data.root)) continue;
+        if (!best || data.root.size() > best->root.size()) best = &data;
+    }
+    if (!best) return {nullptr, std::string(path)};
+    if (best->root.empty()) return {best, std::string(path)};
+    return {best, path.size() > best->root.size() ? std::string(path.substr(best->root.size() + 1)) : std::string()};
+}
+
+std::optional<std::string> Workspace::here(std::string_view name, std::string_view path) const {
+    if (path == ".") path = "";
+    if (table) {
+        auto found = table->origin(name, path);
+        if (found && found->empty()) found = ".";
+        return found;
+    }
+    const RepositoryData* data = repository(name);
+    if (!data) return std::nullopt;
+    if (data->root.empty()) return std::string(path.empty() ? std::string_view(".") : path);
+    return path.empty() ? data->root : std::format("{}/{}", data->root, path);
+}
+
+std::vector<const RepositoryData*> Workspace::checked() const {
+    std::vector<const RepositoryData*> out;
+    for (const auto& data : repositories)
+        if (table || !data.root.starts_with("../")) out.push_back(&data);
+    return out;
+}
+
+std::optional<std::string> layer_of(const Workspace& workspace, std::string_view path) {
+    const Place at = workspace.place(path);
+    if (at.repository && (!at.repository->layers.empty() || !at.repository->exact_layers.empty())) {
+        for (const auto& [exact, layer] : at.repository->exact_layers)
+            if (at.path == exact) return layer;
+        if (auto layer = longest(at.path, at.repository->layers)) return layer;
+    }
+    // The default table, on the path in this tree with what climbs out of it taken off (the specification beside it is spec).
+    std::string_view rest = path;
+    while (rest.starts_with("../")) rest.remove_prefix(3);
+    return longest(rest, default_layers);
+}
+
+std::vector<std::string> deterministic_members(const Workspace& workspace) {
+    std::vector<std::string> out;
+    for (const RepositoryData* data : workspace.checked())
+        for (const auto& path : data->deterministic)
+            if (auto here = workspace.here(data->name, path)) out.push_back(std::move(*here));
+    return out;
+}
+
+bool says_agent_surface(const Workspace& workspace, std::string_view member) {
+    const Place at = workspace.place(member);
+    return at.repository && std::ranges::any_of(at.repository->agent_surface, [&](const std::string& prefix) {
+               return prefix == "." || repos::within(at.path, prefix);
+           });
 }
 
 std::vector<std::pair<std::string, const toml::node*>> flatten(const toml::table& table, std::string prefix) {
@@ -426,16 +597,16 @@ std::string resolved(std::string_view member, std::string_view relative) {
     std::string text = utf8_of(joined);
     while (text.ends_with('/')) text.pop_back();
     if (text.empty() || text == ".") return ".";
-    if (text.starts_with("..")) return {};
     return text;
 }
 
 std::vector<Edge> edges_of(const Workspace& workspace, const Member& member) {
     std::vector<Edge> out;
     if (!member.data) return out;
-    // The root's table (D-311): an entry a member inherits by `workspace = true`, by its key.
+    // The root's table (D-311): an entry a member inherits by `workspace = true`, by its key. A package beside the
+    // tree inherits from its own repository's root, which names no path of this tree.
     std::map<std::string, const toml::table*> inherited;
-    if (workspace.root_data)
+    if (workspace.root_data && !member.path.starts_with("../"))
         if (const auto* space = table_at(*workspace.root_data, "workspace"))
             if (const auto* table = table_at(*space, "dependencies"))
                 for (const auto& [name, node] : flatten(*table))
@@ -481,6 +652,7 @@ std::vector<Problem> check_manifests(const Workspace& workspace) {
     }
     std::set<std::string> listed;
     for (const auto& member : workspace.members) listed.insert(member.path);
+    const auto deterministic = deterministic_members(workspace);
 
     // Every manifest under the tree is a listed member (the templates' are not packages).
     std::error_code error;
@@ -529,9 +701,10 @@ std::vector<Problem> check_manifests(const Workspace& workspace) {
         // A member that inherits (`x.workspace = true`) a key the root's [workspace.dependencies] does not name.
         for (const auto& name : member.missing)
             add("manifest", member.path, std::format("{} inherits from the root's [workspace.dependencies], which does not name it: add its source there", name));
-        const Allowed* allowed = rule_for(member.path);
+        const Allowed* allowed = rule_for(workspace, member.path);
         if (!allowed) {
-            add("layering", member.path, "a member in no known layer; add it to the lint's layer table (tools/devtools/src/lint_manifests.cpp)");
+            add("layering", member.path, std::format("a member in no known layer ({}): give its path one in its repository's identity (`lint.layers`)",
+                                                     layer_of(workspace, member.path).value_or("none")));
             continue;
         }
         std::vector<const toml::table*> tables{table_at(*member.data, "dependencies")};
@@ -547,14 +720,14 @@ std::vector<Problem> check_manifests(const Workspace& workspace) {
                 if (!path) continue;
                 const std::string dependency = resolved(member.path, *path);
                 if (dependency.empty()) continue;
-                const auto layer = layer_of(dependency);
-                if (layer && std::ranges::contains(allowed->may, *layer)) continue;
-                const auto own = layer_of(member.path);
-                add(own && std::ranges::contains(independent, *own) ? "modules" : "layering", member.path,
+                const auto layer = layer_of(workspace, dependency);
+                if (layer && std::ranges::contains(allowed->may, std::string_view(*layer))) continue;
+                const auto own = layer_of(workspace, member.path);
+                add(own && std::ranges::contains(independent, std::string_view(*own)) ? "modules" : "layering", member.path,
                     std::format("depends on {} ({}); allowed layers: {}", dependency, name, allowed->may.empty() ? std::string("std only") : list_of(allowed->may)));
             }
         }
-        if (std::ranges::contains(deterministic_members(), std::string_view(member.path))) {
+        if (std::ranges::contains(deterministic, member.path)) {
             std::string flags;
             if (const auto* build = table_at(*member.data, "build"))
                 if (const auto* list = build->get("cxxflags") ? build->get("cxxflags")->as_array() : nullptr)
@@ -574,8 +747,9 @@ std::vector<Problem> check_manifests(const Workspace& workspace) {
 }
 
 std::vector<Problem> check_projects(const Workspace& workspace) {
-    const Projects projects = read_projects(workspace.root);
+    const Projects projects = read_projects(workspace);
     std::vector<Problem> problems = projects.problems;
+    std::ranges::copy(workspace.problems, std::back_inserter(problems));
     for (const auto& member : workspace.members) {
         const ProjectPart* own = project_of(projects, member.path);
         if (!own || !member.data) continue;

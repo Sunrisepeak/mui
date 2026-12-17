@@ -11,4 +11,9 @@ export default defineProject({
     layer: 5,
     repository: "https://github.com/meng-engine/site",
     dependsOn: ["mlibs", "mrender", "hanim", "omui", "oweb", "meng", "mstudio", "spec"],
+    // What the lint keeps of its paths (design 2026-12-17 §5.1): the site draws in two dimensions and links nothing of three.
+    lint: {
+        layers: { tools: "tools" },
+        closures: [{ package: "site", never: ["mrender.mesh", "mrender.scene"] }],
+    },
 });

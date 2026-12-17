@@ -27,15 +27,6 @@ constexpr std::string_view the_header = "spec/include/openmui.h";
 constexpr char proc_chars[]{'/', 'p', 'r', 'o', 'c', '/'};
 constexpr std::string_view proc_dir{proc_chars, sizeof proc_chars};
 
-// Members whose results are part of A-level conformance (identical bits): no libm transcendental.
-constexpr std::string_view deterministic[]{
-    "modules/base/math",         "modules/base/utils",           "modules/projects/omui/native",   "modules/projects/meng/kernel/audio",
-    "modules/projects/meng/kernel/video", "modules/base/dynamics", "modules/projects/meng/kernel/dynamics", "modules/projects/meng/kernel/particles",
-    "modules/projects/meng/kernel/field", "showcase/widget-breakout/headless", "showcase/glade/headless", "modules/projects/hanim/core",
-    "modules/projects/hanim",    "modules/projects/mrender/raster", "modules/content/layout",       "modules/base/geom",
-    "modules/projects/mrender/graph", "modules/projects/mrender/vector", "modules/projects/mrender/text", "modules/content/text",
-    "modules/content/i18n",      "modules/projects/omui/view",    "showcase/promo-video"};
-
 // The forwarders M1 removed (D-106): code names the owner.
 constexpr std::array legacy_modules{
     "openmui.raster", "openmui.simulation.cellular.rhi.cts", "openmui.rhi.cts", "openmui.memory", "openmui.geom", "openmui.unicode",
@@ -87,7 +78,7 @@ constexpr Rule all_rules[]{
     {"lead", "the signature features against the lead ledger; the lead pages are the ledger's (D-135)"},
     {"tooling", "a library or engine imports no toolkit (a member of kind \"tool\"); tools sit on top (plan §4.5)"},
     {"splittable", "a project reaches nothing of the repository's tools/ by a path: it can leave as a repository (plan §4.5)"},
-    {"scripts", "no script but the allowlist's kinds, each with its reason (tools/lint/scripts.allow.xdef.json, D-206)"},
+    {"scripts", "no script but those a repository keeps (its identity's `lint.scripts`), each of a kind and with its reason (D-206)"},
     {"claims", "a public document's ratio against another project is a claim of docs/release.claims.xdef.json, with evidence (D-193)"},
     {"platform-table", "every cell of docs/release.platforms.xdef.json is real, software, unverified or unsupported, with its evidence or need (D-201)"},
     {"docs-code", "a guide's code is a member's file CI runs (<!-- code: file#region -->) or ```sh; en and zh keep the same headings (plan §6.3)"},
@@ -226,7 +217,7 @@ struct Patterns {
 };
 
 void check_source(std::string_view rel, std::string_view text, const Patterns& re, std::span<const Capability> owners,
-                  std::vector<Problem>& problems) {
+                  std::span<const std::string> deterministic, std::vector<Problem>& problems) {
     const std::string code = strip_comments(text);
     const auto lines = lines_of(code);
     const auto raw = lines_of(text);
@@ -337,9 +328,9 @@ void check_source(std::string_view rel, std::string_view text, const Patterns& r
         }
     }
 
-    for (std::string_view member : deterministic_members()) {
+    for (const std::string& member : deterministic) {
         // A conformance suite kept as its owner's feature (src/cts/) is a test's code: what it measures runs elsewhere.
-        if (!rel.starts_with(std::string(member) + "/src/") || rel.starts_with(std::string(member) + "/src/cts/")) continue;
+        if (!rel.starts_with(member + "/src/") || rel.starts_with(member + "/src/cts/")) continue;
         for (std::size_t index = 0; index < lines.size(); ++index) {
             std::match_results<std::string_view::const_iterator> found;
             if (lines[index].contains("std::") && std::regex_search(lines[index].begin(), lines[index].end(), found, re.transcendental))
@@ -349,7 +340,7 @@ void check_source(std::string_view rel, std::string_view text, const Patterns& r
     }
 }
 
-std::vector<Problem> check_sources(const fs::path& root, std::span<const Capability> owners) {
+std::vector<Problem> check_sources(const fs::path& root, std::span<const Capability> owners, std::span<const std::string> deterministic) {
     static const Patterns patterns;
     const auto files = source_files(root);
     // The files are independent: shared out among the machine's threads, each its own list, joined in the files' order.
@@ -363,7 +354,7 @@ std::vector<Problem> check_sources(const fs::path& root, std::span<const Capabil
                 for (std::size_t index = next++; index < files.size(); index = next++) {
                     const auto& rel = files[index];
                     const auto text = read_text(root / path_of(rel));
-                    if (text) check_source(rel, *text, patterns, owners, found[index]);
+                    if (text) check_source(rel, *text, patterns, owners, deterministic, found[index]);
                 }
             });
     }
@@ -374,11 +365,39 @@ std::vector<Problem> check_sources(const fs::path& root, std::span<const Capabil
 
 fs::path owners_file(const fs::path& root) { return root / "tools" / "lint" / "capabilities.owners.xdef.json"; }
 
+// The owners' paths in this tree. `<repository>:<path>` is a path of that repository (design 2026-12-17 §5.1), found
+// here through the system's table or a repository's own root; one of a repository this tree does not hold is left out,
+// and a capability whose `within` names only such paths looks nowhere here. A path without a repository is the tree's.
+std::vector<Capability> localised(std::vector<Capability> owners, const Workspace& workspace) {
+    const auto local = [&](const std::string& entry) -> std::optional<std::string> {
+        const auto colon = entry.find(':');
+        if (colon == std::string::npos || entry.substr(0, colon).contains('/')) return entry;
+        std::string_view rest = std::string_view(entry).substr(colon + 1);
+        const bool directory = rest.ends_with('/');
+        if (directory) rest.remove_suffix(1);
+        const auto here = workspace.here(entry.substr(0, colon), rest);
+        if (!here) return std::nullopt;
+        if (*here == ".") return std::string();  // the tree's root: every path
+        return directory ? *here + "/" : *here;
+    };
+    std::vector<Capability> out;
+    for (auto& capability : owners) {
+        std::vector<std::string> mine, within;
+        for (const auto& entry : capability.mine)
+            if (auto path = local(entry)) mine.push_back(std::move(*path));
+        for (const auto& entry : capability.within)
+            if (auto path = local(entry)) within.push_back(std::move(*path));
+        if (!capability.within.empty() && within.empty()) continue;
+        capability.mine = std::move(mine);
+        capability.within = std::move(within);
+        out.push_back(std::move(capability));
+    }
+    return out;
+}
+
 }  // namespace
 
 std::span<const Rule> rules() noexcept { return all_rules; }
-
-std::span<const std::string_view> deterministic_members() noexcept { return deterministic; }
 
 std::string strip_comments(std::string_view text) {
     std::string out;
@@ -433,10 +452,13 @@ std::string strip_comments(std::string_view text) {
 
 namespace {
 
-std::vector<Problem> run_with(const fs::path& root, std::span<const std::string> only, std::span<const Closure> closures,
-                              std::span<const std::pair<std::string, std::string>> owed) {
-    const auto owners = owners_of(owners_file(root));
+// The rules over a tree: the closures and the owed list its repositories' identities say, unless a case plants its own.
+std::vector<Problem> run_with(const fs::path& root, std::span<const std::string> only, const std::vector<Closure>* planted_closures,
+                              const std::vector<std::pair<std::string, std::string>>* planted_owed) {
     const auto workspace = Workspace::read(root);
+    const auto owners = localised(owners_of(owners_file(root)), workspace);
+    const auto closures = planted_closures ? *planted_closures : repository_closures(workspace);
+    const auto owed = planted_owed ? *planted_owed : repository_owed(workspace);
     auto problems = check_manifests(workspace);
     const bool readable = std::ranges::none_of(problems, [](const Problem& problem) { return problem.rule == "toml"; });
     if (readable) {  // the other rules read the manifests
@@ -445,7 +467,7 @@ std::vector<Problem> run_with(const fs::path& root, std::span<const std::string>
                              check_data(workspace, owed), check_docs(workspace)})
             std::ranges::move(found, std::back_inserter(problems));
     }
-    std::ranges::move(check_sources(root, owners), std::back_inserter(problems));
+    std::ranges::move(check_sources(root, owners, deterministic_members(workspace)), std::back_inserter(problems));
     if (fs::exists(root / ".agents/docs/evaluation/lead.features.xdef.json"))
         for (auto& [where, what] : lead::problems(root)) problems.push_back({"lead", std::move(where), std::move(what)});
     // api: a listing committed beside a package is the surface its interface units export now — a change to one is
@@ -506,9 +528,7 @@ std::vector<Problem> select(std::vector<Problem> problems, std::span<const std::
     return problems;
 }
 
-std::vector<Problem> run(const fs::path& root, std::span<const std::string> only) {
-    return run_with(root, only, repository_closures(), repository_owed());
-}
+std::vector<Problem> run(const fs::path& root, std::span<const std::string> only) { return run_with(root, only, nullptr, nullptr); }
 
 namespace {
 
@@ -598,7 +618,10 @@ void plant(const fs::path& root, const Planted& planted, const fs::path& owners_
         const std::string leaf = utf8_of(child.path().filename());
         const fs::path identity = child.path() / path_of(leaf + ".project.xdef.ts");
         if (fs::exists(identity, error)) continue;
-        write(identity, std::format("import {{ defineProject }} from \"mlibs/define\";\nexport default defineProject({{ name: \"{}\", tier: \"foundation\", dependsOn: [\"mlibs\"] }});\n", leaf));
+        // Its packages each say their agent surface (`lint.agentSurface`), as a project's do.
+        write(identity, std::format("import {{ defineProject }} from \"mlibs/define\";\nexport default defineProject({{ name: \"{}\", tier: \"foundation\", "
+                                    "dependsOn: [\"mlibs\"], lint: {{ agentSurface: [\".\"] }} }});\n",
+                                    leaf));
     }
 }
 
@@ -611,7 +634,10 @@ int self_test(const fs::path& repository, const fs::path& scratch, std::ostream&
         {"naming", "modules/ui/core/src/a.cpp", "namespace mui { }\n"},
         {"exceptions", "modules/base/hanim/core/src/e.cpp", "void f() { throw 1; }\n"},
         {"paths", "modules/ui/core/src/p.cpp", "std::string f(const std::filesystem::path& p) { return p.string(); }\n"},
-        {"determinism", "modules/base/math/src/d.cpp", "double f(double x) { return std::sin(x); }\n"},
+        // a member its repository's identity calls deterministic (`lint.deterministic`)
+        {.rule = "determinism", .path = "modules/base/math/src/d.cpp", .text = "double f(double x) { return std::sin(x); }\n",
+         .files = {{"modules/base/math/math.project.xdef.ts", "import { defineProject } from \"mlibs/define\";\nexport default defineProject({ name: \"math\", "
+                                                             "tier: \"foundation\", dependsOn: [], lint: { deterministic: [\".\"] } });\n"}}},
         {"platform", "modules/ui/core/src/native/io.cpp", "module;\n#include <unistd.h>\nmodule x;\n"},
         {"testing", "modules/ui/core/src/t.cpp", "module x;\nimport mlibs.testing;\n"},
         {"cmdline", "tools/x/src/main.cpp",
@@ -705,7 +731,8 @@ int self_test(const fs::path& repository, const fs::path& scratch, std::ostream&
     for (const auto& planted : cases) {
         plant(root, planted, table);
         std::vector<Problem> found, other;
-        for (auto& problem : run_with(root, {}, planted.closures, {})) {
+        const std::vector<std::pair<std::string, std::string>> none_owed;
+        for (auto& problem : run_with(root, {}, &planted.closures, &none_owed)) {
             const bool mine = problem.rule == planted.rule && (planted.capability.empty() || problem.message.starts_with(planted.capability + ":"));
             if (mine) found.push_back(std::move(problem));
             else if (!std::ranges::contains(planted.also_unexpected, problem.rule)) other.push_back(std::move(problem));

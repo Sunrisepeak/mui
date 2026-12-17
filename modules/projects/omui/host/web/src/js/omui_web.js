@@ -1164,6 +1164,8 @@ addToLibrary({
   $omuiSoundElement__deps: ['$omuiSound'],
   $omuiSoundElement: function () {
     var s = omuiSound;
+    // A page without media elements (a test's document) has no sound to play.
+    if (!s.audio && typeof Audio === 'undefined') return null;
     if (!s.audio) {
       s.audio = new Audio();
       s.audio.preload = 'auto';
@@ -1229,6 +1231,7 @@ addToLibrary({
       return 1;
     }
     var a = omuiSoundElement();
+    if (!a) return 0;
     if (s.url !== url) {
       a.pause();
       s.url = url; s.ready = false; s.drift = []; s.times = [];
@@ -1257,7 +1260,7 @@ addToLibrary({
       window.removeEventListener('pointerup', prime, true);
       window.removeEventListener('keydown', prime, true);
       var a = omuiSoundElement();
-      if (a.src) return;
+      if (!a || a.src) return;
       a.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAgLsAAAB3AQACABAAZGF0YQAAAAA=';
       var played = a.play();
       if (played && played.then) played.then(function () { if (!omuiSound.ready) a.pause(); }).catch(function () {});

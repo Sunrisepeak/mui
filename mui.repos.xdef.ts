@@ -17,7 +17,9 @@ const oweb = "modules/projects/oweb";
 const works = ["fighting", "glade", "kiln", "promo-video", "quay", "swarm", "widget-breakout"];
 
 export default defineRepos({
-    shared: [".clang-format", ".gitattributes", ".gitignore", ".xlings.json", "LICENSE"],
+    // What every repository carries: its build's settings, the licence, and the two tables the lint reads in each one
+    // (which owner has each capability, every package's licences).
+    shared: [".clang-format", ".gitattributes", ".gitignore", ".xlings.json", "LICENSE", "tools/lint/capabilities.owners.xdef.json", "tools/lint/licenses.toml"],
     // Another organisation's repository, taken by git (the specification, openlifa/openmui).
     external: { spec: "https://github.com/openlifa/openmui" },
     repos: [

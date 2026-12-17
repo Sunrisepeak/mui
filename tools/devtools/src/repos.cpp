@@ -32,6 +32,32 @@ std::optional<std::string> Table::external_of(std::string_view path) const {
     return std::nullopt;
 }
 
+std::optional<std::string> Table::origin(std::string_view repository, std::string_view path) const {
+    const Repository* found = find(repository);
+    if (!found) return std::nullopt;
+    std::optional<std::string> best;
+    std::size_t length = 0;
+    for (const auto& [from, to] : found->paths)
+        if (within(path, to) && (!best || to.size() >= length)) {
+            length = to.size();
+            const std::string_view rest = to.empty() ? path : path.size() > to.size() ? path.substr(to.size() + 1) : std::string_view{};
+            best = rest.empty() ? from : from.empty() ? std::string(rest) : std::format("{}/{}", from, rest);
+        }
+    if (best) return best;
+    // A directory whose files are taken one by one (gongfu's core: its manifest, sources and tests): the directory they
+    // all come from, when it is one.
+    std::optional<std::string> below;
+    for (const auto& [from, to] : found->paths) {
+        if (to.empty() || to == path || !within(to, path)) continue;
+        const std::string_view suffix = path.empty() ? std::string_view(to) : std::string_view(to).substr(path.size() + 1);
+        if (!from.ends_with(suffix) || (from.size() > suffix.size() && from[from.size() - suffix.size() - 1] != '/')) return std::nullopt;
+        const std::string candidate = from.size() == suffix.size() ? std::string() : from.substr(0, from.size() - suffix.size() - 1);
+        if (below && *below != candidate) return std::nullopt;
+        below = candidate;
+    }
+    return below;
+}
+
 const Repository* Table::find(std::string_view name) const {
     const auto found = std::ranges::find(repositories, name, &Repository::name);
     return found == repositories.end() ? nullptr : &*found;

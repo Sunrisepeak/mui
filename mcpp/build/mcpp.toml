@@ -27,6 +27,7 @@ maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint
 separate = "build-stage: omui's build plugins"
 primary-module = "*"  # a collection: each plugin its own module (omui.build.plan, .contracts, .embed, .toy)
 kind = "rules"
+agent = { library = "build code: the plugins a build runs to make sources, carried data and packs; nothing an agent reaches at run time" }
 
 [build]
 sources = ["src/*.cppm", "src/*/*.cppm", "src/*/*.cpp"]

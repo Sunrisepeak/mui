@@ -29,6 +29,9 @@ struct Table {
     [[nodiscard]] std::optional<Landing> place(std::string_view path) const;
     // The external repository a path is in (the specification's), by its path here.
     [[nodiscard]] std::optional<std::string> external_of(std::string_view path) const;
+    // The other way: the path here a repository's path comes from (its longest mapping holding it; a directory whose
+    // files are taken one by one, the one directory they come from), or nothing.
+    [[nodiscard]] std::optional<std::string> origin(std::string_view repository, std::string_view path) const;
     [[nodiscard]] const Repository* find(std::string_view name) const;
     // The repositories an export writes: every one but the one the table itself lands in (mui: the system's records
     // stay here), in the table's order, lowest first.

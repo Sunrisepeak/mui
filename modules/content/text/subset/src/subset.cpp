@@ -1037,7 +1037,7 @@ Bytes pinned_glyph_variations(std::span<const std::uint8_t> glyph, std::size_t a
         std::span<const std::uint8_t> peaks = glyph;
         if (index & 0x8000) at += axes * 2;
         else {
-            peak = std::size_t{index & 0x0FFF} * axes * 2;
+            peak = static_cast<std::size_t>(index & 0x0FFF) * axes * 2;
             peaks = shared_tuples;
             if (peak + axes * 2 > peaks.size()) return keep_whole();
         }

@@ -13,4 +13,10 @@ export default defineProject({
     layer: 5,
     repository: "https://github.com/meng-engine/mstudio",
     dependsOn: ["mlibs", "mrender", "hanim", "omui", "spec"],
+    // What the lint keeps of its paths (design 2026-12-17 §5.1): its packages, tools and examples each say how an
+    // agent reaches what they hold (D-174).
+    lint: {
+        layers: { tools: "tools" },
+        agentSurface: ["modules", "tools", "examples"],
+    },
 });

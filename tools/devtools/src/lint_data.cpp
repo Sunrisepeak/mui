@@ -179,7 +179,10 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
         for (const auto& file : files)
             if (file.ends_with(governed.suffix)) documents.push_back(file);
         if (documents.empty()) continue;
-        const std::string schema_path = std::format("spec/schema/{}", governed.schema);
+        // The specification's schemas: in the tree (mui's submodule) or beside it (a repository's checkout of it).
+        std::error_code missing;
+        const std::string_view spec = workspace.own.empty() || fs::exists(root / "spec" / "schema", missing) ? "spec" : "../spec";
+        const std::string schema_path = std::format("{}/schema/{}", spec, governed.schema);
         const auto schema_text = read_text(root / path_of(schema_path));
         if (!schema_text) {
             add("documents", schema_path, std::format("missing ({})", governed.how));
@@ -329,7 +332,8 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
         }
     }
 
-    // agent-surface (D-174): every package of a project says how an agent reaches what it holds.
+    // agent-surface (D-174): every package of a project says how an agent reaches what it holds — the packages under
+    // the paths its repository's identity names (`lint.agentSurface`).
     {
         struct Declared {
             std::string member;
@@ -338,7 +342,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
         std::map<std::string, Declared> declared;
         std::vector<std::string> projects;
         for (const auto& member : workspace.members) {
-            if (!member.path.starts_with("modules/projects/") || !member.data) continue;
+            if (!member.data || !says_agent_surface(workspace, member.path)) continue;
             projects.push_back(member.path);
             const auto* metadata = openmui_metadata(*member.data);
             declared[package_name(*member.data)] = {member.path, metadata ? metadata->get("agent") : nullptr};
@@ -350,8 +354,11 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             if (one.said && one.said->value<std::string>() == "subject") subjects.insert(name);
         }
         for (const auto& [path, _] : owed)
-            if (!std::ranges::contains(projects, path))
-                add("agent-surface", "tools/devtools/src/lint.cpp", std::format("the owed list names {}, which is no member under modules/projects/", path));
+            if (!std::ranges::contains(projects, path)) {
+                const Place at = workspace.place(path);
+                add("agent-surface", at.repository && !at.repository->identity.empty() ? at.repository->identity : path,
+                    std::format("the owed list (`lint.owed`) names {}, which is no member that says its agent surface", path));
+            }
         // Path dependencies of every project member (tests' and features' too), for where a subject's suite may run.
         const auto takes = [&](const Member& member, std::string_view other) {
             for (const auto* table : {table_at(&*member.data, "dependencies"), table_at(&*member.data, "dev-dependencies")})
@@ -396,7 +403,8 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
                         "time, budgets and tiers, what it cannot do)");
                 std::vector<std::string> holders{one.member};
                 for (const auto& member : workspace.members)
-                    if (member.data && member.path.starts_with("modules/projects/") && member.path != one.member && takes(member, one.member)) holders.push_back(member.path);
+                    if (member.data && member.path != one.member && says_agent_surface(workspace, member.path) && takes(member, one.member))
+                        holders.push_back(member.path);
                 const bool run = std::ranges::any_of(files, [&](const std::string& file) {
                     return file.ends_with(".cpp") && std::ranges::any_of(holders, [&](const std::string& holder) { return file.starts_with(holder + "/tests/"); }) &&
                            std::regex_search(text_of(file), suite);
@@ -536,11 +544,12 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
     // maturity (D-189, D-199): every package's label; a library depends by default only at its label or above.
     {
         const std::map<std::string, int> rank{{"stable", 2}, {"preview", 1}, {"experimental", 0}};
-        std::map<std::string, std::string> label_of;
-        for (const auto& member : workspace.members)
-            if (member.data)
-                if (const auto* metadata = openmui_metadata(*member.data); metadata && metadata->get("maturity"))
-                    label_of[member.path] = metadata->get("maturity")->value_or(std::string{});
+        std::map<std::string, std::string> label_of;  // the members' and the packages beside the tree they reach
+        for (const auto* group : {&workspace.members, &workspace.externals})
+            for (const auto& member : *group)
+                if (member.data)
+                    if (const auto* metadata = openmui_metadata(*member.data); metadata && metadata->get("maturity"))
+                        label_of[member.path] = metadata->get("maturity")->value_or(std::string{});
         static const std::regex section(R"((^|\n)#+ .*\bExperimental\b)");
         for (const auto& member : workspace.members) {
             if (!member.data || member.path == "spec") continue;
@@ -549,8 +558,13 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
                 add("maturity", member.path + "/mcpp.toml", "[package.metadata.openmui] maturity is stable, preview or experimental (release plan §2.1)");
                 continue;
             }
+            // Its path in its repository: where a library lies there (modules/, tools/), and how far up its project's README is.
+            const Place at = workspace.place(member.path);
+            const std::string own = at.repository ? at.path : member.path;
             if (label->second == "experimental") {
                 bool said = false;
+                // Up to its repository's root (or to the project's directory, in a tree that holds several).
+                const std::string top = at.repository && !at.repository->identity.empty() ? parent_of(at.repository->identity) : std::string(".");
                 std::string directory = member.path;
                 while (!said) {
                     const std::string text = read_text(root / path_of(directory) / "README.md").value_or("");
@@ -562,14 +576,14 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
                                                    [&](std::string_view part) { return body.contains(part); });
                         break;
                     }
-                    if (directory == "." || !directory.contains('/')) break;
+                    if (directory == "." || directory == top) break;
                     directory = parent_of(directory);
                 }
                 if (!said)
                     add("maturity", member.path,
                         "experimental: its README or its project's has an Experimental section with its Target, the Gap, its Limits and what Graduates it (D-199)");
             }
-            if (!(member.path.starts_with("modules/") || member.path.starts_with("tools/") || member.path.starts_with("src/") || member.path.starts_with("mcpp/")))
+            if (!(own.starts_with("modules/") || own.starts_with("tools/") || own.starts_with("src/") || own.starts_with("mcpp/") || own.starts_with("components/")))
                 continue;
             std::vector<const toml::table*> tables{table_at(&*member.data, "dependencies")};
             if (const auto* targets = table_at(&*member.data, "target"))
@@ -622,6 +636,17 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
         std::set<std::string>              providers;         // members that provide
         std::set<std::string>              roots;             // members that say `root = true`
         std::set<std::string>              installable;       // packages that say `provides`, by name
+        // The packages beside the tree first (their own repository checks them): the slots they own and what they provide.
+        for (const auto& external : workspace.externals) {
+            if (!external.data) continue;
+            const auto* compose = table_at(openmui_metadata(*external.data), "compose");
+            for (const std::string& slot : strings_of(compose, "slots")) owner_of.emplace(slot, external.path);
+            const std::vector<std::string> own = strings_of(compose, "slots");
+            if (std::ranges::any_of(strings_of(compose, "provides"), [&](const std::string& slot) { return !std::ranges::contains(own, slot); }))
+                providers.insert(external.path);
+            if (!strings_of(compose, "provides").empty()) installable.insert(package_name(*external.data));
+            if (compose && compose->get("root") && compose->get("root")->value_or(false)) roots.insert(external.path);
+        }
         for (const auto& member : workspace.members) {
             if (!member.data) continue;
             const auto* compose = table_at(openmui_metadata(*member.data), "compose");
@@ -663,9 +688,12 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
                 for (const auto& [_, target] : *targets) tables.push_back(table_at(target.as_table(), "dependencies"));
             if (const auto* by_feature = table_at(&*member.data, "feature-deps"))
                 for (const auto& [_, feature] : *by_feature) tables.push_back(feature.as_table());
-            // A library is a member under modules/ that is not a product: a world is an application's to choose, and
-            // features merge over the whole graph — a library depending on a root would bring its default world back.
-            const bool is_library = member.path.starts_with("modules/") && !separate.starts_with("product");
+            // A library is a member under modules/ (in its repository) that is not a product: a world is an application's
+            // to choose, and features merge over the whole graph — a library depending on a root would bring its default
+            // world back.
+            const Place at = workspace.place(member.path);
+            const std::string_view own = at.repository ? std::string_view(at.path) : std::string_view(member.path);
+            const bool is_library = (own.starts_with("modules/") || own.starts_with("components/")) && !separate.starts_with("product");
             std::set<std::string> depended;  // the packages it depends on outside its tests, by name
             for (const auto* table : tables) {
                 if (!table) continue;
@@ -808,14 +836,20 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             // A suite's own tests that run it (against a reference, or on another backend) are a runner too.
             std::error_code missing;
             if (reason == "suite" && std::filesystem::is_directory(root / path_of(member.path) / "tests", missing)) ++users;
-            if ((reason == "library" || reason == "suite") && users < 2)
+            // Its users are counted where every repository's packages are (mui): a repository of its own sees its own alone.
+            if ((reason == "library" || reason == "suite") && users < 2 && workspace.own.empty())
                 add("packages", where,
                     std::format("separate says {}, but {} member(s) use it: a {} stands apart when two or more do; merge it into its consumer "
                                 "or say the isolation it keeps",
                                 reason, users, reason));
             if (reason == "product") {
-                bool program = member.path.starts_with("examples/") || member.path.starts_with("showcase/") || member.path.starts_with("tests/") ||
-                               member.path == "site";
+                // A work by where it lies, in this tree or in its repository (omui's gallery, the showcase's works).
+                const Place at = workspace.place(member.path);
+                const auto work = [](std::string_view path) {
+                    return path.starts_with("examples/") || path.starts_with("showcase/") || path.starts_with("tests/") || path.starts_with("gallery/") ||
+                           path.starts_with("works/") || path == "site";
+                };
+                bool program = work(member.path) || (at.repository && work(at.path));
                 if (const auto* targets = table_at(&*member.data, "targets"))
                     for (const auto& [_, target] : *targets)
                         if (const auto* one = target.as_table())
@@ -922,53 +956,46 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
         }
     }
 
-    // scripts (D-206): a script is one of the allowlist's four kinds (or application code), each with its reason; one
-    // still being moved into C++ is `pending` with the checkpoint that removes it, and an entry naming nothing is stale.
+    // scripts (D-206): a script is one its repository keeps (its identity's `lint.scripts`, a glob of its own paths),
+    // of one of the kinds, each with its reason; one still being moved into C++ names the checkpoint that removes it
+    // (`until`), and an entry naming nothing is stale. The kinds:
+    //   platform-glue       what a platform requires in its own language (the browser host's JavaScript and its tests
+    //                       under node, a workflow's one line calling a tool)
+    //   competitor-runtime  a competitor's own runtime in a comparison, pinned and driven by C++
+    //   client-sdk          a client library for another language, and its worked examples
+    //   reference           an independent reference implementation, deliberately in another language than the code it checks
+    //   application         application code in omui's own languages (TS/JS, D-138): not a tool
     {
-        constexpr std::string_view where = "tools/lint/scripts.allow.xdef.json";
         constexpr std::array suffixes{".py", ".sh", ".bash", ".mjs", ".cjs", ".js", ".ps1", ".rb", ".pl", ".lua"};
+        constexpr std::array kinds{"platform-glue", "competitor-runtime", "client-sdk", "reference", "application"};
         struct Entry {
-            std::string pattern;
+            const RepositoryData* repository;
+            const RepositoryData::Script* script;
             bool used = false;
         };
-        std::vector<Entry> allowed, pending;
-        const auto allow_text = read_text(root / path_of(where));
-        const auto allow = mlibs::json::Document::parse(allow_text.value_or(""), std::string(where));
-        if (!allow_text) {
-            // no allowlist: every script is a problem
-        } else if (!allow) {
-            add("scripts", std::string(where), std::format("not JSON: {}", allow.error().message));
-        } else {
-            std::set<std::string> kinds;
-            for (const auto& [kind, meaning] : allow->root()["kinds"].members()) kinds.insert(std::string(kind));
-            for (const auto& entry : allow->root()["allow"].items()) {
-                const std::string pattern = entry["pattern"].text().value_or("");
-                if (!kinds.contains(entry["kind"].text().value_or("")) || entry["why"].text().value_or("").empty())
-                    add("scripts", std::string(where), std::format("{}: an entry names one of the kinds and says why", pattern));
-                allowed.push_back({pattern});
+        std::vector<Entry> entries;
+        for (const RepositoryData* data : workspace.checked())
+            for (const auto& script : data->scripts) {
+                if (script.until.empty() && (!std::ranges::contains(kinds, std::string_view(script.kind)) || script.why.empty()))
+                    add("scripts", data->identity,
+                        std::format("{}: an entry names one of the kinds (platform-glue, competitor-runtime, client-sdk, reference, application) "
+                                    "and says why, or the checkpoint that moves it into C++ (`until`)",
+                                    script.pattern));
+                entries.push_back({data, &script});
             }
-            for (const auto& entry : allow->root()["pending"].items()) {
-                const std::string pattern = entry["pattern"].text().value_or("");
-                if (entry["until"].text().value_or("").empty())
-                    add("scripts", std::string(where), std::format("{}: a pending script names the checkpoint that moves it into C++ (`until`)", pattern));
-                pending.push_back({pattern});
-            }
-        }
         for (const auto& file : files) {
             if (file.starts_with("spec/") || !std::ranges::contains(suffixes, extension(file))) continue;
-            const auto claim = [&](std::vector<Entry>& entries) {
-                bool any = false;
-                for (auto& entry : entries)
-                    if (glob_match(entry.pattern, file)) any = entry.used = true;
-                return any;
-            };
-            if (!claim(allowed) && !claim(pending))
-                add("scripts", file, "a script: tools are C++ under mcpp (a repository's devtools or the project's toolkit), or the allowlist names it with its kind and reason (D-206)");
+            const Place at = workspace.place(file);
+            bool kept = false;
+            for (auto& entry : entries)
+                if (entry.repository == at.repository && glob_match(entry.script->pattern, at.path)) kept = entry.used = true;
+            if (!kept)
+                add("scripts", file,
+                    "a script: tools are C++ under mcpp (a repository's devtools or the project's toolkit), or its repository's identity keeps it "
+                    "(`lint.scripts`) with its kind and reason (D-206)");
         }
-        if (allow_text && allow)
-            for (const auto* entries : {&allowed, &pending})
-                for (const auto& entry : *entries)
-                    if (!entry.used) add("scripts", std::string(where), std::format("{} names no script: remove the entry", entry.pattern));
+        for (const auto& entry : entries)
+            if (!entry.used) add("scripts", entry.repository->identity, std::format("{} names no script: remove the entry", entry.script->pattern));
     }
 
     // claims (release plan §6.4, D-193): a public document's ratio against another project (N×, N times, N 倍 beside
@@ -987,7 +1014,9 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
                    (file.starts_with("showcase/") && file.ends_with("/README.md")) || (file.starts_with("examples/") && file.ends_with("/README.md"));
         };
         std::map<std::string, std::string> claimed;  // id → where it is said
+        // The ledger is the system's (mui keeps it): a repository of its own still marks each ratio, and mui checks the marks.
         const auto ledger_text = read_text(root / path_of(where));
+        const bool ledger_here = ledger_text.has_value() || workspace.own.empty();
         const auto ledger = mlibs::json::Document::parse(ledger_text.value_or("{}"), std::string(where));
         if (!ledger) {
             add("claims", std::string(where), std::format("not JSON: {}", ledger.error().message));
@@ -1039,7 +1068,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
                 ++number;
                 const std::string line(part.begin(), part.end());
                 for (auto at = std::sregex_iterator(line.begin(), line.end(), mark); at != std::sregex_iterator(); ++at)
-                    if (!claimed.contains((*at)[1].str()))
+                    if (ledger_here && !claimed.contains((*at)[1].str()))
                         add("claims", std::format("{}:{}", file, number), std::format("`claim:{}` is no claim of {}", (*at)[1].str(), where));
                 // A ratio is written 3.5× (a spaced × multiplies: 64 × 50); a signed one (−5×) is a speed, not a comparison.
                 const bool any_ratio = std::ranges::any_of(std::ranges::subrange(std::sregex_iterator(line.begin(), line.end(), ratio), std::sregex_iterator()),
@@ -1056,15 +1085,13 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
     return problems;
 }
 
-std::span<const std::pair<std::string, std::string>> repository_owed() {
-    // What existed before the agent-surface rule and still owes its surface, with what brings it; a package listed may not
-    // also declare, so the list only shrinks.
-    static const std::vector<std::pair<std::string, std::string>> owed{
-        {"modules/projects/meng/kernel/audio", "M6.4: what is sounding, each bus's loudness, a sound back to its event (the plan's §3.4: a structured way to listen)"},
-        {"modules/projects/meng/game/world", "M6.2: entities and scenes as the game subject's addresses and observation by region and kind (§3.4)"},
-        {"modules/projects/gongfu", "after M6.2: a match on meng.runtime as a subject (its studio's tool is declared)"},
-    };
-    return owed;
+std::vector<std::pair<std::string, std::string>> repository_owed(const Workspace& workspace) {
+    // What existed before the agent-surface rule and still owes its surface, with what brings it (each repository's
+    // identity, `lint.owed`); a package listed may not also declare, so the lists only shrink.
+    std::vector<std::pair<std::string, std::string>> out;
+    for (const RepositoryData* data : workspace.checked())
+        for (const auto& [path, why] : data->owed) out.emplace_back(workspace.here(data->name, path).value_or(std::format("{}:{}", data->name, path)), why);
+    return out;
 }
 
 }  // namespace mlibs::devtools::lint

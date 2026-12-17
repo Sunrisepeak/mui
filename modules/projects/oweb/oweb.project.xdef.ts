@@ -12,4 +12,10 @@ export default defineProject({
     layer: 4,
     repository: "https://github.com/meng-engine/oweb",
     dependsOn: ["mlibs", "mrender", "hanim", "spec", "omui"],
+    // What the lint keeps of its paths (design 2026-12-17 §5.1): the framework is of the site layer, on omui and
+    // beside the game layer (D-82).
+    lint: {
+        layers: { modules: "site", tools: "tools" },
+        agentSurface: ["modules", "tools"],
+    },
 });

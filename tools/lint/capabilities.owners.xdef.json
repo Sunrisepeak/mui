@@ -1,17 +1,17 @@
 {
-  "doc": "Each capability's one owner (convergence plan §5.3 ①): lint `owner` refuses its signature anywhere else — the owner implements it, everyone else imports it. A capability gains a row here when it gains an owner. owner     the package that has it, and `use`: what to call instead paths     the owner's files (its sources and tests), where the signature belongs allow     others that keep their own, each with why pattern   a regular expression a line of a re-implementation matches, or together  expressions that all match within `window` lines (a shape) within    where the rule looks (every source when absent) skip      path parts the rule does not look in (tests, generated code) marker    a line carrying it is allowed (its reason written beside it) sample    a violation the lint's self-test plants and must catch",
+  "doc": "Each capability's one owner (convergence plan §5.3 ①): lint `owner` refuses its signature anywhere else — the owner implements it, everyone else imports it. A capability gains a row here when it gains an owner. owner     the package that has it, and `use`: what to call instead paths     the owner's files, each `<repository>:<path>` (a path of that repository; design 2026-12-17 §5.1) (its sources and tests), where the signature belongs allow     others that keep their own, each with why pattern   a regular expression a line of a re-implementation matches, or together  expressions that all match within `window` lines (a shape) within    where the rule looks (every source when absent) skip      path parts the rule does not look in (tests, generated code) marker    a line carrying it is allowed (its reason written beside it) sample    a violation the lint's self-test plants and must catch",
   "capability": [
     {
       "name": "fnv1a",
       "owner": "mlibs.hash",
       "use": "mlibs::hash::Fnv1a, fnv1a, fnv1a32",
       "paths": [
-        "modules/base/utils/src/hash/",
-        "modules/base/utils/tests/hash/"
+        "mlibs:modules/base/utils/src/hash/",
+        "mlibs:modules/base/utils/tests/hash/"
       ],
       "allow": [
         {
-          "path": "modules/projects/gongfu/src/",
+          "path": "gongfu:modules/gongfu/src/",
           "why": "gongfu's core takes the standard library alone (D-82)"
         }
       ],
@@ -28,7 +28,7 @@
       "owner": "mlibs.math",
       "use": "math::mix64, SplitMix64, det::",
       "paths": [
-        "modules/base/math/"
+        "mlibs:modules/base/math/"
       ],
       "pattern": "0xbf58476d1ce4e5b9|0x94d049bb133111eb|6\\.93147180369123816490e-01|1\\.66666666666666019037e-01",
       "ignore_case": true,
@@ -43,8 +43,8 @@
       "owner": "mlibs.time",
       "use": "mlibs::time::Flicks, flicks_per_second, Rate (D-110)",
       "paths": [
-        "modules/base/utils/src/time/",
-        "modules/base/utils/tests/time/"
+        "mlibs:modules/base/utils/src/time/",
+        "mlibs:modules/base/utils/tests/time/"
       ],
       "pattern": "\\b705'?600'?000\\b",
       "sample": {
@@ -57,7 +57,7 @@
       "owner": "sunrisepeak.hanim.core",
       "use": "hanim::to_oklab, from_oklab, linear_to_oklab, oklab_to_linear",
       "paths": [
-        "modules/projects/hanim/core/"
+        "hanim:modules/core/"
       ],
       "pattern": "0\\.4122214708|0\\.5363325363",
       "sample": {
@@ -71,7 +71,7 @@
       "owner": "mlibs.memory",
       "use": "mlibs::memory::Handle<Tag> (index, generation) or OwnedHandle<Tag> (owner, slot, generation), with the domain's tag (D-107)",
       "paths": [
-        "modules/base/memory/"
+        "mlibs:modules/base/memory/"
       ],
       "together": [
         "\\bstd::uint(32|64)_t\\s+(index|owner)\\b",
@@ -93,7 +93,7 @@
       "use": "the `motion` property and a style's motion rules: a component draws its state (universal motion, D-93)",
       "paths": [],
       "within": [
-        "modules/projects/omui/components/"
+        "omui:components/"
       ],
       "skip": [
         "tests",
@@ -112,7 +112,7 @@
       "owner": "mlibs.pipeline (mlibs.pipeline.govern)",
       "use": "mlibs::pipeline::Governor with the owner's own ladders; another judgement is a Policy (D-178)",
       "paths": [
-        "modules/base/pipeline/"
+        "mlibs:modules/base/pipeline/"
       ],
       "skip": [
         "generated"

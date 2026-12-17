@@ -6,7 +6,7 @@ mlibs' tools: what every repository of the system checks itself with. A project'
 |---|---|
 | [devtools](devtools) | `mlibs.devtools`: the repositories' common tool and its program `mlibs-devtools` — `lint` checks a repository's rules, `ci` plans CI's lanes and reads a run against the red list, `govern` holds a build within 90% of the machine, `api` and `docs` keep the exported surfaces and pages current; each repository's own tool (`<repository>-devtools`) is this library with its own checks |
 
-[lint](lint) holds the tables the rules read (capability owners, licences, the scripts' allowlist, the C99 check of `openmui.h`).
+[lint](lint) holds the tables the rules read beside each repository's own (an identity's `lint`): the capability owners and the licences, which every repository carries, and the C99 check of `openmui.h`.
 
 ## Use
 

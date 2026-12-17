@@ -22,7 +22,7 @@ A capability below its package's label is marked in its project's feature table 
 | mlibs | 34 | 6 | 0 |
 | examples | 11 | 0 | 0 |
 | build plugins (mcpp) | 1 | 0 | 0 |
-| mstudio | 2 | 3 | 1 |
+| mstudio | 2 | 4 | 1 |
 | oweb | 0 | 5 | 0 |
 | works (showcase) | 0 | 11 | 5 |
 | site | 0 | 2 | 0 |
@@ -231,6 +231,7 @@ A capability below its package's label is marked in its project's feature table 
 | `mstudio.devhost` | [modules/projects/mstudio/tools/devhost](../../modules/projects/mstudio/tools/devhost) | stable |
 | `mstudio.player` | [modules/projects/mstudio/tools/player](../../modules/projects/mstudio/tools/player) | preview |
 | `mstudio.example.live_design` | [modules/projects/mstudio/examples/live-design](../../modules/projects/mstudio/examples/live-design) | stable |
+| `mstudio.devtools` | [modules/projects/mstudio/tools/devtools](../../modules/projects/mstudio/tools/devtools) | preview |
 
 ### oweb
 

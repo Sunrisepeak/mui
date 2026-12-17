@@ -110,6 +110,7 @@ void card(render::DisplayList& dl) {
 static UTest cases{"render.cpu", [] {
 
     "a card at 1x and 2x, with provenance"_test = [] {
+        // docs: readme
         render::DisplayList dl;
         card(dl);
         expect(dl.balanced());
@@ -119,6 +120,7 @@ static UTest cases{"render.cpu", [] {
         auto report = cpu.render(dl, one, {&images, nullptr}, {.scale = 1, .object_ids = true, .background = geom::Color::hex(0xf1f5f9)});
         expect(eq(report.commands, dl.size()));
         expect(eq(cpu.object_at(100, 56, 200), std::uint32_t{2}), std::source_location::current());
+        // docs: end
         expect(eq(cpu.object_at(30, 110, 200), std::uint32_t{1}));
         expect(eq(cpu.object_at(5, 5, 200), std::uint32_t{0}));
         cpu.render(dl, two, {&images, nullptr}, {.scale = 2, .background = geom::Color::hex(0xf1f5f9)});

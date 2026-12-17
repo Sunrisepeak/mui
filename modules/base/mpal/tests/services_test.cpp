@@ -138,6 +138,7 @@ std::string_view code_name(mcpplibs::mpal::Error::Code code) {
 
 // What the system's centre says to a program: opened and shown, or why not.
 std::string centre_says() {
+    // docs: readme
     auto notes = mcpplibs::mpal::Notifier::open();
     if (!notes) return std::format("open {}: {}", code_name(notes.error().code), notes.error().text);
     auto shown = notes->show({.application = "mpal probe", .title = "mpal", .body = "a probe of the system's notifications", .actions = {{"open", "Open"}}});
@@ -146,6 +147,7 @@ std::string centre_says() {
     if (!answer) return std::format("next {}: {}", code_name(answer.error().code), answer.error().text);
     (void)notes->close(*shown);
     return std::format("shown {}", *shown);
+    // docs: end
 }
 
 }  // namespace

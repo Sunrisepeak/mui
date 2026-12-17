@@ -1,77 +1,79 @@
 # omui
 
-A UI framework in which one semantic tree drives pixels, strong motion, accessibility, agents and tests (its motion is hanim's).
+A UI framework in which one semantic tree drives pixels, strong motion, accessibility, agents and tests.
 
-The reference implementation of the [openmui](../../../spec) specification: a view, its semantics and its pixels come from one tree. Depends on the mlibs layers, [hanim](../hanim), [mrender](../mrender), [meng](../meng)'s media subsystems and [spec](../../../spec); never on a game layer.
+![The Markdown wall: a folder's documents as live windows on an infinite canvas](../../../showcase/markdown-wall/media/wall.png)
 
-**Signature features — candidates** (plan §9.5; none is claimed outside the repository before its evidence exists):
+## Signature features
 
-| Feature | Kind | Evidence needed |
+| Feature | Label | Evidence |
 |---|---|---|
-| One semantic tree drives pixels, accessibility, agents and tests, so they cannot disagree | for what comes next | one task done by a person, a screen reader, an agent and a test, the state the same at every step |
-| Agent-native protocol: transactions, undo, dry runs, region pixels and authorisation built in; development and release permissions in tiers | for what comes next | a real LLM's success rate on GUI-less tasks; integration steps against Flutter and Qt with external automation |
-| Strong motion (hanim's): any state change becomes a good animation — node-, semantics- and glyph-matched morphs, interruptible, reducible, reviewable frame by frame — with no animation code in components | leading | the same scenes against Flutter Hero, SwiftUI matchedGeometry, Framer Motion (coverage, intermediate frames, interruption, cost) |
-| Headless pixels byte-identical across platforms | leading | pixel hashes equal on three platforms and the Web (CI) |
+| One semantic tree drives pixels, accessibility, agents and tests, so they cannot disagree | stable | [semantic_test](semantic/tests/semantic_test.cpp), [sdl3_test](host/sdl3/tests/sdl3_test.cpp) |
+| Agent-native: transactions, undo, dry runs, region pixels and authorisation (openas) built into the protocol, with tiers for development and release | stable | [agent_session_test](agent/tests/agent/agent_session_test.cpp) |
+| Strong motion with no animation code in components: any state change morphs (by node, meaning or glyph), interruptible and reducible, sampled at any time | stable | [motion_test](view/tests/view/motion_test.cpp), [component_motion_sweep_test](host/headless/tests/component_motion_sweep_test.cpp) |
+| Headless pixels byte-identical across platforms and the Web | stable | [headless_test](host/headless/tests/headless_test.cpp), [the Web's drawing_test](host/web/tests/drawing_test.cpp) |
+| One tree, many renderings: window, terminal cells, a page's own HTML and Markdown read back without loss | stable | [terminal host](host/terminal/README.md), [ui.markdown](components/markdown/README.md) |
 
-| Part | |
+## Start
+
+```toml
+[dependencies]
+omui.sdk = { git = "https://github.com/meng-engine/omui", rev = "…" }  # the commit the train names; `import omui;`
+```
+
+Example 01: a greeting, a name field and a button that counts, in immediate mode (`omui::run(app, argc, argv)` opens it in a window, headless with `--serve`):
+
+<!-- code: ../../../examples/01-hello-im/src/hello.cppm#readme -->
+```cpp
+ui.column({.padding = 24, .gap = 12}, [&] {
+    ui.text("Hello, openmui", {.style = "title"});
+    ui.text_box("Name", s.name, {.id = "name", .placeholder = "Your name"});
+    ui.text(s.name.empty() ? std::string("Type your name above.") : std::format("Nice to meet you, {}!", s.name));
+    if (ui.button(s.clicks == 0 ? std::string("Click me") : s.clicks == 1 ? std::string("Clicked once") : std::format("Clicked {} times", s.clicks), {.id = "click"}))
+        ++s.clicks;
+});
+```
+
+## Agent surface
+
+Every application is a subject `ui` at its agent endpoint ([omui.agent](agent)): the tree as snapshots and deltas, queries, actions, waits and checks, region pixels and SVG, `ui.timeline` and `ui.explain` for causes, transactions and dry runs, decided by openas. Catalogs: [omui.ops.xdef.ts](agent/omui.ops.xdef.ts), [tasks](agent/tasks.ops.xdef.ts), [generate](agent/generate.ops.xdef.ts); the command `omui` and `omui mcp` offer them; `describe` answers first. Skill: [agent/skill.omui.md](agent/skill.omui.md).
+
+## Packages
+
+Thirty-six library and tool packages, by group (with them: two size samples, a plugin sample, eleven examples, two component works); one row a package with its label is [docs/packages.md](docs/packages.md).
+
+| Group | Packages |
 |---|---|
-| [sdk](sdk) | `omui.sdk`: the umbrella package users name (`import omui;`): the runtime, the base components, the default theme, `omui::run`; runtime generation (D-144, `omui.generate`, preview) |
-| [entry](entry) | omui's programs: the player (a TypeScript application run from its manifest) and the launcher; the development player with the designer and the development host are Meng Studio's, found by `omui dev` at run time |
-| [tools](tools) | omui's toolkit: the `omui` command, the MCP server, the generator `omui-gen` |
-| [components](components) | The component libraries (`omui.ui.*`) |
-| [lang](lang) | The language binding: TypeScript, over the C ABI |
-| [cts](cts) | `omui.cts`: the specification's level S run in every language, on mlibs.cts |
+| The tree and views | [core](core), [semantic](semantic), [view](view), [viewdoc](viewdoc), [expr](expr), [theme](theme) |
+| Components | [components](components): `omui.ui.base`, `ui.canvas`, `ui.markdown`, `ui.timeline` |
+| Scripts | [lang](lang): `omui.lang`, `lang.js`, `lang.ts` (TypeScript over the C ABI); [native](native) modules; [abi](abi) (`openmui.h`) |
+| Hosts | [host](host): headless, SDL3 (and its GPU path), Web, terminal, Android |
+| Agents and accessibility | [agent](agent), [accessibility](accessibility) (AT-SPI, UIA, NSAccessibility through AccessKit) |
+| Running applications | [sdk](sdk) (`import omui;`), [player](player) and its designer slot's suite, [entry](entry) (the player and launcher programs) |
+| Tools | [tools](tools): `omui`, `omui-gen`, `omui-mcp`, the build plugin, `omui-devtools` |
+| Conformance and C++26 | [cts](cts) (the specification's level S), [reflect](reflect) |
 
-| Package | |
-|---|---|
-| [core](core) | Signals, verbs, input events, JSON, diagnostics, tasks; who may do what (openas) |
-| [expr](expr) | Expressions: a CEL-compatible parser, printer and evaluator for bindings |
-| [view](view) | The retained view runtime: elements, components, theme tokens, frames, input, actions, windows |
-| [hanim.visual](../hanim/visual) | Universal motion is hanim's visual representation now (D-120): matter from what a node drew, matched and morphed between two drawings (D-93) |
-| [semantic](semantic) | The semantic tree: snapshots, deltas, queries, actions, waits, checks, recording |
-| [accessibility](accessibility) | The tree served to the platform's assistive technology: UIA, NSAccessibility, AT-SPI (AccessKit) |
-| [agent](agent) | The agent endpoint: `openmui.tree` over local IPC, JSON lines, envelopes |
-| [viewdoc](viewdoc) | View documents: checking, loading, reloading, component documents, the schema |
-| [theme](theme) | Themes as data (`*.theme.xdef.ts`); the default, compact and style packs inside it |
-| [native](native) | The native-module registry: contract-typed C++ functions scripts call; the official modules inside it |
-| [abi](abi) | The C ABI (`openmui.h`) |
-| [player](player) | The player: an application's views, components and scripts, run and reloaded in place |
-| [reflect](reflect) | C++26 reflection: forms from structs (GCC 16) |
-| [host](host) | Hosts: headless and the SDL3 desktop |
+## Status
 
-Start with [view](view/README.md).
+Stable: the tree, views, components, scripts, desktop and Web hosts, headless, the agent surface, the SDK. Preview: the terminal and Android hosts, the launcher, runtime generation, the two component works. Experimental: `omui.reflect`. Labels and platforms: [docs/status.md](docs/status.md); errors: [docs/errors.md](docs/errors.md).
 
-## How failure is answered
+### Known limitations
 
-A stable package's API answers why it failed with the error contract, `mlibs.error` (a code, its kind — `invalid-argument`, `not-found`, `refused`, `failed` … the codes an agent's `error` record carries —, where, a message, causes), each package with its own codes: `ThemeFailure`, `QueryFailure` (semantic queries and conditions), `ViewFailure` (a model's rows, input attribution, captures and reloads, and the hosts' windows, devices and files), `TsFailure` (reading, compiling, evaluating and editing TypeScript), `AgentFailure`, `VerbRegistrationFailure`, `CtsFailure`. Work an application, a plugin or a platform provides — a verb, a task, a language of the player, the SDK's options and renderers, an accessibility service — answers `omui::Failure`: a kind and a message, a plain string being a `failed` one, a typed failure keeping its kind. Both are written by `std::format("{}", failure)`. A native module's function answers a message (`std::expected<T, std::string>`): at the script boundary it is the message of the `Error` the script catches. Each package's surface is its `api.omui.txt` (`mlibs-devtools api`).
+- **Screen readers off Linux** (foundation): run against AT-SPI on Linux; UI Automation, NSAccessibility and the Web's implemented to the contract, unverified on machines.
+- **Input methods on machines** (foundation): composition and candidates tested with synthetic events on every row; a real IME verified on Linux only.
+- **A caret's blink is a hard cut** (part): drawn on or off, not faded on the runtime's clock.
+- **A tree's chevron morphs instead of turning** (foundation): a matched morph interpolates in a line; a turn needs an arc path in hanim.
+- **A lost GPU device** (foundation): the desktop host ends the application with a message (exit code 3); remaking the device is not done.
+- **The GPU's first frame** (foundation): a window draws its first frames with the CPU and moves to its device at rest (Linux X11); macOS and Wayland as before, Windows unverified.
 
-## Labels in 0.1 (release plan §2.3)
-
-Each package's manifest says its label (`maturity`); lint `maturity` holds stable to stable. Stable: kept source-compatible within 0.1.x. Preview: complete within its stated scope, its interface may change (each change in the release notes). Experimental: ships with its target and gap written.
-
-| Capability | Label | Packages | Evidence |
-|---|---|---|---|
-| The semantic tree, views, layout, signals, themes | stable | `omui.core`, `omui.view`, `omui.semantic`, `omui.theme` | [semantic_test](semantic/tests/semantic_test.cpp), [view tests](view/tests/view) |
-| Components (base, window, markdown, canvas) | stable | `omui.ui.*` | [base components' tests](components/base/tests/base) |
-| TypeScript and JavaScript, view documents | stable | `omui.lang.*`, `omui.viewdoc`, `omui.expr` | [define_test](lang/ts/tests/define_test.cpp), [viewdoc_test](viewdoc/tests/viewdoc_test.cpp) |
-| Desktop and Web hosts, headless | stable; the desktop host's system notifications go through `mpal` (preview, `lower`) | `omui.host.sdl3`, `omui.host.web`, `omui.host.headless` | [sdl3_test](host/sdl3/tests/sdl3_test.cpp), [headless_test](host/headless/tests/headless_test.cpp), [the Web's drawing_test](host/web/tests/drawing_test.cpp) |
-| The agent surface, the `omui` command, MCP, the inspector | stable; films with omui's sources (`films()`, meng's media kernels), the inspector's reaction lab (`meng.cellular`) and hanim studio are preview (`lower`) | `omui.agent`, `tools/cli`, `tools/mcp`, the repository's `tools/inspector` | [agent_session_test](agent/tests/agent/agent_session_test.cpp), [cli_test](tools/cli/tests/cli_test.cpp) |
-| The SDK (`import omui;`) | stable; carries `omui.generate` and the Android host as preview (`lower`) | `omui.sdk` | [agent_startup_test](sdk/tests/agent_startup_test.cpp) |
-| Runtime generation; the designer slot and its suite (the designer itself is Meng Studio's) | preview; the slot's suite stable | `omui.generate`, `omui.player.cts` | [generation_test](sdk/tests/generation_test.cpp), [stand_in_test](player/cts/tests/stand_in_test.cpp) |
-| The Android host | preview (tier-2 platform) | `omui.host.android` | [example 01 as an APK on the emulator](../../../.github/workflows/ci.yml) (CI's Android job) |
-| C++26 reflection | experimental | `omui.reflect` | [reflect_test](reflect/tests/reflect_test.cpp) |
-
-## Known limitations
-
-Each names the level it is solved at (D-179: foundation, part, specialised, application); the platform table says what is verified where ([platforms](../../../docs/en/platforms.md)).
-
-- **Screen readers off Linux** (foundation): the accessibility bridge is run against AT-SPI on Linux; UI Automation, NSAccessibility and the Web's are implemented to the contract but not verified on machines.
-- **Input methods on machines** (foundation): composition and candidates are tested with synthetic events on every row; a real IME on each platform is not.
-- **A caret's blink is a hard cut** (part): the text box's caret is drawn on or off, not faded on the runtime's clock (component quality B6).
-- **A tree's chevron morphs instead of turning** (foundation): a matched morph interpolates the path's points in a line; a turn needs an arc path in hanim.
-- **A lost GPU device** (foundation): the desktop host ends the application with a message (exit code 3) rather than draw with what was lost; making the device again needs the runtime to hand components the new one, which it cannot yet. No CI row can provoke a loss.
-- **The GPU's first frame** (foundation): from the window asked for to the first frame shown, the GPU renderer takes 207–334 ms on the RTX 4080 against the CPU's 41–53 ms — its device and pipelines are made first. The device is now made on a thread of its own beside the fonts and the window (a dev build's A/B: 209–328 ms against 403–596 ms); still about four times the CPU's, and process start to the first pixels is not held by CI.
-
-## Closure exceptions
+### Closure exceptions
 
 - **6**: `omui.host.android` is tested by CI's Android job (example 01 packed as an APK and run on the emulator), not by a test of its own: a host test needs the emulator.
+
+## In the system
+
+Layer 3; the UI framework of [meng](https://github.com/meng-engine/meng), usable on its own. Depends on [mlibs](https://github.com/meng-engine/mlibs), [mpal](https://github.com/meng-engine/mpal), [mrender](https://github.com/meng-engine/mrender), [hanim](https://github.com/Sunrisepeak/hanim) and the [openmui specification](https://github.com/openlifa/openmui); never on a game layer. Used by [oweb](https://github.com/meng-engine/oweb), meng's bridge `meng.ui`, [Meng Studio](https://github.com/meng-engine/mstudio), the [showcase](https://github.com/meng-engine/showcase) and the [site](https://github.com/meng-engine/site). The train: [mui](https://github.com/Sunrisepeak/mui).
+
+## Licence
+
+Apache-2.0 (`LICENSE`); the specification's text is CC BY-SA 4.0.

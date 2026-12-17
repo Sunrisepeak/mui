@@ -1,16 +1,65 @@
 # showcase
 
-Flagship works: each is a real tool, shows a feature of the framework, and has a signature shot that replays exactly under the headless host (D-63). Each README shows that shot, and each has a `dev-story.md`: how it was built with the framework (its assets too), and a self-review whose general lessons go into [best practices](../docs/en/best-practices.md).
+Works built on the whole system, each a real tool with a signature shot that replays exactly, and the system's benchmarks.
 
-| Work | What it is | What it shows |
+![Quay's harbour at night: containers, lamps, rain and the beacon at the end of the breakwater, drawn by the CPU reference](quay/media/harbour.png)
+
+## Signature features
+
+| Feature | Label | Evidence |
 |---|---|---|
-| [fighting](fighting) | 格斗游戏, the fighting game: gongfu's match, played from the keyboard or by an agent, with a training mode | Deterministic rollback simulation on the runtime's clock; the game as a semantic node an agent plays; boxes and the frame meter |
-| [glade](glade) | Glade — a pocket valley (a stream and a footbridge, grass, a campfire, a crate, a block of ice) poked by a few verbs — a torch, water, wind, rain, lightning — and answering by the laws (M6.5's sandbox; in progress: the simulation) | The matter engine in 3D: bodies, the air and drops as carriers of the same laws in one step, every answer explained back to what was done; the world a value an agent tries a verb on before doing it |
-| [kiln](kiln) | Kiln — Mui the pixel cat, a wand of fire, water and bombs, in caverns where everything is matter (M6.2's slice; in progress: the simulation) | Emergent play with no scripted interaction: what burns, floats, sinks, melts and blasts follows from the standard laws of matter; the whole world rewinds and branches bit for bit |
-| [quay](quay) | Quay — a watchkeeper on a harbour at night lights the beacon at the end of the breakwater before the tide, past wardens that patrol the containers (M6.4's slice; in progress: the simulation) | Guards that know only what they hear and see: noises reach them by the same rule the speakers play sound by, through the containers' steel; the whole game a value that branches |
-| [markdown-wall](markdown-wall) | A wall of a folder's documents on an infinite canvas | Tiers of detail, live windows, declarative behaviours, streaming; 1000 windows within budget |
-| [promo-video](promo-video) | openmui's film: sixty seconds and a fifteen-second cut, every shot a live openmui scene; rendered, checked and re-rendered from its timeline by `promo-video` (S5) | Frames as functions of time: any one drawn on its own, the same bytes; the semantic tree in every shot; the film rewinding itself; its acceptance as tests |
-| [style-gallery](style-gallery) | A settings panel and dashboard in eight style packs (five creative, and Fluent, Cupertino, Material) | Slang effects, cross-fades, the same semantic tree in every style |
-| [swarm](swarm) | Swarm — a small top-down shooter: move, aim, shoot; waves that chase; three lives. Played in a window (`swarm`: keys, pointer, gamepad) or over lines (`swarm-play`) by an agent, a playtest or CI | A game made from the engine's public parts alone (runtime, input, world; math, hash): deterministic, rewound and branched, saying its own controls and tasks; the agent contract's suite passing on it |
-| [widget-breakout](widget-breakout) | 《组件打砖块：闹鬼的设置》 — the Settings panel is haunted and every control works: charge a slider into a beam, switch a shield open, bank chains to buy a rewind (S4) | A real game first; components, canvas, time, agents and scripts are its mechanics, never a lecture (an inspector explains them on Tab) |
-| [tools](tools) | The showcase's tool, `showcase-devtools`: the repositories' common commands (mlibs.devtools) for this repository | — |
+| A game an agent plays as a person does: `world.state` says its controls and tasks, `world.observe`, `world.act` and `world.step` play it on a person's tier, and the agent contract's suite passes on it | preview | [swarm_test](swarm/headless/tests/swarm_test.cpp), [playtest_test](quay/tests/playtest_test.cpp) |
+| The whole game is a value: a copy is a branch, a seek back replays bit for bit, the same inputs give the same checksum | preview | [sim_test (kiln)](kiln/tests/kiln/sim_test.cpp), [sim_test (quay)](quay/tests/sim_test.cpp) |
+| A signature shot that replays exactly: Quay's frames on this machine's device held to the CPU reference (the lit beacon within 0.4% of its pixels) | preview | [device_test](quay/play/tests/device_test.cpp) |
+| A film that is data: every frame drawn on its own is the same bytes, every shot a live scene, the film checked against its own acceptance | preview | [promo_test](promo-video/tests/promo_test.cpp) |
+| The system's benchmarks with budgets, and the best of each field measured beside it | stable | [budgets_test](../tests/bench/tests/budgets_test.cpp), [competitors](../tests/bench/competitors) |
+
+## Start
+
+A work is run, not depended on. The fighting game, Quay's tests and Swarm played over lines by an agent:
+
+```sh
+mcpp run -p showcase.fighting
+mcpp test -p showcase.quay
+echo '{"op":"world.state"}' | swarm-play run --session game.jsonl
+```
+
+## Agent surface
+
+Each game is a subject of the agent kernel (`mlibs.agent`): `world.state` (its controls, each with the `world.act` that holds it, and the tasks to begin with), `world.observe`, `world.act`, `world.step`. Over lines: `swarm-play run --session FILE`, `kiln-play run --session FILE`, `quay-play`; the session's file is the game, so its requests played again are the same bits. The breakout's catalog is [breakout.ops.xdef.ts](widget-breakout/breakout.ops.xdef.ts).
+
+## Works
+
+Each work has a README with its signature shot and a `dev-story.md`: how it was built with the framework, assets included, and a self-review. The members of each, one row a package: [docs/packages.md](docs/packages.md).
+
+| Work | Label | What it is |
+|---|---|---|
+| [quay](quay) | preview | A watchkeeper on a harbour at night lights the beacon before the tide, past wardens that find people by what they hear and see (3D) |
+| [kiln](kiln) | preview | Mui the pixel cat, a wand of fire, water and bombs, in caverns where everything is matter (2D) |
+| [widget-breakout](widget-breakout) | preview | 《组件打砖块：闹鬼的设置》: the Settings panel is haunted and every control works |
+| [promo-video](promo-video) | preview | openmui's film: sixty seconds and a fifteen-second cut, each shot a live scene |
+| [fighting](fighting) | experimental | 格斗游戏, gongfu's match played from the keyboard or by an agent, with a training mode |
+| [glade](glade) | experimental | A pocket valley of matter poked by a few verbs, answering by the laws |
+| [swarm](swarm) | experimental | A small top-down shooter: waves that chase, three lives |
+| [markdown-wall](markdown-wall), [style-gallery](style-gallery) | | omui's gallery of components (its repository's `gallery/`, not exported here) |
+| [tools](tools) | stable | `showcase-devtools`: the repositories' common commands for this repository |
+
+The benchmarks are `showcase.bench` (frame costs, pieces alone, budgets) and its competitors, in `tests/bench` here and `bench/` in the exported repository.
+
+## Status
+
+Preview, except fighting, Glade and Swarm (experimental) and the benchmarks (stable). The experimental works are built and tested on Linux x64 and have one headless check each; their README says what is missing. Platforms: [docs/status.md](docs/status.md).
+
+### Known limitations
+
+- **Kiln's window on a 120 Hz display** (application): CPU-bound at 41 frames a second; a frame is 21.9 ms, 18.9 of it drawing the list (red 177).
+- **Quay's and Kiln's windows** (application): present 60 pictures a second on a 120 Hz display, the step rate (red 178).
+- **Quay on the Web** (application): frame p99 83.2 ms in a real browser on the RTX 4080, against the bar 16.7 (red 179).
+
+## In the system
+
+Layer 5, a product: depends on [mlibs](https://github.com/meng-engine/mlibs), [mpal](https://github.com/meng-engine/mpal), [mrender](https://github.com/meng-engine/mrender), [hanim](https://github.com/Sunrisepeak/hanim), [omui](https://github.com/meng-engine/omui), [gongfu](https://github.com/meng-engine/gongfu), [oweb](https://github.com/meng-engine/oweb) and [meng](https://github.com/meng-engine/meng); nothing depends on it. A work consumes public capability only; a gap goes back to the owner. The train: [mui](https://github.com/Sunrisepeak/mui).
+
+## Licence
+
+Apache-2.0 (`LICENSE`).

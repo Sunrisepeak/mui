@@ -1,6 +1,6 @@
 # mrender
 
-A CPU/GPU same-source, Web-first renderer whose pixels agents can review.
+A general-purpose renderer whose CPU and GPU paths share one source, the Web among its targets, its pixels reviewable by agents.
 
 ![A harbour at night: a lamp-lit quay, containers and a sphere, drawn by the CPU reference](mesh/media/harbour.png)
 
@@ -10,7 +10,7 @@ A CPU/GPU same-source, Web-first renderer whose pixels agents can review.
 |---|---|---|
 | One display list, a deterministic CPU reference and device backends held to it pixel by pixel; against the picture itself the reference is the nearest of Skia, resvg and it — strokes 3.5× nearer than resvg, small shapes 5.5× <!-- claim:mrender.exact-error --> | stable | [the conformance suite](cts), [cpu_test](vector/tests/vector/cpu_test.cpp) |
 | CPU throughput: fills, gradients and small draws lead Skia and resvg (1.26–3.7×), level with Skia on strokes and joins on the development machine; on CI's 4-thread runner strokes are 0.92× behind <!-- claim:mrender.throughput --> | stable | [raster_test](raster/tests/raster_test.cpp) |
-| Web first: a submission crosses the Wasm boundary as one byte stream, one call a submission | stable | [wire_test](vector/tests/vector/wire_test.cpp) |
+| On the Web: a submission crosses the Wasm boundary as one byte stream, one call a submission | stable | [wire_test](vector/tests/vector/wire_test.cpp) |
 | Every pixel traced back to what drew it, as a subject agents query (`frame.at`, `frame.capture`) and as SVG | stable | [frame](frame/README.md), [svg_test](vector/tests/vector/svg_test.cpp) |
 
 ## Start

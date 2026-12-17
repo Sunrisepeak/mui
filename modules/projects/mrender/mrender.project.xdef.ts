@@ -4,7 +4,7 @@ import { defineProject } from "mlibs/define";
 export default defineProject({
     name: "mrender",
     display: "mrender",
-    summary: "A CPU/GPU same-source, Web-first renderer whose pixels agents can review.",
+    summary: "A general-purpose renderer whose CPU and GPU paths share one source, the Web among its targets, its pixels reviewable by agents.",
     packages: "mrender",
     programs: ["mrender"],
     tier: "foundation",

@@ -11,7 +11,7 @@
 | `openmui` | UI 规范（OpenLifa 标准，`openmui.spec`） | `spec/`（子模块） |
 | `omui` | 用一棵语义树同时驱动像素、强动画、无障碍、Agent 和测试的 UI 框架（动画由 hanim 提供） | `modules/projects/omui`（含 `components/`、`lang/`、`sdk/`、`templates/`） |
 | `hanim` | 可组合、Agent 原生的高级动画引擎，同一套能力支撑 UI 动画、视频和游戏动画；**唯一的通用动画能力归属** | `modules/projects/hanim` |
-| `mrender` | CPU 与 GPU 同源、Web 优先、像素可供 Agent 审查的渲染引擎（D-276；原内部代号 xrender，0.1.0 的 FE0 一次改完） | `modules/projects/mrender` |
+| `mrender` | CPU 与 GPU 同源、支持 Web 的通用渲染引擎，像素可供 Agent 审查（D-276；原内部代号 xrender，0.1.0 的 FE0 一次改完） | `modules/projects/mrender` |
 | `meng`（D-234） | 人和 Agent 地位对等地开发与游玩的 Agent 原生游戏引擎系统（对外叫 meng／meng engine，原内部代号 xengine，实施方案 A8 一次改完）；omui 是它的 UI 框架并可独立使用；也容纳暂时不好分类、还不够独立的领域能力 | `modules/projects/meng`：`kernel/`（UI 之下的引擎内核：模拟、媒体）与 `game/`（UI 之上的游戏层） |
 | `oweb`（D-275） | 基于 omui 的静态站点框架：一页与多页、文档、官网；人看到的页面与 Agent 读到的文档出自同一棵语义树（0.1.0 的 ST8 立项） | `modules/projects/oweb`（目标） |
 | `gongfu` | 确定性、可回滚、角色即数据的格斗游戏框架 | `modules/projects/gongfu` |

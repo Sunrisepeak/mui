@@ -6,7 +6,7 @@ meng is an agent-native engine system in which people and agents develop and pla
 |---|---|
 | [mlibs](https://github.com/meng-engine/mlibs) | Domain-free libraries, pure abstract interfaces and the general toolchain under every engine of the system. |
 | [mpal](https://github.com/meng-engine/mpal) | The services an operating system gives an application, as one contract on every platform. |
-| [mrender](https://github.com/meng-engine/mrender) | A CPU/GPU same-source, Web-first renderer whose pixels agents can review. |
+| [mrender](https://github.com/meng-engine/mrender) | A general-purpose renderer whose CPU and GPU paths share one source, the Web among its targets, its pixels reviewable by agents. |
 | [hanim](https://github.com/Sunrisepeak/hanim) | A composable, agent-native animation engine: one set of capabilities for UI animation, video and game animation. |
 | [omui](https://github.com/meng-engine/omui) | A UI framework in which one semantic tree drives pixels, strong motion, accessibility, agents and tests. |
 | [gongfu](https://github.com/meng-engine/gongfu) | A deterministic, rollback-ready fighting-game framework whose characters are data. |

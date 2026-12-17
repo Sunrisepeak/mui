@@ -219,10 +219,10 @@
       ]
     },
     {
-      "id": "mrender.web-first",
+      "id": "mrender.web-wire",
       "project": "mrender",
       "line": "craft",
-      "title": "Web 优先：每次提交只跨一次 wasm 边界",
+      "title": "Web 上：每次提交只跨一次 wasm 边界",
       "status": "planned",
       "competitors": [
         "canvaskit"

@@ -106,7 +106,7 @@
 | hanim | hanim.morph: 跨表示、拓扑对齐的形变 | evidence | ahead |
 | mrender | B.pixels: 为 Agent 审查而生的像素：像素归属到节点，带语义的矢量截图 | evidence | ahead |
 | mrender | mrender.same-source: CPU 与 GPU 同源：CPU 参考逐位，GPU 差 ≤ 1/255 | evidence | — |
-| mrender | mrender.web-first: Web 优先：每次提交只跨一次 wasm 边界 | planned | — |
+| mrender | mrender.web-wire: Web 上：每次提交只跨一次 wasm 边界 | planned | — |
 | meng | G: Agent 是一等执行者：开发引擎、做游戏、试玩与平衡、游玩 | evidence | ahead |
 | meng | meng.equal-play: 人与 Agent 平等游玩：同一套感知和反应约束，逐位回放 | evidence | ahead |
 | meng | meng.native: 原生胜过适配：场景是数据、编辑是事务、模拟确定、离屏同源 | planned | — |

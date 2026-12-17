@@ -110,7 +110,7 @@
 | hanim | hanim.composable 可组合：叶子、组合、配方同一种值；配方 id 进入规范 | foundation | planned | — |
 | mrender | B.pixels 为 Agent 审查而生的像素：像素归属到节点，带语义的矢量截图 | build-reliably | evidence | ahead |
 | mrender | mrender.same-source CPU 与 GPU 同源：CPU 参考逐位，GPU 差 ≤ 1/255 | craft | evidence | — |
-| mrender | mrender.web-first Web 优先：每次提交只跨一次 wasm 边界 | craft | planned | — |
+| mrender | mrender.web-wire Web 上：每次提交只跨一次 wasm 边界 | craft | planned | — |
 | meng | G Agent 是一等执行者：开发引擎、做游戏、试玩与平衡、游玩 | together | evidence | ahead |
 | meng | meng.equal-play 人与 Agent 平等游玩：同一套感知和反应约束，逐位回放 | together | evidence | ahead |
 | meng | meng.native 原生胜过适配：场景是数据、编辑是事务、模拟确定、离屏同源 | build-reliably | planned | — |

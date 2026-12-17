@@ -1,8 +1,8 @@
 # mrender
 
-A CPU/GPU same-source, Web-first renderer whose pixels agents can review.
+A general-purpose renderer whose CPU and GPU paths share one source, the Web among its targets, its pixels reviewable by agents.
 
-CPU 与 GPU 同源、Web 优先、像素可供 Agent 审查的渲染引擎。
+CPU 与 GPU 同源、支持 Web 的通用渲染引擎，像素可供 Agent 审查。
 
 ![夜里的港口：灯下的码头、集装箱与一个球，由 CPU 参考画出](mesh/media/harbour.png)
 
@@ -12,7 +12,7 @@ CPU 与 GPU 同源、Web 优先、像素可供 Agent 审查的渲染引擎。
 |---|---|---|
 | 一份显示列表、一个确定的 CPU 参考，设备后端逐像素对照它；与图像本身相比，参考是 Skia、resvg 与它三者中最近的——描边比 resvg 近 3.5 倍，小图形近 5.5 倍 <!-- claim:mrender.exact-error --> | 稳定 | [一致性套件](cts)、[cpu_test](vector/tests/vector/cpu_test.cpp) |
 | CPU 吞吐：开发机上填充、渐变与小图形领先 Skia 与 resvg（1.26–3.7 倍），描边与连接与 Skia 持平；CI 的 4 线程机器上描边落后（0.92 倍） <!-- claim:mrender.throughput --> | 稳定 | [raster_test](raster/tests/raster_test.cpp) |
-| Web 优先：一次提交以一段字节流越过 Wasm 边界，一次提交一次调用 | 稳定 | [wire_test](vector/tests/vector/wire_test.cpp) |
+| Web 上：一次提交以一段字节流越过 Wasm 边界，一次提交一次调用 | 稳定 | [wire_test](vector/tests/vector/wire_test.cpp) |
 | 每个像素都能追溯到画它的东西：Agent 查询的主体（`frame.at`、`frame.capture`），也可读成 SVG | 稳定 | [frame](frame/README.md)、[svg_test](vector/tests/vector/svg_test.cpp) |
 
 ## 开始

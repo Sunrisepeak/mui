@@ -528,6 +528,7 @@ UTest cases{"gongfu", [] {
         std::vector<State> saved;
         Rng depth{12345};
         int rollbacks = 0, mismatches = 0;
+        // docs: rollback
         for (int i = 0; i < frames; ++i) {
             saved.push_back(rolled.state());
             rolled.tick(inputs[static_cast<std::size_t>(i)].first, inputs[static_cast<std::size_t>(i)].second);
@@ -540,6 +541,7 @@ UTest cases{"gongfu", [] {
             if (rolled.checksum() != hashes[static_cast<std::size_t>(i)]) ++mismatches;
         }
         expect(rollbacks >= 9990 && mismatches == 0) << std::format("{} rollbacks, {} frames differ", rollbacks, mismatches);
+        // docs: end
         // The run touched the whole of it: moves, hits, blocks, throws, projectiles.
         std::println("    gongfu run hash {:016x}, frame {}, health {} / {}", hashes.back(), straight.state().frame, straight.state().f[0].health,
                      straight.state().f[1].health);

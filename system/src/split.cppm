@@ -28,6 +28,10 @@ struct Reach {
 // a path of this tree.
 [[nodiscard]] std::expected<void, std::string> write(const std::filesystem::path& root, const Plan& plan, const std::filesystem::path& out,
                                                      const Reach& reach = {});
+// A repository's address, from its identity (`repository`), or why there is none.
+[[nodiscard]] std::expected<std::string, std::string> address(const std::filesystem::path& root, std::string_view repository);
+// The repositories an export writes, in the table's order (lowest first).
+[[nodiscard]] std::expected<std::vector<std::string>, std::string> exported(const std::filesystem::path& root);
 // Every repository of the table, and the specification, exported beside one another under `out` (the drill).
 [[nodiscard]] std::expected<std::vector<std::string>, std::string> write_all(const std::filesystem::path& root, const std::filesystem::path& out);
 

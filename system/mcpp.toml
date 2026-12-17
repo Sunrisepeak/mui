@@ -23,6 +23,10 @@ main = "src/main.cpp"
 [build]
 sources = ["src/*.cppm", "src/*.cpp"]
 
+# The declared data kind this package owns (mlibs.xdef registry, D-209): the train, which `cutover` writes.
+[package.metadata.openmui.xdef]
+kinds = { train = 1 }
+
 [dependencies]
 mlibs.devtools   = { path = "../tools/devtools" }  # the common commands, and what mui's share with them (run, members, deps, repos)
 omui.devtools    = { path = "../modules/projects/omui/tools/devtools" }  # omui's commands; the templates the release tries

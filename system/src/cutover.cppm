@@ -1,0 +1,40 @@
+// mui.system.cutover — the cut-over (design 2026-12-17 §7, SP9): each repository of the split, lowest first, exported
+// by address (its lower repositories at the commits the train holds), committed on its `design` branch over the seed
+// (a later run adds a commit: the branch's history is never rewritten, D-298), pushed, and its pull request #1 opened;
+// each commit written into the train (`train.xdef.json`, D-296) before the repository above it is exported.
+export module mui.system.cutover;
+
+import std;
+
+export namespace mui::system::cutover {
+
+inline constexpr std::string_view train_file = "train.xdef.json";
+
+// One repository on the train: its address, the branch its work is on, and the commit the system is at.
+struct Car {
+    std::string name;
+    std::string address;
+    std::string branch = "design";
+    std::string commit;  // on `branch`
+    std::string from;    // mui's commit it was exported from
+};
+
+struct Train {
+    std::vector<Car> cars;  // the table's order, lowest first
+};
+
+[[nodiscard]] std::expected<Train, std::string> read(const std::filesystem::path& root);
+[[nodiscard]] std::string written(const Train& train);  // as train.xdef.json holds it
+
+struct Asked {
+    std::vector<std::string> only;  // these repositories (none: every one), still lowest first
+    std::filesystem::path work;     // the clones and the exports (default: target/cutover)
+    bool push = false;              // `design` pushed to each repository
+    bool pull_request = false;      // and its pull request opened when it has none
+};
+
+// Each repository asked, in order: exported, committed, and (asked) pushed and proposed; the train written after each.
+// What each did is said on the standard output; the first failure ends it.
+[[nodiscard]] int run(const std::filesystem::path& root, const Asked& asked);
+
+}  // namespace mui::system::cutover

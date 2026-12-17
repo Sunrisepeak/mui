@@ -132,6 +132,31 @@ std::string relinked(std::string_view text, std::string_view here, std::string_v
     return out;
 }
 
+// What a workspace run leaves out wherever it lands, as the main rows do: omui.reflect (C++26, its own script),
+// the development host (its end-to-end case runs mcpp itself, alone), and omui's tool (its checks drive whole
+// programs and a browser: they are steps of their own).
+constexpr std::array outside_a_workspace_run{std::string_view("omui.reflect"), std::string_view("mstudio.devhost"),
+                                             std::string_view("omui.devtools")};
+
+// The packages of a written tree: the root's, then each member's, by their full names.
+std::vector<std::string> packages_of(const fs::path& tree) {
+    std::vector<fs::path> manifests{tree / "mcpp.toml"};
+    for (const auto& member : members::expanded(tree)) manifests.push_back(tree / path_of(member) / "mcpp.toml");
+    std::vector<std::string> out;
+    for (const auto& manifest : manifests) {
+        toml::table parsed;
+        try {
+            parsed = toml::parse(read(manifest));
+        } catch (const toml::parse_error&) {
+            continue;  // the build says what is wrong with it
+        }
+        const auto package_namespace = parsed["package"]["namespace"].value<std::string>();
+        const auto package_name = parsed["package"]["name"].value<std::string>();
+        if (package_name) out.push_back(package_namespace ? std::format("{}.{}", *package_namespace, *package_name) : *package_name);
+    }
+    return out;
+}
+
 // Tracked files, as "/" paths from the root.
 std::expected<std::vector<std::string>, std::string> tracked(const fs::path& root, std::string_view prefix = {}) {
     auto listed = run::output(prefix.empty() ? root : root / path_of(prefix), "git", {"ls-files", "-z"});
@@ -327,6 +352,17 @@ std::expected<void, std::string> write(const fs::path& root, const Plan& plan, c
     if (!listed.empty() || root_package.empty()) manifest += std::format("\n[workspace]\nmembers = [\n{}]\n", listed);
     if (const auto tables = workspace_tables(read(root / "mcpp.toml")); !tables.empty()) manifest += "\n" + tables;
     std::ofstream(out / "mcpp.toml", std::ios::binary) << manifest;
+    // Its CI (§4.3): the lint on a push, its members' tests when asked; from mui's one template.
+    std::string workflow = read(root / "system" / "templates" / "repository.ci.yml");
+    if (workflow.empty()) return std::unexpected("system/templates/repository.ci.yml is missing");
+    std::string exclude;
+    for (const auto& full : packages_of(out))
+        if (std::ranges::contains(outside_a_workspace_run, full)) exclude += std::format(" --exclude {}", full);
+    for (const auto& [name, value] : {std::pair<std::string_view, std::string>{"{{repository}}", plan.repository},
+                                      {"{{tool}}", plan.repository + "-devtools"}, {"{{exclude}}", exclude}})
+        for (std::size_t at = workflow.find(name); at != std::string::npos; at = workflow.find(name, at + value.size())) workflow.replace(at, name.size(), value);
+    fs::create_directories(out / ".github" / "workflows", error);
+    std::ofstream(out / ".github" / "workflows" / "ci.yml", std::ios::binary) << workflow;
     return {};
 }
 
@@ -360,11 +396,6 @@ std::expected<std::vector<std::string>, std::string> write_all(const fs::path& r
 
 std::expected<std::vector<Tested>, std::string> test(const fs::path& root, const fs::path& out, const std::vector<std::string>& only,
                                                     std::string_view profile) {
-    // What a workspace run leaves out wherever it lands, as the main rows do: omui.reflect (C++26, its own script),
-    // the development host (its end-to-end case runs mcpp itself, alone), and the repository's tool (its tests read
-    // the whole of mui's records until SP4 splits it by repository).
-    constexpr std::array outside_a_workspace_run{std::string_view("omui.reflect"), std::string_view("mstudio.devhost"),
-                                                 std::string_view("omui.devtools")};
     const auto read_table = repos::read(root);
     if (!read_table || !*read_table) return std::unexpected(read_table ? std::string("no repositories' table") : read_table.error());
     std::vector<std::string> chosen;
@@ -378,22 +409,8 @@ std::expected<std::vector<Tested>, std::string> test(const fs::path& root, const
         std::error_code error;
         if (!fs::exists(tree / "mcpp.toml", error)) return std::unexpected(std::format("{} is not written at {} (split --all first)", name, mcpplibs::os::fs::utf8(tree)));
         std::vector<std::string> args{"test", "--workspace", "--profile", std::string(profile)};
-        // A member's package name, from its manifest in the written tree: the root's package, then each member's.
-        std::vector<fs::path> manifests{tree / "mcpp.toml"};
-        for (const auto& member : members::expanded(tree)) manifests.push_back(tree / path_of(member) / "mcpp.toml");
-        for (const auto& manifest : manifests) {
-            toml::table parsed;
-            try {
-                parsed = toml::parse(read(manifest));
-            } catch (const toml::parse_error&) {
-                continue;  // the build says what is wrong with it
-            }
-            const auto package_namespace = parsed["package"]["namespace"].value<std::string>();
-            const auto package_name = parsed["package"]["name"].value<std::string>();
-            if (!package_name) continue;
-            const std::string full = package_namespace ? std::format("{}.{}", *package_namespace, *package_name) : *package_name;
+        for (const auto& full : packages_of(tree))
             if (std::ranges::contains(outside_a_workspace_run, full)) args.insert(args.end(), {"--exclude", full});
-        }
         std::println("── {}: mcpp {}", name, [&] {
             std::string joined;
             for (const auto& arg : args) joined += (joined.empty() ? "" : " ") + arg;
@@ -405,6 +422,21 @@ std::expected<std::vector<Tested>, std::string> test(const fs::path& root, const
         results.push_back({.repository = name, .status = ran->status});
     }
     return results;
+}
+
+std::expected<std::string, std::string> address(const fs::path& root, std::string_view repository) {
+    const auto read_table = repos::read(root);
+    if (!read_table || !*read_table) return std::unexpected(read_table ? std::string("no repositories' table") : read_table.error());
+    if (!(**read_table).find(repository)) return std::unexpected(std::format("{} is no repository of {}", repository, repos::table_file));
+    auto files = tracked(root);
+    if (!files) return std::unexpected(files.error());
+    return address_of(root, **read_table, repository, *files);
+}
+
+std::expected<std::vector<std::string>, std::string> exported(const fs::path& root) {
+    const auto read_table = repos::read(root);
+    if (!read_table || !*read_table) return std::unexpected(read_table ? std::string("no repositories' table") : read_table.error());
+    return (**read_table).exported();
 }
 
 }  // namespace mui::system::split

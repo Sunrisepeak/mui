@@ -158,6 +158,7 @@ export default defineRepos({
                 "README.zh.md": "README.zh.md",
                 "mcpp.toml": "mcpp.toml",
                 "mui.repos.xdef.ts": "mui.repos.xdef.ts",
+                "train.xdef.json": "train.xdef.json",  // the system at one set of commits (D-296), written by `mui-system cutover`
                 "system": "system",
                 "mcpp/README.md": "mcpp/README.md",
                 "modules/README.md": "modules/README.md",

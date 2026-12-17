@@ -18,6 +18,7 @@ import mstudio.devtools.program;
 import showcase.devtools.program;
 import site.devtools.program;
 import omui.devtools.templates;
+import mui.system.cutover;
 import mui.system.platforms;
 import mui.system.release;
 import mui.system.split;
@@ -620,6 +621,19 @@ int local_command(const cmd::ParsedArgs& given, const fs::path& root) {
 std::vector<Command> commands() {
     using cmd::Arg, cmd::Option;
     std::vector<Command> out;
+    out.push_back({.app = cmd::App("cutover")
+        .description("The cut-over (design 2026-12-17 §7, SP9): each repository, lowest first, exported by address at the train's commits, committed on its design branch, pushed and proposed; the train written")
+        .option(Option("only").takes_value().value_name("A,B").help("these repositories (still lowest first)"))
+        .option(Option("work").takes_value().value_name("DIR").help("the clones and the exports (default: target/cutover)"))
+        .option(Option("push").help("push each design branch (GH_TOKEN for the account that may)"))
+        .option(Option("pr").help("open each repository's pull request from design to main when it has none"))
+                       .action([](const cmd::ParsedArgs& given) {
+                           mui::system::cutover::Asked asked{.work = mcpplibs::os::fs::from_utf8(given.value("work").value_or("")),
+                                                             .push = given.is_flag_set("push"), .pull_request = given.is_flag_set("pr")};
+                           for (const auto part : std::views::split(std::string_view(given.value("only").value_or("")), ','))
+                               if (!part.empty()) asked.only.emplace_back(part.begin(), part.end());
+                           return mui::system::cutover::run(root(), asked);
+                       })});
     out.push_back({.app = cmd::App("split")
         .description("A repository of the split exported from this tree (mui.repos.xdef.ts; design 2026-12-17 SP7): its files where they land, its members' dependencies rewritten, a root manifest of its own")
         .arg(cmd::Arg("repository").help("its name (omui, mlibs, …); with --all, none"))

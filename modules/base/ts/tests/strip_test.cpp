@@ -219,22 +219,21 @@ std::expected<std::string, std::string> esbuild(const std::filesystem::path& pro
     return std::move(ran->out);
 }
 
-// The repository's TypeScript programs (not declarations), outside build trees.
+// The repository's TypeScript programs (not declarations), outside build trees. The repository is the nearest
+// directory above with `.xlings.json`: mui, or a repository of the split (each has one, and its identity in TS).
 std::vector<std::filesystem::path> repository_typescript() {
     auto root = here();
-    while (!root.empty() && !std::filesystem::exists(root / "AGENTS.md") && root != root.parent_path()) root = root.parent_path();
+    while (!root.empty() && !std::filesystem::exists(root / ".xlings.json") && root != root.parent_path()) root = root.parent_path();
     std::vector<std::filesystem::path> files;
-    for (const auto top : {"examples", "showcase", "modules"}) {
-        std::error_code error;
-        for (auto it = std::filesystem::recursive_directory_iterator(root / top, error); !error && it != std::filesystem::recursive_directory_iterator();
-             it.increment(error)) {
-            const auto name = it->path().filename().string();
-            if (it->is_directory() && (name == "target" || name == "node_modules" || name.starts_with("."))) {
-                it.disable_recursion_pending();
-                continue;
-            }
-            if (it->is_regular_file() && it->path().extension() == ".ts" && !name.ends_with(".d.ts")) files.push_back(it->path());
+    std::error_code error;
+    for (auto it = std::filesystem::recursive_directory_iterator(root, error); !error && it != std::filesystem::recursive_directory_iterator();
+         it.increment(error)) {
+        const auto name = it->path().filename().string();
+        if (it->is_directory() && (name == "target" || name == "node_modules" || name.starts_with("."))) {
+            it.disable_recursion_pending();
+            continue;
         }
+        if (it->is_regular_file() && it->path().extension() == ".ts" && !name.ends_with(".d.ts")) files.push_back(it->path());
     }
     std::ranges::sort(files);
     return files;
@@ -285,7 +284,7 @@ UTest cases{"lang.ts strip", [] {
         for (const auto& [name, source, stripped] : forms) sources.emplace_back(name, source);
         sources.emplace_back("corpus.ts", file_text(here() / "typescript" / "corpus.ts"));
         const auto files = repository_typescript();
-        expect(files.size() >= 9) << std::format("{} files", files.size());
+        expect(!files.empty()) << "the repository's identity at least";
         for (const auto& file : files) sources.emplace_back(mcpplibs::os::fs::utf8(file), file_text(file));
         for (const auto& [name, source] : sources) {
             auto stripped = ts::strip_types(source);

@@ -1,13 +1,13 @@
 // The rules over what the manifests reach (the third group moved from tools/lint/lint.py): licenses,
 // platforms, pins and closure.
-module omui.devtools.lint;
+module mlibs.devtools.lint;
 
 import std;
 import tomlplusplus;
 import mcpplibs.os;
 import :tree;
 
-namespace omui::devtools::lint {
+namespace mlibs::devtools::lint {
 
 namespace fs = std::filesystem;
 
@@ -454,4 +454,4 @@ std::span<const Closure> repository_closures() {
     return table;
 }
 
-}  // namespace omui::devtools::lint
+}  // namespace mlibs::devtools::lint

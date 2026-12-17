@@ -731,6 +731,13 @@ The finished rows of the [implementation plan](2026-11-18-omui-meng-implementati
 
 ### Node records before M0
 
+**P0 — local preflight done (2026-11-27, at d4835f58); the matrix requested after the merge of p0-scroll2.**
+- Toolchain: mcpp 2026.11.27.1 (closes #1025, #975, #926, #936), mtest 0.11.3, mcpplibs.os 0.4.8 (openkal-linux 0.27.2).
+- Here, `ci test --profile ci` less omui.reflect and omui.entry.devhost: 175 of 175 members, 467 programs, 12 blocks, none failed.
+- Merged since N0's round: p0-size2, p0-size3 (reds 148, 166 cut), p0-real, p0-scroll, p0-scroll2 (red 164 to the browser's ceiling), p0-term.
+- Counters: 177 members; open reds 148, 152, 164, 166, 171 here (the platforms' to come); STATUS 197 lines, M0 and two confirmed reds to the archive. Departure: the red 164 line converged by a new subagent from the last one's commits and diff.
+- Round 1 (run 45956715231, at 4485fe34): lint, Linux x64 (175 members), Linux arm64, macOS, Android green; Windows 467 of 468 programs (red 175); the tier splits 315 of 316 and 393 of 394 (173), the foundation's planning (172); the Web (174). Confirmed: 11, 65, 168, 169 (to the archive). Round 2 (run 45980610489, at 21764bdd): the three splits and Windows green, 172–175 confirmed (to the archive); the Web 1 case (176: a reload's p95 of 20 rounds, now 100 rounds), confirmed by b43837a8's `web` (run 46002444161, to the archive).
+
 **N0 — reached (2026-11-18, run 44168311060 at 80b42e1a).** Every row green: Linux x64 and arm64, macOS, Windows, Web, Android, site, split, lint, rows. Counters: 153 members, each with its reason (D-194: the count is a record); 28 reds closed on this run, open: 2, 9, 11, 30, 33/56 (Pages, ASan), 50, 65, 67, 87, 102 (worked round, mitigated or measured); lint 0; STATUS ≤ 200 lines. Toolchain: mcpp 2026.11.17.2, mtest 0.8.4. Departure: RC2's slices and the toolchain line ran before N0 (plan v4). Next: N1 and N2a on one run.
 
 **N0 — not reached (2026-11-16, run 43718991717 at 3a4d865e).** Green: Linux x64 and arm64, Android, site, lint, rows. Red: Web (101), Windows (82, mcpp#936), macOS (102, 103). Counters: 179 packages (≤ 130); open tier-1 reds 82, 101, 102, 103 (33 fixed locally); lint 0; STATUS 140 lines. Toolchain: mcpp 2026.11.12.1 (2026.11.15.1 out, #936 open), mtest 0.8.4 (0.9.0 out). Departure: RC2's slices ran ahead (no structural overlap). Next: push 15 commits, N0 on that run, then RC1.5.

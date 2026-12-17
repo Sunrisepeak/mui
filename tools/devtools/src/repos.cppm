@@ -1,11 +1,11 @@
-// omui.devtools.repos — the repositories of the split (design 2026-12-17 §4.1, §4.5): the table `mui.repos.xdef.ts`
+// mlibs.devtools.repos — the repositories of the split (design 2026-12-17 §4.1, §4.5): the table `mui.repos.xdef.ts`
 // read (evaluated, D-310), and where a path of this tree lands — in which repository, at which path there. The lint's
 // repo-dag and the export (split) read it the same way.
-export module omui.devtools.repos;
+export module mlibs.devtools.repos;
 
 import std;
 
-export namespace omui::devtools::repos {
+export namespace mlibs::devtools::repos {
 
 inline constexpr std::string_view table_file = "mui.repos.xdef.ts";
 
@@ -41,4 +41,4 @@ struct Table {
 // Whether `path` is `prefix` or lies under it ("" is every path's prefix).
 [[nodiscard]] bool within(std::string_view path, std::string_view prefix);
 
-}  // namespace omui::devtools::repos
+}  // namespace mlibs::devtools::repos

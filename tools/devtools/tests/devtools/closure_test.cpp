@@ -2,10 +2,10 @@
 // its feature table, its Known limitations and its exceptions read as they are written; the committed pages current.
 import std;
 import mcpplibs.mtest;
-import omui.devtools.closure;
+import mlibs.devtools.closure;
 
 using namespace mcpplibs::mtest;
-namespace closure = omui::devtools::closure;
+namespace closure = mlibs::devtools::closure;
 
 namespace {
 

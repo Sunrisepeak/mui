@@ -1,4 +1,4 @@
-// omui.devtools.api — a package's exported surface as text: what its module interface units export (declarations,
+// mlibs.devtools.api — a package's exported surface as text: what its module interface units export (declarations,
 // the public members of the classes they export, re-exported modules), function bodies and initialisers left out,
 // one declaration a line, whitespace made one space. Committed beside a package as `api.omui.txt`, it is the
 // surface its label promises (release plan §2.1: a stable package's API is v1): a change to it is a change to that
@@ -6,11 +6,11 @@
 //
 // It reads the text, not the compiler's model: comments and bodies are dropped by their braces, a class's
 // private and protected members are left out, a partition counts when its unit exports anything.
-export module omui.devtools.api;
+export module mlibs.devtools.api;
 
 import std;
 
-export namespace omui::devtools::api {
+export namespace mlibs::devtools::api {
 
 // One interface unit's exported declarations, in order (indented two spaces a class deep).
 [[nodiscard]] std::vector<std::string> exported(std::string_view unit);
@@ -22,4 +22,4 @@ export namespace omui::devtools::api {
 // The interface units of a member as its manifest's [build] sources name them (the `*.cppm` globs).
 [[nodiscard]] std::vector<std::string> interface_globs(std::string_view manifest);
 
-}  // namespace omui::devtools::api
+}  // namespace mlibs::devtools::api

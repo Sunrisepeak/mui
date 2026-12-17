@@ -3,11 +3,11 @@
 // that contain it do not. The names are no project's: a drill renaming a real code name leaves this test.
 import std;
 import mcpplibs.mtest;
-import omui.devtools.rename;
-import omui.devtools.run;
+import mlibs.devtools.rename;
+import mlibs.devtools.run;
 
 using namespace mcpplibs::mtest;
-namespace renaming = omui::devtools::rename;
+namespace renaming = mlibs::devtools::rename;
 
 static UTest cases{"devtools.rename", [] {
     "a whole word follows; a word that only contains it stays"_test = [] {
@@ -28,7 +28,7 @@ static UTest cases{"devtools.rename", [] {
         std::ofstream(root / "modules" / "xwidgets" / "look.png", std::ios::binary) << "\x89PNG xwidgets";
         std::ofstream(root / "modules" / "xwidgets" / "README.md", std::ios::binary) << "# xwidgets\n";
         const auto git = [&](std::vector<std::string> words) {
-            const auto ran = omui::devtools::run::program(root, "git", std::move(words));
+            const auto ran = mlibs::devtools::run::program(root, "git", std::move(words));
             return ran && ran->status == 0;
         };
         if (!git({"init", "-q"}) || !git({"add", "."})) return;  // no git here: nothing to plan over

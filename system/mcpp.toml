@@ -1,0 +1,43 @@
+# mui.system — the system's tool (design 2026-12-17 §4.4, §5.1, D-312): before the cut-over, every repository's
+# commands over the whole tree (mlibs.devtools' and each repository's own), and mui's: the export of each repository
+# by mui.repos.xdef.ts (split, the drill), the release channel (release), the platforms' table (platforms) and CI's
+# matrix on this machine (local). Its program is mui-system.
+[package]
+namespace   = "mui"
+name        = "system"
+version     = "0.1.0"
+description = "The system's tool: every repository's commands over the whole tree, the export of each, the release channel, the platforms' table"
+license     = "Apache-2.0"
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "product: the system's tool"
+lower = ["mlibs.xdef.tool"]  # lower-labelled parts it uses, each marked in its README
+kind = "tool"
+
+[targets.mui-system]
+kind = "bin"
+main = "src/main.cpp"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp"]
+
+[dependencies]
+mlibs.devtools   = { path = "../tools/devtools" }  # the common commands, and what mui's share with them (run, members, deps, repos)
+omui.devtools    = { path = "../modules/projects/omui/tools/devtools" }  # omui's commands; the templates the release tries
+nlohmann.json    = "3.12.0"
+marzer.tomlplusplus = "3.4.0"  # the release reads every manifest of its closure
+mlibs.json       = { path = "../modules/base/json" }  # a repository's identity read (its address)
+"mlibs.xdef.tool" = { path = "../modules/base/xdef/tool" }  # the identities and the table evaluated
+mlibs.xdef       = { path = "../modules/base/xdef" }
+mlibs.utils      = { path = "../modules/base/utils" }  # mlibs.hash: a package's sum; mlibs.version: a runtime's
+mlibs.image      = { path = "../modules/base/image" }  # release try's first window, read back
+mcpplibs.cmdline = "0.6.0"
+mcpplibs.os      = "0.4.14"
+
+[test]
+programs = "directory"  # tests/system/: one program, each file run and filtered
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.6"

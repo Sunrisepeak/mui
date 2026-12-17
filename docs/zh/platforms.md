@@ -30,19 +30,19 @@
 - **CPU reference rendering, simulation and the semantic tree**, Windows x64: CI row windows-2022
 - **CPU reference rendering, simulation and the semantic tree**, Linux arm64: CI row ubuntu-24.04-arm
 - **CPU reference rendering, simulation and the semantic tree**, Android: CI row android x86_64 (emulator; omui-devtools check android)
-- **2D on a GPU device (mrender, mlibs.rhi)**, Linux x64: RTX 4080 headless (omui-devtools gpu --real); lavapipe on CI (omui-devtools gpu)
+- **2D on a GPU device (mrender, mlibs.rhi)**, Linux x64: RTX 4080 headless (mlibs-devtools gpu --real); lavapipe on CI (mlibs-devtools gpu)
 - **2D on a GPU device (mrender, mlibs.rhi)**, Web (wasm32): 缺: which WebGPU adapter omui-devtools check browser's headless Chromium runs on is not recorded; a real browser on a real GPU
-- **2D on a GPU device (mrender, mlibs.rhi)**, macOS arm64: CI row macos-15: the runner's Apple Paravirtual Metal device (omui-devtools gpu, cocoa)
+- **2D on a GPU device (mrender, mlibs.rhi)**, macOS arm64: CI row macos-15: the runner's Apple Paravirtual Metal device (mlibs-devtools gpu, cocoa)
 - **2D on a GPU device (mrender, mlibs.rhi)**, Windows x64: CI row windows-2022: lavapipe through SDL_GPU's Vulkan backend
 - **2D on a GPU device (mrender, mlibs.rhi)**, Linux arm64: CI row ubuntu-24.04-arm: lavapipe
 - **2D on a GPU device (mrender, mlibs.rhi)**, Android: 缺: a device run; CI builds and runs the emulator without a GPU device case
-- **3D mesh pass on a device (mrender.mesh.gpu)**, Linux x64: RTX 4080 headless (omui-devtools gpu --real): quay.picture.device; lavapipe on CI
+- **3D mesh pass on a device (mrender.mesh.gpu)**, Linux x64: RTX 4080 headless (mlibs-devtools gpu --real): quay.picture.device; lavapipe on CI
 - **3D mesh pass on a device (mrender.mesh.gpu)**, Web (wasm32): Quay's frame (showcase/quay web_frame_test) in headed Chromium (Playwright 1248) on this machine's display: WebGPU on the RTX 4080 through the system's NVIDIA Vulkan ICD (VK_DRIVER_FILES=/usr/share/vulkan/icd.d/nvidia_icd.json; xlings' `gpu --real` ICD gave no adapter), 43 draws, 8 lights, 300 frames drawn, 2026-11-27; CI's headless SwiftShader row stays as the software check
 - **3D mesh pass on a device (mrender.mesh.gpu)**, macOS arm64: quay.picture.device on CI's Apple Paravirtual device (offscreen)
 - **3D mesh pass on a device (mrender.mesh.gpu)**, Windows x64: CI row windows-2022: lavapipe
 - **3D mesh pass on a device (mrender.mesh.gpu)**, Linux arm64: CI row ubuntu-24.04-arm: lavapipe
 - **3D mesh pass on a device (mrender.mesh.gpu)**, Android: 缺: a device run
-- **Pictures as a device's blocks (KTX2 to BC7, ASTC or ETC2; mrender.mesh.gpu)**, Linux x64: mesh.blocks on an RTX 4080 (omui-devtools gpu --real): BC7, 45 of 129,600 pixels past 6 levels, as the same picture as light
+- **Pictures as a device's blocks (KTX2 to BC7, ASTC or ETC2; mrender.mesh.gpu)**, Linux x64: mesh.blocks on an RTX 4080 (mlibs-devtools gpu --real): BC7, 45 of 129,600 pixels past 6 levels, as the same picture as light
 - **Pictures as a device's blocks (KTX2 to BC7, ASTC or ETC2; mrender.mesh.gpu)**, Web (wasm32): rhi.blocks on headless Chromium's WebGPU and WebGL2, all three kinds (omui-devtools check browser); 缺: mesh.blocks in the page's suite at the node; a real browser on a real GPU
 - **Pictures as a device's blocks (KTX2 to BC7, ASTC or ETC2; mrender.mesh.gpu)**, macOS arm64: 缺: a CI run of mesh.blocks on the runner's Apple Paravirtual device
 - **Pictures as a device's blocks (KTX2 to BC7, ASTC or ETC2; mrender.mesh.gpu)**, Windows x64: 缺: a CI run of mesh.blocks on lavapipe (BC7)
@@ -105,4 +105,4 @@
 - **Sound in a place (meng.audio.space), rendered on the CPU**, Linux arm64: CI row ubuntu-24.04-arm, run 44168311060: meng.audio space_test
 - **Sound in a place (meng.audio.space), rendered on the CPU**, Android: 缺: the member's tests on the emulator row (it runs example 01 only)
 
-由 `omui-devtools platforms` 从 [release.platforms.xdef.json](../release.platforms.xdef.json) 生成，不要手改。
+由 `mui-system platforms` 从 [release.platforms.xdef.json](../release.platforms.xdef.json) 生成，不要手改。

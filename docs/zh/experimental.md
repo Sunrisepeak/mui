@@ -102,4 +102,4 @@
 - **局限**：one player; the arena drawn on the CPU from the state each frame.
 - **毕业条件**：sound from the game's events (as Kiln's), the gamepad's aim, and the side-by-side run.
 
-由 `omui-devtools docs` 从实验包的 README 生成，不要手改。
+由仓库工具（mlibs.devtools）的 `docs` 命令从实验包的 README 生成，不要手改。

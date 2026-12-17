@@ -1,11 +1,12 @@
-module omui.devtools.consumer;
+module mlibs.devtools.consumer;
 
 import std;
 import mcpplibs.os;
 import mlibs.hash;
+import mlibs.devtools.run;
 import nlohmann.json;
 
-namespace omui::devtools::consumer {
+namespace mlibs::devtools::consumer {
 
 namespace {
 
@@ -1274,7 +1275,7 @@ int probe(const fs::path& root, std::string_view name, const Options& options) {
             for (auto it = fs::recursive_directory_iterator(options.openas, error); it != fs::recursive_directory_iterator(); it.increment(error))
                 implementation = implementation || it->path().extension() == ".cpp";
             if (!fs::is_regular_file(options.openas / "mcpp.toml") || implementation) {
-                std::cerr << "omui-devtools consumer hanim-play: --openas-package must be an unpacked binary artifact, not an implementation source checkout\n";
+                std::cerr << run::program_name() << " consumer hanim-play: --openas-package must be an unpacked binary artifact, not an implementation source checkout\n";
                 return 2;
             }
         }
@@ -1329,8 +1330,8 @@ int probe(const fs::path& root, std::string_view name, const Options& options) {
         const json profiles = probe.report["profiles"].size();
         return probe.finish(std::move(outcome), options.keep_project, "source_lock_after", {{"profiles", profiles}});
     }
-    std::cerr << std::format("omui-devtools consumer: no probe {} (hanim-core, hanim-api, hanim-play, omui-hanim, hanim-features, meng)\n", name);
+    std::cerr << std::format("{} consumer: no probe {} (hanim-core, hanim-api, hanim-play, omui-hanim, hanim-features, meng)\n", run::program_name(), name);
     return 2;
 }
 
-}  // namespace omui::devtools::consumer
+}  // namespace mlibs::devtools::consumer

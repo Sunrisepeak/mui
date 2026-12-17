@@ -2,10 +2,10 @@
 // READMEs' sections, in English and Chinese (plan §6.3); a README's section is read item by item, to its next heading.
 import std;
 import mcpplibs.mtest;
-import omui.devtools.docs;
+import mlibs.devtools.docs;
 
 using namespace mcpplibs::mtest;
-namespace docs = omui::devtools::docs;
+namespace docs = mlibs::devtools::docs;
 
 namespace {
 

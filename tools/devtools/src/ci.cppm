@@ -1,11 +1,11 @@
-// omui.devtools.ci — a CI run read for the people and agents who reconcile it
+// mlibs.devtools.ci — a CI run read for the people and agents who reconcile it
 // (R12; release design RC0.2): each row, each failing member, program and
 // case with its first lines, set against STATUS's red list.
-export module omui.devtools.ci;
+export module mlibs.devtools.ci;
 
 import std;
 
-export namespace omui::devtools::ci {
+export namespace mlibs::devtools::ci {
 
 // One program that failed, or a member whose package did not build.
 struct Failure {
@@ -66,4 +66,4 @@ Known known_in(const Names& names, std::span<const Red> reds);
 // A member's package as its manifest says ("namespace.name"), or empty.
 std::string package_of(std::string_view manifest);
 
-}  // namespace omui::devtools::ci
+}  // namespace mlibs::devtools::ci

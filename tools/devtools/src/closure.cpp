@@ -1,12 +1,12 @@
-module omui.devtools.closure;
+module mlibs.devtools.closure;
 
 import std;
 import nlohmann.json;
 import mcpplibs.os;
-import omui.devtools.docs;
-import omui.devtools.lint;
+import mlibs.devtools.docs;
+import mlibs.devtools.lint;
 
-namespace omui::devtools::closure {
+namespace mlibs::devtools::closure {
 
 namespace {
 
@@ -360,7 +360,7 @@ std::expected<Report, std::string> check(const fs::path& root) {
                        : owed(catalogs.empty() ? "no operation catalog (*.ops.xdef.ts)" : "no skill (skill.omui.md)");
         }
         // 6 ★ Tests: each stable or preview package has its own; an experimental project at least one (CI's rows are
-        // reconciled by `omui-devtools ci run`).
+        // reconciled by `ci run`).
         {
             std::vector<std::string> without;
             std::size_t tested = 0, counted = 0;
@@ -481,9 +481,9 @@ std::string page(const Report& report, std::string_view language) {
     constexpr std::array<std::string_view, item_count> zh_names{"定义与特性", "API 复查", "错误", "Agent 面", "ops 与 skill",
                                                                 "测试", "基准", "并排对照", "独立消费", "已知局限"};
     std::string out = zh ? "# 收口清单\n\n每个项目的收口清单（发布方案 §5.1，发布门第 3 条）：稳定与预览级过全部 10 项，实验级过带 ★ 的 4 项。"
-                           "每一格从仓库里读出，由 `omui-devtools closure` 生成，不要手改。✓ 通过，○ 欠着，例外 写明的例外，— 不要求。\n\n"
+                           "每一格从仓库里读出，由仓库工具（mlibs.devtools）的 `closure` 命令生成，不要手改。✓ 通过，○ 欠着，例外 写明的例外，— 不要求。\n\n"
                          : "# Closure\n\nEach project's closure checklist (release plan §5.1, gate 3): stable and preview projects pass all ten items, experimental "
-                           "ones the four starred. Every cell is read from the repository by `omui-devtools closure`; do not edit. ✓ passed, ○ owed, "
+                           "ones the four starred. Every cell is read from the repository by the `closure` command of the repositories' tool (mlibs.devtools); do not edit. ✓ passed, ○ owed, "
                            "exempt an exception said, — not required.\n\n";
     out += zh ? "| 项目 | 标注 |" : "| Project | Label |";
     for (std::size_t index = 0; index < item_count; ++index)
@@ -508,4 +508,4 @@ std::string page(const Report& report, std::string_view language) {
     return out;
 }
 
-}  // namespace omui::devtools::closure
+}  // namespace mlibs::devtools::closure

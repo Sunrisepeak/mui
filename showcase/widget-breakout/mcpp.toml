@@ -62,7 +62,7 @@ omui.build = { path = "../../mcpp/build", host-module = true }
 openlifa.openmui = { path = "../../spec" }  # its registry/: what the contracts are generated against
 
 [test]
-programs = "directory"  # tests/widget-breakout/: one program, each file run and filtered as before
+programs = "directory"  # tests/game/: one program (not named for the game: its executable has that name), each file run and filtered as before
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"

@@ -1,8 +1,9 @@
-module omui.devtools.members;
+module mlibs.devtools.members;
 
 import std;
+import mcpplibs.os;
 
-namespace omui::devtools::members {
+namespace mlibs::devtools::members {
 
 namespace {
 
@@ -177,4 +178,21 @@ std::string cover_problem(std::span<const std::string> members, std::span<const 
     return {};
 }
 
-}  // namespace omui::devtools::members
+std::vector<std::string> expanded(const std::filesystem::path& root) {
+    std::vector<std::string> all;
+    for (auto& path : listed(mcpplibs::os::fs::read(root / "mcpp.toml").value_or(""))) {
+        if (!path.ends_with("/*")) {
+            all.push_back(std::move(path));
+            continue;
+        }
+        std::error_code error;
+        std::vector<std::string> children;
+        for (const auto& child : std::filesystem::directory_iterator(root / mcpplibs::os::fs::from_utf8(path.substr(0, path.size() - 2)), error))
+            if (std::filesystem::exists(child.path() / "mcpp.toml", error)) children.push_back(mcpplibs::os::fs::generic_utf8(child.path().lexically_relative(root)));
+        std::ranges::sort(children);
+        all.insert(all.end(), children.begin(), children.end());
+    }
+    return all;
+}
+
+}  // namespace mlibs::devtools::members

@@ -1,5 +1,5 @@
 {
-  "doc": "The signature features (Part 2 plan §1.5, §4; D-135, D-136): two to four headline features a project, the rest foundations. lint `lead` (omui-devtools lead check) holds this list to the ledger: status = \"planned\"    designed, no signature scene yet \"evidence\"   its signature scene (`scene`, a test) exists and runs in CI \"claimed\"    and the ledger has a far_ahead capability or task record: only now may it be called far ahead in public line   = \"use-safely\" | \"build-reliably\" | \"together\"   the three lines (§1.5) \"craft\"        a headline feature of quality or engineering \"foundation\"   under the headline features, not counted as one",
+  "doc": "The signature features (Part 2 plan §1.5, §4; D-135, D-136): two to four headline features a project, the rest foundations. lint `lead` (mlibs-devtools lead check) holds this list to the ledger: status = \"planned\"    designed, no signature scene yet \"evidence\"   its signature scene (`scene`, a test) exists and runs in CI \"claimed\"    and the ledger has a far_ahead capability or task record: only now may it be called far ahead in public line   = \"use-safely\" | \"build-reliably\" | \"together\"   the three lines (§1.5) \"craft\"        a headline feature of quality or engineering \"foundation\"   under the headline features, not counted as one",
   "feature": [
     {
       "id": "A",
@@ -234,7 +234,7 @@
       "line": "together",
       "title": "Agent 是一等执行者：开发引擎、做游戏、试玩与平衡、游玩",
       "status": "evidence",
-      "scene": "showcase/widget-breakout/tests/widget-breakout/agent_player_test.cpp",
+      "scene": "showcase/widget-breakout/tests/game/agent_player_test.cpp",
       "competitors": [
         "godot-mcp",
         "unity-ai"
@@ -247,7 +247,7 @@
       "line": "together",
       "title": "人与 Agent 平等游玩：同一套感知和反应约束，逐位回放",
       "status": "evidence",
-      "scene": "showcase/widget-breakout/tests/widget-breakout/agent_player_test.cpp",
+      "scene": "showcase/widget-breakout/tests/game/agent_player_test.cpp",
       "competitors": [
         "godot",
         "unity-ml-agents"

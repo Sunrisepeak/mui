@@ -2,10 +2,10 @@
 // library's machine read from its header (xim's x86_64 Vulkan loader on an aarch64 machine is told apart).
 import std;
 import mcpplibs.mtest;
-import omui.devtools.gpu;
+import mlibs.devtools.gpu;
 
 using namespace mcpplibs::mtest;
-namespace gpu = omui::devtools::gpu;
+namespace gpu = mlibs::devtools::gpu;
 
 static UTest cases{"devtools.gpu", [] {
     "versions in `sort -V` order: digits by their value"_test = [] {

@@ -1,13 +1,13 @@
-// omui.devtools.deps: a manifest's dependency sources rewritten line by line (the export's, design 2026-12-17 §6) —
+// mlibs.devtools.deps: a manifest's dependency sources rewritten line by line (the export's, design 2026-12-17 §6) —
 // the key as written, the member's own fields and its comment kept; an inherited entry read as the build reads it;
 // a root table's keys quoted where a parent is beside them.
 import std;
 import tomlplusplus;
 import mcpplibs.mtest;
-import omui.devtools.deps;
+import mlibs.devtools.deps;
 
 using namespace mcpplibs::mtest;
-namespace deps = omui::devtools::deps;
+namespace deps = mlibs::devtools::deps;
 
 namespace {
 

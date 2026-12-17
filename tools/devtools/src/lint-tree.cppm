@@ -1,12 +1,12 @@
-// What the lint's rules share (internal to omui.devtools.lint): the tree's
+// What the lint's rules share (internal to mlibs.devtools.lint): the tree's
 // files and the workspace's manifests, read once, and each group's check.
-module omui.devtools.lint:tree;
+module mlibs.devtools.lint:tree;
 
 import std;
 import tomlplusplus;
 import :problem;
 
-namespace omui::devtools::lint {
+namespace mlibs::devtools::lint {
 
 std::optional<std::string> read_text(const std::filesystem::path& path);
 std::filesystem::path path_of(std::string_view utf8);  // a "/" path from the root, as the file system's
@@ -86,4 +86,4 @@ std::vector<Problem> check_docs(const Workspace& workspace);  // docs-code (lint
 // The packages still owing their agent surface, each with what brings it.
 std::span<const std::pair<std::string, std::string>> repository_owed();
 
-}  // namespace omui::devtools::lint
+}  // namespace mlibs::devtools::lint

@@ -2,10 +2,10 @@
 // read left to right, a commit's `CI:` trailer, and the plan each event follows.
 import std;
 import mcpplibs.mtest;
-import omui.devtools.lanes;
+import mlibs.devtools.lanes;
 
 using namespace mcpplibs::mtest;
-namespace lanes = omui::devtools::lanes;
+namespace lanes = mlibs::devtools::lanes;
 
 namespace {
 

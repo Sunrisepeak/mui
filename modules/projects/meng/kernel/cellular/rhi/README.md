@@ -31,7 +31,7 @@ enter an ordinary adapter consumer.
 Use `meng.cellular.rhi` and `meng::cellular::gpu`. The Slang kernel is generated as a partition of `meng.cellular.rhi.api` (entry points `evolve` and `exchange`).
 
 For local Linux validation with multiple installed Mesa stacks, select one
-Vulkan loader and ICD as `omui-devtools gpu` does before running required-device
+Vulkan loader and ICD as `mlibs-devtools gpu` does before running required-device
 tests. A mixed LLVM 20/22 process was observed to crash during driver JIT;
 using the paired loader/lavapipe ICD avoids mixing those libraries. This is
 validation environment setup, not a skipped GPU test or an engine fallback.

@@ -27,7 +27,7 @@ permissions:
   attestations: write
 
 env:
-  XLINGS_VERSION: v2026.10.26.1
+  XLINGS_VERSION: v2026.12.5.2
   XLINGS_NON_INTERACTIVE: '1'
 
 jobs:

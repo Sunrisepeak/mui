@@ -7,12 +7,12 @@
 //   <!-- code: modules/…/toast.animation.xdef.json -->      the whole file (data, which has no comments)
 // and the region is delimited in the file by the lines `// docs: view` and `// docs: end`. The block is the
 // region's text with its common indentation removed.
-module omui.devtools.lint;
+module mlibs.devtools.lint;
 
 import std;
 import :tree;
 
-namespace omui::devtools::lint {
+namespace mlibs::devtools::lint {
 
 namespace fs = std::filesystem;
 
@@ -215,4 +215,4 @@ std::vector<Problem> check_docs(const Workspace& workspace) {
     return problems;
 }
 
-}  // namespace omui::devtools::lint
+}  // namespace mlibs::devtools::lint

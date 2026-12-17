@@ -1,19 +1,20 @@
 // The rules over the sources' text (the first group moved from tools/lint/lint.py):
 // macros, headers, platform, thirdparty, legacy-import, testing, cmdline, naming,
 // exceptions, paths, determinism and owner.
-module omui.devtools.lint;
+module mlibs.devtools.lint;
 
 import std;
 import nlohmann.json;
-import omui.devtools.api;
-import omui.devtools.lead;
+import mlibs.devtools.api;
+import mlibs.devtools.lead;
+import mlibs.devtools.run;
 import mlibs.xdef.tool;
 import :tree;
 
-namespace omui::devtools::lint {
+namespace mlibs::devtools::lint {
 
 namespace fs = std::filesystem;
-namespace lead = omui::devtools::lead;
+namespace lead = mlibs::devtools::lead;
 using json = nlohmann::json;
 
 namespace {
@@ -51,7 +52,7 @@ constexpr Rule all_rules[]{
     {"legacy-import", "no removed forwarder, Lua or Python binding, omui:: alias of another owner, or the engine's old name (D-106, D-138, D-234)"},
     {"testing", "mlibs.testing only in test programs (tests/)"},
     {"cmdline", "a program's command line declared with mcpplibs.cmdline, never scanned by hand (D-56)"},
-    {"naming", "no bare `mui`: the owner's name (openmui, omui, a product, mlibs, meng)"},
+    {"naming", "no bare `mui`: the owner's name (openmui, omui, a product, mlibs, meng); mui.system is the meta-repository's tool"},
     {"exceptions", "no throw / try in runtime and module sources; a native/ unit may catch a library's"},
     {"paths", "no path::string() / generic_string() outside tests: utf8() / generic_utf8()"},
     {"determinism", "deterministic members call no libm transcendental"},
@@ -72,7 +73,7 @@ constexpr Rule all_rules[]{
     {"module-closure", "a library's interface re-exports another package only where its manifest lists it (reexports)"},
     {"documents", "every view document, scenario and trace is valid against its committed schema (spec/schema)"},
     {"media", "a picture is under 1 MB; every showcase's README shows its own picture from media/"},
-    {"ops", "a package that declares operations has their catalogs (<product>.ops.xdef.ts) and a skill.omui.md"},
+    {"ops", "a package that declares operations has their catalogs (<product>.ops.xdef.ts), each catalog's committed outputs current, and a skill.omui.md"},
     {"skills", "every operation a skill names is in a catalog; a skill points at its own package's catalog (D-145)"},
     {"agent-surface", "every package of a project says how an agent reaches what it holds (D-174)"},
     {"data-format", "every declared data file's kind registered by one owner; every committed snapshot current (mlibs.xdef, D-209)"},
@@ -90,7 +91,7 @@ constexpr Rule all_rules[]{
     {"claims", "a public document's ratio against another project is a claim of docs/release.claims.xdef.json, with evidence (D-193)"},
     {"platform-table", "every cell of docs/release.platforms.xdef.json is real, software, unverified or unsupported, with its evidence or need (D-201)"},
     {"docs-code", "a guide's code is a member's file CI runs (<!-- code: file#region -->) or ```sh; en and zh keep the same headings (plan §6.3)"},
-    {"api", "a package's committed api.omui.txt is its exported surface now (omui-devtools api -p MEMBER --write)"},
+    {"api", "a package's committed api.omui.txt is its exported surface now (api -p MEMBER --write)"},
     {"workflows", "a workflow's plain value holds no `: ` — the file would not parse, and nothing of it would run (quote it or say it otherwise)"},
 };
 
@@ -215,7 +216,8 @@ struct Patterns {
     std::regex moved_designer{R"((^|[^\w])omui(\.designer\b|::designer::|\.entry\.devhost\b|::agent::design::))"};
     std::regex testing_import{R"((export\s+)?import\s+(mlibs|openmui)\.testing\b)"};
     std::regex hand_parsed{R"(==\s*"--[A-Za-z]|starts_with\("--[A-Za-z]|\bargv\[[a-z_]\w*\])"};
-    std::regex bare_mui{R"(\bmui(::|_[a-z])|\bMUI_|\bnamespace\s+mui\b|\bmodule\s+mui\b|import\s+mui\b)"};
+    // `mui.system` (namespace mui::system) is the system's own tool, the meta-repository's (design 2026-12-17 §4.4).
+    std::regex bare_mui{R"(\bmui(::(?!system\b)|_[a-z])|\bMUI_|\bnamespace\s+mui\b(?!::system\b)|\bmodule\s+mui\b(?!\.system\b)|import\s+mui\b(?!\.system\b))"};
     std::regex thrown{R"(\bthrow\b)"};
     std::regex thrown_or_caught{R"(\bthrow\b|\btry\s*\{|\bcatch\s*\()"};
     std::regex narrowed{R"(\.(generic_)?string\(\))"};
@@ -279,9 +281,9 @@ void check_source(std::string_view rel, std::string_view text, const Patterns& r
         if (line.contains("omui::") && search(line, re.legacy_alias))
             add("legacy-import", at(no), "an omui:: alias of another owner's namespace (D-106): name the owner");
         if (stripped.contains("xengine") && search(stripped, re.renamed_engine))
-            add("legacy-import", at(no), "xengine is meng now (D-234): `meng.*` modules, `meng::` (omui-devtools rename did the rest)");
+            add("legacy-import", at(no), "xengine is meng now (D-234): `meng.*` modules, `meng::` (the rename command did the rest)");
         if (stripped.contains("xrender") && search(stripped, re.renamed_renderer))
-            add("legacy-import", at(no), "xrender is mrender now (D-276): `mrender.*` modules, `mrender::` (omui-devtools rename did the rest)");
+            add("legacy-import", at(no), "xrender is mrender now (D-276): `mrender.*` modules, `mrender::` (the rename command did the rest)");
         if (stripped.contains("xtools") && search(stripped, re.renamed_toolchain))
             add("legacy-import", at(no), "xtools is meng.cli now (D-305): the module `meng.cli`, `meng::cli`, the command `meng`");
         if (stripped.contains("omui") && search(stripped, re.moved_designer))
@@ -454,7 +456,7 @@ std::vector<Problem> run_with(const fs::path& root, std::span<const std::string>
         const auto committed = read_text(directory / "api.omui.txt");
         if (!committed) continue;
         if (*committed != api::surface(directory, api::interface_globs(member.text)))
-            problems.push_back({"api", member.path + "/api.omui.txt", std::format("not the package's surface now: omui-devtools api -p {} --write", member.path)});
+            problems.push_back({"api", member.path + "/api.omui.txt", std::format("not the package's surface now: {} api -p {} --write", run::program_name(), member.path)});
     }
     // workflows: a value written plain (not quoted, not a block) that holds a colon and a space ends there as YAML
     // reads it — the file is then no workflow, none of its jobs run, and the push says so only on the host. Found
@@ -671,6 +673,7 @@ int self_test(const fs::path& repository, const fs::path& scratch, std::ostream&
         {"ops", "modules/ui/core/src/o.cpp", "module x;\nconstexpr auto op = mlibs::control::Operation{\"ui.wipe\", openas::Effect::irreversible};\n"},
         {.rule = "documents", .path = "examples/x/ui/bad.view.xdef.json", .text = R"({"omui": "0.1", "view": {"root": {"typ": "text"}}})", .view_schema = true},
         {.rule = "skills", .path = "modules/ui/core/skill.omui.md", .text = "# x\n\nSee [x.ops.xdef.ts](x.ops.xdef.ts); then `ui.wipe`.\n",
+         .also_unexpected = {"ops"},  // the stub catalog imports no define module: `ops` says it does not evaluate
          .files = {{"modules/ui/core/x.ops.xdef.ts", "export default defineOps({ operations: [{ name: \"ui.snapshot\" }] });\n"}}},
         {"matter", "modules/ui/core/x.matter.xdef.json",
          R"({"$format": "matter@1", "matter": {"materials": {"wood": {}, "ash": {}}, "laws": [{"when": "material == wood && temperature >= 500", "become": "burnt"}]}})"},
@@ -719,4 +722,4 @@ int self_test(const fs::path& repository, const fs::path& scratch, std::ostream&
     return failures;
 }
 
-}  // namespace omui::devtools::lint
+}  // namespace mlibs::devtools::lint

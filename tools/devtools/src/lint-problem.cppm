@@ -1,9 +1,9 @@
-// What a rule answers (omui.devtools.lint): a problem, and a rule's name and summary.
-export module omui.devtools.lint:problem;
+// What a rule answers (mlibs.devtools.lint): a problem, and a rule's name and summary.
+export module mlibs.devtools.lint:problem;
 
 import std;
 
-export namespace omui::devtools::lint {
+export namespace mlibs::devtools::lint {
 
 struct Problem {
     std::string rule;     // "macros", "layering", "owner" …
@@ -20,4 +20,4 @@ struct Rule {
     std::string_view summary;
 };
 
-}  // namespace omui::devtools::lint
+}  // namespace mlibs::devtools::lint

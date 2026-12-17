@@ -76,9 +76,9 @@ UI motion, raster and animation share its deterministic std-plus-math functions
 without depending on the object registry, player, logging or renderer.
 
 Run `mcpp test -p hanim --locked` for the nine renderer-free test programs.
-The feature consumer (`omui-devtools consumer hanim-features`) checks seven
+The feature consumer (`mlibs-devtools consumer hanim-features`) checks seven
 actual source/dependency closures. Renderer tests live in the existing external
-playback consumer (`omui-devtools consumer hanim-play`), which tests
+playback consumer (`mlibs-devtools consumer hanim-play`), which tests
 the opt-in feature separately from its production program's dependency audit.
 
 For neutral paths from applications, rendering or glyph outlines,
@@ -239,7 +239,7 @@ frames are published together by `program_frame`; the optional
 topologies, invalid inputs, limits and conflicting writes return typed failures;
 no fallback silently discards an effect. Outputs never write business objects.
 
-The external consumer (`omui-devtools consumer hanim-api`) builds and
+The external consumer (`mlibs-devtools consumer hanim-api`) builds and
 runs dev/release from only this package, auditing the actual dependency graph.
 
 The public player first supports strict named-part contour/transform/fill
@@ -541,7 +541,7 @@ this Node-only test profile is separate from the site's publishing profile.
 
 | Capability | Label | Packages | Evidence |
 |---|---|---|---|
-| Values, curves, channels, programs, the engine, the visual representation, the timeline, the 40 recipes ([each through its course](RECIPES.md)) | stable | `hanim.core`, `hanim`, `hanim.visual`, `hanim.timeline` | [timeline_test](core/tests/timeline_test.cpp), [recipes_test](tests/program/recipes_test.cpp) |
+| Values, curves, channels, programs, the engine, the visual representation, the timeline, the 40 recipes ([each through its course](docs/recipes.md)) | stable | `hanim.core`, `hanim`, `hanim.visual`, `hanim.timeline` | [timeline_test](core/tests/timeline_test.cpp), [recipes_test](tests/program/recipes_test.cpp) |
 | Springs and soft bodies through `mlibs.dynamics` | stable, on a preview package (`lower`) | `hanim` | [drive_test](tests/engine/drive_test.cpp), [deform_test](tests/library/deform_test.cpp) |
 | Skeletons (the parts Quay uses: rig, clips, skinning driven) | preview | `hanim.skeleton` | [skeleton_test](skeleton/cts/tests/skeleton_test.cpp), [gltf_test](skeleton/cts/tests/gltf_test.cpp) |
 | GPU batch evaluation, the studio | preview | `hanim.rhi`, `hanim.studio` | [shape_webgpu_test](rhi/tests/shape_webgpu_test.cpp), [the studio's recipes_test](studio/tests/recipes_test.cpp) |

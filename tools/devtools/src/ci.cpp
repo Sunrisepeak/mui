@@ -1,8 +1,8 @@
-module omui.devtools.ci;
+module mlibs.devtools.ci;
 
 import std;
 
-namespace omui::devtools::ci {
+namespace mlibs::devtools::ci {
 
 namespace {
 
@@ -289,4 +289,4 @@ std::string package_of(std::string_view manifest) {
     return space.empty() ? name : space + "." + name;
 }
 
-}  // namespace omui::devtools::ci
+}  // namespace mlibs::devtools::ci

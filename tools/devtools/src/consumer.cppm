@@ -1,4 +1,4 @@
-// omui.devtools.consumer — the out-of-tree consumer probes (moved from tools/ci/*consumer*, hanim-api-probe and
+// mlibs.devtools.consumer — the out-of-tree consumer probes (moved from tools/ci/*consumer*, hanim-api-probe and
 // hanim-features, D-206). Each makes a fresh project outside this repository from a fixture under tools/ci/, builds
 // and runs it through mcpp as a user's project would (its own lock, then --locked), and audits what mcpp actually
 // resolved and compiled (resolution.json, compile_commands.json, build.ninja): the closure a product brings, the
@@ -14,11 +14,11 @@
 //               every profile, on the Web too with --web); missing fonts refused; the adapter off leaves no player.
 // hanim-features each feature of hanim chosen alone: the closure and exports follow it; the control path on the
 //               Web; the packed product linked by a consumer without its implementation sources.
-export module omui.devtools.consumer;
+export module mlibs.devtools.consumer;
 
 import std;
 
-export namespace omui::devtools::consumer {
+export namespace mlibs::devtools::consumer {
 
 struct Options {
     std::filesystem::path output;  // the report (each probe has a default under target/)
@@ -39,4 +39,4 @@ struct Options {
 // The outputs build.ninja names (each `build OUT…:` line's outputs).
 [[nodiscard]] std::set<std::string> ninja_outputs(std::string_view text);
 
-}  // namespace omui::devtools::consumer
+}  // namespace mlibs::devtools::consumer

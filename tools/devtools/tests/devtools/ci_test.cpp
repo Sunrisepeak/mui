@@ -3,10 +3,10 @@
 // cases, timeouts and the package that did not build — and set against a red list.
 import std;
 import mcpplibs.mtest;
-import omui.devtools.ci;
+import mlibs.devtools.ci;
 
 using namespace mcpplibs::mtest;
-namespace ci = omui::devtools::ci;
+namespace ci = mlibs::devtools::ci;
 
 namespace {
 

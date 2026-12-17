@@ -1,10 +1,10 @@
-module omui.devtools.incremental;
+module mlibs.devtools.incremental;
 
 import std;
 import mcpplibs.os;
 import nlohmann.json;
 
-namespace omui::devtools::incremental {
+namespace mlibs::devtools::incremental {
 namespace {
 
 using json = nlohmann::json;
@@ -140,4 +140,4 @@ bool check(const Options& options, std::ostream& said, std::ostream& errors) {
     return ok;
 }
 
-}  // namespace omui::devtools::incremental
+}  // namespace mlibs::devtools::incremental

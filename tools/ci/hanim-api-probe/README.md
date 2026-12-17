@@ -66,7 +66,7 @@ complete UI adapters are separate implementation work.
 ## Run and inspect
 
 ```sh
-MCPP_JOBS=2 omui-devtools consumer hanim-api \
+MCPP_JOBS=2 mlibs-devtools consumer hanim-api \
   --output /tmp/hanim-public-authoring.report.xdef.json --keep-project
 ```
 

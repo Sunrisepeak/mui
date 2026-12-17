@@ -3,11 +3,10 @@
 // bootstrap is the same on every run; capabilities by support; the corpus is the repository's writing, 1 MiB.
 import std;
 import mcpplibs.mtest;
-import omui.devtools.bench;
-import omui.devtools.lead;
+import mlibs.devtools.lead;
 
 using namespace mcpplibs::mtest;
-namespace lead = omui::devtools::lead;
+namespace lead = mlibs::devtools::lead;
 
 namespace {
 
@@ -98,9 +97,4 @@ static UTest cases{"devtools.lead", [] {
         expect(problems.empty()) << listed;
     };
 
-    "the markdown corpus is the repository's writing, at least 1 MiB"_test = [] {
-        const std::string text = omui::devtools::bench::corpus(root());
-        expect(text.size() >= std::size_t{1} << 20);
-        expect(text.contains("\n\n# ")) << "files joined by a blank line";
-    };
 }};

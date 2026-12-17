@@ -53,10 +53,16 @@ std::vector<Recipe> all_recipes() {
     return out;
 }
 
-// The committed strips, beside this package.
-std::filesystem::path committed() {
-    return std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path().parent_path() / "media" / "recipes";
+// hanim's own root: the directory with its identity, above this file (the project's directory here, the root of
+// its repository after the split); its paths below it are the same in both.
+std::filesystem::path project() {
+    auto at = std::filesystem::path(std::source_location::current().file_name()).parent_path();
+    while (at.has_parent_path() && at != at.parent_path() && !std::filesystem::exists(at / "hanim.project.xdef.ts")) at = at.parent_path();
+    return at;
 }
+
+// The committed strips.
+std::filesystem::path committed() { return project() / "media" / "recipes"; }
 
 }  // namespace
 
@@ -112,9 +118,9 @@ UTest cases{"hanim.studio.recipes", [] {
     };
 
     "the recipes' page shows every strip"_test = [] {
-        std::ifstream in(committed().parent_path().parent_path() / "RECIPES.md", std::ios::binary);
+        std::ifstream in(project() / "docs" / "recipes.md", std::ios::binary);
         const std::string page{std::istreambuf_iterator<char>(in), {}};
         for (const Recipe& recipe : all_recipes())
-            expect(page.contains(std::format("| `{}` |", recipe.name)) && page.contains(std::format("(media/recipes/{}.png)", recipe.name))) << recipe.name;
+            expect(page.contains(std::format("| `{}` |", recipe.name)) && page.contains(std::format("(../media/recipes/{}.png)", recipe.name))) << recipe.name;
     };
 }};

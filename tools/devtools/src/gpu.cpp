@@ -1,10 +1,10 @@
-module omui.devtools.gpu;
+module mlibs.devtools.gpu;
 
 import std;
 import mcpplibs.os;
 import nlohmann.json;
 
-namespace omui::devtools::gpu {
+namespace mlibs::devtools::gpu {
 
 namespace {
 
@@ -208,4 +208,4 @@ std::optional<std::string> elf_machine(const fs::path& file) {
 
 std::expected<Environment, std::string> prepare(Device device) { return device == Device::real ? real() : software(); }
 
-}  // namespace omui::devtools::gpu
+}  // namespace mlibs::devtools::gpu

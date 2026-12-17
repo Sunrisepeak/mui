@@ -1,11 +1,11 @@
-module omui.devtools.lead;
+module mlibs.devtools.lead;
 
 import std;
 import mcpplibs.os;
-import omui.devtools.run;
+import mlibs.devtools.run;
 import nlohmann.json;
 
-namespace omui::devtools::lead {
+namespace mlibs::devtools::lead {
 
 namespace {
 
@@ -315,7 +315,7 @@ std::expected<std::map<std::string, std::string>, std::string> pages(std::string
     }
     // The evaluation summary: every metric and feature with its line and evidence, for the plan's readers.
     std::vector<std::string> summary{"# 领先度（lead）", "",
-                                     std::format("由 `omui-devtools lead docs` 从台账生成（{}）。判定规则见第二部分方案 §2.2。", newest), "",
+                                     std::format("由 `lead docs` 从台账生成（{}）。判定规则见第二部分方案 §2.2。", newest), "",
                                      "## 指标", "", "| 项目 | 指标 | 我方 | 最强竞品 | 比值 [95% 区间] | 判定 |", "|---|---|---|---|---|---|"};
     for (const auto& metric : metrics["metric"]) {
         const std::string id = text_at(metric, "id"), project = text_at(metric, "project");
@@ -430,12 +430,12 @@ std::vector<std::pair<std::string, std::string>> problems(const fs::path& root) 
         const int count = headline[std::string(project)];
         if (count < 2 || count > 4) out.emplace_back(where, std::format("{}: {} headline features (two to four, §1.5; the rest are foundations)", project, count));
     }
-    // The site's lead page is the ledger's: regenerated with it (omui-devtools lead docs).
+    // The site's lead page is the ledger's: regenerated with it (lead docs).
     const auto metrics_text = mcpplibs::os::fs::read(root / metrics_path);
     if (metrics_text && fs::exists(root / ledger_path) && fs::exists(root / "docs" / "en" / "lead.md"))
         if (const auto written = pages(*metrics_text, *features_text, ledger_text))
             for (const auto& [path, text] : *written)
-                if (mcpplibs::os::fs::read(root / path) != text) out.emplace_back(path, "not the ledger's: run omui-devtools lead docs");
+                if (mcpplibs::os::fs::read(root / path) != text) out.emplace_back(path, "not the ledger's: run lead docs");
     if (metrics_text) {
         const std::string at(metrics_path);
         const auto metrics = json::parse(*metrics_text, nullptr, false);
@@ -458,4 +458,4 @@ std::vector<std::pair<std::string, std::string>> problems(const fs::path& root) 
     return out;
 }
 
-}  // namespace omui::devtools::lead
+}  // namespace mlibs::devtools::lead

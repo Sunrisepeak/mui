@@ -2,10 +2,10 @@
 // there; the repository itself keeps every rule; comments and literals are blanked with every line kept.
 import std;
 import mcpplibs.mtest;
-import omui.devtools.lint;
+import mlibs.devtools.lint;
 
 using namespace mcpplibs::mtest;
-namespace lint = omui::devtools::lint;
+namespace lint = mlibs::devtools::lint;
 
 namespace {
 

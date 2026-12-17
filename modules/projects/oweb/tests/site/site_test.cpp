@@ -72,11 +72,13 @@ static UTest cases{"oweb.site", [] {
     };
 
     "a site of many pages: every route written as HTML and as Markdown, each read back to its source's document"_test = [] {
+        // docs: readme
         const auto out = scratch("docs");
         const auto built = oweb::build(data() / "docs", out, {.languages = {"en", "zh"}, .url = "https://example.org/notes/"});
         expect(built.has_value()) << (built ? "" : built.error());
         if (!built) return;
         expect(built->routes.size() == 3u && built->delivery.files.size() == 12u) << built->delivery.files.size();
+        // docs: end
 
         // The home page: its links are each writing's own addresses.
         const std::string home = read(out / "index.html"), home_md = read(out / "index.md"), source = read(data() / "docs/pages/index.md");

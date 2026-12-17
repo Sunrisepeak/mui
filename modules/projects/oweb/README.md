@@ -114,3 +114,5 @@ omui (`omui.view`, `omui.semantic`, the headless host, the base and Markdown com
 ## Tests
 
 `tests/site/site_test.cpp`: a site of three pages in two languages and a site of one page, built into a scratch directory — the routes and their addresses; every route's `index.html` read back and its `index.md` parsed again against its source's document; links between pages in each writing's own form; the tables; the sections and what a query finds (words, beginnings, Chinese); the command's operations and what they refuse. `tests/site/doors_test.cpp`: the command asked of a site's source and of the site as built answers the same (routes, a page's Markdown — the file a host serves — and what a query finds); `site.describe`'s text is the built `llms.txt`; a built site that is not whole says what is missing.
+
+Its tool is [tools](tools/devtools): `oweb-devtools`, the repositories' common commands (mlibs.devtools) for this repository.

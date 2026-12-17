@@ -140,3 +140,5 @@ Each names the level it is solved at (D-179: foundation, part, specialised, appl
 - **Presentation behind the best** (specialised): supers, hit impact and the interface are behind Street Fighter 6 side by side.
 - **2D only, one playfield** (specialised): drawing is 2D; a stage is a flat floor between two walls, its pictures the only difference.
 - **No network play** (foundation): meng.net has no transport, so there is no remote opponent.
+
+Its tool is [tools](tools/devtools): `gongfu-devtools`, the repositories' common commands (mlibs.devtools) for this repository.

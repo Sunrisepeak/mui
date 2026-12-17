@@ -15,16 +15,16 @@ A capability below its package's label is marked in its project's feature table 
 | Project | stable | preview | experimental |
 |---|---|---|---|
 | omui | 31 | 4 | 1 |
-| hanim | 5 | 4 | 0 |
-| mrender | 11 | 9 | 0 |
-| meng | 1 | 21 | 4 |
-| gongfu | 0 | 0 | 5 |
-| mlibs | 33 | 6 | 0 |
+| hanim | 6 | 4 | 0 |
+| mrender | 12 | 9 | 0 |
+| meng | 2 | 21 | 4 |
+| gongfu | 0 | 0 | 6 |
+| mlibs | 34 | 6 | 0 |
 | examples | 12 | 0 | 0 |
 | build plugins (mcpp) | 1 | 0 | 0 |
-| oweb | 0 | 4 | 0 |
-| works (showcase) | 0 | 10 | 5 |
-| site | 0 | 1 | 0 |
+| oweb | 0 | 5 | 0 |
+| works (showcase) | 0 | 11 | 5 |
+| site | 0 | 2 | 0 |
 | system | 1 | 0 | 0 |
 | repository tests | 6 | 2 | 0 |
 | repository tools | 1 | 0 | 0 |
@@ -83,6 +83,7 @@ A capability below its package's label is marked in its project's feature table 
 | `sunrisepeak.hanim.studio` | [modules/projects/hanim/studio](../../modules/projects/hanim/studio) | preview |
 | `sunrisepeak.hanim.skeleton` | [modules/projects/hanim/skeleton](../../modules/projects/hanim/skeleton) | preview |
 | `sunrisepeak.hanim.skeleton.cts` | [modules/projects/hanim/skeleton/cts](../../modules/projects/hanim/skeleton/cts) | preview |
+| `sunrisepeak.hanim.devtools` | [modules/projects/hanim/tools/devtools](../../modules/projects/hanim/tools/devtools) | stable |
 
 ### mrender
 
@@ -108,6 +109,7 @@ A capability below its package's label is marked in its project's feature table 
 | `mrender.tool` | [modules/projects/mrender/tool](../../modules/projects/mrender/tool) | preview |
 | `mrender.rhi.webgpu` | [modules/projects/mrender/rhi/webgpu](../../modules/projects/mrender/rhi/webgpu) | stable |
 | `mrender.rhi.webgl` | [modules/projects/mrender/rhi/webgl](../../modules/projects/mrender/rhi/webgl) | stable |
+| `mrender.devtools` | [modules/projects/mrender/tools/devtools](../../modules/projects/mrender/tools/devtools) | stable |
 
 ### meng
 
@@ -139,6 +141,7 @@ A capability below its package's label is marked in its project's feature table 
 | `meng.ui` | [modules/projects/meng/game/ui](../../modules/projects/meng/game/ui) | preview |
 | `meng.nav` | [modules/projects/meng/game/nav](../../modules/projects/meng/game/nav) | preview |
 | `meng.nav.cts` | [modules/projects/meng/game/nav/cts](../../modules/projects/meng/game/nav/cts) | preview |
+| `meng.devtools` | [modules/projects/meng/tools/devtools](../../modules/projects/meng/tools/devtools) | stable |
 
 ### gongfu
 
@@ -149,6 +152,7 @@ A capability below its package's label is marked in its project's feature table 
 | `gongfu.present2d` | [modules/projects/gongfu/present2d](../../modules/projects/gongfu/present2d) | experimental |
 | `gongfu.rules` | [modules/projects/gongfu/rules](../../modules/projects/gongfu/rules) | experimental |
 | `gongfu.studio` | [modules/projects/gongfu/studio](../../modules/projects/gongfu/studio) | experimental |
+| `gongfu.devtools` | [modules/projects/gongfu/tools/devtools](../../modules/projects/gongfu/tools/devtools) | experimental |
 
 ### mlibs
 
@@ -193,6 +197,7 @@ A capability below its package's label is marked in its project's feature table 
 | `mlibs.text.fonts.arabic` | [modules/content/text/fonts/arabic](../../modules/content/text/fonts/arabic) | stable |
 | `mlibs.text.fonts.emoji` | [modules/content/text/fonts/emoji](../../modules/content/text/fonts/emoji) | stable |
 | `mlibs.text.fonts.mono` | [modules/content/text/fonts/mono](../../modules/content/text/fonts/mono) | stable |
+| `mcpplibs.mpal.devtools` | [modules/base/mpal/tools/devtools](../../modules/base/mpal/tools/devtools) | stable |
 
 ### examples
 
@@ -225,11 +230,13 @@ A capability below its package's label is marked in its project's feature table 
 | `oweb.shell` | [modules/projects/oweb/shell](../../modules/projects/oweb/shell) | preview |
 | `oweb.reader` | [modules/projects/oweb/reader](../../modules/projects/oweb/reader) | preview |
 | `oweb.rules` | [modules/projects/oweb/rules](../../modules/projects/oweb/rules) | preview |
+| `oweb.devtools` | [modules/projects/oweb/tools/devtools](../../modules/projects/oweb/tools/devtools) | preview |
 
 ### works (showcase)
 
 | Package | Directory | Label |
 |---|---|---|
+| `showcase.devtools` | [showcase/tools/devtools](../../showcase/tools/devtools) | preview |
 | `showcase.fighting` | [showcase/fighting](../../showcase/fighting) | experimental |
 | `showcase.fighting.headless` | [showcase/fighting/headless](../../showcase/fighting/headless) | experimental |
 | `omui.gallery.markdown_wall` | [showcase/markdown-wall](../../showcase/markdown-wall) | preview |
@@ -250,6 +257,7 @@ A capability below its package's label is marked in its project's feature table 
 
 | Package | Directory | Label |
 |---|---|---|
+| `site.devtools` | [site/tools/devtools](../../site/tools/devtools) | preview |
 | `site` | [site](../../site) | preview |
 
 ### system

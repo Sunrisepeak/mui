@@ -32,7 +32,8 @@ struct Registry {
     std::vector<Kind> kinds;
     std::vector<std::string> problems;  // a kind with two owners, a registration that is not one
 
-    // The registries of a workspace's members (the root manifest's `[workspace] members`).
+    // The registries of a workspace's members (the root manifest's `[workspace] members`, the root when it is a
+    // package) and of every package they reach by `path` outside it (a repository's lower repositories beside it).
     [[nodiscard]] static std::expected<Registry, std::string> read(const std::filesystem::path& workspace);
     [[nodiscard]] const Kind* find(std::string_view kind) const;
     // A define module for each registered one: `define<Kind>` giving `{ kind, value }`.

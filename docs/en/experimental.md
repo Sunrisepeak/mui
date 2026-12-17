@@ -54,7 +54,7 @@ Packages: `meng.audition` · [README](../../modules/projects/meng/tools/audition
 
 ## gongfu
 
-Packages: `gongfu`, `gongfu.data`, `gongfu.present2d`, `gongfu.rules`, `gongfu.studio` · [README](../../modules/projects/gongfu/README.md)
+Packages: `gongfu`, `gongfu.data`, `gongfu.present2d`, `gongfu.rules`, `gongfu.studio`, `gongfu.devtools` · [README](../../modules/projects/gongfu/README.md)
 
 - **Target**: a fighting framework at the level of the best (side by side with Street Fighter 6 on hit feel, readability and rollback), characters as data.
 - **Now**: the core is deterministic in fixed point — 10,000 random-depth rollbacks byte-identical; characters compile from data with diagnostics at line and column; seven fighters play in `showcase/fighting` from the keyboard, a gamepad or an agent; a match is a game of meng.runtime (`showcase/fighting/headless`), which an agent plays through on a person's tier.

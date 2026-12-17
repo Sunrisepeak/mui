@@ -15,16 +15,16 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | 项目 | 稳定 | 预览 | 实验 |
 |---|---|---|---|
 | omui | 31 | 4 | 1 |
-| hanim | 5 | 4 | 0 |
-| mrender | 11 | 9 | 0 |
-| meng | 1 | 21 | 4 |
-| gongfu | 0 | 0 | 5 |
-| mlibs | 33 | 6 | 0 |
+| hanim | 6 | 4 | 0 |
+| mrender | 12 | 9 | 0 |
+| meng | 2 | 21 | 4 |
+| gongfu | 0 | 0 | 6 |
+| mlibs | 34 | 6 | 0 |
 | 例子 | 12 | 0 | 0 |
 | 构建插件（mcpp） | 1 | 0 | 0 |
-| oweb | 0 | 4 | 0 |
-| 作品（showcase） | 0 | 10 | 5 |
-| 官网 | 0 | 1 | 0 |
+| oweb | 0 | 5 | 0 |
+| 作品（showcase） | 0 | 11 | 5 |
+| 官网 | 0 | 2 | 0 |
 | system | 1 | 0 | 0 |
 | 仓库测试 | 6 | 2 | 0 |
 | 仓库工具 | 1 | 0 | 0 |
@@ -83,6 +83,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | `sunrisepeak.hanim.studio` | [modules/projects/hanim/studio](../../modules/projects/hanim/studio) | 预览 |
 | `sunrisepeak.hanim.skeleton` | [modules/projects/hanim/skeleton](../../modules/projects/hanim/skeleton) | 预览 |
 | `sunrisepeak.hanim.skeleton.cts` | [modules/projects/hanim/skeleton/cts](../../modules/projects/hanim/skeleton/cts) | 预览 |
+| `sunrisepeak.hanim.devtools` | [modules/projects/hanim/tools/devtools](../../modules/projects/hanim/tools/devtools) | 稳定 |
 
 ### mrender
 
@@ -108,6 +109,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | `mrender.tool` | [modules/projects/mrender/tool](../../modules/projects/mrender/tool) | 预览 |
 | `mrender.rhi.webgpu` | [modules/projects/mrender/rhi/webgpu](../../modules/projects/mrender/rhi/webgpu) | 稳定 |
 | `mrender.rhi.webgl` | [modules/projects/mrender/rhi/webgl](../../modules/projects/mrender/rhi/webgl) | 稳定 |
+| `mrender.devtools` | [modules/projects/mrender/tools/devtools](../../modules/projects/mrender/tools/devtools) | 稳定 |
 
 ### meng
 
@@ -139,6 +141,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | `meng.ui` | [modules/projects/meng/game/ui](../../modules/projects/meng/game/ui) | 预览 |
 | `meng.nav` | [modules/projects/meng/game/nav](../../modules/projects/meng/game/nav) | 预览 |
 | `meng.nav.cts` | [modules/projects/meng/game/nav/cts](../../modules/projects/meng/game/nav/cts) | 预览 |
+| `meng.devtools` | [modules/projects/meng/tools/devtools](../../modules/projects/meng/tools/devtools) | 稳定 |
 
 ### gongfu
 
@@ -149,6 +152,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | `gongfu.present2d` | [modules/projects/gongfu/present2d](../../modules/projects/gongfu/present2d) | 实验 |
 | `gongfu.rules` | [modules/projects/gongfu/rules](../../modules/projects/gongfu/rules) | 实验 |
 | `gongfu.studio` | [modules/projects/gongfu/studio](../../modules/projects/gongfu/studio) | 实验 |
+| `gongfu.devtools` | [modules/projects/gongfu/tools/devtools](../../modules/projects/gongfu/tools/devtools) | 实验 |
 
 ### mlibs
 
@@ -193,6 +197,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | `mlibs.text.fonts.arabic` | [modules/content/text/fonts/arabic](../../modules/content/text/fonts/arabic) | 稳定 |
 | `mlibs.text.fonts.emoji` | [modules/content/text/fonts/emoji](../../modules/content/text/fonts/emoji) | 稳定 |
 | `mlibs.text.fonts.mono` | [modules/content/text/fonts/mono](../../modules/content/text/fonts/mono) | 稳定 |
+| `mcpplibs.mpal.devtools` | [modules/base/mpal/tools/devtools](../../modules/base/mpal/tools/devtools) | 稳定 |
 
 ### 例子
 
@@ -225,11 +230,13 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | `oweb.shell` | [modules/projects/oweb/shell](../../modules/projects/oweb/shell) | 预览 |
 | `oweb.reader` | [modules/projects/oweb/reader](../../modules/projects/oweb/reader) | 预览 |
 | `oweb.rules` | [modules/projects/oweb/rules](../../modules/projects/oweb/rules) | 预览 |
+| `oweb.devtools` | [modules/projects/oweb/tools/devtools](../../modules/projects/oweb/tools/devtools) | 预览 |
 
 ### 作品（showcase）
 
 | 包 | 目录 | 标注 |
 |---|---|---|
+| `showcase.devtools` | [showcase/tools/devtools](../../showcase/tools/devtools) | 预览 |
 | `showcase.fighting` | [showcase/fighting](../../showcase/fighting) | 实验 |
 | `showcase.fighting.headless` | [showcase/fighting/headless](../../showcase/fighting/headless) | 实验 |
 | `omui.gallery.markdown_wall` | [showcase/markdown-wall](../../showcase/markdown-wall) | 预览 |
@@ -250,6 +257,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 
 | 包 | 目录 | 标注 |
 |---|---|---|
+| `site.devtools` | [site/tools/devtools](../../site/tools/devtools) | 预览 |
 | `site` | [site](../../site) | 预览 |
 
 ### system

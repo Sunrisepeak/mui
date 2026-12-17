@@ -41,3 +41,5 @@ The D-Bus wire format (`:dbus`) is its own partition: marshalling, the EXTERNAL 
 A service answered asynchronously is read by pulling (`Notifier::next(wait)`, `PreferenceWatch::next(wait)`): mpal starts no threads. A program that must not wait where it shows (an interface's thread) listens on a second connection in a thread of its own (`Notifier::listen()`, a `PreferenceWatch`), as omui's desktop host does.
 
 Why a package of its own (D-99): it is general (no UI, no omui), its platform code is isolated from the layers that use it, and it is meant to leave the repository once its contracts settle.
+
+Its tool is [tools](tools/devtools): `mpal-devtools`, the repositories' common commands (mlibs.devtools) for this repository.

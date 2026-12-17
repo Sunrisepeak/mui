@@ -9,5 +9,6 @@ export default defineProject({
     tier: "foundation",
     layer: 0,
     repository: "https://github.com/meng-engine/mpal",
-    dependsOn: [],
+    // Its tool (tools/devtools, mpal-devtools) is made on mlibs.devtools; the library itself depends on mcpplibs.os alone.
+    dependsOn: ["mlibs"],
 });

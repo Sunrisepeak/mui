@@ -42,6 +42,22 @@ UTest cases{"mlibs.xdef.tool", [] {
         expect(xdef::workspace_of(temp_dir() / "registry" / "a") == std::optional(temp_dir() / "registry"));
     };
 
+    "the registry of a repository of its own: the kinds of the packages it takes by path beside it, and its root's"_test = [] {
+        // mlibs beside omui, as the split's drill writes them: omui's member takes mlibs' package by path.
+        const auto beside = temp_dir() / "beside";
+        write(beside / "low" / "mcpp.toml", "[workspace]\nmembers = [\"kinds\"]\n");
+        write(beside / "low" / "kinds" / "mcpp.toml",
+              "[package]\nnamespace = \"low\"\nname = \"kinds\"\n[package.metadata.openmui.xdef]\nkinds = { note = 1 }\nmodules = { \"low/define\" = [\"note\"] }\n");
+        write(beside / "high" / "mcpp.toml",
+              "[package]\nname = \"high\"\n[dependencies]\nlow.kinds = { path = \"../low/kinds\" }\n[package.metadata.openmui.xdef]\nkinds = { log = 1 }\n");
+        const auto registry = xdef::Registry::read(beside / "high");
+        expect(registry.has_value()) << (registry ? "" : registry.error());
+        if (!registry) return;
+        const auto* note = registry->find("note");
+        expect(note && note->owner == "low.kinds" && note->module == "low/define") << "the kind of a package reached by path";
+        expect(registry->find("log") != nullptr) << "the root package's own kind";
+    };
+
     "a snapshot: the module's define module from the registry, one canonical form"_test = [] {
         const auto root = workspace("snapshot");
         const auto registry = xdef::Registry::read(root);

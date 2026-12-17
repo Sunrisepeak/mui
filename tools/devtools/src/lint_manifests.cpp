@@ -62,6 +62,13 @@ constexpr std::pair<std::string_view, std::string_view> path_layers[]{
     {"modules/projects/omui/sdk", "sdk"},
     {"modules/projects/omui/tools", "tools"},  // omui's toolkit: the command line, MCP, the generator (plan §4.5)
     {"modules/projects/meng/tools", "tools"},  // the toolchain's total entry and its tools: every project's toolkit composed (D-305)
+    {"modules/base/mpal/tools", "tools"},  // each repository's own tool (design 2026-12-17 §5.1): on mlibs.devtools
+    {"modules/projects/mrender/tools", "tools"},
+    {"modules/projects/hanim/tools", "tools"},
+    {"modules/projects/gongfu/tools", "tools"},
+    {"modules/projects/oweb/tools", "tools"},
+    {"showcase/tools", "tools"},
+    {"site/tools", "tools"},
     {"modules/projects/oweb", "site"},         // the site framework on omui, beside the game layer (0.1.0 plan §4.4, D-275)
     {"modules/ui", "ui"},
     {"components", "components"},

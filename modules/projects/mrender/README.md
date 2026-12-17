@@ -93,3 +93,5 @@ Each names the level it is solved at (D-179: foundation, part, specialised, appl
 - **Materials beyond metal-roughness on devices** (foundation): transmission and volume, the rest of clearcoat, sheen and anisotropy, files' own lights and morph targets are experimental and not claimed.
 - **Direct3D 12** (foundation): the backend is implemented to the contract but unverified; on Windows the device is reached through Vulkan.
 - **2D on a device in the browser** (foundation): implemented to the contract, unverified: no CI row runs a real browser on a real GPU.
+
+Its tool is [tools](tools/devtools): `mrender-devtools`, the repositories' common commands (mlibs.devtools) for this repository.

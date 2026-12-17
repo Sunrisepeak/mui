@@ -48,6 +48,40 @@ std::vector<std::filesystem::path> members(const std::filesystem::path& workspac
     return out;
 }
 
+// A directory's one spelling: normal, without a trailing separator ("a/b/.." is "a").
+std::filesystem::path directory_of(const std::filesystem::path& path) {
+    auto normal = path.lexically_normal();
+    return normal.has_filename() || !normal.has_parent_path() ? normal : normal.parent_path();
+}
+
+// The directories of the packages a manifest takes by `path` (every dependency table, a platform's too), from its
+// own directory.
+std::vector<std::filesystem::path> path_dependencies(const std::filesystem::path& directory, const toml::table& manifest) {
+    std::vector<std::filesystem::path> out;
+    const auto from_table = [&](const toml::table* table) {
+        if (!table) return;
+        // A namespaced dependency is a dotted key: its table nests (`mlibs.json = { path = … }` is mlibs → json).
+        const auto visit = [&](const auto& self, const toml::table& level) -> void {
+            for (const auto& [_, node] : level) {
+                const auto* spec = node.as_table();
+                if (!spec) continue;
+                if (const auto path = (*spec)["path"].value<std::string>()) {
+                    out.push_back(directory_of(directory / mcpplibs::os::fs::from_utf8(*path)));
+                    continue;
+                }
+                self(self, *spec);
+            }
+        };
+        visit(visit, *table);
+    };
+    for (const auto* kind : {"dependencies", "dev-dependencies", "build-dependencies"}) from_table(manifest[kind].as_table());
+    if (const auto* targets = manifest["target"].as_table())
+        for (const auto& [_, target] : *targets)
+            if (const auto* one = target.as_table())
+                for (const auto* kind : {"dependencies", "dev-dependencies", "build-dependencies"}) from_table((*one)[kind].as_table());
+    return out;
+}
+
 std::string package_name(const toml::table& manifest) {
     const auto space = manifest["package"]["namespace"].value<std::string>();
     const auto name = manifest["package"]["name"].value<std::string>().value_or("?");
@@ -62,9 +96,18 @@ std::expected<Registry, std::string> Registry::read(const std::filesystem::path&
     if (!root) return std::unexpected(problem);
     Registry registry;
     std::map<std::string, std::string> owners;  // kind → its owner, for the one-owner rule
-    for (const auto& member : members(workspace, *root)) {
+    // The workspace's members, then every package they reach by `path` outside it: a repository of the split takes
+    // the packages of the repositories below it beside it, and their kinds and define modules are its data's too.
+    std::vector<std::filesystem::path> packages = members(workspace, *root);
+    if ((*root)["package"].as_table()) packages.insert(packages.begin(), workspace);  // a root that is a package itself
+    std::set<std::filesystem::path> seen;
+    for (const auto& member : packages) seen.insert(directory_of(member));
+    for (std::size_t at = 0; at < packages.size(); ++at) {
+        const auto member = packages[at];
         auto manifest = parsed(member / "mcpp.toml", problem);
         if (!manifest) continue;  // a member that is not TOML is the lint's (toml)
+        for (auto& reached : path_dependencies(member, *manifest))
+            if (std::error_code error; seen.insert(reached).second && std::filesystem::exists(reached / "mcpp.toml", error)) packages.push_back(std::move(reached));
         const auto* entry = manifest->at_path("package.metadata.openmui.xdef").as_table();
         if (!entry) continue;
         const std::string owner = package_name(*manifest);

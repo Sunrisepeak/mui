@@ -54,7 +54,7 @@
     },
     {
       "name": "oklab",
-      "owner": "hanim.core",
+      "owner": "sunrisepeak.hanim.core",
       "use": "hanim::to_oklab, from_oklab, linear_to_oklab, oklab_to_linear",
       "paths": [
         "modules/projects/hanim/core/"

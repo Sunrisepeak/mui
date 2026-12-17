@@ -7,14 +7,15 @@
 # decides when a drawing changed; anything that draws a display list can
 # move between two of its drawings.
 [package]
-namespace   = "hanim"
-name        = "visual"
+namespace   = "sunrisepeak"
+name        = "hanim.visual"
 version     = "0.1.0"
 description = "Hanim's visual representation: matter from display lists, matching and morphs between two drawings, deterministic and seekable"
 license     = "Apache-2.0"
 repo        = "https://github.com/Sunrisepeak/mui"
 
 [package.metadata.openmui]
+primary-module = "hanim.visual"  # the package is sunrisepeak.hanim.visual; its module keeps the name (D-292)
 maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "library: hanim's visual representations for hosts and studios"
 kind = "runtime"
@@ -32,7 +33,7 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 mlibs.math          = { path = "../../../base/math" }
 mlibs.utils          = { path = "../../../base/utils" }
 mlibs.geom          = { path = "../../../base/geom" }
-hanim.core = { path = "../core" }
+"sunrisepeak.hanim.core" = { path = "../core" }
 sunrisepeak.hanim = { path = "..", default-features = false, features = ["object"] }
 mrender.vector = { path = "../../mrender/vector" }
 

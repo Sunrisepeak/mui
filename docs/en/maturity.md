@@ -73,15 +73,15 @@ A capability below its package's label is marked in its project's feature table 
 
 | Package | Directory | Label |
 |---|---|---|
-| `hanim.core` | [modules/projects/hanim/core](../../modules/projects/hanim/core) | stable |
+| `sunrisepeak.hanim.core` | [modules/projects/hanim/core](../../modules/projects/hanim/core) | stable |
 | `sunrisepeak.hanim` | [modules/projects/hanim](../../modules/projects/hanim) | stable |
-| `hanim.timeline` | [modules/projects/hanim/timeline](../../modules/projects/hanim/timeline) | stable |
-| `hanim.timeline.tool` | [modules/projects/hanim/timeline/tool](../../modules/projects/hanim/timeline/tool) | stable |
-| `hanim.visual` | [modules/projects/hanim/visual](../../modules/projects/hanim/visual) | stable |
-| `hanim.rhi` | [modules/projects/hanim/rhi](../../modules/projects/hanim/rhi) | preview |
-| `hanim.studio` | [modules/projects/hanim/studio](../../modules/projects/hanim/studio) | preview |
-| `hanim.skeleton` | [modules/projects/hanim/skeleton](../../modules/projects/hanim/skeleton) | preview |
-| `hanim.skeleton.cts` | [modules/projects/hanim/skeleton/cts](../../modules/projects/hanim/skeleton/cts) | preview |
+| `sunrisepeak.hanim.timeline` | [modules/projects/hanim/timeline](../../modules/projects/hanim/timeline) | stable |
+| `sunrisepeak.hanim.timeline.tool` | [modules/projects/hanim/timeline/tool](../../modules/projects/hanim/timeline/tool) | stable |
+| `sunrisepeak.hanim.visual` | [modules/projects/hanim/visual](../../modules/projects/hanim/visual) | stable |
+| `sunrisepeak.hanim.rhi` | [modules/projects/hanim/rhi](../../modules/projects/hanim/rhi) | preview |
+| `sunrisepeak.hanim.studio` | [modules/projects/hanim/studio](../../modules/projects/hanim/studio) | preview |
+| `sunrisepeak.hanim.skeleton` | [modules/projects/hanim/skeleton](../../modules/projects/hanim/skeleton) | preview |
+| `sunrisepeak.hanim.skeleton.cts` | [modules/projects/hanim/skeleton/cts](../../modules/projects/hanim/skeleton/cts) | preview |
 
 ### mrender
 

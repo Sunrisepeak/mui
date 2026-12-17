@@ -40,7 +40,7 @@ mlibs.memory = { path = "../../../../base/memory" }
 mrender.raster = { path = "../../../mrender/raster" }
 mlibs.geom   = { path = "../../../../base/geom" }
 mlibs.text   = { path = "../../../../content/text" }
-hanim.core          = { path = "../../../hanim/core" }
+sunrisepeak.hanim.core          = { path = "../../../hanim/core" }
 mlibs.utils  = { path = "../../../../base/utils" }
 omui.expr    = { path = "../../expr" }              # the kit's declarative behaviours
 mlibs.json   = { path = "../../../../base/json" }   # … read as their JSON

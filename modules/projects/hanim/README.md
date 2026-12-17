@@ -534,7 +534,7 @@ consumers. No UI, renderer or additional package becomes a mandatory dependency.
 For review, sample multiple intermediate times and both closed lobes, then seek
 backwards. The website note's “Curve tour” uses this public API with separately
 animated parts, image style and real input. Core reference tests that read files
-use `mcpp test -p hanim.core --target wasm32-emscripten --profile wasm-test`;
+use `mcpp test -p sunrisepeak.hanim.core --target wasm32-emscripten --profile wasm-test`;
 this Node-only test profile is separate from the site's publishing profile.
 
 ## Labels in 0.1 (release plan §2.3)
@@ -561,7 +561,7 @@ The stage is a `Subject` of the agent kernel ([mlibs.agent](../../base/agent)): 
 | Not here | **Preview** (a pose asked for without touching the playback: a branch), **causes** (which layers and blends a value came from: the plan's §3.4 lists it missing) and **source** (from a drawn part back to its animation): `capabilities` says so, and the contract suite reports them unsupported. **A program as a request's own data**: programs are C++ builders or the documents [hanim.studio](studio) reads; a stage offers them by name |
 
 ```sh
-mcpp test -p hanim.studio     # stage_test: the agent contract's suite on a stage, then a program played by name, sought, paused, released
+mcpp test -p sunrisepeak.hanim.studio     # stage_test: the agent contract's suite on a stage, then a program played by name, sought, paused, released
 ```
 
 The subject's tests are [studio](studio)'s, which turns the feature on (as it does `control`): a feature is tested where it is on.

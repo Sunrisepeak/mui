@@ -8,8 +8,8 @@
 # library, hanim.core (its eases and keyed tracks), mlibs.time (flicks and
 # rates) and mlibs.json.
 [package]
-namespace   = "hanim"
-name        = "timeline"
+namespace   = "sunrisepeak"
+name        = "hanim.timeline"
 version     = "0.1.0"
 description = "Tracks of clips in exact time, keyed properties, edits that undo exactly, and a readable file"
 license     = "Apache-2.0"
@@ -17,6 +17,7 @@ platforms   = ["linux", "macos", "windows", "emscripten"]
 repo        = "https://github.com/Sunrisepeak/mui"
 
 [package.metadata.openmui]
+primary-module = "hanim.timeline"  # the package is sunrisepeak.hanim.timeline; its module keeps the name (D-292)
 maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "library: timelines of clips for films, studios and interfaces"
 reexports = ["mlibs.utils"]  # what its interface re-exports (lint module-closure)
@@ -31,7 +32,7 @@ sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-hanim.core          = { path = "../core" }
+sunrisepeak.hanim.core          = { path = "../core" }
 mlibs.utils         = { path = "../../../base/utils" }
 mlibs.json          = { path = "../../../base/json" }
 mlibs.xdef = { path = "../../../base/xdef" }  # a snapshot's format checked first (D-209)

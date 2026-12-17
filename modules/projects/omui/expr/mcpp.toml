@@ -28,7 +28,7 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 [dependencies]
 openlifa.openmui = { path = "../../../../spec" }
 mlibs.unicode  = { path = "../../../base/unicode" }
-hanim.core            = { path = "../../hanim/core" }
+sunrisepeak.hanim.core            = { path = "../../hanim/core" }
 mlibs.i18n     = { path = "../../../content/i18n" }
 
 [dev-dependencies]

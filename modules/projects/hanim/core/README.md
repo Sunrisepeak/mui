@@ -31,7 +31,7 @@ intro.at(seconds(0), "title.opacity", Tween<double>{.from = 0, .to = 1, .duratio
      .marker(seconds(1), "beat");
 ```
 
-Tests: `mcpp test -p hanim.core`.
+Tests: `mcpp test -p sunrisepeak.hanim.core`.
 
 `Ease::valid()` validates data supplied by another subsystem before it publishes
 a prepared curve: finite parameters, legal Bezier x controls and integer step

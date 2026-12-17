@@ -36,8 +36,8 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
 mlibs.utils = { path = "../../../../base/utils" }
-hanim.core               = { path = "../../../hanim/core" }
-hanim.timeline           = { path = "../../../hanim/timeline" }  # a timeline's sound (audio.timeline: a show's score and cues)
+sunrisepeak.hanim.core               = { path = "../../../hanim/core" }
+sunrisepeak.hanim.timeline           = { path = "../../../hanim/timeline" }  # a timeline's sound (audio.timeline: a show's score and cues)
 mlibs.image       = { path = "../../../../base/image" }
 meng.audio       = { path = "../audio" }
 mlibs.json          = { path = "../../../../base/json" }

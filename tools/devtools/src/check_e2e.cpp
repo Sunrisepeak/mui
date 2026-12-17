@@ -80,7 +80,7 @@ int tools_e2e(const fs::path& root, const std::vector<std::string>& profile_args
     // The products' commands as an Agent uses them (convergence plan §10.3): each operation of a catalogue through its
     // real command line — hanim's animation tool, mrender's command (the GPU ones on the row's device: lavapipe or
     // Metal, as omui-devtools gpu sets) and the timeline's (timelines edited and taken back to the very bytes).
-    std::vector<std::string> args{"-p", "hanim.studio", "-p", "mrender.tool", "-p", "hanim.timeline.tool", "-p", "mlibs.xdef.tool"};
+    std::vector<std::string> args{"-p", "sunrisepeak.hanim.studio", "-p", "mrender.tool", "-p", "sunrisepeak.hanim.timeline.tool", "-p", "mlibs.xdef.tool"};
     args.insert(args.end(), profile_args.begin(), profile_args.end());
     const auto built = programs(root, std::move(args), {"hanim", "mrender", "hanim-timeline", "xdef"});
     if (!built) return failed(built.error());

@@ -842,7 +842,9 @@ std::vector<Problem> check_layout(const Workspace& workspace) {
         if (leaf != last)
             problems.push_back({"layout", member.path, std::format("the directory is `{}` but the package is {}: a library's path is its name (D-80)", directory, full)});
         const std::string parent = slash == std::string::npos ? std::string(".") : member.path.substr(0, slash);
-        if (const auto found = families.find(parent); found != families.end() && !full.starts_with(found->second + "."))
+        // Compared by family: a package published under its maintainer's namespace (sunrisepeak.hanim.core) is in
+        // its module's family (hanim.core, inside hanim; D-292).
+        if (const auto found = families.find(parent); found != families.end() && !families[member.path].starts_with(found->second + "."))
             problems.push_back({"layout", member.path, std::format("{} lies in {} ({}): a package inside another is named after it ({}.{})", full, parent,
                                                                    found->second, found->second, leaf)});
     }

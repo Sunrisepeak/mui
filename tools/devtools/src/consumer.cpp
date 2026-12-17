@@ -264,7 +264,7 @@ Outcome hanim_core(Probe& probe) {
     probe.report["temporary_lock_sha256"] = temporary_lock;
     probe.report["temporary_lock_required"] = !temporary_lock.is_null();  // a path-only graph has nothing to pin
     const std::map<std::string, fs::path> expected{{"hanim.validation.core_consumer", probe.project},
-                                                   {"hanim.core", probe.repo / "modules/projects/hanim/core"},
+                                                   {"sunrisepeak.hanim.core", probe.repo / "modules/projects/hanim/core"},
                                                    {"mlibs.math", probe.repo / "modules/base/math"},
                                                    {"mlibs.utils", probe.repo / "modules/base/utils"},
                                                    {"mlibs.memory", probe.repo / "modules/base/memory"},
@@ -456,7 +456,7 @@ Outcome hanim_api(Probe& probe) {
         }
         if (!umbrella || umbrella->value("source", "") != "path+" + text_of(probe.repo / "modules/projects/hanim"))
             return std::unexpected("the umbrella did not resolve to the public source package");
-        if (!std::ranges::contains(names, "sunrisepeak.hanim") || !std::ranges::contains(names, "hanim.core")) return std::unexpected("the real public hanim package is missing");
+        if (!std::ranges::contains(names, "sunrisepeak.hanim") || !std::ranges::contains(names, "sunrisepeak.hanim.core")) return std::unexpected("the real public hanim package is missing");
         std::set<std::string> sources;
         json source_hashes = json::object();
         for (const auto& item : metadata->entries) {
@@ -489,7 +489,7 @@ std::expected<json, std::string> play_audit(Probe& probe, const std::string& pro
     auto metadata = newest_metadata(probe.project);
     if (!metadata) return std::unexpected(metadata.error());
     const std::set<std::string> forbidden{"omui.core", "omui.sdk", "openmui.testing", "mlibs.testing", "openlifa.openmui", "openmui.spec"};
-    const std::set<std::string> required{"sunrisepeak.hanim", "hanim.core", "mrender.vector", "mrender.raster", "mlibs.image", "mlibs.control", "openlifa.openas"};
+    const std::set<std::string> required{"sunrisepeak.hanim", "sunrisepeak.hanim.core", "mrender.vector", "mrender.raster", "mlibs.image", "mlibs.control", "openlifa.openas"};
     std::vector<std::string> names;
     for (const auto& package : metadata->data["graph"]["packages"]) {
         const json& item = package["package"];
@@ -1069,7 +1069,7 @@ Outcome hanim_features(Probe& probe) {
         if ((item.name == "control") != packages.contains("mlibs.control")) return std::unexpected("the control dependency did not follow the selected feature");
         // hanim.core measures its contours with mlibs.geom; the engine's solver is mlibs.dynamics (D-131, D-133, D-231).
         if (item.name == "core" &&
-            packages != std::set<std::string>{"hanim.validation.feature_consumer", "sunrisepeak.hanim", "hanim.core", "mlibs.math", "mlibs.utils", "mlibs.memory", "mlibs.geom"})
+            packages != std::set<std::string>{"hanim.validation.feature_consumer", "sunrisepeak.hanim", "sunrisepeak.hanim.core", "mlibs.math", "mlibs.utils", "mlibs.memory", "mlibs.geom"})
             return std::unexpected("the core feature's closure is not minimal");
         if (!packages.contains("mlibs.geom")) return std::unexpected("the shared geometry (the measures of hanim.core and the object feature) is missing");
         // The engine's solver and its timeline come with the engine feature alone (feature-deps, kept since mcpp 2026.11.7.1, #897).
@@ -1157,7 +1157,7 @@ Outcome hanim_features(Probe& probe) {
                            "[targets.consumer]\nkind=\"bin\"\nmain=\"src/main.cpp\"\n[build]\nsources=[\"src/*.cpp\"]\n"
                            "[dependencies]\n\"hanim\" = { path = " + json(text_of(installed)).dump() + " }\n";
     for (const auto& [name, relative] : std::initializer_list<std::pair<std::string_view, std::string_view>>{
-             {"hanim.core", "projects/hanim/core"}, {"mlibs.geom", "base/geom"}, {"mlibs.memory", "base/memory"}, {"mlibs.utils", "base/utils"},
+             {"sunrisepeak.hanim.core", "projects/hanim/core"}, {"mlibs.geom", "base/geom"}, {"mlibs.memory", "base/memory"}, {"mlibs.utils", "base/utils"},
              {"mlibs.dynamics", "base/dynamics"}, {"mlibs.simulation", "base/simulation"}})
         manifest += json(name).dump() + " = { path = " + json(text_of(probe.repo / "modules" / relative)).dump() + " }\n";
     write_text(project / "mcpp.toml", manifest);

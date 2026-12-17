@@ -17,7 +17,7 @@ repo        = "https://github.com/Sunrisepeak/mui"
 [package.metadata.openmui]
 maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "product: the inspector program"
-lower = ["hanim.studio", "meng.cellular", "meng.cellular.present"]  # lower-labelled parts it uses, each marked in its README
+lower = ["sunrisepeak.hanim.studio", "meng.cellular", "meng.cellular.present"]  # lower-labelled parts it uses, each marked in its README
 kind = "tool"
 agent = { part = "omui.agent" }  # an omui application: its views and its Reaction lab's verbs (inspector.ops.xdef.ts) through the protocol (D-174)
 
@@ -40,7 +40,7 @@ mlibs.simulation = { path = "../../../base/simulation" }
 meng.cellular = { path = "../../../projects/meng/kernel/cellular" }
 "meng.cellular.present" = { path = "../../../projects/meng/kernel/cellular/present" }
 # The motion workbench reads, draws and tunes hanim's animation documents.
-hanim.studio = { path = "../../../projects/hanim/studio" }
+sunrisepeak.hanim.studio = { path = "../../../projects/hanim/studio" }
 mcpplibs.os = "0.4.14"
 
 [dev-dependencies]

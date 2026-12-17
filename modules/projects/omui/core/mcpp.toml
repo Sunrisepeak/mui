@@ -12,7 +12,7 @@ repo        = "https://github.com/Sunrisepeak/mui"
 [package.metadata.openmui]
 maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "library: omui's semantic tree, the core every package builds on"
-reexports = ["hanim.core", "mlibs.control", "mlibs.geom", "mlibs.memory", "mlibs.utils", "openlifa.openmui"]  # what its interface re-exports (lint module-closure)
+reexports = ["sunrisepeak.hanim.core", "mlibs.control", "mlibs.geom", "mlibs.memory", "mlibs.utils", "openlifa.openmui"]  # what its interface re-exports (lint module-closure)
 kind = "runtime"
 agent = { part = "omui.agent" }
 
@@ -35,7 +35,7 @@ sources = ["src/native/web/*.cpp"]
 mlibs.control = { path = "../../../base/control" }
 mlibs.utils = { path = "../../../base/utils" }
 openlifa.openmui = { path = "../../../../spec" }
-hanim.core            = { path = "../../hanim/core" }
+sunrisepeak.hanim.core            = { path = "../../hanim/core" }
 mlibs.geom     = { path = "../../../base/geom" }
 mlibs.memory   = { path = "../../../base/memory" }
 mlibs.json     = { path = "../../../base/json" }

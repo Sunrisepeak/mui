@@ -21,9 +21,9 @@ sources = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-hanim.timeline = { path = "../../../../hanim/timeline" }
+sunrisepeak.hanim.timeline = { path = "../../../../hanim/timeline" }
 meng.audio = { path = ".." }
-hanim.core = { path = "../../../../hanim/core" }
+sunrisepeak.hanim.core = { path = "../../../../hanim/core" }
 mlibs.utils = { path = "../../../../../base/utils" }
 
 [dev-dependencies]

@@ -6,8 +6,8 @@
 # of its own: ACL is a dependency a consumer of hanim's engine does not carry (D-99), and glTF's clips reach
 # mrender.asset (feature `gltf`). No contraction and no fast math: the same bits everywhere.
 [package]
-namespace   = "hanim"
-name        = "skeleton"
+namespace   = "sunrisepeak"
+name        = "hanim.skeleton"
 version     = "0.1.0"
 description = "Skeletal animation as hanim's channels: skeletons, clips compressed by ACL, blending, root motion, a pluggable pose-choosing stage, skin matrices"
 license     = "Apache-2.0"
@@ -15,9 +15,10 @@ platforms   = ["linux", "macos", "windows", "emscripten"]
 repo        = "https://github.com/Sunrisepeak/mui"
 
 [package.metadata.openmui]
+primary-module = "hanim.skeleton"  # the package is sunrisepeak.hanim.skeleton; its module keeps the name (D-292)
 maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "library: skeletons and clips for games and benchmarks"
-reexports = ["hanim.core", "mlibs.math"]  # what its interface re-exports (lint module-closure)
+reexports = ["sunrisepeak.hanim.core", "mlibs.math"]  # what its interface re-exports (lint module-closure)
 kind  = "module"
 agent = "subject"
 
@@ -29,7 +30,7 @@ sources  = ["src/*.cppm", "src/*.cpp", "src/native/*.cpp"]
 cxxflags = ["-fno-fast-math", "-ffp-contract=off"]
 
 [dependencies]
-hanim.core         = { path = "../core" }
+sunrisepeak.hanim.core         = { path = "../core" }
 mlibs.math         = { path = "../../../base/math" }
 mlibs.utils        = { path = "../../../base/utils" }
 # Whether the target can start threads (the Web cannot): step_all's workers.

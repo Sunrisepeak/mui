@@ -40,12 +40,12 @@ mlibs.utils = { path = "../../../base/utils" }
 omui.core     = { path = "../core" }
 mlibs.geom     = { path = "../../../base/geom" }
 mlibs.memory   = { path = "../../../base/memory" }
-hanim.core            = { path = "../../hanim/core" }
+"sunrisepeak.hanim.core"            = { path = "../../hanim/core" }
 sunrisepeak.hanim     = { path = "../../hanim", default-features = false, features = ["engine"] }
 mlibs.layout   = { path = "../../../content/layout" }
 mrender.raster   = { path = "../../mrender/raster" }
 mrender.vector   = { path = "../../mrender/vector" }
-hanim.visual = { path = "../../hanim/visual" }
+"sunrisepeak.hanim.visual" = { path = "../../hanim/visual" }
 mlibs.image    = { path = "../../../base/image" }
 mlibs.text     = { path = "../../../content/text" }
 mlibs.pipeline = { path = "../../../base/pipeline" }

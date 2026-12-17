@@ -73,15 +73,15 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 
 | 包 | 目录 | 标注 |
 |---|---|---|
-| `hanim.core` | [modules/projects/hanim/core](../../modules/projects/hanim/core) | 稳定 |
+| `sunrisepeak.hanim.core` | [modules/projects/hanim/core](../../modules/projects/hanim/core) | 稳定 |
 | `sunrisepeak.hanim` | [modules/projects/hanim](../../modules/projects/hanim) | 稳定 |
-| `hanim.timeline` | [modules/projects/hanim/timeline](../../modules/projects/hanim/timeline) | 稳定 |
-| `hanim.timeline.tool` | [modules/projects/hanim/timeline/tool](../../modules/projects/hanim/timeline/tool) | 稳定 |
-| `hanim.visual` | [modules/projects/hanim/visual](../../modules/projects/hanim/visual) | 稳定 |
-| `hanim.rhi` | [modules/projects/hanim/rhi](../../modules/projects/hanim/rhi) | 预览 |
-| `hanim.studio` | [modules/projects/hanim/studio](../../modules/projects/hanim/studio) | 预览 |
-| `hanim.skeleton` | [modules/projects/hanim/skeleton](../../modules/projects/hanim/skeleton) | 预览 |
-| `hanim.skeleton.cts` | [modules/projects/hanim/skeleton/cts](../../modules/projects/hanim/skeleton/cts) | 预览 |
+| `sunrisepeak.hanim.timeline` | [modules/projects/hanim/timeline](../../modules/projects/hanim/timeline) | 稳定 |
+| `sunrisepeak.hanim.timeline.tool` | [modules/projects/hanim/timeline/tool](../../modules/projects/hanim/timeline/tool) | 稳定 |
+| `sunrisepeak.hanim.visual` | [modules/projects/hanim/visual](../../modules/projects/hanim/visual) | 稳定 |
+| `sunrisepeak.hanim.rhi` | [modules/projects/hanim/rhi](../../modules/projects/hanim/rhi) | 预览 |
+| `sunrisepeak.hanim.studio` | [modules/projects/hanim/studio](../../modules/projects/hanim/studio) | 预览 |
+| `sunrisepeak.hanim.skeleton` | [modules/projects/hanim/skeleton](../../modules/projects/hanim/skeleton) | 预览 |
+| `sunrisepeak.hanim.skeleton.cts` | [modules/projects/hanim/skeleton/cts](../../modules/projects/hanim/skeleton/cts) | 预览 |
 
 ### mrender
 

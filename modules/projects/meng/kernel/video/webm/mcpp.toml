@@ -35,4 +35,4 @@ mcpplibs.mwrap.opus   = "1.6.1"
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"
-hanim.core = { path = "../../../../hanim/core" }
+sunrisepeak.hanim.core = { path = "../../../../hanim/core" }

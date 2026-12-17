@@ -30,8 +30,8 @@ sources = ["src/*.cppm", "src/*.cpp"]
 mlibs.text.fonts = { path = "../../content/text/fonts" }  # every script it shows carried with it (D-214)
 mlibs.agent           = { path = "../../base/agent" }
 "omui.cli"            = { path = "../omui/tools/cli" }
-"hanim.studio"        = { path = "../hanim/studio" }
-"hanim.timeline.tool" = { path = "../hanim/timeline/tool" }
+sunrisepeak.hanim.studio        = { path = "../hanim/studio" }
+sunrisepeak.hanim.timeline.tool = { path = "../hanim/timeline/tool" }
 "mrender.tool"        = { path = "../mrender/tool" }
 "gongfu.studio"       = { path = "../gongfu/studio" }
 "xtools.audition"     = { path = "audition" }

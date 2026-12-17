@@ -3,8 +3,8 @@
 # samples and renders it without a GUI. Its own package: the CLI's
 # dependencies (JSON, image encoding, the CPU raster) stay out of hanim's.
 [package]
-namespace   = "hanim"
-name        = "studio"
+namespace   = "sunrisepeak"
+name        = "hanim.studio"
 version     = "0.1.0"
 description = "hanim's animation tool: animation documents checked, sampled and rendered headless (the hanim command)"
 license     = "Apache-2.0"
@@ -12,6 +12,7 @@ platforms   = ["linux", "macos", "windows"]
 repo        = "https://github.com/Sunrisepeak/mui"
 
 [package.metadata.openmui]
+primary-module = "hanim.studio"  # the package is sunrisepeak.hanim.studio; its module keeps the name (D-292)
 maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "product: the hanim command and its studio"
 reexports = ["mlibs.agent", "mlibs.control", "mrender.raster"]  # what its interface re-exports (lint module-closure)
@@ -56,7 +57,7 @@ mlibs.rhi = { path = "../../../gfx/rhi" }
 mrender.rhi.sdl = { path = "../../mrender/rhi/sdl" }
 # rhi_sdl_test: hanim.rhi's suite on SDL_GPU. The owner runs its suite against a backend (D-161);
 # here, because hanim.rhi runs on the Web too and this backend does not.
-hanim.rhi = { path = "../rhi" }
+sunrisepeak.hanim.rhi = { path = "../rhi" }
 mlibs.cts = { path = "../../../base/cts" }
 mcpplibs.os = "0.4.14"
 

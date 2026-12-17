@@ -408,7 +408,7 @@ int animate(const fs::path& root, const Animate& options) {
         std::cerr << "omui-devtools eval animate: tools/eval/animation.briefs.xdef.json is not JSON\n";
         return 2;
     }
-    const auto built = run::build(root, {"-p", "hanim.studio"});
+    const auto built = run::build(root, {"-p", "sunrisepeak.hanim.studio"});
     fs::path hanim;
     if (built)
         for (const auto& artifact : *built)

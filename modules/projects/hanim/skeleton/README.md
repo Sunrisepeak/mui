@@ -77,7 +77,7 @@ This package and the wrap build with no contraction of `a*b+c` into an FMA and n
 ## Running it
 
 ```sh
-mcpp test -p hanim.skeleton.cts   # the world contract (1 and 4 workers), sampling, ACL, blending, root motion, fades, layers, glTF and Fox, the agent contract and tasks
+mcpp test -p sunrisepeak.hanim.skeleton.cts   # the world contract (1 and 4 workers), sampling, ACL, blending, root motion, fades, layers, glTF and Fox, the agent contract and tasks
 ```
 
 `motion/skeleton-sample-64x50` and `motion/skeleton-crowd-64x50` in `tests/bench` time ACL's playback beside the raw channels and a crowd's whole step; their budgets hold ACL to at most twice the raw channels, the step to 0.6 ms at p99 and to no allocation.

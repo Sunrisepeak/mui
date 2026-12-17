@@ -30,7 +30,7 @@ omui.core          = { path = "../../core" }
 omui.view          = { path = "../../view" }
 mrender.vector = { path = "../../../mrender/vector" }
 omui.ui.base       = { path = "../base" }
-hanim.timeline      = { path = "../../../hanim/timeline" }
+sunrisepeak.hanim.timeline      = { path = "../../../hanim/timeline" }
 
 [build-dependencies]
 omui.build = { path = "../../../../../mcpp/build", host-module = true }

@@ -3,8 +3,8 @@
 # Slang compute kernel through mlibs.rhi (SPIR-V natively, WGSL in browsers).
 # A separate package so hanim itself never imports a device interface.
 [package]
-namespace   = "hanim"
-name        = "rhi"
+namespace   = "sunrisepeak"
+name        = "hanim.rhi"
 version     = "0.1.0"
 description = "Batch evaluation of hanim's prepared shape morphs on an mlibs.rhi device"
 license     = "Apache-2.0"
@@ -12,6 +12,7 @@ platforms   = ["linux", "macos", "windows", "emscripten"]
 repo        = "https://github.com/Sunrisepeak/mui"
 
 [package.metadata.openmui]
+primary-module = "hanim.rhi"  # the package is sunrisepeak.hanim.rhi; its module keeps the name (D-292)
 maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "dependency: the device (mlibs.rhi), kept from hanim's CPU users"
 reexports = ["mlibs.cts"]  # what its interface re-exports (lint module-closure)
@@ -29,7 +30,7 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 mlibs.shader.rules = { path = "../../../gfx/shader/rules", host-module = true }
 
 [dependencies]
-hanim.core  = { path = "../core" }
+sunrisepeak.hanim.core  = { path = "../core" }
 mlibs.math  = { path = "../../../base/math" }
 mlibs.rhi   = { path = "../../../gfx/rhi" }
 mlibs.utils = { path = "../../../base/utils" }

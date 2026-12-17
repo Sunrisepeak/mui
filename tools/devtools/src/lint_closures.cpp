@@ -425,7 +425,7 @@ std::span<const Closure> repository_closures() {
         // hanim by default is its engine: control and the stage as an agent's subject are features a consumer asks for
         {"sunrisepeak.hanim", {}, {"omui", "mlibs.agent", "mlibs.json", "mlibs.control", "mrender", "meng.matter", "meng.cellular"}},
         // skeletal animation by default is its channels, ACL and the player: glTF (mrender.asset) and the subject are features
-        {"hanim.skeleton", {}, {"omui", "mrender", "mlibs.agent", "mlibs.json", "mlibs.control", "meng"}},
+        {"sunrisepeak.hanim.skeleton", {}, {"omui", "mrender", "mlibs.agent", "mlibs.json", "mlibs.control", "meng"}},
         {"meng.cellular.rhi", {}, {"omui", "meng.world", "meng.input", "meng.net", "meng.ui", "mrender"}},
         // the field on screen: the renderer's resources (and what they reach), no UI, game, animation, effect loader or shader compiler
         {"meng.cellular.present", {}, {"omui", "meng.world", "meng.input", "meng.net", "meng.ui", "meng.runtime", "hanim", "sunrisepeak.hanim", "mlibs.shader",

@@ -113,7 +113,7 @@ static UTest cases{"lang.js declare", [] {
         // And what an agent may do with it, from the catalogs.
         const omui::Value* operations = api.get("operations");
         expect(operations && operations->get("ui") && operations->get("ui")->json().contains("\"ui.snapshot\"")) << "the protocol's operations";
-        expect(operations && operations->get("design") && operations->get("design")->json().contains("\"design.edit\"")) << "Live Design's";
+        expect(operations && operations->get("generate") && operations->get("generate")->json().contains("\"generate.draft\"")) << "runtime generation's";
     };
 
     "the files: the API and every registered builder, the natives, the define functions, tsc's configuration"_test = [] {

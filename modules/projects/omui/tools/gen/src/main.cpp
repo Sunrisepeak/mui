@@ -458,9 +458,11 @@ int closure_main(const mcpplibs::cmdline::ParsedArgs& args) {
             for (const auto& package : graph["packages"]) {
                 const auto described = package.value("package", nlohmann::json::object());
                 const std::string name = described.value("namespace", std::string()) + "." + described.value("name", std::string());
-                const auto features = package.value("features", nlohmann::json::array());
-                if (name == "omui.entry.player" && std::ranges::contains(features, nlohmann::json("design")))
-                    full_because = "the designer is linked (omui.entry.player/design: development, where an agent may use any)";
+                // A package that offers omui a designer (Meng Studio's, `[package.metadata.omui.contributes] designer`, D-313).
+                const auto metadata = package.value("metadata", nlohmann::json::object());
+                if (metadata.is_object() && metadata.contains("omui") && metadata["omui"].is_object() && metadata["omui"].contains("contributes") &&
+                    metadata["omui"]["contributes"].is_object() && metadata["omui"]["contributes"].contains("designer"))
+                    full_because = std::format("the designer is linked ({}: development, or a release that ships it, where an agent may use any)", name);
             }
     }
     if (const auto config_file = args.value("config"); config_file && full_because.empty()) {

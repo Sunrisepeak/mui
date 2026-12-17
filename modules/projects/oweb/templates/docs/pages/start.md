@@ -20,7 +20,7 @@ omui dev
 
 `app/main.ts` is the whole application:
 
-<!-- code: examples/13-live-design/design/start.ts#counter -->
+<!-- code: modules/projects/mstudio/examples/live-design/design/start.ts#counter -->
 ```ts
 import { signal, fmt, column, text, button, mount } from "openmui";
 

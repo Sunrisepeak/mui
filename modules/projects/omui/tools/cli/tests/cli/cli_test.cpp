@@ -118,15 +118,13 @@ static UTest cases{"cli", [] {
             << searched.json();
         expect(eq(text(request({"subjects"}), "op"), std::string(R"("subjects")")));
         // A verb of the catalogs carried here is still an `invoke`.
-        const Value sources = request({"design.sources"});
-        expect(eq(text(sources, "op"), std::string(R"("invoke")")) && eq(text(sources, "verb"), std::string(R"("design.sources")"))) << sources.json();
+        const Value surfaces = request({"generate.surfaces"});
+        expect(eq(text(surfaces, "op"), std::string(R"("invoke")")) && eq(text(surfaces, "verb"), std::string(R"("generate.surfaces")"))) << surfaces.json();
         const Value clock = request({"clock", "rate", "0.5"});
         expect(eq(text(clock, "action"), std::string(R"("rate")")) && eq(text(clock, "rate"), std::string("0.5"))) << clock.json();
-        // A verb of Live Design: `invoke`, its arguments beside what the request itself carries.
-        const Value verb = request({"design.set", "main/title", R"({"text":"Hi"})", "--answer", "yes"});
-        expect(eq(text(verb, "op"), std::string(R"("invoke")")) && eq(text(verb, "verb"), std::string(R"("design.set")")) && eq(text(verb, "answer"), std::string(R"("yes")")) &&
-               verb.get("args") && eq(text(*verb.get("args"), "node"), std::string(R"("main/title")")) && eq(text(*verb.get("args"), "props"), std::string(R"({"text":"Hi"})")))
-            << verb.json();
+        // Live Design's verbs are Meng Studio's catalog (`mstudio agent`, its tests): here a dotted name no catalog carries,
+        // which goes to the application as the words make it.
+        expect(eq(text(request({"design.sources"}), "op"), std::string(R"("design.sources")")));
         // What the catalog needs, asked for before anything is sent; a name it has not, said so.
         expect(request({"transaction"}).get("op") == nullptr) << "a transaction needs its steps";
         // Several actions in one act (C7): its steps instead of a node and an action.

@@ -419,7 +419,7 @@ int player_main(int argc, char** argv, void (*components)()) {
         .option(Option("manifest").takes_value().value_name("FILE").help("the application's mcpp.toml, or its directory (default: ./mcpp.toml)"))
         .option(Option("dev").help("development mode: the application is its own designer (D-149)"))
         .option(Option("types").takes_value().value_name("DIR").help("write the TypeScript declarations of what it registers, its API (api.json) and tsc's configuration into DIR, then end (omui check)"))
-        .option(Option("design-film").takes_value().value_name("DIR").help("the design's history as a film: frames and a video description into DIR, then end (omui design film; needs the designer)"))
+        .option(Option("design-film").takes_value().value_name("DIR").help("the design's history as a film: frames and a video description into DIR, then end (mstudio design film; needs the designer)"))
         .option(Option("film-show").takes_value().value_name("DIR").help("the design's show as a film, as the page plays it: frames and a video description (video@1) into DIR, then end (video render encodes it)"))
         .option(Option("film-branch").takes_value().value_name("NAME").help("design-film: whose commits (the one designed on)"))
         .option(Option("film-fps").value_type<int>().help("design-film, film-show: frames a second (30)"))
@@ -506,7 +506,7 @@ int player_main(int argc, char** argv, void (*components)()) {
             return 0;
         }
         // A design verb asked of the application started headless in development mode, its answer printed (the
-        // designer's: design.film for `omui design film`, design.show …).
+        // designer's: design.film for `mstudio design film`, design.show …).
         const auto design = [&](std::string_view verb, Value args) -> int {
             register_window_components();
             Headless headless(HeadlessOptions{.size = m->size, .app = m->id});
@@ -603,7 +603,7 @@ int player_main(int argc, char** argv, void (*components)()) {
             return design(*verb, std::move(args));
         }
     } else if (types || parsed.value("design-film") || parsed.value("design-verb") || parsed.value("film-show")) {
-        std::println(std::cerr, "--types, --design-film, --film-show and --design-verb run where the player runs on its own (omui check, omui design film), not in a page");
+        std::println(std::cerr, "--types, --design-film, --film-show and --design-verb run where the player runs on its own (omui check, mstudio design film), not in a page");
         return 2;
     }
     std::optional<player::Player> p;

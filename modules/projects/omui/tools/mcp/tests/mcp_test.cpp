@@ -19,6 +19,16 @@ using namespace omui;
 
 namespace {
 
+// The listing of verbs a tool above omui carries (as Meng Studio's `mstudio mcp` carries its designer's): two of them.
+Value carried() {
+    return parse_json(R"({"kind": "omui.ops", "version": 1, "product": "design", "tools": [
+      {"name": "design.sources", "description": "The scripts and the text each runs", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "",
+       "inputSchema": {"type": "object", "properties": {}, "required": []}},
+      {"name": "design.edit", "description": "New text for a script, run at once", "effect": "reversible", "person": false, "delegated": false, "cost": "frame",
+       "undo": "design.discard", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "text": {"type": "string"}}, "required": ["path", "text"]}}]})")
+        .value();
+}
+
 std::string request(std::int64_t id, std::string_view method, Value params = Value(Value::Map{})) {
     Value v;
     v.set("jsonrpc", "2.0").set("id", id).set("method", method).set("params", std::move(params));
@@ -136,7 +146,7 @@ struct Notes {
 UTest cases{"mcp", [] {
 
     "the protocol: initialize (the version asked for, the client named), tools, ping, and errors as JSON-RPC's"_test = [] {
-        mcp::Server server({.directory = scratch_dir("mcp-empty"), .every_tool = true});
+        mcp::Server server({.directory = scratch_dir("mcp-empty"), .verbs = {carried()}, .every_tool = true});
         Client c;
         Value p;
         p.set("protocolVersion", "2025-03-26").set("capabilities", Value(Value::Map{})).set("clientInfo", Value{}.set("name", "Claude Code"));
@@ -159,7 +169,7 @@ UTest cases{"mcp", [] {
             expect(eq(std::string(r.get("serverInfo")->get("name")->as_string()), std::string("openmui")));
         }
         const Value* tools = c.reply(2) ? c.reply(2)->get("result")->get("tools") : nullptr;
-        expect(tools && tools->list() && tools->list()->size() == 74) << "twenty ui_* tools (ui_apps and nineteen of the protocol's operations), Live Design's thirty-five, runtime generation's sixteen and the tasks' three (nothing runs: all listed)";
+        expect(tools && tools->list() && tools->list()->size() == 41) << "twenty ui_* tools (ui_apps and nineteen of the protocol's operations), the two carried verbs, runtime generation's sixteen and the tasks' three (nothing runs: all listed)";
         if (tools && tools->list()) {
             std::set<std::string> names;
             for (const Value& t : *tools->list()) {
@@ -168,11 +178,7 @@ UTest cases{"mcp", [] {
             }
             expect((names == std::set<std::string>{"ui_apps", "ui_snapshot", "ui_find", "ui_act", "ui_invoke", "ui_undo", "ui_transaction", "ui_preview",
                                                   "ui_wait", "ui_capture", "ui_drew", "ui_intend", "ui_input", "ui_clock", "ui_describe", "ui_redo",
-                                                  "ui_timeline", "ui_explain", "ui_reload", "ui_record", "design_begin", "design_sources", "design_api",
-                                                  "design_locate", "design_edit", "design_set", "design_insert", "design_remove", "design_preview", "design_preview_accept", "design_preview_reject", "design_variants",
-                                                  "design_variants_pick", "design_variants_close", "design_film", "design_show", "design_timeline", "design_history", "design_history_commit", "design_history_branch",
-                                                  "design_history_switch", "design_history_revert", "design_history_diff", "design_history_merge", "design_history_tag", "design_history_export", "design_expect", "design_check", "design_feedback", "design_handover", "design_save_scenario",
-                                                  "design_replay", "design_discard", "design_commit", "design_pace",
+                                                  "ui_timeline", "ui_explain", "ui_reload", "ui_record", "design_sources", "design_edit",
                                                   "generate_surfaces", "generate_draft", "generate_preview", "generate_commit", "generate_restore",
                                                   "generate_versions", "generate_drafts", "generate_discard", "generate_a2ui", "generate_actions", "generate_keep", "generate_pieces", "generate_forget", "generate_export", "generate_import", "generate_replay", "task_list", "task_status", "task_cancel"}));
             // The hints are the catalog's effects (omui.ops.xdef.ts): reads, changes, and what runs what it names.
@@ -184,7 +190,7 @@ UTest cases{"mcp", [] {
             expect(hint("ui_snapshot", "readOnlyHint") && hint("ui_capture", "readOnlyHint") && hint("ui_describe", "readOnlyHint") && hint("ui_intend", "readOnlyHint")) << "reads";
             expect(!hint("ui_clock", "readOnlyHint") && !hint("ui_clock", "destructiveHint") && !hint("ui_input", "readOnlyHint")) << "reversible";
             expect(!hint("ui_act", "readOnlyHint") && hint("ui_act", "destructiveHint") && hint("ui_invoke", "destructiveHint")) << "delegated: at most irreversible";
-            // Live Design's, from its catalog (design.ops.xdef.ts): an edit takes the script's path and text, and is undone.
+            // A carried listing's, from its effects (Meng Studio's designer's, under `mstudio mcp`): an edit takes the script's path and text, and is undone.
             expect(hint("design_sources", "readOnlyHint") && !hint("design_edit", "readOnlyHint") && !hint("design_edit", "destructiveHint")) << "design: reads and edits";
             for (const Value& t : *tools->list())
                 if (t.get("name")->as_string() == "design_edit") {
@@ -209,13 +215,13 @@ UTest cases{"mcp", [] {
             std::println("    skipped: local endpoints are not supported here");
             return;
         }
-        mcp::Server server({.directory = dir, .every_tool = true});
+        mcp::Server server({.directory = dir, .verbs = {carried()}, .every_tool = true});
         Client c;
         c.in = {initialize(1, false), request(2, "tools/list"), call(3, "design_sources")};
         serve(notes.h, server, c);
         const Value* tools = c.reply(2) ? c.reply(2)->get("result")->get("tools") : nullptr;
         expect(tools && tools->list() && tools->list()->size() == 20) << (tools ? tools->json() : std::string("<none>"));
-        expect(eq(server.tools().size(), std::size_t{74})) << "every tool still known";
+        expect(eq(server.tools().size(), std::size_t{41})) << "every tool still known";
         expect(c.reply(3) && c.error(3)) << "a tool not listed answers as a verb the application lacks";
     };
 
@@ -564,7 +570,7 @@ UTest cases{"mcp", [] {
         expect(!mcp::read_listing(dir / "nothing.ops.json")) << "a file that is not there";
         Notes notes(dir);
         if (!notes.h.endpoint()) return;
-        mcp::Server server({.directory = dir, .listings = {*listing}, .design = false});
+        mcp::Server server({.directory = dir, .listings = {*listing}});
         Client c;
         c.in = {initialize(1, false), request(2, "tools/list"), call(3, "notes_pin"), call(4, "notes_delete")};
         serve(notes.h, server, c);

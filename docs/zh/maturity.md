@@ -14,14 +14,15 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 
 | 项目 | 稳定 | 预览 | 实验 |
 |---|---|---|---|
-| omui | 31 | 4 | 1 |
+| omui | 30 | 3 | 1 |
 | hanim | 5 | 4 | 0 |
 | mrender | 11 | 9 | 0 |
 | meng | 1 | 21 | 4 |
 | gongfu | 0 | 0 | 5 |
 | mlibs | 33 | 6 | 0 |
-| 例子 | 12 | 0 | 0 |
+| 例子 | 11 | 0 | 0 |
 | 构建插件（mcpp） | 1 | 0 | 0 |
+| mstudio | 2 | 3 | 1 |
 | oweb | 0 | 4 | 0 |
 | 作品（showcase） | 0 | 10 | 5 |
 | 官网 | 0 | 1 | 0 |
@@ -48,7 +49,6 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | `omui.native` | [modules/projects/omui/native](../../modules/projects/omui/native) | 稳定 |
 | `omui.player` | [modules/projects/omui/player](../../modules/projects/omui/player) | 稳定 |
 | `omui.player.cts` | [modules/projects/omui/player/cts](../../modules/projects/omui/player/cts) | 稳定 |
-| `omui.designer` | [modules/projects/omui/designer](../../modules/projects/omui/designer) | 预览 |
 | `omui.reflect` | [modules/projects/omui/reflect](../../modules/projects/omui/reflect) | 实验 |
 | `omui.semantic` | [modules/projects/omui/semantic](../../modules/projects/omui/semantic) | 稳定 |
 | `omui.theme` | [modules/projects/omui/theme](../../modules/projects/omui/theme) | 稳定 |
@@ -65,7 +65,6 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | `omui.gen` | [modules/projects/omui/tools/gen](../../modules/projects/omui/tools/gen) | 稳定 |
 | `omui.mcp` | [modules/projects/omui/tools/mcp](../../modules/projects/omui/tools/mcp) | 稳定 |
 | `omui.entry.player` | [modules/projects/omui/entry/player](../../modules/projects/omui/entry/player) | 稳定 |
-| `omui.entry.devhost` | [modules/projects/omui/entry/devhost](../../modules/projects/omui/entry/devhost) | 稳定 |
 | `omui.entry.launcher` | [modules/projects/omui/entry/launcher](../../modules/projects/omui/entry/launcher) | 预览 |
 | `omui.cts` | [modules/projects/omui/cts](../../modules/projects/omui/cts) | 稳定 |
 
@@ -208,13 +207,23 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | `omui.example.markdown-stream` | [examples/09-markdown-stream](../../examples/09-markdown-stream) | 稳定 |
 | `omui.example.canvas-basics` | [examples/10-canvas-basics](../../examples/10-canvas-basics) | 稳定 |
 | `omui.example.notes` | [examples/12-notes](../../examples/12-notes) | 稳定 |
-| `omui.example.live-design` | [examples/13-live-design](../../examples/13-live-design) | 稳定 |
 
 ### 构建插件（mcpp）
 
 | 包 | 目录 | 标注 |
 |---|---|---|
 | `omui.build` | [mcpp/build](../../mcpp/build) | 稳定 |
+
+### mstudio
+
+| 包 | 目录 | 标注 |
+|---|---|---|
+| `mstudio.designer` | [modules/projects/mstudio/designer](../../modules/projects/mstudio/designer) | 预览 |
+| `mstudio.workspace` | [modules/projects/mstudio/workspace](../../modules/projects/mstudio/workspace) | 实验 |
+| `mstudio.cli` | [modules/projects/mstudio/tools/cli](../../modules/projects/mstudio/tools/cli) | 预览 |
+| `mstudio.devhost` | [modules/projects/mstudio/tools/devhost](../../modules/projects/mstudio/tools/devhost) | 稳定 |
+| `mstudio.player` | [modules/projects/mstudio/tools/player](../../modules/projects/mstudio/tools/player) | 预览 |
+| `mstudio.example.live_design` | [modules/projects/mstudio/examples/live-design](../../modules/projects/mstudio/examples/live-design) | 稳定 |
 
 ### oweb
 

@@ -221,7 +221,7 @@ std::string llms_text(const Value& api, std::string_view project) {
             if (!events.empty()) out += std::format(". Events: {}", events);
             out += ".\n";
         }
-    // What an agent may do with a running application: the protocol's operations, then Live Design's.
+    // What an agent may do with a running application: the protocol's operations, then runtime generation's and the tasks'.
     if (const Value* operations = api.get("operations"); operations && operations->map()) {
         out += "\n## Operations\n\n";
         for (const auto& [kind, list] : *operations->map()) {

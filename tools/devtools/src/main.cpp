@@ -1217,9 +1217,10 @@ int release_tool(const cmd::ParsedArgs& options, const fs::path& root) {
     struct Part {
         std::string_view program, member, features;
     };
-    constexpr std::array<Part, 3> parts{{{"omui", "modules/projects/omui/tools/cli", ""},
-                                         {"omui-player", "modules/projects/omui/entry/player", "design"},
-                                         {"omui-devhost", "modules/projects/omui/entry/devhost", ""}}};
+    constexpr std::array<Part, 4> parts{{{"omui", "modules/projects/omui/tools/cli", ""},
+                                         {"omui-player", "modules/projects/omui/entry/player", ""},
+                                         {"mstudio-player", "modules/projects/mstudio/tools/player", ""},
+                                         {"mstudio-devhost", "modules/projects/mstudio/tools/devhost", ""}}};
     // The release's version: the command's package's (the player it ships says the same).
     std::string version;
     for (const auto line : std::views::split(mcpplibs::os::fs::read(root / parts[0].member / "mcpp.toml").value_or(""), '\n'))
@@ -1280,10 +1281,10 @@ int release_tool(const cmd::ParsedArgs& options, const fs::path& root) {
     (void)mcpplibs::os::fs::write(fs::path(archive).concat(".sha256"), std::format("{}  {}\n", sha256, mcpplibs::os::fs::utf8(archive.filename())));
     release::XlingsRelease described{
         .name = "omui",
-        .description = "omui: the command, the player a TypeScript application of this release runs through, and the development host",
+        .description = "omui: the command, the player a TypeScript application of this release runs through, and Meng Studio's development player and host",
         .about = "omui: the tool of an omui release (E2). Written by `omui-devtools release tool`: `omui new`, `omui dev` and\n"
                  "`omui run` of a TypeScript application through the player it ships, nothing compiled.",
-        .programs = {"omui", "omui-player", "omui-devhost"},
+        .programs = {"omui", "omui-player", "mstudio-player", "mstudio-devhost"},
         .categories = {"gui", "tools"},
         .keywords = {"omui", "openmui", "ui", "agent"},
         .versions = {{.version = version, .url = release::release_url(version, mcpplibs::os::fs::utf8(archive.filename())), .sha256 = sha256}},

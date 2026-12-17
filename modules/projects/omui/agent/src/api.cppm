@@ -17,8 +17,8 @@ export namespace omui::agent {
 [[nodiscard]] Value api_of(Runtime& runtime);
 
 // A catalog's operation as the application's verb that implements it (its
-// name, summary, effect, arguments): the player registers design.* so, from
-// design.ops.xdef.ts.
+// name, summary, effect, arguments): a designer registers its verbs so, from
+// its catalog (Meng Studio's design.ops.xdef.ts).
 [[nodiscard]] VerbDesc verb_of(const mlibs::control::CatalogEntry& entry);
 
 }  // namespace omui::agent

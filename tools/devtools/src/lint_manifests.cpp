@@ -599,10 +599,7 @@ std::vector<Problem> check_projects(const Workspace& workspace) {
 namespace {
 
 // The edges across repositories still to be cut, each with its task (design §8): passed, and named when gone.
-constexpr std::array<Pending, 2> pending_repo_cuts{{
-    {"modules/projects/omui/entry/player", "modules/projects/omui/designer", "SP8: the designer leaves omui for Meng Studio; the player keeps its slot"},
-    {"modules/projects/meng/tools/cli", "modules/projects/omui/designer", "SP8: the workspace's composition goes with the designer"},
-}};
+constexpr std::array<Pending, 0> pending_repo_cuts{};
 
 // Files no repository takes: what a build writes beside the sources, and a worktree's `.git` file.
 constexpr std::array unplaced_files{std::string_view("mcpp.lock"), std::string_view(".git")};

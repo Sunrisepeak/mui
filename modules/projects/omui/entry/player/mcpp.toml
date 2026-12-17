@@ -37,9 +37,10 @@ main = "src/entry/main.cpp"
 kind = "entry"
 main = "src/entry/closure.cpp"
 
-# The player as a program of its own (E2): the omui tool ships it, built with the
-# designer, and `omui dev` and `omui run` run a TypeScript application of the same
-# version through it (`omui-player --manifest DIR`), with nothing built.
+# The player as a program of its own (E2): the omui tool ships it, and `omui dev`
+# and `omui run` run a TypeScript application of the same version through it
+# (`omui-player --manifest DIR`), with nothing built. Meng Studio's development
+# player is the same main with the designer linked (mstudio-player).
 [targets.omui-player]
 kind = "bin"
 main = "src/entry/main.cpp"
@@ -78,17 +79,12 @@ mlibs.utils    = { path = "../../../../base/utils" }  # scratch directories (mli
 [target.'cfg(not(os = "emscripten"))'.dependencies]
 marzer.tomlplusplus = "3.4.0"  # an application's mcpp.toml, written as JSON for the reader
 
-# Live Design's designer (D-149): linked by `omui dev`
-# (`mcpp run --features omui.entry.player/design -- --dev`), left out of a
-# release. It says it is there as the program starts; nothing here names it.
+# Live Design's designer (D-149) is not linked here: it fills the player's designer slot from above (Meng Studio's
+# mstudio.designer), in Meng Studio's development player, which `omui dev` finds at run time (D-294, D-313).
 [features]
 default = []
-design  = { sources = [] }
 # A reduction, named by the application whose faces carry OpenType layout (the site's): omui.sdk's `no-aat-text`.
 no-aat-text = { forward = ["omui.sdk/no-aat-text"] }
-
-[feature-deps.design]
-omui.designer = { path = "../../designer" }
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): what a player says it is as a runtime
 # (`--runtime`, runtime@1, E3b), which a launcher reads; only the player writes it (no define module).

@@ -14,14 +14,15 @@ A capability below its package's label is marked in its project's feature table 
 
 | Project | stable | preview | experimental |
 |---|---|---|---|
-| omui | 31 | 4 | 1 |
+| omui | 30 | 3 | 1 |
 | hanim | 5 | 4 | 0 |
 | mrender | 11 | 9 | 0 |
 | meng | 1 | 21 | 4 |
 | gongfu | 0 | 0 | 5 |
 | mlibs | 33 | 6 | 0 |
-| examples | 12 | 0 | 0 |
+| examples | 11 | 0 | 0 |
 | build plugins (mcpp) | 1 | 0 | 0 |
+| mstudio | 2 | 3 | 1 |
 | oweb | 0 | 4 | 0 |
 | works (showcase) | 0 | 10 | 5 |
 | site | 0 | 1 | 0 |
@@ -48,7 +49,6 @@ A capability below its package's label is marked in its project's feature table 
 | `omui.native` | [modules/projects/omui/native](../../modules/projects/omui/native) | stable |
 | `omui.player` | [modules/projects/omui/player](../../modules/projects/omui/player) | stable |
 | `omui.player.cts` | [modules/projects/omui/player/cts](../../modules/projects/omui/player/cts) | stable |
-| `omui.designer` | [modules/projects/omui/designer](../../modules/projects/omui/designer) | preview |
 | `omui.reflect` | [modules/projects/omui/reflect](../../modules/projects/omui/reflect) | experimental |
 | `omui.semantic` | [modules/projects/omui/semantic](../../modules/projects/omui/semantic) | stable |
 | `omui.theme` | [modules/projects/omui/theme](../../modules/projects/omui/theme) | stable |
@@ -65,7 +65,6 @@ A capability below its package's label is marked in its project's feature table 
 | `omui.gen` | [modules/projects/omui/tools/gen](../../modules/projects/omui/tools/gen) | stable |
 | `omui.mcp` | [modules/projects/omui/tools/mcp](../../modules/projects/omui/tools/mcp) | stable |
 | `omui.entry.player` | [modules/projects/omui/entry/player](../../modules/projects/omui/entry/player) | stable |
-| `omui.entry.devhost` | [modules/projects/omui/entry/devhost](../../modules/projects/omui/entry/devhost) | stable |
 | `omui.entry.launcher` | [modules/projects/omui/entry/launcher](../../modules/projects/omui/entry/launcher) | preview |
 | `omui.cts` | [modules/projects/omui/cts](../../modules/projects/omui/cts) | stable |
 
@@ -208,13 +207,23 @@ A capability below its package's label is marked in its project's feature table 
 | `omui.example.markdown-stream` | [examples/09-markdown-stream](../../examples/09-markdown-stream) | stable |
 | `omui.example.canvas-basics` | [examples/10-canvas-basics](../../examples/10-canvas-basics) | stable |
 | `omui.example.notes` | [examples/12-notes](../../examples/12-notes) | stable |
-| `omui.example.live-design` | [examples/13-live-design](../../examples/13-live-design) | stable |
 
 ### build plugins (mcpp)
 
 | Package | Directory | Label |
 |---|---|---|
 | `omui.build` | [mcpp/build](../../mcpp/build) | stable |
+
+### mstudio
+
+| Package | Directory | Label |
+|---|---|---|
+| `mstudio.designer` | [modules/projects/mstudio/designer](../../modules/projects/mstudio/designer) | preview |
+| `mstudio.workspace` | [modules/projects/mstudio/workspace](../../modules/projects/mstudio/workspace) | experimental |
+| `mstudio.cli` | [modules/projects/mstudio/tools/cli](../../modules/projects/mstudio/tools/cli) | preview |
+| `mstudio.devhost` | [modules/projects/mstudio/tools/devhost](../../modules/projects/mstudio/tools/devhost) | stable |
+| `mstudio.player` | [modules/projects/mstudio/tools/player](../../modules/projects/mstudio/tools/player) | preview |
+| `mstudio.example.live_design` | [modules/projects/mstudio/examples/live-design](../../modules/projects/mstudio/examples/live-design) | stable |
 
 ### oweb
 

@@ -21,8 +21,8 @@ export default defineProject({
         ...["audio", "video"].map((kernel) => ({ path: `kernel/${kernel}`, name: "meng.media", dependsOn: ["mlibs", "mrender", "meng.sim", "hanim"] })),
         // Above the interface; in it only the bridge knows omui (D-162).
         { path: "game", name: "meng.game", dependsOn: [...kernels, "spec", "omui"], through: { omui: "game/ui" } },
-        // The toolchain's total entry (`meng`, meng.cli; D-305) and its tools: a composition of every project's toolkit,
-        // nothing depends on it. gongfu's studio is a hard edge until the entry finds it by its contribution manifest (SP4).
-        { path: "tools", name: "meng.tools", dependsOn: [...kernels, "spec", "omui", "meng.game", "gongfu"] },
+        // The toolchain's total entry (`meng`, meng.cli; D-305) and its tools: a composition of the toolkits below it; the
+        // ones beside or above (gongfu's studio, Meng Studio) it finds at run time by their contributions (D-313). Nothing depends on it.
+        { path: "tools", name: "meng.tools", dependsOn: [...kernels, "spec", "omui", "meng.game"] },
     ],
 });

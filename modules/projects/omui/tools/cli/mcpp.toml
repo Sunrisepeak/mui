@@ -32,7 +32,7 @@ sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm", "src/generated/*.cpp
 [dependencies]
 omui.core        = { path = "../../core" }
 omui.agent       = { path = "../../agent" }
-# A design's history store (omui design sync): the agent kernel's, with no designer linked.
+# The tool kernel (T0): the subject `omui`, its command line and MCP entries, the project's operations.
 mlibs.agent      = { path = "../../../../base/agent" }
 omui.mcp         = { path = "../mcp" }
 omui.viewdoc     = { path = "../../viewdoc" }

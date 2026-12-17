@@ -113,10 +113,11 @@ export default defineRepos({
         {
             name: "mstudio",
             paths: {
-                "modules/projects/mstudio": "",
-                [`${omui}/designer`]: "modules/designer",
-                [`${omui}/entry/devhost`]: "tools/devhost",
-                "examples/13-live-design": "examples/live-design",
+                "modules/projects/mstudio": "modules",
+                "modules/projects/mstudio/README.md": "README.md",
+                "modules/projects/mstudio/mstudio.project.xdef.ts": "mstudio.project.xdef.ts",
+                "modules/projects/mstudio/tools": "tools",
+                "modules/projects/mstudio/examples": "examples",
                 "tools/eval": "tests/eval",
             },
         },

@@ -40,7 +40,7 @@ omui mcp            # 一个 MCP 服务：读树、找节点、操作、等待�
 //           to it. dual-user — it asks you before what cannot be undone.
 //           automatic — what the build profile says.
 //   record: off, errors, actions, interactions, full (what input did: `ui.explain`).
-//   designer: whether Live Design is linked; a release leaves it out at compile time.
+//   designer: whether Live Design's designer (Meng Studio's) is used: omui dev starts its player; a release links none.
 //   generation: where interface generated while it runs may go (a view's slots) and how
 //           open it is — e.g. { surfaces: { extras: "cards an agent adds" },
 //           open: { release: "data" } }; without surfaces, none.
@@ -69,7 +69,7 @@ omui agent drew <app> '[120,48]'                      # 这个像素是哪个节
 
 ## 让 Agent 设计界面
 
-`omui dev` 运行时，Agent 可以直接改正在运行的界面：发 TypeScript 或结构化的修改，一帧之内生效，源码是唯一的事实。你随时可以接手；每一步都在历史里，能提交、分支、回退。完整的一次过程见[示例 13](../../../examples/13-live-design)。
+项目里有 Meng Studio 时，`omui dev` 启动它的开发播放器，Agent 可以直接改正在运行的界面：发 TypeScript 或结构化的修改（`design.*`，经 `mstudio mcp` 的 MCP `design_*`），一帧之内生效，源码是唯一的事实。你随时可以接手；每一步都在历史里，能提交、分支、回退。没有 Meng Studio 时，`omui dev` 是带热重载和 Agent 端点的开发模式，并说明怎样加上它。完整的一次过程见 [Meng Studio 的 Live Design 例子](../../../modules/projects/mstudio/examples/live-design)。
 
 ## 出了问题怎么办
 

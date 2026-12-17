@@ -30,9 +30,10 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 5> templates
     {"theme", "a theme package"},
 }};
 
-// What a command ran: the program, its arguments, its exit code.
+// What a command ran: the program, its arguments, where (empty: here), its exit code.
 struct Ran {
     std::vector<std::string> command;
+    std::string cwd;
     int code = 0;
 };
 
@@ -40,15 +41,18 @@ void record(std::ostream& out, bool json, std::string_view step, const Ran& ran)
     if (!json) return;
     Value::List command;
     for (const auto& part : ran.command) command.push_back(Value(part));
-    out << Value{}.set("step", std::string(step)).set("command", Value(std::move(command))).set("exit", static_cast<double>(ran.code)).json() << '\n';
+    Value line = Value{}.set("step", std::string(step)).set("command", Value(std::move(command)));
+    if (!ran.cwd.empty()) line.set("cwd", ran.cwd);
+    out << line.set("exit", static_cast<double>(ran.code)).json() << '\n';
 }
 
-// Runs `program args…` with this process's terminal (a window, a build's
+// Runs `program args…` (in `cwd` when given) with this process's terminal (a window, a build's
 // progress, a test's report go where the person looks); its exit code.
-Ran run_tool(std::string_view program, std::vector<std::string> args, std::ostream& err) {
+Ran run_tool(std::string_view program, std::vector<std::string> args, std::ostream& err, const std::filesystem::path& cwd = {}) {
     Ran ran;
     ran.command.push_back(std::string(program));
     ran.command.insert(ran.command.end(), args.begin(), args.end());
+    if (!cwd.empty()) ran.cwd = mcpplibs::os::fs::utf8(cwd);
     const auto found = mcpplibs::os::env::find_executable(program);
     if (!found) {
         err << std::format("omui: `{}` is not on PATH (xlings install {}; omui doctor says what is missing)\n", program, program);
@@ -58,6 +62,7 @@ Ran run_tool(std::string_view program, std::vector<std::string> args, std::ostre
     mcpplibs::os::process::spawn_options options;
     options.program = *found;
     options.args = std::move(args);
+    if (!cwd.empty()) options.cwd = cwd;
     if (tools_caught()) {
         // For an agent: what the tool says becomes the command's.
         auto caught = mcpplibs::os::process::run(std::move(options));
@@ -328,14 +333,59 @@ std::optional<std::filesystem::path> shipped_player() {
     return *found;
 }
 
-// dev, run and build: mcpp run or build, the designer linked as omui.config.ts says — in development by default,
-// left out of a release at compile time (D-149) unless the application is a design tool that ships it. A
-// TypeScript application of this release runs through the player the tool ships (nothing built); a build compiles.
+// What fills a development role in this project (D-313): the first package of its graph that offers it to omui —
+// Meng Studio's development player (`dev-player`) and host (`dev-host`), its designer (`designer`). omui depends on
+// none of them; absent, development mode is omui's own and says how to add Meng Studio.
+std::optional<mlibs::project::Contribution> provider(std::string_view role) {
+    auto found = mlibs::project::contributions(".", "omui", role);
+    if (!found || found->empty()) return std::nullopt;
+    return found->front();
+}
+
+constexpr std::string_view without_studio =
+    "omui dev: development mode with hot reload and the agent endpoint. Designing it live (Live Design, D-149) is Meng Studio's: "
+    "add it to the project — a dev-dependency on mstudio.player (and mstudio.devhost for C++), by path or git from "
+    "https://github.com/meng-engine/mstudio — and omui dev starts its player with the designer.\n";
+
+// A contribution's program run for this project (the project's directory given absolute: it may run elsewhere).
+Ran run_contribution(const mlibs::project::Contribution& contribution, std::vector<std::string> args, std::ostream& err) {
+    const auto launch = mlibs::project::launch_of(contribution);
+    if (!launch) {
+        err << std::format("omui: {} offers {} but nothing starts it (mcpp is not on PATH)\n", contribution.package, contribution.program);
+        return Ran{.command = {contribution.program}, .code = 127};
+    }
+    std::vector<std::string> words = launch->args;
+    std::ranges::move(args, std::back_inserter(words));
+    return run_tool(launch->built ? contribution.program : std::string("mcpp"), std::move(words), err, launch->cwd);
+}
+
+// dev, run and build. dev: Meng Studio's development player (or, for C++, its host) when the project has it — the
+// application its own designer (D-149) —, else the application's own player in development mode (hot reload and the
+// agent endpoint), saying how to add Meng Studio. run and build: mcpp; a release links a designer only where the
+// application depends on one itself (a design tool that ships it, omui.config.ts `designer.release`). A TypeScript
+// application of this release runs through the player the tool ships (nothing built); a build compiles.
 int launch(std::string_view name, bool release, bool headless, std::vector<std::string> rest, bool json, std::ostream& out, std::ostream& err) {
     Ran ran;
+    if (name == "dev") {
+        const auto config = read_config();
+        if (!config) {
+            err << std::format("omui {}: {}\n", name, config.error());
+            return 1;
+        }
+        const auto here = mcpplibs::os::fs::utf8(std::filesystem::current_path());
+        if (config->designer(true))
+            if (const auto studio = provider(scripted_project() ? "dev-player" : "dev-host")) {
+                std::vector<std::string> args = scripted_project() ? std::vector<std::string>{"--manifest", here, "--dev"} : std::vector<std::string>{"--project", here};
+                if (headless) args.push_back("--serve");  // headless, kept running for agents
+                std::ranges::move(rest, std::back_inserter(args));
+                ran = run_contribution(*studio, std::move(args), err);
+                record(out, json, name, ran);
+                return ran.code;
+            }
+        if (config->designer(true)) err << without_studio;
+    }
     // run: an application of this release that declares its runtime starts on the newest installed runtime that
-    // satisfies it, as on a user's machine (E3b); with none, on the tool's own player, saying how to install one. dev
-    // stays on the tool's player, which carries the designer.
+    // satisfies it, as on a user's machine (E3b); with none, on the tool's own player, saying how to install one.
     if (name == "run" && scripted_project())
         if (const auto launcher = runtime_launcher()) {
             if (launcher->satisfied) {
@@ -358,13 +408,6 @@ int launch(std::string_view name, bool release, bool headless, std::vector<std::
         }
         std::ranges::move(rest, std::back_inserter(args));
         ran = run_tool(mcpplibs::os::fs::utf8(*player), std::move(args), err);
-    } else if (name == "dev" && !scripted_project()) {
-        // An application in C++ (W16, D-154): the development host owns the window; mcpp builds the
-        // application in the background as its sources change, each build drawn in the host's window.
-        std::vector<std::string> args{"--project", "."};
-        if (headless) args.push_back("--serve");
-        std::ranges::move(rest, std::back_inserter(args));
-        ran = run_tool("omui-devhost", std::move(args), err);
     } else {
         const auto config = read_config();
         if (!config) {
@@ -374,10 +417,17 @@ int launch(std::string_view name, bool release, bool headless, std::vector<std::
         const bool development = name == "dev";
         std::vector<std::string> args{development ? "run" : std::string(name)};
         if (!development && release) args.push_back("--release");
-        if (config->designer(development)) args.insert(args.end(), {"--features", "omui.entry.player/design"});
-        if (development) {
+        // A release that ships its designer links it as a dependency of its own (Meng Studio's): said where none is.
+        if (!development && config->designer(false) && !provider("designer"))
+            err << "omui: omui.config.ts says designer.release, and nothing in this project links a designer: add Meng Studio's "
+                   "mstudio.designer to [dependencies]\n";
+        if (development && scripted_project()) {
             args.insert(args.end(), {"--", "--dev"});
             if (headless) args.push_back("--serve");  // headless, kept running for agents
+        } else if (development) {
+            // An application in C++ without Meng Studio's host: run as it is (headless, served for agents).
+            if (headless || !rest.empty()) args.push_back("--");
+            if (headless) args.push_back("--serve");
         } else if (!rest.empty() && name == "run") {
             args.push_back("--");
         }
@@ -433,9 +483,10 @@ int build_web(const std::string& lang, bool look, std::vector<std::string> rest,
         return false;
     }();
     std::vector<std::string> pack{"pack", "--target", "wasm32-emscripten", "--profile", web_profile ? "web" : "release", "--pkg-format", "dist-toy"};
-    // The designer, where omui.config.ts links it into a release (`designer.release`): it starts as the person's agent
-    // links (D-149, D-255), as `omui build` links it.
-    if (const auto config = read_config(); config && config->designer(false)) pack.insert(pack.end(), {"--features", "omui.entry.player/design"});
+    // A page that ships its designer (omui.config.ts `designer.release`; it starts as the person's agent links, D-149,
+    // D-255) links it as a dependency of its own, Meng Studio's: said where none is.
+    if (const auto config = read_config(); config && config->designer(false) && !provider("designer"))
+        err << "omui: omui.config.ts says designer.release, and nothing in this project links a designer: add Meng Studio's mstudio.designer to [dependencies]\n";
     std::ranges::move(rest, std::back_inserter(pack));
     const Ran packed = run_tool("mcpp", std::move(pack), err);
     record(out, true, "build", packed);
@@ -527,28 +578,6 @@ int operation(std::string_view op, const mlibs::agent::Arguments& a, std::ostrea
             << '\n';
         return 0;
     }
-    if (name == "design.sync") return design_sync(mcpplibs::os::fs::from_utf8(a.value("dir").value_or(".")), true, out, err);
-    if (name == "design.film") {
-        // The film: the application, with its designer, makes the frames and the description (design.film);
-        // the engine's video toolkit renders them, as a program (`meng video render`): omui's command line does not
-        // build the engine in (D-231), and without it the frames stay where they were made.
-        const std::string branch = a.value("branch").value_or("");
-        const std::string frames = std::format(".omui/design/film/{}", branch.empty() ? "head" : branch);
-        std::vector<std::string> args{"run", "-q", "--features", "omui.entry.player/design", "--", "--design-film", frames};
-        if (!branch.empty()) args.insert(args.end(), {"--film-branch", branch});
-        for (const std::string_view key : {"fps", "seconds"})
-            if (auto given = a.value(key)) args.insert(args.end(), {std::format("--film-{}", key), *given});
-        Ran made = run_tool("mcpp", std::move(args), err);
-        record(out, true, "frames", made);
-        if (made.code != 0) return made.code;
-        const std::string film = a.value("out").value_or("design.webm");
-        Ran rendered = run_tool("meng", {"video", "render", frames + "/design.video.xdef.json", "--out", film}, err);
-        record(out, true, "film", rendered);
-        if (rendered.code == 127)
-            err << std::format("omui: the frames are in {}; the engine's toolkit renders them: meng video render {}/design.video.xdef.json --out {}\n", frames,
-                               frames, film);
-        return rendered.code;
-    }
     if (name == "check") {
         const auto files = a.values("files");
         if (files.empty()) return check_project(true, a.flag("portable"), out, err);
@@ -637,7 +666,7 @@ void Project::operate(std::string_view op, const mlibs::agent::Request& request,
 mlibs::control::Guide Project::guide() const noexcept {
     static constexpr std::array<std::string_view, 3> begin{R"({"op":"omui.doctor"})", R"({"op":"omui.new","name":"hello"})", R"({"op":"omui.build"})"};
     static constexpr std::array<mlibs::control::Task, 1> tasks{{{"a-first-project", "What is installed, a project from a template, then built", begin}}};
-    return {"The project's commands: create, build, test, check, describe, package; dependencies, tools and the design's history.", tasks};
+    return {"The project's commands: create, build, test, check, describe, package; dependencies and tools.", tasks};
 }
 
 }  // namespace omui::cli

@@ -23,12 +23,12 @@ omui doctor                   # which tools are missing, and what each is for
 ```sh
 omui new hello                # the TypeScript template; --template app-cpp for C++; `omui templates` for all
 cd hello
-omui dev                      # development mode: the window and its designer; a save shows at once
+omui dev                      # development mode: a save shows at once; with Meng Studio, the window is its own designer
 ```
 
-`app/main.ts` is the whole application (as [example 13](../../../examples/13-live-design) starts):
+`app/main.ts` is the whole application (as [Meng Studio's Live Design example](../../../modules/projects/mstudio/examples/live-design) starts):
 
-<!-- code: examples/13-live-design/design/start.ts#counter -->
+<!-- code: modules/projects/mstudio/examples/live-design/design/start.ts#counter -->
 ```ts
 import { signal, fmt, column, text, button, mount } from "openmui";
 

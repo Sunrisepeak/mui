@@ -69,10 +69,11 @@ struct ServerOptions {
     // something to keep — is put to the person first. Empty: none.
     Value commands;
     std::function<Value(std::string_view command, const Value& args)> run_command;
-    // Live Design's verbs (design.*, omui.agent's design catalog) as tools
-    // too: they answer in an application started in development mode
-    // (`omui dev`), and refuse elsewhere as any verb an application lacks.
-    bool design = true;
+    // The listings of verbs a tool above omui carries (Meng Studio's design.*,
+    // `mstudio mcp`; D-294) as tools too, under the same rules as generate.*:
+    // they answer in an application that has them, and refuse elsewhere as any
+    // verb an application lacks. omui itself carries only the protocol's.
+    std::vector<Value> verbs;
     // Runtime generation's verbs (generate.*, omui.agent's generate catalog):
     // they answer where an application lets generated interface in (W5).
     bool generate = true;
@@ -124,7 +125,7 @@ public:
     // the ui_* tools, then the listed operations'.
     [[nodiscard]] Value::List tools() const;
     // What tools/list answers: tools() without the listings' tools no running
-    // application offers (Live Design's in an application without its designer:
+    // application offers (a designer's in an application without its designer:
     // each tool listed is carried by every turn) — all of them while none runs.
     [[nodiscard]] Value::List offered_tools() const;
 

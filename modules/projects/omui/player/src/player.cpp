@@ -555,7 +555,7 @@ Status Player::start() {
         if (f.kind == Impl::File::Kind::script) (void)d.run(f, false);
     if (d.options.design && !d.designer) {
         if (DesignerFactory make = designer_factory()) d.designer = make(*this);
-        else d.problem("development mode, but this program has no designer (omui.designer): `omui dev` builds it in, a release leaves it out");
+        else log.info("development mode without a designer: hot reload and the agent endpoint (Live Design's designer is Meng Studio's: with it in the project, omui dev starts its player)");
     }
     if (d.problems.empty()) return {};
     std::string all;
@@ -569,7 +569,7 @@ Status Player::begin_design() {
     DesignerFactory make = designer_factory();
     if (!make)
         return std::unexpected(Failure{mlibs::error::Kind::not_found,
-                                       "this program has no designer (omui.designer): omui.config.ts's `designer.release: true` links it into a release"});
+                                       "this program has no designer: a program has one by linking Meng Studio's (mstudio.designer, as its development player does, or as a dependency of an application that ships it, omui.config.ts's `designer.release: true`)"});
     d.options.design = true;
     for (auto& f : d.files)
         if (f.engine) f.engine->keep_built_at(true);  // where each element was built, for design.locate, from the next run on

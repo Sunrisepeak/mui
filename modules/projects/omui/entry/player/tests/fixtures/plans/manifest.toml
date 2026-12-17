@@ -1,0 +1,17 @@
+# A plans page with an `extras` place (the openness test's application): its manifest, copied as mcpp.toml.
+[package]
+name    = "plans"
+version = "0.1.0"
+
+[package.metadata.openmui]
+kind  = "app"
+id    = "org.openmui.subscription"
+title = "Subscription"
+size  = "480x420"
+
+[package.metadata.openmui.scripts]
+main = "app/main.ts"
+
+[package.metadata.openmui.runtime]
+openmui = "0.4"
+needs   = ["generate"]

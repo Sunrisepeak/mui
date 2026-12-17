@@ -36,11 +36,11 @@ Packages: `meng.field` · [README](../../modules/projects/meng/kernel/field/READ
 
 Packages: `meng.cli` · [README](../../modules/projects/meng/tools/cli/README.md)
 
-- **Target**: (plan §4.5, RC3.10): the toolchain's whole is one entry and one workbench: each project's toolkit reached the same way alone or composed, and the cross-project tools (the inspector, Live Design's composition of the UI and animation adapters) here as compositions.
-- **Now**: the unified command and MCP server over six toolkits; the Inspector composed here; Live Design's composition: the interface's and hanim's design adapters in one workspace under one history, headless (`tests/workspace_test.cpp`, RC3.10's bar), each adapter and the composition passing the adapter's contract (mlibs.agent.sources@1).
+- **Target**: (plan §4.5, RC3.10): the toolchain's whole is one entry and one workbench: each project's toolkit reached the same way alone or composed, and the cross-project tools (the inspector) here as compositions.
+- **Now**: the unified command and MCP server over the linked toolkits, and the toolkits a project offers (gongfu's studio, Meng Studio's `mstudio`) found at run time and run as their own programs; the Inspector composed here. Live Design's composition of the interface's and hanim's design adapters in one workspace is Meng Studio's (`mstudio.workspace`, D-294), as the designer is.
 - **Gap**: the workbench (an omui application composing the toolkits' panels and the workspace's history); the workspace reached through `meng` as operations; the interface's live script sources (the player's) as an adapter beside the view documents'.
-- **Limits**: nothing of its own beyond the wiring: a toolkit not linked into it is not reachable through it.
-- **Graduation to preview**: the workbench and both compositions here, with a headless case that designs a UI and an animation in one workspace (RC3.10's bar).
+- **Limits**: nothing of its own beyond the wiring: a toolkit neither linked into it nor offered by the project is not reachable through it; an offered toolkit runs as its own program, so `subjects`, `find`, `describe`, whole names and `meng mcp` cover the linked ones only (an offered one is named when an operation is not found).
+- **Graduation to preview**: the workbench, with a headless case that drives every toolkit through one session.
 
 ## meng.audition
 
@@ -61,6 +61,16 @@ Packages: `gongfu`, `gongfu.data`, `gongfu.present2d`, `gongfu.rules`, `gongfu.s
 - **Gap**: presentation (supers, hit impact, interface) is behind SF6 in the side-by-side; drawing is 2D only; agents as remote rollback opponents are not done.
 - **Limits**: one playfield — a flat floor between two walls (`stage_width`), the work's six stages pictures over it — and 2D; no network transport (meng.net has none).
 - **Graduation to preview**: two characters play a whole match from the release's packages; an agent plays one at a person's tier; the match's contract runs green on every tier-1 row; the SF6 comparison at par on hit feel and readability.
+
+## mstudio.workspace
+
+Packages: `mstudio.workspace` · [README](../../modules/projects/mstudio/workspace/README.md)
+
+- **Target**: a workspace of every domain a work has (interface, animation, a game's data), reached through Meng Studio's verbs and its workbench.
+- **Now**: two domains in one workspace, headless; the composition keeps the adapters' contract (mlibs.agent.sources@1) itself ([workspace_test](tests/workspace_test.cpp)).
+- **Gap**: the workspace reached as operations of a running program; the interface's live script sources (the player's) beside the view documents'; the workbench.
+- **Limits**: two domains only, both of documents on disk; the interface's domain is its view documents, not a running application's scripts.
+- **Graduation to preview**: the workspace served as operations in the development player, with a headless case that designs a UI and an animation through them.
 
 ## 格斗游戏 — the fighting game
 

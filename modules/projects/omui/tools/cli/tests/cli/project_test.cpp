@@ -159,50 +159,6 @@ static UTest cases{"cli.project", [] {
         expect(ran.out.find("omui new") < ran.out.find("omui agent")) << "a project's commands before the agent's";
     };
 
-    "design sync: Live Design's commits become git commits on design/<branch>, the work tree and HEAD untouched; again, nothing new"_test = [] {
-        const auto repository = std::filesystem::temp_directory_path() / "omui-cli-design-sync";
-        std::error_code error;
-        std::filesystem::remove_all(repository, error);
-        std::filesystem::create_directories(repository / "app", error);
-        const auto git = [&](std::vector<std::string> args) {
-            mcpplibs::os::process::spawn_options options;
-            options.program = "git";
-            options.args = std::move(args);
-            options.cwd = repository;
-            options.env = {{"GIT_AUTHOR_NAME", "omui"}, {"GIT_AUTHOR_EMAIL", "omui@example.org"}, {"GIT_COMMITTER_NAME", "omui"},
-                           {"GIT_COMMITTER_EMAIL", "omui@example.org"}};
-            auto ran = mcpplibs::os::process::run(std::move(options));
-            std::string out = ran ? ran->out : std::string();
-            while (!out.empty() && out.back() == '\n') out.pop_back();
-            return std::pair{ran && ran->status.shell_code() == 0, out};
-        };
-        if (!mcpplibs::os::env::find_executable("git")) return;  // no git here: nothing to carry it into
-        std::ofstream(repository / "app" / "app.ts", std::ios::binary) << "mount(\"main\", text({ text: \"one\" }));\n";
-        expect(git({"init", "-q", "-b", "work"}).first && git({"add", "."}).first && git({"commit", "-q", "-m", "start"}).first);
-        const std::string start = git({"rev-parse", "HEAD"}).second;
-        mlibs::agent::History history(repository / "app" / ".omui" / "design");
-        expect(history.commit({{"app.ts", "mount(\"main\", text({ text: \"two\" }));\n"}}, "says two", "agent:designer", "t2").has_value());
-        expect(history.branch("loud").has_value() && history.switch_to("loud").has_value());
-        expect(history.commit({{"app.ts", "mount(\"main\", text({ text: \"THREE\" }));\n"}}, "shouts three", "agent:designer", "t3").has_value());
-        expect(history.tag("first-try", "main").has_value());
-
-        const auto ran = invoke({"omui", "design", "sync", "--dir", mcpplibs::os::fs::utf8(repository / "app"), "--json"});
-        expect(eq(ran.code, 0)) << ran.err;
-        expect(eq(records(ran.out).size(), std::size_t{2})) << ran.out;
-        expect(eq(git({"show", "design/main:app/app.ts"}).second, std::string("mount(\"main\", text({ text: \"two\" }));")));
-        expect(eq(git({"show", "design/loud:app/app.ts"}).second, std::string("mount(\"main\", text({ text: \"THREE\" }));")));
-        expect(eq(git({"rev-parse", "design/loud~1"}).second, git({"rev-parse", "design/main"}).second)) << "a branch grows from its parent's commit";
-        expect(eq(git({"log", "-1", "--format=%an", "design/main"}).second, std::string("agent:designer"))) << "a design commit is its actor's";
-        expect(eq(git({"rev-parse", "design/main~1"}).second, start)) << "the design grows from where the repository was";
-        expect(eq(git({"rev-parse", "design/first-try^{commit}"}).second, git({"rev-parse", "design/main"}).second)) << "tags too";
-        expect(eq(git({"rev-parse", "HEAD"}).second, start) && eq(git({"status", "--porcelain", "--untracked-files=no"}).second, std::string()))
-            << "HEAD and the work tree as they were";
-        const std::string main_before = git({"rev-parse", "design/main"}).second, loud_before = git({"rev-parse", "design/loud"}).second;
-        const auto again = invoke({"omui", "design", "sync", "--dir", mcpplibs::os::fs::utf8(repository / "app")});
-        expect(eq(again.code, 0)) << again.out << again.err;
-        expect(eq(git({"rev-parse", "design/main"}).second, main_before) && eq(git({"rev-parse", "design/loud"}).second, loud_before)) << "again: nothing new";
-    };
-
     "omui mcp: the command line's commands as tools — one that reads runs, one that writes something to keep asks the user first"_test = [] {
         // A client that cannot ask the user itself (no elicitation).
         struct Lines final : mcp::Transport {
@@ -226,7 +182,7 @@ static UTest cases{"cli.project", [] {
                      call(3, "omui_doctor", Value(Value::Map{})),
                      call(4, "omui_package", Value(Value::Map{}))};
         mcp::Server server({.directory = std::filesystem::temp_directory_path() / "omui-cli-mcp", .commands = parse_json(cli::ops::listing).value_or(Value{}),
-                            .run_command = cli::run_for_agent, .design = false, .every_tool = true});
+                            .run_command = cli::run_for_agent, .every_tool = true});
         server.serve(client);
         const auto reply = [&](int id) -> const Value* {
             for (const Value& message : client.out)
@@ -237,7 +193,7 @@ static UTest cases{"cli.project", [] {
         std::set<std::string> names;
         if (listed && listed->get("tools") && listed->get("tools")->list())
             for (const Value& tool : *listed->get("tools")->list()) names.insert(std::string(tool.get("name")->as_string()));
-        for (const auto* name : {"omui_doctor", "omui_build", "omui_test", "omui_replay", "omui_package", "omui_new", "omui_design_film", "omui_design_sync"})
+        for (const auto* name : {"omui_doctor", "omui_build", "omui_test", "omui_replay", "omui_package", "omui_new"})
             expect(names.contains(name)) << name;
         const Value* doctor = reply(3);
         const Value* ran = doctor && doctor->get("structuredContent") ? doctor->get("structuredContent")->get("data") : nullptr;
@@ -328,42 +284,66 @@ static UTest cases{"cli.project", [] {
         }
     };
 
-    "the designer is linked as omui.config.ts says: in development by default, in a release when the application ships it"_test = [] {
+    "the designer as omui.config.ts says, found at run time: Meng Studio's development player when the project has it, omui's own development mode when not"_test = [] {
         const auto root = temp_dir() / "designer";
         std::filesystem::create_directories(root);
         // A project the player runs (it names the player's entry); mcpp stops at once: the commands are what is looked at.
         std::ofstream(root / "mcpp.toml") << "[package\nomui.entry.player = { path = \"player\" }\n";
         const auto here = std::filesystem::current_path();
         std::filesystem::current_path(root);
-        const auto command_of = [](std::vector<std::string> line) {
-            const auto ran = records(invoke(std::move(line)).out);
-            std::string joined;
-            if (!ran.empty())
-                for (const Value& part : *ran.front().get("command")->list()) joined += std::string(part.as_string()) + " ";
-            return joined;
+        struct Step {
+            std::string command, cwd, said;
         };
-        const std::string developing = command_of({"omui", "dev", "--json"});
-        const std::string shipping = command_of({"omui", "build", "--release", "--json"});
+        const auto step_of = [](std::vector<std::string> line) {
+            const auto whole = invoke(std::move(line));
+            const auto ran = records(whole.out);
+            Step step{.said = whole.err + whole.out};  // what it said: live (a terminal's command), or in its answer
+            if (!ran.empty()) {
+                for (const Value& part : *ran.front().get("command")->list()) step.command += std::string(part.as_string()) + " ";
+                if (const Value* cwd = ran.front().get("cwd")) step.cwd = std::string(cwd->as_string());
+            }
+            return step;
+        };
+        // Without Meng Studio: development mode is the application's own player — hot reload and the agent endpoint —, said so.
+        const Step developing = step_of({"omui", "dev", "--json"});
+        const Step shipping = step_of({"omui", "build", "--release", "--json"});
         std::ofstream(root / "omui.config.ts") << "import { defineConfig } from \"omui/define\";\n"
                                                   "export default defineConfig({ designer: { development: false, release: true } });\n";
-        const std::string plain = command_of({"omui", "dev", "--json"});
-        const std::string tool = command_of({"omui", "build", "--release", "--json"});
+        const Step plain = step_of({"omui", "dev", "--json"});
+        const Step tool = step_of({"omui", "build", "--release", "--json"});
         std::ofstream(root / "omui.config.ts") << "import { defineConfig } from \"omui/define\";\n"
                                                   "export default defineConfig({ designer: { release: \"yes\" } });\n";
         const auto refused = invoke({"omui", "build", "--json"});
-        std::filesystem::current_path(here);
-        expect(developing.contains("--features omui.entry.player/design -- --dev")) << developing;
-        expect(!shipping.contains("omui.entry.player/design") && shipping.contains("build --release")) << shipping;
-        expect(!plain.contains("omui.entry.player/design") && plain.contains("run -- --dev")) << plain;
-        expect(tool.contains("build --release --features omui.entry.player/design")) << tool;
-        expect(eq(refused.code, 1) && refused.out.contains("designer.release is true or false")) << refused.out;
-        // A C++ application (its own main): omui dev is the development host, which builds it and draws it in its window (W16).
-        std::filesystem::current_path(root);
-        std::ofstream(root / "mcpp.toml") << "[package\n";
         std::filesystem::remove(root / "omui.config.ts");
-        const std::string hosted = command_of({"omui", "dev", "--json"});
+        // With Meng Studio in the project (a dev-dependency that offers omui its development player and host): its player
+        // is started, built in its own package's directory, the application given by its absolute directory.
+        std::ofstream(root / "mcpp.toml") << "[package]\nname = \"app\"\n[dependencies]\nomui.entry.player = { path = \"player\" }\n"
+                                             "[dev-dependencies]\nstudio.player = { path = \"../studio-offer\" }\n";
+        std::filesystem::create_directories(temp_dir() / "studio-offer");
+        std::ofstream(temp_dir() / "studio-offer" / "mcpp.toml") << "[package]\nnamespace = \"studio\"\nname = \"player\"\n"
+                                                                    "[package.metadata.omui.contributes]\ndev-player = \"studio-player\"\ndev-host = \"studio-devhost\"\n";
+        const Step studied = step_of({"omui", "dev", "--json"});
         std::filesystem::current_path(here);
-        expect(hosted.contains("omui-devhost --project .")) << hosted;
+        const std::string absolute = mcpplibs::os::fs::utf8(root);
+        expect(developing.command.contains("mcpp run -- --dev") && developing.said.contains("Meng Studio") && developing.said.contains("mstudio.player"))
+            << developing.command << developing.said;
+        expect(shipping.command.contains("build --release") && !shipping.said.contains("mstudio.designer")) << shipping.command;
+        expect(plain.command.contains("run -- --dev") && !plain.said.contains("Meng Studio")) << "the designer off: nothing to say";
+        expect(tool.command.contains("build --release") && !tool.command.contains("--features") && tool.said.contains("mstudio.designer"))
+            << "a release that ships its designer links it itself: " << tool.said;
+        expect(eq(refused.code, 1) && refused.out.contains("designer.release is true or false")) << refused.out;
+        expect(studied.command.contains(std::format("mcpp run -q studio-player -- --manifest {} --dev", absolute)) &&
+               studied.cwd == mcpplibs::os::fs::utf8((temp_dir() / "studio-offer").lexically_normal()))
+            << studied.command << " in " << studied.cwd;
+        // A C++ application (its own main): Meng Studio's development host when there, which builds it and draws it in its window (W16).
+        std::filesystem::current_path(root);
+        std::ofstream(root / "mcpp.toml") << "[package]\nname = \"app\"\n[dev-dependencies]\nstudio.player = { path = \"../studio-offer\" }\n";
+        const Step hosted = step_of({"omui", "dev", "--json"});
+        std::ofstream(root / "mcpp.toml") << "[package\n";
+        const Step alone = step_of({"omui", "dev", "--json"});
+        std::filesystem::current_path(here);
+        expect(hosted.command.contains(std::format("mcpp run -q studio-devhost -- --project {}", absolute))) << hosted.command;
+        expect(alone.command.starts_with("mcpp run") && alone.said.contains("Meng Studio")) << alone.command << alone.said;
     };
 }};
 

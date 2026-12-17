@@ -262,4 +262,53 @@ std::expected<std::vector<std::string>, std::string> write_all(const fs::path& r
     return written;
 }
 
+std::expected<std::vector<Tested>, std::string> test(const fs::path& root, const fs::path& out, const std::vector<std::string>& only,
+                                                    std::string_view profile) {
+    // What a workspace run leaves out wherever it lands, as the main rows do: omui.reflect (C++26, its own script),
+    // the development host (its end-to-end case runs mcpp itself, alone), and the repository's tool (its tests read
+    // the whole of mui's records until SP4 splits it by repository).
+    constexpr std::array outside_a_workspace_run{std::string_view("omui.reflect"), std::string_view("omui.entry.devhost"),
+                                                 std::string_view("omui.devtools")};
+    const auto read_table = repos::read(root);
+    if (!read_table || !*read_table) return std::unexpected(read_table ? std::string("no repositories' table") : read_table.error());
+    std::vector<std::string> chosen;
+    for (const auto& name : (**read_table).exported())
+        if (only.empty() || std::ranges::contains(only, name)) chosen.push_back(name);
+    for (const auto& name : only)
+        if (!std::ranges::contains(chosen, name)) return std::unexpected(std::format("{} is no repository an export writes", name));
+    std::vector<Tested> results;
+    for (const auto& name : chosen) {
+        const fs::path tree = out / path_of(name);
+        std::error_code error;
+        if (!fs::exists(tree / "mcpp.toml", error)) return std::unexpected(std::format("{} is not written at {} (split --all first)", name, mcpplibs::os::fs::utf8(tree)));
+        std::vector<std::string> args{"test", "--workspace", "--profile", std::string(profile)};
+        // A member's package name, from its manifest in the written tree: the root's package, then each member's.
+        std::vector<fs::path> manifests{tree / "mcpp.toml"};
+        for (const auto& member : members_of(tree, read(tree / "mcpp.toml"))) manifests.push_back(tree / path_of(member) / "mcpp.toml");
+        for (const auto& manifest : manifests) {
+            toml::table parsed;
+            try {
+                parsed = toml::parse(read(manifest));
+            } catch (const toml::parse_error&) {
+                continue;  // the build says what is wrong with it
+            }
+            const auto package_namespace = parsed["package"]["namespace"].value<std::string>();
+            const auto package_name = parsed["package"]["name"].value<std::string>();
+            if (!package_name) continue;
+            const std::string full = package_namespace ? std::format("{}.{}", *package_namespace, *package_name) : *package_name;
+            if (std::ranges::contains(outside_a_workspace_run, full)) args.insert(args.end(), {"--exclude", full});
+        }
+        std::println("── {}: mcpp {}", name, [&] {
+            std::string joined;
+            for (const auto& arg : args) joined += (joined.empty() ? "" : " ") + arg;
+            return joined;
+        }());
+        std::cout.flush();
+        const auto ran = run::program(root, "mcpp", args, {.cwd = tree, .shown = true, .variables = {{"MCPP_JOBS", std::to_string(run::share_of_machine())}}});
+        if (!ran) return std::unexpected(std::format("{}: {}", name, ran.error()));
+        results.push_back({.repository = name, .status = ran->status});
+    }
+    return results;
+}
+
 }  // namespace omui::devtools::split

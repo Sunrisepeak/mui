@@ -1,59 +1,14 @@
-// mlibs.control.gen: every operation catalog of the repository reads clean and its committed outputs are what
-// it makes now; a position's form, a catalog's tasks and examples, and a malformed catalog line by line.
+// mlibs.control.gen: a position's form, a catalog's tasks and examples, and a malformed catalog line by line. That
+// every catalog of a repository reads clean and its committed outputs are current is the lint's `ops` rule, run in
+// each repository over its own catalogs.
 import std;
 import mcpplibs.mtest;
-import mcpplibs.os;
 import mlibs.control.gen;
 
 using namespace mcpplibs::mtest;
 namespace gen = mlibs::control::gen;
 
-namespace {
-
-// The repository: the nearest directory above this file with the workspace's `.xlings.json` and `modules/`.
-std::filesystem::path repository() {
-    auto at = std::filesystem::path(std::source_location::current().file_name()).parent_path();
-    while (at.has_parent_path() && at != at.parent_path() && !(std::filesystem::exists(at / ".xlings.json") && std::filesystem::exists(at / "modules")))
-        at = at.parent_path();
-    return at;
-}
-
-std::string read(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    return {std::istreambuf_iterator<char>(in), {}};
-}
-
-}  // namespace
-
 UTest cases{"mlibs.control.gen", [] {
-    "every operation catalog reads clean and its committed outputs are current (§10.3)"_test = [] {
-        const auto repo = repository();
-        std::size_t catalogs = 0;
-        std::vector<std::filesystem::path> files;
-        for (const auto* place : {"modules", "showcase"})  // a tier's tree (omui-devtools split) may have no showcases
-            if (std::filesystem::is_directory(repo / place))
-                for (const auto& entry : std::filesystem::recursive_directory_iterator(repo / place)) files.push_back(entry.path());
-        for (const auto& path : files) {
-            const std::filesystem::directory_entry entry(path);
-            const auto name = mcpplibs::os::fs::utf8(entry.path().filename());
-            if (!entry.is_regular_file() || !name.ends_with(".ops.xdef.ts") || mcpplibs::os::fs::generic_utf8(entry.path()).contains("/target/"))
-                continue;
-            ++catalogs;
-            auto catalog = gen::read_catalog_file(entry.path());
-            expect(catalog.has_value()) << (catalog ? std::string() : catalog.error().front());
-            if (!catalog) continue;
-            // Its outputs where the catalog says, beside it.
-            const auto out = entry.path().parent_path() / catalog->generated;
-            const auto stale = [&](const std::filesystem::path& file, const std::string& now) {
-                expect(read(file) == now) << std::format("{} is out of date: run ops-gen {} --out {}", mcpplibs::os::fs::generic_utf8(file), mcpplibs::os::fs::generic_utf8(entry.path()), mcpplibs::os::fs::generic_utf8(out));
-            };
-            if (!catalog->module.empty()) stale(out / (catalog->partition + ".cppm"), gen::emit_catalog_cpp(*catalog, name));
-            stale(out / (catalog->product + ".ops.json"), gen::emit_catalog_json(*catalog));
-            stale(out / (catalog->product + ".ops.md"), gen::emit_catalog_markdown(*catalog));
-        }
-        expect(catalogs >= 1) << "hanim's catalog at least";
-    };
-
     "a position says the form it is written in: in the listing as x-space, an unknown form refused"_test = [] {
         const auto text = [](std::string_view space) {
             return std::format(R"({{"$format": "ops@1", "ops": {{

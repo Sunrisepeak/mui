@@ -53,7 +53,7 @@ export default defineRepos({
                 ...each(hanim, "modules/hanim", ["mcpp.toml", "build.mcpp", "api.omui.txt", "hanim.ops.xdef.ts", "skill.omui.md", "src", "tests"]),
                 ...each(hanim, "modules", ["core", "rhi", "skeleton", "timeline", "visual"]),
                 [`${hanim}/README.md`]: "README.md",
-                [`${hanim}/RECIPES.md`]: "docs/recipes.md",
+                [`${hanim}/docs`]: "docs",
                 [`${hanim}/hanim.project.xdef.ts`]: "hanim.project.xdef.ts",
                 [`${hanim}/media`]: "media",
                 [`${hanim}/studio`]: "tools/studio",

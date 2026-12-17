@@ -11,8 +11,9 @@ namespace agent = mlibs::agent;
 
 namespace {
 
+// The effects it checks (copies of mrender.effect's test data: a test reads its own package's files).
 std::filesystem::path data(std::string_view name) {
-    return std::filesystem::path(std::source_location::current().file_name()).parent_path() / ".." / ".." / "effect" / "tests" / "data" / name;
+    return std::filesystem::path(std::source_location::current().file_name()).parent_path() / "data" / name;
 }
 
 std::string quoted(const std::filesystem::path& path) {

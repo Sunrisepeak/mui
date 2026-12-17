@@ -815,6 +815,11 @@ namespace omui::devtools::split {
   [[nodiscard]] std::expected<Plan, std::string> plan(const std::filesystem::path& root, std::string_view repository);
   [[nodiscard]] std::expected<void, std::string> write(const std::filesystem::path& root, const Plan& plan, const std::filesystem::path& out, const Reach& reach = {…});
   [[nodiscard]] std::expected<std::vector<std::string>, std::string> write_all(const std::filesystem::path& root, const std::filesystem::path& out);
+  struct Tested {
+    std::string repository;
+    int status = 0;
+  };
+  [[nodiscard]] std::expected<std::vector<Tested>, std::string> test(const std::filesystem::path& root, const std::filesystem::path& out, const std::vector<std::string>& only, std::string_view profile);
 }
 == omui.devtools.x11
 namespace omui::devtools::x11 {

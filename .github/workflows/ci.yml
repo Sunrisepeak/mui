@@ -151,22 +151,10 @@ jobs:
         run: echo "SDL_VIDEO_DRIVER=offscreen" >> "$GITHUB_ENV"
       - name: A GPU for the renderer's device tests (lavapipe)
         run: mcpp run omui-devtools -p tools/devtools --profile ci -- gpu
-      - name: Every repository exported beside the others
-        run: mcpp run omui-devtools -p tools/devtools --profile ci -- split --all --out "$RUNNER_TEMP/split"
-      - name: Test every member of the repository
-        working-directory: ${{ runner.temp }}/split/${{ matrix.repository }}
-        run: |
-          # What the main rows leave out of the workspace run is left out where it lands: omui.reflect (C++26,
-          # tools/ci/reflect.sh) and the development host (its end-to-end case runs mcpp itself, alone). The
-          # repository's tool reads the whole of mui's records until it is split by repository (SP4).
-          case "${{ matrix.repository }}" in
-            mlibs) excluded="--exclude omui.devtools" ;;
-            omui) excluded="--exclude omui.reflect" ;;
-            mstudio) excluded="--exclude omui.entry.devhost" ;;
-            *) excluded="" ;;
-          esac
-          mcpp test --workspace --profile ci $excluded 2>&1 | tee tests.log
-          grep -q "workspace result ok" tests.log || { echo "::error::the ${{ matrix.repository }} repository's tests failed"; exit 1; }
+      - name: Every repository exported beside the others, this row's tested as a workspace of its own
+        run: >-
+          mcpp run omui-devtools -p tools/devtools --profile ci --
+          split --all --out "$RUNNER_TEMP/split" --test --only '${{ matrix.repository }}'
 
   # The Web row (D-84): the members that say they run on the Web, built for
   # wasm32-emscripten (emsdk and node from xlings, through mcpp) and tested

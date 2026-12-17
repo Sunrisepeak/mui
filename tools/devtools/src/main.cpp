@@ -244,6 +244,9 @@ cmd::App app() {
                         .description("A repository of the split exported from this tree (mui.repos.xdef.ts; design 2026-12-17 SP7): its files where they land, its members' dependencies rewritten, a root manifest of its own")
                         .arg(cmd::Arg("repository").help("its name (omui, mlibs, …); with --all, none"))
                         .option(Option("all").help("every repository and the specification beside one another under --out (the drill: a lower repository reached beside it, by path)"))
+                        .option(Option("test").help("with --all: then each repository tested as a workspace of its own, lowest first (mcpp test --workspace)"))
+                        .option(Option("only").takes_value().value_name("A,B").help("with --test: these repositories only"))
+                        .option(Option("profile").takes_value().value_name("NAME").help("with --test: the profile (default: ci)"))
                         .option(Option("out").takes_value().value_name("DIR").help("where the tree goes (default: target/split/<repository>; with --all, target/split)"))
                         .option(Option("list").help("only say the members and how many files")))
         .subcommand(cmd::App("release")
@@ -1654,8 +1657,23 @@ int main(int argc, char** argv) {
                 return 1;
             }
             for (const auto& name : *written) std::println("  {}", name);
-            std::println("written to {}: {} trees; next: mcpp test --workspace in each", mcpplibs::os::fs::utf8(out), written->size());
-            return 0;
+            std::println("written to {}: {} trees{}", mcpplibs::os::fs::utf8(out), written->size(), asked.is_flag_set("test") ? "" : "; next: split --all --test");
+            if (!asked.is_flag_set("test")) return 0;
+            std::vector<std::string> only;
+            for (const auto part : std::views::split(std::string_view(asked.value("only").value_or("")), ','))
+                if (!part.empty()) only.emplace_back(part.begin(), part.end());
+            const auto tested = omui::devtools::split::test(root, out, only, asked.value("profile").value_or("ci"));
+            if (!tested) {
+                std::cerr << "omui-devtools split: " << tested.error() << '\n';
+                return 2;
+            }
+            int failed = 0;
+            for (const auto& one : *tested) {
+                std::println("  {} {}", one.status == 0 ? "ok    " : "FAILED", one.repository);
+                failed += one.status != 0;
+            }
+            std::println("the drill: {} of {} repositories pass on their own", tested->size() - static_cast<std::size_t>(failed), tested->size());
+            return failed == 0 ? 0 : 1;
         }
         const std::string repository(asked.positional(0));
         if (repository.empty()) {

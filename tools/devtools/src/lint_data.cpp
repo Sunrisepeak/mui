@@ -4,6 +4,7 @@ module omui.devtools.lint;
 
 import std;
 import tomlplusplus;
+import mlibs.control.gen;
 import mlibs.json;
 import mlibs.xdef.tool;
 import :tree;
@@ -260,6 +261,21 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             const std::string text = text_of(catalog);
             if (catalog.ends_with(".ts")) {
                 for (auto& name : all_matches(text, operation_in_catalog())) listed.insert(std::move(name));
+                // Its outputs, where the catalog says beside it, are what ops-gen makes of it now.
+                const auto read = mlibs::control::gen::read_catalog_file(root / path_of(catalog));
+                if (!read) {
+                    add("ops", catalog, read.error().empty() ? std::string("does not read") : read.error().front());
+                    continue;
+                }
+                const fs::path out = (root / path_of(catalog)).parent_path() / path_of(read->generated);
+                const auto current = [&](const fs::path& file, const std::string& now) {
+                    if (read_text(file).value_or("") != now)
+                        add("ops", utf8_of(file.lexically_relative(root)),
+                            std::format("not what {} makes now: ops-gen {} --out {}", file_name(catalog), catalog, utf8_of(out.lexically_relative(root))));
+                };
+                if (!read->module.empty()) current(out / path_of(read->partition + ".cppm"), mlibs::control::gen::emit_catalog_cpp(*read, file_name(catalog)));
+                current(out / path_of(read->product + ".ops.json"), mlibs::control::gen::emit_catalog_json(*read));
+                current(out / path_of(read->product + ".ops.md"), mlibs::control::gen::emit_catalog_markdown(*read));
                 continue;
             }
             try {

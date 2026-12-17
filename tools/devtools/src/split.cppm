@@ -31,4 +31,15 @@ struct Reach {
 // Every repository of the table, and the specification, exported beside one another under `out` (the drill).
 [[nodiscard]] std::expected<std::vector<std::string>, std::string> write_all(const std::filesystem::path& root, const std::filesystem::path& out);
 
+struct Tested {
+    std::string repository;
+    int status = 0;  // mcpp test's, as a shell reports it
+};
+
+// The drill's second half: each repository written by write_all at `out/<name>` (those named in `only`, else every
+// one, lowest first) tested as a workspace of its own — `mcpp test --workspace --profile <profile>` within the
+// machine's share, its output passed through — less the members a workspace run leaves out wherever they land.
+[[nodiscard]] std::expected<std::vector<Tested>, std::string> test(const std::filesystem::path& root, const std::filesystem::path& out,
+                                                                   const std::vector<std::string>& only, std::string_view profile);
+
 }  // namespace omui::devtools::split

@@ -81,7 +81,7 @@ auto lattice = ca::lower(*matter::standard());                                  
 auto stepped = lattice->step(shape, cells, next, {.boundary = ca::nothing_beyond, .tick = tick, .activity = activity});
 ```
 
-**The emergence set** ([matter/cts/tests/emergence_test.cpp](../matter/cts/tests/emergence_test.cpp); the plan's §9.3, its 2D part): nine phenomena as scenes with no interface, all of the one standard definition — 17 materials, 19 laws, none naming a material — and no scene adding a law. The worlds are open to air at 293 K beyond their edges unless a scene closes one.
+**The emergence set** ([matter/cts/tests/emergence_test.cpp](../matter/cts/tests/cts/emergence_test.cpp); the plan's §9.3, its 2D part): nine phenomena as scenes with no interface, all of the one standard definition — 17 materials, 19 laws, none naming a material — and no scene adding a law. The worlds are open to air at 293 K beyond their edges unless a scene closes one.
 
 | | What happens | By |
 |---|---|---|

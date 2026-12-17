@@ -82,6 +82,9 @@ constexpr Rule all_rules[]{
     {"platform-table", "every cell of docs/release.platforms.xdef.json is real, software, unverified or unsupported, with its evidence or need (D-201)"},
     {"docs-code", "a guide's code is a member's file CI runs (<!-- code: file#region -->) or ```sh; en and zh keep the same headings (plan §6.3)"},
     {"api", "a package's committed api.omui.txt is its exported surface now (api -p MEMBER --write)"},
+    {"readme", "a repository's README at most 100 lines, opening with its identity's sentence; its zh twin, AGENTS.md (≤ 60) and STATUS.md (≤ 200) (design 2026-12-17 §4.3)"},
+    {"root-shape", "a repository's root holds the files every one holds and only the directories §4.3 names (design 2026-12-17 §4.3)"},
+    {"links", "a document's relative link names a file or directory that is there"},
     {"workflows", "a workflow's plain value holds no `: ` — the file would not parse, and nothing of it would run (quote it or say it otherwise)"},
 };
 
@@ -460,7 +463,7 @@ std::vector<Problem> run_with(const fs::path& root, std::span<const std::string>
     if (readable) {  // the other rules read the manifests
         for (auto&& found : {check_projects(workspace), check_repos(workspace), check_layout(workspace), check_licences(workspace), check_platforms(workspace),
                              check_pins(workspace), check_closures(workspace, closures), check_modules(workspace),
-                             check_data(workspace, owed), check_docs(workspace)})
+                             check_data(workspace, owed), check_docs(workspace), check_shape(workspace)})
             std::ranges::move(found, std::back_inserter(problems));
     }
     std::ranges::move(check_sources(root, owners, deterministic_members(workspace)), std::back_inserter(problems));
@@ -663,7 +666,7 @@ int self_test(const fs::path& repository, const fs::path& scratch, std::ostream&
          .project = true},
         // the split (design 2026-12-17): a repository depends on one its identity does not declare
         {.rule = "repo-dag", .dependencies = {{"modules/ui/core", "[dependencies]\nhanim = { path = \"../../gfx/hanim\" }\n"}},
-         .also_unexpected = {"project-dag"},
+         .also_unexpected = {"project-dag", "readme"},
          .files = {{"mui.repos.xdef.ts", "import { defineRepos } from \"mui/define\";\nexport default defineRepos({ shared: [], external: { spec: \"https://example.org/spec\" }, "
                     "repos: [{ name: \"low\", paths: { \"\": \"\" } }, { name: \"high\", paths: { \"modules/gfx\": \"modules\", "
                     "\"modules/gfx/high.project.xdef.ts\": \"high.project.xdef.ts\" } }] });\n"},
@@ -671,6 +674,23 @@ int self_test(const fs::path& repository, const fs::path& scratch, std::ostream&
                     "layer: 0, repository: \"https://example.org/low\", dependsOn: [\"spec\"] });\n"},
                    {"modules/gfx/high.project.xdef.ts", "import { defineProject } from \"mlibs/define\";\nexport default defineProject({ name: \"high\", tier: \"foundation\", "
                     "layer: 1, repository: \"https://example.org/high\", dependsOn: [\"low\"] });\n"}}},
+        // a repository's shape (design 2026-12-17 §4.3): a README over 100 lines, through the table
+        {.rule = "readme",
+         .files = {{"mui.repos.xdef.ts", "import { defineRepos } from \"mui/define\";\nexport default defineRepos({ shared: [], external: { spec: \"https://example.org/spec\" }, "
+                    "repos: [{ name: \"lone\", paths: { \"\": \"\" } }] });\n"},
+                   {"lone.project.xdef.ts", "import { defineProject } from \"mlibs/define\";\nexport default defineProject({ name: \"lone\", tier: \"foundation\", "
+                    "layer: 0, summary: \"One sentence.\", repository: \"https://example.org/lone\", dependsOn: [\"spec\"] });\n"},
+                   {"README.md", "# lone\n\nOne sentence.\n" + std::string(100, '\n')},
+                   {"README.zh.md", "# lone\n"}, {"AGENTS.md", "# AGENTS.md\n"}, {"STATUS.md", "# STATUS\n"}}},
+        // a repository of its own without its licence
+        {.rule = "root-shape",
+         .also_unexpected = {"agent-surface", "packages", "project-dag"},
+         .files = {{"lone.project.xdef.ts", "import { defineProject } from \"mlibs/define\";\nexport default defineProject({ name: \"lone\", tier: \"foundation\", "
+                    "layer: 0, summary: \"One sentence.\", repository: \"https://example.org/lone\", dependsOn: [\"spec\"] });\n"},
+                   {"README.md", "# lone\n\nOne sentence.\n"}, {"README.zh.md", "# lone\n"}, {"AGENTS.md", "# AGENTS.md\n"}, {"STATUS.md", "# STATUS\n"},
+                   {".clang-format", "BasedOnStyle: LLVM\n"}, {".xlings.json", "{}\n"}}},
+        // a document's link to nothing
+        {.rule = "links", .files = {{"notes/a.md", "# a\n\nSee [b](b.md).\n"}}},
         {.rule = "layout", .names = {{"modules/gfx/hanim", "name = \"anim\""}}},
         // what the manifests reach
         {.rule = "licenses", .dependencies = {{"modules/ui/core", "[dependencies]\nacme.copyleft = \"1.0.0\"\n"}},
@@ -707,7 +727,8 @@ int self_test(const fs::path& repository, const fs::path& scratch, std::ostream&
         {"claims", "modules/projects/hanim/README.md", "# hanim\n\nIt plays 3.5× faster than GSAP.\n"},
         {.rule = "tooling", .dependencies = {{"modules/gfx/hanim", "[dependencies]\ncore = { path = \"../../ui/core\" }\n"}}, 
          .also_unexpected = {"layering", "modules", "project-dag"}, .ui_kind = "tool"},
-        {"splittable", "modules/projects/hanim/README.md", "# hanim\n\nSee [the probe](../../../tools/ci/probe/README.md).\n"},
+        {.rule = "splittable", .path = "modules/projects/hanim/README.md", .text = "# hanim\n\nSee [the probe](../../../tools/ci/probe/README.md).\n",
+         .also_unexpected = {"links"}},  // the link names nothing in the fixture, too
         {"platform-table", "docs/release.platforms.xdef.json",
          R"({"platforms": [{"id": "a"}], "capability": [{"id": "x", "label": "stable", "cells": {"a": {"status": "passed"}}}]})"},
         {.rule = "docs-code", .path = "docs/en/guide/x.md", .text = "# X\n\n```cpp\nint main() {}\n```\n", .files = {{"docs/zh/guide/x.md", "# X\n"}}},

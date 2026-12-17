@@ -40,6 +40,98 @@ std::string relative(std::string_view to, std::string_view from) {
     return text.empty() ? std::string(".") : text;
 }
 
+// The system's own repository (what stays in mui: its records, the release's tables), for a link that leaves the
+// repository a document is exported to and lands in none.
+constexpr std::string_view system_address = "https://github.com/Sunrisepeak/mui";
+
+// Where a directory of this tree lands when it is no mapping of its own: a project's directory is its repository's
+// root (its identity lands there); else the one directory every mapping under it lands in, when there is one.
+std::optional<repos::Landing> directory_landing(const repos::Table& table, std::string_view at) {
+    for (std::size_t index = 0; index < table.repositories.size(); ++index)
+        if (const auto identity = table.place(std::format("{}/{}.project.xdef.ts", at, table.repositories[index].name));
+            identity && identity->repository == index && !identity->path.contains('/'))
+            return repos::Landing{.repository = index, .path = ""};
+    std::optional<repos::Landing> found;
+    const auto system = table.place(repos::table_file);
+    for (std::size_t index = 0; index < table.repositories.size(); ++index)
+        for (const auto& [from, to] : table.repositories[index].paths) {
+            if (system && system->repository == index) continue;  // mui's own files under it (a project's tools index)
+            if (from == at || !repos::within(from, at)) continue;
+            const std::string_view below = std::string_view(from).substr(at.size() + 1);
+            if (!to.ends_with(below) || (to.size() > below.size() && to[to.size() - below.size() - 1] != '/')) return std::nullopt;
+            const repos::Landing candidate{.repository = index, .path = to.size() == below.size() ? std::string() : to.substr(0, to.size() - below.size() - 1)};
+            if (found && (found->repository != candidate.repository || found->path != candidate.path)) return std::nullopt;
+            found = candidate;
+        }
+    return found;
+}
+
+// A document's relative links, written for where it lies here, rewritten for where it lands (design 2026-12-17 SP7):
+// a file of the same repository by its path there, another repository's by its address, what stays in mui by mui's.
+// Addresses, anchors and fenced blocks are left as they are; `address_of_repository` gives a repository's address.
+std::string relinked(std::string_view text, std::string_view here, std::string_view there, std::string_view repository, const repos::Table& table,
+                     const std::function<std::string(const std::string&)>& address_of_repository) {
+    const auto parent = [](std::string_view path) { return std::string(path.substr(0, path.rfind('/') == std::string_view::npos ? 0 : path.rfind('/'))); };
+    const std::string from_here = parent(here), from_there = parent(there);
+    const auto rewritten = [&](std::string_view target) -> std::optional<std::string> {
+        if (target.empty() || target.starts_with('#') || target.starts_with('/') || target.contains("://") || target.starts_with("mailto:")) return std::nullopt;
+        const auto cut = target.find_first_of("#?");
+        const std::string_view file = target.substr(0, cut);
+        const std::string rest(cut == std::string_view::npos ? std::string_view() : target.substr(cut));
+        const std::string at = normal(path_of(from_here) / path_of(file));
+        if (at.starts_with("..")) return std::nullopt;
+        if (const auto outside = table.external_of(at))
+            return std::format("{}/blob/main/{}{}", table.external.at(*outside), at.size() > outside->size() ? at.substr(outside->size() + 1) : std::string(), rest);
+        // A directory with mappings of its own below it lands where they do (a project's tools/ in its repository's
+        // tools/), before the prefix that holds it.
+        auto landed = directory_landing(table, at);
+        if (!landed) landed = table.place(at);
+        if (!landed) return std::format("{}/blob/main/{}{}", system_address, at, rest);
+        const std::string& name = table.repositories[landed->repository].name;
+        if (const auto system = table.place(repos::table_file); system && system->repository == landed->repository)
+            return std::format("{}/blob/main/{}{}", system_address, at, rest);  // what stays in mui
+        if (name == repository) {
+            std::string near = relative(landed->path, from_there);
+            if (file.ends_with('/') && !near.ends_with('/')) near += '/';
+            return near + rest;
+        }
+        const std::string address = address_of_repository(name);
+        if (address.empty()) return std::format("{}/blob/main/{}{}", system_address, at, rest);
+        return std::format("{}/blob/main/{}{}", address, landed->path, rest);
+    };
+    std::string out;
+    out.reserve(text.size());
+    bool fenced = false;
+    static const std::regex inline_link(R"(\]\(([^()\s]+)((?:\s+"[^"]*")?)\))");
+    static const std::regex reference(R"(^(\s{0,3}\[[^\]]+\]:\s*)(\S+)(.*)$)");
+    for (auto part : std::views::split(text, '\n')) {
+        std::string line(part.begin(), part.end());
+        if (std::string_view(line).substr(line.find_first_not_of(" \t") == std::string::npos ? line.size() : line.find_first_not_of(" \t")).starts_with("```"))
+            fenced = !fenced;
+        if (!fenced) {
+            std::smatch found;
+            if (std::regex_match(line, found, reference)) {
+                if (const auto target = rewritten(found[2].str())) line = found[1].str() + *target + found[3].str();
+            } else {
+                std::string done;
+                auto from = line.cbegin();
+                for (std::sregex_iterator it(line.begin(), line.end(), inline_link), end; it != end; ++it) {
+                    done.append(from, (*it)[0].first);
+                    const auto target = rewritten((*it)[1].str());
+                    done += std::format("]({}{})", target.value_or((*it)[1].str()), (*it)[2].str());
+                    from = (*it)[0].second;
+                }
+                done.append(from, line.cend());
+                line = std::move(done);
+            }
+        }
+        out += line;
+        out += '\n';
+    }
+    if (!out.empty()) out.pop_back();  // the lines were joined by '\n'; the text's own last character is its own
+    return out;
+}
+
 // Tracked files, as "/" paths from the root.
 std::expected<std::vector<std::string>, std::string> tracked(const fs::path& root, std::string_view prefix = {}) {
     auto listed = run::output(prefix.empty() ? root : root / path_of(prefix), "git", {"ls-files", "-z"});
@@ -165,6 +257,22 @@ std::expected<void, std::string> write(const fs::path& root, const Plan& plan, c
         fs::create_directories(to.parent_path(), error);
         const auto member = std::ranges::find_if(plan.members, [&](const auto& one) { return here == one.first + "/mcpp.toml"; });
         if (member == plan.members.end()) {
+            // A document's links, rewritten for where it lands; one under a project's repository/ is written for the
+            // repository already (it exists only there).
+            const bool written_there = here.starts_with("repository/") || here.contains("/repository/");
+            if (here.ends_with(".md") && !written_there) {
+                std::string failure;
+                std::ofstream(to, std::ios::binary) << relinked(read(root / path_of(here)), here, there, plan.repository, table, [&](const std::string& name) {
+                    if (!addresses.contains(name)) {
+                        auto address = address_of(root, table, name, *files);
+                        if (!address) failure = address.error();
+                        addresses[name] = address.value_or("");
+                    }
+                    return addresses[name];
+                });
+                if (!failure.empty()) return std::unexpected(failure);
+                continue;
+            }
             fs::copy_file(root / path_of(here), to, fs::copy_options::overwrite_existing, error);
             if (error) return std::unexpected(std::format("{}: {}", here, error.message()));
             continue;

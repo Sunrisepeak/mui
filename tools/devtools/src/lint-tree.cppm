@@ -38,6 +38,7 @@ struct RepositoryData {
     std::string name;
     std::string root;      // its directory in this tree when one holds all of it ("" the tree's root, "../mlibs" beside it)
     std::string identity;  // its identity's file in this tree ("" when it has none)
+    std::string summary;   // its identity's one sentence (the README's opening says it word for word)
     std::vector<std::pair<std::string, std::string>> layers;        // a path prefix → its layer (D-82): the longest that holds a member
     std::vector<std::pair<std::string, std::string>> exact_layers;  // a member that is a layer of its own (gongfu's core)
     std::vector<std::string> deterministic;                         // members whose results are identical bits
@@ -101,6 +102,9 @@ struct Edge {
 // Every edge of a member's tables: dependencies, dev-, build-, each feature's, each target block's.
 std::vector<Edge> edges_of(const Workspace& workspace, const Member& member);
 
+// A path against a glob: `*` within one segment, `**` any run of segments (none too).
+bool glob_match(std::string_view pattern, std::string_view path);
+
 // A directory no rule reads: outputs, caches and tools' state; one named build only where it is no package (mcpp/build
 // and mlibs.build are).
 bool skipped_directory(const std::filesystem::path& directory);
@@ -140,6 +144,7 @@ std::vector<Problem> check_modules(const Workspace& workspace);    // imports, m
 // documents, media, ops, skills, agent-surface, typescript, matter, shader-inputs, status, maturity, platform-table
 std::vector<Problem> check_data(const Workspace& workspace, std::span<const std::pair<std::string, std::string>> owed);
 std::vector<Problem> check_docs(const Workspace& workspace);  // docs-code (lint_docs.cpp)
+std::vector<Problem> check_shape(const Workspace& workspace);  // readme, root-shape, links (lint_shape.cpp)
 // The packages still owing their agent surface, each with what brings it, as paths of this tree.
 std::vector<std::pair<std::string, std::string>> repository_owed(const Workspace& workspace);
 

@@ -36,7 +36,7 @@ The air is a `Subject` of the agent kernel ([mlibs.agent](../../../../base/agent
 | Causes | `air.explain`: for a place's cell after the last step, each law that held, each flow in and out by its law and the neighbour's place, the channels after |
 | Not yet | the source of what it puts out back to what made it, across carriers (`world.explain`, with the world's subject); undo apart from a frame returned to |
 
-[cts](cts) holds it to the agent contract (`mlibs.agent.cts`) and lights a fire through the session.
+[agent_test](tests/agent_test.cpp) holds it to the agent contract (`mlibs.agent.cts`) and lights a fire through the session.
 
 ## Against the strongest
 

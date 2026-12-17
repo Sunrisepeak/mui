@@ -5,7 +5,7 @@ The toolchain whole: one command and one MCP server over every project's toolkit
 | Capability | Label | Packages | Evidence |
 |---|---|---|---|
 | One command and one MCP server over every toolkit, each command as it is on its own | experimental | `meng` | [cli_test](tests/tool/cli_test.cpp) |
-| The Inspector: a running application's tree, frames and clock; the motion workbench; the Reaction lab | stable | `meng.inspector` | [inspector_test](inspector/tests/inspector_test.cpp), [motion_test](inspector/tests/motion_test.cpp) |
+| The Inspector: a running application's tree, frames and clock; the motion workbench; the Reaction lab | stable | `meng.inspector` | [inspector_test](../inspector/tests/inspector_test.cpp), [motion_test](../inspector/tests/motion_test.cpp) |
 
 It is a thin composition (convergence plan §4.5, D-203, D-204). Each project keeps its toolkit:
 - the library and its operations;
@@ -34,8 +34,8 @@ The compositions that are more than one project's toolkit live here too (D-204):
 
 | Package | What it composes |
 |---|---|
-| [meng.audition](audition) | A timeline's gain automation heard on a real audio bus and seen in a headless omui view (hanim.timeline, meng.audio, omui) |
-| [meng.inspector](inspector) | The Inspector (`meng-inspector`): a running application's semantic tree, a node's details, frame times, its pipeline and clock (omui); the motion workbench over an animation document (hanim.studio); the Reaction lab over cellular projects (meng.cellular) |
+| [meng.audition](../audition) | A timeline's gain automation heard on a real audio bus and seen in a headless omui view (hanim.timeline, meng.audio, omui) |
+| [meng.inspector](../inspector) | The Inspector (`meng-inspector`): a running application's semantic tree, a node's details, frame times, its pipeline and clock (omui); the motion workbench over an animation document (hanim.studio); the Reaction lab over cellular projects (meng.cellular) |
 
 ```sh
 meng hanim document.check rise.json        # the same as: hanim document.check rise.json

@@ -24,5 +24,5 @@ async   = true
 
 ## Inside
 
-- [fuzzy](fuzzy) (`omui.native.fuzzy`): fuzzy matching (`omui::fuzzy`), and for scripts behind a native-module contract.
-- [store](store) (`omui.native.store`): the program's own small storage, the `Store` plugin a host gives (the page's localStorage on the Web, memory elsewhere), for C++ and scripts.
+- [fuzzy](modules/fuzzy) (`omui.native.fuzzy`): fuzzy matching (`omui::fuzzy`), and for scripts behind a native-module contract.
+- [store](modules/store) (`omui.native.store`): the program's own small storage, the `Store` plugin a host gives (the page's localStorage on the Web, memory elsewhere), for C++ and scripts.

@@ -92,6 +92,13 @@ static UTest cases{"devtools.split", [] {
         expect(std::ranges::contains(*written, std::string("mlibs")) && std::ranges::contains(*written, std::string("site")) &&
                std::ranges::contains(*written, std::string("spec")));
         expect(!std::ranges::contains(*written, std::string("mui")));
+        // A document's links for where it lands: hanim's README names its packages where they are in hanim, a lower
+        // repository by its address, mui's own records by mui's; generated pages are as their generator wrote them.
+        const std::string readme = read(temp_dir() / "all" / "hanim" / "README.md");
+        expect(readme.contains("](modules/core)") && readme.contains("](tools/studio)") && !readme.contains("](core)")) << readme.substr(0, 400);
+        expect(readme.contains("](https://github.com/meng-engine/mlibs") || !readme.contains("mlibs")) << "a lower repository by its address";
+        expect(read(temp_dir() / "all" / "hanim" / "modules" / "hanim" / "src" / "control" / "hanim.ops.md") ==
+               read(root() / "modules/projects/hanim/src/control/hanim.ops.md"));
     };
 
     "an unknown repository is refused"_test = [] { expect(!splitting::plan(root(), "nowhere").has_value()); };

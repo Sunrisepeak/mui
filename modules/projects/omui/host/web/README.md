@@ -55,4 +55,4 @@ larger than localStorage holds; the clipboard's other kinds than text.
 
 | Package | |
 |---|---|
-| [toy](toy) | Bilibili Toy's SDK (`window.toy`) as a thin optional layer: lifecycle, cloud storage, leaderboards |
+| [toy](src/toy) | Bilibili Toy's SDK (`window.toy`) as a thin optional layer: lifecycle, cloud storage, leaderboards |

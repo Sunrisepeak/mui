@@ -19,7 +19,7 @@ The command is the library's subject `gongfu` behind the tool kernel (mlibs.agen
   - Boxes are rounded outward to 5 pixels, so frames that look alike share one range.
   - A move whose hurtboxes are written by hand in the fighter file is left alone.
   - The result is a `<name>.boxes.gongfu.toml` that records the hash of the files it came from. People and agents can read it; nobody edits it.
-- **Balance (`versus`).** Bots ([gongfu.ai](../ai)) play every pair of the directory's fighters, `--rounds` rounds each (200 by default), with the sides swapped every other round; each pair on its own thread, and the report is the same however they run. The JSON has:
+- **Balance (`versus`).** Bots ([gongfu.ai](../src/ai)) play every pair of the directory's fighters, `--rounds` rounds each (200 by default), with the sides swapped every other round; each pair on its own thread, and the report is the same however they run. The JSON has:
   - for each pair: its wins, draws, damage and supers per round, and seconds per round;
   - for each fighter: its win rate, and the moves its damage comes from, most first.
 

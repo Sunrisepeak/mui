@@ -88,7 +88,7 @@ const auto first = world->cast(rigid3::Shape::sphere(0.5f), {}, {0, 10, 0}, {0, 
 ## Looking at it, holding it to its contract
 
 - `inspect`: `report(body)` (centre, bounds, area against rest, fastest speed, contacts by kind) and `explain(body)` in words, read between steps — an agent pauses a timeline, steps it once and reads.
-- [cts](cts): `meng.dynamics.cts` runs every family's cases (collision, xpbd, material) on a subject — the CPU reference today, a SIMD or GPU tier later — on `mlibs.cts`: passed, failed or unsupported.
+- [cts](tests/cts_test.cpp): `meng.dynamics.cts` runs every family's cases (collision, xpbd, material) on a subject — the CPU reference today, a SIMD or GPU tier later — on `mlibs.cts`: passed, failed or unsupported.
 - The rigid family beside the solver it wraps: `simulation/rigid-pyramid-20` and `simulation/rigid-rain-1000` in `tests/bench` step the same bodies on a `World` and on Box2D called directly (`rigid::Direct`), in the same run and taking turns, every body at the same place in both — the wrapper costs 1.6% and 3.4% (release, locally); a budget holds it under 10%.
 - Benchmarks: `dynamics/softbody-24` and `-96` in `tests/bench` (zero allocations a step; a frame's budget for a figure's softness).
 
@@ -126,4 +126,4 @@ A 3D rigid world is a subject too, module `meng.dynamics.rigid3.agent` — the f
 mcpp test -p meng.dynamics.cts     # agent_test, rigid3_agent_test: the agent contract's suite on a body and on a 3D world, then pushes, motors, characters, seeks and branches
 ```
 
-The subject's tests are [cts](cts)'s, which turns the feature on: a feature is tested where it is on.
+The subject's tests are [cts](tests/cts_test.cpp)'s, which turns the feature on: a feature is tested where it is on.

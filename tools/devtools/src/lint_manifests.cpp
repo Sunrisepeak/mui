@@ -471,8 +471,10 @@ Workspace Workspace::read(const fs::path& root) {
         RepositoryData data{.name = std::move(name), .root = std::move(directory), .identity = std::move(identity)};
         if (registry && !data.identity.empty())
             if (const auto made = mlibs::xdef::snapshot(root / path_of(data.identity), *registry))
-                if (const auto document = mlibs::json::Document::parse(*made, data.identity))
+                if (const auto document = mlibs::json::Document::parse(*made, data.identity)) {
                     read_lint(document->root()["project"]["lint"], data, workspace.problems);
+                    data.summary = document->root()["project"]["summary"].text().value_or("");
+                }
         workspace.repositories.push_back(std::move(data));
     };
     const auto leaf_of = [](std::string_view file) {

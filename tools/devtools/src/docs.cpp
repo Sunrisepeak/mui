@@ -244,6 +244,24 @@ std::string maturity_page(const Inventory& inventory, std::string_view language)
     return out + std::format("\n{}\n", words.maturity_generated);
 }
 
+// A README's text moved to docs/<language>/: its relative links rebased from the README's directory.
+std::string rebased(std::string_view text, std::string_view readme) {
+    static const std::regex link(R"(\]\(([^()\s]+)\))");
+    const std::string from(readme.substr(0, readme.rfind('/') == std::string_view::npos ? 0 : readme.rfind('/')));
+    const std::string line(text);
+    std::string out;
+    auto rest = line.cbegin();
+    for (std::sregex_iterator it(line.begin(), line.end(), link), end; it != end; ++it) {
+        out.append(rest, (*it)[0].first);
+        const std::string target = (*it)[1].str();
+        const bool relative = !target.starts_with('#') && !target.starts_with('/') && !target.contains("://") && !target.starts_with("mailto:");
+        out += relative ? std::format("](../../{})", mcpplibs::os::fs::generic_utf8((mcpplibs::os::fs::from_utf8(from) / mcpplibs::os::fs::from_utf8(target)).lexically_normal())) : (*it)[0].str();
+        rest = (*it)[0].second;
+    }
+    out.append(rest, line.cend());
+    return out;
+}
+
 std::string experimental_page(const Inventory& inventory, std::string_view language) {
     const bool zh = language == "zh";
     const Words& words = zh ? chinese : english;
@@ -253,7 +271,7 @@ std::string experimental_page(const Inventory& inventory, std::string_view langu
         std::string packages;
         for (const auto& name : section.packages) packages += std::format("{}`{}`", packages.empty() ? "" : ", ", name);
         out += std::format("\n## {}\n\n{}{}{} · [{}](../../{})\n\n", section.title, words.packages, words.colon, packages, words.readme, section.readme);
-        for (const auto& [item, text] : section.items) out += std::format("- **{}**{}{}\n", item_word(item, zh), words.colon, text);
+        for (const auto& [item, text] : section.items) out += std::format("- **{}**{}{}\n", item_word(item, zh), words.colon, rebased(text, section.readme));
     }
     return out + std::format("\n{}\n", words.experimental_generated);
 }

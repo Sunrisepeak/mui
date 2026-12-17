@@ -27,4 +27,4 @@ omui::canvas({.id = "board", .scene = "wall", .zoom = zoom});   // x, y, zoom bi
 
 ## Inside
 
-- [kit](kit) (`omui.ui.canvas.kit`): the canvas's behaviours — selection, dragging, resizing, snapping, connectors, grid, minimap, delete — and declarative statecharts.
+- [kit](src/kit) (`omui.ui.canvas.kit`): the canvas's behaviours — selection, dragging, resizing, snapping, connectors, grid, minimap, delete — and declarative statecharts.

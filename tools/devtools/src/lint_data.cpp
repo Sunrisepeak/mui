@@ -102,7 +102,18 @@ std::vector<std::pair<std::size_t, std::string>> string_literals(std::string_vie
     return out;
 }
 
-// A path against a glob: `*` within one segment, `**` any run of segments (none too).
+
+const std::regex& operation_in_source() {
+    static const std::regex pattern(R"lit("([a-z0-9_-]+\.[a-z0-9._-]+)"\s*,\s*openas::Effect::)lit");
+    return pattern;
+}
+const std::regex& operation_in_catalog() {
+    static const std::regex pattern(R"lit(\bname:\s*"([a-z0-9_-]+\.[a-z0-9._-]+)")lit");
+    return pattern;
+}
+
+}  // namespace
+
 bool glob_match(std::string_view pattern, std::string_view path) {
     if (pattern.empty()) return path.empty();
     if (pattern.starts_with("**/")) {
@@ -123,17 +134,6 @@ bool glob_match(std::string_view pattern, std::string_view path) {
     }
     return !path.empty() && path.front() == pattern.front() && glob_match(pattern.substr(1), path.substr(1));
 }
-
-const std::regex& operation_in_source() {
-    static const std::regex pattern(R"lit("([a-z0-9_-]+\.[a-z0-9._-]+)"\s*,\s*openas::Effect::)lit");
-    return pattern;
-}
-const std::regex& operation_in_catalog() {
-    static const std::regex pattern(R"lit(\bname:\s*"([a-z0-9_-]+\.[a-z0-9._-]+)")lit");
-    return pattern;
-}
-
-}  // namespace
 
 // Every file under the root (skipping build and tool directories), as "/" paths, in order.
 std::vector<std::string> every_file(const fs::path& root) {

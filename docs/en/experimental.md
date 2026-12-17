@@ -67,7 +67,7 @@ Packages: `gongfu`, `gongfu.data`, `gongfu.present2d`, `gongfu.rules`, `gongfu.s
 Packages: `mstudio.workspace` · [README](../../modules/projects/mstudio/workspace/README.md)
 
 - **Target**: a workspace of every domain a work has (interface, animation, a game's data), reached through Meng Studio's verbs and its workbench.
-- **Now**: two domains in one workspace, headless; the composition keeps the adapters' contract (mlibs.agent.sources@1) itself ([workspace_test](tests/workspace_test.cpp)).
+- **Now**: two domains in one workspace, headless; the composition keeps the adapters' contract (mlibs.agent.sources@1) itself ([workspace_test](../../modules/projects/mstudio/workspace/tests/workspace_test.cpp)).
 - **Gap**: the workspace reached as operations of a running program; the interface's live script sources (the player's) beside the view documents'; the workbench.
 - **Limits**: two domains only, both of documents on disk; the interface's domain is its view documents, not a running application's scripts.
 - **Graduation to preview**: the workspace served as operations in the development player, with a headless case that designs a UI and an animation through them.

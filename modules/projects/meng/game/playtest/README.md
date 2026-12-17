@@ -64,4 +64,4 @@ A consumer of one, not a subject: part of [meng.runtime](../runtime)'s surface (
 
 ## Tests
 
-`tests/playtest_test.cpp`: a corridor that is not Kiln — a door opened by the cheapest tool that opens it, a fire waited out, the same play twice the same line for line, a second door with one key reported as stuck with what was tried, mending first when hurt, water behind the fire (she backs only to where she can stand), and a fire that never burns out never walked into. Kiln's own playtest ([showcase/kiln/headless](../../../../../showcase/kiln/headless)) is this player with Kiln's table.
+`tests/playtest_test.cpp`: a corridor that is not Kiln — a door opened by the cheapest tool that opens it, a fire waited out, the same play twice the same line for line, a second door with one key reported as stuck with what was tried, mending first when hurt, water behind the fire (she backs only to where she can stand), and a fire that never burns out never walked into. Kiln's own playtest ([showcase/kiln](../../../../../showcase/kiln)) is this player with Kiln's table.

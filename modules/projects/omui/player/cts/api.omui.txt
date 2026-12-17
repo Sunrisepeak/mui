@@ -1,0 +1,21 @@
+== omui.player.cts
+export import mlibs.cts;
+export import omui.player;
+namespace omui::player::cts {
+  inline constexpr std::string_view contract = "omui.player.designer@1";
+  class Application {
+    virtual ~Application() = default;
+    [[nodiscard]] virtual Runtime& runtime() = 0;
+    [[nodiscard]] virtual Player& player() = 0;
+    virtual void settle() = 0;
+    virtual void frame() = 0;
+    [[nodiscard]] virtual std::vector<std::uint8_t> picture() = 0;
+  };
+  struct Probe {
+    std::function<std::unique_ptr<Application>(const std::filesystem::path& dir)> make;
+    std::string script = "app.ts";
+    std::string first, second, broken;
+  };
+  void declare(const Probe& probe, mlibs::cts::Against who, std::source_location at = std::source_location::current());
+  void provide_stand_in() noexcept;
+}

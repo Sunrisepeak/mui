@@ -57,9 +57,9 @@ omui.native = { path = "../../native" }  # with its modules (fuzzy, store)
 omui.theme = { path = "../../theme" }  # with its packs
 omui.ui.base       = { path = "../../components/base" }
 # A stand-in as the entry makes one (Live Design's previews), drawn headless;
-# the designer, for the structured edits of a running TypeScript application.
+# the designer slot's suite and its stand-in, the designer of a running TypeScript application in development mode.
 omui.host.headless = { path = "../../host/headless" }
-omui.designer      = { path = "../../designer" }
+omui.player.cts    = { path = "../../player/cts" }
 # The API an application describes, beside its declarations (declare_test).
 omui.agent         = { path = "../../agent" }
 

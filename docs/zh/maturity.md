@@ -14,7 +14,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 
 | 项目 | 稳定 | 预览 | 实验 |
 |---|---|---|---|
-| omui | 30 | 4 | 1 |
+| omui | 31 | 4 | 1 |
 | hanim | 5 | 4 | 0 |
 | mrender | 11 | 9 | 0 |
 | meng | 1 | 21 | 4 |
@@ -47,6 +47,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | `omui.host.web` | [modules/projects/omui/host/web](../../modules/projects/omui/host/web) | 稳定 |
 | `omui.native` | [modules/projects/omui/native](../../modules/projects/omui/native) | 稳定 |
 | `omui.player` | [modules/projects/omui/player](../../modules/projects/omui/player) | 稳定 |
+| `omui.player.cts` | [modules/projects/omui/player/cts](../../modules/projects/omui/player/cts) | 稳定 |
 | `omui.designer` | [modules/projects/omui/designer](../../modules/projects/omui/designer) | 预览 |
 | `omui.reflect` | [modules/projects/omui/reflect](../../modules/projects/omui/reflect) | 实验 |
 | `omui.semantic` | [modules/projects/omui/semantic](../../modules/projects/omui/semantic) | 稳定 |

@@ -616,7 +616,15 @@ std::vector<Player::Source> Player::sources() const {
 
 std::optional<std::string> Player::text(std::string_view path) const { return impl_->source_text(path); }
 
-std::expected<Value, Failure> Player::edit(std::string_view path, std::string_view text) { return impl_->edit_source(std::string(path), text); }
+std::expected<Value, Failure> Player::edit(std::string_view path, std::string_view text) {
+    auto done = impl_->edit_source(std::string(path), text);
+    // A refusal says its way out (the designer slot's contract, omui.player.cts: designer.refusal).
+    if (!done && done.error().way.empty())
+        done.error().way = done.error().kind == mlibs::error::Kind::not_found
+                               ? "design.sources lists the scripts and modules by the paths an edit names"
+                               : "what ran before still runs: correct the text where the problem says, then send the edit again";
+    return done;
+}
 
 std::expected<Value, Failure> Player::commit_edits() { return impl_->commit_edits(); }
 

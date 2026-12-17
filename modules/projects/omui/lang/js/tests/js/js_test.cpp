@@ -14,6 +14,7 @@ import mcpplibs.mtest;
 import mcpplibs.mtest;
 import omui.view;
 import omui.player;
+import omui.player.cts;
 import omui.host.headless;
 import omui.semantic;
 import omui.cts;
@@ -153,10 +154,57 @@ constexpr std::string_view counter_document = R"j({"omui": "0.1", "view": {
     {"type": "text", "props": {"text": {"expr": "format('{} clicks', count)"}}},
     {"type": "button", "id": "inc", "props": {"text": "+1"}, "on": {"activated": [{"set": "count", "expr": "count + 1"}]}}]}}})j";
 
+// A TypeScript application in development mode on a headless host, for the designer slot's suite: its scripts run
+// on their own thread, waited for; its picture as drawn.
+class TypeScriptApp final : public omui::player::cts::Application {
+public:
+    explicit TypeScriptApp(const std::filesystem::path& dir)
+        : host_(omui::HeadlessOptions{.level = omui::HeadlessLevel::pixels, .size = {240, 120}}),
+          player_(host_.runtime(), manifest_of(dir), {lang::js::typescript()}, {.design = true}) {
+        expect(player_.start().has_value());
+    }
+    omui::Runtime& runtime() override { return host_.runtime(); }
+    omui::player::Player& player() override { return player_; }
+    void settle() override {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (!player_.idle() && std::chrono::steady_clock::now() < deadline) {
+            (void)host_.step();
+            (void)lang::js::let_page_run();  // the script thread's
+        }
+        host_.settle();
+    }
+    void frame() override { (void)host_.step(); }
+    std::vector<std::uint8_t> picture() override {
+        const auto bytes = host_.pixels().bytes();
+        return {bytes.begin(), bytes.end()};
+    }
+
+private:
+    static omui::player::Manifest manifest_of(const std::filesystem::path& dir) {
+        omui::player::Manifest manifest;
+        manifest.id = "org.openmui.designer-slot";
+        manifest.base = dir;
+        manifest.scripts = {{"ts", "app.ts"}};
+        return manifest;
+    }
+    omui::Headless       host_;
+    omui::player::Player player_;
+};
+
 }  // namespace
 
 static UTest cases{"lang.js", [] {
     omui::register_base_components();
+    // The designer slot's suite on TypeScript, with the slot's stand-in as this program's designer (the designer
+    // itself is Meng Studio's, and runs the same suite in its own tests).
+    omui::player::cts::provide_stand_in();
+    omui::player::cts::declare({.make = [](const std::filesystem::path& dir) -> std::unique_ptr<omui::player::cts::Application> {
+                                    return std::make_unique<TypeScriptApp>(dir);
+                                },
+                                .first = "import { text, mount } from \"openmui\";\nmount(\"main\", text({ id: \"title\", text: \"First\" }));\n",
+                                .second = "import { text, mount } from \"openmui\";\nmount(\"main\", text({ id: \"title\", text: \"Second, longer\" }));\n",
+                                .broken = "import { text, mount } from \"openmui\";\nmount(\"main\", text({ id: \"title\", text: \"First\" ));\n"},
+                               {.subject = "omui.player.stand-in"});
 
     "the counter in JavaScript is the hand-written document's tree, before and after a click (S level)"_test = [] {
         Runtime js_rt, doc_rt;
@@ -645,6 +693,8 @@ mount("main", column({ gap: 8 }, [
     };
 
     "Live Design's structured operations edit the TypeScript where each node was built: set, insert, remove — then commit writes it"_test = [] {
+        // The language's own: where each node was built, and its editor's set, insert and remove on that call — run
+        // through the player's sources as any designer runs them (the slot's stand-in is this program's designer).
         const auto dir = scratch_dir("lang-js-structured");
         const std::string source = R"ts(import { column, text, button, mount } from "openmui";
 const title: string = "Settings";
@@ -661,60 +711,61 @@ mount("main", column({ gap: 8 }, [
         manifest.id = "org.openmui.structured";
         manifest.base = dir;
         manifest.scripts = {{"ts", "app.ts"}};
-        omui::player::Player designer(view, manifest, {lang::js::typescript()}, {.design = true});
-        auto started = designer.start();
+        omui::player::Player app(view, manifest, {lang::js::typescript()}, {.design = true});
+        auto started = app.start();
         expect(started.has_value()) << (started ? "" : started.error());
         const auto settle = [&] {
             for (int frame = 0, quiet = 0; frame < 5000 && quiet < 3; ++frame) {
                 const bool moving = r.frame();
-                quiet = designer.idle() && !moving ? quiet + 1 : 0;
+                quiet = app.idle() && !moving ? quiet + 1 : 0;
                 (void)lang::js::let_page_run();  // the script thread's; on the Web the page's, its microtasks among them
             }
         };
         settle();
         expect(eq(r.name_of("main/save"), std::string("Save")));
-        const auto invoke = [&](std::string_view verb, omui::Value args) {
-            omui::Invocation call;
-            call.args = std::move(args);
-            call.actor = {"agent", "designer", {}};
-            const omui::Envelope answer = view.verbs().invoke(verb, call);
-            settle();
-            return std::pair{answer.exit_code().value_or(-1), answer.data_value() ? *answer.data_value() : omui::Value{}};
+        const auto text_of = [&] { return app.text("app.ts").value_or(""); };
+        // Where a node was built: its builder call's line and column (file:line:column).
+        const auto place = [&](omui::NodeId node) {
+            const std::string_view built = view.built_at(node);
+            const auto column_at = built.rfind(':'), line_at = column_at == std::string_view::npos ? column_at : built.rfind(':', column_at - 1);
+            std::size_t line = 0, column = 0;
+            if (line_at != std::string_view::npos) {
+                (void)std::from_chars(built.data() + line_at + 1, built.data() + column_at, line);
+                (void)std::from_chars(built.data() + column_at + 1, built.data() + built.size(), column);
+            }
+            return std::pair{line, column};
         };
-        const auto text_of = [&] {
-            const auto sources = invoke("design.sources", omui::Value(omui::Value::Map{})).second;
-            return std::string(sources.get("scripts")->list()->front().get("text")->as_string());
+        const omui::player::Language* typescript = app.language_of("app.ts");
+        expect(fatal(typescript != nullptr && typescript->edit.set && typescript->edit.insert && typescript->edit.remove)) << "TypeScript edits its builder calls";
+        // The language's new text, run as an edit runs (the file untouched).
+        const auto run = [&](std::expected<std::string, omui::Failure> text) {
+            expect(text.has_value()) << (text ? "" : text.error().message);
+            if (!text) return;
+            const auto done = app.edit("app.ts", *text);
+            expect(done.has_value()) << (done ? "" : done.error().message);
+            settle();
         };
 
         // Where the save button was built, then a property set there.
-        const auto [located, place] = invoke("design.locate", omui::Value{}.set("node", "main/save"));
-        expect(eq(located, 0) && place.get("line")->as_int() == 5) << place.json();
-        const auto [set, set_answer] = invoke("design.set", omui::Value{}.set("node", "main/save").set("props", omui::Value{}.set("text", "Save all")));
-        expect(eq(set, 0)) << set_answer.json();
+        const auto [save_line, save_column] = place(view.reveal("main/save"));
+        expect(eq(save_line, std::size_t{5})) << view.built_at(view.reveal("main/save"));
+        run(typescript->edit.set(text_of(), save_line, save_column, "text", R"("Save all")"));
         expect(eq(r.name_of("main/save"), std::string("Save all"))) << "run at once";
         expect(text_of().contains(R"(  button({ id: "save", text: "Save all" }),)")) << text_of();
-        expect(set_answer.get("source") && set_answer.get("source")->get("line")->as_int() == 5 &&
-               set_answer.get("source")->get("before")->as_string() == R"(  button({ id: "save", text: "Save" }),)")
-            << set_answer.json();
-        // A child inserted after the title into the column (found by its line), laid out as its siblings; the note removed with its line.
-        const auto [column_found, column_place] = invoke("design.locate", omui::Value{}.set("path", "app.ts").set("line", 3));
-        const std::string column_id = column_found == 0 && !column_place.get("nodes")->list()->empty()
-                                          ? std::string(column_place.get("nodes")->list()->front().get("node")->as_string())
-                                          : std::string();
-        expect(!column_id.empty()) << column_place.json();
-        const auto [added, added_answer] =
-            invoke("design.insert", omui::Value{}.set("parent", column_id).set("code", R"(text({ id: "hint", text: "Saved on every change" }))").set("index", 1));
-        expect(eq(added, 0)) << added_answer.json();
+        // A child inserted after the title into the column (its call on line 3), laid out as its siblings; the note removed with its line.
+        const auto [column_line, column_column] = place(view.parent(view.reveal("main/title")));
+        expect(eq(column_line, std::size_t{3})) << "the column, built on line 3";
+        run(typescript->edit.insert(text_of(), column_line, column_column, R"(text({ id: "hint", text: "Saved on every change" }))", 1));
         expect(eq(r.name_of("main/hint"), std::string("Saved on every change")));
         expect(text_of().contains("  text({ id: \"title\", text: title }),\n  text({ id: \"hint\", text: \"Saved on every change\" }),\n  button(")) << text_of();
-        const auto [removed, removed_answer] = invoke("design.remove", omui::Value{}.set("node", "main/note"));
-        expect(eq(removed, 0)) << removed_answer.json();
+        const auto [note_line, note_column] = place(view.reveal("main/note"));
+        run(typescript->edit.remove(text_of(), note_line, note_column));
         expect(eq(r.name_of("main/note"), std::string("<none>")));
         expect(!text_of().contains("Changes apply at once") && text_of().contains("Save all\" }),\n]));")) << text_of();
         // The file is untouched until commit writes it — the TypeScript the one source.
         expect(eq(file_text(dir / "app.ts"), source));
-        const auto [committed, commit_answer] = invoke("design.commit", omui::Value(omui::Value::Map{}));
-        expect(eq(committed, 0)) << commit_answer.json();
+        const auto committed = app.commit_edits();
+        expect(committed.has_value()) << (committed ? "" : committed.error().message);
         expect(eq(file_text(dir / "app.ts"), text_of()));
         auto checked = mlibs::ts::compile(dir / "app.ts");
         expect(checked.has_value()) << (checked ? "" : checked.error().text()) << " — what was written still compiles";

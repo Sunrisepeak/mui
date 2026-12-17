@@ -116,6 +116,7 @@ members = [
     "modules/projects/omui/host/web",
     "modules/projects/omui/native",
     "modules/projects/omui/player",
+    "modules/projects/omui/player/cts",
     "modules/projects/omui/designer",
     "modules/projects/omui/reflect",
     "modules/projects/omui/semantic",

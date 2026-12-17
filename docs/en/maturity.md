@@ -14,7 +14,7 @@ A capability below its package's label is marked in its project's feature table 
 
 | Project | stable | preview | experimental |
 |---|---|---|---|
-| omui | 30 | 4 | 1 |
+| omui | 31 | 4 | 1 |
 | hanim | 5 | 4 | 0 |
 | mrender | 11 | 9 | 0 |
 | meng | 1 | 21 | 4 |
@@ -47,6 +47,7 @@ A capability below its package's label is marked in its project's feature table 
 | `omui.host.web` | [modules/projects/omui/host/web](../../modules/projects/omui/host/web) | stable |
 | `omui.native` | [modules/projects/omui/native](../../modules/projects/omui/native) | stable |
 | `omui.player` | [modules/projects/omui/player](../../modules/projects/omui/player) | stable |
+| `omui.player.cts` | [modules/projects/omui/player/cts](../../modules/projects/omui/player/cts) | stable |
 | `omui.designer` | [modules/projects/omui/designer](../../modules/projects/omui/designer) | preview |
 | `omui.reflect` | [modules/projects/omui/reflect](../../modules/projects/omui/reflect) | experimental |
 | `omui.semantic` | [modules/projects/omui/semantic](../../modules/projects/omui/semantic) | stable |

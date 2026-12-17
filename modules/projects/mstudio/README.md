@@ -1,47 +1,74 @@
-Meng Studio — Live Design's product: the application is its own designer, people and several agents work on one design, and its course replays as a work.
+# Meng Studio
 
-# Meng Studio (`mstudio`)
+Live Design's product: the application is its own designer, people and several agents work on one design, and its course replays as a work.
 
-Founded 2026-12-18 by the repository split ([design](../../../.agents/docs/2026-12-17-architecture-repository-split-design.md) §3.3, D-294). The designer, its catalog and commands, the development player and host, and the Live Design example moved here from omui in SP8; omui keeps the runtime's substrate — the designer slot (`omui::player::provide_designer`) and its conformance suite ([omui.player.cts](../omui/player/cts)), the sources' interface, incremental evaluation and the Replayer — and depends on nothing here.
+No picture of its own yet: its course is shown by the system's page in [meng-engine/site](https://github.com/meng-engine/site), designed live by an agent.
 
-## How omui and meng find it
+## Signature features
 
-Nothing below Meng Studio depends on it (D-313). Its packages offer themselves in their manifests, and the front ends find them at run time in the dependency graph of the project they were started in ([mlibs.project](../../base/project)'s contributions):
-
-| Package | Offers | Found by |
+| Feature | Label | Evidence |
 |---|---|---|
-| [mstudio.player](tools/player) | `[package.metadata.omui.contributes] dev-player = "mstudio-player"` | `omui dev` in a TypeScript project: the application its own designer |
-| [mstudio.devhost](tools/devhost) | `dev-host = "mstudio-devhost"` | `omui dev` in a C++ project: the host holds the window, builds come and go (W16) |
-| [mstudio.designer](designer) | `designer = "mstudio.designer"` | `omui build` and `omui-gen closure`: a program that links it has a designer |
-| [mstudio.cli](tools/cli) | `[package.metadata.meng.contributes] toolkit = { name = "studio", program = "mstudio" }` | `meng studio …` |
+| The application is its own designer: an agent sends TypeScript or `design.*` operations and the edit is on screen the frame after its answer | preview | [designer_test](designer/tests/designer/designer_test.cpp), [slot_test](designer/tests/designer/slot_test.cpp) |
+| The design's history is git's: commit, branch, switch, merge line by line, diff, tag, revert — nothing lost | preview | [designer_test](designer/tests/designer/designer_test.cpp) |
+| Previews and a variants board in stand-ins: their pictures and changes, the application untouched until one is taken | preview | [designer_test](designer/tests/designer/designer_test.cpp) |
+| The course replays as a work: the history as a captioned film (`mstudio design film`) | preview | [cli](tools/cli/README.md) |
+| A settings page designed live by an agent, checked against the person's expectations | stable | [live_design_test](examples/live-design/tests/live_design_test.cpp) |
 
-Without Meng Studio in the project, `omui dev` is development mode with hot reload and the agent endpoint, and says how to add it.
+## Start
 
-## Packages
+```toml
+[dependencies]
+mstudio.player = { git = "https://github.com/meng-engine/mstudio", rev = "…" }  # the commit the train names; then `omui dev` finds it
+```
 
-| Package | What it is | Label |
-|---|---|---|
-| [mstudio.designer](designer) | The designer: the `design.*` verbs and their catalog ([design.ops.xdef.ts](designer/design.ops.xdef.ts)), the history, previews and variants in stand-ins, the timeline, the show; it fills omui's designer slot and passes its suite | preview |
-| [mstudio.workspace](workspace) | Live Design across domains: an interface's view documents and an animation's documents in one workspace under one history (RC3.10) | experimental |
-| [mstudio.cli](tools/cli) | The command `mstudio`: `design sync`, `design film`, `agent` (omui's agent command with the designer's catalog), `mcp` (omui's MCP server with the `design_*` tools) | preview |
-| [mstudio.player](tools/player) | The development player: omui's player with the designer linked (`mstudio-player --manifest DIR --dev`) | preview |
-| [mstudio.devhost](tools/devhost) | The development host for C++ applications (`mstudio-devhost --project DIR`) | stable |
-| [mstudio.example.live_design](examples/live-design) | A subscription settings page designed live by an agent, checked against the person's expectations | stable |
+The example's application as the agent starts it — saved while the window is open, it shows at once and the count stays:
 
-The `mstudio.devhost` row is stable over a preview part (`mstudio.designer`, its history verbs).
+<!-- code: examples/live-design/design/start.ts#counter -->
+```ts
+import { signal, fmt, column, text, button, mount } from "openmui";
+
+const clicks = signal(0);
+
+export const App = () =>
+  column({ padding: 24, gap: 12 }, [
+    // The page's heading too (role and level): its document's h1 on the Web, a reader's first heading.
+    text({ text: "Hello from subscription", style: "title", role: "heading", level: 1 }),
+    text({ id: "count", text: fmt("Clicked {} times", clicks), style: "heading" }),
+    button({ id: "click", text: "Click me", variant: "primary", onActivated: () => clicks.update((n: number) => n + 1) }),
+  ]);
+
+mount("main", App());
+```
 
 ## Agent surface
 
-The designer's operations are `design.*` (MCP `design_*` under `mstudio mcp`), served in the application it is linked into at omui's agent endpoint; their names are part of the protocol. The `mstudio` command is the subject `mstudio` ([mstudio.ops.xdef.ts](tools/cli/mstudio.ops.xdef.ts)) behind the tool kernel: `describe`, `find`, and every command an operation.
+The designer's operations are `design.*` (MCP `design_*` under `mstudio mcp`), served in the application it is linked into at omui's agent endpoint; their names are part of the protocol ([design.ops.xdef.ts](designer/design.ops.xdef.ts)). The command `mstudio` is the subject `mstudio` ([mstudio.ops.xdef.ts](tools/cli/mstudio.ops.xdef.ts)) behind the tool kernel: `describe`, `find`, every command an operation; `mstudio agent design.sources <app>` reaches a running application's design verbs.
 
-```sh
-omui dev                                # with Meng Studio in the project: the development player, the designer linked
-mstudio agent design.sources <app>      # a running application's design verbs, typed by the designer's catalog
-mstudio mcp                             # omui's MCP server with the design_* tools
-mstudio design sync                     # the design's history into git as design/<branch>
-mstudio design film --out design.webm   # the history as a captioned film (meng video encodes it)
-```
+## Packages
+
+| Package | Label | What it is |
+|---|---|---|
+| [mstudio.designer](designer) | preview | The designer: `design.*` and its catalog, the history, previews and variants, the timeline, the show; it fills omui's designer slot and passes its suite |
+| [mstudio.workspace](workspace) | experimental | Live Design across domains: an interface's and an animation's documents in one workspace under one history |
+| [mstudio.cli](tools/cli) | preview | The command `mstudio`: `design sync`, `design film`, `agent`, `mcp` |
+| [mstudio.player](tools/player) | preview | The development player: omui's player with the designer linked (`mstudio-player --manifest DIR --dev`) |
+| [mstudio.devhost](tools/devhost) | stable | The development host for C++ applications (`mstudio-devhost --project DIR`) |
+| [mstudio.example.live_design](examples/live-design) | stable | A subscription settings page designed live by an agent ([examples](examples/README.md)) |
+
+Nothing below depends on it: its packages offer themselves in their manifests (`dev-player`, `dev-host`, `designer`, the `studio` toolkit) and `omui dev`, `omui build` and `meng` find them at run time (D-313). How: [docs/contributions.md](docs/contributions.md).
 
 ## Status
 
-Preview. The designer passes omui's designer slot suite on TypeScript (an edit on screen the frame after its answer, commit, discard, a refusal with its way out). The workbench and the interfaces of D-151 and D-160 (multi-agent canvas, history browser, replay editor) are not yet built.
+Preview. The designer passes omui's designer slot suite on TypeScript (an edit on screen the frame after its answer, commit, discard, a refusal with its way out). The `mstudio.devhost` row is stable over a preview part (the designer's history verbs).
+
+### Known limitations
+
+- **The workbench is not built** (specialised): the multi-agent canvas, the history browser and the replay editor of D-151 and D-160 are not yet here.
+
+## In the system
+
+Layer 5, a product: depends on [mlibs](https://github.com/meng-engine/mlibs) (the history, sources and replay formats of `mlibs.agent`), [hanim](https://github.com/Sunrisepeak/hanim) (the show's direction) and [omui](https://github.com/meng-engine/omui) (the designer slot, the player, the agent endpoint); adapters for the engine will depend on [meng](https://github.com/meng-engine/meng). Used by the [site](https://github.com/meng-engine/site), whose page carries the designer. The train: [mui](https://github.com/Sunrisepeak/mui).
+
+## Licence
+
+Apache-2.0 (`LICENSE`).

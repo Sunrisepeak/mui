@@ -1,12 +1,12 @@
 # 项目架构与仓库拆分的综合方案
 
-状态：草案，待 review（2026-12-17；第二版，按第一轮 review 改：设计器归产品、mui 保留、单 PR 到发布水平才合入、两个组件作品随 omui、总入口归工具链）。基线：`6fb0adb0`（PR #1）。决策：D-291–D-304（提议）。上级：[0.1.0 顶层方案](2026-11-26-release-0.1.0-top-level-design.md)、[omui 与 meng 的顶层设计](2026-11-18-omui-meng-top-level-design.md)。本文取代后者 §3 的“先达标再拆、三层三个仓库”（D-232）与 0.1.0 方案的第 11 条门的写法，沿用它的三层依赖规则（D-231）。并入：[工具链的四层](2026-11-26-toolchain-four-layers-design.md)（RL7）是本文 §5.1 的前置。
+状态：草案，待 review（2026-12-17；第三版。第二版按第一轮 review 改：设计器归产品、mui 保留、单 PR 到发布水平才合入、两个组件作品随 omui、总入口归工具链；第三版：产品定名 Meng Studio（仓库 `mstudio`）、总入口定为 `meng`、十个仓库已建、加 §13 的多视角自我 review 与它带来的改动）。基线：`6fb0adb0`（PR #1）。决策：D-291–D-309（提议）。上级：[0.1.0 顶层方案](2026-11-26-release-0.1.0-top-level-design.md)、[omui 与 meng 的顶层设计](2026-11-18-omui-meng-top-level-design.md)。本文取代后者 §3 的“先达标再拆、三层三个仓库”（D-232）与 0.1.0 方案的第 11 条门的写法，沿用它的三层依赖规则（D-231）。并入：[工具链的四层](2026-11-26-toolchain-four-layers-design.md)（RL7）是本文 §5.1 的前置。
 
 ## 0. 核心点（review 入口）
 
 1. **一个组织、十一个代码仓库。** 项目拆到 `meng-engine` 组织下，每个品牌一个仓库；hanim 在 `Sunrisepeak/hanim`；mui 原样保留（历史、内部资料与整个系统的入口），以后改为私有（§4）。
 2. **omui 是 meng 的 UI 框架**，可以单独使用。对外的层级是 meng ⊃ { mlibs、mpal、mrender、hanim、omui、oweb、mstudio、gongfu }。
-3. **Live Design 是一个产品，独立成仓库**（暂名 `mstudio`，§3.3）：内核在 mlibs（与领域无关）；omui 只留运行时要的最小底座（设计器的槽、源的接口、增量求值、回放的播放）；设计器本身——各种场景的适配、动词与目录、开发宿主、界面——都归产品。
+3. **Live Design 是一个产品，独立成仓库：Meng Studio**（`meng-engine/mstudio`，§3.3）：内核在 mlibs（与领域无关）；omui 只留运行时要的最小底座（设计器的槽、源的接口、增量求值、回放的播放）；设计器本身——各种场景的适配、动词与目录、开发宿主、界面——都归产品。
 4. **依赖只按 git 的提交**，不发布到 mcpp-index。每个仓库的根清单有一张表钉住下层仓库的提交；整个系统的一组提交记在一个数据文件里（版本列车，§6）。
 5. **先在 mui 里收敛，再一天切完。** 切换之前 mui 是唯一的事实来源；每个目标仓库的导出物在 mui 的 CI 里各自从零构建并测试，全绿才切（§7、§8）。
 6. **真正的工作量在横切系统**：`tools/devtools`（27,509 行，一个包）、系统基准、文档、CI 与 901 条跨仓库的路径依赖；各项目自己的代码几乎不用动（§5）。
@@ -14,7 +14,7 @@
 
 ## 1. 事实（2026-12-17，从清单与目录读出）
 
-- 工作区 177 个成员；`.cpp` 与 `.cppm` 共 385,536 行；PR #1 改动 3,534 个文件。`meng-engine` 组织建于 2026-11-26，没有仓库。
+- 工作区 177 个成员；`.cpp` 与 `.cppm` 共 385,536 行；PR #1 改动 3,534 个文件。`meng-engine` 组织建于 2026-11-26（免费方案）；2026-12-17 建了十个仓库（`mlibs`、`mpal`、`mrender`、`omui`、`gongfu`、`oweb`、`meng`、`mstudio`、`showcase`、`site`），都是私有的，各有一个种子提交（许可与一行 README）。
 - 项目一级的依赖没有环，方向全部向下。跨项目的边（含测试、构建、feature 与平台块里的）共 901 条，全是 `path` 依赖。
 - 各部分的规模：
 
@@ -55,6 +55,9 @@
 | 9 | Live Design 的设计器归产品，不归框架；omui 只留提供给运行时的最小底座 |
 | 10 | 工具链的总入口属于工具链（倾向命令 `meng`），不并入 Live Design 的产品 |
 | 11 | 工具链跟随最新的 mcpp（2026-12-17：2026.12.13.2） |
+| 12 | 产品叫 Meng Studio，仓库 `mstudio` |
+| 13 | 仓库现在就建（已建，私有） |
+| 14 | 工具链的总入口：命令 `meng`，包 `meng.cli` |
 
 ## 3. 项目架构
 
@@ -84,7 +87,7 @@
 | hanim | 可组合、Agent 原生的动画引擎，一套能力支撑 UI 动画、视频与游戏动画 | 取值、曲线与通道（`core`）；时间线与导演（`timeline`、`timeline.tool`）；`skeleton` 与它的 CTS；表示（`visual`、`rhi`）；`studio`；伞包 | 稳定 |
 | omui | 一棵语义树同时驱动像素、强动画、无障碍、Agent 与测试；meng 的 UI 框架 | 语义树、内核与视图（`semantic`、`core`、`view`、`viewdoc`、`expr`）；组件（`ui.base`、`ui.canvas`、`ui.markdown`、`ui.timeline`）；`theme`；脚本（`lang`、`lang.js`、`lang.ts`）；宿主（`host.sdl3`、`host.sdl3.gpu`、`host.web`、`host.terminal`、`host.headless`、`host.android`）；`accessibility` 与桥；`agent`、`mcp`；设计器的槽与源的接口（在 `player`）；`gen`、构建插件 `omui.build`、`cli`、`entry.player`、`entry.launcher`、`player`、`sdk`；`abi`、`native`、`reflect`；CTS；示例与模板 | 稳定与预览 |
 | oweb | 一棵语义树发布成站点，人、搜索引擎与 Agent 各按自己的方式读 | 路由与内容管线（`oweb`）；`reader`；`rules`；`shell`（搜索与外壳）；三个预设 | 预览 |
-| mstudio（暂名） | Live Design 的产品：应用即设计器，人与多个 Agent 在同一份设计上工作，过程可以回放成作品 | 见 §3.3 | 预览 |
+| mstudio（Meng Studio） | Live Design 的产品：应用即设计器，人与多个 Agent 在同一份设计上工作，过程可以回放成作品 | 见 §3.3 | 预览 |
 | meng | 人和 Agent 地位对等地开发与游玩的 Agent 原生游戏引擎系统 | 内核：`matter`（规律与实验室）、`cellular`、`dynamics`、`field`、`particles`、`nav`、`audio`、`video`、`input`；游戏层：`world`、`runtime`、`playtest`、桥 `meng.ui`；工具链总入口（`xtools`、检查器、试听） | 预览与实验 |
 | gongfu | 确定性、可回滚、角色即数据的格斗游戏框架 | `rules`、`data`、`present2d`、`studio`、伞包 | 实验 |
 | 作品 | 验证线：每个作品是真实可用的东西 | Quay（3D）、Kiln（2D）、Glade、Swarm、格斗、砖块、Markdown 墙、风格画廊、宣传片；系统基准与对手并排 | 各自的标注 |
@@ -107,8 +110,8 @@
 - **判据**：运行时要的留在框架，开发时才有的归产品。发布的应用带着的只有回放的播放与（按配置）生成，它们留在 omui；设计器发布时本来就不在。
 - **`omui dev` 不变**：omui 的命令行不依赖产品；它按贡献清单找“开发播放器”的提供者，装了产品就启动带设计器的那个，没装就是只有热重载与 Agent 端点的开发模式，并说出怎样装上。对外分发的工具包里两者都在，所以“应用即设计器、开发模式默认可视”（D-149）的体验不变。
 - **别的领域**：动画（`hanim.studio`）、格斗（`gongfu.studio`）、引擎的工具各有自己的主体；产品里为它们写的适配是产品的包，各自声明依赖。产品因此在引擎之上（层 5），官网用到它。
-- **要切的边**（并入 §8 的 SP2）：入口播放器的 `design` feature 与 `omui.lang.js` 的测试依赖改为对槽的一致性测试的替身；`design.ops.xdef.ts` 与 `omui design` 命令随设计器走；`omui dev` 改为按清单找提供者。
-- **名字**（未定，§11）：范式仍叫 Live Design。产品的名字本文暂用 **`mstudio`**（Meng Studio；包 `mstudio.*`，命令 `mstudio`，总入口下是 `meng studio`）。
+- **要切的边**（§8 的 SP8，在贡献清单做成之后）：入口播放器的 `design` feature 与 `omui.lang.js` 的测试依赖改为对槽的一致性测试的替身；`design.ops.xdef.ts` 与 `omui design` 命令随设计器走；`omui dev` 改为按清单找提供者；xtools 的工作区组合（它的测试导入设计器）随设计器走。
+- **名字**（已定）：范式仍叫 Live Design；产品叫 **Meng Studio**，仓库 `mstudio`，包 `mstudio.*`，命令 `mstudio`，总入口下是 `meng studio`。对外的操作名不变：`design.*` 与 MCP 的 `design_*` 是协议的一部分。
 
 ## 4. 仓库拆分
 
@@ -123,7 +126,7 @@
 | `meng-engine/omui` | `modules/projects/omui`（除 `designer`、`entry/devhost`）、`mcpp/`、`examples/`（除示例 13）、`tests/size`、`tests/plugins`、两个组件作品（`showcase/markdown-wall`、`style-gallery`）、omui 的文档 | 约 50 | mlibs、mpal、mrender、hanim、规范 |
 | `meng-engine/gongfu` | `modules/projects/gongfu` | 5 | mlibs、mrender、hanim |
 | `meng-engine/oweb` | `modules/projects/oweb` | 4 | mlibs、omui |
-| `meng-engine/mstudio`（暂名） | `omui/designer`、`omui/entry/devhost`、`design` 的目录与命令、示例 13、xtools 的工作区组合、Live Design 的评测 | 约 6 | mlibs、hanim、omui；为引擎写的适配另依赖 meng |
+| `meng-engine/mstudio` | `omui/designer`、`omui/entry/devhost`、`design` 的目录与命令、示例 13、xtools 的工作区组合、Live Design 的评测 | 约 6 | mlibs、hanim、omui；为引擎写的适配另依赖 meng |
 | `meng-engine/meng` | `modules/projects/meng`、`modules/projects/xtools` | 26 | mlibs、mrender、hanim、omui |
 | `meng-engine/showcase` | `showcase/`（除两个组件作品）、`tests/bench`、对手 | 约 18 | 以上全部 |
 | `meng-engine/site` | `site/`、`docs/` 的站点 | 1 | omui、oweb、meng、mstudio |
@@ -170,17 +173,20 @@
 
 没有徽章堆、没有更新日志、没有设计过程；这些在 `docs/` 与 mui。
 
-**单 PR，到发布水平才合入**：`main` 上只有一个种子提交（许可与一行 README）。导出物是分支 `design` 的第一个提交，开成该仓库的 PR #1；之后的工作都是这个 PR 上的检查点。各仓库的 PR 经列车交叉验证：一个仓库的提交要它自己的门通过，并且用到它的每个仓库在这个提交上通过。一个仓库到了可以发布的质量与级别才合入 `main` 并发布，次序自下而上（下层没合入，上层不合入）。下层的提交被上层钉住，所以 PR 分支不改写历史（不 rebase、不强推）。合入之前仓库的默认分支设为 `design`（或仓库先不公开），来访者看到的不是空仓库。
+**单 PR，到发布水平才合入**：`main` 上只有一个种子提交（许可与一行 README）。导出物是分支 `design` 的第一个提交，开成该仓库的 PR #1；之后的工作都是这个 PR 上的检查点。各仓库的 PR 经列车交叉验证：一个仓库的提交要它自己的门通过，并且用到它的每个仓库在这个提交上通过。一个仓库到了可以发布的质量与级别才合入 `main` 并发布，次序自下而上（下层没合入，上层不合入）。下层的提交被上层钉住，所以 PR 分支不改写历史（不 rebase、不强推），合入用合并提交、不压缩（压缩之后被钉住的提交不在 `main` 上）。仓库现在是私有的；公开时若还没合入，默认分支设为 `design`，来访者看到的不是空仓库。
 
 **omui 仓库内部分三块**：框架（语义树、视图、宿主、脚本、工具）、组件库（`components/`：`omui.ui.*`）、组件作品（`gallery/`：Markdown 墙、风格画廊）。组件与作品只用框架公开的接口，框架不依赖它们（lint）；组件库丰富之后可以独立成仓库，这三块的边界就是那时的切口。
 
-**CI**：每个仓库推送只跑 lint；车道按提交信息的 `CI:` 选（D-254 不变）；另有一个夜间作业用下层仓库各自分支的最新提交构建，提前发现断裂。hanim 在个人账号下，组织的密钥与机器人到不了它，它的合并与列车升级单独做。
+**CI**：每个仓库推送只跑 lint；车道按提交信息的 `CI:` 选（D-254 不变）；另有一个夜间作业用下层仓库各自分支的最新提交构建，提前发现断裂。一个仓库的 CI 只跑它自己的成员的测试，下层作为依赖构建、不重跑下层的测试；下层的构建结果按它的提交缓存。hanim 在个人账号下，组织的密钥与机器人到不了它，它的合并与列车升级单独做。
+
+**私有期间的两个约束**（组织是免费方案）：跨仓库取依赖要一个只读的凭据（一个仓库的 CI 自带的令牌只到它自己；hanim 的 CI 也要它，因为它依赖私有的 mlibs 与 mrender）；私有仓库的 Actions 分钟有限额，Pages 不能从私有仓库发布。所以矩阵与 Pages 在公开之前仍由 mui 跑（mui 现在是公开的），新仓库在私有期间只跑 lint 与少量车道。
 
 ### 4.4 mui
 
 - **原样保留，不删代码**；切换时打 tag `pre-split`，之后它的代码不再改（lint 拦住），事实来源是各个新仓库。以后改为私有。
 - **内部资料**：`.agents/docs`（设计、D-1 起的决策、STATUS 与归档）留在这里并继续在这里写。
 - **系统的入口**：版本列车 `train.xdef.json`、仓库表 `repos.xdef.json`、多仓库工作区（各仓库并排检出，根清单把跨仓库的包指回本地路径）、系统级的门（平台表、声明台账、发布门的对账）。
+- **分发包在这里按列车组装**：对外的工具包（`omui`、带设计器的开发播放器、开发宿主、总入口 `meng`）取自几个仓库，没有一个代码仓库能装下它而不向上依赖；候选（第 10 条门）由工作区按列车产出。
 - **改为私有带来的两件事**：整个系统的规则（现在的 `AGENTS.md`）要有一份公开的，放 `meng-engine/.github`，各仓库的 `AGENTS.md` 引用它；公开仓库的代码注释里的 D 编号指向私有的记录，对外要么保留为编号、要么在各仓库的 `docs/` 里留一页它用到的决策的摘要。
 
 ## 5. 横切系统的归属
@@ -209,14 +215,14 @@
 | `examples/`（12 个，指南的代码块引用它们） | omui |
 | `tests/bench`、对手 | showcase |
 | `tests/size`、`tests/plugins` | omui |
-| `docs/`（指南、参考） | 各项目的随项目；站点把它们组合起来 |
+| `docs/`（指南、参考） | 各项目的随项目，各是一个数据包（成员）；站点依赖这些包把它们组合起来 |
 | `docs/release.platforms.xdef.json`、`release.claims.xdef.json` | mui |
 | `.clang-format`、lint 的通用配置 | mlibs 的工具包写出并检查各仓库的副本 |
 | 像素基线、README 的图片 | 随产生它们的测试 |
 
 ## 6. 依赖机制
 
-1. **一张根表。** 每个仓库的根清单用 `[workspace.dependencies]` 列出它用到的每个外部包，写 `git` 与 `rev`；成员只写 `x.workspace = true`。跨仓库的边因此只在一个文件里出现。
+1. **一张根表。** 每个仓库的根清单用 `[workspace.dependencies]` 列出它用到的每个外部包，写 `git` 与 `rev`；成员只写 `x.workspace = true`。跨仓库的边因此只在一个文件里出现。平台块、feature 与构建依赖里的继承（901 条里都有）还没试过：SP3 先在十个成员上做，再全量。
 2. **用 `rev`。** 提交固定，不需要提交 `mcpp.lock`；分支只在夜间作业里用。
 3. **根钉住整张图。** 键是按包的，所以根表列出传递用到的每一个下层包（omui 约 70 行，meng 与 showcase 约 150 行），由工具生成，不手写。
 4. **版本列车。** mui 的 `train.xdef.json` 记每个仓库的一个提交；`sync` 按它写各仓库的根表。一次升级自下而上：下层的提交进列车，上层各一个改根表的提交。
@@ -227,7 +233,7 @@
 ## 7. 切换
 
 1. 条件：§8 的 SP0–SP8 完成；每个目标仓库的导出物在 mui 的 CI 里从零构建并通过它的全部测试；系统级的预检用导出物通过。
-2. 自下而上推送：mlibs、mpal → mrender → hanim → omui、gongfu → oweb、meng → mstudio → showcase、site。每个仓库：种子提交，分支 `design` 上导出物的一个提交，开 PR #1，把它的提交写进列车，跑它的 CI，再推上一层。
+2. 仓库与种子提交已有。自下而上推送：mlibs、mpal → mrender → hanim → omui、gongfu → oweb、meng → mstudio → showcase、site。每个仓库：种子提交，分支 `design` 上导出物的一个提交，开 PR #1，把它的提交写进列车，跑它的 CI，再推上一层。
 3. `Sunrisepeak/Hanim`：原来的树打 tag `legacy-2024`，新的树作为一个 PR 替换它。
 4. mui：打 tag `pre-split`，代码原样留着、不再改；PR #1 在此之前合入 `main`。之后改为私有（§4.4）。
 5. 之后 0.1.0 方案剩下的任务在各自仓库的 PR 上做；发布门由 mui 的工作区按列车对账，第 11 条门改为“每个仓库的导出物各自从零构建并通过全部测试，导出物里没有内部资料”。
@@ -238,16 +244,16 @@
 |---|---|---|
 | SP0 | 工作区里未提交的改动进 PR；工具链升到最新（mcpp 已在 2026-12-17 升到 2026.12.13.2；mtest、os、cmdline 待升），`mcpp clean --stale`，本机全量预检 | 预检全部成员通过 |
 | SP1 | 仓库表 `repos.xdef.json`（仓库 → 路径、层、依赖的仓库）；lint `project-dag` 按它检查仓库之间无环 | lint 0；表覆盖每个成员与每个顶层目录 |
-| SP2 | 切边：`meng.runtime` 的测试对 gongfu 的依赖；xtools 对 `gongfu.studio` 与 `hanim.studio` 的硬依赖改为贡献清单；`tests/bench` 与作品归到层 5；设计器出 omui（§3.3：槽的一致性测试、入口播放器的 `design` feature 与 `omui.lang.js` 的测试依赖、`design` 的目录与命令、`omui dev` 按清单找提供者）。hanim 的包改名 | lint 0；所属成员的测试 |
+| SP2 | 切边：`meng.runtime` 的测试对 gongfu 的依赖；xtools 对 `gongfu.studio` 与 `hanim.studio` 的硬依赖改为贡献清单；`tests/bench` 与作品归到层 5。改名一次改完：hanim 的包（`sunrisepeak.hanim.*`）；作品、官网与基准的包不再带 `omui.`（`showcase.<名>`、`site`、`showcase.bench`）；xtools 成为 `meng.cli` | lint 0；所属成员的测试 |
 | SP3 | 901 条跨仓库的边收到根表（先仍写 `path`），成员写 `x.workspace = true` | 全量构建与原来逐位相同的测试结果 |
-| SP4 | devtools 按 §5.1 分开（RL7、RL8） | `lint --self-test`；每个部分只依赖它那一层 |
+| SP4 | devtools 按 §5.1 分开（RL7、RL8）；贡献清单做成；跨仓库的规则数据（能力的 owner、xdef 的种类、成熟度）由各仓库导出，上层的 lint 从依赖的检出里读 | `lint --self-test`；每个部分只依赖它那一层；一条规则在导出物里与在 mui 里结论相同 |
 | SP5 | 目录归位：`mcpp/`、`examples/`、`tests/`、`docs/` 按 §5.2；`spec/` 改 git 依赖 | 全量预检 |
 | SP6 | 每个仓库的 README（lint `readme`）、`AGENTS.md`、STATUS、车道数据、`repo.xdef.json` | lint 0 |
 | SP7 | 导出：`split` 按仓库表导出，改写根表与地址，检查没有内部资料；CI 的 `split` 车道一个仓库一行 | 每行从零构建并通过测试 |
-| SP8 | mstudio 立项：身份、README、Agent 面；设计器、开发宿主、开发播放器、示例 13 与评测归到它的目录 | 它的导出物构建并通过测试；没装它时 `omui dev` 仍能用并说出怎样装上 |
+| SP8 | mstudio 立项：身份、README、Agent 面；槽的一致性测试进 omui；设计器、目录与命令、开发宿主、开发播放器、示例 13、工作区组合与评测归到它的目录；`omui dev` 按清单找提供者 | 它的导出物构建并通过测试；没装它时 `omui dev` 仍能用并说出怎样装上；编辑到像素仍是 1 帧 |
 | SP9 | 切换（§7） | 每个新仓库的 CI；mui 的工作区按列车通过系统级预检 |
 
-次序：SP0 → SP1 → SP2、SP3（可并行）→ SP4 → SP5、SP6 → SP7、SP8 → SP9。SP4 最大。0.1.0 方案里跨层的在制任务（UI5、UI7、CF5）在 SP9 之前收口，免得带着跨仓库的改动切换。
+次序：SP0 → SP1 → SP2、SP3（可并行）→ SP4 → SP5、SP6、SP8 → SP7 → SP9。SP4 最大。粗估 30–40 个检查点（SP0 2、SP1 1、SP2 4–6、SP3 2–3、SP4 8–12、SP5 3、SP6 3、SP7 3–4、SP8 3–4、SP9 2）；这是估计，SP1 之后按仓库表重估。0.1.0 方案里跨层的在制任务（UI5、UI7、CF5）在 SP9 之前收口，免得带着跨仓库的改动切换。
 
 ## 9. 风险
 
@@ -262,6 +268,10 @@
 | PR 分支被改写 | 上层钉住的提交消失 | 不 rebase、不强推；lint 检查列车里的提交可达 |
 | 上层的 CI 从源码构建下层 | 与现在的全量构建相当，没有变快 | 沿用 mcpp 的全局构建缓存 |
 | Pages 地址变化 | 站点的基路径与预算 | 导出时改写，站点的检查在新地址上重跑 |
+| CI 的总量变大 | 现在一次构建服务全部成员；拆开后 mlibs 在十个仓库的 CI 里各构建一次 | 只跑自己的测试；按下层的提交缓存构建结果；车道按需；矩阵在节点上按列车跑一次 |
+| 私有仓库的 CI 分钟与 Pages | 免费方案的限额；macOS 与 Windows 的分钟按倍数计 | 公开之前矩阵与 Pages 留在 mui；公开的时间见 §11 |
+| Windows 上的路径长度 | git 依赖检出在 mcpp 的目录下，路径比现在深 | SP7 的演练里有 Windows 一行 |
+| 读整个仓库的规则与测试 | 红 135 出过一次：拆分后的测试假定整个仓库在场 | SP4 的规则数据随仓库导出；SP7 的每一行都从零开始 |
 
 ## 10. 做法的次序（D-185）
 
@@ -271,16 +281,11 @@
 
 ## 11. 未定的
 
-1. **产品的名字。** 范式叫 Live Design 不变。三个方向：
-   - 主品牌加通用词：**Meng Studio**（`mstudio`）。引擎的编辑器通常这样叫，不必再教一个新词；各领域已有的 `hanim.studio`、`gongfu.studio` 正好是接进它的部分。搜索（2026-12-17，一次）：没有同名的知名开发工具，`mstudio` 有几个不相干的小项目与两家工作室的域名。
-   - 家族里的新词：`mstage`（人与 Agent 在台上导演，过程是一场演出；与现有的 show、director、film 一套词一致）。搜索一次，没有完全同名者，相近的有 MDstage、Mostage。
-   - 描述性的：Live Designer（`live-designer`）。一看就懂，但 “LiveDesign” 是 Schrödinger 的协同设计平台的产品名（2014 年起），命令不能叫 `ld`。
-   这些只是一次网页搜索的结果，不是商标检索；定名前要查商标与域名。
-2. 合入之前各仓库是不公开，还是公开并把默认分支设为 `design`。
-3. 工具链总入口的名字（RL7 留下的）：倾向命令 `meng`、包 `meng.cli`；它在 meng 仓库，运行时按清单发现 mstudio 与 gongfu 的入口。
-4. `meng-engine/site` 的 Pages 地址与域名。
-5. `mcpp.lock` 是否提交（现在不提交）：本文先用根表的确切版本与覆盖。
-6. mui 改为私有的时间，以及公开的决策摘要写到什么粒度。
+1. **什么时候公开。** 私有期间的约束见 §4.3。三个时点可选：现在（每个仓库先只有种子提交）；切换那天（导出物进各仓库的 PR 时）；各自合入 `main` 时。本文提议切换那天：CI 分钟与 Pages 在那天开始需要，而内容那时已经过了导出演练。
+2. `meng-engine/site` 的 Pages 地址与域名。
+3. `mcpp.lock` 是否提交（现在不提交）：本文先用根表的确切版本与覆盖。
+4. mui 改为私有的时间（它私有之后系统级的矩阵也受分钟限额），以及公开的决策摘要写到什么粒度。
+5. Meng Studio 的商标与域名的检索（§13 的品牌一行）。
 
 ## 12. 决策（提议）
 
@@ -289,7 +294,7 @@
 | D-291 | 项目拆到 `meng-engine` 组织下，每个品牌一个仓库；omui 是 meng 的 UI 框架 |
 | D-292 | hanim 在 `Sunrisepeak/hanim`；包 `sunrisepeak.hanim.*`，模块 `hanim.*` |
 | D-293 | mpal 暂在 `meng-engine/mpal`，包名 `mcpplibs.mpal` 不变 |
-| D-294 | Live Design 分内核（mlibs）、运行时的最小底座（omui：槽、源的接口、增量求值、回放的播放，带槽的一致性测试）与产品（独立仓库，暂名 `mstudio`，层 5：设计器与各场景的适配、目录、开发宿主、界面）；`omui dev` 按清单找提供者 |
+| D-294 | Live Design 分内核（mlibs）、运行时的最小底座（omui：槽、源的接口、增量求值、回放的播放，带槽的一致性测试）与产品 Meng Studio（仓库 `meng-engine/mstudio`，层 5：设计器与各场景的适配、目录、开发宿主、界面）；`omui dev` 按清单找提供者；`design.*` 的操作名不变 |
 | D-295 | 依赖按 git 的提交，不发布到索引；每个仓库一张根表，成员继承 |
 | D-296 | 版本列车与仓库表是 mui 里的数据；根表由工具生成 |
 | D-297 | 新仓库不带历史；mui 原样保留并继续放内部资料与系统的入口，切换后代码不再改，以后改为私有 |
@@ -300,3 +305,27 @@
 | D-302 | 切换的条件是每个仓库的导出物在 mui 的 CI 里从零构建并通过测试；取代 D-232 的“过了发布门再拆” |
 | D-303 | 第 11 条发布门按仓库写；仓库之间无环由 lint 按仓库表检查 |
 | D-304 | 切换之前跨层的在制任务先收口；切换之后的任务在各自的仓库里做 |
+| D-305 | 工具链的总入口：命令 `meng`，包 `meng.cli`，在 meng 仓库；运行时按清单发现 Meng Studio 与 gongfu 的入口（定下 D-278 留的名字） |
+| D-306 | 对外的分发包与候选由 mui 的工作区按列车组装 |
+| D-307 | 合入用合并提交，不压缩；一个仓库的 CI 只跑自己的成员的测试 |
+| D-308 | 作品、官网与基准的包不带 `omui.` 前缀；跨仓库的规则数据由各仓库导出 |
+| D-309 | 仓库在切换那天公开（提议，§11）；之前矩阵与 Pages 留在 mui |
+
+## 13. 多视角自我 review（2026-12-17，AGENTS §6 的角度）
+
+| 角度 | 发现 | 改动或去向 |
+|---|---|---|
+| 架构 | 设计器移到层 5 之后，xtools 的工作区组合（它的测试导入设计器）成了向上的边；对外的工具包要同时装 omui 的工具与产品的开发播放器，放在任何一个代码仓库里都要向上依赖 | 工作区组合随设计器走（§3.3）；分发包在 mui 的工作区按列车组装（§4.4，D-306） |
+| 次序 | “`omui dev` 按清单找提供者”要贡献清单，而它是 RL7、RL8 的东西，还没做；第二版把设计器的搬出排在它前面 | 设计器的搬出从 SP2 移到 SP8，在 SP4 之后（§8） |
+| 一致性 | 作品与基准的包叫 `omui.showcase.*`、`omui.bench`，官网叫 `omui.site`，而它们多数是引擎的作品；总入口的内部代号还在 | 改名一次改完，并入 SP2（D-308） |
+| 稳定性 | 压缩合入会让上层钉住的提交离开 `main`；跨仓库的范围请求随索引浮动（当天实际发生） | 合并提交、不压缩（D-307）；根表钉确切版本（§6 第 6 条） |
+| 质量 | 读整个仓库的规则（能力的 owner、xdef 的种类、成熟度）拆开后看不到别的仓库；“编辑到像素 1 帧”跨两个仓库 | 规则的数据随仓库导出（SP4）；槽的一致性测试由 omui 持有（§3.3） |
+| 性能与资源 | 性能数字与体积不受仓库边界影响；CI 的总量变大（下层在每个上层的 CI 里重建） | 只跑自己的测试、按下层的提交缓存（§4.3）；记入风险 |
+| 跨平台 | git 依赖的检出让 Windows 上的路径更深；私有仓库没有免费的 macOS 与 Windows 分钟 | 演练里有 Windows 一行；公开之前矩阵留在 mui（§4.3） |
+| 复用与收敛 | 没有新造机制：导出用已有的 `split`，发现用 RL7 的贡献清单，一致性测试用 `mlibs.cts`，覆盖与继承是 mcpp 的；新增的数据只有仓库表与列车 | — |
+| 简洁 | 十一个仓库里 mpal（1 个包）、oweb（4 个）、gongfu（5 个）很小，每个仍要一套 lint、CI 与文档 | 同一个形状与共用工作流压低这份成本；不合并，因为各是一个品牌（前提 2） |
+| 技术水平（D-185） | 切换是一个每轮都验证的状态而不是一次事件，系统是一组提交的值：这两点成立的前提是 SP7 的演练真的每个仓库一行 | SP7 的验证写明“每行从零构建并通过测试” |
+| 品牌 | 名字的检索只有一次网页搜索；`mstudio` 有几个不相干的小项目 | §11 第 5 条 |
+| 规则 | AGENTS 里有六处在切换那天不再成立：同一个 PR、根清单只有 `[workspace]`、成员之间只用 `path`、`mcpp.lock` 不提交、包的身份就是模块名（hanim 是例外）、`modules/` 的布局 | SP6 改 AGENTS；现在不改，方案通过 review 之后改 |
+| 进度 | 0.1.0 的 60 个任务里 25 个在制；SP 再加 30–40 个检查点，其中 SP4 把 RL7–RL9 提前 | §8 的粗估；SP1 之后重估，并在 STATUS 里按任务号记 |
+| 没有验证的 | 平台块与 feature 里的继承；私有仓库之间的 git 依赖在 CI 里的凭据；根表 150 行时的解析时间；GitHub 免费方案的限额按公开的说明写，没有在这个组织上量过 | SP3 与 SP7 各自先做小的一步 |

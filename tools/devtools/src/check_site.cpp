@@ -221,6 +221,24 @@ int site(const fs::path& root, const fs::path& built, const fs::path& given_omui
             const json playing = replay(json::object());
             const std::size_t steps = at(dig(playing, "data"), "steps").is_array() ? at(dig(playing, "data"), "steps").size() : 0;
             step(truthy(dig(playing, "data", "playing")) && steps >= 8, std::format("its design plays in place: {} steps", steps), playing);
+            // Its sound (AG8): nothing of it fetched while it is off (as the page opens); turned on — a real press of the
+            // card's Sound — fetched then, and played by the page's own player in step with the show: where it is
+            // against where the show is, every frame, after each beat's call has settled.
+            const auto sound_fetched = [&] {
+                return truthy(script.value("performance.getEntriesByType('resource').some(e => e.name.includes('/sound/show.webm'))"));
+            };
+            step(!sound_fetched(), "its sound: nothing of it fetched while it is off");
+            step(press("sound"), "the person turns its sound on");
+            script.sleep(3000);
+            const json heard = [&] {
+                const json said = script.value("window.omuiSoundDrift ? JSON.stringify(window.omuiSoundDrift()) : '{}'");
+                return json::parse(said.is_string() ? said.get<std::string>() : std::string("{}"), nullptr, false);
+            }();
+            const double apart = number(at(heard, "max")), apart95 = number(at(heard, "p95"));
+            step(sound_fetched() && truthy(at(heard, "playing")) && number(at(heard, "samples")) >= 60 && apart <= 1.0 / 60,
+                 std::format("its sound fetched then, in step with the show: {:.0f} frames compared, at most {:.1f} ms apart (95% within {:.1f})",
+                             number(at(heard, "samples")), apart * 1000, apart95 * 1000),
+                 heard);
             script.sleep(1200);
             (void)mark("design");
             (void)script.screenshot(pictures / "design.png");

@@ -54,8 +54,9 @@ int main(int argc, char** argv) {
         const rhi::Caps& caps = on.caps();
         auto played = quay::picture::Played::make(on, width, height);
         expect(fatal(played.has_value())) << (played ? "" : played.error());
-        std::vector<double> took;
+        std::vector<double> took, cpu;  // each frame: all of it (the wait for the device included), and what the CPU spent until it was submitted
         took.reserve(frames);
+        cpu.reserve(frames);
         const std::uint32_t warming = std::min(frames, 10u);
         for (std::uint32_t frame = 0; frame < frames + warming; ++frame) {
             played->again_if_over();  // untimed, as the bench leaves it out
@@ -63,14 +64,34 @@ int main(int argc, char** argv) {
             const auto done = played->frame();
             expect(fatal(done.has_value())) << (done ? "" : done.error());
             // The first ten (fewer where few are timed) warm the page's pipelines and caches, as the bench's warm-up does.
-            if (frame >= warming) took.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begun).count());
+            if (frame >= warming) {
+                took.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begun).count());
+                cpu.push_back(*done);
+            }
         }
+        // The frames as they came (where the slow ones fall says whether a page's pipelines were still being made, or
+        // the frame is slow whenever), then in order.
+        const std::vector<double> in_order = took;
         std::ranges::sort(took);
         const auto at = [&](double share) { return took[std::min(took.size() - 1, static_cast<std::size_t>(share * static_cast<double>(took.size())))]; };
-        const double p50 = at(0.5), p99 = at(0.99), worst = took.back();
+        const double p50 = at(0.5), p95 = at(0.95), p99 = at(0.99), worst = took.back();
         const auto& last = played->drawn().last();
-        std::println("Quay at {}×{} on {} ({}{}): {} frames, p50 {:.2f} ms, p99 {:.2f} ms, worst {:.2f} ms; {} draws, {} lights, {} views of lamps", width, height, caps.device, rhi::name(caps.backend),
-                     caps.software ? ", software: not performance" : "", took.size(), p50, p99, worst, last.draws, last.lamps, last.lamp_views);
+        std::println("Quay at {}×{} on {} ({}{}): {} frames, p50 {:.2f} ms, p95 {:.2f} ms, p99 {:.2f} ms, worst {:.2f} ms; {} draws, {} lights, {} views of lamps", width, height, caps.device, rhi::name(caps.backend),
+                     caps.software ? ", software: not performance" : "", took.size(), p50, p95, p99, worst, last.draws, last.lamps, last.lamp_views);
+        std::vector<double> cpu_sorted = cpu;
+        std::ranges::sort(cpu_sorted);
+        const auto cpu_at = [&](double share) { return cpu_sorted[std::min(cpu_sorted.size() - 1, static_cast<std::size_t>(share * static_cast<double>(cpu_sorted.size())))]; };
+        std::println("CPU until submitted (step, the guide's choice, the picture, the recording; the program's, in WebAssembly): p50 {:.2f} ms, p95 {:.2f}, p99 {:.2f}, worst {:.2f}; the rest of a frame is the wait for the device",
+                     cpu_at(0.5), cpu_at(0.95), cpu_at(0.99), cpu_sorted.back());
+        std::vector<std::size_t> order(in_order.size());
+        std::iota(order.begin(), order.end(), std::size_t{0});
+        std::ranges::sort(order, [&](std::size_t one, std::size_t other) { return in_order[one] > in_order[other]; });
+        std::string slowest;
+        for (std::size_t rank = 0; rank < std::min<std::size_t>(order.size(), 8); ++rank) slowest += std::format(" #{} {:.1f} (cpu {:.1f})", order[rank], in_order[order[rank]], cpu[order[rank]]);
+        std::println("over 16.7 ms: {} of {} frames; the slowest (frame number, ms):{}", std::ranges::count_if(in_order, [](double frame) { return frame > 16.7; }), in_order.size(), slowest);
+        std::string firsts;
+        for (std::size_t frame = 0; frame < std::min<std::size_t>(in_order.size(), 30); ++frame) firsts += std::format(" {:.1f}", in_order[frame]);
+        std::println("the first 30 frames (ms):{}", firsts);
         std::println("evidence quay-web-p99-ms: {:.2f}", p99);
         if (!caps.software) expect(le(p99, 16.7)) << std::format("D-187 on a browser: p99 {:.2f} ms against 16.7", p99);
     };

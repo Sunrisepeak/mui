@@ -40,7 +40,7 @@ struct Stage {
     player::Player                      page;
     std::optional<generate::Generation> generation;
 
-    Stage(const player::Manifest& manifest, const std::string& replay, const std::string& show)
+    Stage(const player::Manifest& manifest, const std::string& replay, const std::string& show, std::string sound = {})
         : host({.level = HeadlessLevel::pixels, .size = manifest.size}), page(host.runtime(), manifest, {lang::js::typescript(), lang::js::javascript()}) {
         expect(fatal(page.start().has_value()));
         settle();
@@ -48,6 +48,7 @@ struct Stage {
                            generate::GenerationOptions{.replay = replay,
                                                        .replay_file = "main.replay.xdef.json",
                                                        .replay_course = "o",
+                                                       .replay_sound = std::move(sound),
                                                        .replay_show = show,
                                                        .replay_show_file = "main.show.timeline.xdef.json",
                                                        .show = [this](const std::map<std::string, std::string>& texts) -> std::expected<void, std::string> {
@@ -393,6 +394,89 @@ static UTest cases{"site.show", [] {
         stage.settle();
         expect(eq(stage.apart(stage.shot(), step_of[0]), std::uint64_t{0})) << "with less motion too, the show ends on the page as it ships";
         stage.host.runtime().set_reduce_motion(false);
+    };
+
+    "the show's sound (AG8): off until turned on; on, the page's player told where the show is — each beat, paused, gone to, faster, unseen, the end"_test = [] {
+        const Site site = read_site();
+        // A host with a player of its own (the page's): what it is told, when, on the runtime's clock.
+        struct Told {
+            std::string url;
+            double      at = 0, rate = 0, when = 0;
+        };
+        auto told = std::make_shared<std::vector<Told>>();
+        Stage* staged = nullptr;
+        const auto listen = [&](Runtime& runtime) {
+            Runtime::NativeSurfaces surfaces = runtime.native_surfaces();
+            surfaces.play_recording = [told, &staged](std::string_view url, double at, double rate) {
+                told->push_back({std::string(url), at, rate, staged ? staged->host.now().count() : 0});
+                return true;
+            };
+            runtime.set_native_surfaces(std::move(surfaces));
+        };
+        Stage stage(*site.manifest, site.replay, site.show, "sound/show.webm");
+        staged = &stage;
+        listen(stage.host.runtime());
+        const std::vector<double> beats = stage.where().beats;
+        expect(fatal(beats.size() >= 4));
+        std::vector<double> starts{0};
+        for (const double beat : beats) starts.push_back(starts.back() + beat);
+        const auto near = [](double a, double b) { return std::abs(a - b) <= 1.0 / 120; };
+
+        // Played with the sound off (as the page opens): the player told nothing — nothing of it is fetched.
+        const auto frames = [&](double length) {
+            for (const double until = stage.host.now().count() + length; stage.host.now().count() < until - 1e-9;)
+                (void)stage.host.step({}, seconds(stage.host.now().count() + 1.0 / 60));
+        };
+        expect(fatal(stage.invoke(Value{}.set("from", 1)).exit_code().value_or(-1) == 0));
+        frames(0.5);
+        expect(told->empty()) << std::format("{} calls with the sound off", told->size());
+        const NodeId button = stage.host.runtime().find(std::format("{}/dock/replay/controls/sound", generate::Replayer::slot));
+        expect(stage.host.runtime().valid(button)) << "the card's Sound, where the host can play it";
+
+        // Turned on, half a second into the first beat: played from there, at its speed.
+        expect(fatal(stage.invoke(Value{}.set("sound", true)).exit_code().value_or(-1) == 0));
+        expect(fatal(!told->empty()));
+        expect(eq(told->back().url, std::string("sound/show.webm")) && eq(told->back().rate, 1.0) && told->back().at > 0.3 && told->back().at < beats[0])
+            << std::format("{} at {:.3f} × {}", told->back().url, told->back().at, told->back().rate);
+        // Each beat begun: told where the show is — the beat's start, the next each time — so what drifted is put right.
+        const std::size_t before = told->size();
+        for (int frame = 0; frame < 60 * 8 && told->size() < before + 2; ++frame) (void)stage.host.step({}, seconds(stage.host.now().count() + 1.0 / 60));
+        expect(fatal(told->size() >= before + 2));
+        for (std::size_t call = before; call < before + 2; ++call)
+            expect(near(told->at(call).at, starts[call - before + 1]) && eq(told->at(call).rate, 1.0))
+                << std::format("beat {}: told {:.3f}, it begins at {:.3f}", call - before + 2, told->at(call).at, starts[call - before + 1]);
+
+        // Paused part way: held where it stopped.
+        frames(0.4);
+        const double time = stage.invoke(Value(Value::Map{})).data_value()->get("time")->as_double();
+        expect(fatal(stage.invoke(Value{}.set("pause", true)).exit_code().value_or(-1) == 0));
+        expect(eq(told->back().rate, 0.0) && near(told->back().at, time)) << std::format("paused: told {:.3f} × {}, the show at {:.3f}", told->back().at, told->back().rate, time);
+        // A step gone to: held at its start.
+        expect(fatal(stage.invoke(Value{}.set("at", 3)).exit_code().value_or(-1) == 0));
+        expect(eq(told->back().rate, 0.0) && near(told->back().at, starts[2])) << std::format("gone to step 3: told {:.3f}", told->back().at);
+        // Played faster from step 2: its rate the show's.
+        expect(fatal(stage.invoke(Value{}.set("from", 2).set("speed", 2.0)).exit_code().value_or(-1) == 0));
+        expect(eq(told->back().rate, 2.0) && near(told->back().at, starts[1])) << std::format("from step 2 at 2×: told {:.3f} × {}", told->back().at, told->back().rate);
+        // Unseen (the tab hidden): held; seen again: on from there.
+        frames(0.25);
+        omui::window().set_shown(false);
+        frames(1.0 / 60);
+        expect(eq(told->back().rate, 0.0)) << "unseen: held";
+        const double held_at = told->back().at;
+        frames(3);
+        omui::window().set_shown(true);
+        frames(1.0 / 60);
+        expect(eq(told->back().rate, 2.0) && near(told->back().at, held_at)) << std::format("seen again: told {:.3f} × {}, held at {:.3f}", told->back().at, told->back().rate, held_at);
+        // To its end: stopped.
+        for (int frame = 0; frame < 60 * 60 && !stage.where().ended; ++frame) (void)stage.host.step({}, seconds(stage.host.now().count() + 1.0 / 60));
+        expect(stage.where().ended && told->back().url.empty()) << "at the end, stopped";
+        // Off: stopped, and told nothing more as it plays.
+        expect(fatal(stage.invoke(Value{}.set("from", 1).set("sound", false)).exit_code().value_or(-1) == 0));
+        const std::size_t quiet = told->size();
+        frames(3);
+        expect(eq(told->size(), quiet)) << "off: nothing more";
+        (void)stage.invoke(Value{}.set("stop", true));
+        std::println("    the show's sound: {} calls; each beat's start, paused, gone to, 2×, unseen and seen, the end", told->size());
     };
 
     "the show's film is the page: its frame at t is the page's at t, to the byte, start to end (AG4; one evaluation)"_test = [] {

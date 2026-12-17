@@ -300,6 +300,41 @@ mesh::Assets Picture::assets(bool shadows) const noexcept {
     return {meshes_, materials_, shadows ? std::span<const geom::Bvh* const>(trees_) : std::span<const geom::Bvh* const>(), textures_};
 }
 
+void keep(const State& state, Poses& into) {
+    into.keeper = state.keeper.at, into.yaw = state.keeper.yaw, into.pitch = state.keeper.pitch;
+    into.wardens.clear(), into.facing.clear();
+    for (const Warden& warden : state.wardens) into.wardens.push_back(warden.at), into.facing.push_back(warden.facing);
+}
+
+Vec3 Picture::place_of(const State& state, std::size_t warden) const {
+    const Vec3 now = state.wardens[warden].at;
+    if (!between_.before || warden >= between_.before->wardens.size()) return now;
+    const Vec3 before = between_.before->wardens[warden];
+    return before + (now - before) * between_.alpha;
+}
+Vec3 Picture::facing_of(const State& state, std::size_t warden) const {
+    const Vec3 now = state.wardens[warden].facing;
+    if (!between_.before || warden >= between_.before->facing.size()) return now;
+    const Vec3 before = between_.before->facing[warden];
+    const Vec3 mixed = before + (now - before) * between_.alpha;
+    const float length = math::length(mixed);
+    return length > 1e-4f ? mixed * (1 / length) : now;
+}
+Vec3 Picture::eye_of(const State& state) const {
+    const Vec3 now = quay::eye(state);
+    if (!between_.before) return now;
+    return between_.before->keeper + (state.keeper.at - between_.before->keeper) * between_.alpha + (now - state.keeper.at);
+}
+Vec3 Picture::looking_of(const State& state) const {
+    if (!between_.before) return quay::looking(state);
+    const auto yaw = static_cast<double>(between_.before->yaw + (state.keeper.yaw - between_.before->yaw) * between_.alpha);
+    const auto pitch = static_cast<double>(between_.before->pitch + (state.keeper.pitch - between_.before->pitch) * between_.alpha);
+    return {static_cast<float>(det::sin(yaw) * det::cos(pitch)), static_cast<float>(det::sin(pitch)), static_cast<float>(-det::cos(yaw) * det::cos(pitch))};
+}
+double Picture::time_of(const State& state) const {
+    return static_cast<double>(state.frame) - (between_.before ? 1.0 - static_cast<double>(between_.alpha) : 0.0);
+}
+
 // The wardens bent by their skeletons: walking (legs and arms swinging, the hips bobbing), standing to look about,
 // aiming (the gun arm raised), or lying where they fell.
 void Picture::pose(const State& state) {
@@ -308,20 +343,20 @@ void Picture::pose(const State& state) {
         std::ranges::copy(skeleton_.rest(), posed_.begin());
         const bool down = warden.health <= 0;
         const bool still = warden.mind == Mind::search && math::length(math::Vec3{warden.heading_for.x - warden.at.x, 0, warden.heading_for.z - warden.at.z}) < 1.5f;
-        const double phase = static_cast<double>(state.frame) * 2 * pi * 1.6 / steps_per_second + static_cast<double>(index) * 1.7;
+        const double phase = time_of(state) * 2 * pi * 1.6 / steps_per_second + static_cast<double>(index) * 1.7;
         const float swing = down || still ? 0.0f : 0.5f, step = static_cast<float>(det::sin(phase));
         posed_[leg_left].rotation = Quat::about({1, 0, 0}, swing * step);
         posed_[leg_right].rotation = Quat::about({1, 0, 0}, -swing * step);
         posed_[arm_left].rotation = Quat::about({1, 0, 0}, -0.6f * swing * step);
         posed_[arm_right].rotation = warden.mind == Mind::chase ? Quat::about({1, 0, 0}, 1.45f) : Quat::about({1, 0, 0}, 0.6f * swing * step);
         posed_[hips].translation.y += 0.03f * swing * static_cast<float>(std::abs(det::cos(phase)));
-        if (still) posed_[head].rotation = Quat::about({0, 1, 0}, static_cast<float>(det::sin(static_cast<double>(state.frame) * 0.05)) * 0.6f);
+        if (still) posed_[head].rotation = Quat::about({0, 1, 0}, static_cast<float>(det::sin(time_of(state) * 0.05)) * 0.6f);
         if (down) posed_[hips].translation.y = 0.2f, posed_[hips].rotation = Quat::about({1, 0, 0}, static_cast<float>(pi / 2));
         skeleton::model(skeleton_, posed_, model_);
         skeleton::skin(skeleton_, model_, skin_);
         geom::ClusteredMesh& bent = made_[first_body + index];
         mesh::bend(body_, skin_, bent, room_);
-        const math::Mat4 where = placed(warden.at, {1, 1, 1}, facing_turn(warden.facing));
+        const math::Mat4 where = placed(place_of(state, index), {1, 1, 1}, facing_turn(facing_of(state, index)));
         put(world_, {.id = warden_ids + index + 1, .mesh = first_body + static_cast<std::uint32_t>(index), .material = warden_rust, .world = where, .bounds = geom::bounds(bent.mesh)});
         // Its eye: on the head's front, the colour of its mind; gone when it is down.
         const math::Vec3 eye_at = math::point(where * model_[head], {0, 0.05f, -0.19f});
@@ -388,8 +423,8 @@ void Picture::marks(const State& state) {
 // The rain about the eye: drops falling in the box that goes with it and splashes where drops meet the ground, each
 // lit by the lamps (and the beacon) as far as it is from them — rain is seen where light falls through it.
 void Picture::weather(const State& state) {
-    const math::Vec3 eye = quay::eye(state);
-    const float seconds = static_cast<float>(state.frame) / steps_per_second;
+    const math::Vec3 eye = eye_of(state);
+    const float seconds = static_cast<float>(time_of(state)) / steps_per_second;
     const float worked = std::min(1.0f, static_cast<float>(state.keeper.lighting) / steps_per_second), lit = state.outcome == Outcome::won ? 1.0f : worked;
     const math::Vec3 beacon = state.beacon + math::Vec3{0, beacon_height, 0};
     const auto light_at = [&](math::Vec3 at) {
@@ -432,14 +467,15 @@ void Picture::weather(const State& state) {
                 mrender::particle::Batch{.particles = splashes_, .blend = mrender::particle::Blend::add, .soft = 0.02f, .id = splash_id}};
 }
 
-void Picture::prepare(const State& state) {
+void Picture::prepare(const State& state, Between between) {
+    between_ = between;
     world_.settle();  // the last frame's changes: this frame's are kept for whichever pass draws it
     pose(state);
     lights(state);
     marks(state);
     weather(state);
     // The view from the watchkeeper's eye, 100° across.
-    const math::Vec3 eye = quay::eye(state), look = looking(state);
+    const math::Vec3 eye = eye_of(state), look = looking_of(state);
     const double half_across = static_cast<double>(view_half_angle) * pi / 180;
     const auto vertical = static_cast<float>(2 * det::atan(det::sin(half_across) / det::cos(half_across) / static_cast<double>(view_aspect)));
     view_ = {.view = math::look_at(eye, eye + look, {0, 1, 0}), .projection = math::perspective(vertical, view_aspect, 0.05f, 160.0f)};
@@ -453,9 +489,9 @@ void Picture::prepare(const State& state) {
     scene::extract(world_, view_, seen_);  // its lists emptied and filled again: no allocation on a steady frame
 }
 
-const mesh::Targets& Picture::draw(const State& state, const Frame& frame) {
+const mesh::Targets& Picture::draw(const State& state, const Frame& frame, Between between) {
     // docs: draw
-    prepare(state);
+    prepare(state, between);
     // The reference's shadows are traced through each mesh's tree: the bent bodies' made again (a device's maps need none).
     if (frame.shadows)
         for (std::size_t warden = 0; warden < bodies(); ++warden) grown_[body_mesh(warden)] = geom::bvh_of(made_[body_mesh(warden)].mesh);

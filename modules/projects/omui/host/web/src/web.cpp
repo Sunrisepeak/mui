@@ -162,6 +162,12 @@ struct Web::Impl {
         runtime->set_clipboard([] { return page::clipboard(); }, [](std::string_view t) { page::set_clipboard(t); });
         // A page has an address: a link without a scheme is one of its own site, followed as the browser follows it.
         runtime->set_url_opener([](std::string_view url) { return page::open_url(url); }, true);
+        // A recording beside the interface (a show's sound): the page's own player, on the page's clock.
+        if (page::exists()) {
+            Runtime::NativeSurfaces surfaces = runtime->native_surfaces();
+            surfaces.play_recording = [](std::string_view url, double at, double rate) { return page::play_recording(url, at, rate); };
+            runtime->set_native_surfaces(std::move(surfaces));
+        }
         runtime->set_file_offer([](const Runtime::OfferedFile& file) { return page::offer_file(file.name, file.type, file.bytes); });
         runtime->set_svg_capture([this](Rect region) -> std::expected<std::string, ViewFailure> {
             const mrender::Resources resources{&runtime->images(), glyphs.get()};
@@ -536,6 +542,7 @@ struct Web::Impl {
                 runtime->set_route(page::route());
                 route_shown = runtime->route_revision();
             }
+        page::frame_began();  // what a recording's clock is anchored to, in the page's time
         FrameInput in;
         in.events = std::move(events);
         in.present_at = now + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(1.0 / 60));

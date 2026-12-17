@@ -96,6 +96,13 @@ struct ToyPackage {
         bool data = false;
     };
     std::vector<File>     files;
+    // Files served beside the page at `path` (relative to it, as the program names them), which the page never
+    // fetches itself — only the program, when it is asked to (a show's sound, the person turning it on).
+    struct Asset {
+        std::string           path;    // sound/show.webm
+        std::filesystem::path source;
+    };
+    std::vector<Asset>    assets;
     // A font cut down to the characters these files hold (text: .md, .cpp,
     // .cppm, .toml, .json, .txt, .js — a directory's, recursively), with its
     // `<stem>.common.txt` beside it (characters people type) and the

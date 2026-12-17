@@ -765,7 +765,8 @@ struct Generation::Impl {
             }
             show_timeline = std::move(*timeline);
         }
-        replayer = std::make_unique<Replayer>(runtime, std::move(*read), options.show, options.restore, options.replay_course, std::move(show_timeline));
+        replayer = std::make_unique<Replayer>(runtime, std::move(*read), options.show, options.restore, options.replay_course, std::move(show_timeline),
+                                              options.replay_sound);
     }
 
     VerbResult replay(const Value& args) {
@@ -779,6 +780,10 @@ struct Generation::Impl {
             if (!given || !given->is_number() || given->as_double() < 1) return std::nullopt;
             return static_cast<std::size_t>(given->as_int());
         };
+        // Its sound turned on or off, beside what else it is asked (nothing to hear: said, and nothing else done).
+        if (const Value* sound = args.get("sound"); sound && !replayer->hear(sound->as_bool()))
+            return std::unexpected(std::string("this show has no sound to hear here: omui.config.ts's generation.replay.sound names where the page serves "
+                                               "it, and a host plays it with its own player (the Web's)"));
         if (flag("stop")) replayer->stop();
         else if (flag("pause")) replayer->pause();
         else if (args.get("at")) {

@@ -107,6 +107,12 @@ bool dist_toy(toy_options opt) {
             a.input(utf8(file).c_str());
         }
     }
+    for (const auto& [path, file] : opt.assets) {
+        std::filesystem::path source(file);
+        if (source.is_relative()) source = std::filesystem::path(mcpp::manifest_dir()) / source;
+        a.arg("--asset").arg(std::format("{}={}", path, utf8(source)).c_str());
+        a.input(utf8(source).c_str());
+    }
     if (!opt.part.first.empty()) {
         // The whole program's symbol map and the first part's, each beside its program (--emit-symbol-map).
         a.arg("--part-program").arg(("${mcpp.target_file:" + opt.target + "}").c_str());

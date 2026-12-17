@@ -16,15 +16,15 @@ export default defineOps({
     {
       name: "video.render",
       effect: "reversible",
-      summary: "A video rendered to files on exact frame and sample counts: WebM (VP9 and Opus), Y4M (and a WAV beside it), a PNG sequence, or a WAV",
+      summary: "A video rendered to files on exact frame and sample counts: WebM (VP9 and Opus), its sound alone (WebM with Opus: .weba), Y4M (and a WAV beside it), a PNG sequence, or a WAV",
       params: [
         { name: "file", type: "path", doc: "a video description (*.video.xdef.ts, or its .json) (or, where a composition adds omui's view source, a view document *.view.xdef.json)" },
-        { name: "out", type: "path", doc: "x.webm, x.y4m, x.wav, shots/{:05}.png or shots/" },
+        { name: "out", type: "path", doc: "x.webm, x.weba (the sound alone), x.y4m, x.wav, shots/{:05}.png or shots/" },
         { name: "size", type: "string", doc: "WxH (a view's default: 1280x720)", optional: true },
         { name: "fps", type: "string", doc: "frames a second: 30, 30000/1001, 29.97 (a view's default: 30)", optional: true },
         { name: "seconds", type: "number", doc: "how long (a view's default: 3)", optional: true },
         { name: "frames", type: "integer", doc: "how many frames", optional: true },
-        { name: "format", type: "string", doc: "webm, y4m, png or wav (default: from out)", optional: true },
+        { name: "format", type: "string", doc: "webm, weba, y4m, png or wav (default: from out)", optional: true },
         { name: "quality", type: "integer", doc: "WebM: VP9 at constant quality, 0 (best) … 63 (default 24)", optional: true },
         { name: "bitrate", type: "integer", doc: "WebM: a target bit rate (kbps) instead of a quality", optional: true },
         { name: "speed", type: "integer", doc: "WebM: libvpx's speed, 0 (smallest) … 9 (fastest) (default 5)", optional: true },

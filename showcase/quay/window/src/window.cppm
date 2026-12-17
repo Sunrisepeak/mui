@@ -74,7 +74,8 @@ public:
 
 private:
     void run(std::int32_t steps);
-    void draw();
+    // The picture at a frame, `alpha` of the way from the last step's poses to the state's own (the pacer's clock).
+    void draw(double alpha);
     [[nodiscard]] Input input();
 
     omui::Services*                          services_ = nullptr;
@@ -90,6 +91,8 @@ private:
     std::unique_ptr<meng::audio::Feed>    feed_;
     std::optional<meng::audio::Device>    output_;   // after the feed it drains: it goes first
     std::uint64_t                            sounds_begun_ = 0;
+    picture::Poses                           before_;   // the watchkeeper's and the wardens' places before the last step
+    bool                                     stepped_ = false;
     double                                   turning_ = 0, looking_ = 0;  // radians of mouse look not yet given to a step
 };
 

@@ -5,6 +5,7 @@ import std;
 import mlibs.image;
 import meng.audio;
 import mlibs.trace;
+import hanim.timeline;
 
 namespace meng::video {
 
@@ -78,7 +79,56 @@ std::expected<std::unique_ptr<FrameSource>, std::vector<Problem>> frame_source(c
     return std::unexpected(std::vector{problem(d.source, "a view's frames are rendered by a host", "xtools video render (omui's view source composed in)")});
 }
 
-std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Description& d, const std::filesystem::path& base, const DataReader& read) {
+std::expected<Description, std::vector<Problem>> with_timeline(Description d, const std::filesystem::path& base, const DataReader& read) {
+    if (d.timeline.empty()) return d;
+    const std::string name = d.timeline;
+    const auto file = base / path_of(name);
+    std::expected<std::string, std::string> text = read ? read(file) : std::expected<std::string, std::string>(std::unexpected(std::string()));
+    if (!read) {
+        if (name.ends_with(".xdef.ts")) text = std::unexpected(std::string("a TypeScript data module: the video command evaluates it, or name its JSON (xdef snapshot)"));
+        else if (auto plain = read_text(file)) text = std::move(*plain);
+        else text = std::unexpected(std::string("cannot be read"));
+    }
+    if (!text) return std::unexpected(std::vector{problem(name, std::format("the sound's timeline: {}", text.error()))});
+    auto timeline = hanim::timeline::read_timeline(*text, name);
+    if (!timeline) {
+        std::vector<Problem> problems;
+        for (const auto& p : timeline.error()) problems.push_back({p.file, p.line, p.column, p.message, p.hint, p.at});
+        return std::unexpected(std::move(problems));
+    }
+    // Its files are named from where it is: written from the description's directory.
+    const std::filesystem::path beside = path_of(name).parent_path();
+    const auto from_here = [&](std::string_view source) {
+        const std::u8string text = (beside / path_of(source)).generic_u8string();  // UTF-8 whatever the code page
+        return std::string(text.begin(), text.end());
+    };
+    for (const hanim::timeline::Track& track : timeline->tracks) {
+        if (track.muted) continue;
+        if (track.kind == hanim::timeline::Kind::audio)
+            for (const hanim::timeline::Clip& clip : track.clips) {
+                if (!d.music.empty() || clip.at != 0 || clip.in != 0 || clip.speed != 1 || clip.level != 1 || clip.fade.in != 0 || clip.fade.out != 0)
+                    return std::unexpected(std::vector{problem(name, std::format("track `{}`: music placed in clips (a later start, a point in the piece, "
+                                                                                 "a level or a fade) is not played here yet: one piece from 0",
+                                                                                 track.name),
+                                                               "one clip of the score at 0, its whole length")});
+                d.music = from_here(clip.source);
+            }
+        if (track.kind == hanim::timeline::Kind::events)
+            for (const hanim::timeline::Clip& clip : track.clips)
+                if (clip.source.starts_with("sound:"))
+                    d.cues.push_back({.sound = clip.source.substr(6), .at = mlibs::time::to_seconds(clip.at), .gain = clip.level});
+    }
+    if (!d.cues.empty() && d.sounds.empty())
+        return std::unexpected(std::vector{problem(name, "its clips cue sounds and the description names no bank", "sounds: \"main.sound.xdef.ts\"")});
+    if (d.frames <= 0 && d.seconds <= 0) d.frames = Timing{d.fps, d.rate}.frames_in(mlibs::time::to_seconds(timeline->duration()));
+    d.timeline.clear();
+    return d;
+}
+
+std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Description& described, const std::filesystem::path& base, const DataReader& read) {
+    auto written = with_timeline(described, base, read);
+    if (!written) return std::unexpected(std::move(written.error()));
+    const Description& d = *written;
     // Music and sounds as their JSON: a module through `read`.
     const auto data = [&](std::string_view name) -> std::expected<std::string, std::string> {
         const auto file = base / path_of(name);

@@ -17,7 +17,7 @@ using mlibs::json::Node;
 
 constexpr std::array<std::string_view, 8> video_keys{"doc", "width", "height", "fps", "seconds", "frames", "from", "audio"};
 constexpr std::array<std::string_view, 3> from_keys{"card", "png", "view"};
-constexpr std::array<std::string_view, 8> audio_keys{"rate", "music", "intensity", "sounds", "recordings", "cues", "beeps", "doc"};
+constexpr std::array<std::string_view, 9> audio_keys{"rate", "music", "intensity", "sounds", "recordings", "cues", "beeps", "timeline", "doc"};
 constexpr std::array<std::string_view, 6> cue_keys{"sound", "at", "frame", "gain", "pan", "pitch"};
 constexpr std::array<std::string_view, 1> cards{"sync"};
 
@@ -135,7 +135,7 @@ std::expected<Description, std::vector<Problem>> read_description(std::string_vi
         if (auto s = r.number(secs, "`seconds`", 0.001, 24 * 3600)) d.seconds = *s;
     } else if (frames) {
         if (auto n = r.whole(frames, "`frames`", 1, 24 * 3600 * 240)) d.frames = *n;
-    } else r.error(v, "a video says how long: `seconds` or `frames`", "seconds: 3");
+    } else if (!(v["audio"].is_object() && v["audio"]["timeline"])) r.error(v, "a video says how long: `seconds` or `frames` (or its sound's timeline does)", "seconds: 3");
     if (d.seconds > 0) d.frames = Timing{d.fps, d.rate}.frames_in(d.seconds);
 
     if (const Node f = r.object(v["from"], "`from`")) {
@@ -164,6 +164,8 @@ std::expected<Description, std::vector<Problem>> read_description(std::string_vi
         if (auto rate = r.whole(a["rate"], "`rate`", 8000, 192000)) d.rate = static_cast<std::int32_t>(*rate);
         if (auto m = r.text(a["music"], "`music`", "music: \"theme.music.xdef.ts\"")) d.music = *m;
         if (auto s = r.text(a["sounds"], "`sounds`", "sounds: \"ui.sound.xdef.ts\"")) d.sounds = *s;
+        if (auto t = r.text(a["timeline"], "`timeline`", "timeline: \"main.show.timeline.xdef.json\"")) d.timeline = *t;
+        if (!d.timeline.empty() && (!d.music.empty() || a["cues"])) r.error(a["timeline"], "a sound is a timeline's or its own music and cues, not both");
         if (const Node b = a["beeps"]) {
             if (auto x = b.boolean()) d.beeps = *x;
             else r.error(b, "`beeps` is true or false");
@@ -218,7 +220,8 @@ std::string write_description(const Description& d) {
     if (!d.doc.empty()) s += std::format("  \"doc\": {},\n", json_text(d.doc));
     s += std::format("  \"width\": {}, \"height\": {}, \"fps\": {}, ", d.width, d.height,
                      d.fps.den == 1 ? std::format("{}", d.fps.num) : json_text(rate_text(d.fps)));
-    s += d.seconds > 0 ? std::format("\"seconds\": {}", num(d.seconds)) : std::format("\"frames\": {}", d.frames);
+    if (d.seconds > 0 || d.frames > 0) s += d.seconds > 0 ? std::format("\"seconds\": {}", num(d.seconds)) : std::format("\"frames\": {}", d.frames);
+    else s.resize(s.size() - 2);  // as long as its sound's timeline
     constexpr std::array<std::string_view, 3> from{"card", "png", "view"};
     s += std::format(",\n  \"from\": {{\"{}\": {}}}", from[static_cast<std::size_t>(d.from)], json_text(d.source));
     if (d.audio) {
@@ -233,6 +236,7 @@ std::string write_description(const Description& d) {
             fields.push_back(list + "]");
         }
         if (!d.sounds.empty()) fields.push_back(std::format("\"sounds\": {}", json_text(d.sounds)));
+        if (!d.timeline.empty()) fields.push_back(std::format("\"timeline\": {}", json_text(d.timeline)));
         if (!d.recordings.empty()) {
             std::string map = "\"recordings\": {";
             bool first = true;

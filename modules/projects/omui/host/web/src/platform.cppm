@@ -58,6 +58,12 @@ void set_clipboard(std::string_view text);
 // An address in a new tab (where the person's last input still allows a
 // window), else in this one.
 bool open_url(std::string_view url);
+// A recording the page plays (AG8: a show's sound), `url` relative to the page, from `at` seconds at `rate` (0:
+// held there), kept within a frame of that clock; an empty url stops it. False where there is no page.
+bool play_recording(std::string_view url, double at, double rate);
+// A frame begins: the time the program's clock reads for it, in the page's own time — what a recording's clock is
+// anchored to (a call made later in the same frame means this moment, not the moment of the call).
+void frame_began();
 // A file given to the person: the browser's download of it.
 bool offer_file(std::string_view name, std::string_view type, std::string_view bytes);
 

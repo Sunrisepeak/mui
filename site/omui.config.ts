@@ -9,6 +9,10 @@ export default defineConfig({
   record: { development: "full", release: "errors" },
   designer: { development: true, release: true },
   // Its course on the mark's O (the path whose id is "o"): the progress goes round the O, scrubbed along it. Played as
-  // its show (design.show): each step for its beat, what it changes presented over most of it.
-  generation: { replay: { file: "design/main.replay.xdef.json", course: "o", show: "design/main.show.timeline.xdef.json" } },
+  // its show (design.show): each step for its beat, what it changes presented over most of it. Its sound — the score
+  // and a chime at each seen beat, rendered when the page is built (build.mcpp) — is fetched and played only when the
+  // person turns it on (the card's Sound).
+  generation: {
+    replay: { file: "design/main.replay.xdef.json", course: "o", show: "design/main.show.timeline.xdef.json", sound: "sound/show.webm" },
+  },
 });

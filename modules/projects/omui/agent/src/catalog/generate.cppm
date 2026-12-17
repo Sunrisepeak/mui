@@ -50,13 +50,14 @@ inline constexpr std::array<mlibs::control::Parameter, 1> parameters_generate_fo
 inline constexpr std::array<mlibs::control::Parameter, 1> parameters_generate_import{{
     {"document", "json", "a customization@1 document: {\"$format\": \"customization@1\", \"customization\": {\"surfaces\": {…}}}", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 6> parameters_generate_replay{{
+inline constexpr std::array<mlibs::control::Parameter, 7> parameters_generate_replay{{
     {"play", "bool", "play on from the step shown (the first when none)", true},
     {"from", "integer", "play from this step (1 …)", true},
     {"speed", "number", "each step's time divided by this, ¼ to 4 (default 1)", true},
     {"pause", "bool", "stay at the step shown", true},
     {"at", "integer", "show this step (1 …) and stay there", true},
     {"stop", "bool", "the application as it ships again", true},
+    {"sound", "bool", "its show's sound on or off (off until turned on; where the application names one and its host plays it)", true},
 }};
 inline constexpr std::array<mlibs::control::Parameter, 1> parameters_generate_discard{{
     {"draft", "string", "a draft generate.draft answered", false},
@@ -88,7 +89,7 @@ inline constexpr mlibs::control::Guide guide{"Put generated interface into a run
 // The listing (generate.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace omui::agent::generate::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "11059\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "11211\0" "" R"listing({
   "kind": "omui.ops",
   "version": 1,
   "product": "generate",
@@ -123,7 +124,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "11059\0" "" R"li
     {"name": "generate.import", "description": "A customization layer (what generate.export answered) put over the application: every surface it names drafted as a draft is, and — all of them valid — each committed over what is there; nothing changes when one does not pass (each problem at its surface and JSON pointer)", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "ui.undo, a surface at a time (the version each showed before)", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"document": {"description": "a customization@1 document: {\"$format\": \"customization@1\", \"customization\": {\"surfaces\": {…}}}"}}, "required": ["document"]}},
     {"name": "generate.replay", "description": "The design shown in place (D-253): how the application was designed, as the replay it ships (replay@1, from the design's history), played in it — each step the scripts as they were then, run as an edit runs, under the step's caption and who made it; at the end the application as it ships again. Without arguments: the steps and where it is (`at` 0: as it ships)", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "generate.replay {stop: true}", "undoable": false, "cancellable": false, "result": "json",
-     "inputSchema": {"type": "object", "properties": {"play": {"type": "boolean", "description": "play on from the step shown (the first when none)"}, "from": {"type": "integer", "description": "play from this step (1 …)"}, "speed": {"type": "number", "description": "each step's time divided by this, ¼ to 4 (default 1)"}, "pause": {"type": "boolean", "description": "stay at the step shown"}, "at": {"type": "integer", "description": "show this step (1 …) and stay there"}, "stop": {"type": "boolean", "description": "the application as it ships again"}}, "required": []}},
+     "inputSchema": {"type": "object", "properties": {"play": {"type": "boolean", "description": "play on from the step shown (the first when none)"}, "from": {"type": "integer", "description": "play from this step (1 …)"}, "speed": {"type": "number", "description": "each step's time divided by this, ¼ to 4 (default 1)"}, "pause": {"type": "boolean", "description": "stay at the step shown"}, "at": {"type": "integer", "description": "show this step (1 …) and stay there"}, "stop": {"type": "boolean", "description": "the application as it ships again"}, "sound": {"type": "boolean", "description": "its show's sound on or off (off until turned on; where the application names one and its host plays it)"}}, "required": []}},
     {"name": "generate.discard", "description": "A draft let go: nothing shown changes", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "generate.draft with the same document", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"draft": {"type": "string", "description": "a draft generate.draft answered"}}, "required": ["draft"]}}
   ],
@@ -133,5 +134,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "11059\0" "" R"li
 }  // namespace omui::agent::generate::carried
 
 export namespace omui::agent::generate {
-inline constexpr std::string_view listing{carried::listing + 23, 11059};
+inline constexpr std::string_view listing{carried::listing + 23, 11211};
 }  // namespace omui::agent::generate

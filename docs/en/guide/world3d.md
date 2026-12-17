@@ -70,7 +70,7 @@ for (const Noise& noise : state.recent) {
 
 <!-- code: showcase/quay/src/picture/picture.cpp#draw -->
 ```cpp
-prepare(state);
+prepare(state, between);
 // The reference's shadows are traced through each mesh's tree: the bent bodies' made again (a device's maps need none).
 if (frame.shadows)
     for (std::size_t warden = 0; warden < bodies(); ++warden) grown_[body_mesh(warden)] = geom::bvh_of(made_[body_mesh(warden)].mesh);

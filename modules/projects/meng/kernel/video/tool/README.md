@@ -3,7 +3,7 @@
 The `video` command: films on exact frame and sample counts without a GUI, for people, agents and CI.
 
 ```sh
-video render intro.video.xdef.ts --out intro.webm            # VP9 and Opus; x.y4m (a WAV beside it), x.wav, shots/{:05}.png or shots/
+video render intro.video.xdef.ts --out intro.webm            # VP9 and Opus; x.weba (the sound alone), x.y4m (a WAV beside it), x.wav, shots/{:05}.png or shots/
 video still  intro.video.xdef.ts --at 2.5 --out f.png        # one frame
 video check  intro.video.xdef.ts                             # its problems at their lines, or its size, rate, frames and samples
 video probe  intro.webm                                      # what a WebM, Y4M or WAV holds (a WebM decoded: frames and samples counted)

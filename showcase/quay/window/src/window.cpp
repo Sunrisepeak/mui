@@ -92,8 +92,10 @@ void Harbour::mount(omui::Services& services, omui::NodeId node) {
         }
     }
     services.focus(node);
-    draw();
-    pacer_.start(services, steps_per_second, [this](std::int32_t steps) { run(steps); });
+    draw(1);
+    // The steps at 60 a second, the picture at every frame the display shows — the last two steps' poses blended — so a
+    // 120 Hz screen is shown 120 pictures a second (D-187).
+    pacer_.start(services, steps_per_second, [this](std::int32_t steps) { run(steps); }, [this](double alpha) { draw(alpha); });
 }
 
 bool Harbour::on_event(omui::EventContext& ctx, const omui::InputEvent& event) {
@@ -120,6 +122,8 @@ Input Harbour::input() {
 void Harbour::run(std::int32_t steps) {
     if (!game_) return;
     while (steps-- > 0 && !Play::over(game_->state())) {
+        picture::keep(game_->state(), before_);
+        stepped_ = true;
         game_->step(input());
         if (sound_) sounds_begun_ += sound_->hear(game_->state());
     }
@@ -130,23 +134,24 @@ void Harbour::run(std::int32_t steps) {
     shown->rounds.set(std::format("Rounds {}", state.keeper.rounds));
     shown->tide.set(std::format("Tide {:.0f} s", std::max(0.0f, state.tide)));
     if (state.outcome != Outcome::playing) shown->said.set(std::format("{} — {}", state.outcome == Outcome::won ? "Lit" : "Lost", state.why));
-    draw();
 }
 
-void Harbour::draw() {
+void Harbour::draw(double alpha) {
     if (!game_ || !picture_) return;
     const State& state = game_->state();
+    // Between the step before and this one; the state's own where none was taken or the game is over (nothing moves).
+    const picture::Between between{stepped_ && !Play::over(state) ? &before_ : nullptr, static_cast<float>(alpha)};
     if (on_device_) {
         // The node's own pixels: no more drawn than are shown, none stretched.
         const omui::Rect box = services_->bounds(node_);
         const float scale = services_->pixel_scale();
         const auto across = static_cast<std::uint32_t>(std::max(1L, std::lround(box.width * scale))), down = static_cast<std::uint32_t>(std::max(1L, std::lround(box.height * scale)));
         if (box.width > 0 && box.height > 0 && (across != on_device_->width() || down != on_device_->height())) (void)on_device_->resize(across, down);
-        picture_->prepare(state);
+        picture_->prepare(state, between);
         list_.clear();
         if (on_device_->record(list_, *picture_)) (void)services_->device()->submit(list_);  // ahead of the host's frame on the same device
     } else {
-        picture_->draw(state, {.width = cpu_width, .height = cpu_height, .shadows = false});
+        picture_->draw(state, {.width = cpu_width, .height = cpu_height, .shadows = false}, between);
     }
     view_.changed();
 }

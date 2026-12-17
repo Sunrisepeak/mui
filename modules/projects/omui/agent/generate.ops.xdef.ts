@@ -169,6 +169,7 @@ export default defineOps({
         { name: "pause", type: "bool", doc: "stay at the step shown", optional: true },
         { name: "at", type: "integer", doc: "show this step (1 …) and stay there", optional: true },
         { name: "stop", type: "bool", doc: "the application as it ships again", optional: true },
+        { name: "sound", type: "bool", doc: "its show's sound on or off (off until turned on; where the application names one and its host plays it)", optional: true },
       ],
       result: "json",
       cost: "instant",

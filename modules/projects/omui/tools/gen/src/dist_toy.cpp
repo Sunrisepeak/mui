@@ -1037,6 +1037,15 @@ std::expected<ToyReport, std::string> package_for_toy(const ToyPackage& p) {
             later.emplace_back(std::format("{}/{}", l.mount, utf8(f.filename())), asset);
         }
     }
+    // The files served beside it that only the program asks for, at the paths it names them by.
+    for (const ToyPackage::Asset& asset : p.assets) {
+        const fs::path where = fs::path(std::u8string(reinterpret_cast<const char8_t*>(asset.path.data()), asset.path.size()));
+        if (asset.path.empty() || where.is_absolute() || asset.path.find("..") != std::string::npos)
+            return std::unexpected(std::format("an asset's path is inside the page: {}", asset.path));
+        auto bytes = read(asset.source);
+        if (!bytes) return std::unexpected(bytes.error());
+        if (auto w = write(p.out / where, *bytes); !w) return std::unexpected(w.error());
+    }
     // Fetch exposes decoded bodies even when the server reports a compressed
     // Content-Length. These raw sizes give that body an honest denominator.
     std::map<std::string, std::uintmax_t> decoded_sizes;
@@ -1141,6 +1150,11 @@ int dist_toy_main(const mcpplibs::cmdline::ParsedArgs& args) {
         const auto bar1 = value.find('|'), bar2 = value.find('|', bar1 + 1);
         if (bar1 == std::string::npos || bar2 == std::string::npos) return usage("--later is <dir>|<suffix>|<mount>");
         p.later.push_back({value.substr(0, bar1), value.substr(bar1 + 1, bar2 - bar1 - 1), value.substr(bar2 + 1)});
+    }
+    for (const std::string& value : args.option_or_empty("asset").values) {  // <path beside the page>=<file>
+        const auto eq = value.find('=');
+        if (eq == std::string::npos) return usage("--asset is <path beside the page>=<file>");
+        p.assets.push_back({value.substr(0, eq), fs::path(std::u8string(value.begin() + static_cast<std::ptrdiff_t>(eq) + 1, value.end()))});
     }
     for (const auto& [option, data] : {std::pair{"file", false}, std::pair{"data", true}})
         for (const std::string& value : args.option_or_empty(option).values) {  // <path in the program>=<file>

@@ -75,6 +75,10 @@ struct Description {
     std::map<std::string, std::string> recordings;
     std::vector<SoundCue>              cues;
     bool                               beeps = false;
+    // The sound a timeline states (hanim.timeline, relative to the description): its audio track's music, each of its
+    // `sound:<name>` clips a cue of `sounds` at the clip's start — a show's, as its director wrote it. Taken out
+    // into `music` and `cues` by with_timeline; the video as long as the timeline when it says no length.
+    std::string                        timeline;
 
     [[nodiscard]] Format format() const noexcept {
         return {.width = width, .height = height, .timing = {fps, rate}, .frames = frames, .channels = audio ? 2 : 0};
@@ -92,11 +96,17 @@ struct Description {
 // refused with the way to its snapshot.
 using DataReader = std::function<std::expected<std::string, std::string>(const std::filesystem::path&)>;
 
+// The description with its timeline's sound written out (`timeline`: its music and its cues, the file read through
+// `read` relative to `base`), and as long as the timeline when it gave no length. A timeline whose music is placed in
+// clips (started later, from a point in the piece, faded) is refused for now: its music is one piece from 0.
+[[nodiscard]] std::expected<Description, std::vector<Problem>> with_timeline(Description description, const std::filesystem::path& base,
+                                                                            const DataReader& read = {});
+
 // The sound track, offline (the same bits everywhere): the music (its
 // intensity cued), each cue's sound on its exact sample, the recordings the
 // sounds play, through meng.audio's mixer and its limiter; then the
 // card's beeps. Stereo, format().samples() long; empty without `audio`.
-// Files are read relative to `base`.
+// Files are read relative to `base`; a timeline's sound written out first (with_timeline).
 [[nodiscard]] std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Description& description, const std::filesystem::path& base,
                                                                                 const DataReader& read = {});
 

@@ -46,6 +46,8 @@ omui.entry.player = { path = "../modules/projects/omui/entry/player", features =
 # Its build program (build.mcpp): the page on the Web (omui build --web).
 [build-dependencies]
 omui.build = { path = "../mcpp/build", host-module = true }
+# The show's sound (AG8): the engine's video command renders what the show's timeline states when the page is packed.
+meng.video.tool = { path = "../modules/projects/meng/kernel/video/tool", tools = ["video"] }
 
 # Its tests drive the page without a window, as an agent does (omui doctor's app.headless-test), and design it
 # from what omui new writes through the designer's verbs (tests/design_test.cpp).

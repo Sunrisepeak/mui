@@ -54,10 +54,25 @@ std::expected<Picture, std::string> Picture::make(mrender::ImageStore& store, co
     return picture;
 }
 
-void Picture::show(const State& state) {
+void keep(const State& state, Poses& into) {
+    into.x = state.cat.x, into.y = state.cat.y;
+    into.bolts.clear();
+    for (const Bolt& bolt : state.bolts) into.bolts.emplace_back(bolt.x, bolt.y);
+}
+
+void Picture::show(const State& state, Between between) {
     if (!state.world) return;
-    world_->show(*state.world);
+    // The cells change at the steps: shown again only when a step has been taken since.
+    if (world_frame_ != state.frame) world_->show(*state.world), world_frame_ = state.frame;
     cat_ = state.cat, bolts_ = state.bolts, exit_ = state.exit, frame_ = state.frame, outcome_ = state.outcome;
+    if (!between.before) return;
+    // A jump of more than a few cells in a step (a start again, a lift) is not a movement to be blended across.
+    constexpr float most = 4;
+    const auto mixed = [&](float before, float now) { return std::abs(now - before) <= most ? before + (now - before) * between.alpha : now; };
+    cat_.x = mixed(between.before->x, state.cat.x), cat_.y = mixed(between.before->y, state.cat.y);
+    if (between.before->bolts.size() == bolts_.size())
+        for (std::size_t index = 0; index < bolts_.size(); ++index)
+            bolts_[index].x = mixed(between.before->bolts[index].first, state.bolts[index].x), bolts_[index].y = mixed(between.before->bolts[index].second, state.bolts[index].y);
 }
 
 void Picture::draw(mrender::DisplayList& list, geom::Rect dest) const {

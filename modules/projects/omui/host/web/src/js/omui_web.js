@@ -1092,9 +1092,10 @@ addToLibrary({
   // The page's listeners (before the canvas's: whether an event is the
   // person's is known first), the hidden textarea, the mirror's layer, the
   // live regions, window.omui; what they hear goes to `callback`.
-  omui_web_open__deps: ['$omuiPage', '$UTF8ToString'],
+  omui_web_open__deps: ['$omuiPage', '$omuiSoundPrime', '$UTF8ToString'],
   omui_web_open: function (selector, callback) {
     omuiPage.open(UTF8ToString(selector), callback);
+    omuiSoundPrime();
   },
 
   // Whether the event being dispatched is the person's (isTrusted).
@@ -1143,6 +1144,126 @@ addToLibrary({
   omui_web_open_url__deps: ['$omuiPage', '$UTF8ToString'],
   omui_web_open_url: function (url) {
     return omuiPage.openUrl(UTF8ToString(url)) ? 1 : 0;
+  },
+
+  // A recording the page plays beside the interface (AG8: a show's sound): one <audio> of the page's own, kept on
+  // the clock the program gives — `at` seconds when it called, advancing at `rate` (0: held). The file is fetched
+  // whole the first time (a few hundred kilobytes: it seeks anywhere, whatever the server says of ranges). Each frame
+  // it is compared with where that clock is and its rate set a little faster or slower in proportion (at most 8%,
+  // its pitch kept), so it comes into step without a jump; it is moved only when far off (a quarter second: a
+  // seek, a stall). A start begins ahead by what the last start took to sound (learned). What the comparison found
+  // once a start has settled (a second after it) is kept for a check (window.omuiSoundDrift). A browser that lets
+  // sound play only from a person's own gesture (Safari) has the element readied on their first press or key.
+  $omuiSound: {audio: null, url: '', at: 0, rate: 0, since: 0, loop: 0, drift: [], times: [], settled: 0, ready: false, primed: false, lead: 0.04, started: 0,
+               frame: 0},
+  // A frame begins (the program's clock reads its time for it): a call later in the frame is anchored here.
+  omui_web_frame_began__deps: ['$omuiSound'],
+  omui_web_frame_began: function () {
+    omuiSound.frame = performance.now();
+  },
+  $omuiSoundElement__deps: ['$omuiSound'],
+  $omuiSoundElement: function () {
+    var s = omuiSound;
+    if (!s.audio) {
+      s.audio = new Audio();
+      s.audio.preload = 'auto';
+      s.audio.preservesPitch = true;
+    }
+    return s.audio;
+  },
+  $omuiSoundFollow__deps: ['$omuiSound'],
+  $omuiSoundFollow: function (now) {
+    var s = omuiSound;
+    s.loop = 0;
+    if (!s.audio || !s.ready || s.rate <= 0) return;
+    var a = s.audio;
+    if (!a.paused && a.readyState >= 2) {
+      var where = s.at + (now - s.since) / 1000 * s.rate;
+      var drift = a.currentTime - where;
+      // What the start took to sound, learned for the next (its first moving frame's lag).
+      if (s.started && a.currentTime > s.started) { s.lead = Math.max(0, Math.min(0.2, s.lead - drift * 0.5)); s.started = 0; }
+      if (now >= s.settled) { s.drift.push(drift); s.times.push(now); if (s.drift.length > 4000) { s.drift.shift(); s.times.shift(); } }
+      if (Math.abs(drift) > 0.25) { a.currentTime = where + s.lead; a.playbackRate = s.rate; s.settled = now + 1000; }
+      else if (Math.abs(drift) > 1 / 120) a.playbackRate = s.rate * (1 - Math.max(-0.08, Math.min(0.08, drift * 4)));
+      else a.playbackRate = s.rate;  // within half a frame: its position read in steps, not followed
+    }
+    s.loop = requestAnimationFrame(omuiSoundFollow);
+  },
+  $omuiSoundApply__deps: ['$omuiSound', '$omuiSoundFollow'],
+  $omuiSoundApply: function () {
+    var s = omuiSound, a = s.audio;
+    if (!a || !s.ready) return;
+    var now = performance.now(), where = s.at + (s.rate > 0 ? (now - s.since) / 1000 * s.rate : 0);
+    if (s.rate > 0) {
+      // Started (it was held) or far off: from where the clock is, ahead by what a start takes; else left to follow.
+      if (a.paused || Math.abs(a.currentTime - where) > 0.25) {
+        a.currentTime = where + s.lead;
+        s.started = a.currentTime;
+        s.settled = now + 1000;
+      }
+      var played = a.play();
+      if (played && played.catch) played.catch(function () {});
+      if (!s.loop) s.loop = requestAnimationFrame(omuiSoundFollow);
+    } else {
+      a.pause();
+      a.playbackRate = 1;
+      if (Math.abs(a.currentTime - where) > 0.001) a.currentTime = where;
+    }
+  },
+  omui_web_play_recording__deps: ['$omuiSound', '$omuiSoundElement', '$omuiSoundApply', '$UTF8ToString'],
+  omui_web_play_recording: function (url, at, rate) {
+    var s = omuiSound;
+    url = UTF8ToString(url);
+    if (!window.omuiSoundDrift) window.omuiSoundDrift = function () {
+      var d = omuiSound.drift.map(Math.abs).sort(function (x, y) { return x - y; });
+      return {url: omuiSound.url, rate: omuiSound.rate, samples: d.length, max: d.length ? d[d.length - 1] : 0,
+              p95: d.length ? d[Math.min(d.length - 1, Math.floor(d.length * 0.95))] : 0, ready: omuiSound.ready, lead: omuiSound.lead,
+              series: omuiSound.drift.slice(-240).map(function (x, i, all) {
+                return [Math.round(omuiSound.times[omuiSound.times.length - all.length + i]), Math.round(x * 10000) / 10];
+              }),
+              playing: !!(omuiSound.audio && !omuiSound.audio.paused), at: omuiSound.audio ? omuiSound.audio.currentTime : 0};
+    };
+    if (!url) {
+      if (s.audio) s.audio.pause();
+      s.rate = 0;
+      return 1;
+    }
+    var a = omuiSoundElement();
+    if (s.url !== url) {
+      a.pause();
+      s.url = url; s.ready = false; s.drift = []; s.times = [];
+      fetch(url).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.blob();
+      }).then(function (blob) {
+        if (s.url !== url) return;
+        var ready = function () { a.removeEventListener('canplay', ready); s.ready = true; omuiSoundApply(); };
+        a.addEventListener('canplay', ready);
+        a.src = URL.createObjectURL(blob);
+      }).catch(function (e) { console.warn('omui: the sound ' + url + ' did not come: ' + e); });
+    }
+    // Where the show is at the start of the program's frame (when its clock read `at`), not at this call.
+    var now = performance.now();
+    s.at = at; s.rate = rate; s.since = s.frame > 0 && now - s.frame < 100 ? s.frame : now;
+    omuiSoundApply();
+    return 1;
+  },
+  // Readied on the person's first press or key (a browser that lets sound start only from their own gesture).
+  $omuiSoundPrime__deps: ['$omuiSound', '$omuiSoundElement'],
+  $omuiSoundPrime: function () {
+    var prime = function (e) {
+      if (!e.isTrusted || omuiSound.primed) return;
+      omuiSound.primed = true;
+      window.removeEventListener('pointerup', prime, true);
+      window.removeEventListener('keydown', prime, true);
+      var a = omuiSoundElement();
+      if (a.src) return;
+      a.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAgLsAAAB3AQACABAAZGF0YQAAAAA=';
+      var played = a.play();
+      if (played && played.then) played.then(function () { if (!omuiSound.ready) a.pause(); }).catch(function () {});
+    };
+    window.addEventListener('pointerup', prime, true);
+    window.addEventListener('keydown', prime, true);
   },
 
   omui_web_offer_file__deps: ['$omuiPage', '$UTF8ToString'],

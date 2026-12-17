@@ -15,7 +15,10 @@
 // while none of its window can be seen (a hidden tab) and goes on when it is. Its course
 // can lie on a node of the application's own (`course`: a path's id, the
 // site's O): where the step's interface has it, the steps are on that shape
-// where it is drawn, and the card has no line of its own.
+// where it is drawn, and the card has no line of its own. Its show's sound (AG8; `sound`, where the page serves what
+// the show's timeline states, rendered when it was built) plays only when the person turns it on — by the host's own
+// player (Runtime::NativeSurfaces::play_recording), on the show's clock: paused, sent on or back, faster or slower
+// with it; the program mixes nothing.
 //
 //     omui::generate::Replayer replayer(runtime, *mlibs::agent::read_replay(text),
 //         [&](const auto& texts) { return player.show(texts); }, [&] { player.discard_edits(); });
@@ -38,8 +41,9 @@ public:
     // `restore`: the application's own scripts again (the player's edits dropped). `course`: the id of a path its
     // course lies on where a step's interface has one (omui.config.ts's generation.replay.course), else the card's.
     // `show`: the replay's show (its `states` track a clip a step, in order), else each step's own seconds.
+    // `sound`: where its show's sound is (omui.config.ts's generation.replay.sound; empty: none), off until turned on.
     Replayer(Runtime& runtime, mlibs::agent::Replay replay, ShowTextsFn show, std::function<void()> restore, std::string course = {},
-             std::optional<hanim::timeline::Timeline> show_timeline = std::nullopt);
+             std::optional<hanim::timeline::Timeline> show_timeline = std::nullopt, std::string sound = {});
     ~Replayer();
     Replayer(const Replayer&) = delete;
     Replayer& operator=(const Replayer&) = delete;
@@ -51,6 +55,12 @@ public:
     std::expected<void, std::string> at(std::size_t step);
     // The application as it ships again, the caption gone.
     void stop();
+    // Its show's sound on or off (off until the person or an agent turns it on); false where there is none to hear —
+    // no sound named, or a host without a player of its own.
+    bool hear(bool on);
+    [[nodiscard]] bool hearing() const noexcept { return hearing_.peek(); }
+    // Where in its show it is, in seconds at speed 1 (0: as it ships).
+    [[nodiscard]] double time() const;
 
     // The steps (caption, who, seconds) and where it is: `at` 0 is the application as it ships.
     [[nodiscard]] Value state() const;
@@ -68,7 +78,8 @@ public:
 
 private:
     std::expected<void, std::string> show(std::size_t step, bool playing = false);
-    void schedule(std::optional<double> left = std::nullopt);
+    // `next`: the beat after the last one, on from when that was due.
+    void schedule(std::optional<double> left = std::nullopt, bool next = false);
     void present();
     void place_course();  // on the course's node where the step's interface has it
 
@@ -97,6 +108,14 @@ private:
     std::set<std::string>    noted_;        // the makers whose notes it put up (withdrawn at the end)
     bool                     mounted_ = false;
     void                     said_playing();
+    // Its sound where the show is now (the host's player: playing, held, or stopped).
+    void                     heard();
+    [[nodiscard]] bool       audible() const;  // a sound named and a host that plays one
+    std::string              sound_;            // where its show's sound is (empty: none)
+    Signal<bool>             hearing_{false};   // the person turned it on
+    Signal<std::string>      sound_word_{std::string("Sound")};  // its button's word
+    bool                     sounded_ = false;  // the host was told to play it (and not yet to stop)
+    double                   paused_into_ = 0;  // how far into the step's beat it was paused (at speed 1)
 };
 
 }  // namespace omui::generate

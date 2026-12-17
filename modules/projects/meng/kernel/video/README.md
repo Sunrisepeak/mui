@@ -59,6 +59,8 @@ export default defineVideo({
 
 The music and sounds it names are read as their JSON: a `.xdef.ts` module through the caller's `DataReader` (the video toolkit evaluates it with its workspace's kinds), anything else as it is.
 
+A sound can be what a timeline states instead (`audio: { timeline: "main.show.timeline.xdef.json", sounds: "main.sound.xdef.ts" }`, a show's as hanim's director wrote it): its audio track's music, and each of its `sound:<name>` clips a cue of `sounds` at the clip's start, the files it names read from where it is. `with_timeline` writes them out as `music` and `cues`; a description that gives no `seconds` or `frames` is as long as the timeline. The same sound as written out by hand, to the sample (`video_test`). Music placed in clips (a later start, a point in the piece, a level, a fade) is refused for now: one piece from 0.
+
 `soundtrack` renders it offline through `meng.audio`'s mixer and limiter — the music with its intensity cued, each cue's sound from its exact sample (a cue on a frame from that frame's first sample) — then adds the card's beeps. `frame_source` gives the card or the PNG files.
 
 ## Packages

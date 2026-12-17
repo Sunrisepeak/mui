@@ -71,7 +71,8 @@ public:
 
 private:
     void run(std::int32_t steps);
-    void draw();
+    // The picture at a frame, `alpha` of the way from the last step's poses to the state's own (the pacer's clock).
+    void draw(double alpha);
 
     omui::Services*                       services_ = nullptr;
     omui::NodeId                          node_{};
@@ -88,6 +89,8 @@ private:
     std::unique_ptr<meng::audio::Feed> feed_;
     std::optional<meng::audio::Device> output_;  // after the feed it drains: it goes first
     std::uint64_t                         sounds_begun_ = 0;
+    Poses                                 before_;    // Mui's and the bolts' places before the last step
+    bool                                  stepped_ = false;
 };
 
 // The application: the cavern, and under it Mui's health, mana and spell.

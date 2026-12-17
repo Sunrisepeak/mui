@@ -1,0 +1,9 @@
+{
+  "$format": "video@1",
+  "video": {
+    "doc": "The show's sound, as the page plays it beside its own pictures (AG8): the score and a chime at each seen beat, as its timeline states them — rendered when the page is built (`video render … --out show.weba`), fetched only when the person turns the sound on.",
+    "fps": 60,
+    "from": { "card": "sync" },
+    "audio": { "timeline": "main.show.timeline.xdef.json", "sounds": "main.sound.xdef.ts" }
+  }
+}

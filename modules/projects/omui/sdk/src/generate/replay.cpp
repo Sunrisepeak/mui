@@ -48,8 +48,9 @@ constexpr int looks = 10;
 }  // namespace
 
 Replayer::Replayer(Runtime& runtime, mlibs::agent::Replay replay, ShowTextsFn show, std::function<void()> restore, std::string course,
-                   std::optional<hanim::timeline::Timeline> show_timeline)
-    : runtime_(runtime), replay_(std::move(replay)), show_(std::move(show)), restore_(std::move(restore)), course_(std::move(course)) {
+                   std::optional<hanim::timeline::Timeline> show_timeline, std::string sound)
+    : runtime_(runtime), replay_(std::move(replay)), show_(std::move(show)), restore_(std::move(restore)), course_(std::move(course)),
+      sound_(std::move(sound)) {
     // The show's beats, a clip of its `states` track a step (the director makes one a step, in order).
     if (show_timeline)
         if (const auto states = std::ranges::find(show_timeline->tracks, "states", &hanim::timeline::Track::name); states != show_timeline->tracks.end())
@@ -65,6 +66,7 @@ Replayer::Replayer(Runtime& runtime, mlibs::agent::Replay replay, ShowTextsFn sh
             held_ = std::max(0.0, due_ - runtime_.now().count());
             runtime_.cancel(timer_);
             timer_ = 0;
+            heard();  // its sound held where the show is
         } else if (shown && held_ >= 0) {
             const double left = held_;
             held_ = -1;
@@ -79,6 +81,7 @@ double Replayer::seconds_of(std::size_t step) const noexcept {
 }
 
 Replayer::~Replayer() {
+    if (sounded_ && audible()) runtime_.native_surfaces().play_recording("", 0, 0);
     if (timer_) runtime_.cancel(timer_);
     if (looking_) runtime_.cancel(looking_);
     for (const std::string& maker : noted_) runtime_.note({.actor = maker});
@@ -99,17 +102,56 @@ std::expected<void, std::string> Replayer::play(std::size_t from, double speed) 
 }
 
 void Replayer::pause() {
+    // Where in the step's beat it stops: its sound held there.
+    const double beat = seconds_of(at_);
+    if (timer_) paused_into_ = std::clamp(beat - (due_ - runtime_.now().count()) * speed_, 0.0, beat);
+    else if (held_ >= 0) paused_into_ = std::clamp(beat - held_ * speed_, 0.0, beat);
     if (timer_) runtime_.cancel(timer_);
     timer_ = 0;
     held_ = -1;  // held while unseen: paused now, and not taken up again when seen
     said_playing();
+    heard();
+}
+
+double Replayer::time() const {
+    if (at_ == 0) return 0;
+    double start = 0;
+    for (std::size_t step = 1; step < at_; ++step) start += seconds_of(step);
+    const double beat = seconds_of(at_);
+    double into = paused_into_;  // paused, or a step gone to (its start)
+    if (timer_) into = beat - (due_ - runtime_.now().count()) * speed_;
+    else if (held_ >= 0) into = beat - held_ * speed_;
+    return start + std::clamp(into, 0.0, beat);
+}
+
+bool Replayer::audible() const { return !sound_.empty() && runtime_.native_surfaces().play_recording != nullptr; }
+
+bool Replayer::hear(bool on) {
+    if (!audible()) return false;
+    hearing_.set(on);
+    sound_word_.set(on ? "Mute" : "Sound");  // its button says the other way
+    heard();
+    return true;
+}
+
+void Replayer::heard() {
+    if (!audible()) return;
+    const auto& play = runtime_.native_surfaces().play_recording;
+    if (!hearing_.peek() || at_ == 0 || ended_) {
+        if (std::exchange(sounded_, false)) play("", 0, 0);
+        return;
+    }
+    sounded_ = true;
+    play(sound_, time(), timer_ ? speed_ : 0.0);
 }
 
 std::expected<void, std::string> Replayer::at(std::size_t step) {
     if (step == 0 || step > replay_.steps.size())
         return std::unexpected(std::format("step {} is not in the replay (1 … {})", step, replay_.steps.size()));
     pause();
-    return show(step);
+    auto shown = show(step);
+    heard();  // its sound held at the step's start
+    return shown;
 }
 
 void Replayer::stop() {
@@ -124,6 +166,7 @@ void Replayer::stop() {
     noted_.clear();
     if (mounted_) runtime_.unmount(slot);
     mounted_ = false;
+    heard();  // its sound stopped
 }
 
 std::expected<void, std::string> Replayer::show(std::size_t step, bool playing) {
@@ -151,6 +194,7 @@ std::expected<void, std::string> Replayer::show(std::size_t step, bool playing) 
     ended_ = false;
     const bool first = at_ == 0;
     at_ = step;
+    paused_into_ = 0;  // a step gone to: its sound at its start
     caption_.set(shown.caption);
     who_.set(who_of(shown.actor));
     if (first) present();
@@ -187,14 +231,18 @@ void Replayer::place_course() {
     });
 }
 
-void Replayer::schedule(std::optional<double> left) {
-    // The step's time on screen, or what was left of it when the window went unseen.
+void Replayer::schedule(std::optional<double> left, bool next) {
+    // The step's time on screen, or what was left of it when the window went unseen. The next beat follows on from
+    // when the last was due, not from the frame its timer came in: a show's clock does not lose those moments, so it
+    // keeps to its timeline (its film's, and its sound's).
     const double on_screen = left.value_or(seconds_of(at_) / speed_);
-    due_ = runtime_.now().count() + on_screen;
-    timer_ = runtime_.after(seconds(on_screen), [this] {
+    const double now = runtime_.now().count();
+    due_ = (next ? std::min(due_, now) : now) + on_screen;
+    paused_into_ = 0;
+    timer_ = runtime_.after(seconds(std::max(0.0, due_ - now)), [this] {
         timer_ = 0;
         if (at_ < replay_.steps.size()) {
-            if (show(at_ + 1, true)) schedule();
+            if (show(at_ + 1, true)) schedule(std::nullopt, true);
             said_playing();
             return;
         }
@@ -203,6 +251,7 @@ void Replayer::schedule(std::optional<double> left) {
         stop();
         ended_ = true;
     });
+    heard();  // each beat begun, its sound told where the show is (what drifted put right)
 }
 
 // Over the application: the step's maker at what it built (the agent's presence, D-160: its colour, its frame and
@@ -226,11 +275,17 @@ void Replayer::present() {
                           {row({.id = "controls", .gap = 8, .align = "center"},
                                {column({.id = "words", .gap = 2, .grow = 1},
                                        {text({.id = "who", .text = who_, .style = "caption", .color = "text_muted"}),
-                                        text({.id = "caption", .text = caption_, .style = "label", .max_lines = 2, .max_width = inner - 150})}),
+                                        text({.id = "caption", .text = caption_, .style = "label", .max_lines = 2, .max_width = inner - (audible() ? 215 : 150)})}),
                                 button({.id = "play", .text = toggle_, .variant = ButtonVariant::ghost, .on_activated = [this] {
                                             if (playing()) pause();
                                             else (void)play(at_ == 0 ? 1 : at_, speed_);  // on from the step shown
                                         }}),
+                                // Its sound, off until the person turns it on (nothing of it fetched before): where there is one to hear.
+                                when([this] { return audible(); },
+                                     [this] {
+                                         return button({.id = "sound", .text = sound_word_, .variant = ButtonVariant::ghost,
+                                                        .on_activated = [this] { (void)hear(!hearing_.peek()); }});
+                                     }),
                                 button({.id = "close", .text = "Close", .variant = ButtonVariant::ghost, .on_activated = [this] { stop(); }})}),
                            // Its line, unless the course lies on the application's own node.
                            when([this] { return !on_node_(); },
@@ -273,7 +328,9 @@ Value Replayer::state() const {
                     .set("playing", playing())
                     .set("held", held_ >= 0)
                     .set("ended", ended_)
-                    .set("speed", speed_);
+                    .set("speed", speed_)
+                    .set("time", time());
+    if (!sound_.empty()) out.set("sound", Value{}.set("file", sound_).set("on", hearing_.peek()).set("heard", audible()));
     if (!problem_.empty()) out.set("problem", problem_);
     return out;
 }

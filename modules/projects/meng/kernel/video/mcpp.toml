@@ -9,7 +9,7 @@
 # plugin package (meng.video.webm). Descriptions are data
 # (`*.video.xdef.ts`, read as the JSON it evaluates to).
 # An independent component (D-55): the standard library, hanim.core (exact frame
-# rates, deterministic math), openmui.image, meng.audio, mlibs.trace
+# rates, deterministic math), hanim.timeline (a timeline's sound), openmui.image, meng.audio, mlibs.trace
 # (spans in category "video") and mlibs.json.
 [package]
 namespace   = "meng"
@@ -37,6 +37,7 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 [dependencies]
 mlibs.utils = { path = "../../../../base/utils" }
 hanim.core               = { path = "../../../hanim/core" }
+hanim.timeline           = { path = "../../../hanim/timeline" }  # a timeline's sound (audio.timeline: a show's score and cues)
 mlibs.image       = { path = "../../../../base/image" }
 meng.audio       = { path = "../audio" }
 mlibs.json          = { path = "../../../../base/json" }

@@ -188,6 +188,30 @@ UTest cases{"meng.video.webm", [] {
         }
     };
 
+    "the sound alone (.weba, what a page plays beside its own pictures): no video track, the samples that went in, no picture's bytes"_test = [] {
+        const video::Timing t{{60, 1}, 48000};
+        const video::Format f{.width = 96, .height = 54, .timing = t, .frames = t.frames_in(2.0), .channels = 2};
+        const Encoded both = encode(f), alone = encode(f, {.sound_only = true});
+        const auto d = video::decode_webm(alone.bytes);
+        expect(fatal(d.has_value())) << (d ? "" : d.error());
+        expect(d->audio_codec == "A_OPUS" && d->video_codec.empty() && d->frames.empty()) << d->video_codec;
+        expect(eq(d->samples.size(), static_cast<std::size_t>(f.samples() * 2)));
+        const auto with = video::decode_webm(both.bytes);
+        expect(fatal(with.has_value()));
+        expect(d->samples == with->samples) << "the same sound as beside the pictures";
+        std::println("    the sound alone: {} bytes (with its pictures {})", alone.bytes.size(), both.bytes.size());
+        expect(alone.bytes.size() < both.bytes.size());
+        expect(eq(encode(f, {.sound_only = true}).hash, alone.hash)) << "the same bytes again";
+        // A video without a sound track has no sound to give alone.
+        video::Format silent = f;
+        silent.channels = 0;
+        video::Card card(silent);
+        video::MemoryOutput out;
+        auto webm = video::webm_encoder("x.weba", {.sound_only = true});
+        std::array<video::Encoder*, 1> enc{webm.get()};
+        expect(!video::encode(silent, card, {}, enc, out).has_value());
+    };
+
     "what Opus cannot take is refused"_test = [] {
         const video::Format f{.width = 32, .height = 32, .timing = {{30, 1}, 44100}, .frames = 2, .channels = 2};
         video::Card card(f);

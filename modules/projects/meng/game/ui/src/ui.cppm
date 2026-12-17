@@ -41,8 +41,13 @@ public:
     Pacer& operator=(const Pacer&) = delete;
     ~Pacer() { stop(); }
 
-    // `run(n)`: take n steps now. `hz`: steps a second.
+    // `run(n)`: take n steps now. `hz`: steps a second. A frame is wanted for each step, no oftener.
     void start(omui::Services& services, double hz, std::function<void(std::int32_t)> run, std::int32_t catch_up = 8);
+    // The same, with frames as often as the display shows them: `draw(alpha)` at every frame (steps taken first, when
+    // some are due), `alpha` how far toward the next step the clock is. A picture of the last two steps blended by
+    // `alpha` is shown at the display's rate (120 a second on a 120 Hz screen) whatever the steps' (D-187), and the
+    // frames no longer beat against the steps' own timer: a frame's picture does not wait for a step.
+    void start(omui::Services& services, double hz, std::function<void(std::int32_t)> run, std::function<void(double)> draw, std::int32_t catch_up = 8);
     void stop();
     [[nodiscard]] bool running() const noexcept { return services_ != nullptr; }
     // Its clock: `scale` for slow motion, `alpha` between two steps for drawing.
@@ -55,6 +60,7 @@ private:
     omui::FrameDemandLease             frames_;
     std::uint64_t                      timer_ = 0;
     std::function<void(std::int32_t)>  run_;
+    std::function<void(double)>        draw_;
 };
 
 // A world shown in an interface: the node of the UI tree where it is (the plan's §4.3, R3). Layout, hit

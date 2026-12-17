@@ -40,9 +40,21 @@ void Pacer::start(omui::Services& services, double hz, std::function<void(std::i
     stop();
     services_ = &services;
     run_ = std::move(run);
+    draw_ = nullptr;
     clock_ = mlibs::simulation::Clock(hz, catch_up);
     clock_.reset(services.now().count());
     frames_ = services.demand_frames({.min_hz = 60, .max_hz = hz, .preferred_hz = hz, .reason = "game"});
+    wake();
+}
+
+void Pacer::start(omui::Services& services, double hz, std::function<void(std::int32_t)> run, std::function<void(double)> draw, std::int32_t catch_up) {
+    stop();
+    services_ = &services;
+    run_ = std::move(run);
+    draw_ = std::move(draw);
+    clock_ = mlibs::simulation::Clock(hz, catch_up);
+    clock_.reset(services.now().count());
+    frames_ = services.demand_frames(omui::FrameDemand::fastest("game"));
     wake();
 }
 
@@ -58,9 +70,13 @@ void Pacer::wake() {
     if (!services_) return;
     if (const std::int32_t n = clock_.advance(services_->now().count()); n > 0 && run_) run_(n);
     if (!services_) return;  // the run stopped it
-    // The next step due: what is left of this one, on the clock's time scale.
+    if (draw_) {
+        draw_(clock_.alpha());
+        if (!services_) return;
+    }
+    // The next step due: what is left of this one, on the clock's time scale — or, drawing at every frame, the next frame.
     const double scale = clock_.scale > 0 ? clock_.scale : 1;
-    const double wait = (1 - clock_.alpha()) * clock_.step() / scale;
+    const double wait = draw_ ? 0.0 : (1 - clock_.alpha()) * clock_.step() / scale;
     timer_ = services_->after(omui::seconds(std::max(0.0, wait)), [this] { wake(); });
 }
 

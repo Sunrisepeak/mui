@@ -633,6 +633,7 @@ mcpplibs::cmdline::App command_line() {
                         .option(Option("world").help("a page waiting for its document: one program for every page of a site, each page made from this one by its builder"))
                         .option(Option("later").takes_value().multiple().value_name("DIR|SUFFIX|MOUNT").help("files loaded after the first frame"))
                         .option(Option("file").takes_value().multiple().value_name("PATH=FILE").help("a file in the program's file system before main (written into the page)"))
+                        .option(Option("asset").takes_value().multiple().value_name("PATH=FILE").help("a file served beside the page at PATH, fetched only when the program asks (a show's sound)"))
                         .option(Option("data").takes_value().multiple().value_name("PATH=FILE").help("a TypeScript data module evaluated now, its JSON snapshot at PATH (a page does not evaluate data modules)"))
                         .option(Option("subset").takes_value().multiple().value_name("FONT=PATH,…").help("a font cut to these files' text"))
                         .option(Option("font-languages").takes_value().multiple().value_name("FONT=LANG,…").help("a font's languages"))

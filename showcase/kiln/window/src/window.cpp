@@ -81,8 +81,10 @@ void Cavern::mount(omui::Services& services, omui::NodeId node) {
         }
     }
     services.focus(node);
-    draw();
-    pacer_.start(services, steps_per_second, [this](std::int32_t steps) { run(steps); });
+    draw(1);
+    // The steps at 60 a second, the picture at every frame the display shows — Mui and the bolts blended between the last
+    // two steps — so a 120 Hz screen is shown 120 pictures a second (D-187).
+    pacer_.start(services, steps_per_second, [this](std::int32_t steps) { run(steps); }, [this](double alpha) { draw(alpha); });
 }
 
 bool Cavern::on_event(omui::EventContext&, const omui::InputEvent& event) {
@@ -92,6 +94,8 @@ bool Cavern::on_event(omui::EventContext&, const omui::InputEvent& event) {
 void Cavern::run(std::int32_t steps) {
     if (!game_) return;
     while (steps-- > 0 && !Play::over(game_->state())) {
+        keep(game_->state(), before_);
+        stepped_ = true;
         Input input;
         input.player = sampler_.sample();
         game_->step(input);
@@ -104,12 +108,12 @@ void Cavern::run(std::int32_t steps) {
     shown->mana.set(std::format("Mana {}", std::max(0, state.cat.mana)));
     shown->spell.set(state.cat.spell == Spell::bomb ? std::format("Bomb ({} left)", state.cat.bombs) : std::format("{}", spell_names[static_cast<std::size_t>(state.cat.spell)]));
     if (state.outcome != Outcome::playing) shown->said.set(state.outcome == Outcome::won ? "Out of the cavern" : "Mui is hurt too much");
-    draw();
 }
 
-void Cavern::draw() {
+void Cavern::draw(double alpha) {
     if (!game_ || !picture_) return;
-    picture_->show(game_->state());
+    // Between the step before and this one; the state's own where none was taken or the game is over (nothing moves).
+    picture_->show(game_->state(), {stepped_ && !Play::over(game_->state()) ? &before_ : nullptr, static_cast<float>(alpha)});
     list_.clear();
     picture_->draw(list_, {0, 0, static_cast<float>(frame_.width()), static_cast<float>(frame_.height())});
     (void)renderer_.render(list_, frame_, {&images_, nullptr});

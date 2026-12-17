@@ -1373,6 +1373,7 @@ namespace omui {
       std::function<void(std::uint64_t page, Rect bounds, bool shown)> web_place;
       std::function<bool(std::uint64_t page, std::string_view command, std::string_view argument)> web_command;
       std::function<void(std::uint64_t page)> web_close;
+      std::function<bool(std::string_view url, double at, double rate)> play_recording;
     };
     void set_native_surfaces(NativeSurfaces surfaces);
     [[nodiscard]] const NativeSurfaces& native_surfaces() const noexcept;

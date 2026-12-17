@@ -82,6 +82,10 @@ struct toy_options {
     // scripts, which the player reads from its working directory. Carried in the page itself. Data modules
     // (omui.config.ts, *.xdef.ts) go as their snapshots (omui.config.json, *.xdef.json): a page does not evaluate them.
     std::vector<std::string> files;
+    // Files served beside the page, which it never fetches itself — only the program, when asked (a show's sound
+    // when the person turns it on): the path the program names it by, relative to the page, and the file (absolute,
+    // or relative to the package; an action's output is waited for).
+    std::vector<std::pair<std::string, std::string>> assets;
     // A program in parts (a world's: the Web-program size design, 2026-11-27): `first` names another program target
     // of the package — the same program built without the part (its call to it left out) — and the packed program is
     // cut in two by what that one carries: its functions are the first part, the rest a part of its own, fetched only

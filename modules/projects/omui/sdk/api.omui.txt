@@ -67,6 +67,7 @@ namespace omui::generate {
     std::string replay;
     std::string replay_file;
     std::string replay_course;
+    std::string replay_sound;
     std::string replay_show;
     std::string replay_show_file;
     ShowTextsFn show;
@@ -106,7 +107,7 @@ namespace omui::generate {
 namespace omui::generate {
   using ShowTextsFn = std::function<std::expected<void, std::string>(const std::map<std::string, std::string>& texts)>;
   class Replayer {
-    Replayer(Runtime& runtime, mlibs::agent::Replay replay, ShowTextsFn show, std::function<void()> restore, std::string course = {…}, std::optional<hanim::timeline::Timeline> show_timeline = std::nullopt);
+    Replayer(Runtime& runtime, mlibs::agent::Replay replay, ShowTextsFn show, std::function<void()> restore, std::string course = {…}, std::optional<hanim::timeline::Timeline> show_timeline = std::nullopt, std::string sound = {…});
     ~Replayer();
     Replayer(const Replayer&) = delete;
     Replayer& operator=(const Replayer&) = delete;
@@ -114,6 +115,9 @@ namespace omui::generate {
     void pause();
     std::expected<void, std::string> at(std::size_t step);
     void stop();
+    bool hear(bool on);
+    [[nodiscard]] bool hearing() const noexcept;
+    [[nodiscard]] double time() const;
     [[nodiscard]] Value state() const;
     [[nodiscard]] std::size_t step() const noexcept;
     [[nodiscard]] bool playing() const noexcept;

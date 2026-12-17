@@ -103,6 +103,7 @@ namespace omui::build {
     std::string image;
     std::vector<std::pair<std::string, std::string>> alternates;
     std::vector<std::string> files;
+    std::vector<std::pair<std::string, std::string>> assets;
     struct part_options {
       std::string first;
       std::string needs;

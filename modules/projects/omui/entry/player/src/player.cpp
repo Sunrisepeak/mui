@@ -81,6 +81,7 @@ struct Config {
     std::filesystem::path          replay;  // from the manifest's directory
     std::string                    replay_course;  // the id of the path its course lies on (the site's O)
     std::filesystem::path          replay_show;    // its show (design.show's timeline), from the manifest's directory
+    std::string                    replay_sound;   // where its show's sound is served (a page's: relative to it)
 };
 
 std::expected<Config, std::string> read_config(const std::filesystem::path& base) {
@@ -152,16 +153,19 @@ std::expected<Config, std::string> read_config(const std::filesystem::path& base
             const Value* named = replay->type() == Value::Type::text ? replay : replay->get("file");
             const Value* course = replay->type() == Value::Type::text ? nullptr : replay->get("course");
             const Value* show = replay->type() == Value::Type::text ? nullptr : replay->get("show");
+            const Value* sound = replay->type() == Value::Type::text ? nullptr : replay->get("sound");
             if (!named || named->type() != Value::Type::text || named->as_string().empty() || (course && course->type() != Value::Type::text) ||
-                (show && (show->type() != Value::Type::text || show->as_string().empty())))
+                (show && (show->type() != Value::Type::text || show->as_string().empty())) || (sound && (sound->type() != Value::Type::text || sound->as_string().empty())))
                 return std::unexpected(std::format("{}: generation.replay is the design's replay, a path from here (\"design/main.replay.xdef.json\"), "
-                                                   "or {{ file, course, show }} with the id of the path its course lies on (\"o\") and its show's timeline "
-                                                   "(\"design/main.show.timeline.xdef.json\", design.show writes it)",
+                                                   "or {{ file, course, show, sound }} with the id of the path its course lies on (\"o\"), its show's timeline "
+                                                   "(\"design/main.show.timeline.xdef.json\", design.show writes it) and where its show's sound is served "
+                                                   "(\"sound/show.webm\", rendered when the page is built)",
                                                    utf8(file)));
             const auto as_path = [](std::string_view text) { return std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(text.data()), text.size())); };
             out.replay = as_path(named->as_string());
             if (course) out.replay_course = std::string(course->as_string());
             if (show) out.replay_show = as_path(show->as_string());
+            if (sound) out.replay_sound = std::string(sound->as_string());
         }
         for (const auto& [list, into] : {std::pair{"components", &out.components}, std::pair{"verbs", &out.verbs}})
             if (const Value* names = generation->get(list); names && names->list())
@@ -260,6 +264,7 @@ std::optional<generate::GenerationOptions> generation_of(const Config& config, c
         options.replay.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
         options.replay_file = utf8(config.replay);
         options.replay_course = config.replay_course;
+        options.replay_sound = config.replay_sound;
         if (!config.replay_show.empty()) {
             const std::filesystem::path shown = m.base / config.replay_show;
             std::ifstream show_in(shown, std::ios::binary);

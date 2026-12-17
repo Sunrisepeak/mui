@@ -305,4 +305,54 @@ UTest cases{"meng.video", [] {
         std::println("    soundtrack {}", hex(meng::audio::hash(*track)));
         expect(eq(hex(meng::audio::hash(*track)), std::string("0a7543c6a083a995")));
     };
+
+    "a timeline's sound (a show's): its score and its `sound:` clips — the same samples as written out by hand; as long as it"_test = [] {
+        const auto dir = scratch_dir("video-timeline-sound");
+        std::ofstream(dir / "ui.sound.xdef.json") << sounds_file;
+        std::filesystem::create_directories(dir / "show");
+        std::ofstream(dir / "show" / "score.music.xdef.json") << R"({"$format": "music@1", "music": {"name": "score", "tempo": 120, "meter": [4, 4],
+  "instruments": {"bell": {"patch": "bell", "gain": 0.4}},
+  "patterns": {"a": {"instrument": "bell", "step": "1/4", "notes": "C5 E5 G5 C6 |"}},
+  "sections": {"s": {"bars": 1, "layers": [{"pattern": "a"}]}, "rest": {"bars": 1, "layers": []}},
+  "arrangement": {"intro": ["s"], "loop": ["rest"]}}})";
+        // A director's timeline: the score under it, a cue at two beats (its files named from where it is).
+        std::ofstream(dir / "show" / "main.show.timeline.xdef.json") << R"({"$format": "timeline@1", "timeline": {"name": "show", "rate": 30, "sample_rate": 48000,
+  "tracks": [
+    {"name": "states", "kind": "video", "clips": [{"name": "one", "source": "design:main#1", "at": "0f", "length": "30f"}, {"name": "two", "source": "design:main#2", "at": "30f", "length": "45f"}]},
+    {"name": "music", "kind": "audio", "clips": [{"name": "score", "source": "score.music.xdef.json", "at": "0f", "length": "75f"}]},
+    {"name": "sfx", "kind": "events", "clips": [{"name": "beat 1", "source": "sound:click", "at": "0f", "length": "1f"}, {"name": "beat 2", "source": "sound:click", "at": "30f", "length": "1f"}]}
+  ]}})";
+        const auto by_timeline = video::read_description(R"({"$format": "video@1", "video": {
+  "width": 64, "height": 36, "fps": 30, "from": {"card": "sync"},
+  "audio": {"timeline": "show/main.show.timeline.xdef.json", "sounds": "ui.sound.xdef.json"}
+}})",
+                                                         "t");
+        expect(fatal(by_timeline.has_value())) << (by_timeline ? std::string() : by_timeline.error().front().text());
+        expect(eq(by_timeline->frames, std::int64_t{0})) << "no length of its own";
+        const auto written = video::with_timeline(*by_timeline, dir);
+        expect(fatal(written.has_value())) << (written ? std::string() : written.error().front().text());
+        expect(eq(written->frames, std::int64_t{75}) && eq(written->music, std::string("show/score.music.xdef.json")) && eq(written->cues.size(), std::size_t{2}))
+            << std::format("{} frames, music {}", written->frames, written->music);
+        // The same sound, written out by hand.
+        const auto by_hand = video::read_description(R"({"$format": "video@1", "video": {
+  "width": 64, "height": 36, "fps": 30, "frames": 75, "from": {"card": "sync"},
+  "audio": {"music": "show/score.music.xdef.json", "sounds": "ui.sound.xdef.json", "cues": [{"sound": "click", "at": 0}, {"sound": "click", "at": 1}]}
+}})",
+                                                     "t");
+        expect(fatal(by_hand.has_value()));
+        const auto a = video::soundtrack(*written, dir), b = video::soundtrack(*by_hand, dir), c = video::soundtrack(*by_timeline, dir);
+        expect(fatal(a.has_value() && b.has_value())) << (a ? (b ? std::string() : b.error().front().text()) : a.error().front().text());
+        expect(eq(a->size(), std::size_t{2 * 120000}) && *a == *b) << "the timeline's sound is the one written out";
+        expect(!c.has_value() || *c == *a) << "the description itself takes the same way";
+        // Written back, it says its timeline and no length.
+        const std::string text = video::write_description(*by_timeline);
+        expect(text.contains("\"timeline\": \"show/main.show.timeline.xdef.json\"") && !text.contains("\"frames\"")) << text;
+        // Music placed in clips is not played yet: refused, with the way.
+        std::ofstream(dir / "show" / "later.show.timeline.xdef.json") << R"({"$format": "timeline@1", "timeline": {"name": "show", "rate": 30, "sample_rate": 48000,
+  "tracks": [{"name": "music", "kind": "audio", "clips": [{"name": "score", "source": "score.music.xdef.json", "at": "15f", "length": "60f"}]}]}})";
+        auto later = *by_timeline;
+        later.timeline = "show/later.show.timeline.xdef.json";
+        const auto refused = video::with_timeline(later, dir);
+        expect(!refused.has_value() && refused.error().front().message.contains("placed in clips")) << (refused ? std::string("taken") : refused.error().front().text());
+    };
 }};

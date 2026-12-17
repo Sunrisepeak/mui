@@ -41,15 +41,32 @@ inline constexpr scene::Id rain_id = 1000, splash_id = 1001;  // the rain's batc
 inline constexpr scene::Id lookout_ids = 1100, fuse_ids = 1200;
 inline constexpr std::uint32_t drops = 900, splashes = 160;   // falling at once, splashing at once
 
+// What a frame between two steps blends from: the watchkeeper's and each warden's place and heading as of a step. A
+// window drawing at the display's rate (120 a second) between the simulation's 60 steps keeps the poses before the
+// step it last took (`keep(state, poses)` before `step`) and gives the frame's `alpha` toward the state's own: the
+// frame shows the time one step behind the clock, so every frame is between two states the game has computed.
+struct Poses {
+    Vec3              keeper;           // the watchkeeper's feet
+    float             yaw = 0, pitch = 0;
+    std::vector<Vec3> wardens, facing;  // each warden's place and the way it faces
+};
+// `state`'s poses, put in `into` (its room kept: a step a window takes allocates nothing).
+void keep(const State& state, Poses& into);
+struct Between {
+    const Poses* before = nullptr;  // none: the state's own
+    float        alpha = 1;         // 0: the poses before, 1: the state's own
+};
+
 class Picture {
 public:
     [[nodiscard]] static std::expected<Picture, std::string> make(const Level& level);
 
     // The frame of a state made ready to draw — the wardens posed and bent, the lights, the view, what it sees —
-    // for the reference here or a device (`OnDevice`).
-    void prepare(const State& state);
+    // for the reference here or a device (`OnDevice`). `between`: a frame between two steps (what moves between them,
+    // the places and headings, blended; what a step changes — crates, marks, lights, flashes — the state's).
+    void prepare(const State& state, Between between = {});
     // The state as the watchkeeper sees it: prepared, then drawn by the reference and glowing.
-    const mesh::Targets& draw(const State& state, const Frame& frame = {});
+    const mesh::Targets& draw(const State& state, const Frame& frame = {}, Between between = {});
     [[nodiscard]] const mesh::Targets& targets() const noexcept { return targets_; }
     [[nodiscard]] std::span<const std::uint8_t> shown() const noexcept { return shown_; }  // rgba8 after the glow
     [[nodiscard]] std::uint32_t bright() const noexcept { return bright_; }               // pixels brighter than the display
@@ -72,6 +89,12 @@ public:
     [[nodiscard]] const mrender::particle::Drawn& rained() const noexcept { return rained_; }
 
 private:
+    // The places a frame is drawn from: the state's, or blended toward them from the steps before (`between_`).
+    [[nodiscard]] Vec3 place_of(const State& state, std::size_t warden) const;
+    [[nodiscard]] Vec3 facing_of(const State& state, std::size_t warden) const;
+    [[nodiscard]] Vec3 eye_of(const State& state) const;
+    [[nodiscard]] Vec3 looking_of(const State& state) const;
+    [[nodiscard]] double time_of(const State& state) const;  // the step, fractional, a frame shows
     void pose(const State& state);
     void lights(const State& state);
     void marks(const State& state);
@@ -106,6 +129,7 @@ private:
     mesh::Glow                                    glow_;
     std::vector<std::uint8_t>                     shown_;
     std::uint32_t                                 bright_ = 0;
+    Between                                       between_;  // the frame being prepared
 };
 
 // The picture on a device (mlibs.rhi; mrender.mesh.gpu): the frame a `Picture` prepared, drawn by the pass the

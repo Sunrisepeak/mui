@@ -129,7 +129,13 @@ std::expected<Loaded, int> load(const mlibs::agent::Arguments& p, Record& report
             report.set("ok", false).set("problems", problems_value(d.error()));
             return std::unexpected(print(out, report, 1));
         }
-        l.d = std::move(*d);
+        // Its sound a timeline's (a show's): written out, and as long as it when it says no length.
+        auto written = vid::with_timeline(std::move(*d), l.base, [&sources](const std::filesystem::path& file) { return data_text(file, sources); });
+        if (!written) {
+            report.set("ok", false).set("problems", problems_value(written.error()));
+            return std::unexpected(print(out, report, 1));
+        }
+        l.d = std::move(*written);
     }
     if (auto s = p.value("size")) {
         int w = 0, h = 0;
@@ -217,11 +223,12 @@ int render(const mlibs::agent::Arguments& p, std::ostream& out, std::ostream& er
         if (target.ends_with(".y4m")) format = "y4m";
         else if (target.ends_with(".wav")) format = "wav";
         else if (target.ends_with(".webm")) format = "webm";
+        else if (target.ends_with(".weba")) format = "weba";
         else if (std::error_code ec; target.ends_with('/') || target.find('{') != std::string::npos || std::filesystem::is_directory(path_of(target), ec))
             format = "png";
     }
-    if (format != "webm" && format != "y4m" && format != "wav" && format != "png") {
-        err << "video render: the format is webm, y4m, png or wav (from --out's name, or --format)\n";
+    if (format != "webm" && format != "weba" && format != "y4m" && format != "wav" && format != "png") {
+        err << "video render: the format is webm, weba (the sound alone, Opus), y4m, png or wav (from --out's name, or --format)\n";
         return 2;
     }
     vid::WebmOptions webm;
@@ -242,6 +249,10 @@ int render(const mlibs::agent::Arguments& p, std::ostream& out, std::ostream& er
     std::vector<std::unique_ptr<vid::Encoder>> encoders;
     if (format == "webm") {
         encoders.push_back(vid::webm_encoder(utf8(out_path.filename()), webm));
+    } else if (format == "weba") {
+        if (!l->d.audio) return failed(out, report, "the video has no sound track ([audio])");
+        webm.sound_only = true;
+        encoders.push_back(vid::webm_encoder(utf8(out_path.filename()), webm));
     } else if (format == "y4m") {
         encoders.push_back(vid::y4m_encoder(utf8(out_path.filename())));
         if (l->d.audio) encoders.push_back(vid::wav_encoder(utf8(out_path.stem()) + ".wav"));
@@ -261,7 +272,7 @@ int render(const mlibs::agent::Arguments& p, std::ostream& out, std::ostream& er
         return print(out, report, 1);
     }
     std::unique_ptr<vid::FrameSource> frames;
-    if (format == "wav") frames = std::make_unique<NoFrames>();
+    if (format == "wav" || format == "weba") frames = std::make_unique<NoFrames>();
     else if (auto f = frames_of(*l, sources); f) frames = std::move(*f);
     else return failed(out, report, f.error());
     vid::DirectoryOutput output(dir.empty() ? std::filesystem::path(".") : dir);

@@ -925,6 +925,10 @@ public:
         std::function<void(std::uint64_t page, Rect bounds, bool shown)>                             web_place;
         std::function<bool(std::uint64_t page, std::string_view command, std::string_view argument)> web_command;
         std::function<void(std::uint64_t page)>                                                      web_close;
+        // A recording the system plays beside the interface (a page's own player: a show's sound, AG8) — `url` as
+        // the page names it, from `at` seconds into it at `rate` (0: held there); an empty url stops it. The host
+        // keeps it within a frame of that clock until told otherwise; false where it plays none.
+        std::function<bool(std::string_view url, double at, double rate)> play_recording;
     };
     void set_native_surfaces(NativeSurfaces surfaces);
     [[nodiscard]] const NativeSurfaces& native_surfaces() const noexcept;

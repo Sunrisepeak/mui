@@ -33,6 +33,9 @@ struct WebmOptions {
     int  keyframes = 0;          // at most this many frames between key frames (0: libvpx's default)
     int  threads = 1;            // >1: tile columns and row multithreading (the bytes may differ by machine)
     int  audio_bitrate = 128;    // Opus, kb/s
+    // The sound alone (a `.weba`: what a page plays beside its own pictures): no VP9, no video track; the frames
+    // given are not looked at, their samples are encoded.
+    bool sound_only = false;
     // The WebM's track UIDs (mkvmuxer's are random unless given): fixed, so
     // the same video gives the same file.
     std::uint64_t video_uid = 1, audio_uid = 2;
@@ -71,7 +74,7 @@ struct Chunked {
 
 // A WebM file read back: its pictures (VP9, 8-bit 4:2:0), each one's time,
 // and its sound (Opus, interleaved, the codec delay and the discard padding
-// taken off: the samples that went in).
+// taken off: the samples that went in). A file of sound alone has no pictures.
 struct DecodedWebm {
     std::int32_t              width = 0, height = 0;
     std::vector<Yuv420>       frames;

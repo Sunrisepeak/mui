@@ -61,7 +61,9 @@ public:
         out_ = &out;
         if (format.channels > 0 && (format.timing.rate != opus_rate || format.channels > 2))
             return std::unexpected(std::format("Opus takes 48 kHz mono or stereo sound, not {} Hz × {}", format.timing.rate, format.channels));
-        if (auto r = open_vp9(); !r) return r;
+        if (options_.sound_only && format.channels <= 0) return std::unexpected("the sound alone, of a video without a sound track");
+        if (!options_.sound_only)
+            if (auto r = open_vp9(); !r) return r;
         if (format.channels > 0) {
             int error = 0;
             opus_ = opus_encoder_create(opus_rate, format.channels, om::OPUS_APPLICATION_AUDIO, &error);
@@ -79,6 +81,7 @@ public:
     }
 
     std::expected<void, std::string> frame(std::int64_t index, const mlibs::image::View& pixels, std::span<const float> samples) override {
+        if (options_.sound_only) return sound(samples);
         if (pixels.width != format_.width || pixels.height != format_.height)
             return std::unexpected(std::format("a frame of {} × {} in a video of {} × {}", pixels.width, pixels.height, format_.width, format_.height));
         to_yuv420(pixels, picture_);
@@ -230,21 +233,24 @@ private:
         segment.set_mode(mkvmuxer::Segment::kFile);
         segment.OutputCues(true);
         segment.GetSegmentInfo()->set_writing_app("openmui.video");
-        const auto video = segment.AddVideoTrack(format_.width, format_.height, 1);
-        auto* v = static_cast<mkvmuxer::VideoTrack*>(segment.GetTrackByNumber(video));
-        if (!v) return std::unexpected("libwebm: no video track");
-        v->set_codec_id(mkvmuxer::Tracks::kVp9CodecId);
-        v->set_uid(options_.video_uid);
-        v->set_frame_rate(format_.timing.fps.fps());
-        mkvmuxer::Colour colour;
-        colour.set_matrix_coefficients(mkvmuxer::Colour::kBt709);
-        colour.set_range(mkvmuxer::Colour::kBroadcastRange);
-        colour.set_transfer_characteristics(mkvmuxer::Colour::kIturBt709Tc);
-        colour.set_primaries(mkvmuxer::Colour::kIturBt709P);
-        colour.set_chroma_siting_horz(mkvmuxer::Colour::kHalfCsh);  // between its pixels: each 2 × 2 block's mean
-        colour.set_chroma_siting_vert(mkvmuxer::Colour::kHalfCsv);
-        v->SetColour(colour);
-        segment.CuesTrack(video);
+        mkvmuxer::uint64 video = 0;
+        if (!options_.sound_only) {
+            video = segment.AddVideoTrack(format_.width, format_.height, 1);
+            auto* v = static_cast<mkvmuxer::VideoTrack*>(segment.GetTrackByNumber(video));
+            if (!v) return std::unexpected("libwebm: no video track");
+            v->set_codec_id(mkvmuxer::Tracks::kVp9CodecId);
+            v->set_uid(options_.video_uid);
+            v->set_frame_rate(format_.timing.fps.fps());
+            mkvmuxer::Colour colour;
+            colour.set_matrix_coefficients(mkvmuxer::Colour::kBt709);
+            colour.set_range(mkvmuxer::Colour::kBroadcastRange);
+            colour.set_transfer_characteristics(mkvmuxer::Colour::kIturBt709Tc);
+            colour.set_primaries(mkvmuxer::Colour::kIturBt709P);
+            colour.set_chroma_siting_horz(mkvmuxer::Colour::kHalfCsh);  // between its pixels: each 2 × 2 block's mean
+            colour.set_chroma_siting_vert(mkvmuxer::Colour::kHalfCsv);
+            v->SetColour(colour);
+            segment.CuesTrack(video);
+        }
         mkvmuxer::uint64 audio = 0;
         if (opus_) {
             audio = segment.AddAudioTrack(opus_rate, format_.channels, 2);
@@ -256,6 +262,7 @@ private:
             a->SetCodecPrivate(head.data(), head.size());
             a->set_codec_delay(static_cast<std::uint64_t>(pre_skip_) * ns / opus_rate);
             a->set_seek_pre_roll(80'000'000);
+            if (options_.sound_only) segment.CuesTrack(audio);  // a player seeks in the sound by its cues
         }
         // In time order (the sound before a picture at the same time).
         std::ranges::stable_sort(packets_, [](const Packet& a, const Packet& b) { return a.time != b.time ? a.time < b.time : a.audio > b.audio; });
@@ -476,14 +483,17 @@ std::expected<DecodedWebm, std::string> decode_webm(std::span<const std::byte> f
         if (t && t->GetType() == mkvparser::Track::kVideo && !video) video = static_cast<const mkvparser::VideoTrack*>(t);
         if (t && t->GetType() == mkvparser::Track::kAudio && !audio) audio = static_cast<const mkvparser::AudioTrack*>(t);
     }
-    if (!video) return std::unexpected("the WebM file has no video track");
-    d.video_codec = video->GetCodecId() ? video->GetCodecId() : "";
-    if (d.video_codec != "V_VP9") return std::unexpected(std::format("video `{}`: only VP9 is read", d.video_codec));
-    d.width = static_cast<std::int32_t>(video->GetWidth());
-    d.height = static_cast<std::int32_t>(video->GetHeight());
-    if (const mkvparser::Colour* c = video->GetColour()) {
-        d.bt709 = c->matrix_coefficients == mkvmuxer::Colour::kBt709;
-        d.limited_range = c->range == mkvmuxer::Colour::kBroadcastRange;
+    // A file of sound alone (a .weba) has no pictures to read: its sound is.
+    if (!video && !audio) return std::unexpected("the WebM file has neither a video track nor a sound track");
+    if (video) {
+        d.video_codec = video->GetCodecId() ? video->GetCodecId() : "";
+        if (d.video_codec != "V_VP9") return std::unexpected(std::format("video `{}`: only VP9 is read", d.video_codec));
+        d.width = static_cast<std::int32_t>(video->GetWidth());
+        d.height = static_cast<std::int32_t>(video->GetHeight());
+        if (const mkvparser::Colour* c = video->GetColour()) {
+            d.bt709 = c->matrix_coefficients == mkvmuxer::Colour::kBt709;
+            d.limited_range = c->range == mkvmuxer::Colour::kBroadcastRange;
+        }
     }
 
     vpx_codec_dec_cfg_t vcfg{};
@@ -514,7 +524,7 @@ std::expected<DecodedWebm, std::string> decode_webm(std::span<const std::byte> f
         if (c->GetFirst(e) != 0) break;
         while (e && !e->EOS() && problem.empty()) {
             const mkvparser::Block* b = e->GetBlock();
-            const bool is_video = b->GetTrackNumber() == video->GetNumber();
+            const bool is_video = video && b->GetTrackNumber() == video->GetNumber();
             const bool is_audio = audio && b->GetTrackNumber() == audio->GetNumber();
             for (int k = 0; k < b->GetFrameCount() && (is_video || is_audio); ++k) {
                 const mkvparser::Block::Frame& f = b->GetFrame(k);

@@ -1,5 +1,6 @@
-// omui-devtools split (RC3.13): a project's tree is its members and every member they reach — the specification
-// and the kernels below it — and nothing above it, nor the repository's tools; the root manifest lists only them.
+// omui-devtools split (design 2026-12-17 SP7): a repository's tree is the files mui.repos.xdef.ts gives it, each
+// where it lands, with the files every repository shares; its members' dependencies on this tree's paths rewritten
+// (beside it by path, or by address and commit); its packages pointed at its own address; nothing of another one.
 import std;
 import mcpplibs.mtest;
 import omui.devtools.split;
@@ -11,33 +12,82 @@ namespace {
 
 std::filesystem::path root() { return (std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path() / ".." / ".." / "..").lexically_normal(); }
 
+std::string read(const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), {}};
+}
+
 }  // namespace
 
 static UTest cases{"devtools.split", [] {
-    "omui's tree: its members, the specification and the kernels below, nothing above it"_test = [] {
-        const auto planned = splitting::plan(root(), "modules/projects/omui");
+    "omui's plan: its members where they land, the shared files, nothing of a lower or a higher repository"_test = [] {
+        const auto planned = splitting::plan(root(), "omui");
         expect(planned.has_value()) << (planned ? "" : planned.error());
         if (!planned) return;
-        const auto has = [&](std::string_view member) { return std::ranges::contains(planned->members, member); };
-        expect(has("modules/projects/omui/core") && has("spec") && has("modules/base/json") && has("modules/projects/hanim"));
-        expect(!has("tools/devtools") && !has("modules/projects/meng/game/world") && !has("modules/projects/meng/tools/cli"));
-        expect(!std::ranges::any_of(planned->members, [](const std::string& member) { return member.starts_with("showcase/") || member.starts_with("examples/"); }));
-        expect(std::ranges::contains(planned->files, std::string("AGENTS.md")) && std::ranges::contains(planned->files, std::string(".xlings.json")));
-        expect(!std::ranges::any_of(planned->files, [](const std::string& file) { return file.starts_with("tools/"); })) << "the repository's tools stay";
+        const auto lands = [&](std::string_view here, std::string_view there) {
+            return std::ranges::contains(planned->members, std::pair<std::string, std::string>(here, there));
+        };
+        expect(lands("modules/projects/omui/core", "modules/core") && lands("examples/01-hello-im", "examples/01-hello-im"));
+        const auto has = [&](std::string_view member) { return std::ranges::contains(planned->members, member, &std::pair<std::string, std::string>::first); };
+        expect(!has("modules/base/json") && !has("spec") && !has("modules/projects/hanim/core")) << "a lower repository's members stay there";
+        expect(!has("modules/projects/meng/game/world") && !has("showcase/fighting") && !has("tools/devtools")) << "and a higher one's";
+        const auto file = [&](std::string_view here, std::string_view there) {
+            return std::ranges::contains(planned->files, std::pair<std::string, std::string>(here, there));
+        };
+        expect(file("LICENSE", "LICENSE") && file(".xlings.json", ".xlings.json")) << "the shared files, at the root";
+        expect(file("modules/projects/omui/omui.project.xdef.ts", "omui.project.xdef.ts")) << "its identity, at the root";
+        expect(!std::ranges::any_of(planned->files, [](const auto& one) { return one.first.starts_with(".agents/") || one.first == "AGENTS.md"; }))
+            << "mui's records stay";
     };
 
-    "a written tree's root manifest lists only its members"_test = [] {
-        const auto planned = splitting::plan(root(), "modules/base/json");
+    "mpal written: one package at the root, its address its own, the workspace's tables beside it"_test = [] {
+        const auto planned = splitting::plan(root(), "mpal");
         expect(planned.has_value()) << (planned ? "" : planned.error());
         if (!planned) return;
-        const auto out = temp_dir() / "json";
+        expect(planned->members.size() == 1u && planned->members.front().second.empty());
+        const auto out = temp_dir() / "mpal";
+        const auto written = splitting::write(root(), *planned, out);
+        expect(written.has_value()) << (written ? "" : written.error());
+        const std::string manifest = read(out / "mcpp.toml");
+        expect(manifest.contains("name        = \"mpal\"") && manifest.contains("[workspace.profile.ci]")) << manifest;
+        expect(manifest.contains("\"https://github.com/meng-engine/mpal\"") && !manifest.contains("Sunrisepeak/mui")) << manifest;
+        expect(std::filesystem::exists(out / "mpal.project.xdef.ts") && std::filesystem::exists(out / "src"));
+        expect(!std::filesystem::exists(out / "modules")) << "nothing of another repository";
+    };
+
+    "mrender written beside its lower repositories: every path dependency reaches ../mlibs, none this tree"_test = [] {
+        const auto planned = splitting::plan(root(), "mrender");
+        expect(planned.has_value()) << (planned ? "" : planned.error());
+        if (!planned) return;
+        const auto out = temp_dir() / "beside" / "mrender";
         expect(splitting::write(root(), *planned, out).has_value());
-        std::ifstream in(out / "mcpp.toml", std::ios::binary);
-        const std::string manifest{std::istreambuf_iterator<char>(in), {}};
-        expect(manifest.contains("\"modules/base/json\"") && !manifest.contains("\"modules/projects/omui/core\"")) << manifest;
-        expect(std::filesystem::exists(out / "modules" / "base" / "json" / "mcpp.toml"));
-        expect(!std::filesystem::exists(out / "modules" / "projects"));
+        const std::string manifest = read(out / "modules" / "vector" / "mcpp.toml");
+        expect(manifest.contains("path = \"../../../mlibs/modules/base/")) << manifest;
+        expect(!manifest.contains("\"../../../base/") && !manifest.contains("modules/projects")) << manifest;
+        const std::string root_manifest = read(out / "mcpp.toml");
+        expect(root_manifest.contains("\"modules/vector\"") && !root_manifest.contains("\"modules/base/")) << root_manifest;
     };
 
-    "a directory with no member is refused"_test = [] { expect(!splitting::plan(root(), "nowhere/at/all").has_value()); };
+    "by address: a lower repository at the commit the train gives, the specification at the submodule's"_test = [] {
+        const auto planned = splitting::plan(root(), "mrender");
+        if (!planned) return;
+        const auto out = temp_dir() / "by-address" / "mrender";
+        expect(splitting::write(root(), *planned, out, {.revisions = {{"mlibs", "0123456789abcdef0123456789abcdef01234567"}}}).has_value());
+        const std::string manifest = read(out / "modules" / "vector" / "mcpp.toml");
+        expect(manifest.contains("git = \"https://github.com/meng-engine/mlibs\", rev = \"0123456789abcdef0123456789abcdef01234567\"")) << manifest;
+        expect(!manifest.contains("path = \"../../../mlibs")) << manifest;
+        expect(!splitting::write(root(), *planned, temp_dir() / "no-commit", {.revisions = {{"hanim", "0"}}}).has_value())
+            << "a lower repository with no commit given is refused";
+    };
+
+    "every repository but mui, and the specification, exported beside one another"_test = [] {
+        const auto written = splitting::write_all(root(), temp_dir() / "all");
+        expect(written.has_value()) << (written ? "" : written.error());
+        if (!written) return;
+        expect(std::ranges::contains(*written, std::string("mlibs")) && std::ranges::contains(*written, std::string("site")) &&
+               std::ranges::contains(*written, std::string("spec")));
+        expect(!std::ranges::contains(*written, std::string("mui")));
+    };
+
+    "an unknown repository is refused"_test = [] { expect(!splitting::plan(root(), "nowhere").has_value()); };
 }};

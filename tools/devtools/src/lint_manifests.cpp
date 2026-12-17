@@ -8,6 +8,7 @@ import mlibs.json;
 import mlibs.xdef;
 import mlibs.xdef.tool;
 import omui.devtools.deps;
+import omui.devtools.repos;
 import :tree;
 
 namespace omui::devtools::lint {
@@ -607,16 +608,11 @@ constexpr std::array<Pending, 3> pending_repo_cuts{{
 // Files no repository takes: what a build writes beside the sources, and a worktree's `.git` file.
 constexpr std::array unplaced_files{std::string_view("mcpp.lock"), std::string_view(".git")};
 
-struct Repository {
-    std::string name;
-    std::vector<std::pair<std::string, std::string>> paths;  // from this tree → in the repository ("" its root)
+// What the lint knows of a repository beyond the table: its identity's layer and the repositories it declares.
+struct Declared {
     std::optional<std::int64_t> layer;
-    std::set<std::string> declared;  // the repositories its identity depends on (external ones by their name)
+    std::set<std::string> repositories;  // external ones by their path here
 };
-
-bool within(std::string_view path, std::string_view prefix) {
-    return prefix.empty() || path == prefix || (path.starts_with(prefix) && path.size() > prefix.size() && path[prefix.size()] == '/');
-}
 
 }  // namespace
 
@@ -644,49 +640,20 @@ std::vector<Problem> check_repos(const Workspace& workspace) {
         }
         return std::move(*document);
     };
-    const auto table = evaluate(repos_table);
-    if (!table) return problems;
-    const auto repos = table->root()["repos"];
-    if (const auto wrong = mlibs::xdef::format_problem(table->root()["$format"].text(), "repos", 1)) {
-        add(std::string(repos_table), *wrong);
+    const auto read = repos::read(root);
+    if (!read) {
+        add(std::string(repos_table), read.error());
         return problems;
     }
-    std::set<std::string> shared;
-    for (const auto& item : repos["shared"].items())
-        if (auto file = item.text()) shared.insert(std::move(*file));
-    std::map<std::string, std::string> external;  // a path → the repository's name
-    for (const auto& [path, _] : repos["external"].members()) external.emplace(path, path);
-    std::vector<Repository> repositories;
-    std::map<std::string, std::string> claimed;  // a path → the repository that took it first
-    for (const auto& one : repos["repos"].items()) {
-        Repository repository{.name = one["name"].text().value_or("")};
-        for (const auto& [from, to] : one["paths"].members()) {
-            if (const auto [at, fresh] = claimed.emplace(from, repository.name); !fresh)
-                add(std::string(repos_table), std::format("{} is taken by {} and by {}: a path is one repository's", from, at->second, repository.name));
-            repository.paths.emplace_back(from, to.text().value_or(""));
-        }
-        repositories.push_back(std::move(repository));
-    }
-    // Where a path lands: the longest prefix; `npos` when none takes it.
+    const repos::Table& table = **read;
+    for (const auto& problem : table.problems) add(std::string(repos_table), problem);
+    const auto& repositories = table.repositories;
+    std::vector<Declared> declared(repositories.size());
     const auto place = [&](std::string_view path) -> std::pair<std::size_t, std::string> {
-        std::size_t best = std::string::npos, length = 0;
-        std::string landing;
-        for (std::size_t at = 0; at < repositories.size(); ++at)
-            for (const auto& [from, to] : repositories[at].paths)
-                if (within(path, from) && (best == std::string::npos || from.size() > length)) {
-                    best = at;
-                    length = from.size();
-                    // What follows the prefix, without its slash; the root's prefix ("") takes the whole path.
-                    const std::string rest(from.empty() ? path : path.substr(std::min(path.size(), from.size() + 1)));
-                    landing = to.empty() ? rest : rest.empty() ? to : std::format("{}/{}", to, rest);
-                }
-        return {best, landing};
+        const auto landed = table.place(path);
+        return landed ? std::pair{landed->repository, landed->path} : std::pair{std::string::npos, std::string()};
     };
-    const auto external_of = [&](std::string_view path) -> std::optional<std::string> {
-        for (const auto& [prefix, name] : external)
-            if (within(path, prefix)) return name;
-        return std::nullopt;
-    };
+    const auto external_of = [&](std::string_view path) { return table.external_of(path); };
     // Every file lands in one repository.
     std::map<std::string, std::string> identity_of;  // a repository → its identity's file
     // A program's state beside the sources (`.mtest/`, `.openmui/`) is no repository's; `.agents` and `.github` are.
@@ -698,7 +665,7 @@ std::vector<Problem> check_repos(const Workspace& workspace) {
         return false;
     };
     for (const auto& file : every_file(root)) {
-        if (shared.contains(file) || external_of(file) || program_state(file) || std::ranges::contains(unplaced_files, std::string_view(file))) continue;
+        if (std::ranges::contains(table.shared, file) || external_of(file) || program_state(file) || std::ranges::contains(unplaced_files, std::string_view(file))) continue;
         const auto [at, landing] = place(file);
         if (at == std::string::npos) {
             add(file, std::format("lands in no repository: give it one in {} (design §4.5)", repos_table));
@@ -710,7 +677,7 @@ std::vector<Problem> check_repos(const Workspace& workspace) {
     std::map<std::string, std::size_t> repository_of_project;  // a project's or a part's name → its repository
     std::vector<std::set<std::string>> named(repositories.size());
     for (std::size_t at = 0; at < repositories.size(); ++at) {
-        auto& repository = repositories[at];
+        const auto& repository = repositories[at];
         if (repository.name == "mui") continue;
         const auto found = identity_of.find(repository.name);
         if (found == identity_of.end()) {
@@ -721,8 +688,8 @@ std::vector<Problem> check_repos(const Workspace& workspace) {
         if (!identity) continue;
         const auto project = identity->root()["project"];
         if (project["name"].text() != repository.name) add(found->second, std::format("lands at {}'s root and names the project {}", repository.name, project["name"].text().value_or("nothing")));
-        repository.layer = project["layer"].integer();
-        if (!repository.layer || *repository.layer < 0 || *repository.layer > 5) add(found->second, "states no `layer` from 0 to 5 (design §3.1)");
+        declared[at].layer = project["layer"].integer();
+        if (!declared[at].layer || *declared[at].layer < 0 || *declared[at].layer > 5) add(found->second, "states no `layer` from 0 to 5 (design §3.1)");
         if (!project["repository"].text()) add(found->second, "states no `repository` (its address, design §4.1)");
         repository_of_project[repository.name] = at;
         for (const auto& name : project["dependsOn"].items())
@@ -742,32 +709,33 @@ std::vector<Problem> check_repos(const Workspace& workspace) {
     }
     for (std::size_t at = 0; at < repositories.size(); ++at)
         for (const auto& name : named[at]) {
-            if (external.contains(name)) {
-                repositories[at].declared.insert(name);
+            if (table.external.contains(name)) {
+                declared[at].repositories.insert(name);
                 continue;
             }
             const auto found = repository_of_project.find(name);
-            if (found != repository_of_project.end() && found->second != at) repositories[at].declared.insert(repositories[found->second].name);
+            if (found != repository_of_project.end() && found->second != at) declared[at].repositories.insert(repositories[found->second].name);
         }
     // The declared repositories: at the layer or below, no cycle.
     const auto index_of = [&](std::string_view name) {
-        const auto found = std::ranges::find(repositories, name, &Repository::name);
+        const auto found = std::ranges::find(repositories, name, &repos::Repository::name);
         return found == repositories.end() ? std::string::npos : static_cast<std::size_t>(found - repositories.begin());
     };
-    for (const auto& repository : repositories)
-        for (const auto& other : repository.declared) {
+    for (std::size_t own = 0; own < repositories.size(); ++own)
+        for (const auto& other : declared[own].repositories) {
+            const auto& repository = repositories[own];
             const auto at = index_of(other);
-            if (at == std::string::npos || !repository.layer || !repositories[at].layer) continue;
-            if (*repositories[at].layer > *repository.layer)
+            if (at == std::string::npos || !declared[own].layer || !declared[at].layer) continue;
+            if (*declared[at].layer > *declared[own].layer)
                 add(identity_of[repository.name], std::format("{} (layer {}) depends on {} (layer {}): repositories depend on their layer or below", repository.name,
-                                                              *repository.layer, other, *repositories[at].layer));
+                                                              *declared[own].layer, other, *declared[at].layer));
         }
     std::vector<int> state(repositories.size(), 0);  // 0 unseen, 1 on the path, 2 done
     std::vector<std::string> path;
     const auto visit = [&](this const auto& self, std::size_t at) -> void {
         state[at] = 1;
         path.push_back(repositories[at].name);
-        for (const auto& other : repositories[at].declared) {
+        for (const auto& other : declared[at].repositories) {
             const auto next = index_of(other);
             if (next == std::string::npos) continue;
             if (state[next] == 1) {
@@ -798,7 +766,7 @@ std::vector<Problem> check_repos(const Workspace& workspace) {
                 if (at == std::string::npos || at == own) continue;
                 target = repositories[at].name;
             }
-            if (repositories[own].declared.contains(target)) continue;
+            if (declared[own].repositories.contains(target)) continue;
             const auto cut = std::ranges::find_if(pending_repo_cuts, [&](const Pending& edge) { return edge.from == member.path && edge.to == dependency; });
             if (cut != pending_repo_cuts.end()) {
                 pending_seen.insert({cut->from, cut->to});

@@ -1,7 +1,9 @@
-// omui-devtools split — a project as a repository of its own (RC3.13, D-55, D-161): the project's members and every
-// member they reach by `path` (their tests' too), copied with the repository's root files into a tree whose root
-// manifest lists only them. Building and testing that tree is the drill: whatever a project needs and does not
-// declare is missing there.
+// omui-devtools split — a repository of the split exported from this tree (design 2026-12-17 §7, SP7; RC3.13, D-55):
+// its files from `mui.repos.xdef.ts`, each where it lands; its members' manifests with every dependency rewritten
+// (one in the same repository by its new relative path, one in a lower repository beside it by path or by its address
+// and commit) and its `repo` pointed at the repository it lands in; a root manifest of its own (its members, the
+// workspace's tools and target tables). Building and
+// testing what it writes is the drill: whatever a repository needs and does not declare is missing there.
 export module omui.devtools.split;
 
 import std;
@@ -9,18 +11,24 @@ import std;
 export namespace omui::devtools::split {
 
 struct Plan {
-    std::vector<std::string> members;  // the project's and those they reach, in the workspace's order
-    std::vector<std::string> files;    // every tracked file the tree holds, from the root
+    std::string repository;
+    std::vector<std::pair<std::string, std::string>> members;  // a member here → its directory there ("" the root)
+    std::vector<std::pair<std::string, std::string>> files;    // a tracked file here → where it lands there
 };
 
-// The tiers (D-231); a tree of one holds it and the tiers below it. Products and works sit on all three.
-inline constexpr std::array<std::string_view, 4> tiers{"foundation", "framework", "engine", "product"};
+// How an exported repository reaches another: beside it by path (the drill: the repositories exported into one
+// directory, each `<dir>/<name>`, the specification `<dir>/spec`), or by its address at a commit (the cut-over).
+struct Reach {
+    std::map<std::string, std::string> revisions;  // a repository → its commit; empty: beside it, by path
+};
 
-// What the tree of the project under `project` (a directory, "modules/projects/omui") holds, or why not. `project`
-// may name a tier instead: mlibs' groups and the projects whose identity names that tier or one below, the
-// repository's maintenance tools with the foundation; refused when what they reach holds a member of a tier above.
-[[nodiscard]] std::expected<Plan, std::string> plan(const std::filesystem::path& root, std::string_view project);
-// The tree written at `out` (made empty first): the files, and a root manifest listing the members.
-[[nodiscard]] std::expected<void, std::string> write(const std::filesystem::path& root, const Plan& plan, const std::filesystem::path& out);
+// What the repository's tree holds, or why not (no table, no such repository, a member that lands nowhere).
+[[nodiscard]] std::expected<Plan, std::string> plan(const std::filesystem::path& root, std::string_view repository);
+// The tree written at `out` (made empty first). Every dependency a member writes is rewritten: none still names
+// a path of this tree.
+[[nodiscard]] std::expected<void, std::string> write(const std::filesystem::path& root, const Plan& plan, const std::filesystem::path& out,
+                                                     const Reach& reach = {});
+// Every repository of the table, and the specification, exported beside one another under `out` (the drill).
+[[nodiscard]] std::expected<std::vector<std::string>, std::string> write_all(const std::filesystem::path& root, const std::filesystem::path& out);
 
 }  // namespace omui::devtools::split

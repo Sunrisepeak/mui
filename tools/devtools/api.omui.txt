@@ -726,6 +726,30 @@ namespace omui::devtools::rename {
   [[nodiscard]] std::expected<void, std::string> apply(const std::filesystem::path& root, const Plan& plan, std::string_view from, std::string_view to);
   [[nodiscard]] std::string renamed(std::string_view text, std::string_view from, std::string_view to, std::size_t* count = nullptr, std::span<const std::string> kept_names = {…});
 }
+== omui.devtools.repos
+namespace omui::devtools::repos {
+  inline constexpr std::string_view table_file = "mui.repos.xdef.ts";
+  struct Repository {
+    std::string name;
+    std::vector<std::pair<std::string, std::string>> paths;
+  };
+  struct Landing {
+    std::size_t repository = 0;
+    std::string path;
+  };
+  struct Table {
+    std::vector<std::string> shared;
+    std::map<std::string, std::string> external;
+    std::vector<Repository> repositories;
+    std::vector<std::string> problems;
+    [[nodiscard]] std::optional<Landing> place(std::string_view path) const;
+    [[nodiscard]] std::optional<std::string> external_of(std::string_view path) const;
+    [[nodiscard]] const Repository* find(std::string_view name) const;
+    [[nodiscard]] std::vector<std::string> exported() const;
+  };
+  [[nodiscard]] std::expected<std::optional<Table>, std::string> read(const std::filesystem::path& root);
+  [[nodiscard]] bool within(std::string_view path, std::string_view prefix);
+}
 == omui.devtools.run
 namespace omui::devtools::run {
   struct Ran {
@@ -781,12 +805,16 @@ namespace omui::devtools::site {
 == omui.devtools.split
 namespace omui::devtools::split {
   struct Plan {
-    std::vector<std::string> members;
-    std::vector<std::string> files;
+    std::string repository;
+    std::vector<std::pair<std::string, std::string>> members;
+    std::vector<std::pair<std::string, std::string>> files;
   };
-  inline constexpr std::array<std::string_view, 4> tiers{…};
-  [[nodiscard]] std::expected<Plan, std::string> plan(const std::filesystem::path& root, std::string_view project);
-  [[nodiscard]] std::expected<void, std::string> write(const std::filesystem::path& root, const Plan& plan, const std::filesystem::path& out);
+  struct Reach {
+    std::map<std::string, std::string> revisions;
+  };
+  [[nodiscard]] std::expected<Plan, std::string> plan(const std::filesystem::path& root, std::string_view repository);
+  [[nodiscard]] std::expected<void, std::string> write(const std::filesystem::path& root, const Plan& plan, const std::filesystem::path& out, const Reach& reach = {…});
+  [[nodiscard]] std::expected<std::vector<std::string>, std::string> write_all(const std::filesystem::path& root, const std::filesystem::path& out);
 }
 == omui.devtools.x11
 namespace omui::devtools::x11 {

@@ -60,6 +60,7 @@ import omui.devtools.platforms;
 import omui.devtools.run;
 import omui.devtools.release;
 import omui.devtools.rename;
+import omui.devtools.repos;
 import omui.devtools.split;
 import omui.devtools.site;
 
@@ -205,7 +206,7 @@ cmd::App app() {
                                         .option(Option("commit").takes_value().value_name("REV").help("the commit whose `CI:` trailer names a pull request's lanes (default: HEAD)"))
                                         .option(Option("dispatch").help("request what the plan requests (gh workflow run)"))
                                         .option(Option("ref").takes_value().value_name("BRANCH").help("the branch requested runs run on (default: the current one)"))
-                                        .option(Option("github-output").takes_value().value_name("FILE").help("append the step's outputs: matrix, rows and each job's lane"))
+                                        .option(Option("github-output").takes_value().value_name("FILE").help("append the step's outputs: matrix, rows, each job's lane and the split's repositories"))
                                         .option(Option("summary").takes_value().value_name("FILE").help("append the plan in Markdown")))
                         .subcommand(cmd::App("request")
                                         .description("Request lanes on GitHub (gh workflow run): ci.yml's as one run, each workflow its own; prints the runner minutes")
@@ -240,9 +241,10 @@ cmd::App app() {
                         .arg(cmd::Arg("to").required().help("the new one"))
                         .option(Option("write").help("carry it out (else: what would change)")))
         .subcommand(cmd::App("split")
-                        .description("A project as a repository of its own (RC3.13): its members and all they reach, with the root's files, as a workspace")
-                        .arg(cmd::Arg("project").required().help("its directory (modules/projects/omui), or a tier: foundation, framework, engine (D-231)"))
-                        .option(Option("out").takes_value().value_name("DIR").help("where the tree goes (default: target/split/<project>)"))
+                        .description("A repository of the split exported from this tree (mui.repos.xdef.ts; design 2026-12-17 SP7): its files where they land, its members' dependencies rewritten, a root manifest of its own")
+                        .arg(cmd::Arg("repository").help("its name (omui, mlibs, …); with --all, none"))
+                        .option(Option("all").help("every repository and the specification beside one another under --out (the drill: a lower repository reached beside it, by path)"))
+                        .option(Option("out").takes_value().value_name("DIR").help("where the tree goes (default: target/split/<repository>; with --all, target/split)"))
                         .option(Option("list").help("only say the members and how many files")))
         .subcommand(cmd::App("release")
                         .description("The release channel (RC3.1): what a new project needs published, and its index entries (nothing is published)")
@@ -669,7 +671,14 @@ int ci_lanes(const cmd::ParsedArgs& given, std::string_view command, const fs::p
         out << content;
         return static_cast<bool>(out);
     };
-    if (const auto output = given.value("github-output"); output && !append(std::string(*output), lanes::outputs(*catalogue, *planned))) {
+    std::string outputs = lanes::outputs(*catalogue, *planned);
+    // The split lane's rows: one per repository an export writes (mui.repos.xdef.ts, design 2026-12-17 SP7).
+    if (const auto table = omui::devtools::repos::read(root); table && *table) {
+        std::string names;
+        for (const auto& name : (**table).exported()) names += std::format("{}\"{}\"", names.empty() ? "" : ",", name);
+        outputs += std::format("repositories=[{}]\n", names);
+    }
+    if (const auto output = given.value("github-output"); output && !append(std::string(*output), outputs)) {
         std::cerr << "omui-devtools ci plan: cannot write the step's outputs\n";
         return 2;
     }
@@ -1637,22 +1646,36 @@ int main(int argc, char** argv) {
     }
     if (parsed->subcommand_name() == "split") {
         const cmd::ParsedArgs& asked = parsed->subcommand()->get();
-        const std::string project(asked.positional(0));
-        auto planned = omui::devtools::split::plan(root, project);
+        if (asked.is_flag_set("all")) {
+            const fs::path out = asked.value("out") ? mcpplibs::os::fs::from_utf8(*asked.value("out")) : root / "target" / "split";
+            auto written = omui::devtools::split::write_all(root, out);
+            if (!written) {
+                std::cerr << "omui-devtools split: " << written.error() << '\n';
+                return 1;
+            }
+            for (const auto& name : *written) std::println("  {}", name);
+            std::println("written to {}: {} trees; next: mcpp test --workspace in each", mcpplibs::os::fs::utf8(out), written->size());
+            return 0;
+        }
+        const std::string repository(asked.positional(0));
+        if (repository.empty()) {
+            std::cerr << "omui-devtools split: name a repository (mlibs, omui, …) or give --all\n";
+            return 2;
+        }
+        auto planned = omui::devtools::split::plan(root, repository);
         if (!planned) {
             std::cerr << "omui-devtools split: " << planned.error() << '\n';
             return 2;
         }
-        for (const auto& member : planned->members) std::println("  {}", member);
-        std::println("{}: {} members, {} files", project, planned->members.size(), planned->files.size());
+        for (const auto& [here, there] : planned->members) std::println("  {} → {}", here, there.empty() ? std::string(".") : there);
+        std::println("{}: {} members, {} files", repository, planned->members.size(), planned->files.size());
         if (asked.is_flag_set("list")) return 0;
-        const auto leaf = mcpplibs::os::fs::utf8(mcpplibs::os::fs::from_utf8(project).filename());
-        const fs::path out = asked.value("out") ? mcpplibs::os::fs::from_utf8(*asked.value("out")) : root / "target" / "split" / mcpplibs::os::fs::from_utf8(leaf);
+        const fs::path out = asked.value("out") ? mcpplibs::os::fs::from_utf8(*asked.value("out")) : root / "target" / "split" / mcpplibs::os::fs::from_utf8(repository);
         if (auto written = omui::devtools::split::write(root, *planned, out); !written) {
             std::cerr << "omui-devtools split: " << written.error() << '\n';
             return 1;
         }
-        std::println("written to {}; next: mcpp test --workspace there", mcpplibs::os::fs::utf8(out));
+        std::println("written to {}; its lower repositories are reached beside it (split --all writes them)", mcpplibs::os::fs::utf8(out));
         return 0;
     }
     if (parsed->subcommand_name() == "release") {

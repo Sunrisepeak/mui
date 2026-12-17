@@ -1,201 +1,265 @@
 module omui.devtools.split;
 
 import std;
+import tomlplusplus;
 import mcpplibs.os;
 import mlibs.json;
 import mlibs.xdef.tool;
-import omui.devtools.members;
 import omui.devtools.deps;
+import omui.devtools.members;
+import omui.devtools.repos;
 import omui.devtools.run;
 
 namespace omui::devtools::split {
 
-namespace deps = omui::devtools::deps;
+namespace fs = std::filesystem;
 
 namespace {
 
-std::string read(const std::filesystem::path& file) {
+std::string read(const fs::path& file) {
     std::ifstream in(file, std::ios::binary);
     return {std::istreambuf_iterator<char>(in), {}};
 }
 
-bool under(std::string_view path, std::string_view directory) {
-    return path == directory || (path.starts_with(directory) && path.size() > directory.size() && path[directory.size()] == '/');
+fs::path path_of(std::string_view utf8) { return mcpplibs::os::fs::from_utf8(utf8); }
+
+std::string normal(const fs::path& path) {
+    std::string text = mcpplibs::os::fs::generic_utf8(path.lexically_normal());
+    while (text.ends_with('/')) text.pop_back();
+    return text == "." ? std::string() : text;
 }
 
-// Tracked files from `root` (a submodule's from its own index, prefixed with its path).
-std::expected<std::vector<std::string>, std::string> tracked(const std::filesystem::path& root, std::string_view prefix = {}) {
-    auto listed = run::output(prefix.empty() ? root : root / mcpplibs::os::fs::from_utf8(prefix), "git", {"ls-files", "-z"});
+// `to` from the directory `from` (both from one root, "" the root itself).
+std::string relative(std::string_view to, std::string_view from) {
+    const std::string text = mcpplibs::os::fs::generic_utf8(path_of(to.empty() ? "." : to).lexically_relative(path_of(from.empty() ? "." : from)));
+    return text.empty() ? std::string(".") : text;
+}
+
+// Tracked files, as "/" paths from the root.
+std::expected<std::vector<std::string>, std::string> tracked(const fs::path& root, std::string_view prefix = {}) {
+    auto listed = run::output(prefix.empty() ? root : root / path_of(prefix), "git", {"ls-files", "-z"});
     if (!listed) return std::unexpected(listed.error());
-    std::vector<std::string> paths;
+    std::vector<std::string> out;
     for (const auto part : std::views::split(*listed, '\0'))
-        if (!part.empty()) paths.push_back(prefix.empty() ? std::string(part.begin(), part.end()) : std::format("{}/{}", prefix, std::string_view(part.begin(), part.end())));
-    return paths;
-}
-
-// The repository's own files every tree carries: the toolchain's pins, the formatting, the licence, the root
-// markers tests find the repository by.
-constexpr std::array root_files{".xlings.json", ".clang-format", ".gitignore", ".gitmodules", "AGENTS.md", "LICENSE", "README.md"};
-
-// The foundation's directories besides its projects: mlibs' groups and the repository's maintenance tools.
-constexpr std::array foundation_roots{"modules/base", "modules/gfx", "modules/content", "modules/media", "tools/devtools"};
-
-// Each project's directory and its tier's rank, from its identity (<name>.project.xdef.ts evaluated, D-208, D-231, D-310).
-std::expected<std::vector<std::pair<std::string, std::size_t>>, std::string> project_tiers(const std::filesystem::path& root) {
-    std::vector<std::pair<std::string, std::size_t>> out;
-    std::error_code error;
-    const auto registry = mlibs::xdef::Registry::read(root);
-    if (!registry) return std::unexpected(registry.error());
-    for (const auto& child : std::filesystem::directory_iterator(root / "modules" / "projects", error)) {
-        if (!child.is_directory(error)) continue;
-        const std::string leaf = mcpplibs::os::fs::utf8(child.path().filename());
-        const std::string name = std::format("modules/projects/{0}/{0}.project.xdef.ts", leaf);
-        const auto evaluated = mlibs::xdef::snapshot(root / mcpplibs::os::fs::from_utf8(name), *registry);
-        if (!evaluated) return std::unexpected(std::format("{}: {}", name, evaluated.error().text()));
-        const auto document = mlibs::json::Document::parse(*evaluated, name);
-        const auto tier = document ? document->root()["project"]["tier"].text() : std::nullopt;
-        const auto found = tier ? std::ranges::find(tiers, *tier) : tiers.end();
-        if (found == tiers.end()) return std::unexpected(std::format("{} names no tier (lint project-dag)", name));
-        out.emplace_back(std::format("modules/projects/{}", leaf), static_cast<std::size_t>(found - tiers.begin()));
-        // omui's build plugins (mcpp/) are of omui's tier, outside its directory (lint project-dag).
-        if (leaf == "omui") out.emplace_back("mcpp", static_cast<std::size_t>(found - tiers.begin()));
-    }
-    std::ranges::sort(out);
+        if (!part.empty()) out.push_back(prefix.empty() ? std::string(part.begin(), part.end()) : std::format("{}/{}", prefix, std::string_view(part.begin(), part.end())));
     return out;
 }
 
-}  // namespace
-
-std::expected<Plan, std::string> plan(const std::filesystem::path& root, std::string_view project) {
-    const std::string manifest = read(root / "mcpp.toml");
-    if (manifest.empty()) return std::unexpected("no mcpp.toml at the root");
+// The workspace's members, its `dir/*` entries expanded.
+std::vector<std::string> members_of(const fs::path& root, const std::string& manifest) {
     std::vector<std::string> all;
-    for (auto& path : members::listed(manifest)) {
-        if (!path.ends_with("/*")) {
-            all.push_back(std::move(path));
+    for (auto& listed : members::listed(manifest)) {
+        if (!listed.ends_with("/*")) {
+            all.push_back(std::move(listed));
             continue;
         }
         std::error_code error;
         std::vector<std::string> children;
-        for (const auto& child : std::filesystem::directory_iterator(root / mcpplibs::os::fs::from_utf8(path.substr(0, path.size() - 2)), error))
-            if (std::filesystem::exists(child.path() / "mcpp.toml", error)) children.push_back(mcpplibs::os::fs::generic_utf8(child.path().lexically_relative(root)));
+        for (const auto& child : fs::directory_iterator(root / path_of(listed.substr(0, listed.size() - 2)), error))
+            if (fs::exists(child.path() / "mcpp.toml", error)) children.push_back(mcpplibs::os::fs::generic_utf8(child.path().lexically_relative(root)));
         std::ranges::sort(children);
         all.insert(all.end(), children.begin(), children.end());
     }
-    std::map<std::string, std::vector<std::string>> uses;
-    const auto inherited = members::inherited(manifest);
-    for (const auto& member : all) uses[member] = members::uses_of(member, read(root / mcpplibs::os::fs::from_utf8(member) / "mcpp.toml"), all, inherited);
-    std::set<std::string> chosen;
-    std::vector<std::string> pending;
-    // A tier: its directories and the tiers' below; else one directory.
-    const auto tier = std::ranges::find(tiers, project);
-    std::vector<std::pair<std::string, std::size_t>> ranks;
-    std::vector<std::string> seeds;
-    if (tier != tiers.end()) {
-        auto read_ranks = project_tiers(root);
-        if (!read_ranks) return std::unexpected(read_ranks.error());
-        ranks = std::move(*read_ranks);
-        seeds.assign(foundation_roots.begin(), foundation_roots.end());
-        for (const auto& [directory, rank] : ranks)
-            if (rank <= static_cast<std::size_t>(tier - tiers.begin())) seeds.push_back(directory);
-    } else {
-        seeds.emplace_back(project);
-    }
-    for (const auto& member : all)
-        if (std::ranges::any_of(seeds, [&](const std::string& seed) { return under(member, seed); })) pending.push_back(member);
-    if (pending.empty()) return std::unexpected(std::format("no member under {}", project));
-    std::map<std::string, std::string> reached_from;  // a member and the one that first reached it
-    while (!pending.empty()) {
-        auto member = std::move(pending.back());
-        pending.pop_back();
-        if (!chosen.insert(member).second) continue;
-        for (const auto& used : uses[member]) {
-            reached_from.try_emplace(used, member);
-            pending.push_back(used);
-        }
-    }
-    // A tier's tree holds nothing of a tier above (D-231): what reached it is named.
-    if (tier != tiers.end())
-        for (const auto& member : chosen)
-            for (const auto& [directory, rank] : ranks)
-                if (under(member, directory) && rank > static_cast<std::size_t>(tier - tiers.begin())) {
-                    std::string chain = member;
-                    for (auto at = reached_from.find(member); at != reached_from.end(); at = reached_from.find(at->second)) {
-                        chain = at->second + " → " + chain;
-                        if (chain.size() > 2000) break;
-                    }
-                    return std::unexpected(std::format("the {} tier reaches {}, of the {} tier: {}", project, member, tiers[rank], chain));
-                }
-    Plan out;
-    for (const auto& member : all)
-        if (chosen.contains(member)) out.members.push_back(member);
-    auto files = tracked(root);
-    if (!files) return std::unexpected(files.error());
-    if (chosen.contains("spec")) {
-        auto spec = tracked(root, "spec");
-        if (!spec) return std::unexpected(spec.error());
-        files->insert(files->end(), spec->begin(), spec->end());
-    }
-    // A file is its innermost member's (a package nested in another's directory owns its own files): taken when that
-    // member is, so the tree holds no manifest its workspace does not list (red 126).
-    for (const auto& file : *files) {
-        if (std::ranges::contains(root_files, file)) {
-            out.files.push_back(file);
-            continue;
-        }
-        const std::string* owner = nullptr;
-        for (const auto& member : all)
-            if (under(file, member) && (!owner || member.size() > owner->size())) owner = &member;
-        if (owner && chosen.contains(*owner)) out.files.push_back(file);
+    return all;
+}
+
+// The root manifest's workspace tables but its members (the tools, the target tables), each with its text.
+std::string workspace_tables(const std::string& manifest) {
+    std::string out;
+    bool keep = false;
+    for (const auto part : std::views::split(std::string_view(manifest), '\n')) {
+        const std::string_view line(part.begin(), part.end());
+        if (line.starts_with('[')) keep = line.starts_with("[workspace.");
+        if (keep) out += std::string(line) + "\n";
     }
     return out;
 }
 
-std::expected<void, std::string> write(const std::filesystem::path& root, const Plan& plan, const std::filesystem::path& out) {
-    std::error_code error;
-    std::filesystem::remove_all(out, error);
-    for (const auto& file : plan.files) {
-        const auto from = root / mcpplibs::os::fs::from_utf8(file), to = out / mcpplibs::os::fs::from_utf8(file);
-        if (std::filesystem::is_directory(from, error)) continue;  // a submodule's entry in the index
-        std::filesystem::create_directories(to.parent_path(), error);
-        std::filesystem::copy_file(from, to, std::filesystem::copy_options::overwrite_existing, error);
-        if (error) return std::unexpected(std::format("{}: {}", file, error.message()));
-    }
-    // The root manifest as it is, its members only those the tree holds.
-    const std::string manifest = read(root / "mcpp.toml");
-    const auto space = manifest.find("\n[workspace]");
-    const auto start = space == std::string::npos ? space : manifest.find("\nmembers", space);
-    const auto open = start == std::string::npos ? start : manifest.find('[', start);
-    const auto close = open == std::string::npos ? open : manifest.find(']', open);
-    if (close == std::string::npos) return std::unexpected("the root manifest's [workspace] members are not a list");
-    std::string listed = "[\n";
-    for (const auto& member : plan.members) listed += std::format("    \"{}\",\n", member);
-    listed += "]";
-    std::string written = manifest.substr(0, open) + listed + manifest.substr(close + 1);
-    // The root's table (D-311) keeps what the tree holds: a member's path among its members, every version.
-    const std::string header = "\n[workspace.dependencies]\n";
-    if (const auto start = written.find(header); start != std::string::npos) {
-        const auto next = written.find("\n[", start + header.size() - 1);
-        std::map<std::string, std::string> kept;
-        for (const auto part : std::views::split(std::string_view(written).substr(start + header.size(), next == std::string::npos ? std::string::npos : next - start - header.size() + 1), '\n')) {
-            const std::string_view line(part.begin(), part.end());
-            const auto equals = line.find('=');
-            if (equals == std::string_view::npos || line.starts_with('#')) continue;
-            std::string key(line.substr(0, equals));
-            while (!key.empty() && key.back() == ' ') key.pop_back();
-            if (key.size() >= 2 && key.front() == '"') key = key.substr(1, key.size() - 2);
-            std::string value(line.substr(equals + 1));
-            while (!value.empty() && value.front() == ' ') value.erase(0, 1);
-            if (const auto path = value.find("path = \""); path != std::string::npos) {
-                const auto from = path + 8;
-                if (!std::ranges::contains(plan.members, value.substr(from, value.find('"', from) - from))) continue;
+// The package's `repo` line pointed at the repository it lands in, its alignment and comment kept.
+std::string with_address(std::string_view text, std::string_view address) {
+    std::string out;
+    bool package = false, done = false;
+    for (std::size_t start = 0; start <= text.size();) {
+        const std::size_t end = std::min(text.find('\n', start), text.size());
+        std::string line(text.substr(start, end - start));
+        if (line.starts_with('[')) package = line.starts_with("[package]");
+        const std::size_t equals = line.find('=');
+        if (package && !done && line.starts_with("repo") && equals != std::string::npos &&
+            line.find_first_not_of(' ', 4) == equals) {
+            const std::size_t open = line.find('"', equals), close = open == std::string::npos ? open : line.find('"', open + 1);
+            if (close != std::string::npos) {
+                line = std::format("{}{}{}", line.substr(0, open + 1), address, line.substr(close));
+                done = true;
             }
-            kept.emplace(std::move(key), std::move(value));
         }
-        written = written.substr(0, start + 1) + deps::table_text(kept) + (next == std::string::npos ? std::string() : written.substr(next + 1));
+        out += line;
+        if (end == text.size()) break;
+        out += '\n';
+        start = end + 1;
     }
-    std::ofstream(out / "mcpp.toml", std::ios::binary) << written;
+    return out;
+}
+
+// A repository's address, from its identity (the file that lands at its root as `<name>.project.xdef.ts`).
+std::expected<std::string, std::string> address_of(const fs::path& root, const repos::Table& table, std::string_view name,
+                                                   const std::vector<std::string>& files) {
+    const auto at = static_cast<std::size_t>(table.find(name) - table.repositories.data());
+    for (const auto& file : files) {
+        const auto landed = table.place(file);
+        if (!landed || landed->repository != at || landed->path != std::format("{}.project.xdef.ts", name)) continue;
+        const auto registry = mlibs::xdef::Registry::read(root);
+        if (!registry) return std::unexpected(registry.error());
+        const auto made = mlibs::xdef::snapshot(root / path_of(file), *registry);
+        if (!made) return std::unexpected(std::format("{}: {}", file, made.error().text()));
+        const auto document = mlibs::json::Document::parse(*made, file);
+        if (const auto address = document ? document->root()["project"]["repository"].text() : std::nullopt) return *address;
+        return std::unexpected(std::format("{} states no repository", file));
+    }
+    return std::unexpected(std::format("{} has no identity", name));
+}
+
+}  // namespace
+
+std::expected<Plan, std::string> plan(const fs::path& root, std::string_view repository) {
+    const auto read_table = repos::read(root);
+    if (!read_table) return std::unexpected(read_table.error());
+    if (!*read_table) return std::unexpected(std::format("no {} here: the tree is a repository of its own", repos::table_file));
+    const repos::Table& table = **read_table;
+    const auto* found = table.find(repository);
+    if (!found) return std::unexpected(std::format("no repository named {} in {}", repository, repos::table_file));
+    const auto at = static_cast<std::size_t>(found - table.repositories.data());
+    Plan out{.repository = std::string(repository)};
+    auto files = tracked(root);
+    if (!files) return std::unexpected(files.error());
+    for (const auto& file : *files) {
+        if (std::ranges::contains(table.shared, file)) {
+            out.files.emplace_back(file, file);
+            continue;
+        }
+        if (table.external_of(file)) continue;  // another organisation's repository (a submodule's entry)
+        if (const auto landed = table.place(file); landed && landed->repository == at) out.files.emplace_back(file, landed->path);
+    }
+    for (const auto& member : members_of(root, read(root / "mcpp.toml"))) {
+        if (table.external_of(member)) continue;  // the specification: its own organisation's repository
+        const auto landed = table.place(member + "/mcpp.toml");
+        if (!landed) return std::unexpected(std::format("the member {} lands in no repository", member));
+        if (landed->repository != at) continue;
+        const std::string& manifest = landed->path;
+        out.members.emplace_back(member, manifest == "mcpp.toml" ? std::string() : manifest.substr(0, manifest.size() - std::string_view("/mcpp.toml").size()));
+    }
+    if (out.files.empty()) return std::unexpected(std::format("{} takes no file", repository));
+    return out;
+}
+
+std::expected<void, std::string> write(const fs::path& root, const Plan& plan, const fs::path& out, const Reach& reach) {
+    const auto read_table = repos::read(root);
+    if (!read_table || !*read_table) return std::unexpected(read_table ? std::string("no repositories' table") : read_table.error());
+    const repos::Table& table = **read_table;
+    auto files = tracked(root);
+    if (!files) return std::unexpected(files.error());
+    std::map<std::string, std::string> landing_of;     // a member here → its directory in its own repository
+    std::map<std::string, std::string> repository_of;  // a member here → its repository
+    for (const auto& member : members_of(root, read(root / "mcpp.toml")))
+        if (const auto landed = table.place(member + "/mcpp.toml")) {
+            const std::string& manifest = landed->path;
+            landing_of[member] = manifest == "mcpp.toml" ? std::string() : manifest.substr(0, manifest.size() - std::string_view("/mcpp.toml").size());
+            repository_of[member] = table.repositories[landed->repository].name;
+        }
+    std::map<std::string, std::string> addresses;  // a lower repository → its address (reached by git)
+    const auto own_address = address_of(root, table, plan.repository, *files);
+    if (!own_address) return std::unexpected(own_address.error());
+    std::error_code error;
+    fs::remove_all(out, error);
+    fs::create_directories(out, error);
+    std::string root_package;  // the manifest of a member that is the repository's root
+    for (const auto& [here, there] : plan.files) {
+        const fs::path to = out / path_of(there);
+        fs::create_directories(to.parent_path(), error);
+        const auto member = std::ranges::find_if(plan.members, [&](const auto& one) { return here == one.first + "/mcpp.toml"; });
+        if (member == plan.members.end()) {
+            fs::copy_file(root / path_of(here), to, fs::copy_options::overwrite_existing, error);
+            if (error) return std::unexpected(std::format("{}: {}", here, error.message()));
+            continue;
+        }
+        // A member's manifest: each dependency on a path of this tree rewritten for where both land.
+        const std::string& own = member->second;
+        std::string failure;
+        const auto rewritten = deps::rewrite(read(root / path_of(here)), [&](const std::string& name, const toml::node& node) -> std::optional<std::string> {
+            const auto* spec = node.as_table();
+            const auto written = spec && spec->get("path") ? spec->get("path")->value<std::string>() : std::nullopt;
+            if (!written) return std::nullopt;
+            const std::string target = normal(path_of(member->first) / path_of(*written));
+            if (const auto outside = table.external_of(target)) {
+                if (reach.revisions.empty()) return std::format("path = \"{}\"", relative(std::format("../{}", target), own));
+                const auto commit = run::output(root, "git", {"rev-parse", std::format("HEAD:{}", *outside)});
+                if (!commit) failure = commit.error();
+                return std::format("git = \"{}\", rev = \"{}\"", table.external.at(*outside), commit.value_or(""));
+            }
+            const auto lower = repository_of.find(target);
+            if (lower == repository_of.end()) {
+                failure = std::format("{}: {} names {}, which is no member", here, name, target);
+                return std::nullopt;
+            }
+            if (lower->second == plan.repository) return std::format("path = \"{}\"", relative(landing_of[target], own));
+            if (reach.revisions.empty()) return std::format("path = \"{}\"", relative(std::format("../{}/{}", lower->second, landing_of[target]), own));
+            if (!addresses.contains(lower->second)) {
+                auto address = address_of(root, table, lower->second, *files);
+                if (!address) failure = address.error();
+                addresses[lower->second] = address.value_or("");
+            }
+            const auto commit = reach.revisions.find(lower->second);
+            if (commit == reach.revisions.end()) failure = std::format("no commit given for {}", lower->second);
+            return std::format("git = \"{}\", rev = \"{}\"", addresses[lower->second], commit == reach.revisions.end() ? std::string() : commit->second);
+        });
+        if (!rewritten) return std::unexpected(std::format("{}: {}", here, rewritten.error()));
+        if (!failure.empty()) return std::unexpected(failure);
+        std::string text = with_address(rewritten->text, *own_address);
+        if (own.empty()) {
+            root_package = std::move(text);
+            continue;
+        }
+        std::ofstream(to, std::ios::binary) << text;
+    }
+    // The root manifest: the root package's when a member is the root, its members, the workspace's tables.
+    std::string listed;
+    for (const auto& [_, there] : plan.members)
+        if (!there.empty()) listed += std::format("    \"{}\",\n", there);
+    std::string manifest = root_package.empty()
+                               ? std::format("# {}: a repository of the meng-engine system, exported from mui by `omui-devtools split` (design 2026-12-17).\n",
+                                             plan.repository)
+                               : root_package + (root_package.ends_with('\n') ? "" : "\n");
+    if (!listed.empty() || root_package.empty()) manifest += std::format("\n[workspace]\nmembers = [\n{}]\n", listed);
+    if (const auto tables = workspace_tables(read(root / "mcpp.toml")); !tables.empty()) manifest += "\n" + tables;
+    std::ofstream(out / "mcpp.toml", std::ios::binary) << manifest;
     return {};
+}
+
+std::expected<std::vector<std::string>, std::string> write_all(const fs::path& root, const fs::path& out) {
+    const auto read_table = repos::read(root);
+    if (!read_table || !*read_table) return std::unexpected(read_table ? std::string("no repositories' table") : read_table.error());
+    std::vector<std::string> written;
+    for (const auto& repository : (**read_table).exported()) {
+        auto planned = plan(root, repository);
+        if (!planned) return std::unexpected(std::format("{}: {}", repository, planned.error()));
+        if (auto done = write(root, *planned, out / path_of(repository)); !done) return std::unexpected(std::format("{}: {}", repository, done.error()));
+        written.push_back(repository);
+    }
+    // The specification beside them, as its own repository's tree.
+    for (const auto& [prefix, _] : (**read_table).external) {
+        auto files = tracked(root, prefix);
+        if (!files) return std::unexpected(files.error());
+        std::error_code error;
+        fs::remove_all(out / path_of(prefix), error);
+        for (const auto& file : *files) {
+            const fs::path to = out / path_of(file);
+            if (fs::is_directory(root / path_of(file), error)) continue;
+            fs::create_directories(to.parent_path(), error);
+            fs::copy_file(root / path_of(file), to, fs::copy_options::overwrite_existing, error);
+            if (error) return std::unexpected(std::format("{}: {}", file, error.message()));
+        }
+        written.push_back(prefix);
+    }
+    return written;
 }
 
 }  // namespace omui::devtools::split

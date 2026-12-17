@@ -67,6 +67,7 @@ jobs:
       web: ${{ steps.plan.outputs.web }}
       android: ${{ steps.plan.outputs.android }}
       split: ${{ steps.plan.outputs.split }}
+      repositories: ${{ steps.plan.outputs.repositories }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -112,12 +113,12 @@ jobs:
           gcc -std=c99 -Wall -Wextra -pedantic -Werror -Ispec/include -fsyntax-only tools/lint/abi_c99.c
           g++ -std=c++11 -Wall -Wextra -pedantic -Werror -Ispec/include -x c++ -fsyntax-only tools/lint/abi_c99.c
 
-  # The split drill (RC3.13, D-55, D-231): each tier with only what it declares — the foundation alone, the
-  # foundation and omui, everything — its members and every member they reach by path, with the root's files, as a
-  # workspace of its own (omui-devtools split <tier>). Whatever a tier needs and does not declare is missing there,
-  # and the build or a test says so; a tier that reaches one above it is refused before anything builds.
+  # The split drill (design 2026-12-17 SP7, D-55): every repository of mui.repos.xdef.ts but mui exported beside
+  # the others (omui-devtools split --all), each tested as a workspace of its own, one row per repository. A lower
+  # repository is reached beside it by path, as its git address and commit will reach it after the cut-over;
+  # whatever a repository needs and does not declare is missing there, and its build or a test says so.
   split:
-    name: test the ${{ matrix.tier }} split from the repository
+    name: test the ${{ matrix.repository }} repository exported alone
     needs: lint
     if: ${{ !cancelled() && needs.lint.outputs.split == 'true' }}
     runs-on: ubuntu-24.04
@@ -125,7 +126,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tier: [foundation, framework, engine]
+        repository: ${{ fromJSON(needs.lint.outputs.repositories) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -150,17 +151,22 @@ jobs:
         run: echo "SDL_VIDEO_DRIVER=offscreen" >> "$GITHUB_ENV"
       - name: A GPU for the renderer's device tests (lavapipe)
         run: mcpp run omui-devtools -p tools/devtools --profile ci -- gpu
-      - name: The tier and what it declares, alone
-        run: mcpp run omui-devtools -p tools/devtools --profile ci -- split ${{ matrix.tier }} --out "$RUNNER_TEMP/split"
-      - name: Test every member of the split tree
-        working-directory: ${{ runner.temp }}/split
+      - name: Every repository exported beside the others
+        run: mcpp run omui-devtools -p tools/devtools --profile ci -- split --all --out "$RUNNER_TEMP/split"
+      - name: Test every member of the repository
+        working-directory: ${{ runner.temp }}/split/${{ matrix.repository }}
         run: |
-          # omui.reflect (C++26) and the development host are the main rows' exclusions too; the foundation has neither.
-          # The repository's own tool is not tested here: its tests hold the whole repository's records and pages.
-          excluded="--exclude omui.devtools"
-          if [ "${{ matrix.tier }}" != foundation ]; then excluded="$excluded --exclude omui.reflect --exclude omui.entry.devhost"; fi
+          # What the main rows leave out of the workspace run is left out where it lands: omui.reflect (C++26,
+          # tools/ci/reflect.sh) and the development host (its end-to-end case runs mcpp itself, alone). The
+          # repository's tool reads the whole of mui's records until it is split by repository (SP4).
+          case "${{ matrix.repository }}" in
+            mlibs) excluded="--exclude omui.devtools" ;;
+            omui) excluded="--exclude omui.reflect" ;;
+            mstudio) excluded="--exclude omui.entry.devhost" ;;
+            *) excluded="" ;;
+          esac
           mcpp test --workspace --profile ci $excluded 2>&1 | tee tests.log
-          grep -q "workspace result ok" tests.log || { echo "::error::the split tree's tests failed"; exit 1; }
+          grep -q "workspace result ok" tests.log || { echo "::error::the ${{ matrix.repository }} repository's tests failed"; exit 1; }
 
   # The Web row (D-84): the members that say they run on the Web, built for
   # wasm32-emscripten (emsdk and node from xlings, through mcpp) and tested

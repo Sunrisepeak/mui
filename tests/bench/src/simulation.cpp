@@ -21,6 +21,8 @@ import meng.cellular.rigid;
 import mlibs.trace;
 
 namespace showcase::bench {
+
+using namespace omui;  // the framework measured here, its names unqualified
 namespace {
 namespace ca=meng::cellular;
 struct Model {

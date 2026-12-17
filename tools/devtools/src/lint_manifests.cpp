@@ -604,8 +604,8 @@ constexpr std::array<Pending, 3> pending_repo_cuts{{
     {"modules/projects/meng/tools/cli", "modules/projects/omui/designer", "SP8: the workspace's composition goes with the designer"},
 }};
 
-// Files a build writes beside the sources, in no repository.
-constexpr std::array unplaced_files{std::string_view("mcpp.lock")};
+// Files no repository takes: what a build writes beside the sources, and a worktree's `.git` file.
+constexpr std::array unplaced_files{std::string_view("mcpp.lock"), std::string_view(".git")};
 
 struct Repository {
     std::string name;

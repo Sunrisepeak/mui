@@ -13,6 +13,8 @@ import mlibs.rhi;
 
 namespace showcase::bench {
 
+using namespace omui;  // the framework measured here, its names unqualified
+
 namespace {
 
 namespace p2 = gongfu::present2d;

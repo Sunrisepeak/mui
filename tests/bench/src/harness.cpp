@@ -7,6 +7,8 @@ import mlibs.trace;
 
 namespace showcase::bench {
 
+using namespace omui;  // the framework measured here, its names unqualified
+
 namespace {
 
 namespace measure = mcpplibs::mtest::bench;

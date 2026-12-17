@@ -33,6 +33,8 @@ using mlibs::log::warn;
 
 namespace showcase::bench {
 
+using namespace omui;  // the framework measured here, its names unqualified
+
 namespace {
 
 // The processor this process has used, every thread (ms): what a frame's fan-out costs beside its time.

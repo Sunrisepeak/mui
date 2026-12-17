@@ -137,14 +137,22 @@ UTest cases{"markdown", [] {
             skip("no docs/ here: a tree without the repository's pages (a split)");
             return;
         }
+        // The pages: docs/, and the READMEs of modules/ where docs/ is a repository's few (a repository of the split).
+        std::vector<std::filesystem::path> files;
+        for (const auto& entry : std::filesystem::recursive_directory_iterator(root / "docs"))
+            if (entry.path().extension() == ".md") files.push_back(entry.path());
+        if (files.size() < 8 && std::filesystem::exists(root / "modules"))
+            for (auto it = std::filesystem::recursive_directory_iterator(root / "modules"); it != std::filesystem::recursive_directory_iterator(); ++it) {
+                if (it->is_directory() && (it->path().filename() == "target" || it->path().filename() == "node_modules")) it.disable_recursion_pending();
+                else if (it->path().filename() == "README.md") files.push_back(it->path());
+            }
         std::size_t pages = 0, bytes = 0;
         bool same = true;
         std::string first_different;
-        // The pages: docs/ (the site's own content went with the C++ site, 2026-11-21).
         bool written_back = true;
         std::string first_unwritten;
-        for (const auto& entry : std::filesystem::recursive_directory_iterator(root / "docs")) {
-            if (entry.path().extension() != ".md") continue;
+        for (const auto& file : files) {
+            const std::filesystem::directory_entry entry(file);
             std::ifstream in(entry.path(), std::ios::binary);
             const std::string text{std::istreambuf_iterator<char>(in), {}};
             const md::Document document = md::parse(text);

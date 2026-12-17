@@ -20,6 +20,10 @@ std::string read(const std::filesystem::path& path) {
 
 static UTest cases{"devtools.docs", [] {
     "the committed pages are the manifests' and the READMEs', in both languages"_test = [] {
+        if (!std::filesystem::exists(root() / "docs/en/maturity.md")) {
+            skip("no system pages here: the whole tree's pages are the site's (a repository of the split)");
+            return;
+        }
         const auto inventory = docs::read(root());
         expect(fatal(inventory.has_value())) << (inventory ? "" : inventory.error());
         expect(inventory->packages.size() > 100u) << "every member with a label";
@@ -33,6 +37,10 @@ static UTest cases{"devtools.docs", [] {
     };
 
     "the committed API reference is the catalogs' and the contracts', in both languages (D-145)"_test = [] {
+        if (!std::filesystem::exists(root() / "docs/en/reference.md")) {
+            skip("no system pages here: the whole tree's pages are the site's (a repository of the split)");
+            return;
+        }
         const auto reference = docs::reference_of(root());
         expect(fatal(reference.has_value())) << (reference ? "" : reference.error());
         expect(reference->catalogs.size() >= 20u) << std::format("{} catalogs", reference->catalogs.size());

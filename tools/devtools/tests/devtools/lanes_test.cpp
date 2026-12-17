@@ -45,6 +45,10 @@ static UTest cases{"devtools.lanes", [] {
 
     "the repository's catalogue reads, and every lane is wired in its workflow"_test = [] {
         const auto root = repository();
+        if (!std::filesystem::exists(root / ".github/ci.lanes.xdef.json")) {
+            skip("no lanes here: a repository of the split takes the system's workflow");
+            return;
+        }
         const auto read_catalogue = lanes::read(read(root / ".github/ci.lanes.xdef.json"));
         expect(read_catalogue.has_value()) << (read_catalogue ? std::string() : read_catalogue.error());
         if (!read_catalogue) return;

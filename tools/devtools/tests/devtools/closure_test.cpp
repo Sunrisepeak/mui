@@ -20,6 +20,10 @@ std::string read(const std::filesystem::path& path) {
 
 static UTest cases{"devtools.closure", [] {
     "the committed pages are the tree's checklist, in both languages; every project counted"_test = [] {
+        if (!std::filesystem::exists(root() / "docs/en/closure.md")) {
+            skip("no system pages here: the whole tree's checklist is the site's (a repository of the split)");
+            return;
+        }
         const auto report = closure::check(root());
         expect(fatal(report.has_value())) << (report ? "" : report.error());
         expect(eq(report->projects.size(), std::size_t{7})) << "mlibs, mrender, hanim, omui, meng, gongfu, meng";

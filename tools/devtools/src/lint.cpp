@@ -586,11 +586,16 @@ void plant(const fs::path& root, const Planted& planted, const fs::path& owners_
     // Every kind the repository registers, registered in the planted workspace too (data-format, D-209).
     std::string kinds;
     std::map<std::string, std::string> modules;  // a define module → its kinds, quoted
+    std::set<std::string> registered;
     if (const auto registry = mlibs::xdef::Registry::read(owners_table.parent_path().parent_path().parent_path()))
         for (const auto& kind : registry->kinds) {
+            registered.insert(kind.name);
             kinds += std::format("{}{} = {}", kinds.empty() ? "" : ", ", kind.name, kind.major);
             if (!kind.module.empty()) modules[kind.module] += std::format("{}\"{}\"", modules[kind.module].empty() ? "" : ", ", kind.name);
         }
+    // … and the kinds the cases plant, where the repository is one below their owners (mlibs: omui's view, meng's matter).
+    for (const std::string_view kind : {"view", "matter", "ops"})
+        if (!registered.contains(std::string(kind))) kinds += std::format("{}{} = 1", kinds.empty() ? "" : ", ", kind);
     std::string defined;
     for (const auto& [module, names] : modules) defined += std::format("{}\"{}\" = [{}]", defined.empty() ? "" : ", ", module, names);
     for (const auto& member : members) {
@@ -608,8 +613,11 @@ void plant(const fs::path& root, const Planted& planted, const fs::path& owners_
     for (const auto& [path, text] : planted.files) write(root / path_of(path), text);
     if (planted.view_schema) {
         fs::create_directories(root / "spec" / "schema", error);
-        fs::copy_file(owners_table.parent_path().parent_path().parent_path() / "spec" / "schema" / "view.schema.json", root / "spec" / "schema" / "view.schema.json",
-                      fs::copy_options::overwrite_existing, error);
+        // The specification in the repository (mui's submodule), or beside it (a repository of the split).
+        const fs::path repository = fs::absolute(owners_table).lexically_normal().parent_path().parent_path().parent_path();
+        const fs::path schema = fs::exists(repository / "spec" / "schema" / "view.schema.json", error) ? repository / "spec" / "schema" / "view.schema.json"
+                                                                                                   : repository.parent_path() / "spec" / "schema" / "view.schema.json";
+        fs::copy_file(schema, root / "spec" / "schema" / "view.schema.json", fs::copy_options::overwrite_existing, error);
     }
     if (!planted.path.empty()) write(root / path_of(planted.path), planted.text);
     // Each project the case plants says who it is (D-208, evaluated, D-310): one below omui alone.

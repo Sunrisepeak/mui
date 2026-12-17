@@ -115,6 +115,7 @@ namespace mlibs::image {
     std::vector<Piece> at;
   };
   [[nodiscard]] Packed pack(std::span<const Image> images, std::int32_t width, std::int32_t padding = 2);
+  [[nodiscard]] Image side_by_side(std::span<const Image> pictures, std::int32_t gap = 0);
   [[nodiscard]] Image crop(const Image& img, std::int32_t x, std::int32_t y, std::int32_t width, std::int32_t height);
   [[nodiscard]] std::expected<Image, std::string> load_png(const std::filesystem::path& file);
   struct Decoder {

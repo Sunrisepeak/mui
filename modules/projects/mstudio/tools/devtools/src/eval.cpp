@@ -1,4 +1,4 @@
-module omui.devtools.eval;
+module mstudio.devtools.eval;
 
 import std;
 import mcpplibs.os;
@@ -7,11 +7,11 @@ import mlibs.image;
 import mlibs.devtools.run;
 
 // The process runner (mlibs.devtools), named beside this namespace: within it `run` is the command's function.
-namespace omui::devtools {
+namespace mstudio::devtools {
 namespace run = mlibs::devtools::run;
 }
 
-namespace omui::devtools::eval {
+namespace mstudio::devtools::eval {
 
 namespace {
 
@@ -245,22 +245,6 @@ std::string weakest(std::span<const std::string> pair_verdicts) {
     return std::string(verdicts[lowest]);
 }
 
-mlibs::image::Image row(std::span<const mlibs::image::Image> pictures, int gap) {
-    int width = 0, height = 0;
-    for (const auto& picture : pictures) {
-        width += picture.width;
-        height = std::max(height, picture.height);
-    }
-    width += gap * std::max(0, static_cast<int>(pictures.size()) - 1);
-    auto out = white(width, height);
-    int x = 0;
-    for (const auto& picture : pictures) {
-        paste(out, picture, x, 0);
-        x += picture.width + gap;
-    }
-    return out;
-}
-
 mlibs::image::Image sheet(const mlibs::image::Image& left, const mlibs::image::Image& right) {
     constexpr int band = 44, gap = 24;
     auto out = white(left.width + right.width + gap, std::max(left.height, right.height) + band);
@@ -274,7 +258,7 @@ mlibs::image::Image sheet(const mlibs::image::Image& left, const mlibs::image::I
 int compare_sheets(const fs::path& root, std::string_view subject) {
     const auto set = comparison_set(root, subject);
     if (!set) {
-        std::cerr << "omui-devtools eval compare: " << set.error() << '\n';
+        std::cerr << "mstudio-devtools eval compare: " << set.error() << '\n';
         return 2;
     }
     // Which side is ours, from a stream seeded by the subject and the set's seed: the same sheets each time.
@@ -294,7 +278,7 @@ int compare_sheets(const fs::path& root, std::string_view subject) {
             const fs::path ours = root / pair.value("ours", ""), theirs = root / pair.value("theirs", "");
             for (const auto& side : {ours, theirs})
                 if (!fs::exists(side)) {
-                    std::cerr << std::format("omui-devtools eval compare: {} does not exist (make the material first: {})\n", repo_path(side, root),
+                    std::cerr << std::format("mstudio-devtools eval compare: {} does not exist (make the material first: {})\n", repo_path(side, root),
                                              set->value("material", std::string("see the set")));
                     return 1;
                 }
@@ -302,13 +286,13 @@ int compare_sheets(const fs::path& root, std::string_view subject) {
             auto left = load(ours_left ? ours : theirs);
             auto right = load(ours_left ? theirs : ours);
             if (!left || !right) {
-                std::cerr << "omui-devtools eval compare: " << (left ? right.error() : left.error()) << '\n';
+                std::cerr << "mstudio-devtools eval compare: " << (left ? right.error() : left.error()) << '\n';
                 return 1;
             }
             const auto picture = sheet(*left, *right);
             const fs::path path = out / std::format("{}-{}.png", dimension.value("id", ""), index);
             if (auto saved = mlibs::image::save_png(path, mlibs::image::view(picture)); !saved) {
-                std::cerr << "omui-devtools eval compare: " << saved.error() << '\n';
+                std::cerr << "mstudio-devtools eval compare: " << saved.error() << '\n';
                 return 1;
             }
             key.push_back(ordered_json{{"dimension", dimension.value("id", "")}, {"pair", index}, {"sheet", repo_path(path, root)}, {"ours", ours_left ? "A" : "B"},
@@ -316,7 +300,7 @@ int compare_sheets(const fs::path& root, std::string_view subject) {
         }
     }
     std::ofstream(out / "key.json", std::ios::binary) << key.dump(1) << '\n';
-    std::cout << std::format("omui-devtools eval compare: {} sheets in {}\n", key.size(), repo_path(out, root));
+    std::cout << std::format("mstudio-devtools eval compare: {} sheets in {}\n", key.size(), repo_path(out, root));
     return 0;
 }
 
@@ -325,7 +309,7 @@ int compare_judge(const fs::path& root, std::string_view subject, const Judging&
     const auto key_text = os::fs::read(key_file);
     const auto key = key_text ? json::parse(*key_text, nullptr, false) : json();
     if (!key.is_array()) {
-        std::cerr << std::format("omui-devtools eval compare: no sheets for {} (omui-devtools eval compare sheets {})\n", subject, subject);
+        std::cerr << std::format("mstudio-devtools eval compare: no sheets for {} (mstudio-devtools eval compare sheets {})\n", subject, subject);
         return 2;
     }
     std::map<std::string, std::vector<ordered_json>> by_dimension;
@@ -378,7 +362,7 @@ int compare_judge(const fs::path& root, std::string_view subject, const Judging&
         std::cout << std::format("{}/{}: {}\n", subject, dimension, verdict);
         if (!judging.dry_run)
             if (auto written = append(ledger_of(root), record); !written) {
-                std::cerr << "omui-devtools eval compare: " << written.error() << '\n';
+                std::cerr << "mstudio-devtools eval compare: " << written.error() << '\n';
                 return 1;
             }
     }
@@ -388,17 +372,17 @@ int compare_judge(const fs::path& root, std::string_view subject, const Judging&
 int compare_record(const fs::path& root, std::string_view subject, std::string_view dimension, std::string_view verdict, std::string_view by,
                    std::string_view note) {
     if (!std::ranges::contains(verdicts, verdict)) {
-        std::cerr << "omui-devtools eval compare: a verdict is behind, par or ahead\n";
+        std::cerr << "mstudio-devtools eval compare: a verdict is behind, par or ahead\n";
         return 2;
     }
     const ordered_json record{{"date", run::today()},      {"subject", subject}, {"evaluator", by},  {"rubric", "compare-v1"},
                               {"commit", run::commit(root)}, {"dimension", dimension}, {"verdict", verdict}, {"note", note}};
     if (auto written = append(ledger_of(root), record); !written) {
-        std::cerr << "omui-devtools eval compare: " << written.error() << '\n';
+        std::cerr << "mstudio-devtools eval compare: " << written.error() << '\n';
         return 1;
     }
     std::cout << ledger_line(record) << '\n';
     return 0;
 }
 
-}  // namespace omui::devtools::eval
+}  // namespace mstudio::devtools::eval

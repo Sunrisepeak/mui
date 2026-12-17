@@ -5,7 +5,7 @@ import std;
 import mcpplibs.os;
 import nlohmann.json;
 import mlibs.devtools.run;
-import :support;
+import omui.devtools.support;
 
 namespace omui::devtools::check {
 

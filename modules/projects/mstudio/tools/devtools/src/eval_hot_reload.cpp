@@ -2,7 +2,7 @@
 // run in development mode with a real clock, its script saved again and again with a word of its title changed;
 // how long until the semantic tree shows the new title, read through the agent protocol (`omui agent find`) as fast
 // as it answers, so the figure includes that read.
-module omui.devtools.eval;
+module mstudio.devtools.eval;
 
 import std;
 import mcpplibs.os;
@@ -10,11 +10,11 @@ import nlohmann.json;
 import mlibs.devtools.run;
 
 // The process runner (mlibs.devtools), named beside this namespace: within it `run` is the command's function.
-namespace omui::devtools {
+namespace mstudio::devtools {
 namespace run = mlibs::devtools::run;
 }
 
-namespace omui::devtools::eval {
+namespace mstudio::devtools::eval {
 
 namespace {
 
@@ -58,7 +58,7 @@ int hot_reload(const HotReload& options) {
         return code;
     };
     if (original.find("Text statistics") == std::string::npos) {
-        std::cerr << std::format("omui-devtools eval hot-reload: {} has no \"Text statistics\" to change\n", os::fs::utf8(script));
+        std::cerr << std::format("mstudio-devtools eval hot-reload: {} has no \"Text statistics\" to change\n", os::fs::utf8(script));
         return finish(2);
     }
     os::process::spawn_options launch;
@@ -69,7 +69,7 @@ int hot_reload(const HotReload& options) {
     launch.own_unit = true;
     auto app = os::process::process::spawn(launch);
     if (!app) {
-        std::cerr << std::format("omui-devtools eval hot-reload: {} did not start: {}\n", os::fs::utf8(options.program), app.error().message());
+        std::cerr << std::format("mstudio-devtools eval hot-reload: {} did not start: {}\n", os::fs::utf8(options.program), app.error().message());
         return finish(2);
     }
     const auto stop = [&](int code) {
@@ -84,7 +84,7 @@ int hot_reload(const HotReload& options) {
         if (name.empty()) std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
     if (name.empty()) {
-        std::cerr << "omui-devtools eval hot-reload: the application did not start\n";
+        std::cerr << "mstudio-devtools eval hot-reload: the application did not start\n";
         return stop(1);
     }
     std::vector<double> took;
@@ -96,7 +96,7 @@ int hot_reload(const HotReload& options) {
         const auto start = std::chrono::steady_clock::now();
         while (shown_title(options.omui, endpoints, name) != word) {
             if (std::chrono::steady_clock::now() - start > std::chrono::seconds(5)) {
-                std::cerr << std::format("omui-devtools eval hot-reload: round {} did not show within 5 s\n", round);
+                std::cerr << std::format("mstudio-devtools eval hot-reload: round {} did not show within 5 s\n", round);
                 return stop(1);
             }
         }
@@ -112,4 +112,4 @@ int hot_reload(const HotReload& options) {
     return stop(0);
 }
 
-}  // namespace omui::devtools::eval
+}  // namespace mstudio::devtools::eval

@@ -2,4 +2,4 @@
 
 | Package | |
 |---|---|
-| [devtools](devtools) | `site-devtools`: the repositories' common commands for this repository |
+| [devtools](devtools) | `site-devtools`: the page tools (site split, profile, drive) and the page as it ships (check site), with the repositories' common commands |

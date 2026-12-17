@@ -5,7 +5,7 @@ module omui.devtools.check;
 import std;
 import mcpplibs.os;
 import mlibs.devtools.run;
-import :support;
+import omui.devtools.support;
 
 namespace omui::devtools::check {
 

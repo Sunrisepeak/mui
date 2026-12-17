@@ -844,4 +844,15 @@ UTest cases{"image", [] {
         other.rgba = {0, 0, 0, 255};
         expect(!mlibs::image::apart(view(black), view(other)).has_value() && !mlibs::image::apart(view(picture({1, 2, 3, 0}, {4, 5, 6, 0})), view(white)).has_value());
     };
+
+    "pictures side by side on white, top-aligned, a gap apart: a transparent pixel is white, a half-covered one half"_test = [] {
+        mlibs::image::Image left{.width = 2, .height = 1}, right{.width = 1, .height = 3};
+        left.rgba = {10, 20, 30, 255, 0, 0, 0, 0};
+        right.rgba = {0, 0, 0, 128, 0, 0, 0, 255, 0, 0, 0, 255};
+        const auto strip = mlibs::image::side_by_side(std::vector{left, right}, 2);
+        expect(strip.width == 5 && strip.height == 3);
+        expect(strip.rgba[0] == 10 && strip.rgba[2] == 30 && strip.rgba[4] == 255) << "the first pixel, then a transparent one: white";
+        expect(strip.rgba[4 * 4] == 127) << "black half over white";
+        expect(strip.rgba[(2 * 5) * 4] == 255 && strip.rgba[(2 * 5 + 4) * 4] == 0) << "below the shorter picture white; the taller one's own";
+    };
 }};

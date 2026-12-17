@@ -26,29 +26,6 @@ namespace omui::devtools::atspi {
   };
   [[nodiscard]] Report check(const std::filesystem::path& tally, const std::filesystem::path& notes, const Options& options = {…});
 }
-== omui.devtools.bench
-namespace omui::devtools::bench {
-  struct Options {
-    int rounds = 0;
-    bool dry_run = false;
-  };
-  [[nodiscard]] std::expected<int, std::string> competitors(const std::filesystem::path& root, const Options& options);
-  [[nodiscard]] std::expected<int, std::string> material3(const std::filesystem::path& root, const std::filesystem::path& out);
-  [[nodiscard]] std::string corpus(const std::filesystem::path& root, std::size_t size = std::size_t{…} << 20);
-  [[nodiscard]] mcpplibs::cmdline::App apps_command_line();
-  [[nodiscard]] int apps(const std::filesystem::path& root, const mcpplibs::cmdline::ParsedArgs& given);
-  [[nodiscard]] mcpplibs::cmdline::App windows_command_line();
-  [[nodiscard]] int windows(const std::filesystem::path& root, const mcpplibs::cmdline::ParsedArgs& given);
-  [[nodiscard]] mcpplibs::cmdline::App sites_command_line();
-  [[nodiscard]] int sites(const std::filesystem::path& root, const mcpplibs::cmdline::ParsedArgs& given);
-  struct Memory {
-    std::uint64_t rss = 0, pss = 0, uss = 0, private_dirty = 0, swap = 0;
-  };
-  [[nodiscard]] std::optional<Memory> memory_of(std::string_view pmap_output);
-  [[nodiscard]] std::optional<double> switches_of(std::string_view pidstat_output);
-  [[nodiscard]] std::map<std::string, double> waking_of(std::string_view pidstat_output);
-  [[nodiscard]] std::map<std::string, double> cpu_by_thread(const std::vector<mcpplibs::os::process::thread_info>& before, const std::vector<mcpplibs::os::process::thread_info>& after, std::uint64_t pid, double seconds);
-}
 == omui.devtools.browser
 namespace omui::devtools::browser {
   struct Options {
@@ -201,7 +178,6 @@ namespace omui::devtools::check {
   [[nodiscard]] int matrix(const std::filesystem::path& root, const std::vector<std::string>& members);
   [[nodiscard]] int atspi(const std::filesystem::path& root, const std::vector<std::string>& profile_args, std::string_view screen = {…}, bool compose = false);
   [[nodiscard]] int live_page(const std::filesystem::path& root, const std::filesystem::path& built);
-  [[nodiscard]] int site(const std::filesystem::path& root, const std::filesystem::path& built, const std::filesystem::path& omui, std::vector<std::string> parts);
   [[nodiscard]] int dist_toy_loading(const std::filesystem::path& root, const std::filesystem::path& fixture);
   [[nodiscard]] int takeover(const std::filesystem::path& root, const std::filesystem::path& page, std::string_view path, std::span<const int> widths);
   [[nodiscard]] int doors(const std::filesystem::path& root, const std::filesystem::path& site, std::string_view path, const std::filesystem::path& oweb, const std::filesystem::path& omui);
@@ -225,124 +201,52 @@ namespace omui::devtools::check {
   [[nodiscard]] std::vector<std::string> over_budget(const std::map<std::string, std::uint64_t>& measured, std::string_view budget_text, std::string_view profile = {…}, std::string_view fallback = {…});
   [[nodiscard]] std::vector<std::string> budget_profiles(std::string_view budget_text, std::string_view fallback);
 }
-== omui.devtools.eval
-namespace omui::devtools::eval {
-  [[nodiscard]] mcpplibs::cmdline::App command();
-  [[nodiscard]] int run(const mcpplibs::cmdline::ParsedArgs& options, const std::filesystem::path& root);
-  [[nodiscard]] std::expected<void, std::string> append(const std::filesystem::path& ledger, const nlohmann::ordered_json& record);
-  [[nodiscard]] std::string ledger_line(const nlohmann::ordered_json& record);
-  struct Session {
-    std::string agent = "claude";
-    std::filesystem::path directory;
-    std::vector<std::string> tools;
-    std::vector<std::string> extra;
-    std::chrono::seconds timeout{…};
+== omui.devtools.pages
+namespace omui::devtools::pages {
+  namespace fs = std::filesystem;
+  using cdp::json;
+  struct Context {
+    fs::path root;
+    fs::path site;
+    fs::path chrome;
   };
-  struct Reply {
-    std::string text;
-    std::vector<std::string> tools;
-    std::vector<std::string> commands;
-    int turns = 0;
-    nlohmann::json usage;
-    nlohmann::json raw;
+  inline std::expected<std::unique_ptr<cdp::Browser>, std::string> open(const Context& context, int width, int height, std::vector<std::string> flags = {…});
+  inline std::string pathname(std::string_view url);
+  inline std::string zero_padded(int value, int width);
+  struct Perf {
+    int width = 1280, height = 800;
+    std::string network;
+    fs::path budget;
+    bool cache = true;
+    fs::path request_log;
+    std::string moves;
   };
-  [[nodiscard]] std::expected<Reply, std::string> ask(const Session& session, std::string_view prompt);
-  struct Tokens {
-    std::int64_t input = 0, cache_write = 0, cache_read = 0, output = 0;
-    [[nodiscard]] std::int64_t fresh() const noexcept;
-  };
-  [[nodiscard]] Tokens tokens_of(const nlohmann::json& usage);
-  [[nodiscard]] std::optional<nlohmann::json> first_object(std::string_view text);
-  inline constexpr std::array<std::string_view, 3> verdicts{…};
-  [[nodiscard]] std::string unblind(std::string_view winner, std::string_view ours);
-  [[nodiscard]] std::string majority(std::span<const std::string> votes);
-  [[nodiscard]] std::string weakest(std::span<const std::string> pair_verdicts);
-  [[nodiscard]] mlibs::image::Image sheet(const mlibs::image::Image& left, const mlibs::image::Image& right);
-  [[nodiscard]] mlibs::image::Image row(std::span<const mlibs::image::Image> pictures, int gap = 0);
-  struct Judging {
-    std::string agent = "claude";
-    int samples = 3;
-    bool dry_run = false;
-  };
-  [[nodiscard]] int compare_sheets(const std::filesystem::path& root, std::string_view subject);
-  [[nodiscard]] int compare_judge(const std::filesystem::path& root, std::string_view subject, const Judging& judging);
-  [[nodiscard]] int compare_record(const std::filesystem::path& root, std::string_view subject, std::string_view dimension, std::string_view verdict, std::string_view by, std::string_view note);
-  struct Tasks {
-    std::vector<std::string> only;
-    std::string via = "semantic";
-    std::string agent = "claude";
-    int trials = 1;
-    bool dry_run = false;
-  };
-  [[nodiscard]] int tasks_run(const std::filesystem::path& root, std::string_view set, const Tasks& options);
-  [[nodiscard]] int tasks_baseline(const std::filesystem::path& root, std::string_view set, const Tasks& options);
-  [[nodiscard]] int tasks_summary(const std::filesystem::path& root, std::string_view set, bool split_only);
-  struct Animate {
-    std::vector<std::string> only;
-    int trials = 1;
-    int parallel = 3;
-    std::string agent = "claude";
-    std::string model;
-    std::string effort = "medium";
-    std::chrono::seconds timeout{…};
-    std::filesystem::path keep;
-    std::filesystem::path grade;
-    bool no_ledger = false;
-  };
-  [[nodiscard]] int animate(const std::filesystem::path& root, const Animate& options);
-  struct Duel {
-    std::filesystem::path root;
-    std::string p1 = "kata", p2 = "mo";
-    int frames = 10;
-    int turns = 150;
-    std::chrono::seconds timeout{…};
-    std::filesystem::path analyse;
-    std::string date;
-  };
-  [[nodiscard]] int duel(const Duel& duel);
-  [[nodiscard]] int materials_controls(const std::filesystem::path& root);
-  struct ColdStart {
-    std::vector<std::string> only;
-    std::string agent = "claude";
-    int trials = 1;
-    bool dry_run = false;
-    bool keep = false;
-  };
-  [[nodiscard]] int cold_start(const std::filesystem::path& root, std::string_view set, const ColdStart& options);
-  struct HotReload {
-    std::filesystem::path omui;
-    std::filesystem::path program;
-    std::filesystem::path app_dir;
-    int rounds = 20;
-  };
-  [[nodiscard]] int hot_reload(const HotReload& options);
+  json perf(const Context& context, const Perf& asked);
 }
 == omui.devtools.program
 namespace omui::devtools::program {
   [[nodiscard]] std::vector<mlibs::devtools::program::Command> commands();
 }
-== omui.devtools.site
-namespace omui::devtools::site {
-  [[nodiscard]] int split(const std::filesystem::path& root, const std::filesystem::path& site, const std::vector<std::string>& routes = {…}, const std::filesystem::path& names = {…});
-  struct Profile {
-    std::filesystem::path site, out;
-    std::string route;
-    int idle_ms = 4000;
+== omui.devtools.support
+namespace omui::devtools::support {
+  namespace fs = std::filesystem;
+  namespace run = mlibs::devtools::run;
+  inline int failed(std::string_view message);
+  inline std::pair<int, std::string> mcpp(const fs::path& root, std::vector<std::string> args, const fs::path& cwd = {…});
+  inline bool has_line(std::string_view text, std::string_view wanted, bool prefix);
+  inline std::string kib(std::uint64_t bytes);
+  struct Removed {
+    fs::path path;
+    ~Removed();
   };
-  [[nodiscard]] int profile(const Profile& asked);
-  struct Drive {
-    std::string url;
-    std::filesystem::path out;
-    double seconds = 6;
-    int width = 1280, height = 800;
-    std::string script;
-    std::vector<std::string> flags;
-    std::optional<std::pair<double, double>> click;
-    bool no_script = false;
+  class Expect {
+    explicit Expect(fs::path root) : root_(std::move(root));
+    bool status(int wanted, std::string program, std::vector<std::string> args, const run::How& how = {…});
+    bool has(std::string_view pattern);
+    bool holds(bool fact, std::string_view what);
+    [[nodiscard]] const std::string& last() const;
+    [[nodiscard]] int result(std::string_view done) const;
   };
-  [[nodiscard]] int drive(const Drive& asked);
-  [[nodiscard]] std::expected<std::string, std::string> with_decoded_size(std::string_view page, std::string_view wasm, std::uint64_t size);
-  [[nodiscard]] std::optional<std::filesystem::path> newest(std::vector<std::filesystem::path> paths);
 }
 == omui.devtools.templates
 namespace omui::devtools::templates {

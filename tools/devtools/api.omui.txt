@@ -365,6 +365,7 @@ namespace mlibs::devtools::repos {
     [[nodiscard]] std::vector<std::string> exported() const;
   };
   [[nodiscard]] std::expected<std::optional<Table>, std::string> read(const std::filesystem::path& root);
+  [[nodiscard]] std::filesystem::path in_tree(const std::filesystem::path& root, std::string_view repository, std::string_view path);
   [[nodiscard]] bool within(std::string_view path, std::string_view prefix);
 }
 == mlibs.devtools.run

@@ -1,14 +1,13 @@
 // The site's delivery in a real browser (moved from tools/ci/site-perf.mjs, D-206): what the page transfers, its
 // first frame and readiness, its frame tails while it moves, against its budget.
-module omui.devtools.check;
+module omui.devtools.pages;
 
 import std;
 import mcpplibs.os;
 import omui.devtools.cdp;
-import :pages;
-import :support;
+import omui.devtools.support;
 
-namespace omui::devtools::check::pages {
+namespace omui::devtools::pages {
 
 namespace {
 
@@ -237,4 +236,4 @@ json perf(const Context& context, const Perf& asked) {
     return report;
 }
 
-}  // namespace omui::devtools::check::pages
+}  // namespace omui::devtools::pages

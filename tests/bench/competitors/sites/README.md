@@ -3,8 +3,8 @@
 One corpus — [the minimal documents](../../../../modules/projects/oweb/templates/docs) (seven pages in two languages and the generated reference: eight routes) — built into a static site by [oweb](../../../../modules/projects/oweb) and by VitePress, Astro Starlight and mdBook, each at its pin, and measured from outside (0.1.0 plan ST7; D-135: side by side, not scored).
 
 ```sh
-omui-devtools bench sites                      # every side; npm installs their pins into target/bench-sites
-omui-devtools bench sites --no-install --ledger
+showcase-devtools bench sites                      # every side; npm installs their pins into target/bench-sites
+showcase-devtools bench sites --no-install --ledger
 ```
 
 ## The sides
@@ -69,8 +69,8 @@ What the numbers are of:
 Eight routes are a build's start: every side's time above is mostly its own start-up. How a build grows with the site is measured on a generated corpus:
 
 ```sh
-omui-devtools bench sites --no-install --scale 1000            # 1,000 pages and a first page
-omui-devtools bench sites --no-install --scale 1000 --ledger
+showcase-devtools bench sites --no-install --scale 1000            # 1,000 pages and a first page
+showcase-devtools bench sites --no-install --scale 1000 --ledger
 ```
 
 The pages are three of the documents' (`start.md`, `ui.md`, `agent.md`: their words as they are, each its own title, their links between pages and their pictures left out so that one text serves every side), in directories of 50. Each side builds them with the navigation its own starter states for a site of that shape: mdBook a chapter a directory in `SUMMARY.md`, VitePress a collapsed sidebar group a directory, Starlight a collapsed group generated from each directory, oweb nothing (its navigation is the routes'). A build is from nothing written; three in a row, the median. One page deep in the site (`/s03/p0175/`) is read as each side wrote it.

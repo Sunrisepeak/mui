@@ -2,7 +2,7 @@
   "doc": "The components' side-by-side review (compare-v1, D-135; Part 2 plan §2.4). Material: omui-devtools eval materials controls — ours from site's quality lab, Material 3's from Google's @material/web, the same controls in the same four states (at rest, under the pointer, pressed, keyboard-focused), the same cells and background. omui-devtools eval materials controls && omui-devtools eval compare sheets components && omui-devtools eval compare judge components",
   "subject": "components",
   "seed": 1,
-  "material": "omui-devtools eval materials controls",
+  "material": "showcase-devtools bench materials",
   "dimension": [
     {
       "id": "controls",

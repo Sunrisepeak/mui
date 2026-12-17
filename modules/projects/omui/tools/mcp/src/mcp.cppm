@@ -20,7 +20,7 @@
 //
 // `--way` offers the same running application as other ways of operating one
 // do (D-142, W4's control arms): only the interface differs, the outcome is
-// checked on the application's state the same way (omui-devtools eval tasks).
+// checked on the application's state the same way (mstudio-devtools eval tasks).
 export module omui.mcp;
 
 import std;

@@ -10,7 +10,7 @@ The smallest terminal application side by side (CF1's F4; [terminal design](../.
 
 ## How it is measured
 
-Taken by hand on 2026-11-26 (the harness that builds the three sides is not written yet: `omui-devtools bench apps` is the place, its metrics `planned` until then). From this directory, outputs under the checkout's `target/`:
+Taken by hand on 2026-11-26 (the harness that builds the three sides is not written yet: `showcase-devtools bench apps` is the place, its metrics `planned` until then). From this directory, outputs under the checkout's `target/`:
 
 - **omui**: `omui-devtools check size --native -p omui.size.terminal --budget tests/size/terminal/size.budget.xdef.json` — the profile the budget's row names (since 2026-11-27, later: the workspace's `small`, `-Oz`, NDEBUG, sections collected, as the terminal design states the tiers are built; before, the size profile, dist's `-O3` code) with its symbols kept — then the program `strip --strip-all`, which is what is shipped. Both tiers take the system's C++ runtime (`cxx_runtime = "host-coupled"`, D-221), as a C++ program on Linux does.
 - **ratatui**: `CC=/usr/bin/cc CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=/usr/bin/cc cargo build --release --locked` (Rust 1.99.1; the profile is the other Rust sides', apps/slint's: link-time optimisation, one code unit, stripped), then `strip --strip-all`.

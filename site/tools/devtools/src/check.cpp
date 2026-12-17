@@ -7,19 +7,25 @@
 // connected with the agent's name, omui and platform, the agent reading and describing it, the bridge stopped and
 // the page waiting again; reduced motion, no breath. Reports: target/site-perf.json, target/site.json;
 // pictures under target/site-pictures/.
-module omui.devtools.check;
+module site.devtools.check;
 
 import std;
 import mcpplibs.os;
 import omui.devtools.browser;
 import omui.devtools.cdp;
+import mlibs.devtools.repos;
 import mlibs.devtools.run;
-import :pages;
-import :support;
+import omui.devtools.pages;
+import omui.devtools.support;
 
-namespace omui::devtools::check {
+namespace site::devtools::check {
 
+namespace browser = omui::devtools::browser;
+namespace cdp = omui::devtools::cdp;
+namespace pages = omui::devtools::pages;
+namespace repos = mlibs::devtools::repos;
 namespace run = mlibs::devtools::run;
+namespace support = omui::devtools::support;
 
 namespace fs = std::filesystem;
 using namespace support;
@@ -41,7 +47,7 @@ int site(const fs::path& root, const fs::path& built, const fs::path& given_omui
     if (parts.empty()) parts = {"delivery", "path"};
     for (const auto& part : parts)
         if (part != "delivery" && part != "path") {
-            std::cerr << std::format("omui-devtools check site: no part {} (delivery path)\n", part);
+            std::cerr << std::format("site-devtools check site: no part {} (delivery path)\n", part);
             return 2;
         }
     const bool delivery_asked = std::ranges::contains(parts, std::string("delivery")), path_asked = std::ranges::contains(parts, std::string("path"));
@@ -61,7 +67,7 @@ int site(const fs::path& root, const fs::path& built, const fs::path& given_omui
         }
     }
     if (!fs::is_regular_file(page_dir / "index.html"))
-        return failed(std::format("no page at {} (omui build --web in site/ first)", mcpplibs::os::fs::utf8(page_dir)));
+        return failed(std::format("no page at {} (omui build --web in the site first)", mcpplibs::os::fs::utf8(page_dir)));
     fs::path omui = given_omui;
     if (omui.empty() && path_asked) {
         const auto artifacts = run::build(root, {"-p", "omui.cli"});
@@ -77,7 +83,7 @@ int site(const fs::path& root, const fs::path& built, const fs::path& given_omui
 
     // 1. The delivery: a cold visit, no HTTP cache, over the budget's connection.
     if (delivery_asked) {
-        const fs::path budget = root / "site/delivery.budget.xdef.json";
+        const fs::path budget = repos::in_tree(root, "site", "delivery.budget.xdef.json");
         const json budgets = json::parse(mcpplibs::os::fs::read(budget).value_or("{}"), nullptr, false);
         const json delivery = pages::perf(context, {.network = text(at(budgets, "network")), .budget = budget, .cache = false,
                                                     .request_log = root / "target/site-requests.report.xdef.json",
@@ -317,7 +323,7 @@ int site(const fs::path& root, const fs::path& built, const fs::path& given_omui
             // starts as the link pairs, and the agent edits the page's own TypeScript as it runs — what
             // site/tests/visitor-agent.json says: the project's name, GitHub as its mark, Mui looking at the pointer.
             {
-                const json wanted = json::parse(mcpplibs::os::fs::read(root / "site/tests/visitor-agent.json").value_or("{}"), nullptr, false);
+                const json wanted = json::parse(mcpplibs::os::fs::read(repos::in_tree(root, "site", "tests/visitor-agent.json")).value_or("{}"), nullptr, false);
                 const std::string path = text(at(wanted, "path"));
                 const Answer listed = agent_command({"design.sources"});
                 std::string source;
@@ -395,4 +401,4 @@ int site(const fs::path& root, const fs::path& built, const fs::path& given_omui
     return status;
 }
 
-}  // namespace omui::devtools::check
+}  // namespace site::devtools::check

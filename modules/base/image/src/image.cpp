@@ -480,6 +480,31 @@ Packed pack(std::span<const Image> images, std::int32_t width, std::int32_t padd
     return out;
 }
 
+Image side_by_side(std::span<const Image> pictures, std::int32_t gap) {
+    std::int32_t width = 0, height = 0;
+    for (const Image& picture : pictures) width += picture.width, height = std::max(height, picture.height);
+    width += gap * std::max<std::int32_t>(0, static_cast<std::int32_t>(pictures.size()) - 1);
+    Image out;
+    out.width = width, out.height = height;
+    out.rgba.assign(static_cast<std::size_t>(width) * height * 4, 255);
+    std::int32_t left = 0;
+    for (const Image& picture : pictures) {
+        const bool premultiplied = picture.alpha == Alpha::premultiplied;
+        for (std::int32_t line = 0; line < picture.height; ++line)
+            for (std::int32_t column = 0; column < picture.width; ++column) {
+                const std::uint8_t* from = picture.rgba.data() + (static_cast<std::size_t>(line) * picture.width + column) * 4;
+                std::uint8_t* to = out.rgba.data() + (static_cast<std::size_t>(line) * width + left + column) * 4;
+                const int alpha = from[3];
+                for (int channel = 0; channel < 3; ++channel) {
+                    const int over = premultiplied ? from[channel] + 255 - alpha : from[channel] * alpha / 255 + 255 - alpha;
+                    to[channel] = static_cast<std::uint8_t>(std::clamp(over, 0, 255));
+                }
+            }
+        left += picture.width + gap;
+    }
+    return out;
+}
+
 Image crop(const Image& img, std::int32_t x, std::int32_t y, std::int32_t width, std::int32_t height) {
     Image out;
     x = std::clamp(x, 0, img.width), y = std::clamp(y, 0, img.height);

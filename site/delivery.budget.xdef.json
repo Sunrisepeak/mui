@@ -1,5 +1,5 @@
 {
-  "about": "omui's site, its one page (G5), in a real browser (omui-devtools check site delivery): built by omui build --web, served as Pages serves it (gzip), a cold visit without the HTTP cache over a 20 Mbit/s, 40 ms connection at 1280×800, then the Live Design key's design played for five seconds. The site's design §6. Bytes, milliseconds.",
+  "about": "omui's site, its one page (G5), in a real browser (site-devtools check site delivery): built by omui build --web, served as Pages serves it (gzip), a cold visit without the HTTP cache over a 20 Mbit/s, 40 ms connection at 1280×800, then the Live Design key's design played for five seconds. The site's design §6. Bytes, milliseconds.",
   "network": "20/40",
   "budgets": [
     { "metric": "transfer.before_first_frame", "max": 1200000, "why": "§6: at most 1.2 MB before the first frame, without the design's replay and the customization; D-247's low line (a TypeScript application's download, NSH's about 1.1 MB) the target" },

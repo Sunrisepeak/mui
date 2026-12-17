@@ -101,6 +101,10 @@ struct Edge {
 // Every edge of a member's tables: dependencies, dev-, build-, each feature's, each target block's.
 std::vector<Edge> edges_of(const Workspace& workspace, const Member& member);
 
+// A directory no rule reads: outputs, caches and tools' state; one named build only where it is no package (mcpp/build
+// and mlibs.build are).
+bool skipped_directory(const std::filesystem::path& directory);
+
 // Every file under the root (skipping build and tool directories), as "/" paths, in order.
 std::vector<std::string> every_file(const std::filesystem::path& root);
 

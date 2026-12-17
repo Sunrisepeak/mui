@@ -16,7 +16,6 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr std::array skip_dirs{"target", ".git", ".mcpp", ".xlings", ".claude", ".cache", "build", "node_modules", "fixtures", ".venv", "__pycache__"};
 
 const toml::table* table_at(const toml::table* data, std::string_view key) {
     if (!data || !data->get(key)) return nullptr;
@@ -145,7 +144,7 @@ std::vector<std::string> every_file(const fs::path& root) {
         if (error) break;
         const std::string name = utf8_of(it->path().filename());
         if (it->is_directory(error)) {
-            if (std::ranges::contains(skip_dirs, std::string_view(name))) it.disable_recursion_pending();
+            if (skipped_directory(it->path())) it.disable_recursion_pending();
             continue;
         }
         if (it->is_regular_file(error)) out.push_back(utf8_of(it->path().lexically_relative(root)));
@@ -353,6 +352,11 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             if (is_owed(one.member)) owed_packages.insert(name);
             if (one.said && one.said->value<std::string>() == "subject") subjects.insert(name);
         }
+        // A subject of a repository below, beside this one (omui.agent for meng's, oweb's and Meng Studio's parts).
+        for (const auto& external : workspace.externals)
+            if (const auto* metadata = external.data ? openmui_metadata(*external.data) : nullptr;
+                metadata && metadata->get("agent") && metadata->get("agent")->value<std::string>() == "subject")
+                subjects.insert(package_name(*external.data));
         for (const auto& [path, _] : owed)
             if (!std::ranges::contains(projects, path)) {
                 const Place at = workspace.place(path);
@@ -843,11 +847,11 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
                                 "or say the isolation it keeps",
                                 reason, users, reason));
             if (reason == "product") {
-                // A work by where it lies, in this tree or in its repository (omui's gallery, the showcase's works).
+                // A work by where it lies, in this tree or in its repository (omui's gallery, the showcase's works and benchmarks).
                 const Place at = workspace.place(member.path);
                 const auto work = [](std::string_view path) {
                     return path.starts_with("examples/") || path.starts_with("showcase/") || path.starts_with("tests/") || path.starts_with("gallery/") ||
-                           path.starts_with("works/") || path == "site";
+                           path.starts_with("works/") || path == "bench" || path.starts_with("bench/") || path == "site";
                 };
                 bool program = work(member.path) || (at.repository && work(at.path));
                 if (const auto* targets = table_at(&*member.data, "targets"))

@@ -1,6 +1,6 @@
 // `bench sites` (0.1.0 plan ST7): sites of documents side by side — oweb's beside VitePress's, Astro Starlight's
 // and mdBook's — one corpus (the minimal documents) built by each side at its pin and measured from outside.
-// The sides, the pins, the routes and the visit's conditions are tests/bench/competitors/sites/sites.bench.xdef.json;
+// The sides, the pins, the routes and the visit's conditions are bench/competitors/sites/sites.bench.xdef.json;
 // each side's project (its configuration only) is beside it. The harness puts the corpus into a copy of the
 // project under target/bench-sites/<side>, in the form the side reads. A round is, for each side in turn, a build
 // (the output removed before it, the wall time of the side's own command) and a visit of each route in headless
@@ -10,9 +10,10 @@
 // written (mlibs.delivery: as stored, as a static host sends it) and each route with scripts off (are the words
 // there) are taken in the first round. The report: target/bench-sites/sites.report.xdef.json, each round's sample
 // beside it, a table on standard output; `--ledger` judges the samples into the lead ledger (mlibs.devtools.lead).
-module omui.devtools.bench;
+module showcase.devtools.bench;
 
 import std;
+import mlibs.devtools.repos;
 import mcpplibs.os;
 import mcpplibs.cmdline;
 import nlohmann.json;
@@ -22,7 +23,11 @@ import omui.devtools.cdp;
 import mlibs.devtools.lead;
 import mlibs.devtools.run;
 
-namespace omui::devtools::bench {
+namespace showcase::devtools::bench {
+
+namespace repos = mlibs::devtools::repos;
+namespace cdp = omui::devtools::cdp;
+namespace browser = omui::devtools::browser;
 
 namespace lead = mlibs::devtools::lead;
 namespace run = mlibs::devtools::run;
@@ -33,7 +38,7 @@ namespace fs = std::filesystem;
 using json = nlohmann::ordered_json;
 using Clock = std::chrono::steady_clock;
 
-constexpr std::string_view sites_catalogue = "tests/bench/competitors/sites/sites.bench.xdef.json";
+constexpr std::string_view sites_catalogue = "bench/competitors/sites/sites.bench.xdef.json";
 
 std::string utf8_of(const fs::path& path) { return mcpplibs::os::fs::utf8(path); }
 
@@ -113,13 +118,19 @@ std::string as_routes(std::string_view text, std::string_view source, std::span<
     return std::format("---\ntitle: \"{}\"\n---\n{}", quoted, out);
 }
 
+// A path the catalogue names: "<repository>:<path>" in that repository (oweb's, beside), else one of this tree.
+fs::path located(const fs::path& root, std::string_view named) {
+    const auto colon = named.find(':');
+    return colon == std::string_view::npos ? root / fs::path(std::string(named)) : repos::in_tree(root, named.substr(0, colon), named.substr(colon + 1));
+}
+
 // The corpus put where a side reads it: its pages (and the generated reference) as they are or as routes, what
 // stands beside them (pictures) copied. The page for a lost address is the side's own.
 std::expected<void, std::string> place_corpus(const fs::path& root, const json& catalogue, std::span<const SiteRoute> routes, const fs::path& content, std::string_view form) {
-    const fs::path corpus = root / text_of(catalogue, "corpus");
+    const fs::path corpus = located(root, text_of(catalogue, "corpus"));
     std::error_code error;
     for (const SiteRoute& route : routes) {
-        const fs::path from = route.source == "reference/ops/index.md" ? root / text_of(catalogue, "reference") : corpus / route.source;
+        const fs::path from = route.source == "reference/ops/index.md" ? located(root, text_of(catalogue, "reference")) : corpus / route.source;
         const auto text = read_text(from);
         if (!text) return std::unexpected(text.error());
         if (!write_text(content / route.source, form == "routes" ? as_routes(*text, route.source, routes) : *text))
@@ -157,7 +168,7 @@ std::expected<Ready, std::string> ready(const fs::path& root, const json& catalo
         made.program = utf8_of(program->path);
         made.out = directory / "site";
         made.cwd = root;
-        made.args = {"site.build", "--site", utf8_of(root / fs::path(text_of(catalogue, "corpus")).parent_path()), "--out", utf8_of(made.out)};
+        made.args = {"site.build", "--site", utf8_of(located(root, text_of(catalogue, "corpus")).parent_path()), "--out", utf8_of(made.out)};
         if (side.value("engine", false)) {
             // The program its pages load: the newest world packed here (oweb.reader: `mcpp pack --target
             // wasm32-emscripten --profile web --pkg-format dist-toy` in modules/projects/oweb/reader).
@@ -178,7 +189,7 @@ std::expected<Ready, std::string> ready(const fs::path& root, const json& catalo
         return made;
     }
     // Their side: the project's configuration copied, the corpus put in, its tools at their pins.
-    const fs::path project = root / "tests/bench/competitors/sites" / text_of(side, "project");
+    const fs::path project = repos::in_tree(root, "showcase", "bench/competitors/sites") / text_of(side, "project");
     const fs::path content = directory / text_of(side, "content");
     made.out = directory / text_of(side, "out");
     made.cwd = directory;
@@ -373,7 +384,7 @@ std::string load_now(const fs::path& root) {
 // metrics whose own series is one of `series`. The ledger and its pages written unless `dry`.
 int judged_into_ledger(const fs::path& root, const fs::path& samples_path, const lead::Context& context, std::span<const std::string> series, bool dry) {
     const auto failed = [](std::string_view why) {
-        std::cerr << "omui-devtools bench sites: " << why << '\n';
+        std::cerr << "showcase-devtools bench sites: " << why << '\n';
         return 2;
     };
     std::vector<std::string> skipped;
@@ -420,7 +431,7 @@ struct ScalePage {
 
 int scale(const fs::path& root, const json& catalogue, std::span<const std::string> only, int pages, bool install, bool ledger, bool dry) {
     const auto failed = [](std::string_view why) {
-        std::cerr << "omui-devtools bench sites --scale: " << why << '\n';
+        std::cerr << "showcase-devtools bench sites --scale: " << why << '\n';
         return 2;
     };
     const json stated = catalogue.value("scale", json::object());
@@ -428,7 +439,7 @@ int scale(const fs::path& root, const json& catalogue, std::span<const std::stri
     const int builds = std::max(1, catalogue.value("builds", 1));
     std::vector<std::string> sources;
     for (const json& name : stated.value("sources", json::array({"start.md", "ui.md", "agent.md"}))) {
-        const auto text = read_text(root / text_of(catalogue, "corpus") / name.get<std::string>());
+        const auto text = read_text(located(root, text_of(catalogue, "corpus")) / name.get<std::string>());
         if (!text) return failed(text.error());
         sources.push_back(plain_page(*text));
     }
@@ -484,7 +495,7 @@ int scale(const fs::path& root, const json& catalogue, std::span<const std::stri
             made.versions["oweb"] = run::commit(root);
             page_file = made.out / sampled_route / "index.html";
         } else {
-            const fs::path project = root / "tests/bench/competitors/sites" / text_of(side, "project");
+            const fs::path project = repos::in_tree(root, "showcase", "bench/competitors/sites") / text_of(side, "project");
             fs::copy(project, directory, fs::copy_options::recursive | fs::copy_options::overwrite_existing, error);
             if (error) return failed(std::format("{}: {}", utf8_of(directory), error.message()));
             const fs::path content = directory / text_of(side, "content");
@@ -619,10 +630,10 @@ mcpplibs::cmdline::App sites_command_line() {
 
 int sites(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given) {
     const auto failed = [](std::string_view why) {
-        std::cerr << "omui-devtools bench sites: " << why << '\n';
+        std::cerr << "showcase-devtools bench sites: " << why << '\n';
         return 2;
     };
-    const auto catalogue_text = read_text(root / sites_catalogue);
+    const auto catalogue_text = read_text(repos::in_tree(root, "showcase", sites_catalogue));
     if (!catalogue_text) return failed(catalogue_text.error());
     const json catalogue = json::parse(*catalogue_text, nullptr, false);
     if (!catalogue.is_object() || !catalogue.contains("sides")) return failed(std::format("{} is no catalogue of sides", sites_catalogue));
@@ -838,4 +849,4 @@ int sites(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given) {
     return judged_into_ledger(root, samples_path, context, series, given.is_flag_set("dry-run"));
 }
 
-}  // namespace omui::devtools::bench
+}  // namespace showcase::devtools::bench

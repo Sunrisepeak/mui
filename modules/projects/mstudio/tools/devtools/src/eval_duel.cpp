@@ -5,7 +5,7 @@
 // server, its own actor (agent:codex-p1, agent:codex-p2). Meanwhile every turn is recorded: the stage's state as the
 // tree says it (duel.log.xdef.jsonl) and its picture. Then the analyst — a third codex, read-only — gets contact
 // sheets of the recording, the log and both players' notes, and writes the report.
-module omui.devtools.eval;
+module mstudio.devtools.eval;
 
 import std;
 import mcpplibs.os;
@@ -14,11 +14,11 @@ import mlibs.image;
 import mlibs.devtools.run;
 
 // The process runner (mlibs.devtools), named beside this namespace: within it `run` is the command's function.
-namespace omui::devtools {
+namespace mstudio::devtools {
 namespace run = mlibs::devtools::run;
 }
 
-namespace omui::devtools::eval {
+namespace mstudio::devtools::eval {
 
 namespace {
 
@@ -138,7 +138,7 @@ void analyse(const Duel& duel, const fs::path& work, const fs::path& report, int
     }
     const auto analyst = run::program(duel.root, "codex", std::move(args), {.merged = true});
     std::ofstream(work / "analyst.log", std::ios::binary) << (analyst ? analyst->out : analyst.error());
-    if (!analyst || analyst->status != 0) std::cerr << std::format("omui-devtools eval duel: the analyst failed (see {})\n", os::fs::utf8(work / "analyst.log"));
+    if (!analyst || analyst->status != 0) std::cerr << std::format("mstudio-devtools eval duel: the analyst failed (see {})\n", os::fs::utf8(work / "analyst.log"));
     std::ofstream out(report, std::ios::binary | std::ios::app);
     out << "\n## The players' notes\n";
     for (int me = 1; me <= 2; ++me) out << std::format("\n### Player {}\n\n{}", me, notes_of(work, me));
@@ -186,7 +186,7 @@ int duel(const Duel& duel) {
             if (artifact.name == "fighting") fight = artifact.path;
         }
     if (omui.empty() || fight.empty()) {
-        std::cerr << "omui-devtools eval duel: the release build failed" << (built ? std::string() : ": " + built.error()) << '\n';
+        std::cerr << "mstudio-devtools eval duel: the release build failed" << (built ? std::string() : ": " + built.error()) << '\n';
         return 1;
     }
     const fs::path work = fs::temp_directory_path() / std::format("omui-duel-{}", std::random_device{}());
@@ -200,7 +200,7 @@ int duel(const Duel& duel) {
     launch.own_unit = true;
     auto game = os::process::process::spawn(launch);
     if (!game) {
-        std::cerr << std::format("omui-devtools eval duel: the game did not start: {}\n", game.error().message());
+        std::cerr << std::format("mstudio-devtools eval duel: the game did not start: {}\n", game.error().message());
         return 1;
     }
     for (int attempt = 0; attempt < 300 && !fs::exists(work / "ep" / "org.openmui.fighting.endpoint.xdef.json"); ++attempt)
@@ -224,7 +224,7 @@ int duel(const Duel& duel) {
         player.own_unit = true;
         auto started = os::process::process::spawn(player);
         if (!started) {
-            std::cerr << std::format("omui-devtools eval duel: player {} did not start: {}\n", me, started.error().message());
+            std::cerr << std::format("mstudio-devtools eval duel: player {} did not start: {}\n", me, started.error().message());
             return 1;
         }
         players.push_back(std::move(*started));
@@ -286,8 +286,8 @@ int duel(const Duel& duel) {
     game->kill();
     static_cast<void>(game->wait());
     analyse(duel, work, report, seen);
-    std::cout << std::format("omui-devtools eval duel: {} turns → {} (recording in {})\n", seen, os::fs::utf8(fs::relative(report, duel.root)), os::fs::utf8(work));
+    std::cout << std::format("mstudio-devtools eval duel: {} turns → {} (recording in {})\n", seen, os::fs::utf8(fs::relative(report, duel.root)), os::fs::utf8(work));
     return 0;
 }
 
-}  // namespace omui::devtools::eval
+}  // namespace mstudio::devtools::eval

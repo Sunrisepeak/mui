@@ -41,6 +41,11 @@ struct Table {
 // The tree's table, or nothing when it has none (a repository of its own), or why it cannot be read.
 [[nodiscard]] std::expected<std::optional<Table>, std::string> read(const std::filesystem::path& root);
 
+// A path of a repository, in this tree: through the table where there is one (mui: tests/eval of mstudio is tools/eval
+// here), the path itself in the repository of its own, and a repository below in its checkout beside it (../oweb); a
+// repository's tool names its paths once, in its own terms.
+[[nodiscard]] std::filesystem::path in_tree(const std::filesystem::path& root, std::string_view repository, std::string_view path);
+
 // Whether `path` is `prefix` or lies under it ("" is every path's prefix).
 [[nodiscard]] bool within(std::string_view path, std::string_view prefix);
 

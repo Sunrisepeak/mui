@@ -105,4 +105,25 @@ std::expected<std::optional<Table>, std::string> read(const std::filesystem::pat
     return std::optional<Table>(std::move(table));
 }
 
+std::filesystem::path in_tree(const std::filesystem::path& root, std::string_view repository, std::string_view path) {
+    // The table read once a process (a tool asks for several paths of one tree).
+    static std::mutex guard;
+    static std::map<std::filesystem::path, std::optional<Table>> tables;
+    const std::scoped_lock lock(guard);
+    auto found = tables.find(root);
+    if (found == tables.end()) {
+        auto table = read(root);
+        found = tables.emplace(root, table ? std::move(*table) : std::nullopt).first;
+    }
+    const auto at = [](std::string_view text) { return mcpplibs::os::fs::from_utf8(std::string(text)); };
+    if (found->second) {
+        const auto here = found->second->origin(repository, path);
+        return here ? root / at(*here) : root / at(path);
+    }
+    // A repository of its own: its own path, or the checkout of a repository below beside it.
+    std::error_code error;
+    if (std::filesystem::exists(root / at(std::format("{}.project.xdef.ts", repository)), error)) return root / at(path);
+    return root.parent_path() / at(repository) / at(path);
+}
+
 }  // namespace mlibs::devtools::repos

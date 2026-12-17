@@ -1,12 +1,12 @@
-// What the acceptance steps share (omui.devtools.check's own partition): reading a file, saying a failure, mcpp
+// omui.devtools.support — what the acceptance steps share (omui's checks and the site's): reading a file, saying a failure, mcpp
 // with its narration captured, a line looked for, a scratch directory removed however a step ends, and the
 // expectations an end-to-end step holds a command line to (its exit status, then patterns over its answer).
-module omui.devtools.check:support;
+export module omui.devtools.support;
 
 import std;
 import mlibs.devtools.run;
 
-namespace omui::devtools::check::support {
+export namespace omui::devtools::support {
 
 namespace fs = std::filesystem;
 namespace run = mlibs::devtools::run;
@@ -89,4 +89,4 @@ private:
     bool ok_ = true;
 };
 
-}  // namespace omui::devtools::check::support
+}  // namespace omui::devtools::support

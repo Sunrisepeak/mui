@@ -1,11 +1,14 @@
-module omui.devtools.bench;
+module showcase.devtools.bench;
 
 import std;
+import mlibs.devtools.repos;
 import mcpplibs.os;
 import mlibs.devtools.lead;
 import mlibs.devtools.run;
 
-namespace omui::devtools::bench {
+namespace showcase::devtools::bench {
+
+namespace repos = mlibs::devtools::repos;
 
 namespace lead = mlibs::devtools::lead;
 namespace run = mlibs::devtools::run;
@@ -39,7 +42,7 @@ std::string corpus(const fs::path& root, std::size_t size) {
 
 std::expected<int, std::string> competitors(const fs::path& root, const Options& options) {
     const fs::path work = root / "target" / "bench-competitors";
-    const fs::path here = root / "tests" / "bench" / "competitors";
+    const fs::path here = repos::in_tree(root, "showcase", "bench/competitors");
     const std::string work_text = mcpplibs::os::fs::utf8(work);
     std::error_code error;
     fs::create_directories(work, error);
@@ -158,4 +161,4 @@ std::expected<int, std::string> competitors(const fs::path& root, const Options&
     return 0;
 }
 
-}  // namespace omui::devtools::bench
+}  // namespace showcase::devtools::bench

@@ -16,7 +16,7 @@ import mlibs.delivery;
 import mlibs.http;
 import omui.devtools.browser;
 import omui.devtools.cdp;
-import :support;
+import omui.devtools.support;
 
 namespace omui::devtools::check {
 

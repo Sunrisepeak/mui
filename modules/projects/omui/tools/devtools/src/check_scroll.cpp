@@ -17,7 +17,7 @@ import omui.devtools.browser;
 import omui.devtools.cdp;
 import mlibs.devtools.run;
 import omui.devtools.x11;
-import :support;
+import omui.devtools.support;
 
 namespace omui::devtools::check {
 

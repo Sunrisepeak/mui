@@ -1,13 +1,14 @@
 # omui.devtools — omui's own checks beside mlibs.devtools' (design 2026-12-17 §5.1, D-312): CI's acceptance steps
 # (check: templates, reflect, the interaction sweep, the distribution, Android, the Web, the browser's pages, AT-SPI
-# …), the agents' evaluations (eval), the README media, a wasm program in a real page (browser), the site's page tools
-# and the benchmarks against the best of each field (bench). Its program omui-devtools is them with mlibs.devtools'
+# …), the README media, a wasm program in a real page (browser) and the site's page tools; its page driver (browser,
+# cdp) and window pictures (x11) serve the tools above it (the showcase's benchmarks). The evaluations went to Meng
+# Studio's tool, the benchmarks to the showcase's (D-312). Its program omui-devtools is them with mlibs.devtools'
 # commands; mui-system composes them with the rest of the tree's.
 [package]
 namespace   = "omui"
 name        = "devtools"
 version     = "0.1.0"
-description = "omui's tool: the acceptance steps, the agents' evaluations, AT-SPI, the README media and the benchmarks, with the repositories' common commands"
+description = "omui's tool: the acceptance steps, AT-SPI, the README media and a real page, with the repositories' common commands"
 license     = "Apache-2.0"
 repo        = "https://github.com/Sunrisepeak/mui"
 
@@ -34,7 +35,7 @@ mlibs.devtools   = { path = "../../../../../tools/devtools" }  # the common comm
 nlohmann.json    = "3.12.0"
 marzer.tomlplusplus = "3.4.0"  # a rendered template's manifest read as TOML
 mlibs.utils      = { path = "../../../../base/utils" }  # mlibs.http: the test page's server; mlibs.hash: bench apps' pictures
-mlibs.image      = { path = "../../../../base/image" }  # eval compare's sheets
+mlibs.image      = { path = "../../../../base/image" }  # atspi's and the window's pictures
 mlibs.delivery   = { path = "../../../../base/delivery" }  # gzip and the kinds a host compresses: the site served as Pages serves it
 mcpplibs.cmdline = "0.6.0"
 mcpplibs.os      = "0.4.14"
@@ -48,4 +49,4 @@ mcpplibs.mtest = "0.11.6"
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major version.
 [package.metadata.openmui.xdef]
-kinds = { eval = 1, tasks = 1, compare = 1, budget = 1, coldstart = 1, log = 1, sweep = 1, briefs = 1 }
+kinds = { budget = 1, sweep = 1 }

@@ -6,7 +6,7 @@ import nlohmann.json;
 import mlibs.hash;
 import omui.devtools.templates;
 import mlibs.devtools.run;
-import :support;
+import omui.devtools.support;
 
 namespace omui::devtools::check {
 

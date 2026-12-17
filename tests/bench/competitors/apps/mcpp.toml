@@ -5,7 +5,7 @@
 # in each world of omui.sdk: the world is this package's feature, given on the
 # command line (none given is `lean`).
 #
-#   omui-devtools bench apps        every side built, launched in a window and measured from outside
+#   showcase-devtools bench apps        every side built, launched in a window and measured from outside
 [package]
 namespace   = "showcase.bench.competitors"
 name        = "apps"

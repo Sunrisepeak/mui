@@ -316,9 +316,12 @@ std::string package_name(const toml::table& data) {
     return space && space->value<std::string>() ? *space->value<std::string>() + "." + name : name;
 }
 
-bool has_skipped_part(std::string_view path) {
-    for (auto part : std::views::split(path, '/'))
-        if (std::ranges::contains(skip_dirs, std::string_view(part.begin(), part.end()))) return true;
+bool has_skipped_part(const fs::path& root, std::string_view path) {
+    fs::path at = root;
+    for (auto part : std::views::split(path, '/')) {
+        at /= path_of(std::string_view(part.begin(), part.end()));
+        if (skipped_directory(at)) return true;
+    }
     return false;
 }
 
@@ -370,6 +373,12 @@ void read_lint(mlibs::json::Node lint, RepositoryData& data, std::vector<Problem
 }
 
 }  // namespace
+
+bool skipped_directory(const fs::path& directory) {
+    const std::string name = utf8_of(directory.filename());
+    std::error_code error;
+    return std::ranges::contains(skip_dirs, std::string_view(name)) && (name != "build" || !fs::exists(directory / "mcpp.toml", error));
+}
 
 std::optional<std::string> read_text(const fs::path& path) {
     std::ifstream in(path, std::ios::binary);
@@ -662,12 +671,12 @@ std::vector<Problem> check_manifests(const Workspace& workspace) {
         if (error) break;
         const std::string name = utf8_of(it->path().filename());
         if (it->is_directory(error)) {
-            if (std::ranges::contains(skip_dirs, std::string_view(name))) it.disable_recursion_pending();
+            if (skipped_directory(it->path())) it.disable_recursion_pending();
             continue;
         }
         if (name != "mcpp.toml") continue;
         const std::string directory = utf8_of(it->path().parent_path().lexically_relative(workspace.root));
-        if (directory == "." || listed.contains(directory) || directory.starts_with("modules/projects/omui/sdk/templates/") || has_skipped_part(directory))
+        if (directory == "." || listed.contains(directory) || directory.starts_with("modules/projects/omui/sdk/templates/") || has_skipped_part(workspace.root, directory))
             continue;
         manifests.push_back(directory);
     }

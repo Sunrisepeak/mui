@@ -4,7 +4,7 @@
 # the Web and these must: the Web's comparison runs in the same JavaScript
 # engine as the competitor.
 #
-#   omui-devtools bench competitors      everything, three runs each
+#   showcase-devtools bench competitors      everything, three runs each
 [package]
 namespace   = "showcase.bench"
 name        = "competitors"

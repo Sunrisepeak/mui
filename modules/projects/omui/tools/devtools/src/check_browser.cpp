@@ -9,7 +9,7 @@ import mlibs.apart;
 import tomlplusplus;
 import omui.devtools.browser;
 import mlibs.devtools.run;
-import :support;
+import omui.devtools.support;
 
 namespace omui::devtools::check {
 

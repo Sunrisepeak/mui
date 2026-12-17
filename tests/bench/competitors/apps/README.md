@@ -1,10 +1,10 @@
 # showcase.bench.competitors.apps
 
-Whole applications side by side (implementation plan C1, lead design §2a task N2): the same app written in omui, Slint, Flutter and NSH, built at pinned versions on one machine, launched in a real window and measured from outside its process. `omui-devtools bench apps` ([tools/devtools](../../../../tools/devtools)) does all of it; the sides and the pins are [`apps.bench.xdef.json`](apps.bench.xdef.json).
+Whole applications side by side (implementation plan C1, lead design §2a task N2): the same app written in omui, Slint, Flutter and NSH, built at pinned versions on one machine, launched in a real window and measured from outside its process. `showcase-devtools bench apps` ([tools/devtools](../../../../tools/devtools)) does all of it; the sides and the pins are [`apps.bench.xdef.json`](apps.bench.xdef.json).
 
 ```sh
-mlibs-devtools govern -- omui-devtools bench apps --build-only     # every side built and sized (their SDKs into target/bench-apps/sdk, or --sdk DIR)
-omui-devtools bench apps --no-build --rounds 10 --xvfb PATH       # launched round after round, judged into the lead ledger
+mlibs-devtools govern -- showcase-devtools bench apps --build-only     # every side built and sized (their SDKs into target/bench-apps/sdk, or --sdk DIR)
+showcase-devtools bench apps --no-build --rounds 10 --xvfb PATH       # launched round after round, judged into the lead ledger
 ```
 
 It needs, besides each side's own toolchain (Rust through rustup, the system's clang, CMake, Ninja and GTK 3 and 4 with their development files, WebKitGTK 6 and GStreamer's for NSH): an `Xvfb`, `dbus-daemon`, `pmap` and GNU `dd`; `pidstat` (sysstat) for the switches. Here Xvfb 21.1.12 and sysstat 12.6.1 came from Ubuntu's packages unpacked into a private directory, and GTK 4's, WebKitGTK's and GStreamer's `.pc` files from their `-dev` packages the same way (`PKG_CONFIG_PATH`), no system change.
@@ -111,7 +111,7 @@ The board is not the same work on both sides: omui's is tests/bench's (22 sparkl
 
 ## Results on this machine's display (RM1)
 
-2026-11-26 23:34 – 2026-11-27 00:14, 10 rounds, `omui-devtools bench apps --screen HDMI-0 --no-build --rounds 10 --only omui-app,slint,flutter,nsh-rust,nsh-ts`: the desktop's X server, window manager and compositor, every window on `HDMI-0` (2560 × 1440 at 120 Hz), every side's GL and Vulkan on the RTX 4080 (NVIDIA 580.178.04; each process mapped NVIDIA's driver). The processor's power preference `performance`; other sessions' builds ran throughout (1-minute load 1.8–15.3). The ledger's lines of that date with a `display` are this run's; the Xvfb tables above stay as the software path.
+2026-11-26 23:34 – 2026-11-27 00:14, 10 rounds, `showcase-devtools bench apps --screen HDMI-0 --no-build --rounds 10 --only omui-app,slint,flutter,nsh-rust,nsh-ts`: the desktop's X server, window manager and compositor, every window on `HDMI-0` (2560 × 1440 at 120 Hz), every side's GL and Vulkan on the RTX 4080 (NVIDIA 580.178.04; each process mapped NVIDIA's driver). The processor's power preference `performance`; other sessions' builds ran throughout (1-minute load 1.8–15.3). The ledger's lines of that date with a `display` are this run's; the Xvfb tables above stay as the software path.
 
 | side | app | start cold ms (p90) | warm ms | private dirty MiB | USS | PSS | RSS | CPU at rest % | switches/s | click → frame ms |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|

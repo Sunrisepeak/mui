@@ -2,7 +2,7 @@
 # omui's (apps/), Flutter's (apps/flutter) and NSH's — a title and a button,
 # and a counter. Slint's own defaults (winit, the FemtoVG renderer over OpenGL,
 # the fluent style); built as NSH builds its published hello worlds:
-# link-time optimisation, one code unit, stripped (omui-devtools bench apps).
+# link-time optimisation, one code unit, stripped (showcase-devtools bench apps).
 [package]
 name = "bench-apps"
 version = "0.1.0"

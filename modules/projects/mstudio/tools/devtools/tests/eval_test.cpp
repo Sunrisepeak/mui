@@ -1,14 +1,14 @@
-// omui-devtools eval: a judge's answer unblinded, a sheet's majority (a tie is par), a dimension its weakest pair; a
+// mstudio-devtools eval: a judge's answer unblinded, a sheet's majority (a tie is par), a dimension its weakest pair; a
 // blinded sheet's size and letters; the first JSON object in an agent's words; a ledger line as the ledgers hold it
 // (every committed compare-v1 line written back the same); a session's fresh tokens with cache reads apart.
 import std;
 import mcpplibs.mtest;
 import nlohmann.json;
 import mlibs.image;
-import omui.devtools.eval;
+import mstudio.devtools.eval;
 
 using namespace mcpplibs::mtest;
-namespace eval = omui::devtools::eval;
+namespace eval = mstudio::devtools::eval;
 
 namespace {
 
@@ -49,8 +49,6 @@ static UTest cases{"devtools.eval", [] {
         expect(eq(int(sheet.row(44)[0]), 200)) << "the left picture at the band's foot";
         expect(eq(int(sheet.row(44)[(40 + 24) * 4]), 255)) << "a transparent pixel over white";
         expect(eq(int(sheet.row(8)[(8 + 4) * 4]), 0)) << "A's apex, black";
-        const auto strip = eval::row(std::vector{filled(10, 5, 9), filled(10, 8, 9)}, 2);
-        expect(eq(strip.width, 22) && eq(strip.height, 8));
     };
 
     "the first JSON object in an agent's words, braces in strings followed"_test = [] {

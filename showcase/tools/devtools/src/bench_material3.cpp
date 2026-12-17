@@ -1,17 +1,22 @@
 // Material 3's controls in four states (moved from
-// tests/bench/competitors/compare/material3/capture.mjs, D-206): at rest, under the pointer,
+// bench/competitors/compare/material3/capture.mjs, D-206): at rest, under the pointer,
 // pressed, keyboard-focused — each a 220×84 cell at 2× on the same background as ours
 // (modules/projects/omui/sdk/tests/sdk/quality_lab_test.cpp): the competitor's side of the controls' side-by-side
 // review (D-135). The page (controls.html and its esbuild bundle of @material/web, the competitor's
 // own runtime) is served from its directory; each state is captured to OUT/<control>-<state>.png.
-module omui.devtools.bench;
+module showcase.devtools.bench;
 
 import std;
+import mlibs.devtools.repos;
 import mcpplibs.os;
 import omui.devtools.browser;
 import omui.devtools.cdp;
 
-namespace omui::devtools::bench {
+namespace showcase::devtools::bench {
+
+namespace repos = mlibs::devtools::repos;
+namespace cdp = omui::devtools::cdp;
+namespace browser = omui::devtools::browser;
 
 namespace fs = std::filesystem;
 
@@ -19,7 +24,7 @@ std::expected<int, std::string> material3(const fs::path& root, const fs::path& 
     const auto chrome = browser::chromium();
     if (!chrome)
         return std::unexpected("no headless Chromium (OMUI_CHROME)");
-    const fs::path side = root / "tests/bench/competitors/compare/material3";
+    const fs::path side = repos::in_tree(root, "showcase", "bench/competitors/compare/material3");
     if (!fs::is_regular_file(side / "controls.bundle.js"))
         return std::unexpected(
             "no controls.bundle.js beside controls.html (npm install, then the esbuild bundle)");
@@ -101,4 +106,4 @@ std::expected<int, std::string> material3(const fs::path& root, const fs::path& 
     return 0;
 }
 
-}  // namespace omui::devtools::bench
+}  // namespace showcase::devtools::bench

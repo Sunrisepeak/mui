@@ -1,4 +1,4 @@
-module omui.devtools.site;
+module site.devtools.pages;
 
 import std;
 import mcpplibs.os;
@@ -8,8 +8,10 @@ import omui.devtools.browser;
 import omui.devtools.cdp;
 import mlibs.devtools.run;
 
-namespace omui::devtools::site {
+namespace site::devtools::pages {
 
+namespace browser = omui::devtools::browser;
+namespace cdp = omui::devtools::cdp;
 namespace run = mlibs::devtools::run;
 
 namespace fs = std::filesystem;
@@ -277,7 +279,7 @@ int split(const fs::path& root, const fs::path& given, const std::vector<std::st
 int profile(const Profile& asked) {
     const auto chrome = browser::chromium();
     if (!chrome) {
-        std::cerr << "usage: omui-devtools site profile DIR PROFILE [--route R] [--idle MS] (no "
+        std::cerr << "usage: site-devtools site profile DIR PROFILE [--route R] [--idle MS] (no "
                      "headless Chromium: OMUI_CHROME)\n";
         return 2;
     }
@@ -388,7 +390,7 @@ int profile(const Profile& asked) {
 int drive(const Drive& asked) {
     const auto chrome = browser::chromium();
     if (!chrome) {
-        std::cerr << "usage: omui-devtools site drive URL OUT.png [SECONDS] [WIDTH] [HEIGHT] "
+        std::cerr << "usage: site-devtools site drive URL OUT.png [SECONDS] [WIDTH] [HEIGHT] "
                      "[SCRIPT] (no headless Chromium: OMUI_CHROME)\n";
         return 2;
     }
@@ -401,7 +403,7 @@ int drive(const Drive& asked) {
         cdp::Browser::launch(*chrome,
                              {.width = asked.width, .height = asked.height, .flags = flags});
     if (!launched) {
-        std::cerr << "omui-devtools site drive: " << launched.error() << '\n';
+        std::cerr << "site-devtools site drive: " << launched.error() << '\n';
         return 1;
     }
     auto& page = **launched;
@@ -420,7 +422,7 @@ int drive(const Drive& asked) {
             }
         auto server = cdp::Server::start(cdp::pages(top));
         if (!server) {
-            std::cerr << "omui-devtools site drive: " << server.error() << '\n';
+            std::cerr << "site-devtools site drive: " << server.error() << '\n';
             return 1;
         }
         served = std::move(*server);
@@ -485,4 +487,4 @@ int drive(const Drive& asked) {
     return 0;
 }
 
-}  // namespace omui::devtools::site
+}  // namespace site::devtools::pages

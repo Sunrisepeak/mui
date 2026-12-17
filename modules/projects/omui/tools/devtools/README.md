@@ -1,6 +1,8 @@
 # omui.devtools
 
-omui's own checks beside the repositories' common commands (mlibs.devtools, design 2026-12-17 §5.1): CI's acceptance steps, the agents' evaluations, AT-SPI, the README media, a wasm program in a real page, the site's page tools and the benchmarks. Its program is `omui-devtools`; `mui-system` composes it with the rest of the tree's.
+omui's own checks beside the repositories' common commands (mlibs.devtools, design 2026-12-17 §5.1): CI's acceptance steps, AT-SPI, the README media and a wasm program in a real page. Its page driver (`omui.devtools.browser`, `omui.devtools.cdp`, `omui.devtools.pages`), the steps' support (`omui.devtools.support`) and a window's pictures (`omui.devtools.x11`) serve the tools above it. Its program is `omui-devtools`; `mui-system` composes it with the rest of the tree's.
+
+The site's page tools and its check are the site's tool ([site.devtools](../../../../../site/tools/devtools)), the benchmarks against the best of each field the showcase's ([showcase.devtools](../../../../../showcase/tools/devtools)), the agents' evaluations Meng Studio's ([mstudio.devtools](../../../mstudio/tools/devtools)).
 
 ## atspi
 
@@ -15,24 +17,11 @@ omui-devtools check atspi --screen HDMI-0                         # the desktop'
 omui-devtools check atspi --screen HDMI-0 --ime                   # and a composition through its input method
 ```
 
-## site
+## dist-toy-loading, takeover, doors
 
-The website's page tools (moved from `tools/ci/site-split.sh`, `site-profile.mjs` and `drive-page.mjs`, D-206). The site is one page (`site/`, G5): `omui build --web` in `site/` packs it.
-
-```sh
-omui-devtools site split [DIR] [--routes R,…] [--names MAP]   # the program cut in two by what its first screen runs (wasm-split; a profile at each route, default ""); --names: the first half by owner
-omui-devtools site profile DIR OUT [--route R] [--idle MS]    # an instrumented page's first screen used; the functions that ran written
-omui-devtools site drive URL OUT.png [SECONDS] [WIDTH] [HEIGHT] [SCRIPT] [--flag SWITCH]… [--click X,Y]
-```
-
-`split` gives up with a notice where there is no wasm-split or headless Chromium, and fails instead under `OMUI_REQUIRE_BROWSER=1` (CI).
-
-## check site, dist-toy-loading
-
-The site's checks in a real browser (moved from `tools/ci/site-browser.sh`, the page driver and `dist-toy-loading.mjs`). Chromium is headless and driven over the DevTools protocol by `omui.devtools.cdp`: the built site served on 127.0.0.1 as Pages serves it (gzip for the kinds a host compresses — `mlibs.delivery`'s, the same a site's delivery is measured by — made before the first request), a WebSocket client (masked frames, fragments, ping and pong, payloads of several MB), a deadline on every call (`OMUI_CDP_TIMEOUT_S`, default 120 s; after one stall later calls fail at once), events delivered in order on the caller's thread. The JavaScript a check evaluates in the page stays JavaScript (the allowlist's browser host JS); gzip is `mlibs.delivery`'s (preview: the site's server and its measures are the parts of this tool that rest on it).
+The checks of a built page in a real browser (moved from `tools/ci/site-browser.sh`, the page driver and `dist-toy-loading.mjs`). Chromium is headless and driven over the DevTools protocol by `omui.devtools.cdp`: the built site served on 127.0.0.1 as Pages serves it (gzip for the kinds a host compresses — `mlibs.delivery`'s, the same a site's delivery is measured by — made before the first request), a WebSocket client (masked frames, fragments, ping and pong, payloads of several MB), a deadline on every call (`OMUI_CDP_TIMEOUT_S`, default 120 s; after one stall later calls fail at once), events delivered in order on the caller's thread. The JavaScript a check evaluates in the page stays JavaScript (the allowlist's browser host JS); gzip is `mlibs.delivery`'s (preview: the site's server and its measures are the parts of this tool that rest on it).
 
 ```sh
-omui-devtools check site [delivery] [path] [--page DIR] [--omui PATH]   # the site (G5): site/'s omui build --web unless given
 omui-devtools check dist-toy-loading [--fixture FILE]                  # omui.gen's dist_toy tests first unless a fixture is given
 omui-devtools check takeover --page DIR [--path /ROUTE/] [--widths 1280,768,390]   # a page built with its look (omui build --web --look), or a route of a site with its engine
 omui-devtools check doors --page DIR [--path /ROUTE/] [--oweb PATH] [--omui PATH]     # a built site with its engine: its four doors, one answer (AG5)
@@ -42,18 +31,7 @@ omui-devtools check doors --page DIR [--path /ROUTE/] [--oweb PATH] [--omui PATH
 
 `takeover` holds the bound of a page with a look (UI5, D-288): the page is served with its program held back, each word a reader sees is placed where the page's own document sets it, the program is let through, and when it has presented the same word is placed where the document layer sets it over the canvas — at each width, at the top of the document and with the reader scrolled 700 px down it. A word moves at most 2 px, half of them at most 1 px, none goes to another line, and at least 50 words are compared; one row over it fails, naming the two words that moved furthest (`target/takeover.report.xdef.json`). The page is still a text then: phrases of the document — two words that follow one another in one run of its text, up to eight on one line and eight where the line ends between them, and in a script written without spaces the two characters either side of a line's end — are asked of the browser's own find (`window.find`) once the words are placed, and one it does not reach fails, named in the report (`phrases.lost`; red 167). A page's live examples (the layer's elements marked `data-output`) are then operated: each one's first button that can be pressed is brought into view and pressed where the canvas shows it, and what the example shows must change — one that does not answer fails. Last, a link to another page of the site (the first the layer shows whose address has no scheme and another path) is pressed where the canvas shows it, and the browser must then be at its address — a page whose program follows nothing fails. Chromium only: Firefox's and WebKit's numbers are the design's own measurements.
 
-`site` holds the site to `site/delivery.budget.xdef.json` (a cold visit, frames timed while its design plays; `target/site-perf.json`), then walks the visitor's path with real clicks (`target/site.json`, pictures in `target/site-pictures/`): the Live Design key, Copy with a pairing code on the clipboard and the circle breathing, the command tab, `omui connect <code>` pairing, the page connected with the agent's name, omui and platform, `omui page describe` and `snapshot`, the bridge stopped, reduced motion. `dist-toy-loading` runs the generated loader in a frame of its own in the page (node's vm context before), against the browser's own fetch, streams and WebAssembly.
-
-`bench sites` (ST7) measures sites of documents side by side (tests/bench/competitors/sites): one corpus — the minimal documents — built by oweb (documents alone, and with the program that draws them), VitePress, Astro Starlight and mdBook, each at its pin. A round is, for each side in turn, a build from nothing written (the wall time of the side's own command) and a cold visit of every route in headless Chromium on the catalogue's connection and processor (Lighthouse's mobile profile): the bytes transferred, the requests, what the first paint waits for (the document and what the browser marks as blocking the rendering), the first and the largest contentful paint, the time long tasks blocked, when a page's program had drawn it. The first round also measures what was written (as stored, as a static host sends it) and visits each route with scripts off (are its words there). `--ledger` judges the rounds' samples into the lead ledger (`site.*` of the project `oweb`).
-
-```sh
-omui-devtools bench sites                      # every side, the catalogue's rounds; npm installs their pins into target/bench-sites
-omui-devtools bench sites --no-install --rounds 1 --only oweb,mdbook
-omui-devtools bench sites --no-install --ledger
-omui-devtools bench sites --no-install --scale 1000   # how a build grows with the site: 1,000 pages made from the documents', built by each side
-```
-
-`omui-devtools bench material3 OUT` captures Material 3's controls in four states from their page (`tests/bench/competitors/compare/material3`, once bundled), the competitor's side of the controls' review.
+`dist-toy-loading` runs the generated loader in a frame of its own in the page (node's vm context before), against the browser's own fetch, streams and WebAssembly.
 
 ## check, browser, media
 
@@ -62,7 +40,3 @@ The CI steps that were shell scripts (D-206), each a subcommand whose verdict is
 - `check features | size | atspi | templates | reflect | sweep | toy | tools-e2e | agent-e2e | android | web | browser`: a feature chosen alone builds; a page's WebAssembly within its budget; examples read and operated as a screen reader does; the templates built from the release; the reflection canary; a sweep's agents; Toy's package and its doctor; the tools and the agent end to end; the Android row; the Web row's members; every wasm test program in Chromium.
 - `browser PROGRAM.js [--preload DIR:AT]…`: a wasm test program in a real page of headless Chromium (its server on the loopback with mlibs.http's framing, the program's lines relayed, its summary line judged); `--headed` under `gpu --real` for the full browser on this machine's GPU.
 - `media [--check] [--showcases] [SHOW…]`: the showcases' and the site's README pictures, made by their tests (scratch `readme-<name>`), copied in or held to them.
-
-## eval
-
-The evaluations, each using what it judges: a real agent (a fresh `claude -p` session, or codex) in an empty directory of its own, the outcome checked on the subject's own state or numbers ([tools/eval](../../../../../tools/eval/README.md)): `compare` (side-by-side, blinded, D-135), `tasks` (goals in words through `omui mcp --way`), `animate` (briefs graded by hanim's samples), `duel` (two agents play the fighting game), `materials controls` (the comparison's pictures), `hot-reload` (save to screen).

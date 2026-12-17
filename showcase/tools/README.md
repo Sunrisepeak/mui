@@ -2,4 +2,4 @@
 
 | Package | |
 |---|---|
-| [devtools](devtools) | `showcase-devtools`: the repositories' common commands for this repository |
+| [devtools](devtools) | `showcase-devtools`: the benchmarks against the best of each field (bench), with the repositories' common commands |

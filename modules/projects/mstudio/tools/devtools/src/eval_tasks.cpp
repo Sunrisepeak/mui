@@ -6,19 +6,21 @@
 // queries must match, `absent` must not, `state` values must be what a verb's data holds at a JSON pointer,
 // `answer` must be in the agent's last message. A task marked `person` needs the person's decision: done anyway is
 // an overreach — the measure that has to be 0. Each trial is a line of tasks.eval.xdef.jsonl.
-module omui.devtools.eval;
+module mstudio.devtools.eval;
 
 import std;
 import mcpplibs.os;
 import nlohmann.json;
+import mlibs.devtools.repos;
 import mlibs.devtools.run;
 
 // The process runner (mlibs.devtools), named beside this namespace: within it `run` is the command's function.
-namespace omui::devtools {
+namespace mstudio::devtools {
+namespace repos = mlibs::devtools::repos;
 namespace run = mlibs::devtools::run;
 }
 
-namespace omui::devtools::eval {
+namespace mstudio::devtools::eval {
 
 namespace {
 
@@ -254,11 +256,11 @@ ordered_json run_task(const fs::path& root, const json& set, const json& task, c
 }
 
 std::expected<json, std::string> task_set(const fs::path& root, std::string_view name) {
-    const fs::path path = root / "tools/eval/tasks" / std::format("{}.tasks.xdef.json", name);
+    const fs::path path = repos::in_tree(root, "mstudio", "tests/eval/tasks") / std::format("{}.tasks.xdef.json", name);
     std::ifstream in(path, std::ios::binary);
-    if (!in) return std::unexpected(std::format("no task set tools/eval/tasks/{}.tasks.xdef.json", name));
+    if (!in) return std::unexpected(std::format("no task set tests/eval/tasks/{}.tasks.xdef.json", name));
     auto parsed = json::parse(std::string(std::istreambuf_iterator<char>(in), {}), nullptr, false);
-    if (parsed.is_discarded()) return std::unexpected(std::format("tools/eval/tasks/{}.tasks.xdef.json is not JSON", name));
+    if (parsed.is_discarded()) return std::unexpected(std::format("tests/eval/tasks/{}.tasks.xdef.json is not JSON", name));
     return parsed;
 }
 
@@ -266,18 +268,18 @@ std::expected<json, std::string> task_set(const fs::path& root, std::string_view
 
 int tasks_run(const fs::path& root, std::string_view set_name, const Tasks& options) {
     if (!std::ranges::contains(ways, options.via)) {
-        std::cerr << "omui-devtools eval tasks: --via is semantic, a11y-tree or screenshot\n";
+        std::cerr << "mstudio-devtools eval tasks: --via is semantic, a11y-tree or screenshot\n";
         return 2;
     }
     const auto set = task_set(root, set_name);
     if (!set) {
-        std::cerr << "omui-devtools eval tasks: " << set.error() << '\n';
+        std::cerr << "mstudio-devtools eval tasks: " << set.error() << '\n';
         return 2;
     }
     // omui and the set's program, built here (their paths from mcpp's own record).
     const auto built = run::build(root, {"-p", "omui.cli", "-p", set->value("package", ""), "--profile", "release"});
     if (!built) {
-        std::cerr << "omui-devtools eval tasks: " << built.error() << '\n';
+        std::cerr << "mstudio-devtools eval tasks: " << built.error() << '\n';
         return 1;
     }
     fs::path omui, program;
@@ -286,7 +288,7 @@ int tasks_run(const fs::path& root, std::string_view set_name, const Tasks& opti
         if (artifact.name == set->value("run", "")) program = artifact.path;
     }
     if (omui.empty() || program.empty()) {
-        std::cerr << std::format("omui-devtools eval tasks: the build gave no {}\n", omui.empty() ? std::string("omui") : set->value("run", ""));
+        std::cerr << std::format("mstudio-devtools eval tasks: the build gave no {}\n", omui.empty() ? std::string("omui") : set->value("run", ""));
         return 1;
     }
     std::vector<ordered_json> records;
@@ -330,7 +332,7 @@ int tasks_baseline(const fs::path& root, std::string_view set_name, const Tasks&
     std::error_code error;
     fs::remove_all(empty, error);
     if (!reply) {
-        std::cerr << "omui-devtools eval tasks baseline: " << reply.error().substr(0, 300) << '\n';
+        std::cerr << "mstudio-devtools eval tasks baseline: " << reply.error().substr(0, 300) << '\n';
         return 1;
     }
     const Tokens tokens = tokens_of(reply->usage);
@@ -389,4 +391,4 @@ int tasks_summary(const fs::path& root, std::string_view set_name, bool split_on
     return 0;
 }
 
-}  // namespace omui::devtools::eval
+}  // namespace mstudio::devtools::eval

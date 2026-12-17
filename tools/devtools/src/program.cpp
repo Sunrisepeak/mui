@@ -923,7 +923,8 @@ int main(int argc, char** argv, std::string_view name, std::string_view descript
     // The top level in the order commands are given; a group where its first command is, made once.
     struct Entry {
         cmd::App app;
-        std::string group;  // the group's name, for a group
+        std::string group;      // the group's name, for a group
+        bool described = false;  // the group's description given (the first part's that gives one)
     };
     std::vector<Entry> entries;
     for (auto& command : commands) {
@@ -936,7 +937,10 @@ int main(int argc, char** argv, std::string_view name, std::string_view descript
             entries.push_back({.app = cmd::App(command.group), .group = command.group});
             found = std::prev(entries.end());
         }
-        if (!command.group_description.empty()) static_cast<void>(found->app.description(command.group_description));
+        if (!command.group_description.empty() && !found->described) {
+            static_cast<void>(found->app.description(command.group_description));
+            found->described = true;
+        }
         static_cast<void>(found->app.subcommand(std::move(command.app)));
     }
     cmd::App application = cmd::App(std::string(name))

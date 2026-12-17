@@ -12,7 +12,7 @@
 | [`lead.md`](lead.md) | `mlibs-devtools lead docs` 从台账生成的最新判定，官网“领先度”页读同一份台账 |
 | `ledger.eval.omui.jsonl` 中 `rubric: "compare-v1"` 的记录 | 并排对照评审：每个维度一条判定（behind／par／ahead），附对照材料；评审方是人（最终判定）和一个不带实现上下文的新 Claude 会话（盲比，材料只标 A／B） |
 
-命令：`omui-devtools bench competitors --ledger --rounds [轮数]`（测量并写台账与各页）；`mlibs-devtools lead capability …`（记一条能力对照）；`mlibs-devtools lead docs`（重写各页）。CI 的 Bench 通道（`.github/workflows/bench.yml`）每周一跑一次，结果是这次运行的摘要和制品，由检查点追加进台账。
+命令：`showcase-devtools bench competitors --ledger --rounds [轮数]`（测量并写台账与各页）；`mlibs-devtools lead capability …`（记一条能力对照）；`mlibs-devtools lead docs`（重写各页）。CI 的 Bench 通道（`.github/workflows/bench.yml`）每周一跑一次，结果是这次运行的摘要和制品，由检查点追加进台账。
 
 要求（2026-10-31）：评分标准要细化，并保留评估和评分记录。每个评估对象要和它所在领域的顶尖做法比：
 - UI 框架对标主流 UI 框架；

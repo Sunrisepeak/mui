@@ -1,5 +1,5 @@
-// omui.devtools.site — the website's page tools (moved from tools/ci/site-split.sh, site-profile.mjs and
-// drive-page.mjs, D-206). The site is one page (site/): `omui build --web` packs it, `omui-devtools check site`
+// site.devtools.pages — the website's page tools (moved from tools/ci/site-split.sh, site-profile.mjs and
+// drive-page.mjs, D-206; then from omui-devtools). The site is one page: `omui build --web` packs it, `site-devtools check site`
 // holds it.
 //
 // split    the program cut in two by what its first screen runs (D5; Part 2 plan §4.1, LD2):
@@ -17,11 +17,11 @@
 // drive    a page in a real browser in real time: loaded and left to run, then a script evaluated
 // in it (awaited),
 //          and the page captured; what it logged and threw printed.
-export module omui.devtools.site;
+export module site.devtools.pages;
 
 import std;
 
-export namespace omui::devtools::site {
+export namespace site::devtools::pages {
 
 // routes: the first screens profiled ("" the page's own; "/zh" … a route's), their profiles merged. names: the program's symbol
 // map (Emscripten's --emit-symbol-map, beside the build's program), when given the first half said by owner
@@ -56,4 +56,4 @@ with_decoded_size(std::string_view page, std::string_view wasm, std::uint64_t si
 // The newest path by its version-like parts (as `sort -V | tail -1`).
 [[nodiscard]] std::optional<std::filesystem::path> newest(std::vector<std::filesystem::path> paths);
 
-}  // namespace omui::devtools::site
+}  // namespace site::devtools::pages

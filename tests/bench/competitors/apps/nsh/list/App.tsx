@@ -1,5 +1,5 @@
 // list: the 10,000-row list of omui's tests/bench core/list-scroll in NSH — three parts a row (a title, a state, a
-// button), virtual (`List`, NSH's recycled list), in the window the harness opens (omui-devtools bench apps).
+// button), virtual (`List`, NSH's recycled list), in the window the harness opens (showcase-devtools bench apps).
 import { List, mount, Text, View } from "nsh";
 
 const orders = Array.from({ length: 10_000 }, (_, i) => ({

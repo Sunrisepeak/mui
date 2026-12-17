@@ -1,4 +1,4 @@
-// omui.devtools.eval — the evaluations that use what they judge (moved from tools/eval, D-206). Each asks a real
+// mstudio.devtools.eval — the evaluations that use what they judge (moved from tools/eval, D-206). Each asks a real
 // agent (a fresh `claude -p` session, or codex) in an empty directory of its own, and checks the outcome on the
 // subject's own state or numbers — never on the agent's word; an agent that cannot run (a quota, a login) is
 // recorded as unavailable, neither a failure nor a pass.
@@ -6,14 +6,14 @@
 // compare    the side-by-side reviews (D-135, rubric compare-v1): blinded sheets of our picture beside a similar
 //            project's, judged by fresh sessions that have nothing of the project, unblinded into
 //            ahead / par / behind; the maintainer's verdict recorded, which decides.
-export module omui.devtools.eval;
+export module mstudio.devtools.eval;
 
 import std;
 import mcpplibs.cmdline;
 import nlohmann.json;
 import mlibs.image;
 
-export namespace omui::devtools::eval {
+export namespace mstudio::devtools::eval {
 
 // The `eval` command: its declaration, and a parsed line run (the exit status).
 [[nodiscard]] mcpplibs::cmdline::App command();
@@ -75,8 +75,6 @@ inline constexpr std::array<std::string_view, 3> verdicts{"behind", "par", "ahea
 // either may have alpha, laid over white.
 [[nodiscard]] mlibs::image::Image sheet(const mlibs::image::Image& left, const mlibs::image::Image& right);
 
-// Pictures in a row on white, `gap` apart.
-[[nodiscard]] mlibs::image::Image row(std::span<const mlibs::image::Image> pictures, int gap = 0);
 
 struct Judging {
     std::string agent = "claude";
@@ -97,7 +95,7 @@ struct Tasks {
     int trials = 1;
     bool dry_run = false;           // the records printed, not appended to tasks.eval.xdef.jsonl
 };
-// The set tools/eval/tasks/SET.tasks.xdef.json, each task on a fresh instance of its program.
+// The set tests/eval/tasks/SET.tasks.xdef.json, each task on a fresh instance of its program.
 [[nodiscard]] int tasks_run(const std::filesystem::path& root, std::string_view set, const Tasks& options);
 // The harness alone, once (C7): the same agent with no tool server and a goal that needs nothing; a line of the
 // ledger (via "none") that the summary takes from each way's tokens, to say what a task cost that way.
@@ -134,12 +132,6 @@ struct Duel {
 };
 [[nodiscard]] int duel(const Duel& duel);
 
-// ---- materials: what a comparison set compares
-
-// The controls (compare set `components`): ours from the site's quality lab, Material 3's from @material/web in
-// the same four states, cells and background; both under target/compare-material/{omui,material3}/<control>.png.
-[[nodiscard]] int materials_controls(const std::filesystem::path& root);
-
 // ---- cold-start (D-186, D-192): a fresh agent, one program it may run, one task in words; checked on the state
 
 struct ColdStart {
@@ -149,7 +141,7 @@ struct ColdStart {
     bool dry_run = false;           // the records printed, not appended to coldstart.eval.xdef.jsonl
     bool keep = false;              // leave each trial's directory (the state and the agent's)
 };
-// The set tools/eval/coldstart/SET.coldstart.xdef.json.
+// The set tests/eval/coldstart/SET.coldstart.xdef.json.
 [[nodiscard]] int cold_start(const std::filesystem::path& root, std::string_view set, const ColdStart& options);
 
 // ---- hot-reload (W2: save to screen ≤ 100 ms at p95)
@@ -163,4 +155,4 @@ struct HotReload {
 // Prints {"rounds", "median_ms", "p95_ms", "max_ms"}; 1 when a round does not show within 5 s.
 [[nodiscard]] int hot_reload(const HotReload& options);
 
-}  // namespace omui::devtools::eval
+}  // namespace mstudio::devtools::eval

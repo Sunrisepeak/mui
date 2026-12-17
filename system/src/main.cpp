@@ -1,6 +1,7 @@
 // mui-system: the system's tool (design 2026-12-17 §4.4, §5.1, D-312) — every repository's commands over the whole tree
-// before the cut-over (mlibs.devtools' and omui's), and mui's own: the export of each repository (split), the release
-// channel (release), the platforms' table (platforms) and CI's matrix on this machine (local).
+// before the cut-over (mlibs.devtools', omui's, Meng Studio's, the showcase's and the site's), and mui's own: the export of each
+// repository (split), the release channel (release), the platforms' table (platforms) and CI's matrix on this machine
+// (local).
 import std;
 import mcpplibs.cmdline;
 import mcpplibs.os;
@@ -12,6 +13,9 @@ import mlibs.devtools.program;
 import mlibs.devtools.run;
 import omui.devtools.check;
 import omui.devtools.program;
+import mstudio.devtools.program;
+import showcase.devtools.program;
+import site.devtools.program;
 import omui.devtools.templates;
 import mui.system.platforms;
 import mui.system.release;
@@ -647,6 +651,9 @@ std::vector<Command> commands() {
 int main(int argc, char** argv) {
     auto all = mlibs::devtools::program::generic();
     std::ranges::move(omui::devtools::program::commands(), std::back_inserter(all));
+    std::ranges::move(mstudio::devtools::program::commands(), std::back_inserter(all));
+    std::ranges::move(showcase::devtools::program::commands(), std::back_inserter(all));
+    std::ranges::move(site::devtools::program::commands(), std::back_inserter(all));
     std::ranges::move(commands(), std::back_inserter(all));
     return mlibs::devtools::program::main(argc, argv, "mui-system",
                                           "The system's tool: every repository's commands over the whole tree, the export of each, the release channel, the platforms' table",

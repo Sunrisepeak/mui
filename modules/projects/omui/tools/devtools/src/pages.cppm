@@ -1,14 +1,14 @@
-// What the site's browser checks share (omui.devtools.check's own partition; moved from
+// omui.devtools.pages — what the browser checks of a built page share (omui's and the site's; moved from
 // tools/ci/site-*.mjs, dist-toy-loading.mjs and page.mjs, D-206): the built site
 // served as Pages serves it, a headless Chromium driven over the DevTools protocol
 // (omui.devtools.cdp), and each check's report. Every check returns its report (JSON) with "ok";
 // the page-side JavaScript each evaluates stays JavaScript (the allowlist's browser host JS).
-module omui.devtools.check:pages;
+export module omui.devtools.pages;
 
 import std;
 import omui.devtools.cdp;
 
-namespace omui::devtools::check::pages {
+export namespace omui::devtools::pages {
 
 namespace fs = std::filesystem;
 using cdp::json;
@@ -58,4 +58,4 @@ struct Perf {
 };
 json perf(const Context& context, const Perf& asked);
 
-}  // namespace omui::devtools::check::pages
+}  // namespace omui::devtools::pages

@@ -26,6 +26,9 @@ sources = ["src/*.cppm", "src/*.cpp"]
 [dependencies]
 mlibs.devtools   = { path = "../tools/devtools" }  # the common commands, and what mui's share with them (run, members, deps, repos)
 omui.devtools    = { path = "../modules/projects/omui/tools/devtools" }  # omui's commands; the templates the release tries
+mstudio.devtools = { path = "../modules/projects/mstudio/tools/devtools" }  # Meng Studio's commands: the evaluations
+showcase.devtools = { path = "../showcase/tools/devtools" }  # the showcase's commands: the benchmarks
+site.devtools    = { path = "../site/tools/devtools" }  # the site's commands: its page tools and its check
 nlohmann.json    = "3.12.0"
 marzer.tomlplusplus = "3.4.0"  # the release reads every manifest of its closure
 mlibs.json       = { path = "../modules/base/json" }  # a repository's identity read (its address)

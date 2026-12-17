@@ -98,7 +98,7 @@ bool dist_toy(toy_options opt) {
         }
         std::ranges::sort(found);
         for (const std::filesystem::path& file : found) {
-            std::string inside = "/" + std::filesystem::relative(file, package, ec).generic_string();
+            std::string inside = "/" + generic_utf8(std::filesystem::relative(file, package, ec));
             // A page reads data; it does not evaluate data modules (mlibs.ts.not-here): omui.config.ts and *.xdef.ts
             // go as their snapshots, evaluated as the page is made (omui.config.json, *.xdef.json).
             const bool data = inside.ends_with("/omui.config.ts") || inside.ends_with(".xdef.ts");

@@ -1,22 +1,24 @@
 // eval animate (convergence plan §10.3; moved from tools/eval/animate.py): a real LLM does animation work without a
 // GUI. Given only hanim's skill, the document reference and the `hanim` command, it writes animation.xdef.json in an
-// empty directory of its own for each brief in tools/eval/animation.briefs.xdef.json and verifies it with the
+// empty directory of its own for each brief in tests/eval/animation.briefs.xdef.json and verifies it with the
 // command. The grader checks each document through `hanim document.check` and `hanim document.sample` (the numbers at 601 moments,
 // never the agent's word): where things start and end, bounces counted, overshoot, order and timing. Every trial,
 // and each run's success rate, go to animation.eval.xdef.jsonl; an agent that cannot run is recorded as unavailable.
-module omui.devtools.eval;
+module mstudio.devtools.eval;
 
 import std;
 import mcpplibs.os;
 import nlohmann.json;
+import mlibs.devtools.repos;
 import mlibs.devtools.run;
 
 // The process runner (mlibs.devtools), named beside this namespace: within it `run` is the command's function.
-namespace omui::devtools {
+namespace mstudio::devtools {
+namespace repos = mlibs::devtools::repos;
 namespace run = mlibs::devtools::run;
 }
 
-namespace omui::devtools::eval {
+namespace mstudio::devtools::eval {
 
 namespace {
 
@@ -408,9 +410,9 @@ ordered_json trial(const fs::path& root, const json& brief, int number_of_trial,
 }  // namespace
 
 int animate(const fs::path& root, const Animate& options) {
-    const auto briefs_document = json::parse(os::fs::read(root / "tools/eval/animation.briefs.xdef.json").value_or(""), nullptr, false);
+    const auto briefs_document = json::parse(os::fs::read(repos::in_tree(root, "mstudio", "tests/eval/animation.briefs.xdef.json")).value_or(""), nullptr, false);
     if (briefs_document.is_discarded()) {
-        std::cerr << "omui-devtools eval animate: tools/eval/animation.briefs.xdef.json is not JSON\n";
+        std::cerr << "mstudio-devtools eval animate: tests/eval/animation.briefs.xdef.json is not JSON\n";
         return 2;
     }
     const auto built = run::build(root, {"-p", "sunrisepeak.hanim.studio"});
@@ -419,7 +421,7 @@ int animate(const fs::path& root, const Animate& options) {
         for (const auto& artifact : *built)
             if (artifact.name == "hanim") hanim = artifact.path;
     if (hanim.empty()) {
-        std::cerr << "omui-devtools eval animate: hanim did not build" << (built ? std::string() : ": " + built.error()) << '\n';
+        std::cerr << "mstudio-devtools eval animate: hanim did not build" << (built ? std::string() : ": " + built.error()) << '\n';
         return 1;
     }
     std::vector<json> briefs;
@@ -433,7 +435,7 @@ int animate(const fs::path& root, const Animate& options) {
                     std::cout << std::format("{} {}  {}\n", check.passed ? "ok  " : "FAIL", check.name, check.detail);
                 return 0;
             }
-        std::cerr << std::format("omui-devtools eval animate: {} names no brief (animate-<brief>-…)\n", name);
+        std::cerr << std::format("mstudio-devtools eval animate: {} names no brief (animate-<brief>-…)\n", name);
         return 2;
     }
     std::error_code error;
@@ -491,4 +493,4 @@ int animate(const fs::path& root, const Animate& options) {
     return 0;
 }
 
-}  // namespace omui::devtools::eval
+}  // namespace mstudio::devtools::eval

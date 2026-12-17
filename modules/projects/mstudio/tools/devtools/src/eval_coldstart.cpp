@@ -6,7 +6,7 @@
 // held only to what the task asks it to say. Each trial is a line of coldstart.eval.xdef.jsonl: success, the
 // commands it ran, its turns, its tokens (fresh apart from cache reads), how long.
 //
-// A set (tools/eval/coldstart/<set>.coldstart.xdef.json):
+// A set (tests/eval/coldstart/<set>.coldstart.xdef.json):
 //   package, program      what is built (release) and run
 //   setup                 the program's arguments before the session, each run once ({dir}: the trial's directory;
 //                         {root}: the repository's)
@@ -21,19 +21,21 @@
 //   intro                 the one paragraph the agent is told about the program
 //   check_args            the program's arguments that answer a check's request ({dir})
 //   tasks [{id, goal, answer?, checks [{request, at, parse?, then?, equals|contains|above|below|exists}]}]
-module omui.devtools.eval;
+module mstudio.devtools.eval;
 
 import std;
 import mcpplibs.os;
 import nlohmann.json;
+import mlibs.devtools.repos;
 import mlibs.devtools.run;
 
 // The process runner (mlibs.devtools), named beside this namespace: within it `run` is the command's function.
-namespace omui::devtools {
+namespace mstudio::devtools {
+namespace repos = mlibs::devtools::repos;
 namespace run = mlibs::devtools::run;
 }
 
-namespace omui::devtools::eval {
+namespace mstudio::devtools::eval {
 
 namespace {
 
@@ -152,10 +154,10 @@ std::optional<ordered_json> checked(const fs::path& program, const std::vector<s
 }  // namespace
 
 int cold_start(const fs::path& root, std::string_view set_name, const ColdStart& options) {
-    const fs::path set_path = root / "tools/eval/coldstart" / std::format("{}.coldstart.xdef.json", set_name);
+    const fs::path set_path = repos::in_tree(root, "mstudio", "tests/eval/coldstart") / std::format("{}.coldstart.xdef.json", set_name);
     const auto set = json::parse(os::fs::read(set_path).value_or(""), nullptr, false);
     if (set.is_discarded() || !set.is_object()) {
-        std::cerr << std::format("omui-devtools eval cold-start: no set tools/eval/coldstart/{}.coldstart.xdef.json\n", set_name);
+        std::cerr << std::format("mstudio-devtools eval cold-start: no set tests/eval/coldstart/{}.coldstart.xdef.json\n", set_name);
         return 2;
     }
     const auto built = run::build(root, {"-p", set.value("package", ""), "--profile", "release"});
@@ -164,7 +166,7 @@ int cold_start(const fs::path& root, std::string_view set_name, const ColdStart&
         for (const auto& artifact : *built)
             if (artifact.name == set.value("program", "")) program = artifact.path;
     if (program.empty()) {
-        std::cerr << std::format("omui-devtools eval cold-start: {} did not build{}\n", set.value("program", ""), built ? std::string() : ": " + built.error());
+        std::cerr << std::format("mstudio-devtools eval cold-start: {} did not build{}\n", set.value("program", ""), built ? std::string() : ": " + built.error());
         return 1;
     }
     const json wrapper = set.value("wrapper", json::object());
@@ -272,4 +274,4 @@ int cold_start(const fs::path& root, std::string_view set_name, const ColdStart&
     return tried ? 0 : 1;
 }
 
-}  // namespace omui::devtools::eval
+}  // namespace mstudio::devtools::eval

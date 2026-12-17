@@ -21,7 +21,6 @@ namespace {
 
 constexpr std::array source_suffixes{".cppm", ".cpp", ".ixx", ".cc", ".cxx", ".h", ".hpp", ".hh", ".hxx", ".inl"};
 constexpr std::array header_suffixes{".h", ".hpp", ".hh", ".hxx", ".inl"};
-constexpr std::array skip_dirs{"target", ".git", ".mcpp", ".xlings", ".claude", ".cache", "build", "node_modules", "fixtures", ".venv", "__pycache__"};
 constexpr std::string_view the_header = "spec/include/openmui.h";
 // Linux's process directory, spelled so this file does not name it in a literal (the rule reads literals too).
 constexpr char proc_chars[]{'/', 'p', 'r', 'o', 'c', '/'};
@@ -126,11 +125,8 @@ std::vector<std::string> source_files(const fs::path& root) {
     for (auto it = fs::recursive_directory_iterator(root, fs::directory_options::skip_permission_denied, error);
          it != fs::recursive_directory_iterator(); it.increment(error)) {
         if (error) break;
-        const auto name = it->path().filename().generic_u8string();
         if (it->is_directory(error)) {
-            if (std::ranges::any_of(skip_dirs, [&](std::string_view skip) { return std::u8string_view(name) == std::u8string_view(
-                                                                                         reinterpret_cast<const char8_t*>(skip.data()), skip.size()); }))
-                it.disable_recursion_pending();
+            if (skipped_directory(it->path())) it.disable_recursion_pending();
             continue;
         }
         const auto extension = it->path().extension().generic_u8string();

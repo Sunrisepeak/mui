@@ -32,7 +32,7 @@
 //       [--part-needs <selector>], in two parts: the functions the first program has, and the rest — fetched only
 //       by a page whose document holds what the selector matches (a world's live examples)
 //   omui-gen dist-toy-split <package dir> --primary <wasm> --deferred <wasm> [--lazy <route>,…]
-//       a packed page's program cut in two by wasm-split (omui-devtools site split):
+//       a packed page's program cut in two by wasm-split (site-devtools site split):
 //       the first screen's half first, the rest compiled after it
 //   omui-gen dist-toy-document <package dir> --static-html <file> [--lang L] [--description T] [--canonical URL]
 //       [--image URL] [--alternate HREFLANG=URL …]

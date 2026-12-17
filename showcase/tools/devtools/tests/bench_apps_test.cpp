@@ -1,4 +1,4 @@
-// omui-devtools bench apps: what is read of a process from outside it — pmap's totals by the
+// showcase-devtools bench apps: what is read of a process from outside it — pmap's totals by the
 // header's names (private dirty, USS = private clean + dirty, PSS, RSS), pidstat's context switches
 // a second summed over the threads — and the pictures' hash and uniformity the start is judged by.
 // Launching real windows is the command's own run (it needs an X server and the competitors'
@@ -6,11 +6,11 @@
 import std;
 import mcpplibs.mtest;
 import mcpplibs.os;
-import omui.devtools.bench;
+import showcase.devtools.bench;
 import omui.devtools.x11;
 
 using namespace mcpplibs::mtest;
-namespace bench = omui::devtools::bench;
+namespace bench = showcase::devtools::bench;
 namespace x11 = omui::devtools::x11;
 
 namespace {

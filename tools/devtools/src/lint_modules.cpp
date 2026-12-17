@@ -129,13 +129,12 @@ std::vector<Source> member_sources(const Workspace& workspace) {
     std::ranges::sort(by_depth, [](const std::string& a, const std::string& b) { return a.size() > b.size(); });
     std::vector<Source> out;
     std::error_code error;
-    constexpr std::array skip{"target", ".git", ".mcpp", ".xlings", ".claude", ".cache", "build", "node_modules", "fixtures", ".venv", "__pycache__"};
     for (auto it = fs::recursive_directory_iterator(workspace.root, fs::directory_options::skip_permission_denied, error);
          it != fs::recursive_directory_iterator(); it.increment(error)) {
         if (error) break;
         const std::string name = utf8_of(it->path().filename());
         if (it->is_directory(error)) {
-            if (std::ranges::contains(skip, std::string_view(name))) it.disable_recursion_pending();
+            if (skipped_directory(it->path())) it.disable_recursion_pending();
             continue;
         }
         if (!name.ends_with(".cpp") && !name.ends_with(".cppm")) continue;
@@ -186,7 +185,7 @@ std::vector<Problem> check_modules(const Workspace& workspace) {
         for (const auto& external : workspace.externals)
             if (external.data) by_depth.push_back(&external);
         std::ranges::sort(by_depth, [](const Member* a, const Member* b) { return a->path.size() > b->path.size(); });
-        constexpr std::array skip{"target", ".git", ".mcpp", ".xlings", ".cache", "build", "node_modules", "fixtures", "tests"};
+        // (tests are their own: a test's module is no interface)
         std::set<fs::path> taken;
         for (const Member* external : by_depth) {
             const std::string package = package_name(*external->data);
@@ -195,7 +194,7 @@ std::vector<Problem> check_modules(const Workspace& workspace) {
                  it != fs::recursive_directory_iterator(); it.increment(error)) {
                 if (error) break;
                 if (it->is_directory(error)) {
-                    if (std::ranges::contains(skip, std::string_view(utf8_of(it->path().filename())))) it.disable_recursion_pending();
+                    if (skipped_directory(it->path()) || it->path().filename() == "tests") it.disable_recursion_pending();
                     continue;
                 }
                 if (it->path().extension() != ".cppm" || !taken.insert(it->path().lexically_normal()).second) continue;

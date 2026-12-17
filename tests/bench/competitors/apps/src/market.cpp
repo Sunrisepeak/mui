@@ -2,7 +2,7 @@
 // (the size NSH's Linux Stocks numbers were taken in) — 22 quotes with a live sparkline each, a
 // 40-level order book and a 30-row tape, every one of them changing on every tick, a tick every
 // 1/120 s. The same board as the scene's (its `Market`), as an application: what the window
-// presents is measured from outside (omui-devtools bench apps).
+// presents is measured from outside (showcase-devtools bench apps).
 import std;
 import omui;
 

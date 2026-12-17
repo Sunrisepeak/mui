@@ -1,12 +1,12 @@
 // eval's command line: its declaration and how a parsed line becomes a call (the program composes
 // it, D-61).
-module omui.devtools.eval;
+module mstudio.devtools.eval;
 
 import std;
 import mcpplibs.cmdline;
 import mcpplibs.os;
 
-namespace omui::devtools::eval {
+namespace mstudio::devtools::eval {
 
 namespace cmd = mcpplibs::cmdline;
 namespace fs = std::filesystem;
@@ -53,7 +53,7 @@ cmd::App command() {
                     cmd::App("run")
                         .description("Each task on a fresh instance; a line of "
                                      "tasks.eval.xdef.jsonl a trial")
-                        .arg(Arg("set").required().help("tools/eval/tasks/SET.tasks.xdef.json"))
+                        .arg(Arg("set").required().help("tests/eval/tasks/SET.tasks.xdef.json"))
                         .option(Option("only").takes_value().value_name("ID,…").help("these tasks"))
                         .option(Option("via").takes_value().value_name("WAY").help(
                             "semantic (default), a11y-tree or screenshot"))
@@ -79,7 +79,7 @@ cmd::App command() {
                 .description("A real agent animates each brief without a GUI (§10.3); the document "
                              "graded by hanim's own samples")
                 .option(Option("only").takes_value().value_name("ID,…").help(
-                    "these briefs (tools/eval/animation.briefs.xdef.json)"))
+                    "these briefs (tests/eval/animation.briefs.xdef.json)"))
                 .option(Option("trials").takes_value().value_name("N").help(
                     "each brief N times (default: 1)"))
                 .option(Option("parallel")
@@ -116,17 +116,9 @@ cmd::App command() {
                                     .takes_value()
                                     .value_name("YYYY-MM-DD")
                                     .help("the report's date (default: today)")))
-        .subcommand(
-            cmd::App("materials")
-                .description("The material a comparison set compares")
-                .subcommand(
-                    cmd::App("controls")
-                        .description(
-                            "Ours from the site's quality lab beside Material 3's (@material/web), "
-                            "four states each, under target/compare-material")))
         .subcommand(cmd::App("cold-start")
                         .description("A fresh agent with one program and one task in words (D-186, D-192); the outcome checked through the program")
-                        .arg(Arg("set").required().help("tools/eval/coldstart/SET.coldstart.xdef.json"))
+                        .arg(Arg("set").required().help("tests/eval/coldstart/SET.coldstart.xdef.json"))
                         .option(Option("only").takes_value().value_name("ID,…").help("these tasks"))
                         .option(Option("agent").takes_value().value_name("NAME").help("default: claude"))
                         .option(Option("trials").takes_value().value_name("N").help("each task N times (default: 1)"))
@@ -161,7 +153,7 @@ int run(const cmd::ParsedArgs& options, const fs::path& root) {
                                     judging.samples);
                 if (failed != std::errc{} || end != samples->data() + samples->size() ||
                     judging.samples < 1) {
-                    std::cerr << "omui-devtools eval compare judge: --samples takes a count of at "
+                    std::cerr << "mstudio-devtools eval compare judge: --samples takes a count of at "
                                  "least 1\n";
                     return 2;
                 }
@@ -176,7 +168,7 @@ int run(const cmd::ParsedArgs& options, const fs::path& root) {
     if (options.subcommand_name() == "tasks" && options.subcommand()) {
         const auto& tasks = options.subcommand()->get();
         if (!tasks.subcommand()) {
-            std::cerr << "omui-devtools eval tasks: run SET, baseline SET or summary SET\n";
+            std::cerr << "mstudio-devtools eval tasks: run SET, baseline SET or summary SET\n";
             return 2;
         }
         const auto& given = tasks.subcommand()->get();
@@ -197,7 +189,7 @@ int run(const cmd::ParsedArgs& options, const fs::path& root) {
             const auto [end, failed] =
                 std::from_chars(trials->data(), trials->data() + trials->size(), run.trials);
             if (failed != std::errc{} || end != trials->data() + trials->size() || run.trials < 1) {
-                std::cerr << "omui-devtools eval tasks: --trials takes a count of at least 1\n";
+                std::cerr << "mstudio-devtools eval tasks: --trials takes a count of at least 1\n";
                 return 2;
             }
         }
@@ -215,7 +207,7 @@ int run(const cmd::ParsedArgs& options, const fs::path& root) {
             if (failed == std::errc{} && end == text->data() + text->size() && value >= least)
                 return true;
             std::cerr
-                << std::format("omui-devtools eval animate: --{} takes a count of at least {}\n",
+                << std::format("mstudio-devtools eval animate: --{} takes a count of at least {}\n",
                                name, least);
             return false;
         };
@@ -230,7 +222,7 @@ int run(const cmd::ParsedArgs& options, const fs::path& root) {
                     animate.only.emplace_back(part.begin(), part.end());
         animate.agent = given.value("agent").value_or("claude");
         if (animate.agent != "claude" && animate.agent != "codex") {
-            std::cerr << "omui-devtools eval animate: --agent is claude or codex\n";
+            std::cerr << "mstudio-devtools eval animate: --agent is claude or codex\n";
             return 2;
         }
         animate.model = given.value("model").value_or("");
@@ -261,7 +253,7 @@ int run(const cmd::ParsedArgs& options, const fs::path& root) {
                 std::from_chars(text->data(), text->data() + text->size(), *value);
             if (failed != std::errc{} || end != text->data() + text->size() || *value < 1) {
                 std::cerr
-                    << std::format("omui-devtools eval duel: --{} takes a count of at least 1\n",
+                    << std::format("mstudio-devtools eval duel: --{} takes a count of at least 1\n",
                                    name);
                 return 2;
             }
@@ -271,12 +263,6 @@ int run(const cmd::ParsedArgs& options, const fs::path& root) {
             duel.analyse = fs::absolute(mcpplibs::os::fs::from_utf8(*again));
         duel.date = given.value("date").value_or("");
         return eval::duel(duel);
-    }
-    if (options.subcommand_name() == "materials" && options.subcommand()) {
-        if (options.subcommand()->get().subcommand_name() == "controls")
-            return materials_controls(root);
-        std::cerr << "omui-devtools eval materials: controls\n";
-        return 2;
     }
     if (options.subcommand_name() == "cold-start" && options.subcommand()) {
         const auto& given = options.subcommand()->get();
@@ -290,7 +276,7 @@ int run(const cmd::ParsedArgs& options, const fs::path& root) {
         if (const auto trials = given.value("trials")) {
             const auto [end, failed] = std::from_chars(trials->data(), trials->data() + trials->size(), cold.trials);
             if (failed != std::errc{} || end != trials->data() + trials->size() || cold.trials < 1) {
-                std::cerr << "omui-devtools eval cold-start: --trials takes a count of at least 1\n";
+                std::cerr << "mstudio-devtools eval cold-start: --trials takes a count of at least 1\n";
                 return 2;
             }
         }
@@ -300,7 +286,7 @@ int run(const cmd::ParsedArgs& options, const fs::path& root) {
         const auto& given = options.subcommand()->get();
         if (!given.value("omui") || !given.value("program") || !given.value("app-dir")) {
             std::cerr
-                << "omui-devtools eval hot-reload: --omui, --program and --app-dir are needed\n";
+                << "mstudio-devtools eval hot-reload: --omui, --program and --app-dir are needed\n";
             return 2;
         }
         HotReload hot;
@@ -314,15 +300,15 @@ int run(const cmd::ParsedArgs& options, const fs::path& root) {
                 std::from_chars(rounds->data(), rounds->data() + rounds->size(), hot.rounds);
             if (failed != std::errc{} || end != rounds->data() + rounds->size() || hot.rounds < 1) {
                 std::cerr
-                    << "omui-devtools eval hot-reload: --rounds takes a count of at least 1\n";
+                    << "mstudio-devtools eval hot-reload: --rounds takes a count of at least 1\n";
                 return 2;
             }
         }
         return hot_reload(hot);
     }
-    std::cerr << "omui-devtools eval: compare, tasks, animate, duel, materials, hot-reload "
-                 "(omui-devtools eval --help)\n";
+    std::cerr << "mstudio-devtools eval: compare, tasks, animate, duel, cold-start, hot-reload "
+                 "(mstudio-devtools eval --help)\n";
     return 2;
 }
 
-}  // namespace omui::devtools::eval
+}  // namespace mstudio::devtools::eval

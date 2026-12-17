@@ -227,6 +227,9 @@ struct Packed {
     std::vector<Piece>           at;  // by input order: its place (x, y, width, height)
 };
 [[nodiscard]] Packed pack(std::span<const Image> images, std::int32_t width, std::int32_t padding = 2);
+// Pictures in a row on white, `gap` apart, top-aligned, each laid over white by its alpha (straight or
+// premultiplied): a comparison's strip.
+[[nodiscard]] Image side_by_side(std::span<const Image> pictures, std::int32_t gap = 0);
 // A region of a picture as a picture of its own.
 [[nodiscard]] Image crop(const Image& img, std::int32_t x, std::int32_t y, std::int32_t width, std::int32_t height);
 [[nodiscard]] std::expected<Image, std::string> load_png(const std::filesystem::path& file);

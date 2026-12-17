@@ -45,11 +45,11 @@ static UTest cases{"devtools.split", [] {
             << "mui's records stay";
     };
 
-    "mpal written: one package at the root, its address its own, the workspace's tables beside it"_test = [] {
+    "mpal written: its package at the root and its tool, its address its own, the workspace's tables beside it"_test = [] {
         const auto planned = splitting::plan(root(), "mpal");
         expect(planned.has_value()) << (planned ? "" : planned.error());
         if (!planned) return;
-        expect(planned->members.size() == 1u && planned->members.front().second.empty());
+        expect(planned->members.size() == 2u && planned->members.front().second.empty() && planned->members.back().second == "tools/devtools");
         const auto out = temp_dir() / "mpal";
         const auto written = splitting::write(root(), *planned, out);
         expect(written.has_value()) << (written ? "" : written.error());

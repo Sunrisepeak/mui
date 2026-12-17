@@ -1,6 +1,6 @@
 // list: the 10,000-row list of tests/bench's core/list-scroll in a window of 1896 × 1030 — three
 // parts a row (a title, a state, a button), virtual (list_view). The harness scrolls it with the
-// wheel and measures what the window presents from outside (omui-devtools bench apps).
+// wheel and measures what the window presents from outside (showcase-devtools bench apps).
 import std;
 import omui;
 

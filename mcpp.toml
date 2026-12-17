@@ -251,7 +251,7 @@ exceptions = true
 #
 # A symbol map beside each program (<program>.js.symbols: a function's index, its
 # name): a release's stack named, and a split page's first half said by owner
-# (omui-devtools site split --names). The program itself is unchanged.
+# (site-devtools site split --names). The program itself is unchanged.
 # No RTTI on the Web: the code uses none (no dynamic_cast, typeid or std::any anywhere; mtest and the libraries are
 # the same), and every polymorphic class and class template instance carried a type_info with its mangled name —
 # 132 KiB of the site's data, 25,387 B sent before its first frame (the Web-program size design §14). A dialect

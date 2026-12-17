@@ -1,5 +1,5 @@
 // `bench apps` (C1, N2; lead design §2a.1): whole applications side by side, measured from outside
-// their processes. The sides and the pins are tests/bench/competitors/apps/apps.bench.xdef.json;
+// their processes. The sides and the pins are bench/competitors/apps/apps.bench.xdef.json;
 // their sources are beside it (omui's in src/, Slint's in slint/, Flutter's in flutter/); NSH's are
 // its own (`nsh init`'s templates, its examples) at the pinned commit. Their side is built with the
 // system's compilers and libraries (what each documents: Rust, Flutter's SDK, GTK), ours with mcpp.
@@ -8,9 +8,10 @@
 // whatever is drawn on the screen is the program's, and the server tells when (DAMAGE). A frame is
 // presented when the server has it. GL reaches Mesa there (llvmpipe: NVIDIA's EGL makes no context
 // on a server without DRI3), Vulkan this machine's GPU; each run says which its process mapped.
-module omui.devtools.bench;
+module showcase.devtools.bench;
 
 import std;
+import mlibs.devtools.repos;
 import mcpplibs.os;
 import mcpplibs.cmdline;
 import nlohmann.json;
@@ -20,7 +21,10 @@ import mlibs.devtools.run;
 import omui.devtools.x11;
 import mlibs.image;
 
-namespace omui::devtools::bench {
+namespace showcase::devtools::bench {
+
+namespace repos = mlibs::devtools::repos;
+namespace x11 = omui::devtools::x11;
 
 namespace gpu = mlibs::devtools::gpu;
 namespace lead = mlibs::devtools::lead;
@@ -34,7 +38,7 @@ using json = nlohmann::ordered_json;
 using Clock = std::chrono::steady_clock;
 using std::chrono::milliseconds;
 
-constexpr std::string_view catalogue_path = "tests/bench/competitors/apps/apps.bench.xdef.json";
+constexpr std::string_view catalogue_path = "bench/competitors/apps/apps.bench.xdef.json";
 
 std::string utf8(const fs::path& path) {
     return mcpplibs::os::fs::utf8(path);
@@ -181,7 +185,7 @@ std::expected<void, std::string> build_omui(const fs::path& root, Side& side,
     // The program packed as mcpp packs an application (its fonts beside it), in the side's world;
     // mcpp writes the directory into the package's own target/dist, copied out before the next
     // world's.
-    const fs::path packed_at = root / "tests/bench/competitors/apps/target/dist";
+    const fs::path packed_at = repos::in_tree(root, "showcase", "bench/competitors/apps/target/dist");
     std::error_code error;
     fs::remove_all(packed_at, error);
     fs::remove_all(out, error);
@@ -236,7 +240,7 @@ std::expected<void, std::string> build_cargo(const fs::path& root, Side& side,
     const auto built =
         step(root, "cargo",
              {"build", "--release", "--locked", "--bin", side.program, "--manifest-path",
-              utf8(root / "tests/bench/competitors/apps/slint/Cargo.toml")},
+              utf8(repos::in_tree(root, "showcase", "bench/competitors/apps/slint/Cargo.toml"))},
              root, {{"PATH", environment.competitor_path}, {"CARGO_TARGET_DIR", utf8(target)}});
     if (!built)
         return std::unexpected(built.error());
@@ -293,7 +297,7 @@ std::expected<void, std::string> build_flutter(const fs::path& root, Side& side,
     std::error_code error;
     fs::remove_all(project, error);
     fs::create_directories(project, error);
-    const fs::path sources = root / "tests/bench/competitors/apps/flutter";
+    const fs::path sources = repos::in_tree(root, "showcase", "bench/competitors/apps/flutter");
     fs::copy(sources, project, fs::copy_options::recursive | fs::copy_options::overwrite_existing,
              error);
     if (error)
@@ -401,9 +405,9 @@ std::expected<void, std::string> build_nsh(const fs::path& root, Side& side,
             return std::unexpected(
                 std::format("NSH's {} cannot be copied: {}", side.program, error.message()));
     } else if (side.program.starts_with("source:")) {
-        // An app of ours written in NSH's TSX (tests/bench/competitors/apps/nsh/<name>): the same
+        // An app of ours written in NSH's TSX (bench/competitors/apps/nsh/<name>): the same
         // workload as omui's.
-        fs::copy(root / "tests/bench/competitors/apps/nsh" / side.program.substr(7), project,
+        fs::copy(repos::in_tree(root, "showcase", "bench/competitors/apps/nsh") / side.program.substr(7), project,
                  fs::copy_options::recursive, error);
         if (error)
             return std::unexpected(
@@ -1473,7 +1477,7 @@ std::optional<fs::path> fontconfig(const fs::path& root, const fs::path& work) {
 }
 
 // --- `bench windows` (EN2, D-187): a game's window on this machine's display -------------------------------------
-// The windows and their scenarios are tests/bench/windows.bench.xdef.json. Each window is opened on the monitor named
+// The windows and their scenarios are bench/windows.bench.xdef.json. Each window is opened on the monitor named
 // (`--position`: the real pointer is untouched), played by its own agent endpoint (the person's input, sent as
 // events: keys, the button), and watched from outside for a span: the X server's DAMAGE gives each present's time
 // (the intervals, the refreshes missed), the process's processor time (mcpplibs.os) gives what it spends, nvidia-smi
@@ -1755,11 +1759,11 @@ WindowRun window_run(const fs::path& root, x11::Display& display, const WindowSi
 int windows_run(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given) {
     std::error_code error;
     const auto failed = [](std::string_view why) {
-        std::cerr << "omui-devtools bench windows: " << why << '\n';
+        std::cerr << "showcase-devtools bench windows: " << why << '\n';
         return 2;
     };
-    constexpr std::string_view windows_catalogue = "tests/bench/windows.bench.xdef.json";
-    const auto catalogue = json::parse(mcpplibs::os::fs::read(root / windows_catalogue).value_or(""), nullptr, false);
+    constexpr std::string_view windows_catalogue = "bench/windows.bench.xdef.json";
+    const auto catalogue = json::parse(mcpplibs::os::fs::read(repos::in_tree(root, "showcase", windows_catalogue)).value_or(""), nullptr, false);
     if (catalogue.is_discarded() || !catalogue.contains("windows"))
         return failed(std::format("{} is not the list of windows", windows_catalogue));
     const std::optional<std::string> screen_name = given.value("screen");
@@ -2114,11 +2118,11 @@ int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
     const fs::path root =
         fs::absolute(where, error).lexically_normal();  // the steps run in other directories
     const auto failed = [](std::string_view why) {
-        std::cerr << "omui-devtools bench apps: " << why << '\n';
+        std::cerr << "showcase-devtools bench apps: " << why << '\n';
         return 2;
     };
     const auto catalogue =
-        json::parse(mcpplibs::os::fs::read(root / catalogue_path).value_or(""), nullptr, false);
+        json::parse(mcpplibs::os::fs::read(repos::in_tree(root, "showcase", catalogue_path)).value_or(""), nullptr, false);
     if (catalogue.is_discarded() || !catalogue.contains("sides"))
         return failed(std::format("{} is not the list of sides", catalogue_path));
     Settings settings;
@@ -2674,4 +2678,4 @@ int windows(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
     return windows_run(fs::absolute(where, error).lexically_normal(), given);
 }
 
-}  // namespace omui::devtools::bench
+}  // namespace showcase::devtools::bench

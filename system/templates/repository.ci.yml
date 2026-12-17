@@ -42,7 +42,7 @@ jobs:
           done
           mcpp --version
           mcpp self config --mirror GLOBAL
-      - name: Whether the tests run (main, by hand, or `CI: test` in the commit's last paragraph)
+      - name: Whether the tests run (main, by hand, or a `CI` trailer that names test)
         id: asked
         run: |
           message="$(git log -1 --format=%B '${{ github.event.pull_request.head.sha || github.sha }}')"

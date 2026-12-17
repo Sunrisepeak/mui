@@ -1,6 +1,6 @@
 # 项目架构与仓库拆分的综合方案
 
-状态：草案，待 review（2026-12-17；第三版。第二版按第一轮 review 改：设计器归产品、mui 保留、单 PR 到发布水平才合入、两个组件作品随 omui、总入口归工具链；第三版：产品定名 Meng Studio（仓库 `mstudio`）、总入口定为 `meng`、十个仓库已建、加 §13 的多视角自我 review 与它带来的改动；第四版：仓库已公开，加 §4.5 每个仓库的目录布局）。基线：`6fb0adb0`（PR #1）。决策：D-291–D-309（提议）。上级：[0.1.0 顶层方案](2026-11-26-release-0.1.0-top-level-design.md)、[omui 与 meng 的顶层设计](2026-11-18-omui-meng-top-level-design.md)。本文取代后者 §3 的“先达标再拆、三层三个仓库”（D-232）与 0.1.0 方案的第 11 条门的写法，沿用它的三层依赖规则（D-231）。并入：[工具链的四层](2026-11-26-toolchain-four-layers-design.md)（RL7）是本文 §5.1 的前置。
+状态：草案，待 review（2026-12-17；第三版。第二版按第一轮 review 改：设计器归产品、mui 保留、单 PR 到发布水平才合入、两个组件作品随 omui、总入口归工具链；第三版：产品定名 Meng Studio（仓库 `mstudio`）、总入口定为 `meng`、十个仓库已建、加 §13 的多视角自我 review 与它带来的改动；第四版：仓库已公开，加 §4.5 每个仓库的目录布局）。基线：`6fb0adb0`（PR #1）。决策：D-291–D-310（提议）。上级：[0.1.0 顶层方案](2026-11-26-release-0.1.0-top-level-design.md)、[omui 与 meng 的顶层设计](2026-11-18-omui-meng-top-level-design.md)。本文取代后者 §3 的“先达标再拆、三层三个仓库”（D-232）与 0.1.0 方案的第 11 条门的写法，沿用它的三层依赖规则（D-231）。并入：[工具链的四层](2026-11-26-toolchain-four-layers-design.md)（RL7）是本文 §5.1 的前置。
 
 ## 0. 核心点（review 入口）
 
@@ -151,8 +151,7 @@
   STATUS.md                 本仓库的任务与红灯，≤ 200 行
   LICENSE  .clang-format  .xlings.json
   mcpp.toml                 只有 [workspace]、工具环境、[workspace.dependencies]（下层仓库的提交）
-  repo.xdef.json            本仓库的身份：层、依赖的仓库、项目
-  <项目>.project.xdef.ts     项目的身份（一句话、标注、包、程序）
+  <仓库>.project.xdef.ts     仓库与项目的身份，一个文件：一句话、标注、层、依赖的仓库、包、程序（§4.6）
   modules/                  库的成员：路径就是包名的后几段（lint layout 不变）
   tools/                    项目的命令入口、生成器、本仓库自己的检查
   examples/  templates/     有的才有
@@ -190,7 +189,7 @@
 
 - **原样保留，不删代码**；切换时打 tag `pre-split`，之后它的代码不再改（lint 拦住），事实来源是各个新仓库。以后改为私有。
 - **内部资料**：`.agents/docs`（设计、D-1 起的决策、STATUS 与归档）留在这里并继续在这里写。
-- **系统的入口**：版本列车 `train.xdef.json`、仓库表 `repos.xdef.json`、多仓库工作区（各仓库并排检出，根清单把跨仓库的包指回本地路径）、系统级的门（平台表、声明台账、发布门的对账）。
+- **系统的入口**：版本列车 `train.xdef.json`、仓库表 `repos.xdef.ts`、多仓库工作区（各仓库并排检出，根清单把跨仓库的包指回本地路径）、系统级的门（平台表、声明台账、发布门的对账）。
 - **分发包在这里按列车组装**：对外的工具包（`omui`、带设计器的开发播放器、开发宿主、总入口 `meng`）取自几个仓库，没有一个代码仓库能装下它而不向上依赖；候选（第 10 条门）由工作区按列车产出。
 - **改为私有带来的两件事**：整个系统的规则（现在的 `AGENTS.md`）要有一份公开的，放 `meng-engine/.github`，各仓库的 `AGENTS.md` 引用它；公开仓库的代码注释里的 D 编号指向私有的记录，对外要么保留为编号、要么在各仓库的 `docs/` 里留一页它用到的决策的摘要。
 
@@ -203,7 +202,7 @@
 3. 与项目同名的伞包在 `modules/<项目名>/`（gongfu、hanim、oweb；omui 的伞包叫 `omui.sdk`，在 `modules/sdk`）。根清单只有 `[workspace]`。
 4. 项目一级的命令入口与生成器在 `tools/`（RL7 的 T2）；只属于一个模块的工具留在那个模块旁边（`modules/timeline/tool`、`modules/kernel/video/tool`）。本仓库自己的检查是 `tools/devtools`，建在 mlibs 的工具包之上。
 5. 只有一个包的仓库，根就是包（mpal、site）。
-6. 仓库表 `repos.xdef.json` 逐条记“从哪里到哪里”，导出按它做；下面列的就是这张表的内容。
+6. 仓库表 `repos.xdef.ts` 逐条记“从哪里到哪里”，导出按它做；下面列的就是这张表的内容。
 
 **mlibs**
 
@@ -323,12 +322,25 @@ docs/     文档站自己的内容（en、zh）；各项目的文档包在构建
 
 ```
 .agents/docs/  AGENTS.md          内部资料
-train.xdef.json  repos.xdef.json  版本列车与仓库表
+train.xdef.json  repos.xdef.ts  版本列车与仓库表
 workspace/                        多仓库工作区：生成的根清单；各仓库的检出不入库
 docs/release.*.xdef.json          平台表与声明台账
 ```
 
 mui 根下 `tools/` 的其余按 owner 分：`tools/lint` 的规则数据（能力的 owner、许可、脚本的允许清单）每个仓库一份；`abi_c99.c` 随 `omui.abi`；`tools/eval` 的任务按主体分（动画短片与 Live Design 的随 mstudio，冷启动的随各自的主体）。
+
+### 4.6 声明数据只有一种写法
+
+事实（2026-12-17）：仓库里有 149 个 `.xdef.ts`、122 个 `.xdef.json`、6 个 `.xdef.jsonl`。只有 16 个 TS 旁边提交着同一份数据的 JSON 快照（项目的身份 7、物质 5、规则档 3、外观 1）；133 个只有 TS（契约、操作目录、音乐、风格、主题等，快照在构建时产生）；106 个只有 JSON，其中多数是程序写的（评估报告 38、基准、对比、回放），一部分是程序也要改的（预算、平台表、视图文档），少数是人写的（车道、任务、测试夹具）。读身份的 lint、`split` 与 `ci plan` 都在 devtools 里，而 devtools 已经链接求值器（`mlibs.xdef.tool` 带着 `mlibs.ts`），所以那 16 个快照不是读取所必需的。
+
+规则（D-310，提议）：
+
+1. **谁写决定形式。** 人（和代人写的 Agent）写的声明一律是 TS（`<名>.<种类>.xdef.ts`，`mlibs/define`）；程序写的记录一律是 JSON 或 JSONL。一个文件只有一种写入者：人和程序都要改的（预算、平台表、视图文档）是 JSON，因为程序不能安全地改写 TS。
+2. **同一份数据不提交两种形式。** TS 的快照在构建目录里，不入库；读它的工具经 `mlibs.ts` 求值（在最底层，不要外部工具，沙箱里确定地求值）。16 个提交的快照删去，lint `data-format` 里“快照是否最新”的检查随之不再需要。
+3. **仓库的根只有一个身份文件。** 不新增 `repo` 这个种类：`project` 的身份加上层与仓库的地址，`dependsOn` 已有；每个仓库正好一个 `<仓库>.project.xdef.ts`（mlibs、showcase、site 新写；xtools 的并入 meng 的）。
+4. **mui 里的两个文件各按这条规则**：仓库表是人写的，`repos.xdef.ts`；列车是 `sync` 写的，`train.xdef.json`。
+5. **人写的 JSON 逐个迁到 TS**（车道、评测任务、测试夹具等），在 SP5、SP6 里随所在目录一起做；改之前先确认它没有程序这个写入者。
+6. **对外的规范形式仍是 JSON 快照**（D-139）：不带我们工具链的读者（别的工具、别的语言）读的是 `xdef` 命令导出的快照，协议与格式标识不变。
 
 ## 5. 横切系统的归属
 
@@ -384,12 +396,12 @@ mui 根下 `tools/` 的其余按 owner 分：`tools/lint` 的规则数据（能�
 | 任务 | 内容 | 验证 |
 |---|---|---|
 | SP0 | 工作区里未提交的改动进 PR；工具链升到最新（mcpp 已在 2026-12-17 升到 2026.12.13.2；mtest、os、cmdline 待升），`mcpp clean --stale`，本机全量预检 | 预检全部成员通过 |
-| SP1 | 仓库表 `repos.xdef.json`（仓库 → 路径、层、依赖的仓库）；lint `project-dag` 按它检查仓库之间无环 | lint 0；表覆盖每个成员与每个顶层目录 |
+| SP1 | 仓库表 `repos.xdef.ts`（仓库 → 路径、层、依赖的仓库）；lint `project-dag` 按它检查仓库之间无环 | lint 0；表覆盖每个成员与每个顶层目录 |
 | SP2 | 切边：`meng.runtime` 的测试对 gongfu 的依赖；xtools 对 `gongfu.studio` 与 `hanim.studio` 的硬依赖改为贡献清单；`tests/bench` 与作品归到层 5。改名一次改完：hanim 的包（`sunrisepeak.hanim.*`）；作品、官网与基准的包不再带 `omui.`（`showcase.<名>`、`site`、`showcase.bench`）；xtools 成为 `meng.cli` | lint 0；所属成员的测试 |
 | SP3 | 901 条跨仓库的边收到根表（先仍写 `path`），成员写 `x.workspace = true` | 全量构建与原来逐位相同的测试结果 |
 | SP4 | devtools 按 §5.1 分开（RL7、RL8）；贡献清单做成；跨仓库的规则数据（能力的 owner、xdef 的种类、成熟度）由各仓库导出，上层的 lint 从依赖的检出里读 | `lint --self-test`；每个部分只依赖它那一层；一条规则在导出物里与在 mui 里结论相同 |
 | SP5 | 目录归位：`mcpp/`、`examples/`、`tests/`、`docs/` 按 §5.2；`spec/` 改 git 依赖 | 全量预检 |
-| SP6 | 每个仓库的 README（lint `readme`）、`AGENTS.md`、STATUS、车道数据、`repo.xdef.json` | lint 0 |
+| SP6 | 每个仓库的 README（lint `readme`）、`AGENTS.md`、STATUS、车道数据、身份（`<仓库>.project.xdef.ts`）；声明数据按 §4.6 归到一种形式 | lint 0 |
 | SP7 | 导出：`split` 按仓库表导出，改写根表与地址，检查没有内部资料；CI 的 `split` 车道一个仓库一行 | 每行从零构建并通过测试 |
 | SP8 | mstudio 立项：身份、README、Agent 面；槽的一致性测试进 omui；设计器、目录与命令、开发宿主、开发播放器、示例 13、工作区组合与评测归到它的目录；`omui dev` 按清单找提供者 | 它的导出物构建并通过测试；没装它时 `omui dev` 仍能用并说出怎样装上；编辑到像素仍是 1 帧 |
 | SP9 | 切换（§7） | 每个新仓库的 CI；mui 的工作区按列车通过系统级预检 |
@@ -451,6 +463,7 @@ mui 根下 `tools/` 的其余按 owner 分：`tools/lint` 的规则数据（能�
 | D-307 | 合入用合并提交，不压缩；一个仓库的 CI 只跑自己的成员的测试 |
 | D-308 | 作品、官网与基准的包不带 `omui.` 前缀；跨仓库的规则数据由各仓库导出 |
 | D-309 | 仓库已公开（2026-12-17）；目录布局按 §4.5：成员在 `modules/`，伞包在 `modules/<项目名>/`，项目的入口在 `tools/`，单包仓库的根就是包 |
+| D-310 | 声明数据只有一种写法：人写的是 TS，程序写的是 JSON，同一份数据不提交两种；仓库的根只有一个身份文件 `<仓库>.project.xdef.ts`（提议，§4.6） |
 
 ## 13. 多视角自我 review（2026-12-17，AGENTS §6 的角度）
 

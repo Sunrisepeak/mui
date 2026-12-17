@@ -12,6 +12,8 @@ export default defineProject({
     packages: "meng",
     programs: ["matter-lab", "omui-music"],
     tier: "engine",
+    layer: 4,
+    repository: "https://github.com/meng-engine/meng",
     dependsOn: [],
     parts: [
         ...simulation.map((kernel) => ({ path: `kernel/${kernel}`, name: "meng.sim", dependsOn: ["mlibs", "mrender"] })),

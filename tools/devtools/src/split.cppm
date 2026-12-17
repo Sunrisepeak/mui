@@ -13,8 +13,8 @@ struct Plan {
     std::vector<std::string> files;    // every tracked file the tree holds, from the root
 };
 
-// The tiers (D-231), each a repository of its own one day; a tree of one holds it and the tiers below it.
-inline constexpr std::array<std::string_view, 3> tiers{"foundation", "framework", "engine"};
+// The tiers (D-231); a tree of one holds it and the tiers below it. Products and works sit on all three.
+inline constexpr std::array<std::string_view, 4> tiers{"foundation", "framework", "engine", "product"};
 
 // What the tree of the project under `project` (a directory, "modules/projects/omui") holds, or why not. `project`
 // may name a tier instead: mlibs' groups and the projects whose identity names that tier or one below, the

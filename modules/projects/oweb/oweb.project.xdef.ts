@@ -9,5 +9,7 @@ export default defineProject({
     programs: ["oweb"],
     // A framework on omui, beside the game layer: neither knows the other (plan 0.1.0 §4.4).
     tier: "framework",
-    dependsOn: ["mlibs", "mrender", "meng.sim", "hanim", "meng.media", "spec", "omui"],
+    layer: 4,
+    repository: "https://github.com/meng-engine/oweb",
+    dependsOn: ["mlibs", "mrender", "hanim", "spec", "omui"],
 });

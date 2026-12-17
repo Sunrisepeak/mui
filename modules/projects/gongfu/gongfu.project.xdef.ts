@@ -8,7 +8,9 @@ export default defineProject({
     packages: "gongfu",
     programs: ["gongfu-studio"],
     tier: "engine",
-    dependsOn: ["mlibs", "mrender", "meng.sim", "hanim", "meng.media", "gongfu.core"],
+    layer: 3,
+    repository: "https://github.com/meng-engine/gongfu",
+    dependsOn: ["mlibs", "mrender", "hanim", "gongfu.core"],
     parts: [
         // Its core alone (the standard library; mlibs for its tests): a fixture the game layer's tests may take.
         { path: ".", name: "gongfu.core", exact: true, dependsOn: ["mlibs"] },

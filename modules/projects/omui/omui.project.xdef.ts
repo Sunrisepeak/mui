@@ -10,5 +10,7 @@ export default defineProject({
     stateDir: ".omui",
     metadata: "package.metadata.openmui",
     tier: "framework",
-    dependsOn: ["mlibs", "mrender", "meng.sim", "hanim", "meng.media", "spec"],
+    layer: 3,
+    repository: "https://github.com/meng-engine/omui",
+    dependsOn: ["mlibs", "mpal", "mrender", "hanim", "spec"],
 });

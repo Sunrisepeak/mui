@@ -75,6 +75,7 @@ A row a task, in the design's order (§8.1); the angles each is held to are its 
 
 | Task | State | Evidence and result |
 |---|---|---|
+| SP1 the repositories' table; the repositories' order | done (local) | `mui.repos.xdef.ts`: 11 repositories and mui, each file's landing (§4.5), shared files, the specification external. Identities evaluated, the 7 JSON snapshots gone (D-310); new: mlibs, mpal, showcase, site, Meng Studio's (its directory founded); each states `layer` and `repository`; tier `product`; hanim, omui, gongfu, oweb no longer name meng's kernels (unused). Lint `repo-dag`: every file lands, edges declared, layers down, no cycle; 3 edges pending SP8. Self-test 58/58; devtools 21, lang.ts 5 programs |
 | SP0 the toolchain at its latest; the whole preflight | in progress | mcpp 2026.12.13.2 (2026-12-17); mtest 0.11.3 → 0.11.6, mcpplibs.os 0.4.8 → 0.4.14, mcpplibs.cmdline 0.0.3 → 0.6.0 in 157 manifests and three consumer templates; devtools builds, lint 0, self-test 57/57; the whole preflight running |
 
 ## Node records

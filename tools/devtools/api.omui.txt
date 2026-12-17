@@ -769,7 +769,7 @@ namespace omui::devtools::split {
     std::vector<std::string> members;
     std::vector<std::string> files;
   };
-  inline constexpr std::array<std::string_view, 3> tiers{…};
+  inline constexpr std::array<std::string_view, 4> tiers{…};
   [[nodiscard]] std::expected<Plan, std::string> plan(const std::filesystem::path& root, std::string_view project);
   [[nodiscard]] std::expected<void, std::string> write(const std::filesystem::path& root, const Plan& plan, const std::filesystem::path& out);
 }

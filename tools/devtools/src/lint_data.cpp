@@ -31,24 +31,6 @@ std::string package_name(const toml::table& data) {
     return space ? *space + "." + name : name;
 }
 
-// Every file under the root (skipping build and tool directories), as "/" paths, in order.
-std::vector<std::string> every_file(const fs::path& root) {
-    std::vector<std::string> out;
-    std::error_code error;
-    for (auto it = fs::recursive_directory_iterator(root, fs::directory_options::skip_permission_denied, error); it != fs::recursive_directory_iterator();
-         it.increment(error)) {
-        if (error) break;
-        const std::string name = utf8_of(it->path().filename());
-        if (it->is_directory(error)) {
-            if (std::ranges::contains(skip_dirs, std::string_view(name))) it.disable_recursion_pending();
-            continue;
-        }
-        if (it->is_regular_file(error)) out.push_back(utf8_of(it->path().lexically_relative(root)));
-    }
-    std::ranges::sort(out);
-    return out;
-}
-
 std::string lower(std::string text) {
     std::ranges::transform(text, text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return text;
@@ -151,6 +133,24 @@ const std::regex& operation_in_catalog() {
 }
 
 }  // namespace
+
+// Every file under the root (skipping build and tool directories), as "/" paths, in order.
+std::vector<std::string> every_file(const fs::path& root) {
+    std::vector<std::string> out;
+    std::error_code error;
+    for (auto it = fs::recursive_directory_iterator(root, fs::directory_options::skip_permission_denied, error); it != fs::recursive_directory_iterator();
+         it.increment(error)) {
+        if (error) break;
+        const std::string name = utf8_of(it->path().filename());
+        if (it->is_directory(error)) {
+            if (std::ranges::contains(skip_dirs, std::string_view(name))) it.disable_recursion_pending();
+            continue;
+        }
+        if (it->is_regular_file(error)) out.push_back(utf8_of(it->path().lexically_relative(root)));
+    }
+    std::ranges::sort(out);
+    return out;
+}
 
 std::vector<Problem> check_data(const Workspace& workspace, std::span<const std::pair<std::string, std::string>> owed) {
     std::vector<Problem> problems;

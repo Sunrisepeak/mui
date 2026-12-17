@@ -1,0 +1,156 @@
+// The repositories of the split (design 2026-12-17, §4.1 and §4.5): each one's name and which of this tree's
+// paths it takes, each to where in it ("" its root; the longest prefix decides). Every tracked file lands in
+// exactly one repository, `mui` keeping what stays here; the files in `shared` go to every repository.
+// Who a repository is (its layer, its address, the repositories it depends on) is its identity's — the
+// `<name>.project.xdef.ts` that lands at its root — not this table's (D-310). Read by the lint (`repo-dag`)
+// and by the export (SP7).
+import { defineRepos } from "mui/define";
+
+// `from/<name>` → `to/<name>` for each name.
+const each = (from: string, to: string, names: string[]) =>
+    Object.fromEntries(names.map((name) => [`${from}/${name}`, `${to}/${name}`]));
+
+const omui = "modules/projects/omui";
+const hanim = "modules/projects/hanim";
+const gongfu = "modules/projects/gongfu";
+const oweb = "modules/projects/oweb";
+const works = ["fighting", "glade", "kiln", "promo-video", "quay", "swarm", "widget-breakout"];
+
+export default defineRepos({
+    shared: [".clang-format", ".gitattributes", ".gitignore", ".xlings.json", "LICENSE"],
+    // Another organisation's repository, taken by git (the specification, openlifa/openmui).
+    external: { spec: "https://github.com/openlifa/openmui" },
+    repos: [
+        {
+            name: "mlibs",
+            paths: {
+                "modules/mlibs.project.xdef.ts": "mlibs.project.xdef.ts",
+                "modules/README.md": "modules/README.md",
+                "modules/base": "modules/base",
+                "modules/gfx": "modules/gfx",
+                "modules/content": "modules/content",
+                "tools/README.md": "tools/README.md",
+                "tools/devtools": "tools/devtools",
+                "tools/lint": "tools/lint",
+                "tests/features": "tests/features",
+                "tools/ci/features-consumer": "tests/consumers/features",
+            },
+        },
+        { name: "mpal", paths: { "modules/base/mpal": "" } },
+        {
+            name: "mrender",
+            paths: {
+                "modules/projects/mrender": "modules",
+                "modules/projects/mrender/README.md": "README.md",
+                "modules/projects/mrender/mrender.project.xdef.ts": "mrender.project.xdef.ts",
+                "modules/projects/mrender/tool": "tools/tool",
+                "tests/size/yard": "tests/size/yard",
+            },
+        },
+        {
+            name: "hanim",
+            paths: {
+                ...each(hanim, "modules/hanim", ["mcpp.toml", "build.mcpp", "api.omui.txt", "hanim.ops.xdef.ts", "skill.omui.md", "src", "tests"]),
+                ...each(hanim, "modules", ["core", "rhi", "skeleton", "timeline", "visual"]),
+                [`${hanim}/README.md`]: "README.md",
+                [`${hanim}/RECIPES.md`]: "docs/recipes.md",
+                [`${hanim}/hanim.project.xdef.ts`]: "hanim.project.xdef.ts",
+                [`${hanim}/media`]: "media",
+                [`${hanim}/studio`]: "tools/studio",
+                "tools/ci/hanim-api-probe": "tests/consumers/api-probe",
+                "tools/ci/hanim-core-consumer": "tests/consumers/core",
+                "tools/ci/hanim-features": "tests/consumers/features",
+                "tools/ci/hanim-play-consumer": "tests/consumers/play",
+            },
+        },
+        {
+            name: "omui",
+            paths: {
+                [omui]: "modules",
+                [`${omui}/README.md`]: "README.md",
+                [`${omui}/omui.project.xdef.ts`]: "omui.project.xdef.ts",
+                [`${omui}/components`]: "components",
+                [`${omui}/tools`]: "tools",
+                [`${omui}/sdk/templates`]: "templates",
+                "mcpp/build": "tools/build",
+                examples: "examples",
+                ...each("showcase", "gallery", ["markdown-wall", "style-gallery"]),
+                "tests/size": "tests/size",
+                "tests/plugins": "tests/plugins",
+                "tools/ci/omui-hanim-consumer": "tests/consumers/omui-hanim",
+            },
+        },
+        {
+            name: "gongfu",
+            paths: {
+                ...each(gongfu, "modules/gongfu", ["mcpp.toml", "src", "tests"]),
+                ...each(gongfu, "modules", ["data", "present2d", "rules"]),
+                [`${gongfu}/README.md`]: "README.md",
+                [`${gongfu}/gongfu.project.xdef.ts`]: "gongfu.project.xdef.ts",
+                [`${gongfu}/studio`]: "tools/studio",
+            },
+        },
+        {
+            name: "oweb",
+            paths: {
+                ...each(oweb, "modules/oweb", ["mcpp.toml", "build.mcpp", "api.omui.txt", "oweb.ops.xdef.ts", "skill.omui.md", "src", "tests"]),
+                ...each(oweb, "modules", ["reader", "rules", "shell"]),
+                [`${oweb}/README.md`]: "README.md",
+                [`${oweb}/oweb.project.xdef.ts`]: "oweb.project.xdef.ts",
+                [`${oweb}/templates`]: "templates",
+            },
+        },
+        {
+            name: "meng",
+            paths: {
+                "modules/projects/meng": "modules",
+                "modules/projects/meng/README.md": "README.md",
+                "modules/projects/meng/meng.project.xdef.ts": "meng.project.xdef.ts",
+                "modules/projects/xtools": "tools/cli",
+                "modules/projects/xtools/inspector": "tools/inspector",
+                "modules/projects/xtools/audition": "tools/audition",
+                "tools/ci/meng-consumer": "tests/consumers/meng",
+            },
+        },
+        {
+            name: "mstudio",
+            paths: {
+                "modules/projects/mstudio": "",
+                [`${omui}/designer`]: "modules/designer",
+                [`${omui}/entry/devhost`]: "tools/devhost",
+                "examples/13-live-design": "examples/live-design",
+                "tools/eval": "tests/eval",
+            },
+        },
+        {
+            name: "showcase",
+            paths: {
+                "showcase/README.md": "README.md",
+                "showcase/showcase.project.xdef.ts": "showcase.project.xdef.ts",
+                ...each("showcase", "works", works),
+                "tests/bench": "bench",
+                "docs/benchmarks": "docs/benchmarks",
+            },
+        },
+        { name: "site", paths: { site: "", docs: "docs" } },
+        {
+            // What stays here: the internal records, the system's gates and this table.
+            name: "mui",
+            paths: {
+                ".agents": ".agents",
+                ".github": ".github",
+                ".gitmodules": ".gitmodules",
+                "AGENTS.md": "AGENTS.md",
+                "README.md": "README.md",
+                "README.zh.md": "README.zh.md",
+                "mcpp.toml": "mcpp.toml",
+                "mui.repos.xdef.ts": "mui.repos.xdef.ts",
+                "mcpp/README.md": "mcpp/README.md",
+                "modules/projects/README.md": "modules/projects/README.md",
+                "tests/README.md": "tests/README.md",
+                "docs/release.claims.xdef.json": "docs/release.claims.xdef.json",
+                "docs/release.platforms.xdef.json": "docs/release.platforms.xdef.json",
+            },
+        },
+    ],
+});

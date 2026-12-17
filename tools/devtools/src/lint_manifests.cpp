@@ -6,6 +6,7 @@ import std;
 import tomlplusplus;
 import mlibs.json;
 import mlibs.xdef;
+import mlibs.xdef.tool;
 import :tree;
 
 namespace omui::devtools::lint {
@@ -116,16 +117,17 @@ const std::vector<Allowed>& layer_rules() {
     return table;
 }
 
-// Projects (D-161, D-208): the units that may each be a repository of their own one day, and the projects each
-// may depend on. Test dependencies count: a project whose tests need a project above it could not be built
-// alone. mlibs (the bottom) and the specification are fixed; every project under modules/projects/ says who
-// it is in its identity (<name>.project.xdef.ts, read as its snapshot): the projects it may depend on, and
-// the parts of it that sit lower (meng's kernels, gongfu's core). The longest path prefix that holds a
-// member names its project; consumers (tools, the site, showcases, examples, tests, entries) are free.
+// Projects (D-161, D-208): the units that are each a repository of their own (the split, design 2026-12-17), and
+// the projects each may depend on. Test dependencies count: a project whose tests need a project above it could
+// not be built alone. Every project says who it is in its identity (`<name>.project.xdef.ts`, evaluated: no
+// snapshot is committed, D-310): the projects it may depend on (a project's name covers its parts), and the
+// parts of it that sit lower (meng's kernels, gongfu's core); every directory under modules/projects/ has one.
+// The longest path prefix that holds a member names its project; mlibs is `modules` when no identity says so,
+// the specification is `spec`; what no project holds (tools, examples, tests, entries) is free.
 std::string list_of(const auto& names);
 
-// The tiers (D-231), each a repository of its own one day: dependencies point down only, tests included.
-constexpr std::array<std::string_view, 3> tiers{"foundation", "framework", "engine"};
+// The tiers (D-231): dependencies point down only, tests included. Products and works sit on all three.
+constexpr std::array<std::string_view, 4> tiers{"foundation", "framework", "engine", "product"};
 // The edges up a tier that are still to be cut, each with its task: the lint passes them and refuses every
 // other; an edge here that no manifest has any more is a cut done, to be struck off. None now (A5, A6 done).
 struct Pending {
@@ -136,6 +138,7 @@ constexpr std::array<Pending, 0> pending_cuts{};
 struct ProjectPart {
     std::string path;  // "modules/projects/meng/kernel/matter"
     std::string name;  // "meng.sim"
+    std::string project;  // the identity it is of ("meng"): naming the project names its parts
     std::size_t tier = 0;  // its index in `tiers`
     bool exact = false;  // that member alone
     std::set<std::string> may;
@@ -147,47 +150,52 @@ struct Projects {
 };
 
 constexpr std::string_view projects_root = "modules/projects";
+constexpr std::string_view repos_table = "mui.repos.xdef.ts";
 
 Projects read_projects(const fs::path& root) {
     Projects projects;
-    projects.parts.push_back({.path = "modules", .name = "mlibs"});  // the foundation, as the specification
-    projects.parts.push_back({.path = "spec", .name = "spec"});
     std::error_code error;
-    std::vector<fs::path> directories;
-    for (const auto& child : fs::directory_iterator(root / path_of(projects_root), error))
-        if (child.is_directory(error)) directories.push_back(child.path());
-    std::ranges::sort(directories);
+    std::vector<std::string> identities;
+    for (auto& file : every_file(root))
+        if (file.ends_with(".project.xdef.ts")) identities.push_back(std::move(file));
+    // Every directory under modules/projects/ is a project and says who it is.
+    for (const auto& child : fs::directory_iterator(root / path_of(projects_root), error)) {
+        if (!child.is_directory(error)) continue;
+        const std::string leaf = utf8_of(child.path().filename());
+        const std::string place = std::format("{}/{}", projects_root, leaf);
+        if (!std::ranges::contains(identities, std::format("{}/{}.project.xdef.ts", place, leaf)))
+            projects.problems.push_back({"project-dag", place, std::format("says not who it is: {}.project.xdef.ts (defineProject), D-208", leaf)});
+    }
     const auto names = [](mlibs::json::Node list) {
         std::set<std::string> out;
         for (const auto& item : list.items())
             if (auto name = item.text()) out.insert(std::move(*name));
         return out;
     };
-    for (const auto& directory : directories) {
-        const std::string leaf = utf8_of(directory.filename());
-        const std::string place = std::format("{}/{}", projects_root, leaf);
-        const std::string snapshot = std::format("{}/{}.project.xdef.json", place, leaf);
-        const auto text = read_text(root / path_of(snapshot));
-        if (!text || !fs::exists(root / path_of(std::format("{}/{}.project.xdef.ts", place, leaf)), error)) {
-            projects.problems.push_back({"project-dag", place,
-                                         std::format("says not who it is: {0}.project.xdef.ts (defineProject) and its snapshot {0}.project.xdef.json "
-                                                     "(xdef snapshot), D-208",
-                                                     leaf)});
+    const auto registry = identities.empty() ? std::expected<mlibs::xdef::Registry, std::string>{} : mlibs::xdef::Registry::read(root);
+    if (!registry) projects.problems.push_back({"project-dag", "mcpp.toml", registry.error()});
+    bool mlibs_said = false;
+    for (const auto& file : registry ? identities : std::vector<std::string>{}) {
+        const std::string leaf = file.substr(file.rfind('/') + 1, file.size() - file.rfind('/') - 1 - std::string_view(".project.xdef.ts").size());
+        const std::string place = file.contains('/') ? file.substr(0, file.rfind('/')) : ".";
+        const auto evaluated = mlibs::xdef::snapshot(root / path_of(file), *registry);
+        if (!evaluated) {
+            projects.problems.push_back({"project-dag", file, evaluated.error().text()});
             continue;
         }
-        const auto document = mlibs::json::Document::parse(*text, snapshot);
+        const auto document = mlibs::json::Document::parse(*evaluated, file);
         const auto project = document ? document->root()["project"] : mlibs::json::Node{};
         if (const auto wrong = document ? mlibs::xdef::format_problem(document->root()["$format"].text(), "project", 1) : std::nullopt) {
-            projects.problems.push_back({"project-dag", snapshot, *wrong});
+            projects.problems.push_back({"project-dag", file, *wrong});
             continue;
         }
         if (!document || !project.is_object()) {
-            projects.problems.push_back({"project-dag", snapshot, "is not a project's identity snapshot (defineProject; xdef snapshot writes it)"});
+            projects.problems.push_back({"project-dag", file, "is not a project's identity (export default defineProject({ … }))"});
             continue;
         }
         if (project["name"].text() != leaf) {
-            projects.problems.push_back({"project-dag", snapshot, std::format("names the project {}: an identity's name is its directory's ({})",
-                                                                               project["name"].text().value_or("nothing"), leaf)});
+            projects.problems.push_back({"project-dag", file, std::format("names the project {}: an identity's name is its file's ({})",
+                                                                           project["name"].text().value_or("nothing"), leaf)});
             continue;
         }
         const auto tier_of = [&](mlibs::json::Node node, std::size_t otherwise) -> std::optional<std::size_t> {
@@ -198,16 +206,18 @@ Projects read_projects(const fs::path& root) {
         };
         const auto tier = tier_of(project["tier"], tiers.size());
         if (!tier || *tier == tiers.size()) {
-            projects.problems.push_back({"project-dag", snapshot, std::format("names no tier: `tier` is one of {} (D-231)", list_of(tiers))});
+            projects.problems.push_back({"project-dag", file, std::format("names no tier: `tier` is one of {} (D-231)", list_of(tiers))});
             continue;
         }
-        projects.parts.push_back({.path = place, .name = leaf, .tier = *tier, .may = names(project["dependsOn"])});
+        mlibs_said = mlibs_said || leaf == "mlibs";
+        projects.parts.push_back({.path = place, .name = leaf, .project = leaf, .tier = *tier, .may = names(project["dependsOn"])});
         for (const auto& part : project["parts"].items()) {
             const std::string under = part["path"].text().value_or(".");
             const auto own_tier = tier_of(part["tier"], *tier);
-            if (!own_tier) projects.problems.push_back({"project-dag", snapshot, std::format("a part ({}) names no tier of {} (D-231)", under, list_of(tiers))});
+            if (!own_tier) projects.problems.push_back({"project-dag", file, std::format("a part ({}) names no tier of {} (D-231)", under, list_of(tiers))});
             ProjectPart one{.path = under == "." ? place : std::format("{}/{}", place, under),
                             .name = part["name"].text().value_or(leaf),
+                            .project = leaf,
                             .tier = own_tier.value_or(*tier),
                             .exact = part["exact"].boolean().value_or(false),
                             .may = names(part["dependsOn"])};
@@ -216,6 +226,8 @@ Projects read_projects(const fs::path& root) {
             projects.parts.push_back(std::move(one));
         }
     }
+    if (!mlibs_said) projects.parts.push_back({.path = "modules", .name = "mlibs", .project = "mlibs"});  // the foundation, as the specification
+    projects.parts.push_back({.path = "spec", .name = "spec", .project = "spec"});
     // omui's build plugins (mcpp/, D-231): omui's, of its tier, though not under its directory — a package below omui
     // that builds with them would need omui to build.
     if (const auto omui = std::ranges::find(projects.parts, std::string("omui"), &ProjectPart::name); omui != projects.parts.end()) {
@@ -388,6 +400,45 @@ std::string resolved(std::string_view member, std::string_view relative) {
     return text;
 }
 
+std::vector<Edge> edges_of(const Workspace& workspace, const Member& member) {
+    std::vector<Edge> out;
+    if (!member.data) return out;
+    // The root's table (D-311): an entry a member inherits by `workspace = true`, by its key.
+    std::map<std::string, const toml::table*> inherited;
+    if (workspace.root_data)
+        if (const auto* space = table_at(*workspace.root_data, "workspace"))
+            if (const auto* table = table_at(*space, "dependencies"))
+                for (const auto& [name, node] : flatten(*table))
+                    if (const auto* spec = node->as_table()) inherited.emplace(name, spec);
+    std::vector<std::pair<const toml::table*, std::string_view>> tables{{table_at(*member.data, "dependencies"), ""},
+                                                                         {table_at(*member.data, "dev-dependencies"), " for its tests"},
+                                                                         {table_at(*member.data, "build-dependencies"), " to build"}};
+    if (const auto* features = table_at(*member.data, "feature-deps"))
+        for (const auto& [_, one] : *features) tables.emplace_back(one.as_table(), "");
+    if (const auto* targets = table_at(*member.data, "target"))
+        for (const auto& [_, target] : *targets)
+            if (const auto* one = target.as_table()) {
+                tables.emplace_back(table_at(*one, "dependencies"), "");
+                tables.emplace_back(table_at(*one, "dev-dependencies"), " for its tests");
+                tables.emplace_back(table_at(*one, "build-dependencies"), " to build");
+            }
+    const auto path_in = [](const toml::table& spec) { return spec.get("path") ? spec.get("path")->value<std::string>() : std::nullopt; };
+    for (const auto& [table, what] : tables) {
+        if (!table) continue;
+        for (const auto& [name, node] : flatten(*table)) {
+            const auto* spec = node->as_table();
+            if (!spec) continue;
+            if (const auto path = path_in(*spec)) {
+                out.push_back({resolved(member.path, *path), name, what});
+            } else if (spec->get("workspace") && spec->get("workspace")->value_or(false)) {
+                const auto found = inherited.find(name);
+                if (const auto root_path = found == inherited.end() ? std::nullopt : path_in(*found->second)) out.push_back({resolved(".", *root_path), name, what});
+            }
+        }
+    }
+    return out;
+}
+
 std::vector<Problem> check_manifests(const Workspace& workspace) {
     std::vector<Problem> problems;
     const auto add = [&](std::string_view rule, std::string where, std::string message) {
@@ -488,44 +539,26 @@ std::vector<Problem> check_projects(const Workspace& workspace) {
     for (const auto& member : workspace.members) {
         const ProjectPart* own = project_of(projects, member.path);
         if (!own || !member.data) continue;
-        std::vector<std::pair<const toml::table*, std::string_view>> tables{{table_at(*member.data, "dependencies"), ""},
-                                                                             {table_at(*member.data, "dev-dependencies"), " for its tests"},
-                                                                             {table_at(*member.data, "build-dependencies"), " to build"}};
-        if (const auto* features = table_at(*member.data, "feature-deps"))
-            for (const auto& [_, one] : *features) tables.emplace_back(one.as_table(), "");
-        if (const auto* targets = table_at(*member.data, "target"))
-            for (const auto& [_, target] : *targets)
-                if (const auto* one = target.as_table()) {
-                    tables.emplace_back(table_at(*one, "dependencies"), "");
-                    tables.emplace_back(table_at(*one, "dev-dependencies"), " for its tests");
-                }
-        for (const auto& [table, what] : tables) {
-            if (!table) continue;
-            for (const auto& [name, node] : flatten(*table)) {
-                const auto* spec = node->as_table();
-                const auto path = spec && spec->get("path") ? spec->get("path")->value<std::string>() : std::nullopt;
-                if (!path) continue;
-                const std::string dependency = resolved(member.path, *path);
-                if (dependency.empty()) continue;
-                const ProjectPart* other = project_of(projects, dependency);
-                if (!other)
-                    problems.push_back({"project-dag", member.path, std::format("depends on {} ({}){}: a consumer, which no project depends on", dependency, name, what)});
-                else if (other->name != own->name && !own->may.contains(other->name))
+        for (const auto& [dependency, name, what] : edges_of(workspace, member)) {
+            if (dependency.empty()) continue;
+            const ProjectPart* other = project_of(projects, dependency);
+            if (!other)
+                problems.push_back({"project-dag", member.path, std::format("depends on {} ({}){}: a consumer, which no project depends on", dependency, name, what)});
+            else if (other->name != own->name && !own->may.contains(other->name) && !(other->project != own->project && own->may.contains(other->project)))
+                problems.push_back({"project-dag", member.path,
+                                    std::format("depends on {} ({}){}: {} may depend on {}, not on {}", dependency, name, what, own->name,
+                                                own->may.empty() ? std::string("no project") : list_of(own->may), other->name)});
+            else if (const auto bridge = own->through.find(other->name); bridge != own->through.end() && member.path != bridge->second)
+                problems.push_back({"project-dag", member.path,
+                                    std::format("depends on {} ({}){}: in {} only {} knows {} (D-162)", dependency, name, what, own->name,
+                                                bridge->second, other->name)});
+            else if (other->tier > own->tier) {
+                const auto cut = std::ranges::find_if(pending_cuts, [&](const Pending& edge) { return edge.from == member.path && edge.to == dependency; });
+                if (cut != pending_cuts.end()) pending_seen.insert({cut->from, cut->to});
+                else
                     problems.push_back({"project-dag", member.path,
-                                        std::format("depends on {} ({}){}: {} may depend on {}, not on {}", dependency, name, what, own->name,
-                                                    own->may.empty() ? std::string("no project") : list_of(own->may), other->name)});
-                else if (const auto bridge = own->through.find(other->name); bridge != own->through.end() && member.path != bridge->second)
-                    problems.push_back({"project-dag", member.path,
-                                        std::format("depends on {} ({}){}: in {} only {} knows {} (D-162)", dependency, name, what, own->name,
-                                                    bridge->second, other->name)});
-                else if (other->tier > own->tier) {
-                    const auto cut = std::ranges::find_if(pending_cuts, [&](const Pending& edge) { return edge.from == member.path && edge.to == dependency; });
-                    if (cut != pending_cuts.end()) pending_seen.insert({cut->from, cut->to});
-                    else
-                        problems.push_back({"project-dag", member.path,
-                                            std::format("depends on {} ({}){}: {} is of the {} tier, {} of the {}; dependencies point down only (D-231)", dependency,
-                                                        name, what, own->name, tiers[own->tier], other->name, tiers[other->tier])});
-                }
+                                        std::format("depends on {} ({}){}: {} is of the {} tier, {} of the {}; dependencies point down only (D-231)", dependency,
+                                                    name, what, own->name, tiers[own->tier], other->name, tiers[other->tier])});
             }
         }
     }
@@ -533,6 +566,231 @@ std::vector<Problem> check_projects(const Workspace& workspace) {
         if (!pending_seen.contains({edge.from, edge.to}) && workspace.find(edge.from))
             problems.push_back({"project-dag", std::string(edge.from),
                                 std::format("no longer depends on {}: the cut is done ({}); strike it off the pending cuts", edge.to, edge.task)});
+    return problems;
+}
+
+// repo-dag (the split, design 2026-12-17 §4.1, §8: SP1). The repositories' table (`mui.repos.xdef.ts`, where the
+// tree has one) puts each file in one repository: the longest prefix among the repositories' paths decides,
+// `shared` files go to all, `external` paths are another organisation's repository. A repository's identity is the
+// `<name>.project.xdef.ts` that lands at its root: its layer and the projects it depends on (a part's name stands
+// for its project's repository). A member's dependency into another repository names one its own repository's
+// identity declares, tests included; the declared repositories sit at its layer or below and form no cycle.
+namespace {
+
+// The edges across repositories still to be cut, each with its task (design §8): passed, and named when gone.
+constexpr std::array<Pending, 3> pending_repo_cuts{{
+    {"modules/projects/omui/entry/player", "modules/projects/omui/designer", "SP8: the designer leaves omui for Meng Studio; the player keeps its slot"},
+    {"modules/projects/omui/lang/js", "modules/projects/omui/designer", "SP8: the tests take the slot's conformance stand-in"},
+    {"modules/projects/xtools", "modules/projects/omui/designer", "SP8: the workspace's composition goes with the designer"},
+}};
+
+// Files a build writes beside the sources, in no repository.
+constexpr std::array unplaced_files{std::string_view("mcpp.lock")};
+
+struct Repository {
+    std::string name;
+    std::vector<std::pair<std::string, std::string>> paths;  // from this tree → in the repository ("" its root)
+    std::optional<std::int64_t> layer;
+    std::set<std::string> declared;  // the repositories its identity depends on (external ones by their name)
+};
+
+bool within(std::string_view path, std::string_view prefix) {
+    return prefix.empty() || path == prefix || (path.starts_with(prefix) && path.size() > prefix.size() && path[prefix.size()] == '/');
+}
+
+}  // namespace
+
+std::vector<Problem> check_repos(const Workspace& workspace) {
+    std::vector<Problem> problems;
+    const fs::path& root = workspace.root;
+    std::error_code error;
+    if (!fs::exists(root / path_of(repos_table), error)) return problems;
+    const auto add = [&](std::string where, std::string message) { problems.push_back({"repo-dag", std::move(where), std::move(message)}); };
+    const auto registry = mlibs::xdef::Registry::read(root);
+    if (!registry) {
+        add("mcpp.toml", registry.error());
+        return problems;
+    }
+    const auto evaluate = [&](std::string_view file) -> std::optional<mlibs::json::Document> {
+        auto made = mlibs::xdef::snapshot(root / path_of(file), *registry);
+        if (!made) {
+            add(std::string(file), made.error().text());
+            return std::nullopt;
+        }
+        auto document = mlibs::json::Document::parse(*made, std::string(file));
+        if (!document) {
+            add(std::string(file), document.error().message);
+            return std::nullopt;
+        }
+        return std::move(*document);
+    };
+    const auto table = evaluate(repos_table);
+    if (!table) return problems;
+    const auto repos = table->root()["repos"];
+    if (const auto wrong = mlibs::xdef::format_problem(table->root()["$format"].text(), "repos", 1)) {
+        add(std::string(repos_table), *wrong);
+        return problems;
+    }
+    std::set<std::string> shared;
+    for (const auto& item : repos["shared"].items())
+        if (auto file = item.text()) shared.insert(std::move(*file));
+    std::map<std::string, std::string> external;  // a path → the repository's name
+    for (const auto& [path, _] : repos["external"].members()) external.emplace(path, path);
+    std::vector<Repository> repositories;
+    std::map<std::string, std::string> claimed;  // a path → the repository that took it first
+    for (const auto& one : repos["repos"].items()) {
+        Repository repository{.name = one["name"].text().value_or("")};
+        for (const auto& [from, to] : one["paths"].members()) {
+            if (const auto [at, fresh] = claimed.emplace(from, repository.name); !fresh)
+                add(std::string(repos_table), std::format("{} is taken by {} and by {}: a path is one repository's", from, at->second, repository.name));
+            repository.paths.emplace_back(from, to.text().value_or(""));
+        }
+        repositories.push_back(std::move(repository));
+    }
+    // Where a path lands: the longest prefix; `npos` when none takes it.
+    const auto place = [&](std::string_view path) -> std::pair<std::size_t, std::string> {
+        std::size_t best = std::string::npos, length = 0;
+        std::string landing;
+        for (std::size_t at = 0; at < repositories.size(); ++at)
+            for (const auto& [from, to] : repositories[at].paths)
+                if (within(path, from) && (best == std::string::npos || from.size() > length)) {
+                    best = at;
+                    length = from.size();
+                    // What follows the prefix, without its slash; the root's prefix ("") takes the whole path.
+                    const std::string rest(from.empty() ? path : path.substr(std::min(path.size(), from.size() + 1)));
+                    landing = to.empty() ? rest : rest.empty() ? to : std::format("{}/{}", to, rest);
+                }
+        return {best, landing};
+    };
+    const auto external_of = [&](std::string_view path) -> std::optional<std::string> {
+        for (const auto& [prefix, name] : external)
+            if (within(path, prefix)) return name;
+        return std::nullopt;
+    };
+    // Every file lands in one repository.
+    std::map<std::string, std::string> identity_of;  // a repository → its identity's file
+    // A program's state beside the sources (`.mtest/`, `.openmui/`) is no repository's; `.agents` and `.github` are.
+    const auto program_state = [](std::string_view file) {
+        for (auto part : std::views::split(file.substr(0, file.rfind('/') == std::string_view::npos ? 0 : file.rfind('/')), '/')) {
+            const std::string_view segment(part.begin(), part.end());
+            if (segment.starts_with('.') && segment != ".agents" && segment != ".github") return true;
+        }
+        return false;
+    };
+    for (const auto& file : every_file(root)) {
+        if (shared.contains(file) || external_of(file) || program_state(file) || std::ranges::contains(unplaced_files, std::string_view(file))) continue;
+        const auto [at, landing] = place(file);
+        if (at == std::string::npos) {
+            add(file, std::format("lands in no repository: give it one in {} (design §4.5)", repos_table));
+            continue;
+        }
+        if (landing == repositories[at].name + ".project.xdef.ts") identity_of[repositories[at].name] = file;
+    }
+    // Each repository but this one says who it is at its root.
+    std::map<std::string, std::size_t> repository_of_project;  // a project's or a part's name → its repository
+    std::vector<std::set<std::string>> named(repositories.size());
+    for (std::size_t at = 0; at < repositories.size(); ++at) {
+        auto& repository = repositories[at];
+        if (repository.name == "mui") continue;
+        const auto found = identity_of.find(repository.name);
+        if (found == identity_of.end()) {
+            add(std::string(repos_table), std::format("{} has no identity: the file that lands at its root as {}.project.xdef.ts (D-310)", repository.name, repository.name));
+            continue;
+        }
+        const auto identity = evaluate(found->second);
+        if (!identity) continue;
+        const auto project = identity->root()["project"];
+        if (project["name"].text() != repository.name) add(found->second, std::format("lands at {}'s root and names the project {}", repository.name, project["name"].text().value_or("nothing")));
+        repository.layer = project["layer"].integer();
+        if (!repository.layer || *repository.layer < 0 || *repository.layer > 5) add(found->second, "states no `layer` from 0 to 5 (design §3.1)");
+        if (!project["repository"].text()) add(found->second, "states no `repository` (its address, design §4.1)");
+        repository_of_project[repository.name] = at;
+        for (const auto& name : project["dependsOn"].items())
+            if (auto text = name.text()) named[at].insert(std::move(*text));
+        for (const auto& part : project["parts"].items()) {
+            if (auto name = part["name"].text()) repository_of_project[*name] = at;
+            for (const auto& name : part["dependsOn"].items())
+                if (auto text = name.text()) named[at].insert(std::move(*text));
+        }
+    }
+    // A project of the tree that is no repository's own (one still to merge) names its repository's projects.
+    for (const auto& file : every_file(root)) {
+        if (!file.ends_with(".project.xdef.ts") || std::ranges::contains(std::views::values(identity_of), file)) continue;
+        const auto [at, _] = place(file);
+        const std::string leaf = file.substr(file.rfind('/') + 1, file.size() - file.rfind('/') - 1 - std::string_view(".project.xdef.ts").size());
+        if (at != std::string::npos) repository_of_project.try_emplace(leaf, at);
+    }
+    for (std::size_t at = 0; at < repositories.size(); ++at)
+        for (const auto& name : named[at]) {
+            if (external.contains(name)) {
+                repositories[at].declared.insert(name);
+                continue;
+            }
+            const auto found = repository_of_project.find(name);
+            if (found != repository_of_project.end() && found->second != at) repositories[at].declared.insert(repositories[found->second].name);
+        }
+    // The declared repositories: at the layer or below, no cycle.
+    const auto index_of = [&](std::string_view name) {
+        const auto found = std::ranges::find(repositories, name, &Repository::name);
+        return found == repositories.end() ? std::string::npos : static_cast<std::size_t>(found - repositories.begin());
+    };
+    for (const auto& repository : repositories)
+        for (const auto& other : repository.declared) {
+            const auto at = index_of(other);
+            if (at == std::string::npos || !repository.layer || !repositories[at].layer) continue;
+            if (*repositories[at].layer > *repository.layer)
+                add(identity_of[repository.name], std::format("{} (layer {}) depends on {} (layer {}): repositories depend on their layer or below", repository.name,
+                                                              *repository.layer, other, *repositories[at].layer));
+        }
+    std::vector<int> state(repositories.size(), 0);  // 0 unseen, 1 on the path, 2 done
+    std::vector<std::string> path;
+    const auto visit = [&](this const auto& self, std::size_t at) -> void {
+        state[at] = 1;
+        path.push_back(repositories[at].name);
+        for (const auto& other : repositories[at].declared) {
+            const auto next = index_of(other);
+            if (next == std::string::npos) continue;
+            if (state[next] == 1) {
+                std::string cycle;
+                for (auto it = std::ranges::find(path, other); it != path.end(); ++it) cycle += *it + " → ";
+                add(std::string(repos_table), std::format("the repositories depend in a cycle: {}{}", cycle, other));
+            } else if (state[next] == 0) {
+                self(next);
+            }
+        }
+        path.pop_back();
+        state[at] = 2;
+    };
+    for (std::size_t at = 0; at < repositories.size(); ++at)
+        if (state[at] == 0) visit(at);
+    // Every member's edge into another repository is declared.
+    std::set<std::pair<std::string_view, std::string_view>> pending_seen;
+    for (const auto& member : workspace.members) {
+        const auto [own, _] = place(member.path + "/mcpp.toml");
+        if (own == std::string::npos || repositories[own].name == "mui") continue;
+        for (const auto& [dependency, name, what] : edges_of(workspace, member)) {
+            if (dependency.empty()) continue;
+            std::string target;
+            if (const auto outside = external_of(dependency)) {
+                target = *outside;
+            } else {
+                const auto [at, _] = place(dependency + "/mcpp.toml");
+                if (at == std::string::npos || at == own) continue;
+                target = repositories[at].name;
+            }
+            if (repositories[own].declared.contains(target)) continue;
+            const auto cut = std::ranges::find_if(pending_repo_cuts, [&](const Pending& edge) { return edge.from == member.path && edge.to == dependency; });
+            if (cut != pending_repo_cuts.end()) {
+                pending_seen.insert({cut->from, cut->to});
+                continue;
+            }
+            add(member.path, std::format("depends on {} ({}){}, of {}: {} declares no dependency on it (its identity's dependsOn)", dependency, name, what, target,
+                                         repositories[own].name));
+        }
+    }
+    for (const auto& edge : pending_repo_cuts)
+        if (!pending_seen.contains({edge.from, edge.to}) && workspace.find(edge.from))
+            add(std::string(edge.from), std::format("no longer depends on {}: the cut is done ({}); strike it off the pending cuts", edge.to, edge.task));
     return problems;
 }
 

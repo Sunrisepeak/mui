@@ -709,10 +709,11 @@ export declare function defineOps(catalog: Catalog): Defined<"ops">;
 // ── a project's identity (<project>.project.xdef.ts, D-208) ──────────────
 
 /**
- * The three tiers (D-231), each a repository of its own one day: the foundation (libraries, rendering, animation),
- * the framework (omui) and the engine (meng). Dependencies point down only, tests included: the lint holds it.
+ * The tiers (D-231): the foundation (libraries, rendering, animation), the framework (omui, oweb), the engine
+ * (meng, gongfu) and the products and works on them (Meng Studio, the showcases, the site). Dependencies point
+ * down only, tests included: the lint holds it.
  */
-export type ProjectTier = "foundation" | "framework" | "engine";
+export type ProjectTier = "foundation" | "framework" | "engine" | "product";
 /** A part of a project that may depend on less than the whole (meng's simulation kernels, gongfu's core). */
 export interface ProjectPart {
     /** Its directory, under the project's (`"kernel/matter"`); `exact`: that member alone, not what is under it. */
@@ -728,8 +729,10 @@ export interface ProjectPart {
     through?: { [project: string]: string };
 }
 /**
- * Who a project is (D-208): the one place its names are written, read by the lint (the projects' order), the
- * rename command and the tools. `name` is its directory's; a code name (x…) is internal and renamed by one command.
+ * Who a project is (D-208): the one place its names are written, read by the lint (the projects' and the
+ * repositories' order), the rename command, the export and the tools. `name` is its file's (`<name>.project.xdef.ts`);
+ * a code name (x…) is internal and renamed by one command. A project that is a repository of its own (the split,
+ * design 2026-12-17) states its layer and its address, and its file lands at that repository's root.
  */
 export interface Project {
     name: string;
@@ -749,6 +752,10 @@ export interface Project {
     metadata?: string;
     /** Its tier (D-231): it depends on no project of a tier above. */
     tier: ProjectTier;
+    /** Its repository's layer, 0 (mlibs, mpal) to 5 (products and works): it depends on no repository above it. */
+    layer?: number;
+    /** Its repository's address (`"https://github.com/meng-engine/omui"`). */
+    repository?: string;
     /** The projects it may depend on, its tests included (D-161): only ones below it. */
     dependsOn: string[];
     parts?: ProjectPart[];

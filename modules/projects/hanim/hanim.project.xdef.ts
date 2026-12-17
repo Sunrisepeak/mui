@@ -8,5 +8,7 @@ export default defineProject({
     packages: "hanim",
     programs: ["hanim", "hanim-timeline"],
     tier: "foundation",
-    dependsOn: ["mlibs", "mrender", "meng.sim"],
+    layer: 2,
+    repository: "https://github.com/Sunrisepeak/hanim",
+    dependsOn: ["mlibs", "mrender"],
 });

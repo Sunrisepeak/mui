@@ -8,5 +8,7 @@ export default defineProject({
     packages: "mrender",
     programs: ["mrender"],
     tier: "foundation",
+    layer: 1,
+    repository: "https://github.com/meng-engine/mrender",
     dependsOn: ["mlibs"],
 });

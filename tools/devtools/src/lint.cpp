@@ -62,6 +62,7 @@ constexpr Rule all_rules[]{
     {"layering", "a member depends only on the layers below it (D-82)"},
     {"modules", "an independent component (mlibs, the kernels) depends on nothing above it (D-55)"},
     {"project-dag", "no project depends on one not below it, nor on a tier above its own, its tests included (D-161, D-231)"},
+    {"repo-dag", "every file lands in one repository (mui.repos.xdef.ts); a dependency into another repository is one its identity declares, at its layer or below, with no cycle (design 2026-12-17)"},
     {"layout", "a library's directory is its name; a directory with packages lists them in its README (D-80)"},
     {"licenses", "every index package is in tools/lint/licenses.toml; no GPL or AGPL; LGPL only dynamic (D-83)"},
     {"platforms", "a package on the Web depends only on packages that say they are (D-84)"},
@@ -427,7 +428,7 @@ std::vector<Problem> run_with(const fs::path& root, std::span<const std::string>
     auto problems = check_manifests(workspace);
     const bool readable = std::ranges::none_of(problems, [](const Problem& problem) { return problem.rule == "toml"; });
     if (readable) {  // the other rules read the manifests
-        for (auto&& found : {check_projects(workspace), check_layout(workspace), check_licences(workspace), check_platforms(workspace),
+        for (auto&& found : {check_projects(workspace), check_repos(workspace), check_layout(workspace), check_licences(workspace), check_platforms(workspace),
                              check_pins(workspace), check_closures(workspace, closures), check_modules(workspace),
                              check_data(workspace, owed), check_docs(workspace)})
             std::ranges::move(found, std::back_inserter(problems));
@@ -580,13 +581,12 @@ void plant(const fs::path& root, const Planted& planted, const fs::path& owners_
                       fs::copy_options::overwrite_existing, error);
     }
     if (!planted.path.empty()) write(root / path_of(planted.path), planted.text);
-    // Each project the case plants says who it is (D-208): one below omui alone.
+    // Each project the case plants says who it is (D-208, evaluated, D-310): one below omui alone.
     for (const auto& child : fs::directory_iterator(root / "modules" / "projects", error)) {
         const std::string leaf = utf8_of(child.path().filename());
-        const fs::path snapshot = child.path() / path_of(leaf + ".project.xdef.json");
-        if (fs::exists(snapshot, error)) continue;
-        write(child.path() / path_of(leaf + ".project.xdef.ts"), std::format("import {{ defineProject }} from \"mlibs/define\";\nexport default defineProject({{ name: \"{}\", tier: \"foundation\", dependsOn: [\"mlibs\"] }});\n", leaf));
-        write(snapshot, std::format("{{\"$format\":\"project@1\",\"project\":{{\"name\":\"{}\",\"tier\":\"foundation\",\"dependsOn\":[\"mlibs\"]}}}}\n", leaf));
+        const fs::path identity = child.path() / path_of(leaf + ".project.xdef.ts");
+        if (fs::exists(identity, error)) continue;
+        write(identity, std::format("import {{ defineProject }} from \"mlibs/define\";\nexport default defineProject({{ name: \"{}\", tier: \"foundation\", dependsOn: [\"mlibs\"] }});\n", leaf));
     }
 }
 
@@ -620,11 +620,18 @@ int self_test(const fs::path& repository, const fs::path& scratch, std::ostream&
         {.rule = "project-dag", .dependencies = {{"modules/projects/thing", "[dependencies]\ntop = { path = \"top\" }\n"}},
          .also_unexpected = {"agent-surface"},
          .files = {{"modules/projects/thing/thing.project.xdef.ts", "import { defineProject } from \"mlibs/define\";\nexport default defineProject({ name: \"thing\", tier: \"foundation\", "
-                    "dependsOn: [\"mlibs\", \"thing.top\"], parts: [{ path: \"top\", name: \"thing.top\", tier: \"engine\", dependsOn: [\"mlibs\"] }] });\n"},
-                   {"modules/projects/thing/thing.project.xdef.json",
-                    R"({"$format":"project@1","project":{"name":"thing","tier":"foundation","dependsOn":["mlibs","thing.top"],)"
-                    R"("parts":[{"path":"top","name":"thing.top","tier":"engine","dependsOn":["mlibs"]}]}})" "\n"}},
+                    "dependsOn: [\"mlibs\", \"thing.top\"], parts: [{ path: \"top\", name: \"thing.top\", tier: \"engine\", dependsOn: [\"mlibs\"] }] });\n"}},
          .project = true},
+        // the split (design 2026-12-17): a repository depends on one its identity does not declare
+        {.rule = "repo-dag", .dependencies = {{"modules/ui/core", "[dependencies]\nhanim = { path = \"../../gfx/hanim\" }\n"}},
+         .also_unexpected = {"project-dag"},
+         .files = {{"mui.repos.xdef.ts", "import { defineRepos } from \"mui/define\";\nexport default defineRepos({ shared: [], external: { spec: \"https://example.org/spec\" }, "
+                    "repos: [{ name: \"low\", paths: { \"\": \"\" } }, { name: \"high\", paths: { \"modules/gfx\": \"modules\", "
+                    "\"modules/gfx/high.project.xdef.ts\": \"high.project.xdef.ts\" } }] });\n"},
+                   {"low.project.xdef.ts", "import { defineProject } from \"mlibs/define\";\nexport default defineProject({ name: \"low\", tier: \"foundation\", "
+                    "layer: 0, repository: \"https://example.org/low\", dependsOn: [\"spec\"] });\n"},
+                   {"modules/gfx/high.project.xdef.ts", "import { defineProject } from \"mlibs/define\";\nexport default defineProject({ name: \"high\", tier: \"foundation\", "
+                    "layer: 1, repository: \"https://example.org/high\", dependsOn: [\"low\"] });\n"}}},
         {.rule = "layout", .names = {{"modules/gfx/hanim", "name = \"anim\""}}},
         // what the manifests reach
         {.rule = "licenses", .dependencies = {{"modules/ui/core", "[dependencies]\nacme.copyleft = \"1.0.0\"\n"}},

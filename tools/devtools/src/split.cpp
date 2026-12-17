@@ -3,6 +3,7 @@ module omui.devtools.split;
 import std;
 import mcpplibs.os;
 import mlibs.json;
+import mlibs.xdef.tool;
 import omui.devtools.members;
 import omui.devtools.run;
 
@@ -36,15 +37,19 @@ constexpr std::array root_files{".xlings.json", ".clang-format", ".gitignore", "
 // The foundation's directories besides its projects: mlibs' groups and the repository's maintenance tools.
 constexpr std::array foundation_roots{"modules/base", "modules/gfx", "modules/content", "modules/media", "tools/devtools"};
 
-// Each project's directory and its tier's rank, from its identity (<name>.project.xdef.json, D-208, D-231).
+// Each project's directory and its tier's rank, from its identity (<name>.project.xdef.ts evaluated, D-208, D-231, D-310).
 std::expected<std::vector<std::pair<std::string, std::size_t>>, std::string> project_tiers(const std::filesystem::path& root) {
     std::vector<std::pair<std::string, std::size_t>> out;
     std::error_code error;
+    const auto registry = mlibs::xdef::Registry::read(root);
+    if (!registry) return std::unexpected(registry.error());
     for (const auto& child : std::filesystem::directory_iterator(root / "modules" / "projects", error)) {
         if (!child.is_directory(error)) continue;
         const std::string leaf = mcpplibs::os::fs::utf8(child.path().filename());
-        const std::string name = std::format("modules/projects/{0}/{0}.project.xdef.json", leaf);
-        const auto document = mlibs::json::Document::parse(read(root / mcpplibs::os::fs::from_utf8(name)), name);
+        const std::string name = std::format("modules/projects/{0}/{0}.project.xdef.ts", leaf);
+        const auto evaluated = mlibs::xdef::snapshot(root / mcpplibs::os::fs::from_utf8(name), *registry);
+        if (!evaluated) return std::unexpected(std::format("{}: {}", name, evaluated.error().text()));
+        const auto document = mlibs::json::Document::parse(*evaluated, name);
         const auto tier = document ? document->root()["project"]["tier"].text() : std::nullopt;
         const auto found = tier ? std::ranges::find(tiers, *tier) : tiers.end();
         if (found == tiers.end()) return std::unexpected(std::format("{} names no tier (lint project-dag)", name));

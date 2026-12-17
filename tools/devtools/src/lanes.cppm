@@ -1,12 +1,12 @@
-// omui.devtools.lanes — which of CI's lanes a run tests (D-248, D-254): the
+// mlibs.devtools.lanes — which of CI's lanes a run tests (D-248, D-254): the
 // catalogue (.github/ci.lanes.xdef.json), a selection read from the lanes a run
 // is given or from a commit's `CI:` trailer, and the plan a run follows — the
 // matrix's rows and the jobs it runs, and what it requests as runs of their own.
-export module omui.devtools.lanes;
+export module mlibs.devtools.lanes;
 
 import std;
 
-export namespace omui::devtools::lanes {
+export namespace mlibs::devtools::lanes {
 
 // A row of the test matrix.
 struct Row {
@@ -80,4 +80,4 @@ std::string outputs(const Catalogue& catalogue, const Plan& plan);
 // What the run tests and requests, and its minutes: Markdown for the run's summary and the terminal.
 std::string describe(const Catalogue& catalogue, const Plan& plan);
 
-}  // namespace omui::devtools::lanes
+}  // namespace mlibs::devtools::lanes

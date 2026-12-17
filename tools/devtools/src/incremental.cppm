@@ -1,14 +1,14 @@
-// omui.devtools.incremental — a repeated mcpp build checked against its actual
+// mlibs.devtools.incremental — a repeated mcpp build checked against its actual
 // compilation outputs: the first build warms the selected graph, and the same
 // build again must leave every compilation output it has untouched. This
 // catches a generated source that invalidates every importer even when its
 // bytes do not change. Wall time is reported, never a pass or fail: it is the
 // runner's.
-export module omui.devtools.incremental;
+export module mlibs.devtools.incremental;
 
 import std;
 
-export namespace omui::devtools::incremental {
+export namespace mlibs::devtools::incremental {
 
 struct Options {
     std::vector<std::string> packages;  // -p each; or the workspace
@@ -46,4 +46,4 @@ struct Outputs {
 // The whole check: both builds, the report written (JSON), a line said. Whether it holds.
 [[nodiscard]] bool check(const Options& options, std::ostream& said, std::ostream& errors);
 
-}  // namespace omui::devtools::incremental
+}  // namespace mlibs::devtools::incremental

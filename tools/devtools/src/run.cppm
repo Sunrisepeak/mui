@@ -1,12 +1,12 @@
-// omui.devtools.run — what the CI steps and drivers share (D-206): a program run, its output captured or passed
+// mlibs.devtools.run — what the CI steps and drivers share (D-206): a program run, its output captured or passed
 // through; a build through mcpp whose products are read from its own record (`--message-format json`, mcpp docs
 // 50 §9), not guessed from the newest file under target/; and the machine's share a build may take (AGENTS §5:
 // at most 90% of the cores, and of what 90% of the memory holds at about 2.25 GB a compile).
-export module omui.devtools.run;
+export module mlibs.devtools.run;
 
 import std;
 
-export namespace omui::devtools::run {
+export namespace mlibs::devtools::run {
 
 struct Ran {
     int status = 0;          // as a shell reports it; 124 where the timeout ended it (as timeout(1) says)
@@ -58,4 +58,9 @@ struct Artifact {
 // How many compiles at once keep a build within 90% of this machine; a lower MCPP_JOBS already set is kept.
 [[nodiscard]] int share_of_machine();
 
-}  // namespace omui::devtools::run
+// The program these tools run in (mlibs-devtools, a repository's `<repository>-devtools`, mui-system): what a message
+// tells a person to run. Named once, at its start.
+[[nodiscard]] std::string_view program_name();
+void name_program(std::string_view name);
+
+}  // namespace mlibs::devtools::run

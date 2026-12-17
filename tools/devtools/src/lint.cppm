@@ -1,16 +1,16 @@
-// omui.devtools.lint — the repository's rules, checked (AGENTS.md; D-206: the
+// mlibs.devtools.lint — the repository's rules, checked (AGENTS.md; D-206: the
 // lint in C++, a subcommand of the contributors' tool). Each rule reads the
 // tree as it is and answers problems: a rule's name, where, and what to do.
 // `self_test` plants each rule's violation in a small tree of its own and
-// shows the rule catches it and nothing else does. `omui-devtools lint` runs
-// them in CI's lint row and in omui-devtools ci local; devtools.lint holds the
+// shows the rule catches it and nothing else does. `lint` (every repository's tool) runs
+// them in CI's lint row and in mui-system local; devtools.lint holds the
 // repository to them in every test row.
-export module omui.devtools.lint;
+export module mlibs.devtools.lint;
 
 import std;
 export import :problem;
 
-export namespace omui::devtools::lint {
+export namespace mlibs::devtools::lint {
 
 // The rules this module checks, in the order they run.
 [[nodiscard]] std::span<const Rule> rules() noexcept;
@@ -31,4 +31,4 @@ export namespace omui::devtools::lint {
 // `out`; the number of rules that failed.
 int self_test(const std::filesystem::path& root, const std::filesystem::path& scratch, std::ostream& out);
 
-}  // namespace omui::devtools::lint
+}  // namespace mlibs::devtools::lint

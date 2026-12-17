@@ -1,10 +1,10 @@
-module omui.devtools.run;
+module mlibs.devtools.run;
 
 import std;
 import mcpplibs.os;
 import nlohmann.json;
 
-namespace omui::devtools::run {
+namespace mlibs::devtools::run {
 
 namespace fs = std::filesystem;
 namespace process = mcpplibs::os::process;
@@ -82,6 +82,17 @@ std::string commit(const fs::path& root) { return output(root, "git", {"-C", mcp
 
 std::string today() { return std::format("{:%F}", std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now())); }
 
+namespace {
+std::string& named_program() {
+    static std::string name = "mlibs-devtools";
+    return name;
+}
+}  // namespace
+
+std::string_view program_name() { return named_program(); }
+
+void name_program(std::string_view name) { named_program() = std::string(name); }
+
 int share_of_machine() {
     const auto& processors = mcpplibs::os::machine::processors();
     int jobs = std::max(1, static_cast<int>(processors.logical) * 9 / 10);
@@ -157,4 +168,4 @@ std::optional<std::filesystem::path> packed(const std::filesystem::path& root, s
     return found;
 }
 
-}  // namespace omui::devtools::run
+}  // namespace mlibs::devtools::run

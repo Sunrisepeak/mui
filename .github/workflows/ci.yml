@@ -13,18 +13,18 @@ name: CI
 #             wasm32-emscripten under node, with the same pinned hashes
 
 # When it runs (D-248, D-254): a checkpoint is verified on the developer's
-# machine (`omui-devtools ci local`, the members it touches); this workflow is
+# machine (`mui-system local`, the members it touches); this workflow is
 # for what that machine cannot be. What a run tests is chosen, lane by lane,
 # from .github/ci.lanes.xdef.json (the lanes, what each checks, its minutes;
-# groups; each event's default) by `omui-devtools ci plan`, the lint job's
+# groups; each event's default) by `ci plan` (mui-system), the lint job's
 # first step:
 #   a pull request's push      the lint alone (minutes) — unless the commit's
 #                              last paragraph names lanes, `CI: macos windows`,
 #                              `CI: all -android`, `CI: pages`: they are then
 #                              requested as a run of their own
-#   by hand                    omui-devtools ci request elsewhere   (or: gh workflow run CI -f lanes="…")
+#   by hand                    mui-system ci request elsewhere   (or: gh workflow run CI -f lanes="…")
 #   main, nightly              every lane and the GCC rows
-#   omui-devtools ci plan [--lanes …]   says what a commit would run, and its minutes, before the push
+#   mui-system ci plan [--lanes …]      says what a commit would run, and its minutes, before the push
 # The matrix was about 730 runner minutes a run (macOS 161), run on every
 # push; nearly every failure it found was one Linux x64 shows locally.
 on:
@@ -99,22 +99,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           LANES: ${{ inputs.lanes }}
         run: >-
-          mcpp run omui-devtools -p tools/devtools --profile ci -- ci plan --dispatch
+          mcpp run mui-system -p system --profile ci -- ci plan --dispatch
           --event '${{ github.event_name }}' ${LANES:+--lanes "$LANES"}
           --commit '${{ github.event.pull_request.head.sha || github.sha }}'
           --ref '${{ github.head_ref || github.ref_name }}'
           --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
       - name: Repository rules
-        run: mcpp run omui-devtools -p tools/devtools --profile ci -- lint
+        run: mcpp run mui-system -p system --profile ci -- lint
       - name: Each rule catches a planted violation
-        run: mcpp run omui-devtools -p tools/devtools --profile ci -- lint --self-test
+        run: mcpp run mui-system -p system --profile ci -- lint --self-test
       - name: openmui.h is plain C99 and C++11
         run: |
           gcc -std=c99 -Wall -Wextra -pedantic -Werror -Ispec/include -fsyntax-only tools/lint/abi_c99.c
           g++ -std=c++11 -Wall -Wextra -pedantic -Werror -Ispec/include -x c++ -fsyntax-only tools/lint/abi_c99.c
 
   # The split drill (design 2026-12-17 SP7, D-55): every repository of mui.repos.xdef.ts but mui exported beside
-  # the others (omui-devtools split --all), each tested as a workspace of its own, one row per repository. A lower
+  # the others (mui-system split --all), each tested as a workspace of its own, one row per repository. A lower
   # repository is reached beside it by path, as its git address and commit will reach it after the cut-over;
   # whatever a repository needs and does not declare is missing there, and its build or a test says so.
   split:
@@ -150,10 +150,10 @@ jobs:
       - name: SDL's offscreen video driver (the desktop host's tests open windows)
         run: echo "SDL_VIDEO_DRIVER=offscreen" >> "$GITHUB_ENV"
       - name: A GPU for the renderer's device tests (lavapipe)
-        run: mcpp run omui-devtools -p tools/devtools --profile ci -- gpu
+        run: mcpp run mui-system -p system --profile ci -- gpu
       - name: Every repository exported beside the others, this row's tested as a workspace of its own
         run: >-
-          mcpp run omui-devtools -p tools/devtools --profile ci --
+          mcpp run mui-system -p system --profile ci --
           split --all --out "$RUNNER_TEMP/split" --test --only '${{ matrix.repository }}'
 
   # The Web row (D-84): the members that say they run on the Web, built for
@@ -192,14 +192,14 @@ jobs:
           case "$version" in *"$MCPP_VERSION"*) ;; *) echo "::error::not mcpp $MCPP_VERSION"; exit 1 ;; esac
           mcpp self config --mirror GLOBAL
       - name: The members that run on the Web, tested under node
-        run: mcpp run omui-devtools -p tools/devtools --profile ci -- check web
+        run: mcpp run mui-system -p system --profile ci -- check web
         env:
           # The runner has Chrome: a page's checks are never skipped here.
           OMUI_REQUIRE_BROWSER: '1'
       # D-84 §6.5: the games packed for Bilibili Toy (dist-toy) and checked by
       # Toy's own toy_doctor.py, pinned; nothing is published.
       - name: The games packaged for Toy, checked by Toy's doctor
-        run: mcpp run omui-devtools -p tools/devtools --profile ci -- check toy
+        run: mcpp run mui-system -p system --profile ci -- check toy
 
   # omui on Android (W10): example 01 packed into an APK and checked inside,
   # then run on Android 7.0's emulator (KVM): started, a tap, Back.
@@ -239,7 +239,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Example 01 as an APK, on the emulator
-        run: mcpp run omui-devtools -p tools/devtools --profile ci -- check android --out '${{ runner.temp }}/omui-android'
+        run: mcpp run mui-system -p system --profile ci -- check android --out '${{ runner.temp }}/omui-android'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -312,7 +312,7 @@ jobs:
         run: echo "SDL_VIDEO_DRIVER=offscreen" >> "$GITHUB_ENV"
 
       - name: A GPU for omui.rhi (lavapipe on Linux and Windows, Metal on macOS; required, not skipped)
-        run: mcpp run omui-devtools -p tools/devtools --profile '${{ matrix.profile }}' -- gpu
+        run: mcpp run mui-system -p system --profile '${{ matrix.profile }}' -- gpu
 
       - name: Build every member
         run: mcpp build --workspace --profile '${{ matrix.profile }}' --exclude omui.reflect
@@ -321,7 +321,7 @@ jobs:
         # A limit on the step's time, not on what it checks (0 outputs changed): Windows' warm build and repeat took
         # 368 + 113 s and 362 + 126 s (runs 44061517307, 44103060931), the second past 10 minutes (red 127).
         timeout-minutes: 15
-        run: mcpp run omui-devtools -p tools/devtools --profile '${{ matrix.profile }}' -- incremental --workspace --profile '${{ matrix.profile }}' --exclude omui.reflect
+        run: mcpp run mui-system -p system --profile '${{ matrix.profile }}' -- incremental --workspace --profile '${{ matrix.profile }}' --exclude omui.reflect
 
       - name: Keep the incremental build check
         if: always()
@@ -340,10 +340,10 @@ jobs:
           grep -q "workspace result ok" tests.log || { echo "::error::workspace tests failed"; exit 1; }
 
       # The showcases' README pictures are what their tests draw (deterministic:
-      # omui-devtools media makes them again after a change in the picture).
+      # mui-system media makes them again after a change in the picture).
       - name: The showcases' README media are up to date
         if: runner.os == 'Linux' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile != 'release'
-        run: mcpp run omui-devtools -p tools/devtools --profile ci -- media --check  # the showcases' and the site's
+        run: mcpp run mui-system -p system --profile ci -- media --check  # the showcases' and the site's
 
       # A pinned picture that differs on one platform is looked at, not
       # guessed at: every test's pictures, kept when a test failed.
@@ -364,14 +364,14 @@ jobs:
 
       # C++26 reflection (D-39): GCC 16 with -freflection only, and a C++26
       # build of its graph of its own, so on one row — gated on a toolchain
-      # that builds reflection beside C headers (V-08, omui-devtools check reflect).
+      # that builds reflection beside C headers (V-08, mui-system check reflect).
       - name: omui.reflect (C++26 reflection, GCC 16)
         if: runner.os == 'Linux' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile != 'release'
-        run: mcpp run omui-devtools -p tools/devtools --profile '${{ matrix.profile }}' -- check reflect --profile '${{ matrix.profile }}'
+        run: mcpp run mui-system -p system --profile '${{ matrix.profile }}' -- check reflect --profile '${{ matrix.profile }}'
 
       - name: An agent drives example 07 in its own process (M1 acceptance ②)
         if: runner.os == 'Linux'
-        run: mcpp run omui-devtools -p tools/devtools --profile '${{ matrix.profile }}' -- check agent-e2e --profile '${{ matrix.profile }}'
+        run: mcpp run mui-system -p system --profile '${{ matrix.profile }}' -- check agent-e2e --profile '${{ matrix.profile }}'
 
       - name: omui dev for a C++ application, end to end (W16; builds example 01 several times)
         if: runner.os == 'Linux' && runner.arch == 'X64'
@@ -385,11 +385,11 @@ jobs:
 
       - name: The products' commands as an Agent uses them (hanim, mrender; plan §10.3)
         if: runner.os == 'Linux'
-        run: mcpp run omui-devtools -p tools/devtools --profile '${{ matrix.profile }}' -- check tools-e2e --profile '${{ matrix.profile }}'
+        run: mcpp run mui-system -p system --profile '${{ matrix.profile }}' -- check tools-e2e --profile '${{ matrix.profile }}'
 
       - name: The interaction sweep — every program, every action an agent can perform (D-91)
         if: runner.os == 'Linux' && matrix.profile != 'release'
-        run: mcpp run omui-devtools -p tools/devtools --profile '${{ matrix.profile }}' -- check sweep --profile '${{ matrix.profile }}'
+        run: mcpp run mui-system -p system --profile '${{ matrix.profile }}' -- check sweep --profile '${{ matrix.profile }}'
 
       - name: Upload the sweep's verdicts
         if: always() && runner.os == 'Linux' && matrix.profile != 'release'
@@ -403,34 +403,34 @@ jobs:
         if: runner.os == 'Linux' && runner.arch == 'X64'
         run: |
           command -v /usr/libexec/at-spi-bus-launcher > /dev/null || { sudo apt-get update -q && sudo apt-get install -yq at-spi2-core; }
-          mcpp run omui-devtools -p tools/devtools --profile '${{ matrix.profile }}' -- check atspi --profile '${{ matrix.profile }}'
+          mcpp run mui-system -p system --profile '${{ matrix.profile }}' -- check atspi --profile '${{ matrix.profile }}'
 
       - name: The smallest application's distribution carries Inter alone and no window system's library (B4)
         if: runner.os == 'Linux' && matrix.profile != 'release'
-        run: mcpp run omui-devtools -p tools/devtools --profile '${{ matrix.profile }}' -- check distribution --profile '${{ matrix.profile }}'
+        run: mcpp run mui-system -p system --profile '${{ matrix.profile }}' -- check distribution --profile '${{ matrix.profile }}'
 
       # The budget is Linux x64's: its bytes, and its links and installs (AccessKit has no library on Linux arm64, so
       # the program links two packages fewer there — red 139). Other Linux rows say what they measure and hold nothing.
       - name: The smallest application's program by owner, held to its budget (B3)
         if: runner.os == 'Linux' && runner.arch == 'X64' && matrix.profile != 'release'
-        run: mcpp run omui-devtools -p tools/devtools --profile '${{ matrix.profile }}' -- check size --native -p omui.example.hello-im --budget examples/01-hello-im/size.budget.xdef.json
+        run: mcpp run mui-system -p system --profile '${{ matrix.profile }}' -- check size --native -p omui.example.hello-im --budget examples/01-hello-im/size.budget.xdef.json
 
       - name: The smallest application's program by owner, said (B3; no budget off Linux x64)
         if: runner.os == 'Linux' && runner.arch != 'X64' && matrix.profile != 'release'
-        run: mcpp run omui-devtools -p tools/devtools --profile '${{ matrix.profile }}' -- check size --native -p omui.example.hello-im
+        run: mcpp run mui-system -p system --profile '${{ matrix.profile }}' -- check size --native -p omui.example.hello-im
 
       - name: A feature selects one of two exclusive sources (M0 acceptance ⑤)
         if: runner.os == 'Linux' && matrix.profile != 'release'
-        run: mcpp run omui-devtools -p tools/devtools --profile '${{ matrix.profile }}' -- check features
+        run: mcpp run mui-system -p system --profile '${{ matrix.profile }}' -- check features
 
       - name: The templates build and pass their tests (M0 acceptance ①)
         if: runner.os == 'Linux' && matrix.profile != 'release'
-        run: mcpp run omui-devtools -p tools/devtools --profile '${{ matrix.profile }}' -- check templates
+        run: mcpp run mui-system -p system --profile '${{ matrix.profile }}' -- check templates
 
       - name: Independent core and log consumer has no UI or renderer dependency
         timeout-minutes: 10
         if: matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'
-        run: mcpp run omui-devtools -p tools/devtools --profile release -- consumer hanim-core
+        run: mcpp run mui-system -p system --profile release -- consumer hanim-core
 
       - name: Keep the independent consumer graph and results
         if: always() && matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'
@@ -443,12 +443,12 @@ jobs:
       - name: Independent playback and shared Agent control export real process frames without a GUI
         timeout-minutes: 15
         if: matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'
-        run: mcpp run omui-devtools -p tools/devtools --profile release -- consumer hanim-play
+        run: mcpp run mui-system -p system --profile release -- consumer hanim-play
 
       - name: Native UI playback and provider recovery render the same process on native and Web
         timeout-minutes: 30
         if: matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'
-        run: mcpp run omui-devtools -p tools/devtools --profile release -- consumer omui-hanim --web
+        run: mcpp run mui-system -p system --profile release -- consumer omui-hanim --web
 
       - name: Keep UI playback pixels provider recovery and feature dependency evidence
         if: always() && matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'
@@ -461,12 +461,12 @@ jobs:
       - name: Public hanim authoring and umbrella stay independent
         timeout-minutes: 15
         if: matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'
-        run: mcpp run omui-devtools -p tools/devtools --profile release -- consumer hanim-api
+        run: mcpp run mui-system -p system --profile release -- consumer hanim-api
 
       - name: Hanim features exclude unselected sources and renderer dependencies
         timeout-minutes: 15
         if: matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'
-        run: mcpp run omui-devtools -p tools/devtools --profile release -- consumer hanim-features
+        run: mcpp run mui-system -p system --profile release -- consumer hanim-features
 
       - name: Keep Hanim feature dependency evidence
         if: always() && matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'

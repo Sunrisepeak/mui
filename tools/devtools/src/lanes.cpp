@@ -1,9 +1,9 @@
-module omui.devtools.lanes;
+module mlibs.devtools.lanes;
 
 import std;
 import nlohmann.json;
 
-namespace omui::devtools::lanes {
+namespace mlibs::devtools::lanes {
 
 namespace {
 
@@ -241,4 +241,4 @@ std::string describe(const Catalogue& catalogue, const Plan& plan) {
     return text;
 }
 
-}  // namespace omui::devtools::lanes
+}  // namespace mlibs::devtools::lanes

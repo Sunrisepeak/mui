@@ -1,9 +1,9 @@
-module omui.devtools.api;
+module mlibs.devtools.api;
 
 import std;
 import mcpplibs.os;
 
-namespace omui::devtools::api {
+namespace mlibs::devtools::api {
 namespace {
 
 // The unit without comments and preprocessor lines; string and character literals kept as they are written.
@@ -390,4 +390,4 @@ std::string surface(const std::filesystem::path& member, std::span<const std::st
     return out;
 }
 
-}  // namespace omui::devtools::api
+}  // namespace mlibs::devtools::api

@@ -4,10 +4,10 @@
 import std;
 import mcpplibs.mtest;
 import mcpplibs.os;
-import omui.devtools.govern;
+import mlibs.devtools.govern;
 
 using namespace mcpplibs::mtest;
-namespace held = omui::devtools::govern;
+namespace held = mlibs::devtools::govern;
 
 static UTest cases{"devtools.govern", [] {
     "compilers, assemblers and linkers are heavy; the build tools and tests are not"_test = [] {

@@ -1,9 +1,9 @@
-module omui.devtools.govern;
+module mlibs.devtools.govern;
 
 import std;
 import mcpplibs.os;
 
-namespace omui::devtools::govern {
+namespace mlibs::devtools::govern {
 namespace {
 
 namespace os = mcpplibs::os;
@@ -182,4 +182,4 @@ std::expected<int, std::string> run(const Options& options) {
     }
 }
 
-}  // namespace omui::devtools::govern
+}  // namespace mlibs::devtools::govern

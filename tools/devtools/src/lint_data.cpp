@@ -1,15 +1,16 @@
 // The rules over the repository's data and documents (moved from tools/lint/lint.py): documents, media,
 // ops, skills, agent-surface, typescript, matter, shader-inputs, status, maturity and platform-table.
-module omui.devtools.lint;
+module mlibs.devtools.lint;
 
 import std;
 import tomlplusplus;
 import mlibs.control.gen;
 import mlibs.json;
 import mlibs.xdef.tool;
+import mlibs.devtools.repos;
 import :tree;
 
-namespace omui::devtools::lint {
+namespace mlibs::devtools::lint {
 
 namespace fs = std::filesystem;
 
@@ -220,7 +221,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             const std::string text = read_text(directory / "README.md").value_or("");
             const auto found = all_matches(text, shown);
             if (std::ranges::none_of(found, [&](const std::string& path) { return fs::exists(directory / path_of(path)); }))
-                add("media", utf8_of(directory.lexically_relative(root)) + "/README.md", "shows no picture of its own from media/ (omui-devtools media)");
+                add("media", utf8_of(directory.lexically_relative(root)) + "/README.md", "shows no picture of its own from media/ (the media command)");
         }
     }
 
@@ -892,10 +893,18 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
     }
 
     // splittable (plan §4.5, D-55): a project names nothing of the repository's own tools/ — no manifest, source or
-    // document of it reaches there by a relative path — so it can leave as a repository of its own.
+    // document of it reaches there by a relative path — so it can leave as a repository of its own. A tool that lands
+    // in a repository of the split (mui.repos.xdef.ts: mlibs' tools/devtools) is that repository's, reached as any of
+    // its packages is (lint repo-dag holds the edge); what lands in the table's own repository, or nowhere, is not.
     {
         constexpr std::array texts{".md", ".toml", ".cpp", ".cppm", ".ts", ".json", ".mcpp", ".slang"};
         static const std::regex climbing(R"(((?:\.\./)+)tools(/[A-Za-z0-9_./-]*)?)");
+        const auto table = repos::read(root);
+        const auto system = table && *table ? (**table).place(repos::table_file) : std::nullopt;
+        const auto of_a_repository = [&](std::string_view path) {
+            const auto landed = table && *table ? (**table).place(path) : std::nullopt;
+            return landed && (!system || landed->repository != system->repository);
+        };
         for (const auto& file : files) {
             if (!file.starts_with("modules/projects/") || !std::ranges::contains(texts, extension(file))) continue;
             const std::string text = text_of(file);
@@ -905,6 +914,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
                 for (const auto part : std::views::split(std::string_view(parent_of(file)), '/')) parts.emplace_back(part.begin(), part.end());
                 const std::size_t ups = (*it)[1].length() / 3;
                 if (ups != parts.size()) continue;  // lands somewhere other than the root
+                if (of_a_repository(std::format("tools{}", (*it)[2].str()))) continue;
                 const auto line = static_cast<std::size_t>(std::count(text.begin(), text.begin() + it->position(), '\n')) + 1;
                 add("splittable", std::format("{}:{}", file, line),
                     std::format("`{}` reaches the repository's tools/: a project names only what it declares (say the tool by its command, without a path)", it->str()));
@@ -953,7 +963,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
                 return any;
             };
             if (!claim(allowed) && !claim(pending))
-                add("scripts", file, "a script: tools are C++ under mcpp (omui-devtools or the project's toolkit), or the allowlist names it with its kind and reason (D-206)");
+                add("scripts", file, "a script: tools are C++ under mcpp (a repository's devtools or the project's toolkit), or the allowlist names it with its kind and reason (D-206)");
         }
         if (allow_text && allow)
             for (const auto* entries : {&allowed, &pending})
@@ -964,7 +974,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
     // claims (release plan §6.4, D-193): a public document's ratio against another project (N×, N times, N 倍 beside
     // a comparison) carries `claim:<id>`; every mark is a claim of the ledger; every claim is marked where it says it,
     // and its evidence exists — a test by its name, a benchmark by its name in a budget, a lead ledger row by its metric.
-    // The lead pages (docs/<language>/lead.md) are the lead ledger's own, checked by `omui-devtools lead`.
+    // The lead pages (docs/<language>/lead.md) are the lead ledger's own, checked by `lead`.
     {
         constexpr std::string_view where = "docs/release.claims.xdef.json";
         static const std::regex ratio(R"((\d(\.\d+)?×(?!\s?\d))|(\d+(\.\d+)?\s?倍)|(\d+(\.\d+)? times (faster|slower|smaller|larger|nearer|fewer|less|more)))");
@@ -1057,4 +1067,4 @@ std::span<const std::pair<std::string, std::string>> repository_owed() {
     return owed;
 }
 
-}  // namespace omui::devtools::lint
+}  // namespace mlibs::devtools::lint

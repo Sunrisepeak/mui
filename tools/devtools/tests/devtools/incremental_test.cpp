@@ -3,10 +3,10 @@
 // them changed between two looks.
 import std;
 import mcpplibs.mtest;
-import omui.devtools.incremental;
+import mlibs.devtools.incremental;
 
 using namespace mcpplibs::mtest;
-namespace check = omui::devtools::incremental;
+namespace check = mlibs::devtools::incremental;
 namespace fs = std::filesystem;
 
 static UTest cases{"devtools.incremental", [] {

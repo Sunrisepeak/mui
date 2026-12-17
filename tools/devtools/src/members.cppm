@@ -1,11 +1,11 @@
-// omui.devtools.members — the workspace's members as their manifests say:
+// mlibs.devtools.members — the workspace's members as their manifests say:
 // which member a file belongs to, and which members depend on one (by `path`).
 // For checks that take what a change touches and its direct consumers.
-export module omui.devtools.members;
+export module mlibs.devtools.members;
 
 import std;
 
-export namespace omui::devtools::members {
+export namespace mlibs::devtools::members {
 
 struct Member {
     std::string path;               // "modules/projects/mrender/mesh", as the workspace lists it
@@ -14,6 +14,10 @@ struct Member {
 
 // The paths in the root manifest's `[workspace] members`.
 std::vector<std::string> listed(std::string_view root_manifest);
+
+// The workspace's members under `root`, as its root manifest lists them, a `dir/*` entry expanded to each directory
+// under `dir` with a manifest (in path order).
+std::vector<std::string> expanded(const std::filesystem::path& root);
 
 // The root manifest's [workspace.dependencies] that name a path (D-311): each key and its path from the root.
 std::map<std::string, std::string> inherited(std::string_view root_manifest);
@@ -39,4 +43,4 @@ std::vector<std::vector<std::string>> blocks(std::span<const std::string> member
 // Why the blocks are not the members each exactly once (one missing, one twice, one not a member), or empty.
 std::string cover_problem(std::span<const std::string> members, std::span<const std::vector<std::string>> blocks);
 
-}  // namespace omui::devtools::members
+}  // namespace mlibs::devtools::members

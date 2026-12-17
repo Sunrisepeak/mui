@@ -35,9 +35,9 @@ mcpp test -p showcase.quay.window     # played in a window by keys and the mouse
 mcpp test -p showcase.quay.play       # on the device (lavapipe in CI): the start, a warden near, the lit beacon within 0.4% of the reference's pixels; the window on a real window's device
 # the frame on the page's WebGPU, timed as the desktop bench times it (D-187's 16.7 ms at the p99 on a real GPU): the full
 # Chromium in a window (headless Chromium reaches Vulkan only through VK_EXT_headless_surface, which NVIDIA's driver lacks),
-# its WebGPU through Vulkan on the driver omui-devtools gpu --real links; a display is needed:
+# its WebGPU through Vulkan on the driver mlibs-devtools gpu --real links; a display is needed:
 mcpp test --target wasm32-emscripten --profile wasm-browser -p showcase.quay --no-run
-omui-devtools gpu --real -- omui-devtools browser --headed --chrome "$(command -v playwright-chromium)" --timeout 600 \
+mlibs-devtools gpu --real -- omui-devtools browser --headed --chrome "$(command -v playwright-chromium)" --timeout 600 \
   --flag=--enable-features=Vulkan --flag=--use-angle=vulkan --flag=--ignore-gpu-blocklist -- target/wasm32-emscripten/*/bin/showcase.quay.picture/web_frame_test.js --require-webgpu
 ```
 

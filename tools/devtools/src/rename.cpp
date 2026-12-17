@@ -1,10 +1,10 @@
-module omui.devtools.rename;
+module mlibs.devtools.rename;
 
 import std;
 import mcpplibs.os;
-import omui.devtools.run;
+import mlibs.devtools.run;
 
-namespace omui::devtools::rename {
+namespace mlibs::devtools::rename {
 
 namespace {
 
@@ -115,4 +115,4 @@ std::expected<void, std::string> apply(const std::filesystem::path& root, const 
     return {};
 }
 
-}  // namespace omui::devtools::rename
+}  // namespace mlibs::devtools::rename

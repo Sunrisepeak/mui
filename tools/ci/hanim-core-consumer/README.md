@@ -1,7 +1,7 @@
 # Independent hanim.core + openmui.log consumer
 
 This fixture is materialized in a fresh temporary directory outside the
-repository workspace by `omui-devtools consumer hanim-core`. Its only
+repository workspace by `mlibs-devtools consumer hanim-core`. Its only
 manifest dependencies are public `hanim.core` and `openmui.log` paths, without
 dev dependencies, UI, specification, testing, site, host or renderer packages.
 It imports no compatibility umbrella.
@@ -15,9 +15,9 @@ the sink reads the actual history and emits its existing JSON-lines format.
 The gate parses eight real log records and the executable's result.
 
 ```sh
-omui-devtools consumer hanim-core
+mlibs-devtools consumer hanim-core
 # Retain the fresh project and write evidence outside the repository:
-omui-devtools consumer hanim-core --keep-project --output /tmp/hanim-consumer.report.xdef.json
+mlibs-devtools consumer hanim-core --keep-project --output /tmp/hanim-consumer.report.xdef.json
 ```
 
 The `MCPP` environment variable selects the executable. It

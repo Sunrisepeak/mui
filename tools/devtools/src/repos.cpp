@@ -1,4 +1,4 @@
-module omui.devtools.repos;
+module mlibs.devtools.repos;
 
 import std;
 import mcpplibs.os;
@@ -6,7 +6,7 @@ import mlibs.json;
 import mlibs.xdef;
 import mlibs.xdef.tool;
 
-namespace omui::devtools::repos {
+namespace mlibs::devtools::repos {
 
 bool within(std::string_view path, std::string_view prefix) {
     return prefix.empty() || path == prefix || (path.starts_with(prefix) && path.size() > prefix.size() && path[prefix.size()] == '/');
@@ -73,4 +73,4 @@ std::expected<std::optional<Table>, std::string> read(const std::filesystem::pat
     return std::optional<Table>(std::move(table));
 }
 
-}  // namespace omui::devtools::repos
+}  // namespace mlibs::devtools::repos

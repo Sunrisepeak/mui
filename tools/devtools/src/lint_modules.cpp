@@ -7,13 +7,13 @@
 //
 // module-closure: an interface that `export import`s another package's module gives every consumer that
 // package's interface; a library under modules/ lists each one it means in [package.metadata.openmui] reexports.
-module omui.devtools.lint;
+module mlibs.devtools.lint;
 
 import std;
 import tomlplusplus;
 import :tree;
 
-namespace omui::devtools::lint {
+namespace mlibs::devtools::lint {
 
 namespace fs = std::filesystem;
 
@@ -285,4 +285,4 @@ std::vector<Problem> check_modules(const Workspace& workspace) {
     return problems;
 }
 
-}  // namespace omui::devtools::lint
+}  // namespace mlibs::devtools::lint

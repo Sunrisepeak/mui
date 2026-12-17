@@ -143,6 +143,7 @@ export default defineRepos({
                 "README.zh.md": "README.zh.md",
                 "mcpp.toml": "mcpp.toml",
                 "mui.repos.xdef.ts": "mui.repos.xdef.ts",
+                "system": "system",
                 "mcpp/README.md": "mcpp/README.md",
                 "modules/projects/README.md": "modules/projects/README.md",
                 "tests/README.md": "tests/README.md",

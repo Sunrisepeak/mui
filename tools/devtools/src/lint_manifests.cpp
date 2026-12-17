@@ -1,20 +1,20 @@
 // The rules over the workspace's manifests (the second group moved from tools/lint/lint.py): toml,
 // members, manifest, layering, modules, determinism's flags, project-dag and layout.
-module omui.devtools.lint;
+module mlibs.devtools.lint;
 
 import std;
 import tomlplusplus;
 import mlibs.json;
 import mlibs.xdef;
 import mlibs.xdef.tool;
-import omui.devtools.deps;
-import omui.devtools.repos;
+import mlibs.devtools.deps;
+import mlibs.devtools.repos;
 import :tree;
 
-namespace omui::devtools::lint {
+namespace mlibs::devtools::lint {
 
 namespace fs = std::filesystem;
-namespace deps = omui::devtools::deps;
+namespace deps = mlibs::devtools::deps;
 
 namespace {
 
@@ -136,7 +136,13 @@ constexpr std::array<std::string_view, 4> tiers{"foundation", "framework", "engi
 struct Pending {
     std::string_view from, to, task;
 };
-constexpr std::array<Pending, 0> pending_cuts{};
+// Edges the split still has to cut (design 2026-12-17 §8.2), each with the task that cuts it: lint `repo-dag` and
+// `project-dag` let them stand, and repo-dag says when one is gone, to be struck off.
+constexpr std::array<Pending, 3> pending_repo_cuts{{
+    {"modules/projects/omui/entry/player", "modules/projects/omui/designer", "SP8: the designer leaves omui for Meng Studio; the player keeps its slot"},
+    {"modules/projects/omui/lang/js", "modules/projects/omui/designer", "SP8: the tests take the slot's conformance stand-in"},
+    {"modules/projects/meng/tools/cli", "modules/projects/omui/designer", "SP8: the workspace's composition goes with the designer"},
+}};
 
 struct ProjectPart {
     std::string path;  // "modules/projects/meng/kernel/matter"
@@ -154,6 +160,8 @@ struct Projects {
 
 constexpr std::string_view projects_root = "modules/projects";
 constexpr std::string_view repos_table = "mui.repos.xdef.ts";
+
+const ProjectPart* project_of(const Projects& projects, std::string_view member);
 
 Projects read_projects(const fs::path& root) {
     Projects projects;
@@ -231,13 +239,22 @@ Projects read_projects(const fs::path& root) {
     }
     if (!mlibs_said) projects.parts.push_back({.path = "modules", .name = "mlibs", .project = "mlibs"});  // the foundation, as the specification
     projects.parts.push_back({.path = "spec", .name = "spec", .project = "spec"});
-    // omui's build plugins (mcpp/, D-231): omui's, of its tier, though not under its directory — a package below omui
-    // that builds with them would need omui to build.
-    if (const auto omui = std::ranges::find(projects.parts, std::string("omui"), &ProjectPart::name); omui != projects.parts.end()) {
-        ProjectPart plugins = *omui;
-        plugins.path = "mcpp";
-        projects.parts.push_back(std::move(plugins));
-    }
+    // A repository's paths outside its identity's directory — mlibs' tools/devtools, omui's build plugins (mcpp/build:
+    // a package below omui that builds with them would need omui to build), a consumer probe — are its project's, at
+    // its tier, as mui.repos.xdef.ts lands them. mui's own (the system's records and tool) are no project's.
+    if (const auto table = repos::read(root); table && *table)
+        for (const auto& repository : (**table).repositories) {
+            const auto home = std::ranges::find_if(projects.parts, [&](const ProjectPart& part) { return part.name == repository.name && part.project == repository.name; });
+            if (home == projects.parts.end()) continue;
+            const ProjectPart base = *home;
+            for (const auto& [from, to] : repository.paths) {
+                const ProjectPart* covering = project_of(projects, from);
+                if (covering && covering->project == base.project) continue;
+                ProjectPart part = base;
+                part.path = from;
+                projects.parts.push_back(std::move(part));
+            }
+        }
     // Every project an identity names is one of them.
     std::set<std::string> known;
     for (const auto& part : projects.parts) known.insert(part.name);
@@ -556,12 +573,12 @@ std::vector<Problem> check_manifests(const Workspace& workspace) {
 std::vector<Problem> check_projects(const Workspace& workspace) {
     const Projects projects = read_projects(workspace.root);
     std::vector<Problem> problems = projects.problems;
-    std::set<std::pair<std::string_view, std::string_view>> pending_seen;
     for (const auto& member : workspace.members) {
         const ProjectPart* own = project_of(projects, member.path);
         if (!own || !member.data) continue;
         for (const auto& [dependency, name, what] : edges_of(workspace, member)) {
             if (dependency.empty()) continue;
+            if (std::ranges::any_of(pending_repo_cuts, [&](const Pending& edge) { return edge.from == member.path && edge.to == dependency; })) continue;
             const ProjectPart* other = project_of(projects, dependency);
             if (!other)
                 problems.push_back({"project-dag", member.path, std::format("depends on {} ({}){}: a consumer, which no project depends on", dependency, name, what)});
@@ -573,20 +590,12 @@ std::vector<Problem> check_projects(const Workspace& workspace) {
                 problems.push_back({"project-dag", member.path,
                                     std::format("depends on {} ({}){}: in {} only {} knows {} (D-162)", dependency, name, what, own->name,
                                                 bridge->second, other->name)});
-            else if (other->tier > own->tier) {
-                const auto cut = std::ranges::find_if(pending_cuts, [&](const Pending& edge) { return edge.from == member.path && edge.to == dependency; });
-                if (cut != pending_cuts.end()) pending_seen.insert({cut->from, cut->to});
-                else
-                    problems.push_back({"project-dag", member.path,
-                                        std::format("depends on {} ({}){}: {} is of the {} tier, {} of the {}; dependencies point down only (D-231)", dependency,
-                                                    name, what, own->name, tiers[own->tier], other->name, tiers[other->tier])});
-            }
+            else if (other->tier > own->tier)
+                problems.push_back({"project-dag", member.path,
+                                    std::format("depends on {} ({}){}: {} is of the {} tier, {} of the {}; dependencies point down only (D-231)", dependency,
+                                                name, what, own->name, tiers[own->tier], other->name, tiers[other->tier])});
         }
     }
-    for (const auto& edge : pending_cuts)
-        if (!pending_seen.contains({edge.from, edge.to}) && workspace.find(edge.from))
-            problems.push_back({"project-dag", std::string(edge.from),
-                                std::format("no longer depends on {}: the cut is done ({}); strike it off the pending cuts", edge.to, edge.task)});
     return problems;
 }
 
@@ -597,13 +606,6 @@ std::vector<Problem> check_projects(const Workspace& workspace) {
 // for its project's repository). A member's dependency into another repository names one its own repository's
 // identity declares, tests included; the declared repositories sit at its layer or below and form no cycle.
 namespace {
-
-// The edges across repositories still to be cut, each with its task (design §8): passed, and named when gone.
-constexpr std::array<Pending, 3> pending_repo_cuts{{
-    {"modules/projects/omui/entry/player", "modules/projects/omui/designer", "SP8: the designer leaves omui for Meng Studio; the player keeps its slot"},
-    {"modules/projects/omui/lang/js", "modules/projects/omui/designer", "SP8: the tests take the slot's conformance stand-in"},
-    {"modules/projects/meng/tools/cli", "modules/projects/omui/designer", "SP8: the workspace's composition goes with the designer"},
-}};
 
 // Files no repository takes: what a build writes beside the sources, and a worktree's `.git` file.
 constexpr std::array unplaced_files{std::string_view("mcpp.lock"), std::string_view(".git")};
@@ -848,4 +850,4 @@ std::vector<Problem> check_layout(const Workspace& workspace) {
     return problems;
 }
 
-}  // namespace omui::devtools::lint
+}  // namespace mlibs::devtools::lint

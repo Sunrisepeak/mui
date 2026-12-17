@@ -1,10 +1,10 @@
-module omui.devtools.deps;
+module mlibs.devtools.deps;
 
 import std;
 import tomlplusplus;
 import mcpplibs.os;
 
-namespace omui::devtools::deps {
+namespace mlibs::devtools::deps {
 
 namespace fs = std::filesystem;
 
@@ -205,4 +205,4 @@ std::string table_text(const std::map<std::string, std::string>& entries, std::s
     return out;
 }
 
-}  // namespace omui::devtools::deps
+}  // namespace mlibs::devtools::deps

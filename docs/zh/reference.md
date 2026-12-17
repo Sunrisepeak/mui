@@ -117,4 +117,4 @@
 | `toggle` | switch | `checked`, `disabled`, `label` | `activate`, `toggle` | `changed` | [toggle.contract.xdef.json](../../spec/registry/components/toggle.contract.xdef.json) |
 | `tooltip` | tooltip | `delay`, `text` | `dismiss` | — | [tooltip.contract.xdef.json](../../spec/registry/components/tooltip.contract.xdef.json) |
 
-由 `omui-devtools docs` 从操作目录与组件契约生成，不要手改。
+由仓库工具（mlibs.devtools）的 `docs` 命令从操作目录与组件契约生成，不要手改。

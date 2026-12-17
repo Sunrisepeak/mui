@@ -1,6 +1,6 @@
 # Hanim feature boundaries
 
-`omui-devtools consumer hanim-features` creates eight external consumers of the same real `hanim` package:
+`mlibs-devtools consumer hanim-features` creates eight external consumers of the same real `hanim` package:
 core only, effect, object, library, program, default player, vector rendering
 without the player, and the Agent control path (also run on the Web). Each imports the public `hanim` umbrella, executes the chosen
 API, repeats with `--locked`, then inspects actual resolution, compile commands
@@ -14,7 +14,7 @@ explicit foundation dependencies; selected binary features are frozen at pack
 time, not reselected after installation.
 
 ```sh
-omui-devtools consumer hanim-features
+mlibs-devtools consumer hanim-features
 ```
 
 This is a native release dependency/selection gate, not a GPU performance or

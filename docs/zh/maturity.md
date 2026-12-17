@@ -14,7 +14,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 
 | 项目 | 稳定 | 预览 | 实验 |
 |---|---|---|---|
-| omui | 30 | 4 | 1 |
+| omui | 31 | 4 | 1 |
 | hanim | 5 | 4 | 0 |
 | mrender | 11 | 9 | 0 |
 | meng | 1 | 21 | 4 |
@@ -25,6 +25,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | oweb | 0 | 4 | 0 |
 | 作品（showcase） | 0 | 10 | 5 |
 | 官网 | 0 | 1 | 0 |
+| system | 1 | 0 | 0 |
 | 仓库测试 | 6 | 2 | 0 |
 | 仓库工具 | 1 | 0 | 0 |
 
@@ -61,6 +62,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | `omui.lang.js` | [modules/projects/omui/lang/js](../../modules/projects/omui/lang/js) | 稳定 |
 | `omui.lang.ts` | [modules/projects/omui/lang/ts](../../modules/projects/omui/lang/ts) | 稳定 |
 | `omui.cli` | [modules/projects/omui/tools/cli](../../modules/projects/omui/tools/cli) | 稳定 |
+| `omui.devtools` | [modules/projects/omui/tools/devtools](../../modules/projects/omui/tools/devtools) | 稳定 |
 | `omui.gen` | [modules/projects/omui/tools/gen](../../modules/projects/omui/tools/gen) | 稳定 |
 | `omui.mcp` | [modules/projects/omui/tools/mcp](../../modules/projects/omui/tools/mcp) | 稳定 |
 | `omui.entry.player` | [modules/projects/omui/entry/player](../../modules/projects/omui/entry/player) | 稳定 |
@@ -250,6 +252,12 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 |---|---|---|
 | `site` | [site](../../site) | 预览 |
 
+### system
+
+| 包 | 目录 | 标注 |
+|---|---|---|
+| `mui.system` | [system](../../system) | 稳定 |
+
 ### 仓库测试
 
 | 包 | 目录 | 标注 |
@@ -267,6 +275,6 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 
 | 包 | 目录 | 标注 |
 |---|---|---|
-| `omui.devtools` | [tools/devtools](../../tools/devtools) | 稳定 |
+| `mlibs.devtools` | [tools/devtools](../../tools/devtools) | 稳定 |
 
-由 `omui-devtools docs` 从每个包的 manifest 生成，不要手改。
+由仓库工具（mlibs.devtools）的 `docs` 命令从每个包的 manifest 生成，不要手改。

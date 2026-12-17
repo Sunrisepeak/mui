@@ -1,4 +1,4 @@
-// omui.devtools.deps — a manifest's dependency sources, read and rewritten (the split, design 2026-12-17 §6).
+// mlibs.devtools.deps — a manifest's dependency sources, read and rewritten (the split, design 2026-12-17 §6).
 // The export (SP7) rewrites each member's dependency on a lower repository from its `path` to that repository's
 // `git` and `rev`, line by line: the key as written, the member's own fields (features, default-features, tools,
 // host-module, reexport, platforms) and its comment kept. `resolve` reads an inherited entry
@@ -8,12 +8,12 @@
 // refuses `workspace = true` in a path package that the planning workspace does not list — the members' build
 // programs (planned in a workspace of their own) and an out-of-tree consumer by path — so a member that a build
 // program imports cannot inherit (design §6).
-export module omui.devtools.deps;
+export module mlibs.devtools.deps;
 
 import std;
 import tomlplusplus;
 
-export namespace omui::devtools::deps {
+export namespace mlibs::devtools::deps {
 
 // A manifest's text with each dependency's source rewritten: `decide` is given an entry's name (dotted keys
 // joined) and its node, and answers the new source as inline TOML fields (`git = "…", rev = "…"`), or nothing
@@ -41,4 +41,4 @@ Inherited resolve(toml::table& member, std::string_view member_path, const toml:
 // A key as written in a table that also holds `keys`: quoted when one of them is its dotted prefix.
 [[nodiscard]] std::string key_text(std::string_view key, const std::set<std::string>& keys);
 
-}  // namespace omui::devtools::deps
+}  // namespace mlibs::devtools::deps

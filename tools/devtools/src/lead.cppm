@@ -1,4 +1,4 @@
-// omui.devtools.lead — the lead ledger (Part 2 plan §2, D-135; moved from tools/eval/lead.py, D-206): our
+// mlibs.devtools.lead — the lead ledger (Part 2 plan §2, D-135; moved from tools/eval/lead.py, D-206): our
 // side against the strongest competitor, measured on one machine in the same job, judged by ratio.
 //
 // sample      a benchmark program's JSON lines, tagged with the series, the round and the key
@@ -11,11 +11,11 @@
 // problems    the signature features held to the ledger (lint `lead`): two to four headline features a project,
 //             a feature with evidence names a signature-scene test that exists, a claimed one has a far_ahead
 //             record, the metric list well formed, and the pages current
-export module omui.devtools.lead;
+export module mlibs.devtools.lead;
 
 import std;
 
-export namespace omui::devtools::lead {
+export namespace mlibs::devtools::lead {
 
 inline constexpr std::string_view features_path = ".agents/docs/evaluation/lead.features.xdef.json";
 inline constexpr std::string_view ledger_path = ".agents/docs/evaluation/lead.ledger.xdef.jsonl";
@@ -83,4 +83,4 @@ inline constexpr std::array supports{"none", "partial", "app-defined", "full"};
 // (where, what) for each violation in the repository at `root`.
 [[nodiscard]] std::vector<std::pair<std::string, std::string>> problems(const std::filesystem::path& root);
 
-}  // namespace omui::devtools::lead
+}  // namespace mlibs::devtools::lead

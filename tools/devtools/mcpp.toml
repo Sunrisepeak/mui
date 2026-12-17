@@ -1,22 +1,24 @@
-# omui.devtools — the contributors' tool (release design §6.6): `ci` reads a
-# CI run row by row and sets each failure against STATUS's red list (R12).
-# The workspace's checks that grow past a script land here as subcommands:
-# govern (the 90% cap, AGENTS §5), incremental (an unchanged rebuild compiles nothing),
-# atspi (examples read and operated as a screen reader does).
+# mlibs.devtools — the repositories' common tool (design 2026-12-17 §5.1, D-312): the lint's kernel and its rules,
+# govern (the 90% cap, AGENTS §5), CI's lanes and a run read against the red list, a package's exported surface,
+# the generated pages, the incremental build check, the consumer probes and the lead ledger. Its program is
+# mlibs-devtools; every repository's own tool (`<repository>-devtools`) is this library and its own checks.
 [package]
-namespace   = "omui"
+namespace   = "mlibs"
 name        = "devtools"
 version     = "0.1.0"
-description = "The contributors' tool: CI runs against the red list, the machine cap, the incremental build check, CI's LLVM before a push"
+description = "The repositories' common tool: the lint, CI's lanes and runs, the machine's share, the exported surfaces and pages"
 license     = "Apache-2.0"
 
 [package.metadata.openmui]
 maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
-separate = "product: the contributors' tool"
-lower = ["mcpplibs.mpal", "mlibs.delivery", "mlibs.xdef.tool"]  # lower-labelled parts it uses, each marked in its README
+separate = "product: the repositories' common tool, the library each repository's own is made on"
+lower = ["mlibs.xdef.tool"]  # lower-labelled parts it uses, each marked in its README
 kind = "tool"
 
-[targets.omui-devtools]
+[targets.mlibs-devtools-core]
+kind = "lib"
+
+[targets.mlibs-devtools]
 kind = "bin"
 main = "src/main.cpp"
 
@@ -33,12 +35,9 @@ mlibs.json       = { path = "../../modules/base/json" }  # the lint holds docume
 mlibs.control.gen = { path = "../../modules/base/control/gen" }  # ops: each catalog's committed outputs current
 "mlibs.xdef.tool" = { path = "../../modules/base/xdef/tool" }  # data-format: the container's checker
 mlibs.xdef       = { path = "../../modules/base/xdef" }  # a snapshot's format checked first (the projects' identities)
-mlibs.utils      = { path = "../../modules/base/utils" }  # mlibs.http: the test page's server; mlibs.hash: bench apps' pictures
-mlibs.image      = { path = "../../modules/base/image" }  # eval compare's sheets
-mlibs.delivery   = { path = "../../modules/base/delivery" }  # gzip and the kinds a host compresses: the site served as Pages serves it
+mlibs.utils      = { path = "../../modules/base/utils" }  # mlibs.hash: a probe's files
 mcpplibs.cmdline = "0.6.0"
 mcpplibs.os      = "0.4.14"
-mcpplibs.mpal    = { path = "../../modules/base/mpal" }  # its D-Bus: atspi speaks AT-SPI with it
 
 [test]
 programs = "directory"  # tests/devtools/: one program, each file run and filtered as before
@@ -50,5 +49,5 @@ mcpplibs.mtest = "0.11.6"
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major
 # version, and the define module a data module imports each from (none: only tools write it).
 [package.metadata.openmui.xdef]
-kinds = { report = 1, eval = 1, tasks = 1, compare = 1, budget = 1, features = 1, ledger = 1, metrics = 1, owners = 1, coldstart = 1, allow = 1, log = 1, events = 1, sweep = 1, provenance = 1, claims = 1, platforms = 1, briefs = 1, lanes = 1, repos = 1 }
+kinds = { report = 1, features = 1, ledger = 1, metrics = 1, owners = 1, allow = 1, events = 1, provenance = 1, claims = 1, platforms = 1, lanes = 1, repos = 1 }
 modules = { "mui/define" = ["repos"] }  # the repositories' table is written by hand (mui.repos.xdef.ts)

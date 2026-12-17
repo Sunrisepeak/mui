@@ -1,21 +1,21 @@
-// omui.devtools.govern — a command held within a share of the machine (AGENTS.md
+// mlibs.devtools.govern — a command held within a share of the machine (AGENTS.md
 // §5): at most `jobs` compilers, assemblers and linkers run at once among all of
 // the command's descendants, whatever the command itself plans (mcpp builds
 // workspace groups and host tools side by side, each with its own job count);
 // while available memory is under `memory_floor` of the total, fewer. The
 // newest beyond the limit are paused and continued as the oldest finish. Test
 // programs and the build tools themselves are never paused: a test may measure
-// time. Every local build and test runs through it (`omui-devtools govern -- mcpp test -p …`): by default with the
+// time. Every local build and test runs through it (`mlibs-devtools govern -- mcpp test -p …`, or a repository's own tool): by default with the
 // machine's share as its job count, MCPP_JOBS set to it, at low CPU and I/O priority.
 //
 // What runs is read from the system's process table (`ps`) and held with `kill`
 // (Linux, macOS); on Windows the command runs with the job count it was given
 // alone. mcpplibs.os (0.4.4) neither lists nor pauses programs it did not start.
-export module omui.devtools.govern;
+export module mlibs.devtools.govern;
 
 import std;
 
-export namespace omui::devtools::govern {
+export namespace mlibs::devtools::govern {
 
 // A process as the process table tells it: when it was first seen (an order:
 // the governor's own look count), which, its parent, its program's name,
@@ -68,4 +68,4 @@ struct Options {
 // what is paused and ends the whole command, and this program then ends as asked.
 [[nodiscard]] std::expected<int, std::string> run(const Options& options);
 
-}  // namespace omui::devtools::govern
+}  // namespace mlibs::devtools::govern

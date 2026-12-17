@@ -1,4 +1,4 @@
-// omui.devtools.closure — the closure checklist of each project (release plan §5.1, gate 3), checked from the tree:
+// mlibs.devtools.closure — the closure checklist of each project (release plan §5.1, gate 3), checked from the tree:
 // the ten items each stable or preview project passes (a preview one within its stated scope) and the four starred
 // items an experimental one passes. Every item is read from what the repository holds — a README's definition line,
 // its feature table, its Known limitations, its exceptions; the packages' API surfaces and tests; catalogs and skills;
@@ -10,11 +10,11 @@
 //   - `## Known limitations`: each item `- **<what>** (<level>): …`, the level the one it is solved at (D-179:
 //     foundation, part, specialised, application);
 //   - `## Closure exceptions`: each item `- **<number>**: <why>` — an item that does not apply, said so (plan §8.3).
-export module omui.devtools.closure;
+export module mlibs.devtools.closure;
 
 import std;
 
-export namespace omui::devtools::closure {
+export namespace mlibs::devtools::closure {
 
 enum class Mark : std::uint8_t { pass, owed, exempt, not_required };
 
@@ -60,4 +60,4 @@ std::optional<std::vector<std::string>> limitations_owed(std::string_view readme
 // The items a README exempts: number → why.
 std::map<std::size_t, std::string> exceptions(std::string_view readme);
 
-}  // namespace omui::devtools::closure
+}  // namespace mlibs::devtools::closure

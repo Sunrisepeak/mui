@@ -1,4 +1,4 @@
-// omui.devtools.gpu — a GPU for the device tests (moved from tools/ci/gpu.sh and tools/dev/gpu-real.sh, D-206),
+// mlibs.devtools.gpu — a GPU for the device tests (moved from tools/ci/gpu.sh and tools/dev/gpu-real.sh, D-206),
 // with OMUI_REQUIRE_GPU=1 so that a missing device fails instead of being skipped.
 //
 // software  the device CI has. Linux and Windows: lavapipe (Mesa's Vulkan on the CPU) and the Vulkan loader, both
@@ -16,11 +16,11 @@
 //           them by absolute path — with the packaged Vulkan loader; the driver opens its private halves by name,
 //           so the package's library directory is put on the search path (nothing else of the system's is). No
 //           window is needed: SDL's offscreen video driver.
-export module omui.devtools.gpu;
+export module mlibs.devtools.gpu;
 
 import std;
 
-export namespace omui::devtools::gpu {
+export namespace mlibs::devtools::gpu {
 
 enum class Device { software, real };
 
@@ -38,4 +38,4 @@ struct Environment {
 // a < b as `sort -V` orders them: runs of digits by their value, the rest by character.
 [[nodiscard]] bool version_less(std::string_view a, std::string_view b);
 
-}  // namespace omui::devtools::gpu
+}  // namespace mlibs::devtools::gpu

@@ -359,7 +359,7 @@ mui 根下 `tools/` 的其余按 owner 分：`tools/lint` 的规则数据（能�
 | `release`、台账、平台表 | 1,419 | mui |
 | 其余（媒体、改名、对比、GPU） | 1,135 | 随各自的 owner |
 
-每个仓库经 git 依赖取 mlibs 的工具包，自己的检查是自己仓库里的一个主体（D-312）：`mcpp run` 不运行依赖里的程序，所以每个仓库有一个薄程序 `<仓库>-devtools`（`tools/devtools`，包 `<仓库>.devtools`），它是 `mlibs.devtools` 的命令加本仓库自己的检查；`mlibs.devtools` 自己的程序是 `mlibs-devtools`，仍在 `tools/devtools`，所以 `-p tools/devtools` 的写法不变。mui 的部分是 `tools/system`（包 `mui.system`，程序 `mui-system`），切换之前它把各仓库的检查合起来跑整棵树。这是 RL7 的 T0–T2；RL7 的 review 与 RL8 成为切换的前置。
+每个仓库经 git 依赖取 mlibs 的工具包，自己的检查是自己仓库里的一个主体（D-312）：`mcpp run` 不运行依赖里的程序，所以每个仓库有一个薄程序 `<仓库>-devtools`（`tools/devtools`，包 `<仓库>.devtools`），它是 `mlibs.devtools` 的命令加本仓库自己的检查；`mlibs.devtools` 自己的程序是 `mlibs-devtools`，仍在 `tools/devtools`，所以 `-p tools/devtools` 的写法不变。mui 的部分在根下的 `system/`（包 `mui.system`，程序 `mui-system`；mui 的 `tools/` 落到 mlibs，所以不放在那里），切换之前它把各仓库的检查合起来跑整棵树。这是 RL7 的 T0–T2；RL7 的 review 与 RL8 成为切换的前置。
 
 ### 5.2 其余
 

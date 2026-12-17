@@ -10,6 +10,5 @@ export default defineProject({
     tier: "foundation",
     layer: 0,
     repository: "https://github.com/meng-engine/mlibs",
-    // mpal: the contributors' tool reads AT-SPI through its D-Bus until that check moves to omui's (SP4).
-    dependsOn: ["mpal"],
+    dependsOn: [],
 });

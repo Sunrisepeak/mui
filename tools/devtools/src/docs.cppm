@@ -1,11 +1,11 @@
-// omui.devtools.docs — the user documents' generated pages (release plan §6.3, RC3.5): the maturity page from every
+// mlibs.devtools.docs — the user documents' generated pages (release plan §6.3, RC3.5): the maturity page from every
 // package's label (`[package.metadata.openmui] maturity`, D-189) and the experimental page from the experimental
 // packages' README sections (target, now, gap, limits, graduation; D-199), in English and Chinese.
-export module omui.devtools.docs;
+export module mlibs.devtools.docs;
 
 import std;
 
-export namespace omui::devtools::docs {
+export namespace mlibs::devtools::docs {
 
 struct Package {
     std::string path;   // as the workspace lists it
@@ -61,4 +61,4 @@ std::string maturity_page(const Inventory& inventory, std::string_view language)
 std::string experimental_page(const Inventory& inventory, std::string_view language);
 std::string reference_page(const Reference& reference, std::string_view language);
 
-}  // namespace omui::devtools::docs
+}  // namespace mlibs::devtools::docs

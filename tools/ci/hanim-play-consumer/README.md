@@ -1,6 +1,6 @@
 # External CLI playback consumer
 
-`omui-devtools consumer hanim-play` creates a fresh project outside this repository, uses absolute `path`
+`mlibs-devtools consumer hanim-play` creates a fresh project outside this repository, uses absolute `path`
 dependencies on the public hanim product with `features = ["render-vector"]`, bootstraps only that project's
 resolution, then builds/runs dev and release with `--locked`. It checks actual
 `resolution.json` and compilation commands for UI, spec, testing, site, host or SDK
@@ -38,7 +38,7 @@ hanim product and its selected source modules. Program composite pixels are cove
 separate test consumer to keep `mlibs.testing` out of production resolution; this CLI's exported PNG remains the fixture below.
 
 ```sh
-omui-devtools consumer hanim-play --output /tmp/hanim-play-consumer.report.xdef.json --keep-project
+mlibs-devtools consumer hanim-play --output /tmp/hanim-play-consumer.report.xdef.json --keep-project
 ```
 
 The retained project's executable accepts native typed command-line controls:
@@ -106,7 +106,7 @@ The consumer declares its direct `openlifa.openas` dependency because it uses
 artifact without changing this repository's dependency lock, unpack it and run:
 
 ```sh
-omui-devtools consumer hanim-play --openas-package /path/to/unpacked/openas \
+mlibs-devtools consumer hanim-play --openas-package /path/to/unpacked/openas \
   --output target/hanim-openas-package.report.xdef.json --keep-project
 ```
 

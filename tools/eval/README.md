@@ -2,7 +2,7 @@
 
 The evaluations' data: the agent task sets (`tasks/`), the cold-start sets (`coldstart/`), the animation briefs ([`animation.briefs.xdef.json`](animation.briefs.xdef.json)) and the comparison sets' material (made by `omui-devtools eval materials`). The evaluations themselves are `omui-devtools eval` ([tools/devtools](../devtools/README.md)), C++ under mcpp (D-206). Each uses what it judges: a real agent — a fresh `claude -p` session, or codex — in an empty directory of its own, the outcome checked on the subject's own state or numbers, never on the agent's word. An agent that cannot run (a quota, a login) is recorded as unavailable: neither a failure nor a pass.
 
-An evaluation is one source among others. What was taken from it and what was not is written at the end of its report ("维护方的处理"), and in the round's summary (`reports/<date>-round-<n>.md`). The lead ledger (Part 2 plan §2, D-135) is kept by `omui-devtools lead` and measured by `omui-devtools bench competitors --ledger` ([tools/devtools](../devtools/README.md#lead)).
+An evaluation is one source among others. What was taken from it and what was not is written at the end of its report ("维护方的处理"), and in the round's summary (`reports/<date>-round-<n>.md`). The lead ledger (Part 2 plan §2, D-135) is kept by `mlibs-devtools lead` and measured by `omui-devtools bench competitors --ledger` ([tools/devtools](../devtools/README.md#lead)).
 
 ## compare
 

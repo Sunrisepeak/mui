@@ -5,11 +5,11 @@
 import std;
 import mcpplibs.mtest;
 import mcpplibs.os;
-import omui.devtools.api;
-import omui.devtools.members;
+import mlibs.devtools.api;
+import mlibs.devtools.members;
 
 using namespace mcpplibs::mtest;
-namespace api = omui::devtools::api;
+namespace api = mlibs::devtools::api;
 
 namespace {
 
@@ -104,7 +104,7 @@ sources = ["src/native/web.cppm", "src/native/web.cpp"]
         std::ifstream manifest(root / "mcpp.toml", std::ios::binary);
         const std::string text{std::istreambuf_iterator<char>(manifest), {}};
         std::size_t held = 0;
-        for (const auto& member : omui::devtools::members::listed(text)) {
+        for (const auto& member : mlibs::devtools::members::listed(text)) {
             const auto directory = root / mcpplibs::os::fs::from_utf8(member);
             std::ifstream committed(directory / "api.omui.txt", std::ios::binary);
             if (!committed) continue;

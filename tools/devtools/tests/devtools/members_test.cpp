@@ -3,10 +3,10 @@
 // members with their direct consumers.
 import std;
 import mcpplibs.mtest;
-import omui.devtools.members;
+import mlibs.devtools.members;
 
 using namespace mcpplibs::mtest;
-namespace ws = omui::devtools::members;
+namespace ws = mlibs::devtools::members;
 
 namespace {
 

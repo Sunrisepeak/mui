@@ -1,4 +1,4 @@
-# Materialized outside the repository workspace by omui-devtools consumer meng.
+# Materialized outside the repository workspace by mlibs-devtools consumer meng.
 # Only meng's public packages and the foundation's they need are dependencies; no dev dependencies, no omui.
 [package]
 namespace = "meng.validation"

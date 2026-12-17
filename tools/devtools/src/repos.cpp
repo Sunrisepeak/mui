@@ -35,6 +35,24 @@ std::optional<std::string> Table::external_of(std::string_view path) const {
 std::optional<std::string> Table::origin(std::string_view repository, std::string_view path) const {
     const Repository* found = find(repository);
     if (!found) return std::nullopt;
+    // A directory whose files are taken one by one (gongfu's core: its manifest, sources and tests): the directory they
+    // all come from, when it is one; it is nearer than a directory above that holds the path (a project's `repository/`).
+    std::optional<std::string> below;
+    bool one = true;
+    for (const auto& [from, to] : found->paths) {
+        if (to == path) return from;
+        if (!within(to, path)) continue;
+        const std::string_view suffix = path.empty() ? std::string_view(to) : std::string_view(to).substr(path.size() + 1);
+        if (!from.ends_with(suffix) || (from.size() > suffix.size() && from[from.size() - suffix.size() - 1] != '/')) {
+            one = false;
+            continue;
+        }
+        const std::string candidate = from.size() == suffix.size() ? std::string() : from.substr(0, from.size() - suffix.size() - 1);
+        if (below && *below != candidate) one = false;
+        below = candidate;
+    }
+    if (below && one) return below;
+    // The nearest directory that holds it.
     std::optional<std::string> best;
     std::size_t length = 0;
     for (const auto& [from, to] : found->paths)
@@ -43,19 +61,7 @@ std::optional<std::string> Table::origin(std::string_view repository, std::strin
             const std::string_view rest = to.empty() ? path : path.size() > to.size() ? path.substr(to.size() + 1) : std::string_view{};
             best = rest.empty() ? from : from.empty() ? std::string(rest) : std::format("{}/{}", from, rest);
         }
-    if (best) return best;
-    // A directory whose files are taken one by one (gongfu's core: its manifest, sources and tests): the directory they
-    // all come from, when it is one.
-    std::optional<std::string> below;
-    for (const auto& [from, to] : found->paths) {
-        if (to.empty() || to == path || !within(to, path)) continue;
-        const std::string_view suffix = path.empty() ? std::string_view(to) : std::string_view(to).substr(path.size() + 1);
-        if (!from.ends_with(suffix) || (from.size() > suffix.size() && from[from.size() - suffix.size() - 1] != '/')) return std::nullopt;
-        const std::string candidate = from.size() == suffix.size() ? std::string() : from.substr(0, from.size() - suffix.size() - 1);
-        if (below && *below != candidate) return std::nullopt;
-        below = candidate;
-    }
-    return below;
+    return best;
 }
 
 const Repository* Table::find(std::string_view name) const {

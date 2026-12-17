@@ -1,0 +1,83 @@
+{
+  "$format": "mui.train@1",
+  "about": "The system at one set of commits (design 2026-12-17 §4.4, D-296): each repository of the split, lowest first, at the commit of its branch that the repositories above it take (`mui-system cutover` writes it).",
+  "repositories": [
+    {
+      "name": "mlibs",
+      "address": "https://github.com/meng-engine/mlibs",
+      "branch": "design",
+      "commit": "75431e0f35232fd15ecb02a405ae91a9d6a5e03e",
+      "from": "b65fb9db66e74b536e184a1a8046bf2439e40196"
+    },
+    {
+      "name": "mpal",
+      "address": "https://github.com/meng-engine/mpal",
+      "branch": "design",
+      "commit": "393355fde3106a6af9cea6f12afeb3280867d18a",
+      "from": "b65fb9db66e74b536e184a1a8046bf2439e40196"
+    },
+    {
+      "name": "mrender",
+      "address": "https://github.com/meng-engine/mrender",
+      "branch": "design",
+      "commit": "35ec52994fda63ad9b449834038142724593af54",
+      "from": "b65fb9db66e74b536e184a1a8046bf2439e40196"
+    },
+    {
+      "name": "hanim",
+      "address": "https://github.com/Sunrisepeak/hanim",
+      "branch": "design",
+      "commit": "381e1504a39e09ebafb5304585c0466a66208551",
+      "from": "b65fb9db66e74b536e184a1a8046bf2439e40196"
+    },
+    {
+      "name": "omui",
+      "address": "https://github.com/meng-engine/omui",
+      "branch": "design",
+      "commit": "d5b361cb92edb5bc4734aeecaee1992c02a71fe6",
+      "from": "b65fb9db66e74b536e184a1a8046bf2439e40196"
+    },
+    {
+      "name": "gongfu",
+      "address": "https://github.com/meng-engine/gongfu",
+      "branch": "design",
+      "commit": "32ab40cfdc662b0c1bb4a54f33c2a22dc7935a38",
+      "from": "b65fb9db66e74b536e184a1a8046bf2439e40196"
+    },
+    {
+      "name": "oweb",
+      "address": "https://github.com/meng-engine/oweb",
+      "branch": "design",
+      "commit": "a86c150e4e64b9accf1c4b2f6957670ce2fad02a",
+      "from": "b65fb9db66e74b536e184a1a8046bf2439e40196"
+    },
+    {
+      "name": "meng",
+      "address": "https://github.com/meng-engine/meng",
+      "branch": "design",
+      "commit": "1a8cd3b161790ae44b1231ccfb0c48500e4429dd",
+      "from": "b65fb9db66e74b536e184a1a8046bf2439e40196"
+    },
+    {
+      "name": "mstudio",
+      "address": "https://github.com/meng-engine/mstudio",
+      "branch": "design",
+      "commit": "08c0f5e1d29042c520ceb5eb4d4a55b124595d8d",
+      "from": "b65fb9db66e74b536e184a1a8046bf2439e40196"
+    },
+    {
+      "name": "showcase",
+      "address": "https://github.com/meng-engine/showcase",
+      "branch": "design",
+      "commit": "5b1a06257eb1ad10f386c330a63014969e7e589f",
+      "from": "b65fb9db66e74b536e184a1a8046bf2439e40196"
+    },
+    {
+      "name": "site",
+      "address": "https://github.com/meng-engine/site",
+      "branch": "design",
+      "commit": "2ad00ee082b3c73dbacfa5d800d1f5b0182d0ec6",
+      "from": "b65fb9db66e74b536e184a1a8046bf2439e40196"
+    }
+  ]
+}

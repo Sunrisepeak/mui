@@ -152,6 +152,7 @@ int atspi_command(const cmd::ParsedArgs& sub, const fs::path& root) {
                                                      {.screen = sub.value("screen").value_or(""), .compose = sub.is_flag_set("ime"),
                                                       .shots = root / "target" / "atspi"});
     std::cout << report.json() << '\n';
+    return report.ok() ? 0 : 1;
 }
 
 }  // namespace

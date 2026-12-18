@@ -30,7 +30,31 @@ namespace mstudio::designer::ops {
   inline constexpr std::array<mlibs::control::Parameter, 1> parameters_design_feedback{…};
   inline constexpr std::array<mlibs::control::Parameter, 1> parameters_design_save_scenario{…};
   inline constexpr std::array<mlibs::control::Parameter, 1> parameters_design_replay{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_begin{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_sources{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_api{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_locate{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_set{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_insert{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_remove{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_timeline{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_history{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_history_diff{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_expect{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_check{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_handover{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_save_scenario{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_replay{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_commit{…};
   inline constexpr std::array<mlibs::control::CatalogEntry, 35> catalog{…};
+  inline constexpr std::array<std::string_view, 1> steps_begin_a_design{…};
+  inline constexpr std::array<std::string_view, 3> steps_read_before_writing{…};
+  inline constexpr std::array<std::string_view, 3> steps_change_in_the_smallest_form{…};
+  inline constexpr std::array<std::string_view, 2> steps_write_down_what_is_wanted{…};
+  inline constexpr std::array<std::string_view, 4> steps_hand_over_and_keep_the_test{…};
+  inline constexpr std::array<std::string_view, 3> steps_use_the_history{…};
+  inline constexpr std::array<std::string_view, 1> steps_finish_the_design{…};
+  inline constexpr std::array<mlibs::control::Task, 7> guide_tasks{…};
   inline constexpr mlibs::control::Guide guide{…};
 }
 namespace mstudio::designer::ops {

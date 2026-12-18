@@ -12,7 +12,7 @@ export default defineOps({
   product: "design",
   module: "mstudio.designer",
   namespace: "mstudio::designer::ops",
-  doc: "Design a running application live: its sources and API, edits run at once with their state kept, expectations checked, the person's turn kept as a test, edits written back to the TypeScript sources.",
+  doc: "Design a running application live: its sources and API, edits run at once with their state kept, expectations checked, the person's turn kept as a test, edits written back to the TypeScript sources. With Meng Studio in the project, `omui dev` starts its development player and the application is its own designer (D-149): over MCP each operation is a `design_*` tool of `mstudio mcp`, over the protocol `invoke` with the verb, and `mstudio agent <verb> <app>` from a command line.",
   generated: "src/catalog",
   operations: [
     {
@@ -116,7 +116,7 @@ export default defineOps({
     {
       name: "design.preview",
       effect: "reversible",
-      summary: "Shows what edits would make, without making them: the application again in an unseen stand-in running the new texts, its picture laid half seen over what the person sees, with the semantic changes it would bring; design.preview.accept makes it a step, design.preview.reject lets it go",
+      summary: "Shows what edits would make, without making them: the application again in an unseen stand-in running the new texts, its picture laid half seen over what the person sees, with the semantic changes it would bring; design.preview.accept makes it a step, design.preview.reject lets it go. For one structural change that is the person's to decide (`split` puts it side by side); the person accepts or rejects",
       params: [
         { name: "edits", type: "json", doc: "[{path, text}]: sources and their whole new texts", optional: true },
         { name: "path", type: "string", doc: "one source (with text)", optional: true },
@@ -146,7 +146,7 @@ export default defineOps({
     {
       name: "design.variants",
       effect: "reversible",
-      summary: "Several ways for a choice of taste (style, layout): each variant run in a stand-in, kept as a branch of the design's history (variant/<name>) with its picture, and laid out side by side on a board for the person to pick; nothing the person sees changes until one is picked",
+      summary: "Several ways for a choice of taste (style, layout): each variant run in a stand-in, kept as a branch of the design's history (variant/<name>) with its picture, and laid out side by side on a board for the person to pick; nothing the person sees changes until one is picked. 2 to 6 stand-ins for a matter of taste: the person picks, and the choice is not made for them",
       params: [
         { name: "brief", type: "string", doc: "what the variants answer: \"how the plan cards look\"" },
         { name: "variants", type: "json", doc: "2 to 6 of {name, edits: [{path, text}]}" },
@@ -399,6 +399,74 @@ export default defineOps({
       result: "json",
       cost: "bounded",
       undo: "design.edit with each text before, then design.commit",
+    },
+  ],
+  tasks: [
+    {
+      name: "begin-a-design",
+      summary: "Begin a session, saying what it is for",
+      doc: "Begin with `design.begin`, saying what the session is for: from then every step is a commit of the design's history that says it, and the person sees the agent's presence.",
+      steps: [
+        { op: "design.begin", intent: "a subscription settings page" },
+      ],
+    },
+    {
+      name: "read-before-writing",
+      summary: "Read what runs now and what there is to write with, then find the line that built a node",
+      doc: "`design.sources` says what runs now, and `design.api` (or `describe` with `api: true`, the same as `omui describe --api`; `omui check` type-checks against it) what there is to write with. What to change is found from what was seen: `design.locate` maps a node to the line that built it, and a line to its nodes.",
+      steps: [
+        { op: "design.sources" },
+        { op: "design.api" },
+        { op: "design.locate", node: "main/title" },
+      ],
+    },
+    {
+      name: "change-in-the-smallest-form",
+      summary: "Set a property, insert a part, remove it: each a step the person can follow",
+      doc: "Change in the smallest form that says it: `design.set`, `design.insert` and `design.remove` act on one node and edit the TypeScript where the node was built, laid out like the code around it; `design.edit` with a whole text is for a change that is structural or a node that was not built in a list of children. A text that does not run is refused with its way out, and nothing changes. Each step is presented (written in, grown, dissolved) so the person can follow; `design.pace` sets how fast. What each verb did is in its answer: the semantic changes, the time and the lines it changed. The pixels after are `ui.capture`'s, by the same renderer as on screen, and an edit is on screen the frame after its answer (omui's designer slot suite, omui.player.cts, case designer.edit.frame).",
+      steps: [
+        { op: "design.set", node: "main/title", props: { text: "Your subscription" }, say: "the title, said to the person" },
+        { op: "design.insert", parent: "main", code: "text({ id: \"help\", text: \"Help\" })", say: "a line of help" },
+        { op: "design.remove", node: "main/help", say: "the help line, not wanted" },
+      ],
+    },
+    {
+      name: "write-down-what-is-wanted",
+      summary: "Keep what the person expects as facts that can be checked, then check them",
+      doc: "`design.expect` writes down what is wanted as a fact that can be checked: a query that holds, or how something moves, measured in a twin. `design.check` reads each against the interface as it is now. Report facts (\"springs 18 %, more than 10 %\"), propose the fix, and apply it when the person agrees.",
+      steps: [
+        { op: "design.expect", say: "there is a Save button", query: { id: "main/save" } },
+        { op: "design.check" },
+      ],
+    },
+    {
+      name: "hand-over-and-keep-the-test",
+      summary: "Hand the floor to the person, check again, and keep their demonstration as a test",
+      doc: "`design.handover` when the person wants to try it. When they are done, `design.check` again, and keep their demonstration as a test with `design.save_scenario`; `design.replay` plays it.",
+      steps: [
+        { op: "design.handover" },
+        { op: "design.check" },
+        { op: "design.save_scenario", name: "renewal" },
+        { op: "design.replay", name: "renewal" },
+      ],
+    },
+    {
+      name: "use-the-history",
+      summary: "Read the history and what a step changed, and show the person the design in time",
+      doc: "The history is used instead of undoing by hand: commit, branch to try another way, switch, diff, merge, revert (a new commit: nothing is lost) and tag. `design.timeline` shows the person the history as one picture they can press or drag through, and the agent moves through it the same way. `design.history` lists the commits and `design.history.diff` shows what a step changed. `design.film` makes the history a captioned film (`mstudio design film`), and `mstudio design sync` carries it into git.",
+      steps: [
+        { op: "design.history" },
+        { op: "design.history.diff" },
+        { op: "design.timeline" },
+      ],
+    },
+    {
+      name: "finish-the-design",
+      summary: "Write the edits to the files",
+      doc: "`design.commit` writes the edits to the files, the TypeScript being the one source; `design.discard` drops them instead.",
+      steps: [
+        { op: "design.commit" },
+      ],
     },
   ],
 });

@@ -10,12 +10,13 @@ export default defineOps({
   product: "mstudio",
   module: "mstudio.cli",
   namespace: "mstudio::cli::ops",
-  doc: "Meng Studio's commands for Live Design: the design's history carried into git or made a film, and the designer's verbs to a running application and over MCP.",
+  doc: "Meng Studio's commands for Live Design: the design's history carried into git or made a film, and the designer's verbs to a running application and over MCP. To design a running application, start it with Meng Studio in the project (`omui dev`), then drive the designer's verbs (`mstudio agent design.sources <app>`, `mstudio agent design.edit <app> app.ts \"<text>\"`) or connect an MCP client to `mstudio mcp` (the `design_*` tools beside omui's `ui_*`); the procedure is the designer's catalog, design.ops.xdef.ts. `mstudio describe` and `mstudio find WORDS` reach this catalog.",
   generated: "src/catalog",
   tasks: [
     {
       name: "keep-the-design",
       summary: "A design's history kept beside its code: carried into git, then made a film",
+      doc: "Keep the design beside the code: `mstudio design sync` carries the history into git as `design/<branch>`, the work tree untouched. Show how it was made: `mstudio design film --out design.webm` makes the history a captioned film.",
       steps: [{ op: "mstudio.design.sync" }, { op: "mstudio.design.film" }],
     },
   ],
@@ -23,7 +24,7 @@ export default defineOps({
     {
       name: "mstudio.design.sync",
       effect: "irreversible",
-      summary: "Carries Live Design's history into git: each design commit a commit on design/<branch>, tags as design/<tag> (the work tree untouched)",
+      summary: "Carries Live Design's history into git: each design commit a commit on design/<branch>, tags as design/<tag> (the work tree untouched); it asks the person first, as it writes references to keep. It answers a record per branch ({branch, design, git, ref}), and `git log design/<branch>` shows the design commits by their actors",
       params: [{ name: "dir", type: "path", doc: "the application's directory (here when absent)", optional: true }],
       result: "json",
       cost: "bounded",
@@ -32,7 +33,7 @@ export default defineOps({
     {
       name: "mstudio.design.film",
       effect: "irreversible",
-      summary: "The design's history as a film (WebM): each step as it was presented, captioned — the frames made by the development player, encoded by the engine's video toolkit",
+      summary: "The design's history as a film (WebM): each step as it was presented, captioned — the frames made by the development player, encoded by the engine's video toolkit (`meng video render`; without meng the frames stay where they were made, and it says the command). It answers a record per step it ran ({step, command, exit}): `frames`, then `film`",
       params: [
         { name: "out", type: "path", doc: "the film (design.webm)", optional: true },
         { name: "branch", type: "string", doc: "whose commits", optional: true },

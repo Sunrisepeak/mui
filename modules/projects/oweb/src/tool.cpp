@@ -233,12 +233,7 @@ void docs_search(Reply& reply, const mlibs::agent::Arguments& args, const shell:
 }  // namespace
 
 mlibs::control::Guide Sites::guide() const noexcept {
-    static constexpr std::array<std::string_view, 3> read{R"({"op":"site.describe","site":"docs"})", R"({"op":"docs.search","site":"docs","query":"install"})",
-                                                           R"({"op":"page.read","site":"docs","route":"/"})"};
-    static constexpr std::array<std::string_view, 1> made{R"({"op":"site.build","site":"docs","out":"dist"})"};
-    static constexpr std::array<mlibs::control::Task, 2> tasks{{{"read-a-site", "What a site is and holds, the sections that answer a question, then the page as Markdown — its source, or the site as built", read},
-                                                               {"build-a-site", "Every route written as HTML and as Markdown, with the site's tables", made}}};
-    return {"A site on omui without opening a page: its pages built into routes, each its semantic tree written as HTML and as Markdown.", tasks};
+    return ::oweb::guide;  // the catalog's: its doc and its tasks
 }
 
 void Sites::operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& reply) {

@@ -26,7 +26,7 @@ import std;
 import omui.core;
 import omui.view;
 import omui.viewdoc;
-import omui.agent;  // the protocol's types, background tasks
+import omui.agent;  // the protocol's types, background jobs
 import mlibs.compose;
 import :a2ui;
 import :replay;
@@ -35,7 +35,7 @@ export namespace omui::generate {
 
 // Names of omui.agent this interface uses unqualified.
 using agent::CaptureFn;
-using agent::TaskBroker;
+using agent::JobBroker;
 
 
 // How open runtime generation is (the convergence plan §2.8): the developer
@@ -94,8 +94,8 @@ struct GenerationOptions {
     std::function<std::optional<std::string>(std::string_view name)>             read_kept;
     std::function<std::expected<void, std::string>(std::string_view name, std::string_view text)> write_kept;
     // Where a draft asked for in the background runs (generate.draft
-    // {background}): the application's task broker. None: drafts are made at once.
-    TaskBroker* tasks = nullptr;
+    // {background}): the application's job broker. None: drafts are made at once.
+    JobBroker* jobs = nullptr;
     // The design shown in place (G8, D-253; generate.replay): how the application was designed — a replay
     // (mlibs.agent's replay@1, which design.history.export writes) the developer ships — played in it, each
     // step's texts run by `show` in place of its scripts', `restore` its own again. It is the application's own,

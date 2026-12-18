@@ -63,7 +63,7 @@ export default defineOps({
     },
     {
       name: "rigid3.drive",
-      then: [{ why: "step the world: the motor drives from the next step", request: { op: "rigid3.step" } }],
+      next: [{ why: "step the world: the motor drives from the next step", request: { op: "rigid3.step" } }],
       examples: [{ joint: 1, mode: "velocity", target: 2 }],
       effect: "reversible",
       summary: "A hinge's or a slider's motor, from the next step: off, toward a speed, or toward an angle or a place",
@@ -77,7 +77,7 @@ export default defineOps({
     },
     {
       name: "rigid3.move",
-      then: [{ why: "step the world: the character walks from the next step", request: { op: "rigid3.step" } }],
+      next: [{ why: "step the world: the character walks from the next step", request: { op: "rigid3.step" } }],
       examples: [{ character: 1, velocity: [2, 0, 0] }],
       effect: "reversible",
       summary: "A character's walk, from the next step until told otherwise: up steps and the slopes it can climb, stuck to the floor going down",
@@ -90,7 +90,7 @@ export default defineOps({
     },
     {
       name: "rigid3.jump",
-      then: [{ why: "step the world and see where it lands", request: { op: "rigid3.step", steps: 60 } }],
+      next: [{ why: "step the world and see where it lands", request: { op: "rigid3.step", steps: 60 } }],
       examples: [{ character: 1, speed: 5 }],
       effect: "reversible",
       summary: "A character's jump on the next step, when it stands on the ground (the answer says whether it does now)",
@@ -118,7 +118,7 @@ export default defineOps({
     },
     {
       name: "rigid3.push",
-      then: [{ why: "step the world: the push acts on the next step", request: { op: "rigid3.step" } }],
+      next: [{ why: "step the world: the push acts on the next step", request: { op: "rigid3.step" } }],
       examples: [{ body: 1, impulse: [0, 400, 0] }],
       effect: "reversible",
       summary: "An impulse on a body, given on the next step: through its centre of mass, or at a point in the world",
@@ -132,7 +132,7 @@ export default defineOps({
     },
     {
       name: "rigid3.step",
-      then: [{ why: "read what happened", request: { op: "rigid3.observe" } }],
+      next: [{ why: "read what happened", request: { op: "rigid3.observe" } }],
       effect: "reversible",
       summary: "Steps the world",
       params: [{ name: "steps", type: "integer", doc: "how many (1 when none is given)", optional: true }],
@@ -142,7 +142,7 @@ export default defineOps({
     },
     {
       name: "rigid3.seek",
-      then: [{ why: "read the world at the frame returned to", request: { op: "rigid3.observe" } }],
+      next: [{ why: "read the world at the frame returned to", request: { op: "rigid3.observe" } }],
       examples: [{ frame: 120 }],
       effect: "reversible",
       summary: "Returns to a frame within the history kept, bit for bit (a checkpoint and the pushes since, played again); what is stepped from there is a new branch",

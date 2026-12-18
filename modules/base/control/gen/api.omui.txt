@@ -14,11 +14,11 @@ namespace mlibs::control::gen {
     std::vector<OpParameter> parameters;
     std::vector<std::string> examples;
     std::vector<std::string> keywords;
-    std::vector<std::pair<std::string, std::string>> then;
+    std::vector<std::pair<std::string, std::string>> next;
     int line = 0;
   };
   struct Task {
-    std::string name, summary;
+    std::string name, summary, doc;
     std::vector<std::string> steps;
     int line = 0;
   };

@@ -1,6 +1,6 @@
 {
   "kind": "omui.ops",
-  "version": 1,
+  "version": 2,
   "product": "site",
   "doc": "The site this page is of, asked from inside the page: what it is, its routes, the sections that answer a question, a page as it was written. The answers are the ones the `oweb` command gives of the site as built and the ones its static files hold (llms.txt, each route's index.md, site.search.xdef.json) — whichever door an agent comes by, a site says the same. Its files are fetched when first asked for, once; a reader who asks nothing pays for none.",
   "tools": [

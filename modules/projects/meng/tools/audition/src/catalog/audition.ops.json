@@ -1,6 +1,6 @@
 {
   "kind": "omui.ops",
-  "version": 1,
+  "version": 2,
   "product": "audition",
   "doc": "A timeline's gain automation heard and seen, offline: the curve drives a real audio bus under a reference tone, and a headless omui view shows it frame by frame — a WAV, a contact sheet, an animation and a report.",
   "tools": [

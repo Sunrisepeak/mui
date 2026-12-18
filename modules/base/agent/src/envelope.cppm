@@ -13,8 +13,8 @@
 // still answers with the session's (the operation described, an example of it).
 // An error that is a domain's (mlibs.error) also says its code's way out in
 // words: `way`, what to correct or ask next (RC2.19).
-// A result that is a success carries what follows it, when its catalog says so:
-// `then`, in the same form (after a change, the reading that shows what it did).
+// A result that is a success carries what to send next, when its catalog says so:
+// `next`, the same field in the same form (after a change, the reading that shows what it did).
 export module mlibs.agent:envelope;
 
 import std;
@@ -66,8 +66,9 @@ public:
     }
     // The ways out an error of this answer carries when it gives none itself (a JSON array, as `next`).
     void otherwise(std::string next) { otherwise_ = std::move(next); }
-    // What follows when it is done: given with a result that is a success (a JSON array, as `next`: `then`).
-    void then(std::string follows) { then_ = std::move(follows); }
+    // What to send next when it is done: given with a result that is a success (a JSON array of {why, request},
+    // the same `next` an error's ways out are).
+    void next(std::string follows) { next_ = std::move(follows); }
     // The fact this request is on record as (mlibs.agent:facts): given with its result, `"fact":N`. 0: none.
     void fact(std::uint64_t number) { fact_ = number; }
     // Told once, when the answer ends — now, or at the later safe point a subject ends it at: the error's code
@@ -90,7 +91,7 @@ private:
     Reply       reply_;
     std::string re_;
     std::string otherwise_;
-    std::string then_;
+    std::string next_;
     std::string code_, text_;
     std::function<void(std::string_view, std::string_view)> ended_;
     std::uint64_t fact_ = 0;

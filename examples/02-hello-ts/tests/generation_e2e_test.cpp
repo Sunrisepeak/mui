@@ -153,9 +153,9 @@ E2E generation{"generation", timeout{std::chrono::minutes{5}}, [] {
             plan.settle();
             expect(!plan.finds("*a month")) << "undone";
             expect(eq(plan.ask(Value{}.set("op", "redo")).second, 0));
-            const auto [task, task_code] =
+            const auto [job, job_code] =
                 plan.invoke("generate.draft", Value{}.set("surface", "extras").set("language", "ts").set("code", later).set("background", true).set("commit", true));
-            expect(eq(task_code, 0) && task.get("task")) << task.json();
+            expect(eq(job_code, 0) && job.get("job")) << job.json();
             (void)plan.ask(Value{}.set("op", "wait").set("q", Value{}.set("name", "Made in the background")).set("timeout", 10));
             expect(plan.finds("Made in the background")) << "made in the background, committed";
             expect(eq(plan.ask(Value{}.set("op", "undo")).second, 0));

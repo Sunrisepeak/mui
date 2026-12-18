@@ -1,6 +1,6 @@
 {
   "kind": "omui.ops",
-  "version": 1,
+  "version": 2,
   "product": "breakout",
   "doc": "Play the component breakout as an agent: at the human tier as a person plays, or assisted with the field's direct actions.",
   "tools": [

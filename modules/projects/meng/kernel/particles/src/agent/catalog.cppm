@@ -67,13 +67,13 @@ inline constexpr std::array<std::string_view, 1> examples_particles_seek{{
 inline constexpr std::array<std::string_view, 1> examples_particles_branch{{
     "{\"op\":\"particles.branch\",\"steps\":60,\"at\":[0,1,0],\"velocity\":[0,3,0],\"material\":\"iron\",\"kelvin\":1500,\"count\":20,\"spread\":1}",
 }};
-inline constexpr std::array<mlibs::control::Way, 1> then_particles_emit{{
+inline constexpr std::array<mlibs::control::Way, 1> next_particles_emit{{
     {"step the cloud: they are emitted on the next step", "{\"op\":\"particles.step\",\"steps\":30}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> then_particles_step{{
+inline constexpr std::array<mlibs::control::Way, 1> next_particles_step{{
     {"read what happened", "{\"op\":\"particles.observe\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> then_particles_seek{{
+inline constexpr std::array<mlibs::control::Way, 1> next_particles_seek{{
     {"read the cloud at the frame returned to", "{\"op\":\"particles.observe\"}"},
 }};
 
@@ -82,9 +82,9 @@ inline constexpr std::array<mlibs::control::CatalogEntry, 7> catalog{{
     {{"particles.observe", openas::Effect::read, false}, "The frame, the cloud's fingerprint, how many are in flight (by material), what struck the world in the last step (fastest first) and how many things matter's laws did", parameters_particles_observe, "json", mlibs::control::Cost::instant, "", false, false, false, examples_particles_observe},
     {{"particles.list", openas::Effect::read, false}, "Particles in the order emitted: id, material, place, velocity, age, life left and temperature in kelvin", parameters_particles_list, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_particles_list},
     {{"particles.near", openas::Effect::read, false}, "The particles within a distance of a place, the nearest first, as particles.list gives them", parameters_particles_near, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_particles_near},
-    {{"particles.emit", openas::Effect::reversible, false}, "Particles of a material emitted on the next step: at a place, at a speed — `count` of them, their speeds spread by up to `spread` m/s each way, the same spread every run", parameters_particles_emit, "json", mlibs::control::Cost::instant, "particles.seek to the frame before it took effect", false, false, false, examples_particles_emit, "", then_particles_emit},
-    {{"particles.step", openas::Effect::reversible, false}, "Steps the cloud: flight, the world's surfaces met, one tick of matter's laws", parameters_particles_step, "json", mlibs::control::Cost::bounded, "particles.seek to the frame it began at", false, false, false, examples_particles_step, "", then_particles_step},
-    {{"particles.seek", openas::Effect::reversible, false}, "Returns to a frame within the history kept, bit for bit (a copy of the cloud and the emissions since, played again); what is stepped from there is a new branch", parameters_particles_seek, "json", mlibs::control::Cost::bounded, "none within the cloud: what came after the frame is another branch's", false, false, false, examples_particles_seek, "", then_particles_seek},
+    {{"particles.emit", openas::Effect::reversible, false}, "Particles of a material emitted on the next step: at a place, at a speed — `count` of them, their speeds spread by up to `spread` m/s each way, the same spread every run", parameters_particles_emit, "json", mlibs::control::Cost::instant, "particles.seek to the frame before it took effect", false, false, false, examples_particles_emit, "", next_particles_emit},
+    {{"particles.step", openas::Effect::reversible, false}, "Steps the cloud: flight, the world's surfaces met, one tick of matter's laws", parameters_particles_step, "json", mlibs::control::Cost::bounded, "particles.seek to the frame it began at", false, false, false, examples_particles_step, "", next_particles_step},
+    {{"particles.seek", openas::Effect::reversible, false}, "Returns to a frame within the history kept, bit for bit (a copy of the cloud and the emissions since, played again); what is stepped from there is a new branch", parameters_particles_seek, "json", mlibs::control::Cost::bounded, "none within the cloud: what came after the frame is another branch's", false, false, false, examples_particles_seek, "", next_particles_seek},
     {{"particles.branch", openas::Effect::read, false}, "What would be: the cloud some steps ahead, particles emitted first if `at` and `material` are given (as particles.emit takes them), observed as particles.observe does; the cloud itself untouched", parameters_particles_branch, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_particles_branch},
 }};
 
@@ -116,7 +116,7 @@ inline constexpr mlibs::control::Guide guide{"Read a cloud of particles in fligh
 namespace meng::particles::agent::carried {
 inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "6939\0" "" R"listing({
   "kind": "omui.ops",
-  "version": 1,
+  "version": 2,
   "product": "particles",
   "doc": "Read a cloud of particles in flight — where each is, what it is made of, how hot — and what struck the world, find those near a place, emit more, step it, return to a frame, and ask what would be.",
   "tools": [
@@ -130,15 +130,15 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "6939\0" "" R"lis
      "examples": [{"op":"particles.near","at":[0,0,0],"radius":0.5}],
      "inputSchema": {"type": "object", "properties": {"at": {"description": "[x, y, z]"}, "radius": {"type": "number", "description": "m (1 when none is given)"}, "most": {"type": "integer", "description": "at most this many (64 when none is given; 1024 at most)"}}, "required": ["at"]}},
     {"name": "particles.emit", "description": "Particles of a material emitted on the next step: at a place, at a speed — `count` of them, their speeds spread by up to `spread` m/s each way, the same spread every run", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "particles.seek to the frame before it took effect", "undoable": false, "cancellable": false, "result": "json",
-     "then": [{"why": "step the cloud: they are emitted on the next step", "request": {"op":"particles.step","steps":30}}],
+     "next": [{"why": "step the cloud: they are emitted on the next step", "request": {"op":"particles.step","steps":30}}],
      "examples": [{"op":"particles.emit","at":[0,1,0],"velocity":[0,3,0],"material":"iron","kelvin":1500,"count":20,"spread":1}],
      "inputSchema": {"type": "object", "properties": {"at": {"description": "[x, y, z]"}, "velocity": {"description": "[x, y, z] in m/s ([0, 0, 0] when none is given)"}, "material": {"type": "string", "description": "a material of the world's definition (particles.observe's `materials` lists those in flight)"}, "kelvin": {"type": "number", "description": "how hot (the material's own start when none is given)"}, "life": {"type": "number", "description": "seconds (1 when none is given)"}, "size": {"type": "number", "description": "m across (0.02 when none is given)"}, "count": {"type": "integer", "description": "how many (1 when none is given; 4096 at most)"}, "spread": {"type": "number", "description": "m/s each way added to each one's velocity (0 when none is given)"}}, "required": ["at", "material"]}},
     {"name": "particles.step", "description": "Steps the cloud: flight, the world's surfaces met, one tick of matter's laws", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "particles.seek to the frame it began at", "undoable": false, "cancellable": false, "result": "json",
-     "then": [{"why": "read what happened", "request": {"op":"particles.observe"}}],
+     "next": [{"why": "read what happened", "request": {"op":"particles.observe"}}],
      "examples": [{"op":"particles.step","steps":60}],
      "inputSchema": {"type": "object", "properties": {"steps": {"type": "integer", "description": "how many (1 when none is given)"}}, "required": []}},
     {"name": "particles.seek", "description": "Returns to a frame within the history kept, bit for bit (a copy of the cloud and the emissions since, played again); what is stepped from there is a new branch", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "none within the cloud: what came after the frame is another branch's", "undoable": false, "cancellable": false, "result": "json",
-     "then": [{"why": "read the cloud at the frame returned to", "request": {"op":"particles.observe"}}],
+     "next": [{"why": "read the cloud at the frame returned to", "request": {"op":"particles.observe"}}],
      "examples": [{"op":"particles.seek","frame":60}],
      "inputSchema": {"type": "object", "properties": {"frame": {"type": "integer", "description": "the frame to return to"}}, "required": ["frame"]}},
     {"name": "particles.branch", "description": "What would be: the cloud some steps ahead, particles emitted first if `at` and `material` are given (as particles.emit takes them), observed as particles.observe does; the cloud itself untouched", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",

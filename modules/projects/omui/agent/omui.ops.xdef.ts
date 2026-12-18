@@ -74,7 +74,7 @@ export default defineOps({
     },
     {
       name: "ui.act",
-      then: [{ why: "read what changed in the tree, without reading it all again", request: { op: "ui.changes" } }],
+      next: [{ why: "read what changed in the tree, without reading it all again", request: { op: "ui.changes" } }],
       examples: [
         { node: "main/save", action: "activate" },
         { steps: [{ node: "main/compose", action: "set_value", args: { value: "Milk" } }, { node: "main/add", action: "activate" }], expect: [{ q: { name: "Milk" } }] },
@@ -97,7 +97,7 @@ export default defineOps({
     },
     {
       name: "ui.invoke",
-      then: [{ why: "read what changed in the tree, without reading it all again", request: { op: "ui.changes" } }],
+      next: [{ why: "read what changed in the tree, without reading it all again", request: { op: "ui.changes" } }],
       examples: [{ verb: "save" }],
       effect: "irreversible",
       delegated: true,
@@ -114,7 +114,7 @@ export default defineOps({
     },
     {
       name: "ui.undo",
-      then: [{ why: "read what changed in the tree, without reading it all again", request: { op: "ui.changes" } }],
+      next: [{ why: "read what changed in the tree, without reading it all again", request: { op: "ui.changes" } }],
       effect: "reversible",
       summary: "Take back the last change in a history scope",
       params: [{ name: "scope", type: "node", doc: "a node's undo scope (the window's when absent)", optional: true }, { name: "dry_run", type: "bool", doc: "only say what it would do", optional: true }],
@@ -124,7 +124,7 @@ export default defineOps({
     {
       name: "ui.redo",
       keywords: ["again", "undone", "back"],
-      then: [{ why: "read what changed in the tree, without reading it all again", request: { op: "ui.changes" } }],
+      next: [{ why: "read what changed in the tree, without reading it all again", request: { op: "ui.changes" } }],
       effect: "reversible",
       summary: "Do again what ui.undo took back",
       params: [{ name: "scope", type: "node", optional: true }, { name: "dry_run", type: "bool", doc: "only say what it would do", optional: true }],
@@ -133,7 +133,7 @@ export default defineOps({
     },
     {
       name: "ui.transaction",
-      then: [{ why: "read what changed in the tree, without reading it all again", request: { op: "ui.changes" } }],
+      next: [{ why: "read what changed in the tree, without reading it all again", request: { op: "ui.changes" } }],
       examples: [
         { steps: [{ node: "main/name", action: "set_value", args: { value: "Ada" } }] },
         { steps: [{ node: "main/done", action: "toggle" }], expect: [{ q: { id: "main/done", state: ["checked"] } }] },
@@ -219,7 +219,7 @@ export default defineOps({
     {
       name: "ui.input",
       keywords: ["click", "type", "key", "drag", "scroll", "pointer", "mouse", "keyboard", "press", "person"],
-      then: [{ why: "read what changed in the tree, without reading it all again", request: { op: "ui.changes" } }],
+      next: [{ why: "read what changed in the tree, without reading it all again", request: { op: "ui.changes" } }],
       examples: [{ events: [{ type: "click", at: [24, 24] }] }],
       effect: "reversible",
       summary: "A person's input as their devices give it (pointer, keys, text), delivered a frame at a time; answers what each press hit",

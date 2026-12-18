@@ -1,6 +1,6 @@
 {
   "kind": "omui.ops",
-  "version": 1,
+  "version": 2,
   "product": "video",
   "doc": "Films on exact frame and sample counts: render a description to WebM, Y4M, PNG or WAV, take a still, check a description, probe a file, show the timing. A view's frames are omui's, through a composition that adds them.",
   "tools": [

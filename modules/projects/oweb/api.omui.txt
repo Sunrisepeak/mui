@@ -11,7 +11,14 @@ namespace oweb {
   inline constexpr std::array<mlibs::control::Parameter, 3> parameters_routes_list{…};
   inline constexpr std::array<mlibs::control::Parameter, 5> parameters_page_read{…};
   inline constexpr std::array<mlibs::control::Parameter, 5> parameters_docs_search{…};
+  inline constexpr std::array<std::string_view, 1> examples_site_build{…};
+  inline constexpr std::array<std::string_view, 1> examples_site_describe{…};
+  inline constexpr std::array<std::string_view, 1> examples_page_read{…};
+  inline constexpr std::array<std::string_view, 1> examples_docs_search{…};
   inline constexpr std::array<mlibs::control::CatalogEntry, 5> catalog{…};
+  inline constexpr std::array<std::string_view, 3> steps_read_a_site{…};
+  inline constexpr std::array<std::string_view, 1> steps_build_a_site{…};
+  inline constexpr std::array<mlibs::control::Task, 2> guide_tasks{…};
   inline constexpr mlibs::control::Guide guide{…};
 }
 namespace oweb {

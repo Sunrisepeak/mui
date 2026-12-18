@@ -8,7 +8,7 @@ export import omui.semantic;
 export import :catalog;
 export import :generate;
 export import :broker;
-export import :tasks;
+export import :jobs;
 export import :protocol;
 export import :subject;
 export import :endpoint;

@@ -27,26 +27,40 @@ namespace {
 struct Words {
     std::vector<std::string> latin;   // "install", "omui"
     std::vector<std::string> joined;  // "安装", "装第"
+    std::vector<std::string> dotted;  // "docs.search": a name written with dots is one term
 };
 
 Words words_of(std::string_view text) {
     Words out;
-    std::string run;
+    std::string run, name;
     std::string previous;  // the character outside ASCII just before
     const auto end_run = [&] {
         if (!run.empty()) out.latin.push_back(std::move(run));
         run.clear();
     };
+    const auto end_name = [&] {
+        if (name.contains('.')) out.dotted.push_back(std::move(name));
+        name.clear();
+    };
     for (std::size_t at = 0; at < text.size();) {
         const auto byte = static_cast<unsigned char>(text[at]);
         if (byte < 0x80) {
             previous.clear();
-            if (std::isalnum(byte)) run += static_cast<char>(std::tolower(byte));
-            else end_run();
+            if (std::isalnum(byte)) {
+                run += static_cast<char>(std::tolower(byte));
+                name += static_cast<char>(std::tolower(byte));
+            } else if (byte == '.' && !run.empty() && at + 1 < text.size() && std::isalnum(static_cast<unsigned char>(text[at + 1]))) {
+                end_run();  // a dot between letters joins them into a name (docs.search), its parts words still
+                name += '.';
+            } else {
+                end_run();
+                end_name();
+            }
             ++at;
             continue;
         }
         end_run();
+        end_name();
         std::size_t length = byte >= 0xF0 ? 4 : byte >= 0xE0 ? 3 : 2;
         length = std::min(length, text.size() - at);
         const std::string character(text.substr(at, length));
@@ -55,13 +69,17 @@ Words words_of(std::string_view text) {
         at += length;
     }
     end_run();
+    end_name();
     return out;
 }
 
-// How often a word of the query is in a text's words: whole, or as the beginning of one.
-int count_of(const Words& text, std::string_view word, bool joined) {
+enum class Kind : std::uint8_t { latin, joined, dotted };
+
+// How often a term of the query is in a text's terms: whole, or as the beginning of one (a word, a name).
+int count_of(const Words& text, std::string_view word, Kind kind) {
     int count = 0;
-    for (const std::string& one : joined ? text.joined : text.latin) count += joined ? one == word : one.starts_with(word);
+    for (const std::string& one : kind == Kind::joined ? text.joined : kind == Kind::dotted ? text.dotted : text.latin)
+        count += kind == Kind::joined ? one == word : one.starts_with(word);
     return count;
 }
 
@@ -81,19 +99,49 @@ std::vector<Hit> search(std::span<const Section> sections, std::string_view quer
     }
     std::vector<Hit> hits;
     if (asked.latin.empty() && asked.joined.empty() && single.empty()) return hits;
+    // Each section's words, read once: its title, the headings above it, its text.
+    struct Read {
+        Words title, over, body;
+    };
+    std::vector<Read> read;
+    read.reserve(sections.size());
     for (const Section& section : sections) {
         std::string trail;
         for (const std::string& above : section.trail) trail += above + "\n";
-        const Words title = words_of(section.title), over = words_of(trail), body = words_of(section.text);
+        read.push_back({words_of(section.title), words_of(trail), words_of(section.text)});
+    }
+    // A word few sections hold says more of what is asked than one many hold (the tool kernel's `find` weighs its
+    // words so): each word asked for counts as many times as the sections outnumber those that hold it.
+    const auto rarity = [&](std::string_view word, Kind kind) {
+        std::size_t holders = 0;
+        for (const Read& each : read)
+            if (count_of(each.title, word, kind) + count_of(each.over, word, kind) + count_of(each.body, word, kind) > 0) ++holders;
+        return holders == 0 ? 0.0 : static_cast<double>(read.size()) / static_cast<double>(holders);
+    };
+    // A name asked for with its dots (docs.search) is one term: its parts are not asked for alone.
+    std::vector<std::string> latin;
+    for (const std::string& word : asked.latin)
+        if (std::ranges::none_of(asked.dotted, [&](const std::string& name) {
+                return std::ranges::any_of(std::views::split(std::string_view(name), '.'), [&](const auto part) { return std::string_view(part) == word; });
+            }))
+            latin.push_back(word);
+    std::vector<double> latin_weight, joined_weight, dotted_weight;
+    for (const std::string& word : latin) latin_weight.push_back(rarity(word, Kind::latin));
+    for (const std::string& word : asked.joined) joined_weight.push_back(rarity(word, Kind::joined));
+    for (const std::string& name : asked.dotted) dotted_weight.push_back(rarity(name, Kind::dotted));
+    for (std::size_t index = 0; index < sections.size(); ++index) {
+        const Section& section = sections[index];
+        const auto& [title, over, body] = read[index];
         double score = 0;
         bool all = true;
-        const auto weigh = [&](std::string_view word, bool joined) {
-            const int in_title = count_of(title, word, joined), in_trail = count_of(over, word, joined), in_body = count_of(body, word, joined);
+        const auto weigh = [&](std::string_view word, Kind kind, double weight) {
+            const int in_title = count_of(title, word, kind), in_trail = count_of(over, word, kind), in_body = count_of(body, word, kind);
             if (in_title + in_trail + in_body == 0) all = false;
-            score += 3.0 * in_title + 1.5 * in_trail + std::min(in_body, 5);
+            score += weight * (3.0 * in_title + 1.5 * in_trail + std::min(in_body, 5));
         };
-        for (const std::string& word : asked.latin) weigh(word, false);
-        for (const std::string& word : asked.joined) weigh(word, true);
+        for (std::size_t at = 0; at < latin.size(); ++at) weigh(latin[at], Kind::latin, latin_weight[at]);
+        for (std::size_t at = 0; at < asked.joined.size(); ++at) weigh(asked.joined[at], Kind::joined, joined_weight[at]);
+        for (std::size_t at = 0; at < asked.dotted.size(); ++at) weigh(asked.dotted[at], Kind::dotted, dotted_weight[at]);
         for (const std::string& character : single)
             if (section.title.contains(character)) score += 3;
             else if (section.text.contains(character)) score += 1;
@@ -104,8 +152,9 @@ std::vector<Hit> search(std::span<const Section> sections, std::string_view quer
         for (const auto line : std::views::split(std::string_view(section.text), '\n')) {
             const std::string_view one(line.begin(), line.end());
             const Words in_line = words_of(one);
-            const bool holds = std::ranges::any_of(asked.latin, [&](const std::string& word) { return count_of(in_line, word, false) > 0; }) ||
-                               std::ranges::any_of(asked.joined, [&](const std::string& word) { return count_of(in_line, word, true) > 0; }) ||
+            const bool holds = std::ranges::any_of(latin, [&](const std::string& word) { return count_of(in_line, word, Kind::latin) > 0; }) ||
+                               std::ranges::any_of(asked.joined, [&](const std::string& word) { return count_of(in_line, word, Kind::joined) > 0; }) ||
+                               std::ranges::any_of(asked.dotted, [&](const std::string& name) { return count_of(in_line, name, Kind::dotted) > 0; }) ||
                                std::ranges::any_of(single, [&](const std::string& character) { return one.contains(character); });
             if (excerpt.empty() || holds) excerpt = std::string(one);
             if (holds) break;

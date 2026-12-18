@@ -25,12 +25,12 @@ public:
         static constexpr std::array<control::Parameter, 1> add_parameters{{{"by", "integer", "how much (1 when none is given)", true}}};
         static constexpr std::array<control::Parameter, 1> set_parameters{{{"to", "integer", "the count from now on", false}}};
         static constexpr std::array<std::string_view, 1> set_examples{R"({"op":"counter.set","to":3})"};
-        static constexpr std::array<control::Way, 1> set_then{{{"read the count it has now", R"({"op":"counter.read"})"}}};
+        static constexpr std::array<control::Way, 1> set_next{{{"read the count it has now", R"({"op":"counter.read"})"}}};
         static constexpr std::array<control::CatalogEntry, 4> all{{
             {{"counter.read", openas::Effect::read, false}, "The count", {}, "json", control::Cost::instant, "", false, false, false},
             {{"counter.add", openas::Effect::reversible, false}, "Adds to the count", add_parameters, "json", control::Cost::instant, "counter.add with the opposite", false, false, false},
             {{"counter.reset", openas::Effect::irreversible, false}, "Forgets the count", {}, "json", control::Cost::instant, "", false, false, false, {}, "zero clear"},
-            {{"counter.set", openas::Effect::reversible, false}, "Sets the count", set_parameters, "json", control::Cost::instant, "counter.set to what it was", false, false, false, set_examples, "", set_then},
+            {{"counter.set", openas::Effect::reversible, false}, "Sets the count", set_parameters, "json", control::Cost::instant, "counter.set to what it was", false, false, false, set_examples, "", set_next},
         }};
         return all;
     }
@@ -317,9 +317,9 @@ UTest cases{"agent.subject", [] {
         for (const std::string& way : lacking.next()) expect(eq(ask(session, way).exit_code(), std::int64_t{0})) << way;
         // Done, it says what follows: the reading that shows what the change did. A failure says none.
         const auto done = ask(session, R"({"op":"counter.set","to":5})");
-        const auto then = done.records.back().root()["then"];
-        expect(eq(then.size(), std::size_t{1}) && then[0]["why"].text() == "read the count it has now" && then[0]["request"].dump() == R"({"op":"counter.read"})");
-        expect(!ask(session, R"({"op":"counter.set","to":-1})").records.back().root()["then"] && !ask(session, R"({"op":"counter.read"})").records.back().root()["then"]);
+        const auto next = done.records.back().root()["next"];
+        expect(eq(next.size(), std::size_t{1}) && next[0]["why"].text() == "read the count it has now" && next[0]["request"].dump() == R"({"op":"counter.read"})");
+        expect(!ask(session, R"({"op":"counter.set","to":-1})").records.back().root()["next"] && !ask(session, R"({"op":"counter.read"})").records.back().root()["next"]);
         // The subject's own failure, which names no way out, carries the operation's.
         expect(ask(session, R"({"op":"counter.set","to":-1})").next() == lacking.next());
 

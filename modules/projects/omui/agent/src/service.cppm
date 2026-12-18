@@ -30,9 +30,9 @@ struct EndpointService {
     // Serves what arrived, once a frame; the next frame's input from the connections.
     std::size_t (*pump)(Endpoint& endpoint) = nullptr;
     std::optional<AgentInput> (*take_input)(Endpoint& endpoint) = nullptr;
-    // An application's background tasks (task.*), and their end.
-    TaskBroker* (*tasks)(Runtime& runtime) = nullptr;
-    void (*end_tasks)(TaskBroker* tasks) noexcept = nullptr;
+    // An application's background jobs (job.*), and their end.
+    JobBroker* (*jobs)(Runtime& runtime) = nullptr;
+    void (*end_jobs)(JobBroker* jobs) noexcept = nullptr;
     // What a replay must end as: the semantic tree's hash (a PNG's pixels' is the captures').
     std::string (*tree_hash)(semantic::Tree& tree) = nullptr;
 };

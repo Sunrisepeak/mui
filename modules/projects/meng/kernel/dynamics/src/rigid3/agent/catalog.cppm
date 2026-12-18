@@ -96,22 +96,22 @@ inline constexpr std::array<std::string_view, 1> examples_rigid3_seek{{
 inline constexpr std::array<std::string_view, 1> examples_rigid3_branch{{
     "{\"op\":\"rigid3.branch\",\"steps\":30,\"body\":1,\"impulse\":[0,400,0]}",
 }};
-inline constexpr std::array<mlibs::control::Way, 1> then_rigid3_drive{{
+inline constexpr std::array<mlibs::control::Way, 1> next_rigid3_drive{{
     {"step the world: the motor drives from the next step", "{\"op\":\"rigid3.step\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> then_rigid3_move{{
+inline constexpr std::array<mlibs::control::Way, 1> next_rigid3_move{{
     {"step the world: the character walks from the next step", "{\"op\":\"rigid3.step\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> then_rigid3_jump{{
+inline constexpr std::array<mlibs::control::Way, 1> next_rigid3_jump{{
     {"step the world and see where it lands", "{\"op\":\"rigid3.step\",\"steps\":60}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> then_rigid3_push{{
+inline constexpr std::array<mlibs::control::Way, 1> next_rigid3_push{{
     {"step the world: the push acts on the next step", "{\"op\":\"rigid3.step\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> then_rigid3_step{{
+inline constexpr std::array<mlibs::control::Way, 1> next_rigid3_step{{
     {"read what happened", "{\"op\":\"rigid3.observe\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> then_rigid3_seek{{
+inline constexpr std::array<mlibs::control::Way, 1> next_rigid3_seek{{
     {"read the world at the frame returned to", "{\"op\":\"rigid3.observe\"}"},
 }};
 
@@ -122,14 +122,14 @@ inline constexpr std::array<mlibs::control::CatalogEntry, 14> catalog{{
     {{"rigid3.ray", openas::Effect::read, false}, "The first body a segment meets: which, how far along, where and the surface's normal there", parameters_rigid3_ray, "json", mlibs::control::Cost::instant, "", false, false, false, examples_rigid3_ray},
     {{"rigid3.cast", openas::Effect::read, false}, "The first body a shape swept along a segment meets: which, how far along, where and the surface's normal there", parameters_rigid3_cast, "json", mlibs::control::Cost::instant, "", false, false, false, examples_rigid3_cast},
     {{"rigid3.joints", openas::Effect::read, false}, "Each joint's id, form, bodies (0: the world), value (a hinge's angle, a slider's place, a distance joint's length) and motor, in the order made", {}, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_rigid3_joints},
-    {{"rigid3.drive", openas::Effect::reversible, false}, "A hinge's or a slider's motor, from the next step: off, toward a speed, or toward an angle or a place", parameters_rigid3_drive, "json", mlibs::control::Cost::instant, "rigid3.seek to the frame before it took effect", false, false, false, examples_rigid3_drive, "", then_rigid3_drive},
-    {{"rigid3.move", openas::Effect::reversible, false}, "A character's walk, from the next step until told otherwise: up steps and the slopes it can climb, stuck to the floor going down", parameters_rigid3_move, "json", mlibs::control::Cost::instant, "rigid3.seek to the frame before it took effect", false, false, false, examples_rigid3_move, "", then_rigid3_move},
-    {{"rigid3.jump", openas::Effect::reversible, false}, "A character's jump on the next step, when it stands on the ground (the answer says whether it does now)", parameters_rigid3_jump, "json", mlibs::control::Cost::instant, "rigid3.seek to the frame before it took effect", false, false, false, examples_rigid3_jump, "", then_rigid3_jump},
+    {{"rigid3.drive", openas::Effect::reversible, false}, "A hinge's or a slider's motor, from the next step: off, toward a speed, or toward an angle or a place", parameters_rigid3_drive, "json", mlibs::control::Cost::instant, "rigid3.seek to the frame before it took effect", false, false, false, examples_rigid3_drive, "", next_rigid3_drive},
+    {{"rigid3.move", openas::Effect::reversible, false}, "A character's walk, from the next step until told otherwise: up steps and the slopes it can climb, stuck to the floor going down", parameters_rigid3_move, "json", mlibs::control::Cost::instant, "rigid3.seek to the frame before it took effect", false, false, false, examples_rigid3_move, "", next_rigid3_move},
+    {{"rigid3.jump", openas::Effect::reversible, false}, "A character's jump on the next step, when it stands on the ground (the answer says whether it does now)", parameters_rigid3_jump, "json", mlibs::control::Cost::instant, "rigid3.seek to the frame before it took effect", false, false, false, examples_rigid3_jump, "", next_rigid3_jump},
     {{"rigid3.where", openas::Effect::read, false}, "Where a character is (or every one): its feet, its velocity and walk, and what it stands on", parameters_rigid3_where, "json", mlibs::control::Cost::instant, "", false, false, false, examples_rigid3_where},
     {{"rigid3.ground", openas::Effect::read, false}, "What each character stood on after the last step, in the order of their ids: on the ground, on steep ground, not supported or in the air, and which body", {}, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_rigid3_ground},
-    {{"rigid3.push", openas::Effect::reversible, false}, "An impulse on a body, given on the next step: through its centre of mass, or at a point in the world", parameters_rigid3_push, "json", mlibs::control::Cost::instant, "rigid3.seek to the frame before it took effect", false, false, false, examples_rigid3_push, "", then_rigid3_push},
-    {{"rigid3.step", openas::Effect::reversible, false}, "Steps the world", parameters_rigid3_step, "json", mlibs::control::Cost::bounded, "rigid3.seek to the frame it began at", false, false, false, examples_rigid3_step, "", then_rigid3_step},
-    {{"rigid3.seek", openas::Effect::reversible, false}, "Returns to a frame within the history kept, bit for bit (a checkpoint and the pushes since, played again); what is stepped from there is a new branch", parameters_rigid3_seek, "json", mlibs::control::Cost::bounded, "none within the world: what came after the frame is another branch's", false, false, false, examples_rigid3_seek, "", then_rigid3_seek},
+    {{"rigid3.push", openas::Effect::reversible, false}, "An impulse on a body, given on the next step: through its centre of mass, or at a point in the world", parameters_rigid3_push, "json", mlibs::control::Cost::instant, "rigid3.seek to the frame before it took effect", false, false, false, examples_rigid3_push, "", next_rigid3_push},
+    {{"rigid3.step", openas::Effect::reversible, false}, "Steps the world", parameters_rigid3_step, "json", mlibs::control::Cost::bounded, "rigid3.seek to the frame it began at", false, false, false, examples_rigid3_step, "", next_rigid3_step},
+    {{"rigid3.seek", openas::Effect::reversible, false}, "Returns to a frame within the history kept, bit for bit (a checkpoint and the pushes since, played again); what is stepped from there is a new branch", parameters_rigid3_seek, "json", mlibs::control::Cost::bounded, "none within the world: what came after the frame is another branch's", false, false, false, examples_rigid3_seek, "", next_rigid3_seek},
     {{"rigid3.branch", openas::Effect::read, false}, "What would be: the world some steps ahead, a body pushed first if one is given, observed as rigid3.observe does; the world itself untouched", parameters_rigid3_branch, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_rigid3_branch},
 }};
 
@@ -174,7 +174,7 @@ inline constexpr mlibs::control::Guide guide{"Read a 3D rigid world's bodies, jo
 namespace meng::dynamics::rigid3::agent::carried {
 inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "10725\0" "" R"listing({
   "kind": "omui.ops",
-  "version": 1,
+  "version": 2,
   "product": "rigid3",
   "doc": "Read a 3D rigid world's bodies, joints, characters and what touched what, cast a ray or a shape into it, push a body, drive a joint's motor, walk and jump a character, step it, return to a frame, and ask what would be.",
   "tools": [
@@ -194,15 +194,15 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "10725\0" "" R"li
      "examples": [{"op":"rigid3.joints"}],
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "rigid3.drive", "description": "A hinge's or a slider's motor, from the next step: off, toward a speed, or toward an angle or a place", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "rigid3.seek to the frame before it took effect", "undoable": false, "cancellable": false, "result": "json",
-     "then": [{"why": "step the world: the motor drives from the next step", "request": {"op":"rigid3.step"}}],
+     "next": [{"why": "step the world: the motor drives from the next step", "request": {"op":"rigid3.step"}}],
      "examples": [{"op":"rigid3.drive","joint":1,"mode":"velocity","target":2}],
      "inputSchema": {"type": "object", "properties": {"joint": {"type": "integer", "description": "the joint's id"}, "mode": {"type": "string", "description": "off, velocity (the default) or position"}, "target": {"type": "number", "description": "rad/s or m/s (velocity), rad or m (position)"}}, "required": ["joint"]}},
     {"name": "rigid3.move", "description": "A character's walk, from the next step until told otherwise: up steps and the slopes it can climb, stuck to the floor going down", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "rigid3.seek to the frame before it took effect", "undoable": false, "cancellable": false, "result": "json",
-     "then": [{"why": "step the world: the character walks from the next step", "request": {"op":"rigid3.step"}}],
+     "next": [{"why": "step the world: the character walks from the next step", "request": {"op":"rigid3.step"}}],
      "examples": [{"op":"rigid3.move","character":1,"velocity":[2,0,0]}],
      "inputSchema": {"type": "object", "properties": {"character": {"type": "integer", "description": "the character's id"}, "velocity": {"description": "[x, y, z] in m/s; y is left to gravity and jumps"}}, "required": ["character", "velocity"]}},
     {"name": "rigid3.jump", "description": "A character's jump on the next step, when it stands on the ground (the answer says whether it does now)", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "rigid3.seek to the frame before it took effect", "undoable": false, "cancellable": false, "result": "json",
-     "then": [{"why": "step the world and see where it lands", "request": {"op":"rigid3.step","steps":60}}],
+     "next": [{"why": "step the world and see where it lands", "request": {"op":"rigid3.step","steps":60}}],
      "examples": [{"op":"rigid3.jump","character":1,"speed":5}],
      "inputSchema": {"type": "object", "properties": {"character": {"type": "integer", "description": "the character's id"}, "speed": {"type": "number", "description": "m/s upward (5 when none is given)"}}, "required": ["character"]}},
     {"name": "rigid3.where", "description": "Where a character is (or every one): its feet, its velocity and walk, and what it stands on", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
@@ -212,15 +212,15 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "10725\0" "" R"li
      "examples": [{"op":"rigid3.ground"}],
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "rigid3.push", "description": "An impulse on a body, given on the next step: through its centre of mass, or at a point in the world", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "rigid3.seek to the frame before it took effect", "undoable": false, "cancellable": false, "result": "json",
-     "then": [{"why": "step the world: the push acts on the next step", "request": {"op":"rigid3.step"}}],
+     "next": [{"why": "step the world: the push acts on the next step", "request": {"op":"rigid3.step"}}],
      "examples": [{"op":"rigid3.push","body":1,"impulse":[0,400,0]}],
      "inputSchema": {"type": "object", "properties": {"body": {"type": "integer", "description": "the body's id"}, "impulse": {"description": "[x, y, z], in newton seconds"}, "at": {"description": "[x, y, z], where in the world it is given (its centre of mass when none is given)"}}, "required": ["body", "impulse"]}},
     {"name": "rigid3.step", "description": "Steps the world", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "rigid3.seek to the frame it began at", "undoable": false, "cancellable": false, "result": "json",
-     "then": [{"why": "read what happened", "request": {"op":"rigid3.observe"}}],
+     "next": [{"why": "read what happened", "request": {"op":"rigid3.observe"}}],
      "examples": [{"op":"rigid3.step","steps":30}],
      "inputSchema": {"type": "object", "properties": {"steps": {"type": "integer", "description": "how many (1 when none is given)"}}, "required": []}},
     {"name": "rigid3.seek", "description": "Returns to a frame within the history kept, bit for bit (a checkpoint and the pushes since, played again); what is stepped from there is a new branch", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "none within the world: what came after the frame is another branch's", "undoable": false, "cancellable": false, "result": "json",
-     "then": [{"why": "read the world at the frame returned to", "request": {"op":"rigid3.observe"}}],
+     "next": [{"why": "read the world at the frame returned to", "request": {"op":"rigid3.observe"}}],
      "examples": [{"op":"rigid3.seek","frame":120}],
      "inputSchema": {"type": "object", "properties": {"frame": {"type": "integer", "description": "the frame to return to"}}, "required": ["frame"]}},
     {"name": "rigid3.branch", "description": "What would be: the world some steps ahead, a body pushed first if one is given, observed as rigid3.observe does; the world itself untouched", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",

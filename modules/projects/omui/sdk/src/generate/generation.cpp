@@ -359,7 +359,7 @@ struct Generation::Impl {
         std::string document;
         const std::string code = text_arg(args, "code");
         const bool background = args.get("background") && args.get("background")->as_bool();
-        if (background && !options.tasks) return std::unexpected(std::string("this host runs no background tasks: draft without `background`"));
+        if (background && !options.jobs) return std::unexpected(std::string("this host runs no background jobs: draft without `background`"));
         if (!code.empty()) {
             if (options.openness == Openness::data) return std::unexpected(std::string("generation here takes data only: a view document, not code"));
             if (!options.evaluate) return std::unexpected(std::string("this host runs no generated code: send a view document"));
@@ -440,9 +440,9 @@ struct Generation::Impl {
         Invocation asked = runtime.current_invocation().value_or(Invocation{});
         const std::weak_ptr<Impl> alive = self;
         EvaluateFn evaluate = language.empty() ? EvaluateFn{} : options.evaluate;
-        const std::string id = options.tasks->submit(
+        const std::string id = options.jobs->submit(
             {.name = std::format("a draft for {}{}", surface, commit_now ? ", committed" : ""),
-             .work = [alive, surface, text = std::move(text), language, evaluate, commit_now, asked](std::stop_token stop, Progress& progress) -> TaskWork {
+             .work = [alive, surface, text = std::move(text), language, evaluate, commit_now, asked](std::stop_token stop, Progress& progress) -> JobWork {
                  std::string document = text;
                  if (evaluate) {
                      progress.set(0.1, "evaluating the code");
@@ -452,7 +452,7 @@ struct Generation::Impl {
                  }
                  if (stop.stop_requested()) return std::unexpected(std::string("cancelled"));
                  progress.set(0.8, "checking and preparing");
-                 return TaskCommit([alive, surface, document = std::move(document), commit_now, asked]() -> VerbResult {
+                 return JobCommit([alive, surface, document = std::move(document), commit_now, asked]() -> VerbResult {
                      const auto impl = alive.lock();
                      if (!impl) return std::unexpected(std::string("the application's generation is gone"));
                      Invocation call = asked;
@@ -469,7 +469,7 @@ struct Generation::Impl {
                      return out.set("version", *committed.data_value()->get("version"));
                  });
              }});
-        return Value{}.set("task", id).set("surface", surface).set("stage", "submitted");
+        return Value{}.set("job", id).set("surface", surface).set("stage", "submitted");
     }
 
     VerbResult preview(const Value& args) {

@@ -21,8 +21,8 @@ std::expected<VectorCapture, ViewFailure> capture(const Runtime& runtime, const 
 }
 std::expected<std::vector<std::uint8_t>, std::string> png(const mlibs::image::View& pixels) { return mlibs::image::encode_png(pixels); }
 std::expected<mlibs::image::Image, std::string> decode(std::span<const std::uint8_t> bytes) { return mlibs::image::decode_png(bytes); }
-TaskBroker* make_tasks(Runtime& runtime) { return new TaskBroker(runtime); }
-void end_tasks(TaskBroker* broker) noexcept { delete broker; }
+JobBroker* make_jobs(Runtime& runtime) { return new JobBroker(runtime); }
+void end_jobs(JobBroker* broker) noexcept { delete broker; }
 std::string hash_of_tree(semantic::Tree& tree) { return tree_hash(tree); }
 std::expected<std::string, AgentFailure> hash_of_pixels(std::span<const std::uint8_t> bytes) { return pixels_hash(bytes); }
 
@@ -38,8 +38,8 @@ void install_endpoint() {
                                          .stop = &stop,
                                          .pump = &pump,
                                          .take_input = &take_input,
-                                         .tasks = &make_tasks,
-                                         .end_tasks = &end_tasks,
+                                         .jobs = &make_jobs,
+                                         .end_jobs = &end_jobs,
                                          .tree_hash = &hash_of_tree};
     mlibs::compose::Composition& composition = mlibs::compose::process();
     if (composition.get(endpoint_slot) == &service) return;

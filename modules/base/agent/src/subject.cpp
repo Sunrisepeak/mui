@@ -388,10 +388,10 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         }
     // A failure the subject answers without a way out still carries the operation's.
     answer.otherwise(ways_of(*found));
-    if (!found->then.empty()) {
+    if (!found->next.empty()) {
         std::string follows = "[";
-        for (const mlibs::control::Way& way : found->then) follows += std::format("{}{}", follows.size() > 1 ? "," : "", way_out(way.why, way.request));
-        answer.then(follows + "]");
+        for (const mlibs::control::Way& way : found->next) follows += std::format("{}{}", follows.size() > 1 ? "," : "", way_out(way.why, way.request));
+        answer.next(follows + "]");
     }
     // Who asks is the session's to say: its owner when it has one, never the line's own claim.
     Request decided = request;

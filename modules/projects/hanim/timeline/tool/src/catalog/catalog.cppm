@@ -27,41 +27,64 @@ inline constexpr std::array<mlibs::control::Parameter, 8> parameters_timeline_ed
 inline constexpr std::array<mlibs::control::Parameter, 1> parameters_timeline_undo{{
     {"file", "path", "", false},
 }};
+inline constexpr std::array<std::string_view, 1> examples_timeline_at{{
+    "{\"op\":\"timeline.at\",\"file\":\"short.timeline.xdef.json\",\"time\":\"1s\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_timeline_edit{{
+    "{\"op\":\"timeline.edit\",\"file\":\"short.timeline.xdef.json\",\"edit\":\"split\",\"track\":0,\"clip\":0,\"at\":\"15f\",\"dry_run\":true}",
+}};
 
 // Check timelines, read what plays at a moment, make the usual edits and take them back.
 inline constexpr std::array<mlibs::control::CatalogEntry, 4> catalog{{
     {{"timeline.check", openas::Effect::read, false}, "The timeline (rate, size, tracks and clips, markers, length), or every problem at its line and column", parameters_timeline_check, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
-    {{"timeline.at", openas::Effect::read, false}, "What plays at a moment: each clip, where in its source, at what level", parameters_timeline_at, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
-    {{"timeline.edit", openas::Effect::reversible, false}, "Split, trim, move, remove or ripple-remove a clip; the file written as the edit leaves it (or only said, with dry_run)", parameters_timeline_edit, "json", mlibs::control::Cost::instant, "timeline.undo", false, false, false, {}},
+    {{"timeline.at", openas::Effect::read, false}, "What plays at a moment: each clip, where in its source, at what level", parameters_timeline_at, "json", mlibs::control::Cost::instant, "", false, false, false, examples_timeline_at},
+    {{"timeline.edit", openas::Effect::reversible, false}, "Split, trim, move, remove or ripple-remove a clip; the file written as the edit leaves it (or only said, with dry_run)", parameters_timeline_edit, "json", mlibs::control::Cost::instant, "timeline.undo", false, false, false, examples_timeline_edit},
     {{"timeline.undo", openas::Effect::reversible, false}, "Take back the last edit this command made to the file (its text before it restored exactly; the last 64 kept)", parameters_timeline_undo, "json", mlibs::control::Cost::instant, "make the edit again (timeline.edit)", false, false, false, {}},
 }};
 
-inline constexpr mlibs::control::Guide guide{"Check timelines, read what plays at a moment, make the usual edits and take them back.", {}};
+inline constexpr std::array<std::string_view, 3> steps_cut_a_clip{{
+    "{\"op\":\"timeline.at\",\"file\":\"short.timeline.xdef.json\",\"time\":\"1s\"}",
+    "{\"op\":\"timeline.edit\",\"file\":\"short.timeline.xdef.json\",\"edit\":\"split\",\"track\":0,\"clip\":0,\"at\":\"15f\",\"dry_run\":true}",
+    "{\"op\":\"timeline.edit\",\"file\":\"short.timeline.xdef.json\",\"edit\":\"split\",\"track\":0,\"clip\":0,\"at\":\"15f\"}",
+}};
+inline constexpr std::array<mlibs::control::Task, 1> guide_tasks{{
+    {"cut-a-clip", "See what plays, try a split, then make it (timeline.undo takes it back)", steps_cut_a_clip},
+}};
+inline constexpr mlibs::control::Guide guide{"Check timelines, read what plays at a moment, make the usual edits and take them back.", guide_tasks};
 }  // namespace hanim::timeline::tool
 
 // The listing (timeline.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace hanim::timeline::tool::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "2790\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "3469\0" "" R"listing({
   "kind": "omui.ops",
-  "version": 1,
+  "version": 2,
   "product": "timeline",
   "doc": "Check timelines, read what plays at a moment, make the usual edits and take them back.",
   "tools": [
     {"name": "timeline.check", "description": "The timeline (rate, size, tracks and clips, markers, length), or every problem at its line and column", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path: a *.timeline.xdef.json (what a .timeline.xdef.ts evaluates to: xdef snapshot)"}}, "required": ["file"]}},
     {"name": "timeline.at", "description": "What plays at a moment: each clip, where in its source, at what level", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"timeline.at","file":"short.timeline.xdef.json","time":"1s"}],
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}, "time": {"type": "string", "description": "90f, 1.5s, 250ms or 123fl"}}, "required": ["file", "time"]}},
     {"name": "timeline.edit", "description": "Split, trim, move, remove or ripple-remove a clip; the file written as the edit leaves it (or only said, with dry_run)", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "timeline.undo", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"timeline.edit","file":"short.timeline.xdef.json","edit":"split","track":0,"clip":0,"at":"15f","dry_run":true}],
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}, "edit": {"type": "string", "description": "split, trim, move, remove or ripple-remove"}, "track": {"type": "integer", "description": "the track's index (0: the first)"}, "clip": {"type": "integer", "description": "the clip's index on its track"}, "at": {"type": "string", "description": "split: where; trim: the new start; move: the new start"}, "length": {"type": "string", "description": "trim: the new length"}, "to_track": {"type": "integer", "description": "move: another track of its kind"}, "dry_run": {"type": "boolean", "description": "only say what it would leave"}}, "required": ["file", "edit", "track", "clip"]}},
     {"name": "timeline.undo", "description": "Take back the last edit this command made to the file (its text before it restored exactly; the last 64 kept)", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "make the edit again (timeline.edit)", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}}, "required": ["file"]}}
   ],
-  "tiers": []
+  "tiers": [],
+  "tasks": [
+    {"name": "cut-a-clip", "summary": "See what plays, try a split, then make it (timeline.undo takes it back)", "steps": [
+      {"op":"timeline.at","file":"short.timeline.xdef.json","time":"1s"},
+      {"op":"timeline.edit","file":"short.timeline.xdef.json","edit":"split","track":0,"clip":0,"at":"15f","dry_run":true},
+      {"op":"timeline.edit","file":"short.timeline.xdef.json","edit":"split","track":0,"clip":0,"at":"15f"}
+    ]}
+  ]
 }
 )listing";
 }  // namespace hanim::timeline::tool::carried
 
 export namespace hanim::timeline::tool {
-inline constexpr std::string_view listing{carried::listing + 22, 2790};
+inline constexpr std::string_view listing{carried::listing + 22, 3469};
 }  // namespace hanim::timeline::tool

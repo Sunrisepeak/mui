@@ -467,10 +467,7 @@ int bake_or_check(bool bake, const std::filesystem::path& dir, std::ostream& rec
 namespace gongfu::studio {
 
 mlibs::control::Guide Studio::guide() const noexcept {
-    static constexpr std::array<std::string_view, 2> keep{R"({"op":"fighter.check","dir":"showcase/fighting/fighters"})",
-                                                          R"({"op":"fighter.bake","dir":"showcase/fighting/fighters"})"};
-    static constexpr std::array<mlibs::control::Task, 1> tasks{{{"keep-the-bakes-current", "Whether the baked hurtboxes are current, then bake them again", keep}}};
-    return {ops::guide.about, tasks};
+    return ::gongfu::studio::ops::guide;  // the catalog's: its doc and its tasks
 }
 
 void Studio::operate(std::string_view op, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) {

@@ -158,4 +158,11 @@ export default defineOps({
       undo: "none: delete the package it wrote",
     },
   ],
+  tasks: [
+    {
+      name: "a-first-project",
+      summary: "What is installed, a project from a template, then built",
+      steps: [{ op: "omui.doctor" }, { op: "omui.new", name: "hello" }, { op: "omui.build" }],
+    },
+  ],
 });

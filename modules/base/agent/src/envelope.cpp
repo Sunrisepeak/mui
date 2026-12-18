@@ -58,9 +58,9 @@ void Answer::record(std::string_view kind, std::string_view members) {
             text_ = parsed->root()["text"].text().value_or("");
         }
     }
-    // A success says what follows it — whoever writes the result (a subject that speaks records writes its own).
-    if (kind == "result" && !then_.empty() && (members.contains("\"exitCode\":0,") || members.ends_with("\"exitCode\":0")) && !members.contains("\"then\":"))
-        line += std::format(",\"then\":{}", then_);
+    // A success says what to send next — whoever writes the result (a subject that speaks records writes its own).
+    if (kind == "result" && !next_.empty() && (members.contains("\"exitCode\":0,") || members.ends_with("\"exitCode\":0")) && !members.contains("\"next\":"))
+        line += std::format(",\"next\":{}", next_);
     line += '}';
     reply_(line);
     if (kind == "result") {

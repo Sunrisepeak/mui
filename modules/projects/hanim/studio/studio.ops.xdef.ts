@@ -80,4 +80,14 @@ export default defineOps({
       undo: "delete the written files",
     },
   ],
+  tasks: [
+    {
+      name: "check-and-look",
+      summary: "Check a document, then look at five of its frames",
+      steps: [
+        { op: "document.check", file: "studio/examples/01-rise.animation.xdef.json" },
+        { op: "document.render", file: "studio/examples/01-rise.animation.xdef.json", out: "rise", frames: 5 },
+      ],
+    },
+  ],
 });

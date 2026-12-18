@@ -73,13 +73,22 @@ inline constexpr std::array<mlibs::control::Parameter, 1> parameters_omui_remove
 inline constexpr std::array<mlibs::control::Parameter, 1> parameters_omui_package{{
     {"format", "string", "a format mcpp pack makes (dist-toy: a Bilibili Toy page)", true},
 }};
+inline constexpr std::array<std::string_view, 1> examples_omui_doctor{{
+    "{\"op\":\"omui.doctor\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_omui_new{{
+    "{\"op\":\"omui.new\",\"name\":\"hello\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_omui_build{{
+    "{\"op\":\"omui.build\"}",
+}};
 
 // The project's commands: create, build, test, check, describe, package; dependencies and tools.
 inline constexpr std::array<mlibs::control::CatalogEntry, 21> catalog{{
-    {{"omui.doctor", openas::Effect::read, false}, "Which tools are there and which are missing, and the project's health: the general rules, the workspace's and omui's profiles (an app, an extension), each finding with its fix", parameters_omui_doctor, "json", mlibs::control::Cost::bounded, "", false, false, false, {}, "health rules profile conventions"},
+    {{"omui.doctor", openas::Effect::read, false}, "Which tools are there and which are missing, and the project's health: the general rules, the workspace's and omui's profiles (an app, an extension), each finding with its fix", parameters_omui_doctor, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_omui_doctor, "health rules profile conventions"},
     {{"omui.templates", openas::Effect::read, false}, "The templates a project is made from, and what each makes", {}, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
-    {{"omui.new", openas::Effect::irreversible, false}, "A new project from a template (app-ts by default): a directory of files, written beside the one the server runs in", parameters_omui_new, "json", mlibs::control::Cost::heavy, "none: delete the directory it made", false, false, false, {}},
-    {{"omui.build", openas::Effect::reversible, false}, "Builds the project (mcpp build): its outputs under target/, nothing else changed", parameters_omui_build, "json", mlibs::control::Cost::heavy, "none needed: target/ is the build's own", false, false, false, {}},
+    {{"omui.new", openas::Effect::irreversible, false}, "A new project from a template (app-ts by default): a directory of files, written beside the one the server runs in", parameters_omui_new, "json", mlibs::control::Cost::heavy, "none: delete the directory it made", false, false, false, examples_omui_new},
+    {{"omui.build", openas::Effect::reversible, false}, "Builds the project (mcpp build): its outputs under target/, nothing else changed", parameters_omui_build, "json", mlibs::control::Cost::heavy, "none needed: target/ is the build's own", false, false, false, examples_omui_build},
     {{"omui.test", openas::Effect::reversible, false}, "Runs the project's tests (mtest): which passed, which failed and where", parameters_omui_test, "json", mlibs::control::Cost::heavy, "none needed: tests change nothing they keep", false, false, false, {}},
     {{"omui.dev", openas::Effect::reversible, false}, "Runs the application in development mode: hot reload and the agent endpoint; with Meng Studio in the project, its development player — the application its own designer, a person and an agent design it live (D-149) — or, for an application in C++, its development host, rebuilt as its sources change (W16); without it, says how to add it", parameters_omui_dev, "json", mlibs::control::Cost::heavy, "none needed: it ends when stopped", false, false, false, {}, "", {}, true},
     {{"omui.run", openas::Effect::reversible, false}, "Runs the application as it ships (mcpp run); after --, its own switches: --headless, --png FILE, --serve …", parameters_omui_run, "json", mlibs::control::Cost::heavy, "none needed: it ends when stopped", false, false, false, {}, "", {}, true},
@@ -99,26 +108,37 @@ inline constexpr std::array<mlibs::control::CatalogEntry, 21> catalog{{
     {{"omui.package", openas::Effect::irreversible, false}, "Packages the application for people to install (mcpp pack): an artifact written to keep and hand out", parameters_omui_package, "json", mlibs::control::Cost::heavy, "none: delete the package it wrote", false, false, false, {}},
 }};
 
-inline constexpr mlibs::control::Guide guide{"The project's commands: create, build, test, check, describe, package; dependencies and tools.", {}};
+inline constexpr std::array<std::string_view, 3> steps_a_first_project{{
+    "{\"op\":\"omui.doctor\"}",
+    "{\"op\":\"omui.new\",\"name\":\"hello\"}",
+    "{\"op\":\"omui.build\"}",
+}};
+inline constexpr std::array<mlibs::control::Task, 1> guide_tasks{{
+    {"a-first-project", "What is installed, a project from a template, then built", steps_a_first_project},
+}};
+inline constexpr mlibs::control::Guide guide{"The project's commands: create, build, test, check, describe, package; dependencies and tools.", guide_tasks};
 }  // namespace omui::cli::ops
 
 // The listing (omui-cli.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace omui::cli::ops::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "12694\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "13061\0" "" R"listing({
   "kind": "omui.ops",
-  "version": 1,
+  "version": 2,
   "product": "omui-cli",
   "doc": "The project's commands: create, build, test, check, describe, package; dependencies and tools.",
   "tools": [
     {"name": "omui.doctor", "description": "Which tools are there and which are missing, and the project's health: the general rules, the workspace's and omui's profiles (an app, an extension), each finding with its fix", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"omui.doctor"}],
      "keywords": ["health", "rules", "profile", "conventions"],
      "inputSchema": {"type": "object", "properties": {"dir": {"type": "string", "description": "a file or directory path: the project (default: here)"}}, "required": []}},
     {"name": "omui.templates", "description": "The templates a project is made from, and what each makes", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "omui.new", "description": "A new project from a template (app-ts by default): a directory of files, written beside the one the server runs in", "effect": "irreversible", "person": false, "delegated": false, "cost": "heavy", "undo": "none: delete the directory it made", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"omui.new","name":"hello"}],
      "inputSchema": {"type": "object", "properties": {"name": {"type": "string", "description": "the project's name and directory"}, "template": {"type": "string", "description": "app-ts, app-cpp, component, native or theme; or <package>:<name>, a template another package carries (oweb:docs: a site of documents)"}}, "required": ["name"]}},
     {"name": "omui.build", "description": "Builds the project (mcpp build): its outputs under target/, nothing else changed", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "none needed: target/ is the build's own", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"omui.build"}],
      "inputSchema": {"type": "object", "properties": {"release": {"type": "boolean", "description": "the release profile (no designer linked)"}, "web": {"type": "boolean", "description": "the page on the Web instead (D-236): the program run natively writes its first screen as static HTML (target/web/<program>.static.html), then mcpp pack --target wasm32-emscripten --release --pkg-format dist-toy packs it with the page"}, "lang": {"type": "string", "description": "with web: the language of the first screen and the page (en, zh-CN)"}, "look": {"type": "boolean", "description": "with web: the static HTML carries the look of the frame it was read from — each element its node's layout, faces and colours — so the page before the program is set as the program will draw it (UI5)"}, "rest": {"description": "words passed on to mcpp build as they are (after --)"}}, "required": []}},
     {"name": "omui.test", "description": "Runs the project's tests (mtest): which passed, which failed and where", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "none needed: tests change nothing they keep", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"rest": {"description": "words passed on to mcpp test as they are (after --: which cases)"}}, "required": []}},
@@ -155,11 +175,18 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "12694\0" "" R"li
     {"name": "omui.package", "description": "Packages the application for people to install (mcpp pack): an artifact written to keep and hand out", "effect": "irreversible", "person": false, "delegated": false, "cost": "heavy", "undo": "none: delete the package it wrote", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"format": {"type": "string", "description": "a format mcpp pack makes (dist-toy: a Bilibili Toy page)"}}, "required": []}}
   ],
-  "tiers": []
+  "tiers": [],
+  "tasks": [
+    {"name": "a-first-project", "summary": "What is installed, a project from a template, then built", "steps": [
+      {"op":"omui.doctor"},
+      {"op":"omui.new","name":"hello"},
+      {"op":"omui.build"}
+    ]}
+  ]
 }
 )listing";
 }  // namespace omui::cli::ops::carried
 
 export namespace omui::cli::ops {
-inline constexpr std::string_view listing{carried::listing + 23, 12694};
+inline constexpr std::string_view listing{carried::listing + 23, 13061};
 }  // namespace omui::cli::ops

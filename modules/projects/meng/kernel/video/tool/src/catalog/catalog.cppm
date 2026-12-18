@@ -66,7 +66,7 @@ inline constexpr mlibs::control::Guide guide{"Films on exact frame and sample co
 namespace meng::video::tool::carried {
 inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "5262\0" "" R"listing({
   "kind": "omui.ops",
-  "version": 1,
+  "version": 2,
   "product": "video",
   "doc": "Films on exact frame and sample counts: render a description to WebM, Y4M, PNG or WAV, take a still, check a description, probe a file, show the timing. A view's frames are omui's, through a composition that adds them.",
   "tools": [

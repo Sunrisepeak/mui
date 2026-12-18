@@ -110,7 +110,7 @@ namespace mlibs::agent {
     void fail(std::string_view code, std::string_view text, int exit_code = openas::exit_code::failed, std::string_view next = {…});
     template <mlibs::error::Code C, class Where> void fail(const mlibs::error::Error<C, Where>& failure, int exit_code = openas::exit_code::failed, std::string_view next = {…});
     void otherwise(std::string next);
-    void then(std::string follows);
+    void next(std::string follows);
     void fact(std::uint64_t number);
     void ended(std::function<void(std::string_view code, std::string_view text)> told);
     [[nodiscard]] bool finished() const noexcept;

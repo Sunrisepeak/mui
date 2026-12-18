@@ -58,7 +58,7 @@ inline constexpr mlibs::control::Guide guide{"Check and preview pixel effects th
 namespace mrender::tool::carried {
 inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "5267\0" "" R"listing({
   "kind": "omui.ops",
-  "version": 1,
+  "version": 2,
   "product": "mrender",
   "doc": "Check and preview pixel effects through the real GPU renderer, run the render contract's conformance suite on this machine's device, describe the device, look at a glTF model beside another renderer's picture of it.",
   "tools": [

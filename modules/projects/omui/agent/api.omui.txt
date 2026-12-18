@@ -5,7 +5,7 @@ export import omui.semantic;
 export import :catalog;
 export import :generate;
 export import :broker;
-export import :tasks;
+export import :jobs;
 export import :protocol;
 export import :subject;
 export import :endpoint;
@@ -22,18 +22,18 @@ namespace omui::agent {
     void set(double fraction, std::string doing = {…});
     [[nodiscard]] std::pair<double, std::string> get() const;
   };
-  using TaskCommit = std::function<VerbResult()>;
-  using TaskWork = std::expected<TaskCommit, Failure>;
-  struct TaskSpec {
+  using JobCommit = std::function<VerbResult()>;
+  using JobWork = std::expected<JobCommit, Failure>;
+  struct JobSpec {
     std::string name;
-    std::function<TaskWork(std::stop_token, Progress&)> work;
+    std::function<JobWork(std::stop_token, Progress&)> work;
   };
-  class TaskBroker {
-    explicit TaskBroker(Runtime& runtime);
-    ~TaskBroker();
-    TaskBroker(const TaskBroker&) = delete;
-    TaskBroker& operator=(const TaskBroker&) = delete;
-    std::string submit(TaskSpec spec);
+  class JobBroker {
+    explicit JobBroker(Runtime& runtime);
+    ~JobBroker();
+    JobBroker(const JobBroker&) = delete;
+    JobBroker& operator=(const JobBroker&) = delete;
+    std::string submit(JobSpec spec);
     bool cancel(std::string_view id);
     [[nodiscard]] Value status(std::string_view id) const;
     [[nodiscard]] Value list(bool all) const;
@@ -89,12 +89,12 @@ namespace omui::agent {
   inline constexpr std::array<std::string_view, 1> examples_ui_timeline{…};
   inline constexpr std::array<std::string_view, 1> examples_ui_drew{…};
   inline constexpr std::array<std::string_view, 1> examples_ui_profile{…};
-  inline constexpr std::array<mlibs::control::Way, 1> then_ui_act{…};
-  inline constexpr std::array<mlibs::control::Way, 1> then_ui_invoke{…};
-  inline constexpr std::array<mlibs::control::Way, 1> then_ui_undo{…};
-  inline constexpr std::array<mlibs::control::Way, 1> then_ui_redo{…};
-  inline constexpr std::array<mlibs::control::Way, 1> then_ui_transaction{…};
-  inline constexpr std::array<mlibs::control::Way, 1> then_ui_input{…};
+  inline constexpr std::array<mlibs::control::Way, 1> next_ui_act{…};
+  inline constexpr std::array<mlibs::control::Way, 1> next_ui_invoke{…};
+  inline constexpr std::array<mlibs::control::Way, 1> next_ui_undo{…};
+  inline constexpr std::array<mlibs::control::Way, 1> next_ui_redo{…};
+  inline constexpr std::array<mlibs::control::Way, 1> next_ui_transaction{…};
+  inline constexpr std::array<mlibs::control::Way, 1> next_ui_input{…};
   inline constexpr std::array<mlibs::control::CatalogEntry, 32> catalog{…};
   inline constexpr std::array<std::string_view, 2> steps_see_what_is_here{…};
   inline constexpr std::array<std::string_view, 1> steps_find_a_node{…};
@@ -171,6 +171,17 @@ namespace omui::agent::generate {
 namespace omui::agent::generate {
   inline constexpr std::string_view listing{…};
 }
+== omui.agent:jobs
+namespace omui::agent::jobs {
+  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_job_list{…};
+  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_job_status{…};
+  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_job_cancel{…};
+  inline constexpr std::array<mlibs::control::CatalogEntry, 3> catalog{…};
+  inline constexpr mlibs::control::Guide guide{…};
+}
+namespace omui::agent::jobs {
+  inline constexpr std::string_view listing{…};
+}
 == omui.agent:protocol
 namespace omui::agent {
   inline constexpr std::string_view interface_name = "openmui.tree@0.1";
@@ -229,8 +240,8 @@ namespace omui::agent {
     void (*stop)(Endpoint& endpoint) = nullptr;
     std::size_t (*pump)(Endpoint& endpoint) = nullptr;
     std::optional<AgentInput> (*take_input)(Endpoint& endpoint) = nullptr;
-    TaskBroker* (*tasks)(Runtime& runtime) = nullptr;
-    void (*end_tasks)(TaskBroker* tasks) noexcept = nullptr;
+    JobBroker* (*jobs)(Runtime& runtime) = nullptr;
+    void (*end_jobs)(JobBroker* jobs) noexcept = nullptr;
     std::string (*tree_hash)(semantic::Tree& tree) = nullptr;
   };
   inline constexpr mlibs::compose::Slot<EndpointService> endpoint_slot{…};
@@ -289,15 +300,4 @@ namespace omui::agent {
     [[nodiscard]] Protocol& protocol() noexcept;
     void keep_facts_in(std::shared_ptr<mlibs::agent::Facts> facts);
   };
-}
-== omui.agent:tasks
-namespace omui::agent::tasks {
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_task_list{…};
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_task_status{…};
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_task_cancel{…};
-  inline constexpr std::array<mlibs::control::CatalogEntry, 3> catalog{…};
-  inline constexpr mlibs::control::Guide guide{…};
-}
-namespace omui::agent::tasks {
-  inline constexpr std::string_view listing{…};
 }

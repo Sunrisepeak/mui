@@ -664,9 +664,7 @@ void Project::operate(std::string_view op, const mlibs::agent::Request& request,
 }
 
 mlibs::control::Guide Project::guide() const noexcept {
-    static constexpr std::array<std::string_view, 3> begin{R"({"op":"omui.doctor"})", R"({"op":"omui.new","name":"hello"})", R"({"op":"omui.build"})"};
-    static constexpr std::array<mlibs::control::Task, 1> tasks{{{"a-first-project", "What is installed, a project from a template, then built", begin}}};
-    return {"The project's commands: create, build, test, check, describe, package; dependencies and tools.", tasks};
+    return ::omui::cli::ops::guide;  // the catalog's: its doc and its tasks
 }
 
 }  // namespace omui::cli

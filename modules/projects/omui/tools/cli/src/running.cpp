@@ -168,10 +168,10 @@ int operate_running(std::vector<std::string> words, const Transport& send, std::
     }
     Running ui("ui", agent::catalog, agent::guide, agent::listing, send);
     Running generate("generate", agent::generate::catalog, agent::generate::guide, agent::generate::listing, send);
-    Running task("task", agent::tasks::catalog, agent::tasks::guide, agent::tasks::listing, send);
+    Running job("job", agent::jobs::catalog, agent::jobs::guide, agent::jobs::listing, send);
     // The catalogs a tool above carries (Meng Studio's design.*), each a subject beside the protocol's.
     std::vector<std::unique_ptr<Running>> carried_here;
-    std::vector<mlibs::agent::Subject*> subjects{&ui, &generate, &task};
+    std::vector<mlibs::agent::Subject*> subjects{&ui, &generate, &job};
     for (const Verbs& verbs : more) subjects.push_back(carried_here.emplace_back(std::make_unique<Running>(verbs.name, verbs.operations, verbs.guide, verbs.listing, send)).get());
     mlibs::agent::SubjectSession session(subjects);
     // `describe` and `find` are the protocol's here (ui.describe, ui.find), as every name the ui catalog has.
@@ -183,7 +183,7 @@ int operate_running(std::vector<std::string> words, const Transport& send, std::
     // application's own session answers it — its refusal too, with the ways on.
     const auto carried = [&](std::string_view operation) {
         const auto has = [&](std::span<const mlibs::control::CatalogEntry> catalog) { return std::ranges::any_of(catalog, [&](const auto& entry) { return entry.operation.name == operation; }); };
-        return has(agent::catalog) || has(agent::generate::catalog) || has(agent::tasks::catalog) ||
+        return has(agent::catalog) || has(agent::generate::catalog) || has(agent::jobs::catalog) ||
                std::ranges::any_of(more, [&](const Verbs& verbs) { return has(verbs.operations); });
     };
     if (!words.empty() && (words.front() == "subjects" || (words.front().contains('.') && !carried(words.front())))) {

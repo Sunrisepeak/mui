@@ -85,4 +85,20 @@ export default defineOps({
       cost: "bounded",
     },
   ],
+  tasks: [
+    {
+      name: "read-a-site",
+      summary: "What a site is and holds, the sections that answer a question, then the page as Markdown — its source, or the site as built",
+      steps: [
+        { op: "site.describe", site: "docs" },
+        { op: "docs.search", site: "docs", query: "install" },
+        { op: "page.read", site: "docs", route: "/" },
+      ],
+    },
+    {
+      name: "build-a-site",
+      summary: "Every route written as HTML and as Markdown, with the site's tables",
+      steps: [{ op: "site.build", site: "docs", out: "dist" }],
+    },
+  ],
 });

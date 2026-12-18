@@ -48,11 +48,11 @@ Value api_of(Runtime& runtime) {
         verbs.push_back(std::move(one));
     }
     out.set("verbs", Value(std::move(verbs)));
-    // What an agent may do with it: the protocol's operations, runtime generation's and the tasks' (the catalogs'); a designer's are its verbs.
+    // What an agent may do with it: the protocol's operations, runtime generation's and the jobs' (the catalogs'); a designer's are its verbs.
     out.set("operations", Value{}
                               .set("ui", operations_of(catalog))
                               .set("generate", operations_of(generate::catalog))
-                              .set("task", operations_of(tasks::catalog)));
+                              .set("job", operations_of(jobs::catalog)));
     return out;
 }
 

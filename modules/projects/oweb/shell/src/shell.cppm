@@ -130,7 +130,9 @@ struct Hit {
 
 // The sections that hold every word of the query, best first: a word of Latin letters and digits matches whole or
 // as the start of a word, without case; text without spaces between words (Chinese, Japanese) matches by its
-// characters in a row. A word in a title or a trail counts more than one in the text.
+// characters in a row; a name written with dots (`docs.search`) is one term, not its parts. A word in a title or a
+// trail counts more than one in the text, and a word few sections hold more than one many hold; of equals, the
+// first in the site's order (the tool kernel's `find` ranks so too).
 [[nodiscard]] std::vector<Hit> search(std::span<const Section> sections, std::string_view query, std::size_t limit = 8);
 
 // A finder over an index's sections: `search` asked for the words, each section's address from `top` (where the

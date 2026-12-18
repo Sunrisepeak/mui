@@ -1,6 +1,6 @@
 {
   "kind": "omui.ops",
-  "version": 1,
+  "version": 2,
   "product": "terminal",
   "doc": "Read an application's picture in a terminal: its cells as text, their colours and style, and what drew one.",
   "tools": [

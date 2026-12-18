@@ -65,7 +65,7 @@ export default defineOps({
     },
     {
       name: "nav.build",
-      then: [{ why: "see what was built", request: { op: "nav.observe" } }],
+      next: [{ why: "see what was built", request: { op: "nav.observe" } }],
       examples: [{ points: [[-10, 0, -10], [-10, 0, 10], [10, 0, 10], [10, 0, -10]], corners: [0, 1, 2, 0, 2, 3] }],
       effect: "reversible",
       summary: "The mesh built anew from triangles for one size of walker; the obstacles, links and walkers of the old one go",
@@ -83,7 +83,7 @@ export default defineOps({
     },
     {
       name: "nav.add",
-      then: [{ why: "send it somewhere", request: { op: "nav.target", walker: 1, to: [5, 0, -5] } }],
+      next: [{ why: "send it somewhere", request: { op: "nav.target", walker: 1, to: [5, 0, -5] } }],
       examples: [{ at: [-5, 0, -6] }],
       effect: "reversible",
       summary: "A walker of the crowd, at the nearest place on the mesh to `at`",
@@ -106,7 +106,7 @@ export default defineOps({
     },
     {
       name: "nav.target",
-      then: [{ why: "step the crowd: it walks from the next step", request: { op: "nav.step", steps: 60 } }],
+      next: [{ why: "step the crowd: it walks from the next step", request: { op: "nav.step", steps: 60 } }],
       examples: [{ walker: 1, to: [5, 0, -5] }],
       effect: "reversible",
       summary: "A walker sent to the nearest place on the mesh to `to`, its path planned whole now (or stopped, with no `to`)",
@@ -119,7 +119,7 @@ export default defineOps({
     },
     {
       name: "nav.obstacle",
-      then: [{ why: "see whether the way is still open", request: { op: "nav.path", from: [-5, 0, -5], to: [5, 0, -5] } }],
+      next: [{ why: "see whether the way is still open", request: { op: "nav.path", from: [-5, 0, -5], to: [5, 0, -5] } }],
       examples: [{ shape: "cylinder", at: [0, 0, 11.5], radius: 1.2, height: 2 }],
       effect: "reversible",
       summary: "An obstacle placed (a cylinder or a box) or taken away (`remove`): the tiles under it are built again, and walkers whose way it crosses plan again",
@@ -153,7 +153,7 @@ export default defineOps({
     },
     {
       name: "nav.step",
-      then: [{ why: "read where the walkers are", request: { op: "nav.where" } }],
+      next: [{ why: "read where the walkers are", request: { op: "nav.where" } }],
       effect: "reversible",
       summary: "Steps the crowd: every walker steered along its corridor, kept apart, moved on the mesh, carried across a link",
       params: [{ name: "steps", type: "integer", doc: "how many (1 when none is given)", optional: true }],
@@ -163,7 +163,7 @@ export default defineOps({
     },
     {
       name: "nav.seek",
-      then: [{ why: "read the world at the frame returned to", request: { op: "nav.observe" } }],
+      next: [{ why: "read the world at the frame returned to", request: { op: "nav.observe" } }],
       examples: [{ frame: 60 }],
       effect: "reversible",
       summary: "Returns to a frame within the history kept, bit for bit (a checkpoint and the inputs since, given again); what is stepped from there is a new branch",

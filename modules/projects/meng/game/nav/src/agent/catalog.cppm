@@ -111,22 +111,22 @@ inline constexpr std::array<std::string_view, 1> examples_nav_seek{{
 inline constexpr std::array<std::string_view, 1> examples_nav_branch{{
     "{\"op\":\"nav.branch\",\"steps\":120,\"walker\":1,\"to\":[5,0,-5]}",
 }};
-inline constexpr std::array<mlibs::control::Way, 1> then_nav_build{{
+inline constexpr std::array<mlibs::control::Way, 1> next_nav_build{{
     {"see what was built", "{\"op\":\"nav.observe\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> then_nav_add{{
+inline constexpr std::array<mlibs::control::Way, 1> next_nav_add{{
     {"send it somewhere", "{\"op\":\"nav.target\",\"walker\":1,\"to\":[5,0,-5]}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> then_nav_target{{
+inline constexpr std::array<mlibs::control::Way, 1> next_nav_target{{
     {"step the crowd: it walks from the next step", "{\"op\":\"nav.step\",\"steps\":60}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> then_nav_obstacle{{
+inline constexpr std::array<mlibs::control::Way, 1> next_nav_obstacle{{
     {"see whether the way is still open", "{\"op\":\"nav.path\",\"from\":[-5,0,-5],\"to\":[5,0,-5]}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> then_nav_step{{
+inline constexpr std::array<mlibs::control::Way, 1> next_nav_step{{
     {"read where the walkers are", "{\"op\":\"nav.where\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> then_nav_seek{{
+inline constexpr std::array<mlibs::control::Way, 1> next_nav_seek{{
     {"read the world at the frame returned to", "{\"op\":\"nav.observe\"}"},
 }};
 
@@ -137,14 +137,14 @@ inline constexpr std::array<mlibs::control::CatalogEntry, 14> catalog{{
     {{"nav.path", openas::Effect::read, false}, "The way between two places: its corners (those where a link begins marked), its length, whether it reaches the place asked or ends as near as it can, and how many polygons it crosses", parameters_nav_path, "json", mlibs::control::Cost::instant, "", false, false, false, examples_nav_path},
     {{"nav.nearest", openas::Effect::read, false}, "The nearest place on the mesh to a place, within a reach", parameters_nav_nearest, "json", mlibs::control::Cost::instant, "", false, false, false, examples_nav_nearest},
     {{"nav.ray", openas::Effect::read, false}, "A straight walk along the mesh: whether it gets there, how far it goes and the wall's normal where it stops", parameters_nav_ray, "json", mlibs::control::Cost::instant, "", false, false, false, examples_nav_ray},
-    {{"nav.build", openas::Effect::reversible, false}, "The mesh built anew from triangles for one size of walker; the obstacles, links and walkers of the old one go", parameters_nav_build, "json", mlibs::control::Cost::bounded, "nav.seek to the frame before it", false, false, false, examples_nav_build, "", then_nav_build},
-    {{"nav.add", openas::Effect::reversible, false}, "A walker of the crowd, at the nearest place on the mesh to `at`", parameters_nav_add, "json", mlibs::control::Cost::instant, "nav.remove, or nav.seek to the frame before it", false, false, false, examples_nav_add, "", then_nav_add},
+    {{"nav.build", openas::Effect::reversible, false}, "The mesh built anew from triangles for one size of walker; the obstacles, links and walkers of the old one go", parameters_nav_build, "json", mlibs::control::Cost::bounded, "nav.seek to the frame before it", false, false, false, examples_nav_build, "", next_nav_build},
+    {{"nav.add", openas::Effect::reversible, false}, "A walker of the crowd, at the nearest place on the mesh to `at`", parameters_nav_add, "json", mlibs::control::Cost::instant, "nav.remove, or nav.seek to the frame before it", false, false, false, examples_nav_add, "", next_nav_add},
     {{"nav.remove", openas::Effect::reversible, false}, "A walker taken out of the crowd", parameters_nav_remove, "json", mlibs::control::Cost::instant, "nav.seek to the frame before it", false, false, false, examples_nav_remove},
-    {{"nav.target", openas::Effect::reversible, false}, "A walker sent to the nearest place on the mesh to `to`, its path planned whole now (or stopped, with no `to`)", parameters_nav_target, "json", mlibs::control::Cost::instant, "nav.seek to the frame before it", false, false, false, examples_nav_target, "", then_nav_target},
-    {{"nav.obstacle", openas::Effect::reversible, false}, "An obstacle placed (a cylinder or a box) or taken away (`remove`): the tiles under it are built again, and walkers whose way it crosses plan again", parameters_nav_obstacle, "json", mlibs::control::Cost::bounded, "nav.obstacle with `remove`, or nav.seek to the frame before it", false, false, false, examples_nav_obstacle, "", then_nav_obstacle},
+    {{"nav.target", openas::Effect::reversible, false}, "A walker sent to the nearest place on the mesh to `to`, its path planned whole now (or stopped, with no `to`)", parameters_nav_target, "json", mlibs::control::Cost::instant, "nav.seek to the frame before it", false, false, false, examples_nav_target, "", next_nav_target},
+    {{"nav.obstacle", openas::Effect::reversible, false}, "An obstacle placed (a cylinder or a box) or taken away (`remove`): the tiles under it are built again, and walkers whose way it crosses plan again", parameters_nav_obstacle, "json", mlibs::control::Cost::bounded, "nav.obstacle with `remove`, or nav.seek to the frame before it", false, false, false, examples_nav_obstacle, "", next_nav_obstacle},
     {{"nav.link", openas::Effect::reversible, false}, "Two places joined that a walker could not walk between (a jump, a ladder), or a link taken away (`remove`): the tile where it starts is built again", parameters_nav_link, "json", mlibs::control::Cost::bounded, "nav.link with `remove`, or nav.seek to the frame before it", false, false, false, examples_nav_link},
-    {{"nav.step", openas::Effect::reversible, false}, "Steps the crowd: every walker steered along its corridor, kept apart, moved on the mesh, carried across a link", parameters_nav_step, "json", mlibs::control::Cost::bounded, "nav.seek to the frame it began at", false, false, false, examples_nav_step, "", then_nav_step},
-    {{"nav.seek", openas::Effect::reversible, false}, "Returns to a frame within the history kept, bit for bit (a checkpoint and the inputs since, given again); what is stepped from there is a new branch", parameters_nav_seek, "json", mlibs::control::Cost::bounded, "none within the world: what came after the frame is another branch's", false, false, false, examples_nav_seek, "", then_nav_seek},
+    {{"nav.step", openas::Effect::reversible, false}, "Steps the crowd: every walker steered along its corridor, kept apart, moved on the mesh, carried across a link", parameters_nav_step, "json", mlibs::control::Cost::bounded, "nav.seek to the frame it began at", false, false, false, examples_nav_step, "", next_nav_step},
+    {{"nav.seek", openas::Effect::reversible, false}, "Returns to a frame within the history kept, bit for bit (a checkpoint and the inputs since, given again); what is stepped from there is a new branch", parameters_nav_seek, "json", mlibs::control::Cost::bounded, "none within the world: what came after the frame is another branch's", false, false, false, examples_nav_seek, "", next_nav_seek},
     {{"nav.branch", openas::Effect::read, false}, "What would be: the world some steps ahead, a walker sent somewhere first if one is given, observed as nav.observe does; the world itself untouched", parameters_nav_branch, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_nav_branch},
 }};
 
@@ -177,7 +177,7 @@ inline constexpr mlibs::control::Guide guide{"Build a navigation mesh from trian
 namespace meng::nav::agent::carried {
 inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "10972\0" "" R"listing({
   "kind": "omui.ops",
-  "version": 1,
+  "version": 2,
   "product": "nav",
   "doc": "Build a navigation mesh from triangles, ask paths, rays and the nearest place on it, add walkers and send them, place obstacles and links, step the crowd, return to a frame, and ask what would be.",
   "tools": [
@@ -197,33 +197,33 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "10972\0" "" R"li
      "examples": [{"op":"nav.ray","from":[-5,0,-5],"to":[5,0,-5]}],
      "inputSchema": {"type": "object", "properties": {"from": {"description": "[x, y, z]"}, "to": {"description": "[x, y, z]"}}, "required": ["from", "to"]}},
     {"name": "nav.build", "description": "The mesh built anew from triangles for one size of walker; the obstacles, links and walkers of the old one go", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "nav.seek to the frame before it", "undoable": false, "cancellable": false, "result": "json",
-     "then": [{"why": "see what was built", "request": {"op":"nav.observe"}}],
+     "next": [{"why": "see what was built", "request": {"op":"nav.observe"}}],
      "examples": [{"op":"nav.build","points":[[-10,0,-10],[-10,0,10],[10,0,10],[10,0,-10]],"corners":[0,1,2,0,2,3]}],
      "inputSchema": {"type": "object", "properties": {"points": {"description": "[[x, y, z], …]"}, "corners": {"description": "[i, j, k, …], three indices of points a triangle"}, "radius": {"type": "number", "description": "the walker's radius (0.4 m when none is given)"}, "height": {"type": "number", "description": "its height (1.8 m)"}, "climb": {"type": "number", "description": "the highest step it climbs (0.4 m)"}, "slope": {"type": "number", "description": "the steepest slope it walks, radians (0.785: 45°)"}}, "required": ["points", "corners"]}},
     {"name": "nav.add", "description": "A walker of the crowd, at the nearest place on the mesh to `at`", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "nav.remove, or nav.seek to the frame before it", "undoable": false, "cancellable": false, "result": "json",
-     "then": [{"why": "send it somewhere", "request": {"op":"nav.target","walker":1,"to":[5,0,-5]}}],
+     "next": [{"why": "send it somewhere", "request": {"op":"nav.target","walker":1,"to":[5,0,-5]}}],
      "examples": [{"op":"nav.add","at":[-5,0,-6]}],
      "inputSchema": {"type": "object", "properties": {"at": {"description": "[x, y, z]"}, "radius": {"type": "number", "description": "m (0.4 when none is given)"}, "speed": {"type": "number", "description": "m/s (3.5 when none is given)"}}, "required": ["at"]}},
     {"name": "nav.remove", "description": "A walker taken out of the crowd", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "nav.seek to the frame before it", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"nav.remove","walker":1}],
      "inputSchema": {"type": "object", "properties": {"walker": {"type": "integer", "description": "the walker's id"}}, "required": ["walker"]}},
     {"name": "nav.target", "description": "A walker sent to the nearest place on the mesh to `to`, its path planned whole now (or stopped, with no `to`)", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "nav.seek to the frame before it", "undoable": false, "cancellable": false, "result": "json",
-     "then": [{"why": "step the crowd: it walks from the next step", "request": {"op":"nav.step","steps":60}}],
+     "next": [{"why": "step the crowd: it walks from the next step", "request": {"op":"nav.step","steps":60}}],
      "examples": [{"op":"nav.target","walker":1,"to":[5,0,-5]}],
      "inputSchema": {"type": "object", "properties": {"walker": {"type": "integer", "description": "the walker's id"}, "to": {"description": "[x, y, z]; none: stop where it is"}}, "required": ["walker"]}},
     {"name": "nav.obstacle", "description": "An obstacle placed (a cylinder or a box) or taken away (`remove`): the tiles under it are built again, and walkers whose way it crosses plan again", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "nav.obstacle with `remove`, or nav.seek to the frame before it", "undoable": false, "cancellable": false, "result": "json",
-     "then": [{"why": "see whether the way is still open", "request": {"op":"nav.path","from":[-5,0,-5],"to":[5,0,-5]}}],
+     "next": [{"why": "see whether the way is still open", "request": {"op":"nav.path","from":[-5,0,-5],"to":[5,0,-5]}}],
      "examples": [{"op":"nav.obstacle","shape":"cylinder","at":[0,0,11.5],"radius":1.2,"height":2}],
      "inputSchema": {"type": "object", "properties": {"shape": {"type": "string", "description": "cylinder (the default: `at` its base) or box (`at` its centre)"}, "at": {"description": "[x, y, z]"}, "radius": {"type": "number", "description": "cylinder: m (0.5)"}, "height": {"type": "number", "description": "cylinder: m (2)"}, "half": {"description": "box: [x, y, z], its half extents"}, "remove": {"type": "integer", "description": "an obstacle's id: taken away"}}, "required": []}},
     {"name": "nav.link", "description": "Two places joined that a walker could not walk between (a jump, a ladder), or a link taken away (`remove`): the tile where it starts is built again", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "nav.link with `remove`, or nav.seek to the frame before it", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"nav.link","from":[5,0,-9],"to":[7.2,1.5,-9]}],
      "inputSchema": {"type": "object", "properties": {"from": {"description": "[x, y, z]"}, "to": {"description": "[x, y, z]"}, "radius": {"type": "number", "description": "how near the mesh each end is (0.5 m)"}, "both_ways": {"type": "string", "description": "a boolean (its id): true when none is given"}, "remove": {"type": "integer", "description": "a link's id: taken away"}}, "required": []}},
     {"name": "nav.step", "description": "Steps the crowd: every walker steered along its corridor, kept apart, moved on the mesh, carried across a link", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "nav.seek to the frame it began at", "undoable": false, "cancellable": false, "result": "json",
-     "then": [{"why": "read where the walkers are", "request": {"op":"nav.where"}}],
+     "next": [{"why": "read where the walkers are", "request": {"op":"nav.where"}}],
      "examples": [{"op":"nav.step","steps":300}],
      "inputSchema": {"type": "object", "properties": {"steps": {"type": "integer", "description": "how many (1 when none is given)"}}, "required": []}},
     {"name": "nav.seek", "description": "Returns to a frame within the history kept, bit for bit (a checkpoint and the inputs since, given again); what is stepped from there is a new branch", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "none within the world: what came after the frame is another branch's", "undoable": false, "cancellable": false, "result": "json",
-     "then": [{"why": "read the world at the frame returned to", "request": {"op":"nav.observe"}}],
+     "next": [{"why": "read the world at the frame returned to", "request": {"op":"nav.observe"}}],
      "examples": [{"op":"nav.seek","frame":60}],
      "inputSchema": {"type": "object", "properties": {"frame": {"type": "integer", "description": "the frame to return to"}}, "required": ["frame"]}},
     {"name": "nav.branch", "description": "What would be: the world some steps ahead, a walker sent somewhere first if one is given, observed as nav.observe does; the world itself untouched", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",

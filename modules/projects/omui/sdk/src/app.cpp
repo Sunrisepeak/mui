@@ -292,12 +292,12 @@ struct TearDown {
     }
 };
 
-// What is kept while the application runs: its background tasks (task.*, W8) and its
+// What is kept while the application runs: its background jobs (job.*, W8) and its
 // generation (generate.*), when it has one — the generation goes first.
-struct TasksEnd {
+struct JobsEnd {
     const agent::EndpointService* surface = nullptr;
-    void operator()(agent::TaskBroker* tasks) const noexcept {
-        if (tasks) surface->end_tasks(tasks);
+    void operator()(agent::JobBroker* jobs) const noexcept {
+        if (jobs) surface->end_jobs(jobs);
     }
 };
 
@@ -309,7 +309,7 @@ struct GenerationEnd {
 };
 
 struct Prepared {
-    std::unique_ptr<agent::TaskBroker, TasksEnd> tasks;  // the agent surface's (agent::endpoint_slot); none without it
+    std::unique_ptr<agent::JobBroker, JobsEnd> jobs;  // the agent surface's (agent::endpoint_slot); none without it
     std::unique_ptr<generate::Generation, GenerationEnd> generation;  // the generation capability's (generate::generation_slot)
 };
 
@@ -327,14 +327,14 @@ Prepared prepare(Runtime& rt, AppSpec& app, const std::shared_ptr<AgentAccess>& 
     if (app.setup) app.setup(rt);
     if (app.view) rt.mount("main", app.view());
     Prepared kept;
-    // Background tasks are the agent surface's: a program built without it has none (task.* is refused as unknown).
+    // Background jobs are the agent surface's: a program built without it has none (job.* is refused as unknown).
     if (const agent::EndpointService* surface = mlibs::compose::process().get(agent::endpoint_slot))
-        kept.tasks = std::unique_ptr<agent::TaskBroker, TasksEnd>(surface->tasks(rt), TasksEnd{surface});
+        kept.jobs = std::unique_ptr<agent::JobBroker, JobsEnd>(surface->jobs(rt), JobsEnd{surface});
     if (app.generation) {
         // Runtime generation is a capability a program is built with: without it the application runs, and says once
         // what it lacks and how to have it.
         if (const generate::GenerationService* service = mlibs::compose::process().get(generate::generation_slot)) {
-            if (!app.generation->tasks) app.generation->tasks = kept.tasks.get();
+            if (!app.generation->jobs) app.generation->jobs = kept.jobs.get();
             kept.generation = std::unique_ptr<generate::Generation, GenerationEnd>(service->make(rt, std::move(*app.generation)), GenerationEnd{service});
         } else {
             warn("generation is not served: {}", mlibs::compose::process().missing(generate::generation_slot.info).message);
@@ -601,7 +601,7 @@ int run(AppSpec app, const RunOptions& o) {
     return hosting::shown(app, o, [&](Runtime& rt) -> std::shared_ptr<void> {
         auto prepared = prepare(rt, app, access);
         // Other actors at work, over the application (D-160): where agents can reach it at all (its agent surface).
-        if (app.agent_presence && prepared.tasks) {
+        if (app.agent_presence && prepared.jobs) {
             Element presence = agent_presence({.id = "presence", .actors = "agent:"});
             presence.prop("pointer_events", Prop<std::string>(std::string("none")));
             rt.set_slot_presented(agent_presence_slot, false);  // who is at work, never the design: its own motion

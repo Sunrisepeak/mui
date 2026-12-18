@@ -25,7 +25,7 @@ export default defineOps({
     },
     {
       name: "skeleton.play",
-      then: [{ why: "see the fade begin", request: { op: "skeleton.observe" } }],
+      next: [{ why: "see the fade begin", request: { op: "skeleton.observe" } }],
       examples: [{ character: 0, state: "run", fade: 0.3 }],
       effect: "reversible",
       summary: "Sends a character to a state of its machine now, fading over some seconds (no condition asked)",
@@ -96,7 +96,7 @@ export default defineOps({
     },
     {
       name: "skeleton.step",
-      then: [{ why: "see where the characters got to", request: { op: "skeleton.observe" } }],
+      next: [{ why: "see where the characters got to", request: { op: "skeleton.observe" } }],
       examples: [{ steps: 60 }],
       effect: "reversible",
       summary: "Steps every character (1/60 s a step): machines choose, clips play, root motion carries them",
@@ -107,7 +107,7 @@ export default defineOps({
     },
     {
       name: "skeleton.seek",
-      then: [{ why: "read the characters at the frame returned to", request: { op: "skeleton.observe" } }],
+      next: [{ why: "read the characters at the frame returned to", request: { op: "skeleton.observe" } }],
       examples: [{ frame: 60 }],
       effect: "reversible",
       summary: "Returns to a frame within the history kept, bit for bit (a checkpoint and the inputs since, given again); what is stepped from there is a new branch",

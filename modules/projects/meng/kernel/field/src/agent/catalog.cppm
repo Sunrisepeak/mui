@@ -53,13 +53,13 @@ inline constexpr std::array<std::string_view, 1> examples_air_branch{{
 inline constexpr std::array<std::string_view, 1> examples_air_explain{{
     "{\"op\":\"air.explain\",\"at\":[0.5,1.5,0.5]}",
 }};
-inline constexpr std::array<mlibs::control::Way, 1> then_air_set{{
+inline constexpr std::array<mlibs::control::Way, 1> next_air_set{{
     {"step the air: what is applied acts from the next step", "{\"op\":\"air.step\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> then_air_step{{
+inline constexpr std::array<mlibs::control::Way, 1> next_air_step{{
     {"read the air now", "{\"op\":\"air.observe\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> then_air_seek{{
+inline constexpr std::array<mlibs::control::Way, 1> next_air_seek{{
     {"read the air at the frame returned to", "{\"op\":\"air.observe\"}"},
 }};
 
@@ -67,9 +67,9 @@ inline constexpr std::array<mlibs::control::Way, 1> then_air_seek{{
 inline constexpr std::array<mlibs::control::CatalogEntry, 7> catalog{{
     {{"air.observe", openas::Effect::read, false}, "The frame, the state's hash, the cells and parked blocks, the strongest wind, and each channel over the field: its unit, least, most and total, and where its most is", parameters_air_observe, "json", mlibs::control::Cost::instant, "", false, false, false, examples_air_observe},
     {{"air.at", openas::Effect::read, false}, "The air at a place: the cell there (none outside the cells), each channel in its unit, how warm in kelvin, and the wind", parameters_air_at, "json", mlibs::control::Cost::instant, "", false, false, false, examples_air_at},
-    {{"air.set", openas::Effect::reversible, false}, "A quantity applied to the cell at a place at the start of the next step — once, or held there every step until the next air.set of that cell and channel (a fire that keeps burning)", parameters_air_set, "json", mlibs::control::Cost::instant, "air.seek to the frame before it took effect", false, false, false, examples_air_set, "", then_air_set},
-    {{"air.step", openas::Effect::reversible, false}, "Steps the air: what is applied, then the laws across the cells, then the wind moved and the heat carried", parameters_air_step, "json", mlibs::control::Cost::bounded, "air.seek to the frame it began at", false, false, false, examples_air_step, "", then_air_step},
-    {{"air.seek", openas::Effect::reversible, false}, "Returns to a frame within the history kept; what is stepped from there is a new branch, and what was held is let go", parameters_air_seek, "json", mlibs::control::Cost::bounded, "none within the air: what came after the frame is another branch's", false, false, false, examples_air_seek, "", then_air_seek},
+    {{"air.set", openas::Effect::reversible, false}, "A quantity applied to the cell at a place at the start of the next step — once, or held there every step until the next air.set of that cell and channel (a fire that keeps burning)", parameters_air_set, "json", mlibs::control::Cost::instant, "air.seek to the frame before it took effect", false, false, false, examples_air_set, "", next_air_set},
+    {{"air.step", openas::Effect::reversible, false}, "Steps the air: what is applied, then the laws across the cells, then the wind moved and the heat carried", parameters_air_step, "json", mlibs::control::Cost::bounded, "air.seek to the frame it began at", false, false, false, examples_air_step, "", next_air_step},
+    {{"air.seek", openas::Effect::reversible, false}, "Returns to a frame within the history kept; what is stepped from there is a new branch, and what was held is let go", parameters_air_seek, "json", mlibs::control::Cost::bounded, "none within the air: what came after the frame is another branch's", false, false, false, examples_air_seek, "", next_air_seek},
     {{"air.branch", openas::Effect::read, false}, "What would be: the air some steps ahead with what is held and, if given, one more quantity applied, observed as air.observe does; the air itself untouched", parameters_air_branch, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_air_branch},
     {{"air.explain", openas::Effect::read, false}, "Why the cell at a place is what it is after the last step: each law that held, what flowed in and out by which law from which neighbour (its place), what it read, and the material it became by, if it did", parameters_air_explain, "json", mlibs::control::Cost::instant, "", false, false, false, examples_air_explain, "why cause reason source"},
 }};
@@ -101,7 +101,7 @@ inline constexpr mlibs::control::Guide guide{"Read the air's cells and wind, app
 namespace meng::field::agent::carried {
 inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "5916\0" "" R"listing({
   "kind": "omui.ops",
-  "version": 1,
+  "version": 2,
   "product": "air",
   "doc": "Read the air's cells and wind, apply a quantity at a place, step it, return to a frame, ask what would be, and why a cell is what it is.",
   "tools": [
@@ -112,15 +112,15 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "5916\0" "" R"lis
      "examples": [{"op":"air.at","at":[0.5,1.5,0.5]}],
      "inputSchema": {"type": "object", "properties": {"at": {"description": "[x, y, z] in metres"}}, "required": ["at"]}},
     {"name": "air.set", "description": "A quantity applied to the cell at a place at the start of the next step — once, or held there every step until the next air.set of that cell and channel (a fire that keeps burning)", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "air.seek to the frame before it took effect", "undoable": false, "cancellable": false, "result": "json",
-     "then": [{"why": "step the air: what is applied acts from the next step", "request": {"op":"air.step"}}],
+     "next": [{"why": "step the air: what is applied acts from the next step", "request": {"op":"air.step"}}],
      "examples": [{"op":"air.set","at":[0.5,0.5,0.5],"channel":"temperature","value":900,"hold":true}],
      "inputSchema": {"type": "object", "properties": {"at": {"description": "[x, y, z] in metres: a cell must be there"}, "channel": {"type": "string", "description": "a channel of the program (temperature, wetness, charge …)"}, "value": {"type": "number", "description": "in the channel's unit (temperature: kelvin)"}, "hold": {"type": "string", "description": "a boolean (its id): applied every step, not once (false lets a held one go)"}}, "required": ["at", "channel", "value"]}},
     {"name": "air.step", "description": "Steps the air: what is applied, then the laws across the cells, then the wind moved and the heat carried", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "air.seek to the frame it began at", "undoable": false, "cancellable": false, "result": "json",
-     "then": [{"why": "read the air now", "request": {"op":"air.observe"}}],
+     "next": [{"why": "read the air now", "request": {"op":"air.observe"}}],
      "examples": [{"op":"air.step","steps":60}],
      "inputSchema": {"type": "object", "properties": {"steps": {"type": "integer", "description": "how many (1 when none is given)"}}, "required": []}},
     {"name": "air.seek", "description": "Returns to a frame within the history kept; what is stepped from there is a new branch, and what was held is let go", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "none within the air: what came after the frame is another branch's", "undoable": false, "cancellable": false, "result": "json",
-     "then": [{"why": "read the air at the frame returned to", "request": {"op":"air.observe"}}],
+     "next": [{"why": "read the air at the frame returned to", "request": {"op":"air.observe"}}],
      "examples": [{"op":"air.seek","frame":60}],
      "inputSchema": {"type": "object", "properties": {"frame": {"type": "integer", "description": "the frame to return to"}}, "required": ["frame"]}},
     {"name": "air.branch", "description": "What would be: the air some steps ahead with what is held and, if given, one more quantity applied, observed as air.observe does; the air itself untouched", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",

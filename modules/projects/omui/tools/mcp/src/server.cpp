@@ -292,8 +292,8 @@ struct Server::Impl {
         std::vector<Value> listings(options.verbs.begin(), options.verbs.end());
         if (options.generate)
             if (auto generate = parse_json(agent::generate::listing)) listings.push_back(std::move(*generate));
-        // Background tasks (task.*, W8): what a background draft (or any task) is doing, and its cancel.
-        if (auto tasks = parse_json(agent::tasks::listing)) listings.push_back(std::move(*tasks));
+        // Background jobs (job.*, W8): what a background draft (or any job) is doing, and its cancel.
+        if (auto jobs = parse_json(agent::jobs::listing)) listings.push_back(std::move(*jobs));
         listings.insert(listings.end(), options.listings.begin(), options.listings.end());
         for (const Value& listing : listings) {
             const Value* tools = listing.get("tools");
@@ -1089,7 +1089,7 @@ Value::List Server::offered_tools() const {
     std::erase_if(out, [&](const Value& listed) { return !impl_->always_listed(listed); });
     out.push_back(tool(more_tool, "Everything else, by intent",
                        std::format("The {} other tools: redo, why something happened (explain, timeline), input as a person, "
-                                   "recordings, hot reload, the clock, the verbs described, Live Design, generation, background tasks, the project's commands. "
+                                   "recordings, hot reload, the clock, the verbs described, Live Design, generation, background jobs, the project's commands. "
                                    "`intent`, a few words of what you want: the ones that fit, with their arguments. `tool` and `args`: run one.",
                                    rest),
                        object_schema({{"intent", prop("string", "what you want, in a few words")}, {"tool", prop("string", "a tool to run, by name")},

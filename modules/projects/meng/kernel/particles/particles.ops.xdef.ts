@@ -47,7 +47,7 @@ export default defineOps({
     },
     {
       name: "particles.emit",
-      then: [{ why: "step the cloud: they are emitted on the next step", request: { op: "particles.step", steps: 30 } }],
+      next: [{ why: "step the cloud: they are emitted on the next step", request: { op: "particles.step", steps: 30 } }],
       examples: [{ at: [0, 1, 0], velocity: [0, 3, 0], material: "iron", kelvin: 1500, count: 20, spread: 1 }],
       effect: "reversible",
       summary: "Particles of a material emitted on the next step: at a place, at a speed — `count` of them, their speeds spread by up to `spread` m/s each way, the same spread every run",
@@ -66,7 +66,7 @@ export default defineOps({
     },
     {
       name: "particles.step",
-      then: [{ why: "read what happened", request: { op: "particles.observe" } }],
+      next: [{ why: "read what happened", request: { op: "particles.observe" } }],
       effect: "reversible",
       summary: "Steps the cloud: flight, the world's surfaces met, one tick of matter's laws",
       params: [{ name: "steps", type: "integer", doc: "how many (1 when none is given)", optional: true }],
@@ -76,7 +76,7 @@ export default defineOps({
     },
     {
       name: "particles.seek",
-      then: [{ why: "read the cloud at the frame returned to", request: { op: "particles.observe" } }],
+      next: [{ why: "read the cloud at the frame returned to", request: { op: "particles.observe" } }],
       examples: [{ frame: 60 }],
       effect: "reversible",
       summary: "Returns to a frame within the history kept, bit for bit (a copy of the cloud and the emissions since, played again); what is stepped from there is a new branch",

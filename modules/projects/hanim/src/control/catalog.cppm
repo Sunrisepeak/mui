@@ -135,7 +135,7 @@ inline constexpr mlibs::control::Guide guide{"Prepare, play, inspect and steer a
 namespace hanim::control::carried {
 inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8053\0" "" R"listing({
   "kind": "omui.ops",
-  "version": 1,
+  "version": 2,
   "product": "hanim",
   "doc": "Prepare, play, inspect and steer animations on a host's one Engine.",
   "tools": [

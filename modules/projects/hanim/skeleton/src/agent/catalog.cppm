@@ -77,26 +77,26 @@ inline constexpr std::array<std::string_view, 1> examples_skeleton_seek{{
 inline constexpr std::array<std::string_view, 1> examples_skeleton_branch{{
     "{\"op\":\"skeleton.branch\",\"steps\":60,\"character\":0,\"state\":\"run\"}",
 }};
-inline constexpr std::array<mlibs::control::Way, 1> then_skeleton_play{{
+inline constexpr std::array<mlibs::control::Way, 1> next_skeleton_play{{
     {"see the fade begin", "{\"op\":\"skeleton.observe\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> then_skeleton_step{{
+inline constexpr std::array<mlibs::control::Way, 1> next_skeleton_step{{
     {"see where the characters got to", "{\"op\":\"skeleton.observe\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> then_skeleton_seek{{
+inline constexpr std::array<mlibs::control::Way, 1> next_skeleton_seek{{
     {"read the characters at the frame returned to", "{\"op\":\"skeleton.observe\"}"},
 }};
 
 // Play skeletal characters: read the rig and each character's state, send one to a state or set its parameters, layer a clip on part of it, ask where a joint is, sample any clip at any time, step, return to a frame, and ask what would be.
 inline constexpr std::array<mlibs::control::CatalogEntry, 9> catalog{{
     {{"skeleton.observe", openas::Effect::read, false}, "The frame, the state's hash, the rig (joints; clips with their length, raw and compressed bytes and compression error; the machine's states and parameters) and each character: its state, how far its fade is, the last transition and why, its parameters, layers and where it stands", parameters_skeleton_observe, "json", mlibs::control::Cost::instant, "", false, false, false, examples_skeleton_observe},
-    {{"skeleton.play", openas::Effect::reversible, false}, "Sends a character to a state of its machine now, fading over some seconds (no condition asked)", parameters_skeleton_play, "json", mlibs::control::Cost::bounded, "skeleton.seek to the frame it was given at", false, false, false, examples_skeleton_play, "", then_skeleton_play},
+    {{"skeleton.play", openas::Effect::reversible, false}, "Sends a character to a state of its machine now, fading over some seconds (no condition asked)", parameters_skeleton_play, "json", mlibs::control::Cost::bounded, "skeleton.seek to the frame it was given at", false, false, false, examples_skeleton_play, "", next_skeleton_play},
     {{"skeleton.set", openas::Effect::reversible, false}, "Sets a parameter of a character's machine (a trigger: 1); its transitions read it from the next step", parameters_skeleton_set, "json", mlibs::control::Cost::bounded, "skeleton.seek to the frame it was given at", false, false, false, examples_skeleton_set},
     {{"skeleton.blend", openas::Effect::reversible, false}, "Layers a clip over what the machine plays: mixed in by a weight (on a joint's subtree when a mask is given) or added (its difference from its own start); a weight of 0 takes the layer away", parameters_skeleton_blend, "json", mlibs::control::Cost::bounded, "skeleton.blend with weight 0, or skeleton.seek", false, false, false, examples_skeleton_blend},
     {{"skeleton.joint", openas::Effect::read, false}, "Where a joint is: in the world (the character's place, then the joint in the model's space), its turn and its place relative to the model", parameters_skeleton_joint, "json", mlibs::control::Cost::instant, "", false, false, false, examples_skeleton_joint},
     {{"skeleton.sample", openas::Effect::read, false}, "Any clip at any time, as a pure function of it: a joint's place in the model (or every joint's, within a budget), the root motion from the clip's start, and the error compression left there", parameters_skeleton_sample, "json", mlibs::control::Cost::instant, "", false, false, false, examples_skeleton_sample},
-    {{"skeleton.step", openas::Effect::reversible, false}, "Steps every character (1/60 s a step): machines choose, clips play, root motion carries them", parameters_skeleton_step, "json", mlibs::control::Cost::bounded, "skeleton.seek to the frame it began at", false, false, false, examples_skeleton_step, "", then_skeleton_step},
-    {{"skeleton.seek", openas::Effect::reversible, false}, "Returns to a frame within the history kept, bit for bit (a checkpoint and the inputs since, given again); what is stepped from there is a new branch", parameters_skeleton_seek, "json", mlibs::control::Cost::bounded, "none within the world: what came after the frame is another branch's", false, false, false, examples_skeleton_seek, "", then_skeleton_seek},
+    {{"skeleton.step", openas::Effect::reversible, false}, "Steps every character (1/60 s a step): machines choose, clips play, root motion carries them", parameters_skeleton_step, "json", mlibs::control::Cost::bounded, "skeleton.seek to the frame it began at", false, false, false, examples_skeleton_step, "", next_skeleton_step},
+    {{"skeleton.seek", openas::Effect::reversible, false}, "Returns to a frame within the history kept, bit for bit (a checkpoint and the inputs since, given again); what is stepped from there is a new branch", parameters_skeleton_seek, "json", mlibs::control::Cost::bounded, "none within the world: what came after the frame is another branch's", false, false, false, examples_skeleton_seek, "", next_skeleton_seek},
     {{"skeleton.branch", openas::Effect::read, false}, "What would be: the characters some steps ahead, one sent to a state first if one is given, observed as skeleton.observe does; the characters themselves untouched", parameters_skeleton_branch, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_skeleton_branch},
 }};
 
@@ -129,7 +129,7 @@ inline constexpr mlibs::control::Guide guide{"Play skeletal characters: read the
 namespace hanim::skeleton::agent::carried {
 inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8157\0" "" R"listing({
   "kind": "omui.ops",
-  "version": 1,
+  "version": 2,
   "product": "skeleton",
   "doc": "Play skeletal characters: read the rig and each character's state, send one to a state or set its parameters, layer a clip on part of it, ask where a joint is, sample any clip at any time, step, return to a frame, and ask what would be.",
   "tools": [
@@ -137,7 +137,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8157\0" "" R"lis
      "examples": [{"op":"skeleton.observe"}],
      "inputSchema": {"type": "object", "properties": {"budget": {"type": "integer", "description": "the most bytes of answer; characters are left out from the last, and `more` says how many"}}, "required": []}},
     {"name": "skeleton.play", "description": "Sends a character to a state of its machine now, fading over some seconds (no condition asked)", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "skeleton.seek to the frame it was given at", "undoable": false, "cancellable": false, "result": "json",
-     "then": [{"why": "see the fade begin", "request": {"op":"skeleton.observe"}}],
+     "next": [{"why": "see the fade begin", "request": {"op":"skeleton.observe"}}],
      "examples": [{"op":"skeleton.play","character":0,"state":"run","fade":0.3}],
      "inputSchema": {"type": "object", "properties": {"character": {"type": "integer"}, "state": {"type": "string", "description": "a state of the machine (skeleton.observe lists them)"}, "fade": {"type": "number", "description": "seconds (0.2 when none is given)"}}, "required": ["character", "state"]}},
     {"name": "skeleton.set", "description": "Sets a parameter of a character's machine (a trigger: 1); its transitions read it from the next step", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "skeleton.seek to the frame it was given at", "undoable": false, "cancellable": false, "result": "json",
@@ -153,11 +153,11 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8157\0" "" R"lis
      "examples": [{"op":"skeleton.sample","clip":"walk","time":0.5,"joint":"foot_l"}],
      "inputSchema": {"type": "object", "properties": {"clip": {"type": "string"}, "time": {"type": "number", "description": "seconds (clamped to the clip)"}, "joint": {"type": "string", "description": "every joint when none is given"}, "budget": {"type": "integer", "description": "every joint: the most bytes of answer"}}, "required": ["clip", "time"]}},
     {"name": "skeleton.step", "description": "Steps every character (1/60 s a step): machines choose, clips play, root motion carries them", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "skeleton.seek to the frame it began at", "undoable": false, "cancellable": false, "result": "json",
-     "then": [{"why": "see where the characters got to", "request": {"op":"skeleton.observe"}}],
+     "next": [{"why": "see where the characters got to", "request": {"op":"skeleton.observe"}}],
      "examples": [{"op":"skeleton.step","steps":60}],
      "inputSchema": {"type": "object", "properties": {"steps": {"type": "integer", "description": "1 when none is given"}}, "required": []}},
     {"name": "skeleton.seek", "description": "Returns to a frame within the history kept, bit for bit (a checkpoint and the inputs since, given again); what is stepped from there is a new branch", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "none within the world: what came after the frame is another branch's", "undoable": false, "cancellable": false, "result": "json",
-     "then": [{"why": "read the characters at the frame returned to", "request": {"op":"skeleton.observe"}}],
+     "next": [{"why": "read the characters at the frame returned to", "request": {"op":"skeleton.observe"}}],
      "examples": [{"op":"skeleton.seek","frame":60}],
      "inputSchema": {"type": "object", "properties": {"frame": {"type": "integer", "description": "the frame to return to"}}, "required": ["frame"]}},
     {"name": "skeleton.branch", "description": "What would be: the characters some steps ahead, one sent to a state first if one is given, observed as skeleton.observe does; the characters themselves untouched", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",

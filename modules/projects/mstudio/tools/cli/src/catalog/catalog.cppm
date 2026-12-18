@@ -53,7 +53,7 @@ inline constexpr mlibs::control::Guide guide{"Meng Studio's commands for Live De
 namespace mstudio::cli::ops::carried {
 inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "3145\0" "" R"listing({
   "kind": "omui.ops",
-  "version": 1,
+  "version": 2,
   "product": "mstudio",
   "doc": "Meng Studio's commands for Live Design: the design's history carried into git or made a film, and the designer's verbs to a running application and over MCP.",
   "tools": [

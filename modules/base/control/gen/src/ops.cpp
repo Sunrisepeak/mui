@@ -113,7 +113,7 @@ std::expected<Catalog, std::vector<std::string>> read_root(const mlibs::json::Do
         problems.push_back(std::format("{}:{}: {}", file, line, std::move(message)));
     };
     Catalog catalog;
-    if (const auto wrong = mlibs::xdef::format_problem(doc.root()["$format"].text(), "ops", 1)) problem(1, *wrong);  // a reader's first check (D-209)
+    if (const auto wrong = mlibs::xdef::format_problem(doc.root()["$format"].text(), "ops", 2)) problem(1, *wrong);  // a reader's first check (D-209)
     const Node head = doc.root()["ops"];
     if (!head.is_object())
         problem(1, "no `ops` object: { \"ops\": { product, module, namespace, doc, operations, tiers } }, as defineOps evaluates");
@@ -235,21 +235,21 @@ std::expected<Catalog, std::vector<std::string>> read_root(const mlibs::json::Do
             }
         }
     }
-    // What follows an operation: requests of the catalog, checked as a task's steps are.
+    // What to send next after an operation: requests of the catalog, checked as a task's steps are.
     {
         std::size_t index = 0;
         for (const Node& entry : head["operations"].items()) {
             if (!entry.is_object()) continue;
             const std::size_t mine = index++;
-            for (const Node& follow : entry["then"].items()) {
+            for (const Node& follow : entry["next"].items()) {
                 const std::string why = text_or(follow["why"]), name = text_or(follow["request"]["op"]);
                 const auto operation = std::ranges::find_if(catalog.operations, [&](const Operation& listed) { return listed.name == name; });
                 if (why.empty() || operation == catalog.operations.end()) {
-                    problem(at(follow), std::format("`{}`: what follows is {{ why, request: {{ op, … }} }}, a request of the catalog (`{}` is not one of its operations)",
+                    problem(at(follow), std::format("`{}`: what is sent next is {{ why, request: {{ op, … }} }}, a request of the catalog (`{}` is not one of its operations)",
                                                     catalog.operations[mine].name, name));
                     continue;
                 }
-                catalog.operations[mine].then.emplace_back(why, request_of(*operation, follow["request"], std::format("`{}` then", catalog.operations[mine].name)));
+                catalog.operations[mine].next.emplace_back(why, request_of(*operation, follow["request"], std::format("`{}` next", catalog.operations[mine].name)));
             }
         }
     }
@@ -257,10 +257,10 @@ std::expected<Catalog, std::vector<std::string>> read_root(const mlibs::json::Do
     for (const Node& entry : head["tasks"].items()) {
         const int line = at(entry);
         if (!entry.is_object()) {
-            problem(line, "a task is { name, summary, steps }");
+            problem(line, "a task is { name, summary, steps, doc? }");
             continue;
         }
-        Task task{text_or(entry["name"]), text_or(entry["summary"]), {}, line};
+        Task task{text_or(entry["name"]), text_or(entry["summary"]), text_or(entry["doc"]), {}, line};
         if (task.name.empty() || !std::ranges::all_of(task.name, [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-'; }))
             problem(line, std::format("a task's name is lowercase words joined by `-` (`{}`)", task.name));
         else if (!task_names.insert(task.name).second)
@@ -385,10 +385,10 @@ std::string emit_catalog_cpp(const Catalog& catalog, std::string_view source) {
         out += "}};\n";
     }
     for (const auto& operation : catalog.operations) {
-        if (operation.then.empty())
+        if (operation.next.empty())
             continue;
-        out += std::format("inline constexpr std::array<mlibs::control::Way, {}> then_{}{{{{\n", operation.then.size(), identifier(operation.name));
-        for (const auto& [why, request] : operation.then)
+        out += std::format("inline constexpr std::array<mlibs::control::Way, {}> next_{}{{{{\n", operation.next.size(), identifier(operation.name));
+        for (const auto& [why, request] : operation.next)
             out += std::format("    {{{}, {}}},\n", cpp_string(why), cpp_string(request));
         out += "}};\n";
     }
@@ -407,10 +407,10 @@ std::string emit_catalog_cpp(const Catalog& catalog, std::string_view source) {
                         operation.undoable ? "true" : "false",
                         operation.delegated ? "true" : "false",
                         operation.examples.empty() ? std::string("{}") : "examples_" + identifier(operation.name),
-                        // The trailing members only as far as one is given: keywords, then, terminal.
-                        operation.terminal ? std::format(", {}, {}, true", cpp_string(joined(operation.keywords)), operation.then.empty() ? std::string("{}") : "then_" + identifier(operation.name))
-                        : operation.then.empty() ? (operation.keywords.empty() ? std::string() : ", " + cpp_string(joined(operation.keywords)))
-                                                 : std::format(", {}, then_{}", cpp_string(joined(operation.keywords)), identifier(operation.name)));
+                        // The trailing members only as far as one is given: keywords, next, terminal.
+                        operation.terminal ? std::format(", {}, {}, true", cpp_string(joined(operation.keywords)), operation.next.empty() ? std::string("{}") : "next_" + identifier(operation.name))
+                        : operation.next.empty() ? (operation.keywords.empty() ? std::string() : ", " + cpp_string(joined(operation.keywords)))
+                                                 : std::format(", {}, next_{}", cpp_string(joined(operation.keywords)), identifier(operation.name)));
     out += "}};\n";
     // What an agent that knows nothing of it begins with (D-186): what it is, and its tasks.
     for (const auto& task : catalog.tasks) {
@@ -422,7 +422,8 @@ std::string emit_catalog_cpp(const Catalog& catalog, std::string_view source) {
     if (!catalog.tasks.empty()) {
         out += std::format("\ninline constexpr std::array<mlibs::control::Task, {}> guide_tasks{{{{\n", catalog.tasks.size());
         for (const auto& task : catalog.tasks)
-            out += std::format("    {{{}, {}, steps_{}}},\n", cpp_string(task.name), cpp_string(task.summary), identifier(task.name));
+            out += std::format("    {{{}, {}, steps_{}{}}},\n", cpp_string(task.name), cpp_string(task.summary), identifier(task.name),
+                               task.doc.empty() ? std::string() : ", " + cpp_string(task.doc));
         out += "}};";
     }
     out += std::format("\ninline constexpr mlibs::control::Guide guide{{{}, {}}};\n", cpp_string(catalog.doc), catalog.tasks.empty() ? "{}" : "guide_tasks");
@@ -443,7 +444,7 @@ std::string emit_catalog_cpp(const Catalog& catalog, std::string_view source) {
 }
 
 std::string emit_catalog_json(const Catalog& catalog) {
-    std::string out = std::format("{{\n  \"kind\": \"omui.ops\",\n  \"version\": 1,\n  "
+    std::string out = std::format("{{\n  \"kind\": \"omui.ops\",\n  \"version\": 2,\n  "
                                   "\"product\": {},\n  \"doc\": {},\n  \"tools\": [\n",
                                   json_string(catalog.product), json_string(catalog.doc));
     for (std::size_t index = 0; index < catalog.operations.size(); ++index) {
@@ -462,11 +463,11 @@ std::string emit_catalog_json(const Catalog& catalog) {
         }
         // Requests of it, as they are sent.
         std::string examples;
-        if (!operation.then.empty()) {
+        if (!operation.next.empty()) {
             std::string follows;
-            for (const auto& [why, request] : operation.then)
+            for (const auto& [why, request] : operation.next)
                 follows += std::format("{}{{\"why\": {}, \"request\": {}}}", follows.empty() ? "" : ", ", json_string(why), request);
-            examples += std::format("\n     \"then\": [{}],", follows);
+            examples += std::format("\n     \"next\": [{}],", follows);
         }
         std::string shown;
         for (const auto& example : operation.examples)
@@ -510,8 +511,8 @@ std::string emit_catalog_json(const Catalog& catalog) {
             std::string steps;
             for (const auto& step : task.steps)
                 steps += std::format("{}\n      {}", steps.empty() ? "" : ",", step);
-            out += std::format("{}\n    {{\"name\": {}, \"summary\": {}, \"steps\": [{}\n    ]}}", index ? "," : "", json_string(task.name),
-                               json_string(task.summary), steps);
+            out += std::format("{}\n    {{\"name\": {}, \"summary\": {},{} \"steps\": [{}\n    ]}}", index ? "," : "", json_string(task.name),
+                               json_string(task.summary), task.doc.empty() ? std::string() : std::format(" \"doc\": {},", json_string(task.doc)), steps);
         }
         out += "\n  ]";
     }
@@ -544,7 +545,7 @@ std::string emit_catalog_markdown(const Catalog& catalog) {
     if (!catalog.tasks.empty()) {
         out += "\n## Tasks to begin with\n\nEach step is a request as it is sent; `describe` gives the same to an agent.\n";
         for (const auto& task : catalog.tasks) {
-            out += std::format("\n**{}** — {}\n\n```json\n", task.name, task.summary);
+            out += std::format("\n**{}** — {}\n\n{}```json\n", task.name, task.summary, task.doc.empty() ? std::string() : task.doc + "\n\n");
             for (const auto& step : task.steps)
                 out += step + "\n";
             out += "```\n";

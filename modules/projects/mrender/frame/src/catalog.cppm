@@ -53,7 +53,7 @@ inline constexpr mlibs::control::Guide guide{"See which layers a frame is made o
 namespace mrender::carried {
 inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "2395\0" "" R"listing({
   "kind": "omui.ops",
-  "version": 1,
+  "version": 2,
   "product": "frame",
   "doc": "See which layers a frame is made of, take its pixels, and go from a pixel back to what drew it.",
   "tools": [

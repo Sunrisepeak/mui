@@ -29,7 +29,7 @@ export default defineOps({
     },
     {
       name: "air.set",
-      then: [{ why: "step the air: what is applied acts from the next step", request: { op: "air.step" } }],
+      next: [{ why: "step the air: what is applied acts from the next step", request: { op: "air.step" } }],
       effect: "reversible",
       summary: "A quantity applied to the cell at a place at the start of the next step — once, or held there every step until the next air.set of that cell and channel (a fire that keeps burning)",
       params: [
@@ -44,7 +44,7 @@ export default defineOps({
     },
     {
       name: "air.step",
-      then: [{ why: "read the air now", request: { op: "air.observe" } }],
+      next: [{ why: "read the air now", request: { op: "air.observe" } }],
       effect: "reversible",
       summary: "Steps the air: what is applied, then the laws across the cells, then the wind moved and the heat carried",
       params: [{ name: "steps", type: "integer", doc: "how many (1 when none is given)", optional: true }],
@@ -54,7 +54,7 @@ export default defineOps({
     },
     {
       name: "air.seek",
-      then: [{ why: "read the air at the frame returned to", request: { op: "air.observe" } }],
+      next: [{ why: "read the air at the frame returned to", request: { op: "air.observe" } }],
       examples: [{ frame: 60 }],
       effect: "reversible",
       summary: "Returns to a frame within the history kept; what is stepped from there is a new branch, and what was held is let go",

@@ -35,29 +35,43 @@ inline constexpr std::array<mlibs::control::Parameter, 6> parameters_document_re
     {"webp", "integer", "frames a second of an animated WebP", true},
     {"svg", "bool", "each frame as SVG too (vectors at any size; what SVG cannot say kept as pixels, counted per frame)", true},
 }};
+inline constexpr std::array<std::string_view, 1> examples_document_check{{
+    "{\"op\":\"document.check\",\"file\":\"studio/examples/01-rise.animation.xdef.json\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_document_render{{
+    "{\"op\":\"document.render\",\"file\":\"studio/examples/01-rise.animation.xdef.json\",\"out\":\"rise\",\"frames\":5}",
+}};
 
 // Check, sample, point into, vary and render hanim animation documents (<name>.animation.xdef.json) headless.
 inline constexpr std::array<mlibs::control::CatalogEntry, 5> catalog{{
-    {{"document.check", openas::Effect::read, false}, "The document's plan (duration, tracks, segments, markers, stage size) and the operations it took, or every problem at its JSON pointer (syntax at line and column)", parameters_document_check, "json", mlibs::control::Cost::bounded, "", false, false, false, {}},
+    {{"document.check", openas::Effect::read, false}, "The document's plan (duration, tracks, segments, markers, stage size) and the operations it took, or every problem at its JSON pointer (syntax at line and column)", parameters_document_check, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_document_check},
     {{"document.sample", openas::Effect::read, false}, "Every object at given moments: drawn or not, position, scale, rotation, fill, group opacity and the bounds it covers", parameters_document_sample, "json", mlibs::control::Cost::bounded, "", false, false, false, {}},
     {{"document.at", openas::Effect::read, false}, "What governs a moment someone points at: the steps that run then (of one object, if given), innermost first — each one's JSON pointer, start, end, how far through it is, the objects it moves and its own JSON: what to change to change what is seen", parameters_document_at, "json", mlibs::control::Cost::bounded, "", false, false, false, {}},
     {{"document.vary", openas::Effect::reversible, false}, "Alternatives a person picks from by looking: one value (at a JSON pointer) set several ways, every variant drawn at the same moments, a row each under the document as written — a sheet, each variant's document, and a report with each one's duration, frame hashes or problems", parameters_document_vary, "json", mlibs::control::Cost::heavy, "delete the written files", false, false, false, {}},
-    {{"document.render", openas::Effect::reversible, false}, "The stage drawn at evenly spaced or given moments: PNG frames (and SVG), a strip of them, an optional animated WebP and a report with each frame's pixel hash and objects", parameters_document_render, "json", mlibs::control::Cost::heavy, "delete the written files", false, false, false, {}},
+    {{"document.render", openas::Effect::reversible, false}, "The stage drawn at evenly spaced or given moments: PNG frames (and SVG), a strip of them, an optional animated WebP and a report with each frame's pixel hash and objects", parameters_document_render, "json", mlibs::control::Cost::heavy, "delete the written files", false, false, false, examples_document_render},
 }};
 
-inline constexpr mlibs::control::Guide guide{"Check, sample, point into, vary and render hanim animation documents (<name>.animation.xdef.json) headless.", {}};
+inline constexpr std::array<std::string_view, 2> steps_check_and_look{{
+    "{\"op\":\"document.check\",\"file\":\"studio/examples/01-rise.animation.xdef.json\"}",
+    "{\"op\":\"document.render\",\"file\":\"studio/examples/01-rise.animation.xdef.json\",\"out\":\"rise\",\"frames\":5}",
+}};
+inline constexpr std::array<mlibs::control::Task, 1> guide_tasks{{
+    {"check-and-look", "Check a document, then look at five of its frames", steps_check_and_look},
+}};
+inline constexpr mlibs::control::Guide guide{"Check, sample, point into, vary and render hanim animation documents (<name>.animation.xdef.json) headless.", guide_tasks};
 }  // namespace hanim::studio
 
 // The listing (studio.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace hanim::studio::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "4169\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "4711\0" "" R"listing({
   "kind": "omui.ops",
-  "version": 1,
+  "version": 2,
   "product": "studio",
   "doc": "Check, sample, point into, vary and render hanim animation documents (<name>.animation.xdef.json) headless.",
   "tools": [
     {"name": "document.check", "description": "The document's plan (duration, tracks, segments, markers, stage size) and the operations it took, or every problem at its JSON pointer (syntax at line and column)", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"document.check","file":"studio/examples/01-rise.animation.xdef.json"}],
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path: a <name>.animation.xdef.json"}}, "required": ["file"]}},
     {"name": "document.sample", "description": "Every object at given moments: drawn or not, position, scale, rotation, fill, group opacity and the bounds it covers", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}, "at": {"description": "the moments in seconds, one --at each"}}, "required": ["file", "at"]}},
@@ -66,13 +80,20 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "4169\0" "" R"lis
     {"name": "document.vary", "description": "Alternatives a person picks from by looking: one value (at a JSON pointer) set several ways, every variant drawn at the same moments, a row each under the document as written — a sheet, each variant's document, and a report with each one's duration, frame hashes or problems", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "delete the written files", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}, "set": {"type": "string", "description": "the JSON pointer of the value to vary (a key the step lacks is added)"}, "value": {"description": "each value, as JSON, one --value each (15 at most)"}, "out": {"type": "string", "description": "a file or directory path: the prefix of the files written"}, "frames": {"type": "integer", "description": "evenly spaced over the longest variant (8 by default)"}, "at": {"description": "given moments instead"}}, "required": ["file", "set", "value", "out"]}},
     {"name": "document.render", "description": "The stage drawn at evenly spaced or given moments: PNG frames (and SVG), a strip of them, an optional animated WebP and a report with each frame's pixel hash and objects", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "delete the written files", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"document.render","file":"studio/examples/01-rise.animation.xdef.json","out":"rise","frames":5}],
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}, "out": {"type": "string", "description": "a file or directory path: the prefix of the files written"}, "frames": {"type": "integer", "description": "1 … 240 evenly spaced (9 by default)"}, "at": {"description": "given moments instead"}, "webp": {"type": "integer", "description": "frames a second of an animated WebP"}, "svg": {"type": "boolean", "description": "each frame as SVG too (vectors at any size; what SVG cannot say kept as pixels, counted per frame)"}}, "required": ["file", "out"]}}
   ],
-  "tiers": []
+  "tiers": [],
+  "tasks": [
+    {"name": "check-and-look", "summary": "Check a document, then look at five of its frames", "steps": [
+      {"op":"document.check","file":"studio/examples/01-rise.animation.xdef.json"},
+      {"op":"document.render","file":"studio/examples/01-rise.animation.xdef.json","out":"rise","frames":5}
+    ]}
+  ]
 }
 )listing";
 }  // namespace hanim::studio::carried
 
 export namespace hanim::studio {
-inline constexpr std::string_view listing{carried::listing + 22, 4169};
+inline constexpr std::string_view listing{carried::listing + 22, 4711};
 }  // namespace hanim::studio

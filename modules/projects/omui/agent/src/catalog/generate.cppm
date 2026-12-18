@@ -13,7 +13,7 @@ inline constexpr std::array<mlibs::control::Parameter, 7> parameters_generate_dr
     {"code", "string", "code that makes the document (limited, all), with language", true},
     {"language", "string", "the code's language: ts", true},
     {"piece", "string", "a piece kept for reuse (generate.pieces), drafted again for this surface", true},
-    {"background", "bool", "run it as a task: answered at once with its handle (task.status, task.cancel); the interface runs on meanwhile", true},
+    {"background", "bool", "run it as a job: answered at once with its handle (job.status, job.cancel); the interface runs on meanwhile", true},
     {"commit", "bool", "with background: commit the draft as soon as it is prepared (decided as generate.commit is, then)", true},
 }};
 inline constexpr std::array<mlibs::control::Parameter, 1> parameters_generate_preview{{
@@ -89,16 +89,16 @@ inline constexpr mlibs::control::Guide guide{"Put generated interface into a run
 // The listing (generate.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace omui::agent::generate::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "11211\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "11208\0" "" R"listing({
   "kind": "omui.ops",
-  "version": 1,
+  "version": 2,
   "product": "generate",
   "doc": "Put generated interface into a running application: drafts checked against what it registers and how open it is, prepared, previewed as real pixels, committed as versions of a surface that undo takes back.",
   "tools": [
     {"name": "generate.surfaces", "description": "Where generated interface may go and how far: each surface the application declares (its name, what it is for, its version now), how open generation is (off, data, limited, all), the limits a draft is held to, and in limited the components and verbs it may use", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "generate.draft", "description": "A draft for a surface, taken through the stages it can reach at once: validated (a view document checked against the registered components, the limits and how open generation is — every problem at its JSON pointer) and prepared (built, nothing shown). Code (limited, all) is first evaluated, sandboxed, into its document", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "generate.discard", "undoable": false, "cancellable": false, "result": "json",
-     "inputSchema": {"type": "object", "properties": {"surface": {"type": "string", "description": "a surface generate.surfaces names"}, "document": {"description": "a view document ({\"omui\": \"0.1\", \"view\": {…}})"}, "code": {"type": "string", "description": "code that makes the document (limited, all), with language"}, "language": {"type": "string", "description": "the code's language: ts"}, "piece": {"type": "string", "description": "a piece kept for reuse (generate.pieces), drafted again for this surface"}, "background": {"type": "boolean", "description": "run it as a task: answered at once with its handle (task.status, task.cancel); the interface runs on meanwhile"}, "commit": {"type": "boolean", "description": "with background: commit the draft as soon as it is prepared (decided as generate.commit is, then)"}}, "required": ["surface"]}},
+     "inputSchema": {"type": "object", "properties": {"surface": {"type": "string", "description": "a surface generate.surfaces names"}, "document": {"description": "a view document ({\"omui\": \"0.1\", \"view\": {…}})"}, "code": {"type": "string", "description": "code that makes the document (limited, all), with language"}, "language": {"type": "string", "description": "the code's language: ts"}, "piece": {"type": "string", "description": "a piece kept for reuse (generate.pieces), drafted again for this surface"}, "background": {"type": "boolean", "description": "run it as a job: answered at once with its handle (job.status, job.cancel); the interface runs on meanwhile"}, "commit": {"type": "boolean", "description": "with background: commit the draft as soon as it is prepared (decided as generate.commit is, then)"}}, "required": ["surface"]}},
     {"name": "generate.preview", "description": "A prepared draft shown without being kept: mounted at its surface unseen, the window's picture before and after (PNG; SVG where the host keeps no pixels to read, a page) and the semantic changes it would bring, then the surface as it was", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"draft": {"type": "string", "description": "a draft generate.draft answered"}}, "required": ["draft"]}},
     {"name": "generate.commit", "description": "A prepared draft made the surface's next version: mounted, its version kept with who made it, and in the history so undo takes it back to the version before. A draft made on a version the surface has moved on from is refused (its read set: what it was made over) unless `over` says to replace what is there", "effect": "reversible", "person": false, "delegated": false, "cost": "frame", "undo": "ui.undo (the version before), or generate.restore", "undoable": true, "cancellable": false, "result": "json",
@@ -134,5 +134,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "11211\0" "" R"li
 }  // namespace omui::agent::generate::carried
 
 export namespace omui::agent::generate {
-inline constexpr std::string_view listing{carried::listing + 23, 11211};
+inline constexpr std::string_view listing{carried::listing + 23, 11208};
 }  // namespace omui::agent::generate

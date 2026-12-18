@@ -64,11 +64,17 @@ inline constexpr std::array<mlibs::control::Parameter, 4> parameters_roster_vers
     {"seed", "integer", "", true},
     {"system", "path", "a system file other than the default", true},
 }};
+inline constexpr std::array<std::string_view, 1> examples_fighter_check{{
+    "{\"op\":\"fighter.check\",\"dir\":\"showcase/fighting/fighters\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_fighter_bake{{
+    "{\"op\":\"fighter.bake\",\"dir\":\"showcase/fighting/fighters\"}",
+}};
 
 // Make and check fighters: hurtboxes baked from the animation, contact sheets, stage pictures, art cut from sheets, the roster's balance.
 inline constexpr std::array<mlibs::control::CatalogEntry, 8> catalog{{
-    {{"fighter.check", openas::Effect::read, false}, "Whether each fighter's baked hurtboxes are what its look and moves make now (stale ones name the command that fixes them)", parameters_fighter_check, "json", mlibs::control::Cost::bounded, "", false, false, false, {}},
-    {{"fighter.bake", openas::Effect::reversible, false}, "Bake each fighter's hurtboxes from its look's animation into <name>.boxes.gongfu.toml", parameters_fighter_bake, "json", mlibs::control::Cost::bounded, "the files are derived: restore the previous ones from version control (or bake again from the sources)", false, false, false, {}},
+    {{"fighter.check", openas::Effect::read, false}, "Whether each fighter's baked hurtboxes are what its look and moves make now (stale ones name the command that fixes them)", parameters_fighter_check, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_fighter_check},
+    {{"fighter.bake", openas::Effect::reversible, false}, "Bake each fighter's hurtboxes from its look's animation into <name>.boxes.gongfu.toml", parameters_fighter_bake, "json", mlibs::control::Cost::bounded, "the files are derived: restore the previous ones from version control (or bake again from the sources)", false, false, false, examples_fighter_bake},
     {{"fighter.embed", openas::Effect::reversible, false}, "Write the fighters as a module partition for a program; refused while a bake is stale", parameters_fighter_embed, "json", mlibs::control::Cost::bounded, "delete or restore the written file", false, false, false, {}},
     {{"fighter.sheet", openas::Effect::reversible, false}, "A contact sheet of a fighter's clips with their boxes, frame by frame, as PNG", parameters_fighter_sheet, "json", mlibs::control::Cost::bounded, "delete the written picture", false, false, false, {}},
     {{"stage.picture", openas::Effect::reversible, false}, "A stage as a frame of the game: its layers, two fighters for scale, the camera framing them as the game does", parameters_stage_picture, "json", mlibs::control::Cost::bounded, "delete the written picture", false, false, false, {}},
@@ -77,21 +83,30 @@ inline constexpr std::array<mlibs::control::CatalogEntry, 8> catalog{{
     {{"roster.versus", openas::Effect::read, false}, "Bots play every pair of the directory's fighters, sides swapped: wins, damage, supers and round length per pair; each fighter's win rate and where its damage comes from", parameters_roster_versus, "json", mlibs::control::Cost::heavy, "", false, false, false, {}},
 }};
 
-inline constexpr mlibs::control::Guide guide{"Make and check fighters: hurtboxes baked from the animation, contact sheets, stage pictures, art cut from sheets, the roster's balance.", {}};
+inline constexpr std::array<std::string_view, 2> steps_keep_the_bakes_current{{
+    "{\"op\":\"fighter.check\",\"dir\":\"showcase/fighting/fighters\"}",
+    "{\"op\":\"fighter.bake\",\"dir\":\"showcase/fighting/fighters\"}",
+}};
+inline constexpr std::array<mlibs::control::Task, 1> guide_tasks{{
+    {"keep-the-bakes-current", "Whether the baked hurtboxes are current, then bake them again", steps_keep_the_bakes_current},
+}};
+inline constexpr mlibs::control::Guide guide{"Make and check fighters: hurtboxes baked from the animation, contact sheets, stage pictures, art cut from sheets, the roster's balance.", guide_tasks};
 }  // namespace gongfu::studio::ops
 
 // The listing (gongfu.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace gongfu::studio::ops::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "6257\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "6691\0" "" R"listing({
   "kind": "omui.ops",
-  "version": 1,
+  "version": 2,
   "product": "gongfu",
   "doc": "Make and check fighters: hurtboxes baked from the animation, contact sheets, stage pictures, art cut from sheets, the roster's balance.",
   "tools": [
     {"name": "fighter.check", "description": "Whether each fighter's baked hurtboxes are what its look and moves make now (stale ones name the command that fixes them)", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"fighter.check","dir":"showcase/fighting/fighters"}],
      "inputSchema": {"type": "object", "properties": {"dir": {"type": "string", "description": "a file or directory path: a directory of fighters"}}, "required": ["dir"]}},
     {"name": "fighter.bake", "description": "Bake each fighter's hurtboxes from its look's animation into <name>.boxes.gongfu.toml", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "the files are derived: restore the previous ones from version control (or bake again from the sources)", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"fighter.bake","dir":"showcase/fighting/fighters"}],
      "inputSchema": {"type": "object", "properties": {"dir": {"type": "string", "description": "a file or directory path: a directory of fighters"}}, "required": ["dir"]}},
     {"name": "fighter.embed", "description": "Write the fighters as a module partition for a program; refused while a bake is stale", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "delete or restore the written file", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"dir": {"type": "string", "description": "a file or directory path"}, "module": {"type": "string", "description": "the program's module"}, "namespace": {"type": "string"}, "out": {"type": "string", "description": "a file or directory path: the .cppm written"}}, "required": ["dir", "module", "namespace", "out"]}},
@@ -106,11 +121,17 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "6257\0" "" R"lis
     {"name": "roster.versus", "description": "Bots play every pair of the directory's fighters, sides swapped: wins, damage, supers and round length per pair; each fighter's win rate and where its damage comes from", "effect": "read", "person": false, "delegated": false, "cost": "heavy", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"dir": {"type": "string", "description": "a file or directory path"}, "rounds": {"type": "integer", "description": "per pair (200)"}, "seed": {"type": "integer"}, "system": {"type": "string", "description": "a file or directory path: a system file other than the default"}}, "required": ["dir"]}}
   ],
-  "tiers": []
+  "tiers": [],
+  "tasks": [
+    {"name": "keep-the-bakes-current", "summary": "Whether the baked hurtboxes are current, then bake them again", "steps": [
+      {"op":"fighter.check","dir":"showcase/fighting/fighters"},
+      {"op":"fighter.bake","dir":"showcase/fighting/fighters"}
+    ]}
+  ]
 }
 )listing";
 }  // namespace gongfu::studio::ops::carried
 
 export namespace gongfu::studio::ops {
-inline constexpr std::string_view listing{carried::listing + 22, 6257};
+inline constexpr std::string_view listing{carried::listing + 22, 6691};
 }  // namespace gongfu::studio::ops

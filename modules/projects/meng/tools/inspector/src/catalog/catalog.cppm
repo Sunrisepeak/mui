@@ -97,7 +97,7 @@ inline constexpr mlibs::control::Guide guide{"Read, edit, step and replay the In
 namespace meng::inspector::carried {
 inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "9938\0" "" R"listing({
   "kind": "omui.ops",
-  "version": 1,
+  "version": 2,
   "product": "inspector",
   "doc": "Read, edit, step and replay the Inspector's cellular material field; look at, point into and tune a hanim animation document.",
   "tools": [

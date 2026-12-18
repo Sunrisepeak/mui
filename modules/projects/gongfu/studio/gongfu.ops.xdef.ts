@@ -133,4 +133,14 @@ export default defineOps({
       cost: "heavy",
     },
   ],
+  tasks: [
+    {
+      name: "keep-the-bakes-current",
+      summary: "Whether the baked hurtboxes are current, then bake them again",
+      steps: [
+        { op: "fighter.check", dir: "showcase/fighting/fighters" },
+        { op: "fighter.bake", dir: "showcase/fighting/fighters" },
+      ],
+    },
+  ],
 });

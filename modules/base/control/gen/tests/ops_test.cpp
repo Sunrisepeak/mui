@@ -11,7 +11,7 @@ namespace gen = mlibs::control::gen;
 UTest cases{"mlibs.control.gen", [] {
     "a position says the form it is written in: in the listing as x-space, an unknown form refused"_test = [] {
         const auto text = [](std::string_view space) {
-            return std::format(R"({{"$format": "ops@1", "ops": {{
+            return std::format(R"({{"$format": "ops@2", "ops": {{
   "product": "x",
   "module": "x.control",
   "namespace": "x::control",
@@ -33,17 +33,17 @@ UTest cases{"mlibs.control.gen", [] {
     };
 
     "a catalog's tasks and examples are requests as they are sent: checked against its operations, written to the table, the listing and the reference (D-186)"_test = [] {
-        const auto catalog = gen::read_catalog(R"({"$format": "ops@1", "ops": {
+        const auto catalog = gen::read_catalog(R"({"$format": "ops@2", "ops": {
   "product": "x", "module": "x.control", "namespace": "x::control", "doc": "A thing to look at and move.",
   "operations": [
     {"name": "x.look", "effect": "read", "summary": "looks", "result": "json", "params": [{"name": "at", "type": "json"}],
      "examples": [{"at": [1, 2]}]},
-    {"name": "x.move", "effect": "reversible", "summary": "moves", "undo": "x.move back", "then": [{"why": "see where it is", "request": {"op": "x.look", "at": [0, 0]}}], "params": [
+    {"name": "x.move", "effect": "reversible", "summary": "moves", "undo": "x.move back", "next": [{"why": "see where it is", "request": {"op": "x.look", "at": [0, 0]}}], "params": [
       {"name": "by", "type": "number"}, {"name": "note", "type": "string", "optional": true}]},
     {"name": "x.rest", "effect": "read", "summary": "rests", "keywords": ["sleep", "idle"]}
   ],
   "tasks": [
-    {"name": "look-then-move", "summary": "Look at a place, move, look again", "steps": [
+    {"name": "look-then-move", "summary": "Look at a place, move, look again", "doc": "The place is where it was left.", "steps": [
       {"op": "x.look", "at": [1, 2]}, {"op": "x.move", "by": 0.5, "note": "a \"small\" step"}, {"op": "x.rest"}]}
   ]
 }})", "x.ops.xdef.json");
@@ -56,20 +56,20 @@ UTest cases{"mlibs.control.gen", [] {
         for (const std::string_view wanted : {"inline constexpr std::array<std::string_view, 1> examples_x_look{{", "\"{\\\"op\\\":\\\"x.look\\\",\\\"at\\\":[1,2]}\",",
                                               "false, examples_x_move, ", "inline constexpr std::array<std::string_view, 3> steps_look_then_move{{",
                                               "inline constexpr std::array<mlibs::control::Task, 1> guide_tasks{{",
-                                              "{\"look-then-move\", \"Look at a place, move, look again\", steps_look_then_move},",
+                                              "{\"look-then-move\", \"Look at a place, move, look again\", steps_look_then_move, \"The place is where it was left.\"},",
                                               "inline constexpr mlibs::control::Guide guide{\"A thing to look at and move.\", guide_tasks};"})
             expect(table.contains(wanted)) << wanted << "\n" << table;
         expect(table.contains("examples_x_rest, \"sleep idle\"},")) << "words an intent may use for it: what find reads";
-        expect(table.contains("inline constexpr std::array<mlibs::control::Way, 1> then_x_move{{") && table.contains("examples_x_move, \"\", then_x_move},")) << table;
+        expect(table.contains("inline constexpr std::array<mlibs::control::Way, 1> next_x_move{{") && table.contains("examples_x_move, \"\", next_x_move},")) << table;
         const std::string listing = gen::emit_catalog_json(*catalog);
-        expect(listing.contains(R"("then": [{"why": "see where it is", "request": {"op":"x.look","at":[0,0]}}],)")) << listing;
+        expect(listing.contains(R"("next": [{"why": "see where it is", "request": {"op":"x.look","at":[0,0]}}],)")) << listing;
         expect(listing.contains(R"("keywords": ["sleep", "idle"],)"));
-        expect(listing.contains(R"("examples": [{"op":"x.look","at":[1,2]}],)") && listing.contains(R"("tasks": [)") && listing.contains(R"({"name": "look-then-move", "summary": "Look at a place, move, look again", "steps": [)"))
+        expect(listing.contains(R"("examples": [{"op":"x.look","at":[1,2]}],)") && listing.contains(R"("tasks": [)") && listing.contains(R"({"name": "look-then-move", "summary": "Look at a place, move, look again", "doc": "The place is where it was left.", "steps": [)"))
             << listing;
-        expect(gen::emit_catalog_markdown(*catalog).contains("## Tasks to begin with") && gen::emit_catalog_markdown(*catalog).contains("**look-then-move** — Look at a place, move, look again"));
+        expect(gen::emit_catalog_markdown(*catalog).contains("## Tasks to begin with") && gen::emit_catalog_markdown(*catalog).contains("**look-then-move** — Look at a place, move, look again\n\nThe place is where it was left."));
 
         // What a catalog shows is accepted as shown: a step that is no operation, an argument that is no parameter, one it needs left out.
-        const auto broken = gen::read_catalog(R"({"$format": "ops@1", "ops": {
+        const auto broken = gen::read_catalog(R"({"$format": "ops@2", "ops": {
   "product": "x",
   "operations": [
     {"name": "x.look", "effect": "read", "summary": "looks", "params": [{"name": "at", "type": "json"}], "examples": [{"near": 1}]}
@@ -87,7 +87,7 @@ UTest cases{"mlibs.control.gen", [] {
     };
 
     "a malformed catalog is reported line by line"_test = [] {
-        const auto broken = gen::read_catalog(R"({"$format": "ops@1", "ops": {
+        const auto broken = gen::read_catalog(R"({"$format": "ops@2", "ops": {
   "product": "x",
   "module": "x.control",
   "namespace": "x::control",

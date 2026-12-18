@@ -55,4 +55,15 @@ export default defineOps({
       undo: "make the edit again (timeline.edit)",
     },
   ],
+  tasks: [
+    {
+      name: "cut-a-clip",
+      summary: "See what plays, try a split, then make it (timeline.undo takes it back)",
+      steps: [
+        { op: "timeline.at", file: "short.timeline.xdef.json", time: "1s" },
+        { op: "timeline.edit", file: "short.timeline.xdef.json", edit: "split", track: 0, clip: 0, at: "15f", dry_run: true },
+        { op: "timeline.edit", file: "short.timeline.xdef.json", edit: "split", track: 0, clip: 0, at: "15f" },
+      ],
+    },
+  ],
 });

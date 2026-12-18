@@ -20,7 +20,7 @@ lower = ["mlibs.xdef.tool"]  # lower-labelled parts it uses, each marked in its 
 
 # The declared data kind this package owns (mlibs.xdef registry, D-209): an operation catalog, read here.
 [package.metadata.openmui.xdef]
-kinds = { ops = 1 }
+kinds = { ops = 2 }
 modules = { "mlibs/define" = ["ops"] }
 
 [targets.mlibs-control-gen]

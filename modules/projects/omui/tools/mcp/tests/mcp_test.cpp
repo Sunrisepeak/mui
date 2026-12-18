@@ -180,7 +180,7 @@ UTest cases{"mcp", [] {
                                                   "ui_wait", "ui_capture", "ui_drew", "ui_intend", "ui_input", "ui_clock", "ui_describe", "ui_redo",
                                                   "ui_timeline", "ui_explain", "ui_reload", "ui_record", "design_sources", "design_edit",
                                                   "generate_surfaces", "generate_draft", "generate_preview", "generate_commit", "generate_restore",
-                                                  "generate_versions", "generate_drafts", "generate_discard", "generate_a2ui", "generate_actions", "generate_keep", "generate_pieces", "generate_forget", "generate_export", "generate_import", "generate_replay", "task_list", "task_status", "task_cancel"}));
+                                                  "generate_versions", "generate_drafts", "generate_discard", "generate_a2ui", "generate_actions", "generate_keep", "generate_pieces", "generate_forget", "generate_export", "generate_import", "generate_replay", "job_list", "job_status", "job_cancel"}));
             // The hints are the catalog's effects (omui.ops.xdef.ts): reads, changes, and what runs what it names.
             const auto hint = [&](std::string_view tool, std::string_view key) {
                 for (const Value& t : *tools->list())

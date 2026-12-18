@@ -39,7 +39,7 @@ namespace omui::generate {
 == omui.generate:generation
 namespace omui::generate {
   using agent::CaptureFn;
-  using agent::TaskBroker;
+  using agent::JobBroker;
   enum class Openness : std::uint8_t { off, data, limited, all };
   [[nodiscard]] std::string_view openness_name(Openness openness) noexcept;
   [[nodiscard]] std::optional<Openness> parse_openness(std::string_view text) noexcept;
@@ -63,7 +63,7 @@ namespace omui::generate {
     std::filesystem::path directory;
     std::function<std::optional<std::string>(std::string_view name)> read_kept;
     std::function<std::expected<void, std::string>(std::string_view name, std::string_view text)> write_kept;
-    TaskBroker* tasks = nullptr;
+    JobBroker* jobs = nullptr;
     std::string replay;
     std::string replay_file;
     std::string replay_course;

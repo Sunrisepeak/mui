@@ -44,7 +44,7 @@ inline constexpr mlibs::control::Guide guide{"Read an application's picture in a
 namespace omui::terminal::carried {
 inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "1718\0" "" R"listing({
   "kind": "omui.ops",
-  "version": 1,
+  "version": 2,
   "product": "terminal",
   "doc": "Read an application's picture in a terminal: its cells as text, their colours and style, and what drew one.",
   "tools": [

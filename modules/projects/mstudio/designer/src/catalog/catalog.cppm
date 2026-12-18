@@ -170,7 +170,7 @@ inline constexpr mlibs::control::Guide guide{"Design a running application live:
 namespace mstudio::designer::ops::carried {
 inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "25698\0" "" R"listing({
   "kind": "omui.ops",
-  "version": 1,
+  "version": 2,
   "product": "design",
   "doc": "Design a running application live: its sources and API, edits run at once with their state kept, expectations checked, the person's turn kept as a test, edits written back to the TypeScript sources.",
   "tools": [

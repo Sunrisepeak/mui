@@ -19,7 +19,7 @@ Records, in this order of kinds: `phase`, `progress`, `log`, `notice`, `error`, 
 | 2 | needs an answer: the same request again, with `answer` |
 | 3 | not ready: the same request again, later |
 
-An `error` has a `code` — `needs-answer`, `refused`, `not-found`, `invalid-argument`, `stale`, `timeout`, `failed`, `internal` (one a reader does not know is `failed`) — a text, and `next`: ways out, each `{"why", "request"}` a request to send as it is; an error that is a domain's (`mlibs.error`) also says its code's way out in words, `way`. A `result` of a change carries the number of its fact (`"fact": 7`) and, from the catalog, `then`: the reading that shows what it did.
+An `error` has a `code` — `needs-answer`, `refused`, `not-found`, `invalid-argument`, `stale`, `timeout`, `failed`, `internal` (one a reader does not know is `failed`) — a text, and `next`: ways out, each `{"why", "request"}` a request to send as it is; an error that is a domain's (`mlibs.error`) also says its code's way out in words, `way`. A `result` of a change carries the number of its fact (`"fact": 7`) and, from the catalog, `next` in the same form as an error's: the reading that shows what it did. Every answer has one word for what to send next.
 
 ## 3. The session's own requests
 
@@ -34,7 +34,7 @@ Anything else is a subject's operation by its whole name (`world.observe`), deci
 
 ## 4. A subject
 
-A name, the interface its operations speak (`meng.world@0.1`), a catalog (`<product>.ops.xdef.ts`: each operation's effect, parameters, cost, how it is undone, examples, `then`), a guide (what it is, its tasks), terms its content names, its state's hash, where its own record of changes stands, and what it can do:
+A name, the interface its operations speak (`meng.world@0.1`), a catalog (`<product>.ops.xdef.ts`: each operation's effect, parameters, cost, how it is undone, examples, `next`), a guide (what it is, its tasks), terms its content names, its state's hash, where its own record of changes stands, and what it can do:
 
 | capability | |
 |---|---|

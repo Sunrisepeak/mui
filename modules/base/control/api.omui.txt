@@ -105,13 +105,14 @@ namespace mlibs::control {
     bool delegated = false;
     std::span<const std::string_view> examples;
     std::string_view keywords;
-    std::span<const Way> then;
+    std::span<const Way> next;
     bool terminal = false;
   };
   struct Task {
     std::string_view name;
     std::string_view summary;
     std::span<const std::string_view> steps;
+    std::string_view doc;
   };
   struct Guide {
     std::string_view about;

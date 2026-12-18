@@ -233,7 +233,7 @@ static UTest cases{"agent.host", [] {
         const std::string help = ran({"--help"}, code);
         expect(eq(code, 0) && help.contains("gauges") && !help.contains("pressure")) << "the tree has the mount, not the carried operations: " << help;
         const std::string sheet = ran({"--agent-skill-doc"}, code);
-        expect(sheet.contains("## Tasks through `counter gauges <operation> <gauge>`") && sheet.contains("counter gauges gauge.read <gauge> --unit psi\n") &&
+        expect(sheet.contains("## Tasks of `gauge`, through `counter gauges <operation> <gauge>`") && sheet.contains("counter gauges gauge.read <gauge> --unit psi\n") &&
                sheet.contains("counter describe --operation gauge.read\n") && sheet.contains("- `counter gauges <operation> <gauge>` — gauge.read"))
             << sheet;
         expect(!sheet.contains("`counter gauge read`") && sheet.starts_with("# counter\n\nA count.")) << "the program's own about, not the carried one's";

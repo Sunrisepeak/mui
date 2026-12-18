@@ -262,7 +262,7 @@ struct Known {
     std::vector<Operation> operations;
     struct Brief {
         json::Document brief;  // a subject's brief: its tasks
-        std::string    through;
+        std::string    subject, through;
     };
     std::vector<Brief> briefs;
 };
@@ -290,7 +290,7 @@ Known known_of(Session& session, bool with_parameters = false) {
                         }
                 known.operations.push_back(std::move(held));
             }
-            known.briefs.push_back({std::move(*brief), through});
+            known.briefs.push_back({std::move(*brief), std::string(*name), through});
         }
     return known;
 }
@@ -406,9 +406,9 @@ std::optional<std::string> sheet_of(Session& session, const Known& known, std::s
         std::string out = std::format("# {}\n\n{}\n\nBegin with `{} subjects`, `{} describe <subject or operation>`, `{} find <words>`. Records out, a line each; "
                                       "an error carries `next`, requests to send as they are.\n",
                                       program, how.about.empty() ? known.about : how.about, program, program, program);
-        for (const auto& [brief, through] : known.briefs) {
+        for (const auto& [brief, subject, through] : known.briefs) {
             if (!brief.root()["tasks"].is_array() || brief.root()["tasks"].size() == 0) continue;
-            out += through.empty() ? "\n## Tasks\n" : std::format("\n## Tasks through `{}`\n", through);
+            out += through.empty() ? "\n## Tasks\n" : std::format("\n## Tasks of `{}`, through `{}`\n", subject, through);
             for (const json::Node& task : brief.root()["tasks"].items()) {
                 out += std::format("\n**{}** — {}\n", task["name"].text().value_or(""), task["summary"].text().value_or(""));
                 if (const auto doc = task["doc"].text()) out += std::format("\n{}\n", *doc);
@@ -426,7 +426,7 @@ std::optional<std::string> sheet_of(Session& session, const Known& known, std::s
         }
         for (const Mount& mount : how.mounts) out += std::format("- `{} {}` — {}\n", program, mount.name, mount.summary);
         // A carried subject's operations: their names, each sent through its command.
-        for (const auto& [brief, through] : known.briefs) {
+        for (const auto& [brief, subject, through] : known.briefs) {
             if (through.empty()) continue;
             std::string names;
             for (const json::Node& operation : brief.root()["operations"].items()) names += std::format("{}{}", names.empty() ? "" : ", ", operation["name"].text().value_or(""));

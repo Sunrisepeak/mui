@@ -95,6 +95,9 @@ static UTest cases{"devtools.govern", [] {
 
     "two linkers started at once with one job: the second waits for the first; with two, they run together"_test = [] {
         if constexpr (mcpplibs::os::is_windows) return;  // held through ps and kill
+        // A machine whose `ps` does not end (it waits with a process stuck in the kernel) gives no table: nothing is
+        // held there, and nothing here could be seen.
+        if (held::processes().empty()) return skip("no process table: `ps` did not end in its two seconds (a process stuck in the kernel)");
         // A "linker" that works the processor: the system's shell under a heavy name (its comm is the file's).
         // Not sleep: a stopped process's nanosleep keeps its deadline, so a paused sleep still ends on time.
         expect(fatal(std::filesystem::is_regular_file("/bin/sh"))) << "the system's shell";

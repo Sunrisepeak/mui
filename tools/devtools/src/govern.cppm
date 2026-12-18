@@ -35,7 +35,8 @@ struct Process {
 // name is its file's (macOS prints the path), a line that is not one is passed over.
 [[nodiscard]] std::vector<Process> read_table(std::string_view table);
 
-// The process table now (none where there is no `ps`).
+// The process table now, by `ps` given two seconds; none where there is no `ps` or it did not end in them
+// (it waits with a process stuck in the kernel).
 [[nodiscard]] std::vector<Process> processes();
 
 // Of `all`, the heavy ones still running that descend from `root`, oldest first.

@@ -62,8 +62,14 @@ std::vector<Process> processes() {
     os::process::spawn_options spawn;
     spawn.program = std::filesystem::is_regular_file("/bin/ps") ? std::filesystem::path("/bin/ps") : std::filesystem::path("ps");
     spawn.args = {"-A", "-o", "pid=,ppid=,stat=,comm="};
-    const auto ran = os::process::run(std::move(spawn));
-    if (!ran || !ran->status.success()) return {};
+    // Bounded: `ps` reads each process's memory (on Linux, its command line) and waits with one stuck in the kernel
+    // (state D) for as long as it is; past two seconds it is ended and the look has no table.
+    os::process::bounds limits;
+    limits.hard = std::chrono::seconds{2};
+    limits.grace = std::chrono::milliseconds{200};
+    limits.drain = std::chrono::milliseconds{200};
+    const auto ran = os::process::run(std::move(spawn), limits);
+    if (!ran || ran->timed_out || !ran->status.success()) return {};
     return read_table(ran->out);
 }
 
@@ -173,6 +179,9 @@ std::expected<int, std::string> run(const Options& options) {
                                options.memory_floor);
         ++look;
         auto all = processes();
+        // No table (no `ps`, or one that did not end): this look decides nothing. Deciding on none would drop
+        // the paused from `paused`, and nothing would continue them.
+        if (all.empty()) continue;
         std::map<std::int64_t, std::uint64_t> still;
         for (Process& each : all) each.seen = still[each.pid] = first_seen.contains(each.pid) ? first_seen[each.pid] : look;
         first_seen = std::move(still);

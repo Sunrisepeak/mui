@@ -103,6 +103,15 @@ int run(const fs::path& root, const Asked& asked) {
     if (!order) return failed(order.error());
     for (const auto& name : asked.only)
         if (!std::ranges::contains(*order, name)) return failed(std::format("{} is no repository an export writes", name));
+    // A commit's subject is at most 100 characters in every repository (its AGENTS): `<repository>: <message>` for the
+    // longest name, said before anything is committed.
+    const std::string said = asked.message.empty() ? "the design checkpoint" : asked.message;
+    for (const auto& name : *order) {
+        const auto subject = std::format("{}: {}", name, said);
+        const auto characters = std::ranges::count_if(subject, [](unsigned char byte) { return (byte & 0xC0) != 0x80; });  // UTF-8
+        if (characters > 100)
+            return failed(std::format("the subject `{}` is {} characters, over 100: say the round in fewer words", subject, characters));
+    }
     const auto from = git(root, {"rev-parse", "HEAD"});
     if (!from) return failed(from.error());
     // Clean but for the train itself (a run that stopped part way wrote it): the train records the commit it is from.
@@ -143,7 +152,7 @@ int run(const fs::path& root, const Asked& asked) {
             std::string lower;
             for (const auto& [repository, commit] : reach.revisions)
                 if (commit.size() >= 12 && taken_in(exported, commit)) lower += std::format("\n- {} {}", repository, commit.substr(0, 12));
-            const std::string message = std::format("{}: {}{}{}", name, asked.message.empty() ? "the design checkpoint" : asked.message,
+            const std::string message = std::format("{}: {}{}{}", name, said,
                                                     lower.empty() ? "" : "\n\nThe repositories below it, taken by git at these commits:", lower) +
                                         (asked.ci.empty() ? std::string() : std::format("\n\nCI: {}", asked.ci));
             if (auto committed = git(clone, {"commit", "--quiet", "-m", message}); !committed)

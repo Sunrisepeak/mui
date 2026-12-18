@@ -5,6 +5,7 @@ import std;
 import oweb;
 import oweb.reader;
 import mlibs.agent;
+import mlibs.agent.cts;
 import mlibs.json;
 import mcpplibs.mtest;
 
@@ -84,7 +85,19 @@ std::string field(std::string_view data, std::string_view name) {
 
 }  // namespace
 
+namespace contract = mlibs::agent::cts;
+
 static UTest cases{"oweb.reader.doors", [] {
+    "the page's subject keeps the agent contract: it says what it is, its tasks run as written on a site as built (D-186)"_test = [] {
+        const std::string built = scratch("doors-contract").generic_string();
+        expect(fatal(command({"site.build", "--site", docs().generic_string(), "--out", built, "--languages", "en,zh"}).contains(R"("ok":true)")));
+        const contract::Probe probe{
+            .make = [built] { return reader::subject(reader::keeping_tables(served(built, "/", std::make_shared<std::vector<std::string>>()))); },
+            .read = R"({"op":"site.describe"})",
+        };
+        contract::declare(probe, {.subject = "oweb.reader.site"});
+    };
+
     "asked from inside a page, a site answers what the command answers of the site as built — its routes, a page, a search — and says of itself what llms.txt says"_test = [] {
         const std::string built = scratch("doors").generic_string();
         expect(fatal(command({"site.build", "--site", docs().generic_string(), "--out", built, "--languages", "en,zh", "--url", "https://example.org/docs/"}).contains(R"("ok":true)")));

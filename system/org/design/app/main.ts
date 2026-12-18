@@ -1,7 +1,8 @@
-// meng's architecture and progress, two boards for the organisation's page: the layers, each repository a card in
-// its layer, the standards every layer speaks and the one tree under it all; then each repository's state — its
-// packages' labels and its closure checklist. Designed in Meng Studio (design/architecture.replay.xdef.json); the
-// facts are app/progress.ts, written from the repositories (`meng-system org`).
+// ME · Meng Engine: its architecture and its progress, two boards for the organisation's page. The architecture is
+// the engine's five layers — each part a block with the technique it stands on, the relations between them drawn —
+// beside the standards and the agent's primitives every part keeps; the progress is each repository's packages by
+// label and its closure checklist. Designed in Meng Studio (design/architecture.replay.xdef.json); the facts are
+// app/progress.ts, written from the repositories (`meng-system org`).
 import { signal, eq, when, row, column, stack, text, path, segmented, mount } from "openmui";
 import { updated, repositories } from "./progress";
 
@@ -9,12 +10,8 @@ const paper = "#faf9f6";
 const ink = "#1e1b4b";
 const muted = "#64748b";
 const hairline = "#e2e8f0";
-const tiers: { [tier: string]: { name: string; color: string; tint: string } } = {
-  foundation: { name: "foundation", color: "#475569", tint: "#f1f5f9" },
-  framework: { name: "framework", color: "#4f46e5", tint: "#eef2ff" },
-  engine: { name: "engine", color: "#c2410c", tint: "#fff7ed" },
-  product: { name: "product", color: "#047857", tint: "#ecfdf5" },
-};
+const band = "#f3f2ee";
+const kinds: { [kind: string]: string } = { foundation: "#475569", framework: "#4f46e5", engine: "#c2410c", product: "#047857" };
 const labels = [
   { name: "stable", color: "#15803d" },
   { name: "preview", color: "#2563eb" },
@@ -24,131 +21,164 @@ const owed = "#cbd5e1";
 const items = ["definition and features", "API review", "errors", "agent surface", "ops and skill", "tests", "benchmarks",
   "side by side", "independent use", "known limitations"];
 
-// ── the architecture: the layers, highest first ──
-// The cards of a layer share its row: 740 of the board's width beside the layer's number.
-const card = (repository: typeof repositories[number], width: number) => {
-  const tier = tiers[repository.tier];
-  const shown = repository.parts.slice(0, 9).join(" · ") + (repository.parts.length > 9 ? ` · +${repository.parts.length - 9}` : "");
-  return column({ id: `card-${repository.name}`, label: repository.name, width, gap: 6, padding: 14, radius: 14,
-                  background: tier.tint, borderColor: tier.color, borderWidth: 1.5 }, [
-    text({ id: `name-${repository.name}`, style: "heading", color: tier.color, text: repository.name }),
-    text({ style: "caption", color: ink, wrap: true, text: repository.summary }),
-    text({ style: "caption", color: muted, wrap: true, text: shown }),
-  ]);
-};
+// ── the architecture: the engine's layers, highest first, on one plane of 820 × 640 ──
+const plane = { width: 820, height: 640 };
+const bandHeight = 104;
+const bandGap = 30;
+const top = (layer: number) => (4 - layer) * (bandHeight + bandGap);  // layer 4 (works) at the top, 0 at the bottom
+const layers = [
+  { at: 4, name: "Works" },
+  { at: 3, name: "Products · game" },
+  { at: 2, name: "UI" },
+  { at: 1, name: "Kernels" },
+  { at: 0, name: "Foundation" },
+];
 
-const layer = (number: number) => {
-  const here = repositories.filter((repository) => repository.layer === number);
-  const kinds = here.map((repository) => repository.tier).filter((tier, at, all) => all.indexOf(tier) === at);
-  return row({ id: `layer-${number}`, gap: 12, alignItems: "stretch" }, [
-    column({ width: 96, gap: 2, justify: "center" }, [
-      text({ style: "title", color: kinds.length === 1 ? tiers[kinds[0]].color : ink, text: `L${number}` }),
-      text({ style: "caption", color: muted, wrap: true, text: kinds.join(" · ") }),
+// A part: its name, the technique it stands on, a few of its modules; where it sits on its layer.
+const parts = [
+  { id: "site", layer: 4, x: 0, w: 268, kind: "product", name: "site", key: "designed live by an agent", has: "page · documents" },
+  { id: "showcase", layer: 4, x: 280, w: 540, kind: "product", name: "showcase", key: "real tools, each shot replays exactly", has: "Kiln · Quay · Glade · Swarm · Fighting · bench" },
+  { id: "mstudio", layer: 3, x: 0, w: 190, kind: "product", name: "mstudio", key: "the app is its own designer", has: "Live Design · variants · film" },
+  { id: "oweb", layer: 3, x: 202, w: 190, kind: "framework", name: "oweb", key: "one tree → a site", has: "shell · reader · rules" },
+  { id: "gongfu", layer: 3, x: 404, w: 156, kind: "engine", name: "gongfu", key: "rollback; data-driven", has: "rules · data" },
+  { id: "game", layer: 3, x: 572, w: 248, kind: "engine", name: "meng · game core", key: "deterministic, replayable play", has: "world · runtime · nav · playtest" },
+  { id: "omui", layer: 2, x: 0, w: 600, kind: "framework", name: "omui", key: "one semantic tree → pixels · accessibility · agents · tests", has: "view · semantic · host · agent endpoint · components · TS" },
+  { id: "bridge", layer: 2, x: 612, w: 150, kind: "engine", name: "meng.ui", key: "the one bridge", has: "engine ↔ UI" },
+  { id: "mrender", layer: 1, x: 0, w: 250, kind: "foundation", name: "mrender", key: "CPU ≡ GPU, one source", has: "graph · vector · mesh · particle · Web" },
+  { id: "hanim", layer: 1, x: 262, w: 250, kind: "foundation", name: "hanim", key: "motion as a function of time", has: "curves · channels · timelines" },
+  { id: "kernel", layer: 1, x: 524, w: 296, kind: "engine", name: "meng · kernel", key: "laws over properties; the world is a value", has: "matter · dynamics · field · audio · video" },
+  { id: "mlibs", layer: 0, x: 0, w: 640, kind: "foundation", name: "mlibs", key: "the agent kernel; data as TypeScript; one CTS", has: "math · geom · rhi · shader · text · json · xdef · agent" },
+  { id: "mpal", layer: 0, x: 652, w: 168, kind: "foundation", name: "mpal", key: "OS services by purpose", has: "notify · pick · launch" },
+];
+
+// What uses what: from a part's bottom edge at x to the top of the part below, with the word for it.
+const uses = [
+  { from: 4, x: 100, to: 3, tx: 95, say: "designer" },
+  { from: 4, x: 240, to: 3, tx: 297, say: "pages" },
+  { from: 4, x: 700, to: 3, tx: 696, say: "built on" },
+  { from: 3, x: 95, to: 2, tx: 95, say: "designs" },
+  { from: 3, x: 297, to: 2, tx: 297, say: "renders" },
+  { from: 3, x: 660, to: 2, tx: 687, say: "UI" },
+  { from: 3, x: 796, to: 1, tx: 796, say: "simulation", left: true },
+  { from: 2, x: 125, to: 1, tx: 125, say: "pixels" },
+  { from: 2, x: 387, to: 1, tx: 387, say: "motion" },
+  { from: 2, x: 687, to: 1, tx: 687, say: "state" },
+  { from: 1, x: 125, to: 0, tx: 125, say: "" },
+  { from: 1, x: 387, to: 0, tx: 387, say: "" },
+  { from: 1, x: 600, to: 0, tx: 600, say: "" },
+];
+
+const block = (part: typeof parts[number]) =>
+  column({ id: part.id, label: part.name, position: "absolute", left: part.x, top: top(part.layer) + 8, width: part.w, height: bandHeight - 16,
+           gap: 3, paddingX: 12, paddingY: 9, radius: 10, background: "#ffffff", borderColor: hairline, borderWidth: 1 }, [
+    row({ gap: 7, alignItems: "center" }, [
+      stack({ width: 8, height: 8, radius: 4, background: kinds[part.kind] }),
+      text({ style: "label", color: ink, text: part.name }),
     ]),
-    ...here.map((repository) => card(repository, Math.floor((740 - 12 * (here.length - 1)) / here.length))),
-  ]);
-};
-
-// Only downward: a line the layers' height, its head at the bottom.
-const downward = column({ id: "downward", width: 22, alignItems: "center", label: "a repository depends only on the layers below it" }, [
-  stack({ width: 2, grow: 1, background: muted }),
-  path({ d: "M2 2L11 13L20 2", stroke: muted, strokeWidth: 2, viewBox: "0 0 22 15", width: 22, height: 15 }),
-]);
-
-const layered = row({ id: "layers", gap: 10, grow: 1, alignItems: "stretch" }, [
-  column({ gap: 12, grow: 1 }, [5, 4, 3, 2, 1, 0].map(layer)),
-  downward,
-]);
-
-const standard = (name: string, says: string, parts: string) =>
-  column({ id: `standard-${name}`, gap: 6, padding: 14, radius: 14, background: "#ffffff", borderColor: ink, borderWidth: 1.5 }, [
-    text({ style: "heading", color: ink, text: name }),
-    text({ style: "caption", color: ink, wrap: true, text: says }),
-    text({ style: "caption", color: muted, wrap: true, text: parts }),
+    text({ style: "caption", color: kinds[part.kind], maxLines: 1, text: part.key }),
+    text({ style: "caption", color: muted, maxLines: 1, text: part.has }),
   ]);
 
-const standards = column({ id: "standards", width: 230, gap: 12 }, [
-  text({ style: "label", color: muted, text: "Every layer follows" }),
-  standard("openmui", "The UI specification: views, components' contracts, the C ABI.", "view · contract · native · define"),
-  standard("openas", "The agent protocol: who acts, what an act changes, who allowed it.", "actor · effect · envelope · authority"),
-  column({ id: "primitives", gap: 6, padding: 14, radius: 14, background: "#ffffff", borderColor: hairline, borderWidth: 1 }, [
-    text({ style: "label", color: ink, text: "Each engine, for an agent" }),
-    text({ style: "caption", color: muted, wrap: true, text: "state · observation · control · time · causality · identity and authority" }),
+const arrows = uses.map((use) => {
+  const from = top(use.from) + bandHeight - 8;
+  const to = top(use.to) + 8;
+  return `M${use.x} ${from}L${use.tx} ${to - 1}M${use.tx - 4} ${to - 7}L${use.tx} ${to - 1}L${use.tx + 4} ${to - 7}`;
+}).join("");
+
+// Each relation's word beside its line (to its left where the line runs at the plane's edge).
+const words = uses.filter((use) => use.say !== "").map((use) =>
+  "left" in use
+    ? text({ position: "absolute", right: plane.width - (use.x + use.tx) / 2 + 6, top: top(use.from) + bandHeight - 4, style: "caption", color: muted, text: use.say })
+    : text({ position: "absolute", left: (use.x + use.tx) / 2 + 6, top: top(use.from) + bandHeight - 4, style: "caption", color: muted, text: use.say }));
+
+const plan = stack({ id: "plan", width: plane.width, height: plane.height }, [
+  ...layers.map((layer) => stack({ position: "absolute", left: -8, top: top(layer.at), width: plane.width + 16, height: bandHeight, radius: 14, background: band })),
+  path({ id: "uses", d: arrows, stroke: "#94a3b8", strokeWidth: 1.5, viewBox: `0 0 ${plane.width} ${plane.height}`, width: plane.width, height: plane.height,
+         position: "absolute", left: 0, top: 0, label: "what each part uses, downward only" }),
+  ...parts.map(block),
+  ...words,
+]);
+
+const names = column({ width: 88, height: plane.height, gap: bandGap }, layers.map((layer) =>
+  column({ height: bandHeight, justify: "center", gap: 2 }, [
+    text({ style: "label", color: ink, text: layer.name }),
+    text({ style: "caption", color: muted, text: `layer ${layer.at}` }),
+  ])));
+
+const rail = column({ id: "rail", width: 152, height: plane.height, gap: 10 }, [
+  column({ id: "standards", gap: 8, padding: 12, radius: 10, background: ink }, [
+    text({ style: "caption", color: "#c7d2fe", text: "every part speaks" }),
+    text({ style: "label", color: "#ffffff", text: "openmui" }),
+    text({ style: "caption", color: "#e0e7ff", wrap: true, text: "views · contracts · ABI" }),
+    text({ style: "label", color: "#ffffff", text: "openas" }),
+    text({ style: "caption", color: "#e0e7ff", wrap: true, text: "actors · effects · authority" }),
   ]),
-  column({ id: "kinds", gap: 8, padding: 14, radius: 14, background: "#ffffff", borderColor: hairline, borderWidth: 1 }, [
-    text({ style: "label", color: ink, text: "Kinds" }),
-    ...Object.keys(tiers).map((kind) => row({ gap: 8, alignItems: "center" }, [
-      stack({ width: 12, height: 12, radius: 4, background: tiers[kind].tint, borderColor: tiers[kind].color, borderWidth: 1.5 }),
+  column({ id: "agent", grow: 1, gap: 6, padding: 12, radius: 10, background: "#ffffff", borderColor: hairline, borderWidth: 1 }, [
+    text({ style: "label", color: ink, wrap: true, text: "Each part, for an agent" }),
+    ...["state", "observation", "control", "time", "causality", "identity"].map((primitive) =>
+      row({ gap: 8, alignItems: "center" }, [
+        stack({ width: 6, height: 6, radius: 3, background: kinds.framework }),
+        text({ style: "caption", color: muted, text: primitive }),
+      ])),
+  ]),
+  column({ id: "kinds", gap: 6, padding: 12, radius: 10, background: "#ffffff", borderColor: hairline, borderWidth: 1 }, [
+    ...Object.keys(kinds).map((kind) => row({ gap: 8, alignItems: "center" }, [
+      stack({ width: 8, height: 8, radius: 4, background: kinds[kind] }),
       text({ style: "caption", color: muted, text: kind }),
     ])),
   ]),
 ]);
 
-const view = (name: string, owner: string) =>
-  column({ id: `view-${name}`, width: 160, gap: 2, padding: 10, radius: 10, background: "#ffffff", alignItems: "center" }, [
-    text({ style: "label", color: ink, text: name }),
-    text({ style: "caption", color: muted, text: owner }),
-  ]);
-
-const core = row({ id: "core", gap: 10, padding: 14, radius: 14, background: ink, alignItems: "center" }, [
-  column({ width: 190, gap: 2 }, [
-    text({ style: "heading", color: "#ffffff", text: "One semantic tree" }),
-    text({ style: "caption", color: "#c7d2fe", text: "many renderings of it" }),
-  ]),
-  view("pixels", "mrender"),
-  view("motion", "hanim"),
-  view("accessibility", "omui"),
-  view("agents", "openas"),
-  view("tests", "mtest · CTS"),
+const tree = row({ id: "core", gap: 14, paddingX: 18, paddingY: 12, radius: 12, background: ink, alignItems: "center" }, [
+  text({ style: "label", color: "#ffffff", text: "One semantic tree, many renderings" }),
+  text({ style: "caption", color: "#c7d2fe", text: "pixels · motion · accessibility · agents · tests — and the same tree is what an agent reads and operates" }),
 ]);
 
-const architectureHead = column({ gap: 4 }, [
-  text({ id: "title", role: "heading", level: 1, style: "display", color: ink, text: "meng" }),
-  text({ style: "body", color: muted, wrap: true,
-         text: "An agent-native engine system: people and agents develop and play as equals. Each repository uses only the layers below it." }),
+const architectureHead = row({ alignItems: "end", gap: 14 }, [
+  text({ id: "title", role: "heading", level: 1, style: "display", color: ink, text: "ME · Meng Engine" }),
+  text({ style: "body", color: muted, paddingBottom: 6, text: "architecture" }),
 ]);
 
 const board = (id: string, label: string, parts: any[]) =>
-  column({ id, label, width: 1200, gap: 18, padding: 36, background: paper }, parts);
+  column({ id, label, width: 1200, gap: 22, padding: 40, background: paper }, parts);
 
-const architecture = board("architecture", "meng's architecture and layers", [architectureHead, row({ gap: 18, alignItems: "stretch" }, [layered, standards]), core]);
+const architecture = board("architecture", "Meng Engine's architecture", [architectureHead, row({ gap: 20 }, [names, plan, rail]), tree]);
 
 // ── the progress: each repository, lowest first ──
 const bar = (counts: number[]) => {
   const total = counts.reduce((sum, count) => sum + count, 0);
   const width = 240;
-  return row({ width, height: 14, radius: 7, background: hairline, clip: true }, counts.map((count, at) =>
-    stack({ width: total === 0 ? 0 : Math.round((width * count) / total), height: 14, background: labels[at].color })));
+  return row({ width, height: 12, radius: 6, background: hairline, clip: true }, counts.map((count, at) =>
+    stack({ width: total === 0 ? 0 : Math.round((width * count) / total), height: 12, background: labels[at].color })));
 };
 
 const cell = (mark: string, at: number) =>
-  stack({ width: 18, height: 18, radius: 5, label: `${items[at]}: ${mark === "p" ? "passed" : mark === "o" ? "owed" : mark === "e" ? "an exception" : "not required"}`,
+  stack({ width: 16, height: 16, radius: 4, label: `${items[at]}: ${mark === "p" ? "passed" : mark === "o" ? "owed" : mark === "e" ? "an exception" : "not required"}`,
           background: mark === "p" ? labels[0].color : mark === "e" ? "#94a3b8" : "#ffffff",
           borderColor: mark === "o" ? owed : mark === "-" ? hairline : "transparent", borderWidth: mark === "o" ? 2 : 1 });
 
 const progressRow = (repository: typeof repositories[number]) => {
-  const tier = tiers[repository.tier];
   const required = repository.closure.split("").filter((mark) => mark !== "-").length;
   const passed = repository.closure.split("").filter((mark) => mark === "p" || mark === "e").length;
   const packages = repository.labels.reduce((sum, count) => sum + count, 0);
-  return row({ id: `progress-${repository.name}`, label: repository.name, gap: 16, alignItems: "center", paddingY: 6 }, [
-    row({ width: 150, gap: 8, alignItems: "center" }, [
-      stack({ width: 10, height: 10, radius: 5, background: tier.color }),
+  return row({ id: `progress-${repository.name}`, label: repository.name, gap: 16, alignItems: "center", paddingY: 5 }, [
+    row({ width: 130, gap: 8, alignItems: "center" }, [
+      stack({ width: 8, height: 8, radius: 4, background: kinds[repository.tier] }),
       text({ style: "label", color: ink, text: repository.name }),
     ]),
     bar(repository.labels),
     text({ width: 300, style: "caption", color: muted,
            text: `${packages}: ${repository.labels.map((count, at) => `${count} ${labels[at].name}`).filter((said) => !said.startsWith("0 ")).join(" · ")}` }),
     repository.closure === ""
-      ? text({ width: 240, style: "caption", color: muted, text: "closure: not tracked yet" })
-      : row({ width: 240, gap: 5 }, repository.closure.split("").map(cell)),
+      ? text({ width: 214, style: "caption", color: muted, text: "closure: not tracked yet" })
+      : row({ width: 214, gap: 4 }, repository.closure.split("").map(cell)),
     text({ style: "label", color: ink, text: repository.closure === "" ? "" : `${passed} / ${required}` }),
   ]);
 };
 
 const legendItem = (color: string, said: string, hollow = false) =>
   row({ gap: 6, alignItems: "center" }, [
-    stack({ width: 12, height: 12, radius: 3, background: hollow ? "#ffffff" : color, borderColor: hollow ? color : "transparent", borderWidth: 2 }),
+    stack({ width: 10, height: 10, radius: 3, background: hollow ? "#ffffff" : color, borderColor: hollow ? color : "transparent", borderWidth: 2 }),
     text({ style: "caption", color: muted, text: said }),
   ]);
 
@@ -159,27 +189,25 @@ const legend = row({ id: "legend", gap: 18, wrap: true }, [
   legendItem("#94a3b8", "an exception, said"),
 ]);
 
-const progressHead = column({ gap: 4 }, [
+const progressHead = row({ alignItems: "end", gap: 14 }, [
   text({ id: "progress-title", role: "heading", level: 2, style: "title", color: ink, text: "Progress" }),
-  text({ style: "body", color: muted, wrap: true,
-         text: "Each repository's packages by label, and its closure checklist: the ten items a stable or preview project passes." }),
+  text({ style: "body", color: muted, paddingBottom: 3, text: `each repository's packages by label, and its closure checklist · ${updated}` }),
 ]);
 
-const columnsHead = row({ id: "columns", gap: 16, paddingY: 4 }, [
-  text({ width: 150, style: "caption", color: muted, text: "repository" }),
+const columnsHead = row({ id: "columns", gap: 16, paddingY: 2 }, [
+  text({ width: 130, style: "caption", color: muted, text: "repository" }),
   text({ width: 240, style: "caption", color: muted, text: "packages by label" }),
   text({ width: 300, style: "caption", color: muted, text: "how many" }),
-  text({ width: 240, style: "caption", color: muted, text: "closure checklist, items 1–10" }),
+  text({ width: 214, style: "caption", color: muted, text: "closure checklist, items 1–10" }),
   text({ style: "caption", color: muted, text: "passed" }),
 ]);
-const rows = column({ id: "rows", gap: 2 }, [columnsHead, ...repositories.map(progressRow)]);
-const dated = text({ id: "dated", style: "caption", color: muted, text: `Read from the repositories on ${updated}.` });
+const rows = column({ id: "rows", gap: 1 }, [columnsHead, ...repositories.map(progressRow)]);
 
-const progress = board("progress", "meng's progress", [progressHead, rows, legend, dated]);
+const progress = board("progress", "Meng Engine's progress", [progressHead, rows, legend]);
 
 // One board at a time, the window's size; the page shows both, each a picture of its own.
 const shown = signal("architecture", "org.board");
-const boards = row({ id: "switch", paddingX: 36, paddingTop: 14, background: paper }, [
+const boards = row({ id: "switch", paddingX: 40, paddingTop: 14, background: paper }, [
   segmented({ id: "board", options: ["architecture", "progress"], labels: ["Architecture", "Progress"], value: shown, label: "Board" }),
 ]);
 

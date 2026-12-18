@@ -71,12 +71,12 @@
 层 1  mrender                           渲染
 层 2  hanim                             动画
 层 3  omui   gongfu                     UI 框架；格斗框架（只用到层 0–2）
-层 4  oweb   meng                       站点框架；引擎与工具链总入口
-层 5  mstudio   showcase   site         Live Design 的产品；作品与系统基准；官网与文档
+层 4  oweb   mstudio   meng             站点框架；Live Design 的产品与设计器；游戏核心层与工具链总入口
+层 5  showcase   site                   作品与系统基准；官网与文档
 元    mui                               历史、内部资料、版本列车、多仓库工作区、系统级的门
 ```
 
-基础层 = 层 0–2，框架层 = omui、oweb，引擎层 = meng、gongfu，其上是产品与作品（mstudio、showcase、site；site 用到 mstudio）。lint `project-dag` 改为按仓库表检查（§8 的 SP1）。
+基础层 = 层 0–2，框架层 = omui、oweb，引擎层 = meng、gongfu，其上是产品与作品（mstudio、showcase、site；site 用到 mstudio）。Meng Studio 既是产品也是 omui 上每个应用的设计器，与 oweb 同在层 4（2026-12-18 修订）；整个系统叫 Meng Engine（ME），`meng` 仓库是它的游戏核心层。lint `project-dag` 改为按仓库表检查（§8 的 SP1）。
 
 ### 3.2 每个项目的核心与功能点
 
@@ -545,7 +545,7 @@ SP0 工具链 ─► SP1 仓库表与仓库图 ─┬─► SP2 切边与改名 
 
 ### 14.3 布局与配色
 
-- **架构与分层**：自上而下是第 5 层（产品）到第 0 层（基础），左边一列是层号与类别，依赖只向下（一条贯穿的箭头）；每层一行，仓库是卡片（名字、一句话、主要模块）；右边一列是两个标准（openmui 规范、openas Agent 协议），所有层都按它们说话；最下面一条是核心思想：一棵语义树，多种渲染（像素、动画、无障碍、Agent、测试）。
+- **架构与分层**（2026-12-18 第二稿）：标题“ME · Meng Engine”。按引擎自己的五层而不按仓库排（自上而下：作品；产品、框架与游戏核心层；UI；内核；基础），每一部分是一块：名字、它所依靠的那项技术（一行，类别色）、几个模块；`meng` 仓库分在游戏核心层（world、runtime、nav、playtest）与内核层（matter、dynamics、field、audio、video），`meng.ui` 是两者之间唯一的桥；Meng Studio 与 oweb 同层。部分之间“用到谁”画成向下的箭头，每条带一个词（designer、pages、built on、designs、renders、UI、simulation、pixels、motion、state）。右边一列是两个标准与每一部分给 Agent 的六个原语，最下面一条是“一棵语义树，多种渲染”。文字只留名字、技术与模块。
 - **完成情况**：一个仓库一行，按层排列：包的标注堆叠条（稳定、预览、实验各占的比例与个数）、收口清单的十格（通过、欠、例外、不要求）、通过数与应通过数；页脚写数据的日期。
 - **配色**：底色 `#faf9f6`、正文墨色 `#1e1b4b`（与官网同一套）；类别色：基础 `#475569`、框架 `#4f46e5`、引擎 `#c2410c`、产品 `#047857`，卡片用它的浅色底与同色边；标注色：稳定 `#15803d`、预览 `#2563eb`、实验 `#d97706`；欠的格子是空心灰 `#cbd5e1`。
 

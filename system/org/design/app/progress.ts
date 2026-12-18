@@ -39,7 +39,7 @@ export const repositories: Repository[] = [
   { name: "meng", layer: 4, tier: "engine", summary: "An agent-native game engine system in which people and agents develop and play as equals.",
     parts: ["dynamics", "cellular", "matter", "particles", "field", "audio", "video", "cli", "inspector", "audition", "world", "runtime", "playtest", "input", "ui", "nav"],
     labels: [2, 21, 4], closure: "pppppppoop" },
-  { name: "mstudio", layer: 5, tier: "product", summary: "Live Design's product: the application is its own designer, people and several agents work on one design, and its course replays as a work.",
+  { name: "mstudio", layer: 4, tier: "product", summary: "Live Design's product: the application is its own designer, people and several agents work on one design, and its course replays as a work.",
     parts: ["designer", "workspace", "cli", "devhost", "player"],
     labels: [2, 4, 1], closure: "" },
   { name: "showcase", layer: 5, tier: "product", summary: "Works built on the whole system, each a real tool with a signature shot that replays exactly, and the system's benchmarks.",

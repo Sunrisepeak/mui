@@ -10,7 +10,7 @@ export default defineProject({
     packages: "mstudio",
     programs: ["mstudio", "mstudio-player", "mstudio-devhost"],
     tier: "product",
-    layer: 5,
+    layer: 4,
     repository: "https://github.com/meng-engine/mstudio",
     dependsOn: ["mlibs", "mrender", "hanim", "omui", "spec"],
     // What the lint keeps of its paths (design 2026-12-17 §5.1): its packages, tools and examples each say how an

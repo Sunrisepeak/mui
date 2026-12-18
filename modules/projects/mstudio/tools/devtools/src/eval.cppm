@@ -41,6 +41,7 @@ struct Reply {
     std::vector<std::string> tools;  // the tools it called, in order
     std::vector<std::string> commands;  // what its shell tool ran, in order (a Bash call's command)
     int turns = 0;
+    std::string model;               // which model answered, and the agent's version (claude's first event)
     nlohmann::json usage;            // as the agent reports it
     nlohmann::json raw;              // claude's result event
 };

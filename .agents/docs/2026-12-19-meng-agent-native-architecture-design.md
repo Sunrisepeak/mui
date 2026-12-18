@@ -1,6 +1,6 @@
 # Meng 的 Agent 原生架构：一份目录，一个内核，多个门
 
-状态：设计第二版，实施中（2026-12-19 采纳；A1–A6 已完成，A7 的探针已完成、冷启动并排待测，见 STATUS 的 AG9；第一版的多角度自审见 §8）。决策：D-321–D-325。上级：[底层架构综合方案](2026-11-12-foundation-omui-xengine-emergent-world-design.md) §3（Agent 原生是底层架构；§3.7 语义与引导是系统自带的，D-186）、[收敛与发布方案](2026-11-15-convergence-first-release-design.md) §4.5（工具从目录导出三个入口，D-203–D-207）、[仓库拆分方案](2026-12-17-architecture-repository-split-design.md)。
+状态：设计第二版，已实施（2026-12-19 采纳，A1–A7 当日完成，见 STATUS 的 AG9；冷启动并排见 [评测说明](../../tools/eval/README.md) 的 cold-start 一节；余项见 §10.7；第一版的多角度自审见 §8）。决策：D-321–D-325。上级：[底层架构综合方案](2026-11-12-foundation-omui-xengine-emergent-world-design.md) §3（Agent 原生是底层架构；§3.7 语义与引导是系统自带的，D-186）、[收敛与发布方案](2026-11-15-convergence-first-release-design.md) §4.5（工具从目录导出三个入口，D-203–D-207）、[仓库拆分方案](2026-12-17-architecture-repository-split-design.md)。
 
 ## 0. 核心点
 
@@ -171,3 +171,4 @@
 4. 内核改用 cmdline（已定，2026-12-19，A4）。分工是：cmdline 是命令树、它的帮助、`--version` 与 `--agent-skill-doc` 的唯一实现，内核由目录生成这棵树——操作名的点即路径（`site.build` 是 `site build`，产品自己的操作省去产品名），程序目录之外的命令是挂载点（`omui agent`、`meng hanim`），两词以上的名字与一组操作的帮助因此不再由各程序手写；把一个操作的词读成请求是目录的语义，留在内核——按目录的参数顺序填入、`名字=值`、按参数类型区分开关与取值、JSON 值、`--request` 与整条请求——它对冷启动的 Agent 宽容，不交给通用解析器。操作的 `--help` 仍是整个条目的记录（D-61 的结构化输出）。`--agent-skill-doc` 的内容由内核从目录写出（根：是什么、任务与其命令行、命令表；操作：参数、例子、下一步），cmdline 的 `write_out` 写往进程的标准输出，内核写往调用方给的流。
 5. 携带的目录与命令树的核对（已定，2026-12-19，A4）。程序携带而不持有的主体（运行中应用的 `ui`、`generate`、`job`，Meng Studio 另带设计器的 `design`）是会话的 `carried`：`subjects` 将其另列并给出到达它的命令（`mstudio agent <operation> <app>`），`describe` 与 `find` 覆盖它们并在回答中给出该命令（`through`），向会话直接请求其操作则不运行，回答该命令（`hint`）与操作的描述（`next`）；命令树不含它们，说明页在挂载点之下列出其任务与操作。命令树为每个操作声明参数（封闭集合附其词）、按序的词与挂载点的透传，`--agent-skill-check` 以 cmdline 的 `agent_skills::check` 核对树与内核写出的说明页；内核、omui、mstudio、meng 与 oweb 的用例要求零问题。
 6. 站点的动词归于主体（已定，2026-12-19，A7）。站点读取器的探针表明 `routes.list`、`page.read`、`docs.search` 不在主体 `site` 之下，违反“操作以主体名为前缀”的内核约定；三者改名为 `site.routes`、`site.page`、`site.search`，命令、页面的主体、WebMCP 与 `omui page` 四扇门同名，oweb 工具的主体随之名为 `site`；读取器的状态哈希取其所读站点的地址。
+7. 余项（确定可做、未做）：约 25 个不带目录、直接用 cmdline 的小程序（各项目的 devtools、生成器、播放器、启动器）还没有 `--agent-skill-doc`（G4 的其余部分）。cmdline 的说明页现由构建时渲染的 `docs/<程序>-skills` 给出；拟在 cmdline 上游增补“由命令树写出说明页”的缺省（描述、子命令、选项、例子），各程序一行安装，再以 `agent_skills::check` 核对。实验室的冷启动在 2026-12-19 用了更多命令（中位数 16.5，2026-11-16 为 10），两次所用模型未记录；评测自此记录模型与 Agent 版本，下一次在同一模型上并排。

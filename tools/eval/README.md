@@ -39,6 +39,10 @@ A site is met cold at two of its doors (0.1.0 plan AG6; oweb's design §4.10), o
 
 Measured 2026-11-27 (three trials a question): by the command 12 of 12 — 5 commands, 9.7k fresh tokens and 24 s at the median; by the address 12 of 12 — 3 commands, 10.2k fresh tokens, 15 s. The run before the command's last passed 12 of 12 too, with 7 commands at the median and up to 19: an agent that had read a parameter's name typed `site=/path`, the command line took the word as an unnamed value, and the answer was of a place that is not there. The kernel's command line reads `name=value` as that parameter since (and `describe operation X`, `describe --help`, a request typed whole) — the fix is the owner's, the questions are as they were.
 
+Measured 2026-12-19 by the command, after the agent-native work (AG9: the command tree from the catalogs, `describe` with the tasks' docs and rules, `next` on every answer, the site's verbs as `site.*`): 12 of 12 — 6 commands, 12.3k fresh tokens and 13.5 s at the median, against 5, 9.7k and 24 s on 2026-11-27. Every trial began with `subjects`; eleven then described the subject `site` and one read `--help`. The most commands a trial took: 9 (19 in the run before 2026-11-27's last).
+
+The material lab, the same day (`coldstart/matter-lab`, three trials a task): 6 of 6, as on 2026-11-16, with 16.5 commands, 48.7k fresh tokens and 82 s at the median, against 10, 24.5k and 44 s then. Every outcome held on the lab's own state; on the way every trial read material files (`lab.read`) and asked `describe` three to seven times. Which model answered was not recorded then; a trial records it since (`model`: the model and the agent's version), so the next comparison is at one model.
+
 ```text
 mstudio-devtools eval cold-start matter-lab --trials 3
 mstudio-devtools eval cold-start matter-lab --only resin --keep

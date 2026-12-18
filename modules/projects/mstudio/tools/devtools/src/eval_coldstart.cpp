@@ -252,6 +252,7 @@ int cold_start(const fs::path& root, std::string_view set_name, const ColdStart&
             for (const std::string& command : reply->commands) commands.push_back(first_of(command, 200));
             record["commands"] = std::move(commands);
             record["turns"] = reply->turns;
+            if (!reply->model.empty()) record["model"] = reply->model;  // a comparison across dates names what answered
             record["tokens"] = tokens.fresh();
             record["usage"] = {{"input", tokens.input}, {"cache_write", tokens.cache_write}, {"cache_read", tokens.cache_read}, {"output", tokens.output}};
             record["last"] = last_of(reply->text, 400);

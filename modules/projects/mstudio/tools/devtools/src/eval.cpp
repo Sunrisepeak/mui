@@ -202,6 +202,9 @@ std::expected<Reply, std::string> ask(const Session& session, std::string_view p
                 else if (content.value("type", "") == "text") reply.text = content.value("text", "");
             }
         if (type == "result") reply.raw = event;
+        // The session's first event says which model answers and which version of the agent asks it.
+        if (type == "system" && event.value("subtype", "") == "init")
+            reply.model = std::format("{} (claude {})", event.value("model", "?"), event.value("claude_code_version", "?"));
     }
     if (reply.raw.is_null()) return std::unexpected(done->out.substr(0, 300));
     if (reply.raw.contains("result") && reply.raw["result"].is_string()) reply.text = reply.raw["result"].get<std::string>();

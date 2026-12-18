@@ -324,7 +324,9 @@ static UTest cases{"cli", [] {
     };
 
     "omui schema is the committed spec/schema/view.schema.json"_test = [] {
-        const auto committed = repository() / "spec" / "schema" / "view.schema.json";
+        // The specification: the repository's spec/ (a submodule), or its checkout beside a repository of its own.
+        auto committed = repository() / "spec" / "schema" / "view.schema.json";
+        if (!std::filesystem::exists(committed)) committed = repository().parent_path() / "spec" / "schema" / "view.schema.json";
         std::ifstream in(committed, std::ios::binary);
         const std::string text{std::istreambuf_iterator<char>(in), {}};
         auto r = omui_cmd({"schema"});

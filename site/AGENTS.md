@@ -23,6 +23,7 @@ Run through the governor (90% of the machine at most): `site-devtools govern -- 
 
 | What | Command |
 |---|---|
+| The repositories below, beside it (after a clone, and when its manifests take new commits) | `mcpp run site-devtools -p tools/devtools -- lower` |
 | Lint (last line `lint: 0 problem(s)`) | `mcpp run site-devtools -p tools/devtools -- lint`; `lint --self-test` |
 | The page's tests | `site-devtools govern -- mcpp test -p site` |
 | The pictures | `omui-devtools media site`; `media --check` |

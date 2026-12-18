@@ -21,6 +21,7 @@ Run through the governor (90% of the machine at most): `gongfu-devtools govern -
 
 | What | Command |
 |---|---|
+| The repositories below, beside it (after a clone, and when its manifests take new commits) | `mcpp run gongfu-devtools -p tools/devtools -- lower` |
 | Lint (last line `lint: 0 problem(s)`) | `mcpp run gongfu-devtools -p tools/devtools -- lint`; `lint --self-test` |
 | The core's tests | `gongfu-devtools govern -- mcpp test -p gongfu` |
 | Every member | `gongfu-devtools govern -- mcpp test --workspace --profile ci` |

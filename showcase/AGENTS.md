@@ -23,6 +23,7 @@ Run through the governor (90% of the machine at most): `showcase-devtools govern
 
 | What | Command |
 |---|---|
+| The repositories below, beside it (after a clone, and when its manifests take new commits) | `mcpp run showcase-devtools -p tools/devtools -- lower` |
 | Lint (last line `lint: 0 problem(s)`) | `mcpp run showcase-devtools -p tools/devtools -- lint`; `lint --self-test` |
 | A work's tests | `showcase-devtools govern -- mcpp test -p showcase.quay` (its `.window` and `.play` members alone) |
 | The benchmarks, judged | `OMUI_BENCH=1 showcase-devtools govern -- mcpp test -p showcase.bench --profile release budgets` |

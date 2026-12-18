@@ -182,13 +182,14 @@ Kind: R regression, E environment, F flaky or time, T test expectation.
 - KTX2 pictures with alpha as blocks: the shader would multiply straight alpha after sampling (a flag a picture); today they go as light (RC2.2).
 - Quay's web p99 on a real GPU where a display is (RC2.1; `tools/dev/browser-gpu.sh`), if 0.1's machine has none.
 
-## Self-review (2026-11-27, at ST7 step 10; the one before: N0)
+## Self-review (2026-12-18, SP10 of the split; the one before: 2026-11-27, in the archive)
 
-- Route: the site line (ST2 → ST7) is done here but for presets (ST4), the page's link to its documents and AG3. The platforms fell behind it: one macOS run found three new reds (168, 169). Next node: `CI: windows web` beside macOS, not at the end.
-- Record: three gate misses in a day (two subjects over 100, a stale API listing). The listing is now in the gate; to make it lint's (84 listings, seconds) — a small checkpoint.
-- Size is four of the six open reds (145, 148, 152, 166). Their levers are shared (one shader set, Wasm exceptions, i18n off nlohmann, toml++ at pack time): order them by how many reds each serves, not red by red.
-- Reuse: `check takeover`, `bench sites`, `site drive` and `check site path` each wait for a page in their own way; one `visit` in `omui.devtools.browser` when next touched. Red 164 (a long page scrolled) has no owner yet.
-- Measurement: FE3, FE4, RM1 and the sites carry "load 8–16"; one quiet session for every ledger rerun, with no other build running. At the node: confirmed reds to the archive (this file is at its limit).
+- Architecture: eleven repositories, each a workspace of its own whose lower repositories are git dependencies at the train's commits; `lower` checks them out beside it and the lint and the registry read them there (one owner: `mlibs::xdef::beside`); mui keeps the records, the table, the train and `meng-system`, and is named nowhere a repository receives (D-319, guarded by split_test).
+- Tests: every repository's whole workspace in its own CI (checkpoint 3: ten of eleven green; checkpoint 4 running); the drill found five layout-bound tests (fixed) and mcpp#1101 again (example 07).
+- Cross-platform: a repository's own CI is Linux only; macOS, Windows, Web and arm64 stay mui's matrix (split lane) until each repository carries its lanes — a follow-up before mui is retired.
+- Contributors: each repository's AGENTS names `lower` beside the lint; the org page (D-320) is refreshed by `meng-system org --push` after a round. Two framework reds from its session (182, 183).
+- Simplicity: one CI template, one tool shape, one README shape for all eleven; the one special case is the specification's directory (`spec`, `beside_directory`).
+- Stability: the design branches were begun again once (D-319); from here a round only adds commits, and the cut-over's GitHub calls retry.
 
 ## Next
 

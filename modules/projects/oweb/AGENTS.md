@@ -21,6 +21,7 @@ Run through the governor (90% of the machine at most): `oweb-devtools govern -- 
 
 | What | Command |
 |---|---|
+| The repositories below, beside it (after a clone, and when its manifests take new commits) | `mcpp run oweb-devtools -p tools/devtools -- lower` |
 | Lint (last line `lint: 0 problem(s)`) | `mcpp run oweb-devtools -p tools/devtools -- lint`; `lint --self-test` |
 | The builder's tests | `oweb-devtools govern -- mcpp test -p oweb` |
 | Every member | `oweb-devtools govern -- mcpp test --workspace --profile ci` |

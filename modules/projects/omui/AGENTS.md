@@ -24,6 +24,7 @@ Run through the governor (90% of the machine at most): `omui-devtools govern -- 
 
 | What | Command |
 |---|---|
+| The repositories below, beside it (after a clone, and when its manifests take new commits) | `mcpp run omui-devtools -p tools/devtools -- lower` |
 | Lint (last line `lint: 0 problem(s)`) | `mcpp run omui-devtools -p tools/devtools -- lint`; `lint --self-test` |
 | A package's tests | `omui-devtools govern -- mcpp test -p omui.view` |
 | Every member | `omui-devtools govern -- mcpp test --workspace --profile ci --exclude omui.reflect` (reflection: GCC 16 alone) |

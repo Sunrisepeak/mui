@@ -20,6 +20,7 @@ Run through the governor (90% of the machine at most): `mpal-devtools govern -- 
 
 | What | Command |
 |---|---|
+| The repositories below, beside it (after a clone, and when its manifests take new commits) | `mcpp run mpal-devtools -p tools/devtools -- lower` |
 | Lint (last line `lint: 0 problem(s)`) | `mcpp run mpal-devtools -p tools/devtools -- lint`; `lint --self-test` |
 | The suite | `mpal-devtools govern -- mcpp test -p mcpplibs.mpal`; as an image: `--target x86_64-openkal` |
 | The surface | `mpal-devtools api -p . --check` (`api.omui.txt`) |

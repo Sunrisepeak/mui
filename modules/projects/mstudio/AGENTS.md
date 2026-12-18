@@ -22,7 +22,8 @@ Run through the governor (90% of the machine at most), with the repositories' co
 
 | What | Command |
 |---|---|
-| Lint (last line `lint: 0 problem(s)`) | `mlibs-devtools lint`; `lint --self-test` |
+| The repositories below, beside it (after a clone, and when its manifests take new commits) | `mcpp run mstudio-devtools -p tools/devtools -- lower` |
+| Lint (last line `lint: 0 problem(s)`) | `mcpp run mstudio-devtools -p tools/devtools -- lint`; `lint --self-test` |
 | The designer's tests (the slot suite among them) | `mlibs-devtools govern -- mcpp test -p mstudio.designer` |
 | Every member | `mlibs-devtools govern -- mcpp test --workspace --profile ci` (the development host's end-to-end case runs mcpp itself: alone) |
 | Live Design's evaluations | omui's `eval tasks run design`, `eval coldstart` |

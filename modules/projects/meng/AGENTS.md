@@ -22,6 +22,7 @@ Run through the governor (90% of the machine at most): `meng-devtools govern -- 
 
 | What | Command |
 |---|---|
+| The repositories below, beside it (after a clone, and when its manifests take new commits) | `mcpp run meng-devtools -p tools/devtools -- lower` |
 | Lint (last line `lint: 0 problem(s)`) | `mcpp run meng-devtools -p tools/devtools -- lint`; `lint --self-test` |
 | A package's tests | `meng-devtools govern -- mcpp test -p meng.matter` |
 | Device kernels as CI runs them | `meng-devtools gpu -- mcpp test -p meng.cellular.rhi.cts` |

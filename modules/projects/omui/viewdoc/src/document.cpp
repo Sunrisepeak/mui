@@ -732,6 +732,18 @@ private:
                             warning(q, "unknown-property", std::format("`{}` states no contract, so `{}` is not checked", n.type, name));
                         }
                     }
+                    // A word of a runtime property's closed set (spec V-5), where the node gives it no meaning of its
+                    // own: another word is the default at run time, so it is said here (rule `closed-set-words`).
+                    if (!info && value.type() == Value::Type::text)
+                        for (const ClosedSet& set : runtime_closed_sets())
+                            if (set.property == name && !std::ranges::contains(set.words, value.as_string())) {
+                                std::string words;
+                                for (const std::string_view word : set.words) words += std::format("{}{}", words.empty() ? "" : " ", word);
+                                std::string meant(value.as_string());
+                                std::ranges::replace(meant, '-', '_');
+                                warning(q, "closed-set-words", std::format("`{}` is `{}`, none of its set ({})", name, value.as_string(), words),
+                                        std::ranges::contains(set.words, meant) ? std::format("`{}`", meant) : nearest(value.as_string(), set.words));
+                            }
                     n.props.emplace_back(name, binding(value, q, scope, info, name));
                 }
         }
@@ -770,7 +782,7 @@ private:
         // An interactive node is addressed by an explicit id (S-8).
         const bool interactive = n.component && (n.component->focusable || (contract && !contract->actions.empty()) || !n.on.empty());
         if (interactive && n.id.empty() && !row)
-            warning(p, "missing-id", std::format("this `{}` can be operated but has no id", n.type),
+            warning(p, "explicit-ids", std::format("this `{}` can be operated but has no id", n.type),
                     "give it an \"id\": agents and tests address it by its path (S-8)");
         return n;
     }

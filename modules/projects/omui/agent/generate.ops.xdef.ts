@@ -215,4 +215,26 @@ export default defineOps({
       ],
     },
   ],
+  // What a draft must hold (D-322, D-325): `generate.draft` refuses a document that breaks one, naming it; the same
+  // checks are view documents' own (omui.viewdoc), which `omui check` and the designer report.
+  rules: [
+    {
+      name: "explicit-ids",
+      summary: "Every node a person or an agent operates has an explicit id.",
+      why: "A node's id is how an agent, a test and the next edit name it (spec S-8); one taken from its text or place names another node, or none, once they change.",
+      applies: ["generate.draft", "generate.commit"],
+      check: "generate.draft",
+      bad: { op: "generate.draft", surface: "extras", document: { omui: "0.1", view: { root: { type: "button", props: { text: "Go" } } } } },
+      good: { op: "generate.draft", surface: "extras", document: { omui: "0.1", view: { root: { type: "button", id: "go", props: { text: "Go" } } } } },
+    },
+    {
+      name: "closed-set-words",
+      summary: "A runtime property with a closed set takes its words only (spec V-5).",
+      why: "A word outside the set is the default at run time: `justify: \"space-between\"` (CSS's spelling) lays a column out at its start.",
+      applies: ["generate.draft", "generate.commit"],
+      check: "generate.draft",
+      bad: { op: "generate.draft", surface: "extras", document: { omui: "0.1", view: { root: { type: "column", props: { justify: "space-between" } } } } },
+      good: { op: "generate.draft", surface: "extras", document: { omui: "0.1", view: { root: { type: "column", props: { justify: "space_between" } } } } },
+    },
+  ],
 });

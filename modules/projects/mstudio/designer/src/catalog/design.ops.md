@@ -111,3 +111,9 @@ The history is used instead of undoing by hand: commit, branch to try another wa
 ```json
 {"op":"design.commit"}
 ```
+
+## Rules
+
+What must hold of these requests, why, and what holds it; a request that breaks one is refused with the rule's name.
+
+**components-draw-states** — A component draws states, never motion: how a change moves is the node's motion slot and the style pack's recipe. One owner of motion (hanim, D-93): a component that animates itself cannot be interrupted, reversed, slowed for less motion or played back as the others are. Applies to `design.edit`, `design.insert`; held by the lint (`lint motion`).

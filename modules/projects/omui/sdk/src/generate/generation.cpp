@@ -318,6 +318,14 @@ struct Generation::Impl {
                 if (problem.level == viewdoc::Diagnostic::Level::error) problems += std::format("\n  {} (at {})", problem.text(file), problem.pointer);
             return std::unexpected(std::format("the draft does not validate:{}", problems));
         }
+        // What a draft must hold (D-325): the generate catalog's rules that `generate.draft` holds, each a check of view
+        // documents (omui.viewdoc, the same `omui check` reports) — what is a warning in a document is a refusal here.
+        std::string broken;
+        for (const viewdoc::Diagnostic& problem : read.diagnostics)
+            for (const mlibs::control::Rule& rule : agent::generate::guide.rules)
+                if (rule.check == "generate.draft" && problem.code == rule.name)
+                    broken += std::format("\n  rule `{}` ({}): {} (at {})", rule.name, rule.summary, problem.text(file), problem.pointer);
+        if (!broken.empty()) return std::unexpected(std::format("the draft breaks what a draft must hold:{}", broken));
         if (read.document->component) return std::unexpected(std::string("a draft is a view document, not a component document"));
         Census census;
         count(read.document->root, census);

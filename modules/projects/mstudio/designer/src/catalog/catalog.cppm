@@ -250,13 +250,17 @@ inline constexpr std::array<mlibs::control::Task, 7> guide_tasks{{
     {"use-the-history", "Read the history and what a step changed, and show the person the design in time", steps_use_the_history, "The history is used instead of undoing by hand: commit, branch to try another way, switch, diff, merge, revert (a new commit: nothing is lost) and tag. `design.timeline` shows the person the history as one picture they can press or drag through, and the agent moves through it the same way. `design.history` lists the commits and `design.history.diff` shows what a step changed. `design.film` makes the history a captioned film (`mstudio design film`), and `mstudio design sync` carries it into git."},
     {"finish-the-design", "Write the edits to the files", steps_finish_the_design, "`design.commit` writes the edits to the files, the TypeScript being the one source; `design.discard` drops them instead."},
 }};
-inline constexpr mlibs::control::Guide guide{"Design a running application live: its sources and API, edits run at once with their state kept, expectations checked, the person's turn kept as a test, edits written back to the TypeScript sources. With Meng Studio in the project, `omui dev` starts its development player and the application is its own designer (D-149): over MCP each operation is a `design_*` tool of `mstudio mcp`, over the protocol `invoke` with the verb, and `mstudio agent <verb> <app>` from a command line.", guide_tasks};
+inline constexpr std::array<std::string_view, 2> applies_components_draw_states{{"design.edit", "design.insert", }};
+inline constexpr std::array<mlibs::control::Rule, 1> guide_rules{{
+    {"components-draw-states", "A component draws states, never motion: how a change moves is the node's motion slot and the style pack's recipe.", "One owner of motion (hanim, D-93): a component that animates itself cannot be interrupted, reversed, slowed for less motion or played back as the others are.", applies_components_draw_states, "lint motion", "", ""},
+}};
+inline constexpr mlibs::control::Guide guide{"Design a running application live: its sources and API, edits run at once with their state kept, expectations checked, the person's turn kept as a test, edits written back to the TypeScript sources. With Meng Studio in the project, `omui dev` starts its development player and the application is its own designer (D-149): over MCP each operation is a `design_*` tool of `mstudio mcp`, over the protocol `invoke` with the verb, and `mstudio agent <verb> <app>` from a command line.", guide_tasks, guide_rules};
 }  // namespace mstudio::designer::ops
 
 // The listing (design.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::designer::ops::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "31603\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "32025\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "design",
@@ -382,11 +386,14 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "31603\0" "" R"li
     {"name": "finish-the-design", "summary": "Write the edits to the files", "doc": "`design.commit` writes the edits to the files, the TypeScript being the one source; `design.discard` drops them instead.", "steps": [
       {"op":"design.commit"}
     ]}
+  ],
+  "rules": [
+    {"name": "components-draw-states", "summary": "A component draws states, never motion: how a change moves is the node's motion slot and the style pack's recipe.", "why": "One owner of motion (hanim, D-93): a component that animates itself cannot be interrupted, reversed, slowed for less motion or played back as the others are.", "applies": ["design.edit", "design.insert"], "check": "lint motion"}
   ]
 }
 )listing";
 }  // namespace mstudio::designer::ops::carried
 
 export namespace mstudio::designer::ops {
-inline constexpr std::string_view listing{carried::listing + 23, 31603};
+inline constexpr std::string_view listing{carried::listing + 23, 32025};
 }  // namespace mstudio::designer::ops

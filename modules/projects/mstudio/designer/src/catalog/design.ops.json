@@ -124,5 +124,8 @@
     {"name": "finish-the-design", "summary": "Write the edits to the files", "doc": "`design.commit` writes the edits to the files, the TypeScript being the one source; `design.discard` drops them instead.", "steps": [
       {"op":"design.commit"}
     ]}
+  ],
+  "rules": [
+    {"name": "components-draw-states", "summary": "A component draws states, never motion: how a change moves is the node's motion slot and the style pack's recipe.", "why": "One owner of motion (hanim, D-93): a component that animates itself cannot be interrupted, reversed, slowed for less motion or played back as the others are.", "applies": ["design.edit", "design.insert"], "check": "lint motion"}
   ]
 }

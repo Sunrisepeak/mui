@@ -469,4 +469,14 @@ export default defineOps({
       ],
     },
   ],
+  // What an edit must hold (D-322): held by the lint, whose cases are its self-test.
+  rules: [
+    {
+      name: "components-draw-states",
+      summary: "A component draws states, never motion: how a change moves is the node's motion slot and the style pack's recipe.",
+      why: "One owner of motion (hanim, D-93): a component that animates itself cannot be interrupted, reversed, slowed for less motion or played back as the others are.",
+      applies: ["design.edit", "design.insert"],
+      check: "lint motion",
+    },
+  ],
 });

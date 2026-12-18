@@ -54,3 +54,19 @@ Where an application lets generated interface in (D-144), `generate.surfaces` co
 {"op":"generate.versions","surface":"extras"}
 {"op":"generate.restore","surface":"extras","version":1}
 ```
+
+## Rules
+
+What must hold of these requests, why, and what holds it; a request that breaks one is refused with the rule's name.
+
+**explicit-ids** — Every node a person or an agent operates has an explicit id. A node's id is how an agent, a test and the next edit name it (spec S-8); one taken from its text or place names another node, or none, once they change. Applies to `generate.draft`, `generate.commit`; held by `generate.draft`.
+
+```json
+{"op":"generate.draft","surface":"extras","document":{"omui":"0.1","view":{"root":{"type":"button","props":{"text":"Go"}}}}}
+```
+
+**closed-set-words** — A runtime property with a closed set takes its words only (spec V-5). A word outside the set is the default at run time: `justify: "space-between"` (CSS's spelling) lays a column out at its start. Applies to `generate.draft`, `generate.commit`; held by `generate.draft`.
+
+```json
+{"op":"generate.draft","surface":"extras","document":{"omui":"0.1","view":{"root":{"type":"column","props":{"justify":"space-between"}}}}}
+```

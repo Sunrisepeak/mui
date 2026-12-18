@@ -374,6 +374,13 @@ static UTest cases{"generation", [] {
         expect(eq(invoke(protocol, "generate.draft", Value{}.set("surface", "header").set("document", card("Pro"))).exit, 1));
         const Answer coded = invoke(protocol, "generate.draft", Value{}.set("surface", "extras").set("code", "export default {}"));
         expect(eq(coded.exit, 1) && coded.error.contains("data only")) << coded.error;
+        // What a draft must hold, by the generate catalog's rules (D-325): each refusal names its rule.
+        const Answer unnamed = invoke(protocol, "generate.draft",
+                                      Value{}.set("surface", "extras").set("document", parse_json(R"({"omui": "0.1", "view": {"root": {"type": "button", "props": {"text": "Go"}}}})").value()));
+        expect(eq(unnamed.exit, 1) && unnamed.error.contains("rule `explicit-ids`") && unnamed.error.contains("/view/root")) << unnamed.error;
+        const Answer spelt = invoke(protocol, "generate.draft",
+                                    Value{}.set("surface", "extras").set("document", parse_json(R"({"omui": "0.1", "view": {"root": {"type": "column", "props": {"justify": "space-between"}}}})").value()));
+        expect(eq(spelt.exit, 1) && spelt.error.contains("rule `closed-set-words`") && spelt.error.contains("`space_between`")) << spelt.error;
 
         // Drafted: prepared, nothing shown.
         const Answer drafted = invoke(protocol, "generate.draft", Value{}.set("surface", "extras").set("document", card("Pro, 9 a month")));

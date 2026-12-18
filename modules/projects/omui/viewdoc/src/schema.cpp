@@ -130,29 +130,24 @@ Value defs(bool with_document_components) {
     d.set("expression", expression());
     d.set("runtime_property", object().set("description", "A property every node has (layout, look, motion, semantics)"));
     d.set("runtime_property_name", object().set("enum", strings(runtime_properties())));
-    // The closed sets of the runtime's layout and input properties (spec V-5; the words omui.view reads, `props.cpp`).
-    const auto words = [&](std::initializer_list<std::string_view> each) { return object().set("anyOf", list({object().set("enum", strings(std::vector<std::string_view>(each))), refer("oneway")})); };
-    const auto aligns = [&] { return words({"auto", "start", "end", "center", "stretch", "baseline", "flex_start"}); };
+    // The closed sets of the runtime's layout and input properties (spec V-5), as omui.view reads them; `align` and
+    // `wrap` apart, as only nodes that give them no meaning of their own take them.
+    Value values = object(), align = object(), wrap = object();
+    for (const ClosedSet& set : runtime_closed_sets()) {
+        Value words = object().set("enum", strings(set.words));
+        if (set.property == "wrap") wrap.set("wrap", object().set("anyOf", list({std::move(words), typed("boolean"), refer("oneway")})));
+        else if (set.property == "align") align.set("align", object().set("anyOf", list({std::move(words), refer("oneway")})));
+        else values.set(set.property, object().set("anyOf", list({std::move(words), refer("oneway")})));
+    }
     d.set("runtime_values", object()
                                 .set("description", "The runtime properties that take a closed set of words. A word outside the set is a problem; an expression or a binding is accepted.")
-                                .set("properties", object()
-                                                       .set("align_content", aligns())
-                                                       .set("align_items", aligns())
-                                                       .set("align_self", aligns())
-                                                       .set("direction", words({"row", "column", "row_reverse", "column_reverse"}))
-                                                       .set("display", words({"flex", "grid", "stack", "none"}))
-                                                       .set("grid_flow", words({"row", "column"}))
-                                                       .set("justify", words({"start", "end", "center", "space_between", "space_around", "space_evenly"}))
-                                                       .set("justify_self", aligns())
-                                                       .set("overflow", words({"visible", "clip", "scroll"}))
-                                                       .set("pointer_events", words({"auto", "none", "children"}))
-                                                       .set("position", words({"relative", "absolute"}))));
+                                .set("properties", std::move(values)));
     d.set("runtime_align", object()
                                .set("description", "`align`, a runtime property of the nodes that do not give it a meaning of their own (text's `align` is its own).")
-                               .set("properties", object().set("align", aligns())));
+                               .set("properties", std::move(align)));
     d.set("runtime_wrap", object()
                               .set("description", "`wrap`, a runtime property of the nodes that do not give it a meaning of their own (text's and carousel's `wrap` are their own): the flex lines' wrapping, or a boolean.")
-                              .set("properties", object().set("wrap", object().set("anyOf", list({object().set("enum", strings(std::vector<std::string_view>{"no_wrap", "wrap", "wrap_reverse"})), typed("boolean"), refer("oneway")})))));
+                              .set("properties", std::move(wrap)));
     d.set("runtime_event", object().set("enum", strings(runtime_events())));
 
     Value expr_binding = closed(object().set("expr", refer("expression")), {"expr"});

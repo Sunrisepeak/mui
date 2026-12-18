@@ -210,6 +210,13 @@ void leave_out(std::string_view name);
 // look, motion and semantic properties, and the events of input and of the
 // action handlers (`press`, `activate`).
 [[nodiscard]] std::span<const std::string_view> runtime_properties() noexcept;
+// The runtime properties that take a closed set of words (spec V-5), each with its words, as this runtime reads
+// them (a word outside is said, and the default used): what the schema's enums and a document's checks are made of.
+struct ClosedSet {
+    std::string_view                  property;
+    std::span<const std::string_view> words;
+};
+[[nodiscard]] std::span<const ClosedSet> runtime_closed_sets() noexcept;
 [[nodiscard]] bool is_runtime_property(std::string_view name) noexcept;
 [[nodiscard]] std::span<const std::string_view> runtime_events() noexcept;
 

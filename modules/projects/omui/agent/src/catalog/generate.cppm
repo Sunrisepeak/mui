@@ -119,13 +119,19 @@ inline constexpr std::array<mlibs::control::Task, 3> guide_tasks{{
     {"draft-preview-and-commit", "Draft a view document for a surface, show the person what it would make, and commit it as the surface's next version", steps_draft_preview_and_commit, "`generate.draft` takes a view document for a surface (or code, where the openness allows it). A refusal names every problem at its place: fix them all and draft again. When the person is to decide, `generate.preview` the draft and show them the pictures and the changes; nothing of it stays. `generate.commit` makes the draft the surface's next version, and `generate.versions` says who made each version. Undo takes a commit back to the version before."},
     {"go-back-to-a-version", "Put a surface back to a version it had", steps_go_back_to_a_version, "`generate.restore` goes to any version `generate.versions` lists (0 for none), as a new step that undo takes back."},
 }};
-inline constexpr mlibs::control::Guide guide{"Put generated interface into a running application: drafts checked against what it registers and how open it is, prepared, previewed as real pixels, committed as versions of a surface that undo takes back.", guide_tasks};
+inline constexpr std::array<std::string_view, 2> applies_explicit_ids{{"generate.draft", "generate.commit", }};
+inline constexpr std::array<std::string_view, 2> applies_closed_set_words{{"generate.draft", "generate.commit", }};
+inline constexpr std::array<mlibs::control::Rule, 2> guide_rules{{
+    {"explicit-ids", "Every node a person or an agent operates has an explicit id.", "A node's id is how an agent, a test and the next edit name it (spec S-8); one taken from its text or place names another node, or none, once they change.", applies_explicit_ids, "generate.draft", "{\"op\":\"generate.draft\",\"surface\":\"extras\",\"document\":{\"omui\":\"0.1\",\"view\":{\"root\":{\"type\":\"button\",\"props\":{\"text\":\"Go\"}}}}}", "{\"op\":\"generate.draft\",\"surface\":\"extras\",\"document\":{\"omui\":\"0.1\",\"view\":{\"root\":{\"type\":\"button\",\"id\":\"go\",\"props\":{\"text\":\"Go\"}}}}}"},
+    {"closed-set-words", "A runtime property with a closed set takes its words only (spec V-5).", "A word outside the set is the default at run time: `justify: \"space-between\"` (CSS's spelling) lays a column out at its start.", applies_closed_set_words, "generate.draft", "{\"op\":\"generate.draft\",\"surface\":\"extras\",\"document\":{\"omui\":\"0.1\",\"view\":{\"root\":{\"type\":\"column\",\"props\":{\"justify\":\"space-between\"}}}}}", "{\"op\":\"generate.draft\",\"surface\":\"extras\",\"document\":{\"omui\":\"0.1\",\"view\":{\"root\":{\"type\":\"column\",\"props\":{\"justify\":\"space_between\"}}}}}"},
+}};
+inline constexpr mlibs::control::Guide guide{"Put generated interface into a running application: drafts checked against what it registers and how open it is, prepared, previewed as real pixels, committed as versions of a surface that undo takes back.", guide_tasks, guide_rules};
 }  // namespace omui::agent::generate
 
 // The listing (generate.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace omui::agent::generate::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "13478\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "14747\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "generate",
@@ -185,11 +191,15 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "13478\0" "" R"li
       {"op":"generate.versions","surface":"extras"},
       {"op":"generate.restore","surface":"extras","version":1}
     ]}
+  ],
+  "rules": [
+    {"name": "explicit-ids", "summary": "Every node a person or an agent operates has an explicit id.", "why": "A node's id is how an agent, a test and the next edit name it (spec S-8); one taken from its text or place names another node, or none, once they change.", "applies": ["generate.draft", "generate.commit"], "check": "generate.draft", "bad": {"op":"generate.draft","surface":"extras","document":{"omui":"0.1","view":{"root":{"type":"button","props":{"text":"Go"}}}}}, "good": {"op":"generate.draft","surface":"extras","document":{"omui":"0.1","view":{"root":{"type":"button","id":"go","props":{"text":"Go"}}}}}},
+    {"name": "closed-set-words", "summary": "A runtime property with a closed set takes its words only (spec V-5).", "why": "A word outside the set is the default at run time: `justify: \"space-between\"` (CSS's spelling) lays a column out at its start.", "applies": ["generate.draft", "generate.commit"], "check": "generate.draft", "bad": {"op":"generate.draft","surface":"extras","document":{"omui":"0.1","view":{"root":{"type":"column","props":{"justify":"space-between"}}}}}, "good": {"op":"generate.draft","surface":"extras","document":{"omui":"0.1","view":{"root":{"type":"column","props":{"justify":"space_between"}}}}}}
   ]
 }
 )listing";
 }  // namespace omui::agent::generate::carried
 
 export namespace omui::agent::generate {
-inline constexpr std::string_view listing{carried::listing + 23, 13478};
+inline constexpr std::string_view listing{carried::listing + 23, 14747};
 }  // namespace omui::agent::generate

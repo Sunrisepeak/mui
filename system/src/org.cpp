@@ -219,7 +219,7 @@ int run(const fs::path& root, const Asked& asked) {
             const std::string relative = mcpplibs::os::fs::utf8(entry.path().lexically_relative(from));
             // The designer's own state (.omui/: its history, pictures) stays; the replay is the design's record.
             if (!entry.is_regular_file(error) || relative.contains(".omui/") || relative.contains("/target/")) continue;
-            if (relative == "design/build.mcpp") continue;  // its program's build: this tree's
+            if (relative == "design/build.mcpp" || relative.starts_with("design/tests/")) continue;  // its program's build and test: this tree's
             const fs::path to = clone / entry.path().lexically_relative(from);
             fs::create_directories(to.parent_path(), error);
             if (relative == "design/mcpp.toml") {

@@ -77,12 +77,16 @@ std::unique_ptr<Designer> make_stand_in(Player& player) { return std::make_uniqu
 
 void provide_stand_in() noexcept { provide_designer(&make_stand_in); }
 
-void declare(const Probe& probe, mlibs::cts::Against who, std::source_location at) {
+void declare(const Probe& given, mlibs::cts::Against who, std::source_location at) {
+    // The cases run after the caller's registration has returned: they keep their own probe (the one given is often a
+    // temporary of that call).
+    const auto kept = std::make_shared<const Probe>(given);
     mlibs::cts::against(
         std::move(who),
-        [&probe, at] {
+        [kept, at] {
             const std::string of(contract);
-            mlibs::cts::declare({.id = "designer.sources", .contract = of, .body = [&probe](Check& check) {
+            mlibs::cts::declare({.id = "designer.sources", .contract = of, .body = [kept](Check& check) {
+                                     const Probe& probe = *kept;
                                      auto app = made(probe, "sources");
                                      if (!check.that(app != nullptr, "the application is made")) return;
                                      check.that(designer_linked() && app->player().designing(), "the program links a designer, and development mode has it");
@@ -97,7 +101,8 @@ void declare(const Probe& probe, mlibs::cts::Against who, std::source_location a
                                      check.that(listed, std::format("the script {} with the text it runs: {}", probe.script, answer.ndjson()));
                                  }},
                                 at);
-            mlibs::cts::declare({.id = "designer.edit.frame", .contract = of, .body = [&probe](Check& check) {
+            mlibs::cts::declare({.id = "designer.edit.frame", .contract = of, .body = [kept](Check& check) {
+                                     const Probe& probe = *kept;
                                      auto app = made(probe, "edit-frame");
                                      if (!check.that(app != nullptr, "the application is made")) return;
                                      const std::vector<std::uint8_t> before = app->picture();
@@ -113,7 +118,8 @@ void declare(const Probe& probe, mlibs::cts::Against who, std::source_location a
                                      check.equal(file_text(app->player().source_file(probe.script)), probe.first, "the file untouched until committed");
                                  }},
                                 at);
-            mlibs::cts::declare({.id = "designer.discard", .contract = of, .body = [&probe](Check& check) {
+            mlibs::cts::declare({.id = "designer.discard", .contract = of, .body = [kept](Check& check) {
+                                     const Probe& probe = *kept;
                                      auto app = made(probe, "discard");
                                      if (!check.that(app != nullptr, "the application is made")) return;
                                      const std::vector<std::uint8_t> before = app->picture();
@@ -130,7 +136,8 @@ void declare(const Probe& probe, mlibs::cts::Against who, std::source_location a
                                      check.equal(file_text(app->player().source_file(probe.script)), probe.first, "the file as it was");
                                  }},
                                 at);
-            mlibs::cts::declare({.id = "designer.commit", .contract = of, .body = [&probe](Check& check) {
+            mlibs::cts::declare({.id = "designer.commit", .contract = of, .body = [kept](Check& check) {
+                                     const Probe& probe = *kept;
                                      auto app = made(probe, "commit");
                                      if (!check.that(app != nullptr, "the application is made")) return;
                                      (void)invoke(app->runtime(), "design.edit", Value{}.set("path", probe.script).set("text", probe.second));
@@ -141,7 +148,8 @@ void declare(const Probe& probe, mlibs::cts::Against who, std::source_location a
                                      check.equal(app->player().text(probe.script).value_or(""), probe.second, "and it is what runs");
                                  }},
                                 at);
-            mlibs::cts::declare({.id = "designer.refusal", .contract = of, .body = [&probe](Check& check) {
+            mlibs::cts::declare({.id = "designer.refusal", .contract = of, .body = [kept](Check& check) {
+                                     const Probe& probe = *kept;
                                      auto app = made(probe, "refusal");
                                      if (!check.that(app != nullptr, "the application is made")) return;
                                      const std::vector<std::uint8_t> before = app->picture();

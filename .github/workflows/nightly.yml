@@ -72,9 +72,9 @@ jobs:
           ASAN_OPTIONS: detect_leaks=1:abort_on_error=1:strict_string_checks=1
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
         run: |
-          mcpp test --workspace --profile sanitize --exclude omui.reflect 2>&1 | tee sanitize.log
-          grep -q "workspace result ok" sanitize.log || { echo "::error::a test failed under the sanitizers"; exit 1; }
-          if grep -qE "ERROR: AddressSanitizer|runtime error:|ERROR: LeakSanitizer" sanitize.log; then
+          mcpp test --workspace --profile sanitize --exclude omui.reflect 2>&1 | tee "$RUNNER_TEMP/sanitize.log"
+          grep -q "workspace result ok" "$RUNNER_TEMP/sanitize.log" || { echo "::error::a test failed under the sanitizers"; exit 1; }
+          if grep -qE "ERROR: AddressSanitizer|runtime error:|ERROR: LeakSanitizer" "$RUNNER_TEMP/sanitize.log"; then
             echo "::error::the sanitizers reported a finding"; exit 1
           fi
 
@@ -83,5 +83,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: sanitize-log
-          path: sanitize.log
+          path: ${{ runner.temp }}/sanitize.log
           if-no-files-found: ignore

@@ -336,8 +336,8 @@ jobs:
 
       - name: Test every member
         run: |
-          mcpp test --workspace --profile '${{ matrix.profile }}' --exclude omui.reflect --exclude mstudio.devhost 2>&1 | tee tests.log
-          grep -q "workspace result ok" tests.log || { echo "::error::workspace tests failed"; exit 1; }
+          mcpp test --workspace --profile '${{ matrix.profile }}' --exclude omui.reflect --exclude mstudio.devhost 2>&1 | tee "$RUNNER_TEMP/tests.log"
+          grep -q "workspace result ok" "$RUNNER_TEMP/tests.log" || { echo "::error::workspace tests failed"; exit 1; }
 
       # The showcases' README pictures are what their tests draw (deterministic:
       # meng-system media makes them again after a change in the picture).

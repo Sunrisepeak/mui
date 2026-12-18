@@ -23,6 +23,10 @@ size  = "1200x1200"
 [package.metadata.openmui.scripts]
 main = "app/main.ts"
 
+# The runtime it runs on, as data (omui-launch): the specification its scripts are written against.
+[package.metadata.openmui.runtime]
+openmui = "0.4"
+
 [targets.org]
 kind = "bin"
 main = { from = "omui.entry.player/closure" }  # the components its scripts name (build.mcpp: closure(), B7b)
@@ -32,3 +36,9 @@ omui.entry.player = { path = "../../../modules/projects/omui/entry/player" }
 
 [build-dependencies]
 omui.build = { path = "../../../mcpp/build", host-module = true }
+
+# Its test drives it without a window, as an agent does: every part and every repository on its boards.
+[dev-dependencies]
+mcpplibs.mtest = "0.11.6"
+omui.player    = { path = "../../../modules/projects/omui/player" }
+omui.lang.js   = { path = "../../../modules/projects/omui/lang/js" }

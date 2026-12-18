@@ -32,15 +32,19 @@ Value run_for_agent(std::string_view command, const Value& args) {
 // (the protocol's, and those `more` carries).
 int agent(std::vector<std::string> words, const std::optional<std::string>& dir_option, std::ostream& out, std::ostream& err, std::span<const Verbs> more) {
     const std::filesystem::path dir = dir_option ? mcpplibs::os::fs::from_utf8(*dir_option) : agent::default_directory();
+    // The program that carries this command says its own name (omui, mstudio, meng): what a person or an agent types.
+    const std::string self = std::format("{} agent", mcpplibs::os::env::image().transform([](const std::filesystem::path& image) {
+        return mcpplibs::os::fs::utf8(image.stem());
+    }).value_or("omui"));
     if (words.empty() || words.front() == "--help" || words.front() == "-h") {
         std::string names;
         for (const auto& entry : agent::catalog) names += std::format(" {}", entry.operation.name.substr(3));
         std::string carried;
         for (const Verbs& verbs : more) carried += std::format(", {}.*", verbs.name);
-        (words.empty() ? err : out) << "usage: omui agent <operation> <app> [its parameters, in order or --name value] [--actor A] [--out FILE]\n"
+        (words.empty() ? err : out) << "usage: " << self << " <operation> <app> [its parameters, in order or --name value] [--actor A] [--out FILE]\n"
                                        "  the protocol's operations:"
                                     << names << std::format("\n  the verbs of generation and tasks{}: generate.*, task.*{}\n", more.empty() ? "" : ", and those carried here", carried)
-                                    << "  omui agent ls | sweep <app> [--root ID] | call <app> '<request>'; omui agent <operation> --help describes one\n";
+                                    << std::format("  {0} ls | sweep <app> [--root ID] | call <app> '<request>'; {0} <operation> --help describes one\n", self);
         return words.empty() ? 2 : 0;
     }
     if (words.front() == "ls") {
@@ -51,21 +55,21 @@ int agent(std::vector<std::string> words, const std::optional<std::string>& dir_
     if (words.size() > 1 && (words[1] == "--help" || words[1] == "-h"))  // described by the catalog: no application needed
         return operate_running(std::move(words), [](const Value&, std::chrono::milliseconds) { return std::vector<Value>{}; }, out, err, more);
     if (words.size() < 2 || words[1].starts_with("--")) {
-        err << std::format("omui agent {}: which application? (omui agent ls lists them)\n", op);
+        err << std::format("{0} {1}: which application? ({0} ls lists them)\n", self, op);
         return 2;
     }
     const std::string app_name = words[1];
     words.erase(words.begin() + 1);
     auto client = agent::Client::connect(app_name, dir);
     if (!client) {
-        err << client.error().text() << "\n(omui agent ls lists the applications that listen)\n";
+        err << client.error().text() << std::format("\n({} ls lists the applications that listen)\n", self);
         return 1;
     }
     if (op == "sweep") return sweep([&](const Value& request) { return client->call(request, std::chrono::seconds(30)); }, sweeping(words), out, err);
     if (op == "call") {
         auto request = raw_request(std::span(words).subspan(1));
         if (!request) {
-            err << "omui agent call: " << request.error() << '\n';
+            err << self << " call: " << request.error() << '\n';
             return 2;
         }
         return print_records(client->call(*request, std::chrono::seconds(30)), out);

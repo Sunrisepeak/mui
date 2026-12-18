@@ -214,6 +214,7 @@ export default defineOps({
       ],
       result: "image",
       cost: "frame",
+      keywords: ["see", "look", "picture", "pixels", "screenshot", "image", "render", "drawn", "review", "vector"],
     },
     {
       name: "ui.input",
@@ -412,6 +413,14 @@ export default defineOps({
       steps: [
         { op: "ui.snapshot", depth: 1 },
         { op: "ui.changes" },
+      ],
+    },
+    {
+      name: "see-what-it-looks-like",
+      summary: "See it as drawn, by the renderer that draws it: its pixels (PNG), then its vectors with each node's drawing marked (SVG) — not a screenshot of a browser or of the screen",
+      steps: [
+        { op: "ui.capture", format: "png" },
+        { op: "ui.capture", format: "svg" },
       ],
     },
   ],

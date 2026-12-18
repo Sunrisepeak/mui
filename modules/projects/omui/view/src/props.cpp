@@ -107,6 +107,25 @@ std::optional<E> choose(std::string_view s, const std::array<std::pair<std::stri
     return std::nullopt;
 }
 
+// A word of a property's closed set, or its fallback with a warning that names the set and the word meant (D-186: a
+// refusal says the way out). Before, a word not in the set was the fallback in silence: a script's
+// `justify: "space-between"` (CSS's spelling) laid its column out as `start`, and nothing said why.
+template <class E, std::size_t N>
+E chosen(std::string_view property, const Value& value, const std::array<std::pair<std::string_view, E>, N>& table, E fallback) {
+    const std::string_view word = value.as_string();
+    if (const auto found = choose(word, table)) return *found;
+    std::string words, fallen = "its default";
+    for (const auto& [name, each] : table) {
+        words += std::format("{}`{}`", words.empty() ? "" : ", ", name);
+        if (each == fallback && fallen == "its default") fallen = std::format("`{}`", name);
+    }
+    std::string underscored(word);
+    std::ranges::replace(underscored, '-', '_');
+    const std::string meant = underscored != word && choose(underscored, table) ? std::format(" — `{}`?", underscored) : std::string();
+    warn("`{}`: `{}` is none of {}{}; {} is used", property, word, words, meant, fallen);
+    return fallback;
+}
+
 constexpr std::array<std::pair<std::string_view, mlibs::layout::Align>, 7> aligns{{
     {"auto", mlibs::layout::Align::auto_}, {"start", mlibs::layout::Align::start}, {"end", mlibs::layout::Align::end},
     {"center", mlibs::layout::Align::center}, {"stretch", mlibs::layout::Align::stretch}, {"baseline", mlibs::layout::Align::baseline},
@@ -181,24 +200,24 @@ void apply_layout(mlibs::layout::Style& s, std::string_view k, const Value& v, c
         constexpr std::array<std::pair<std::string_view, Direction>, 4> t{
             {{"row", Direction::row}, {"column", Direction::column}, {"row_reverse", Direction::row_reverse},
              {"column_reverse", Direction::column_reverse}}};
-        s.direction = choose(v.as_string(), t).value_or(Direction::row);
+        s.direction = chosen(k, v, t, Direction::row);
     } else if (k == "wrap") {
         if (v.type() == Value::Type::boolean) s.wrap = v.as_bool() ? Wrap::wrap : Wrap::no_wrap;
         else {
             constexpr std::array<std::pair<std::string_view, Wrap>, 3> t{
                 {{"no_wrap", Wrap::no_wrap}, {"wrap", Wrap::wrap}, {"wrap_reverse", Wrap::wrap_reverse}}};
-            s.wrap = choose(v.as_string(), t).value_or(Wrap::no_wrap);
+            s.wrap = chosen(k, v, t, Wrap::no_wrap);
         }
     } else if (k == "justify") {
         constexpr std::array<std::pair<std::string_view, Justify>, 6> t{
             {{"start", Justify::start}, {"end", Justify::end}, {"center", Justify::center},
              {"space_between", Justify::space_between}, {"space_around", Justify::space_around},
              {"space_evenly", Justify::space_evenly}}};
-        s.justify = choose(v.as_string(), t).value_or(Justify::start);
-    } else if (k == "align" || k == "align_items") s.align_items = choose(v.as_string(), aligns).value_or(Align::stretch);
-    else if (k == "align_content") s.align_content = choose(v.as_string(), aligns).value_or(Align::start);
-    else if (k == "align_self") s.align_self = choose(v.as_string(), aligns).value_or(Align::auto_);
-    else if (k == "justify_self") s.justify_self = choose(v.as_string(), aligns).value_or(Align::auto_);
+        s.justify = chosen(k, v, t, Justify::start);
+    } else if (k == "align" || k == "align_items") s.align_items = chosen(k, v, aligns, Align::stretch);
+    else if (k == "align_content") s.align_content = chosen(k, v, aligns, Align::start);
+    else if (k == "align_self") s.align_self = chosen(k, v, aligns, Align::auto_);
+    else if (k == "justify_self") s.justify_self = chosen(k, v, aligns, Align::auto_);
     else if (k == "grow") s.grow = static_cast<float>(v.as_double());
     else if (k == "shrink") s.shrink = static_cast<float>(v.as_double(1));
     else if (k == "basis") s.basis = to_length(v, theme);
@@ -211,11 +230,11 @@ void apply_layout(mlibs::layout::Style& s, std::string_view k, const Value& v, c
     else if (k == "display") {
         constexpr std::array<std::pair<std::string_view, Display>, 4> t{
             {{"flex", Display::flex}, {"grid", Display::grid}, {"stack", Display::stack}, {"none", Display::none}}};
-        s.display = choose(v.as_string(), t).value_or(Display::flex);
+        s.display = chosen(k, v, t, Display::flex);
     } else if (k == "overflow") {
         constexpr std::array<std::pair<std::string_view, Overflow>, 3> t{
             {{"visible", Overflow::visible}, {"clip", Overflow::clip}, {"scroll", Overflow::scroll}}};
-        s.overflow_x = s.overflow_y = choose(v.as_string(), t).value_or(Overflow::visible);
+        s.overflow_x = s.overflow_y = chosen(k, v, t, Overflow::visible);
     } else if (k == "columns") s.columns = to_tracks(v);
     else if (k == "rows") s.rows = to_tracks(v);
     else if (k == "auto_rows") {

@@ -143,6 +143,15 @@ static UTest cases{"agent", [] {
         agent::Protocol p(app.rt, {.app = "org.example.notes"});
         auto d = talk(p, R"({"op":"describe"})");
         expect(exit_of(d) == 0 && d[0].get("data")->get("interface")->as_string() == "openmui.tree@0.1");
+        // What it is and how to begin come with it: the catalog's words and its tasks, each step a request.
+        const Value* tasks = d[0].get("data")->get("tasks");
+        expect(d[0].get("data")->get("about") && tasks && tasks->list() && !tasks->list()->empty()) << d[0].json();
+        const bool sees = tasks && tasks->list() && std::ranges::any_of(*tasks->list(), [](const Value& task) {
+            const Value* steps = task.get("steps");
+            return task.get("name")->as_string() == "see-what-it-looks-like" && steps && steps->list()->size() == 2 &&
+                   steps->list()->front().get("op")->as_string() == "ui.capture";
+        });
+        expect(sees) << d[0].json();
         auto snap = talk(p, R"({"op":"snapshot","interactive":true})");
         expect(exit_of(snap) == 0);
         const Value* nodes = snap[0].get("data")->get("nodes");

@@ -7,6 +7,7 @@ import mlibs.text.harfbuzz;
 import openas;
 import omui.agent;
 import omui.ui.base;
+import mrender.vector;
 import mlibs.agent.cts;
 import mlibs.json;
 import mcpplibs.mtest;
@@ -53,7 +54,14 @@ struct Page {
         rt.mount("main", column({.padding = 8, .gap = 8}, {text_box({.id = "name", .label = "Name"}), toggle({.id = "dark", .label = "Dark"}),
                                                            slider({.id = "volume", .max = 100.0, .value = 20.0})}));
         (void)rt.frame({seconds(0), {}});
-        protocol.emplace(rt, agent::ProtocolOptions{.app = "settings", .default_actor = "agent:nobody"});
+        // What a rendering host gives (omui.host.headless): its vectors by the same writer, and pixels — here a stand-in
+        // picture, the renderer being the host's and its own suites': the tasks that look at it run as written.
+        protocol.emplace(rt, agent::ProtocolOptions{
+                                 .app = "settings",
+                                 .default_actor = "agent:nobody",
+                                 .capture = [](Rect) -> std::expected<std::vector<std::uint8_t>, ViewFailure> { return std::vector<std::uint8_t>{'P', 'N', 'G'}; },
+                                 .capture_svg = [this](Rect region) { return agent::vector_capture(rt, mrender::Resources{&rt.images(), nullptr}, region, 1.0f, std::nullopt); },
+                             });
     }
 };
 // The page first (a base before the subject that reads it), then the interface as a subject over it.

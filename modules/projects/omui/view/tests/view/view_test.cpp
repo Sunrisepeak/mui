@@ -719,6 +719,22 @@ static UTest cases{"view", [] {
         expect(rt.frame({seconds(0), {}}).repainted);
     };
 
+    "a closed set's word it does not know is said, with the set and the word meant; the default is used"_test = [] {
+        // CSS's `space-between` for omui's `space_between`: before, the column laid out as `start` and nothing said why.
+        std::vector<std::string> said;
+        set_log_sink([](void* user, const LogRecord& r) { static_cast<std::vector<std::string>*>(user)->emplace_back(r.message); }, &said);
+        Runtime rt(options());
+        auto spread = column({.id = "spread"}, {text({.id = "a", .text = "a"}), text({.id = "b", .text = "b"})});
+        spread.prop("justify", Source(Value(std::string("space-between"))));
+        rt.mount("main", std::move(spread));
+        (void)rt.frame({seconds(0), {}});
+        set_log_sink(nullptr, nullptr);
+        expect(std::ranges::any_of(said, [](const std::string& m) {
+            return m.contains("`justify`: `space-between` is none of") && m.contains("`space_evenly`") && m.contains("— `space_between`?") &&
+                   m.contains("`start` is used");
+        })) << (said.empty() ? std::string("nothing logged") : said.front());
+    };
+
     "time control: pause, step, rate, and seeking back into finished animations (F4)"_test = [] {
         Runtime rt(options());
         auto on = signal(false);

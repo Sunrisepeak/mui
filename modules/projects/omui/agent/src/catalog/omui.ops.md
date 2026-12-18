@@ -69,3 +69,10 @@ Each step is a request as it is sent; `describe` gives the same to an agent.
 {"op":"ui.snapshot","depth":1}
 {"op":"ui.changes"}
 ```
+
+**see-what-it-looks-like** — See it as drawn, by the renderer that draws it: its pixels (PNG), then its vectors with each node's drawing marked (SVG) — not a screenshot of a browser or of the screen
+
+```json
+{"op":"ui.capture","format":"png"}
+{"op":"ui.capture","format":"svg"}
+```

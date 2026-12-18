@@ -81,6 +81,7 @@ namespace omui::agent {
   inline constexpr std::array<std::string_view, 1> examples_ui_preview{…};
   inline constexpr std::array<std::string_view, 1> examples_ui_history{…};
   inline constexpr std::array<std::string_view, 1> examples_ui_restore{…};
+  inline constexpr std::array<std::string_view, 1> examples_ui_capture{…};
   inline constexpr std::array<std::string_view, 1> examples_ui_input{…};
   inline constexpr std::array<std::string_view, 1> examples_ui_intend{…};
   inline constexpr std::array<std::string_view, 1> examples_ui_claim{…};
@@ -99,7 +100,8 @@ namespace omui::agent {
   inline constexpr std::array<std::string_view, 1> steps_find_a_node{…};
   inline constexpr std::array<std::string_view, 2> steps_ask_what_happened{…};
   inline constexpr std::array<std::string_view, 2> steps_read_what_changed{…};
-  inline constexpr std::array<mlibs::control::Task, 4> guide_tasks{…};
+  inline constexpr std::array<std::string_view, 2> steps_see_what_it_looks_like{…};
+  inline constexpr std::array<mlibs::control::Task, 5> guide_tasks{…};
   inline constexpr mlibs::control::Guide guide{…};
 }
 namespace omui::agent {

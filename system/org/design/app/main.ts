@@ -51,22 +51,31 @@ const parts = [
   { id: "mpal", layer: 0, x: 652, w: 168, kind: "foundation", name: "mpal", key: "OS services by purpose", has: "notify · pick · launch" },
 ];
 
-// What uses what: from a part's bottom edge at x to the top of the part below, with the word for it.
+// What uses what, by the parts' ids: a straight vertical line inside where the two blocks overlap across (at `at`, a
+// fraction of that overlap: 0.5, its middle, unless said), from the user's bottom edge to the used part's top, its
+// head along it; the word beside it in the first gap. Derived from the blocks, so a moved block moves its lines.
 const uses = [
-  { from: 4, x: 100, to: 3, tx: 95, say: "designer" },
-  { from: 4, x: 240, to: 3, tx: 297, say: "pages" },
-  { from: 4, x: 700, to: 3, tx: 696, say: "built on" },
-  { from: 3, x: 95, to: 2, tx: 95, say: "designs" },
-  { from: 3, x: 297, to: 2, tx: 297, say: "renders" },
-  { from: 3, x: 660, to: 2, tx: 687, say: "UI" },
-  { from: 3, x: 796, to: 1, tx: 796, say: "simulation", left: true },
-  { from: 2, x: 125, to: 1, tx: 125, say: "pixels" },
-  { from: 2, x: 387, to: 1, tx: 387, say: "motion" },
-  { from: 2, x: 687, to: 1, tx: 687, say: "state" },
-  { from: 1, x: 125, to: 0, tx: 125, say: "" },
-  { from: 1, x: 387, to: 0, tx: 387, say: "" },
-  { from: 1, x: 600, to: 0, tx: 600, say: "" },
+  { from: "site", to: "mstudio", say: "designer" },
+  { from: "site", to: "oweb", say: "pages" },
+  { from: "showcase", to: "game", say: "built on" },
+  { from: "mstudio", to: "omui", say: "designs" },
+  { from: "oweb", to: "omui", say: "renders" },
+  { from: "game", to: "bridge", say: "UI", at: 0.35 },
+  { from: "game", to: "kernel", say: "simulation", at: 0.88, left: true },
+  { from: "omui", to: "mrender", say: "pixels" },
+  { from: "omui", to: "hanim", say: "motion" },
+  { from: "bridge", to: "kernel", say: "state" },
+  { from: "mrender", to: "mlibs", say: "" },
+  { from: "hanim", to: "mlibs", say: "" },
+  { from: "kernel", to: "mlibs", say: "" },
 ];
+const part = (id: string) => parts.find((one) => one.id === id)!;
+const line = (use: typeof uses[number]) => {
+  const from = part(use.from), to = part(use.to);
+  const left = Math.max(from.x, to.x), right = Math.min(from.x + from.w, to.x + to.w);
+  const x = Math.round(left + (right - left) * ("at" in use ? use.at! : 0.5));
+  return { x, y0: top(from.layer) + bandHeight - 8, y1: top(to.layer) + 8, gapTop: top(from.layer) + bandHeight - 8 };
+};
 
 const block = (part: typeof parts[number]) =>
   column({ id: part.id, label: part.name, position: "absolute", left: part.x, top: top(part.layer) + 8, width: part.w, height: bandHeight - 16,
@@ -79,22 +88,34 @@ const block = (part: typeof parts[number]) =>
     text({ style: "caption", color: muted, maxLines: 1, text: part.has }),
   ]);
 
-const arrows = uses.map((use) => {
-  const from = top(use.from) + bandHeight - 8;
-  const to = top(use.to) + 8;
-  return `M${use.x} ${from}L${use.tx} ${to - 1}M${use.tx - 4} ${to - 7}L${use.tx} ${to - 1}L${use.tx + 4} ${to - 7}`;
+// The lines (stroked) stop where their heads begin; the heads (filled) end on the used part's edge.
+const head = 7;
+const shafts = uses.map((use) => {
+  const at = line(use);
+  return `M${at.x} ${at.y0}L${at.x} ${at.y1 - head}`;
+}).join("");
+const heads = uses.map((use) => {
+  const at = line(use);
+  return `M${at.x - 4} ${at.y1 - head}L${at.x + 4} ${at.y1 - head}L${at.x} ${at.y1}Z`;
 }).join("");
 
-// Each relation's word beside its line (to its left where the line runs at the plane's edge).
-const words = uses.filter((use) => use.say !== "").map((use) =>
-  "left" in use
-    ? text({ position: "absolute", right: plane.width - (use.x + use.tx) / 2 + 6, top: top(use.from) + bandHeight - 4, style: "caption", color: muted, text: use.say })
-    : text({ position: "absolute", left: (use.x + use.tx) / 2 + 6, top: top(use.from) + bandHeight - 4, style: "caption", color: muted, text: use.say }));
+// Each relation's word beside its line, in the middle of the first gap (to its left where the line runs at the
+// plane's edge).
+const gap = bandGap + 16;  // from a block's bottom to the next block's top
+const words = uses.filter((use) => use.say !== "").map((use) => {
+  const at = line(use);
+  const y = at.gapTop + gap / 2 - 8;
+  return "left" in use
+    ? text({ position: "absolute", right: plane.width - at.x + 6, top: y, style: "caption", color: muted, text: use.say })
+    : text({ position: "absolute", left: at.x + 6, top: y, style: "caption", color: muted, text: use.say });
+});
 
 const plan = stack({ id: "plan", width: plane.width, height: plane.height }, [
   ...layers.map((layer) => stack({ position: "absolute", left: -8, top: top(layer.at), width: plane.width + 16, height: bandHeight, radius: 14, background: band })),
-  path({ id: "uses", d: arrows, stroke: "#94a3b8", strokeWidth: 1.5, viewBox: `0 0 ${plane.width} ${plane.height}`, width: plane.width, height: plane.height,
+  path({ id: "uses", d: shafts, stroke: "#94a3b8", strokeWidth: 1.5, viewBox: `0 0 ${plane.width} ${plane.height}`, width: plane.width, height: plane.height,
          position: "absolute", left: 0, top: 0, label: "what each part uses, downward only" }),
+  path({ id: "heads", d: heads, fill: "#94a3b8", viewBox: `0 0 ${plane.width} ${plane.height}`, width: plane.width, height: plane.height,
+         position: "absolute", left: 0, top: 0 }),
   ...parts.map(block),
   ...words,
 ]);
@@ -105,7 +126,8 @@ const names = column({ width: 88, height: plane.height, gap: bandGap }, layers.m
     text({ style: "caption", color: muted, text: `layer ${layer.at}` }),
   ])));
 
-const rail = column({ id: "rail", width: 152, height: plane.height, gap: 10 }, [
+// Each box as tall as what it holds; the kinds' legend at the foot, level with the foundation's band.
+const rail = column({ id: "rail", width: 152, height: plane.height, gap: 10, justify: "space_between" }, [
   column({ id: "standards", gap: 8, padding: 12, radius: 10, background: ink }, [
     text({ style: "caption", color: "#c7d2fe", text: "every part speaks" }),
     text({ style: "label", color: "#ffffff", text: "openmui" }),
@@ -113,7 +135,7 @@ const rail = column({ id: "rail", width: 152, height: plane.height, gap: 10 }, [
     text({ style: "label", color: "#ffffff", text: "openas" }),
     text({ style: "caption", color: "#e0e7ff", wrap: true, text: "actors · effects · authority" }),
   ]),
-  column({ id: "agent", grow: 1, gap: 6, padding: 12, radius: 10, background: "#ffffff", borderColor: hairline, borderWidth: 1 }, [
+  column({ id: "agent", gap: 6, padding: 12, radius: 10, background: "#ffffff", borderColor: hairline, borderWidth: 1 }, [
     text({ style: "label", color: ink, wrap: true, text: "Each part, for an agent" }),
     ...["state", "observation", "control", "time", "causality", "identity"].map((primitive) =>
       row({ gap: 8, alignItems: "center" }, [

@@ -176,6 +176,9 @@ inline constexpr std::array<std::string_view, 1> examples_ui_history{{
 inline constexpr std::array<std::string_view, 1> examples_ui_restore{{
     "{\"op\":\"ui.restore\",\"state\":{\"values\":[]}}",
 }};
+inline constexpr std::array<std::string_view, 1> examples_ui_capture{{
+    "{\"op\":\"ui.capture\",\"format\":\"png\"}",
+}};
 inline constexpr std::array<std::string_view, 1> examples_ui_input{{
     "{\"op\":\"ui.input\",\"events\":[{\"type\":\"click\",\"at\":[24,24]}]}",
 }};
@@ -234,7 +237,7 @@ inline constexpr std::array<mlibs::control::CatalogEntry, 32> catalog{{
     {{"ui.state", openas::Effect::read, false}, "What a person has set in the interface, by semantic id: the values of what takes one, what is checked, where the focus is (not a password) — for another instance to take back (ui.restore)", {}, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
     {{"ui.restore", openas::Effect::reversible, false}, "ui.state's values put back where the same id with the same role takes them (a new build, a restart): what was restored, what is not there any more, what could not be; not a step of the history", parameters_ui_restore, "json", mlibs::control::Cost::instant, "ui.restore with the state before", false, false, false, examples_ui_restore},
     {{"ui.wait", openas::Effect::read, false}, "Answer when a condition holds: a node present or absent, the tree settled", parameters_ui_wait, "json", mlibs::control::Cost::heavy, "", false, false, false, {}},
-    {{"ui.capture", openas::Effect::read, false}, "The picture as drawn: the window, a node, or a region of it, as PNG pixels or as SVG with every node's drawing marked", parameters_ui_capture, "image", mlibs::control::Cost::frame, "", false, false, false, {}},
+    {{"ui.capture", openas::Effect::read, false}, "The picture as drawn: the window, a node, or a region of it, as PNG pixels or as SVG with every node's drawing marked", parameters_ui_capture, "image", mlibs::control::Cost::frame, "", false, false, false, examples_ui_capture, "see look picture pixels screenshot image render drawn review vector"},
     {{"ui.input", openas::Effect::reversible, false}, "A person's input as their devices give it (pointer, keys, text), delivered a frame at a time; answers what each press hit", parameters_ui_input, "json", mlibs::control::Cost::heavy, "what the input performed is the actions' own (ui.undo for reversible ones)", false, false, false, examples_ui_input, "click type key drag scroll pointer mouse keyboard press person", then_ui_input},
     {{"ui.intend", openas::Effect::read, false}, "Say to the person what you are about to do (the steps, or a note) — or, handing the task back, what you did, what is left, what you were unsure of: shown by your presence until you say another; nothing in the application changes", parameters_ui_intend, "json", mlibs::control::Cost::instant, "", false, false, false, examples_ui_intend, "tell say plan announce person hand over"},
     {{"ui.claim", openas::Effect::reversible, false}, "Hold a part of the interface while you design it (D-160), so another agent's change there is refused (conflict: who holds it, what for, retry_after) — a node itself, one of its properties, or the node and everything inside it; as small as the work. Shown with your presence; claiming it again renews it; the person is never held, and taking over releases every claim", parameters_ui_claim, "json", mlibs::control::Cost::instant, "ui.release", false, false, false, examples_ui_claim},
@@ -267,11 +270,16 @@ inline constexpr std::array<std::string_view, 2> steps_read_what_changed{{
     "{\"op\":\"ui.snapshot\",\"depth\":1}",
     "{\"op\":\"ui.changes\"}",
 }};
-inline constexpr std::array<mlibs::control::Task, 4> guide_tasks{{
+inline constexpr std::array<std::string_view, 2> steps_see_what_it_looks_like{{
+    "{\"op\":\"ui.capture\",\"format\":\"png\"}",
+    "{\"op\":\"ui.capture\",\"format\":\"svg\"}",
+}};
+inline constexpr std::array<mlibs::control::Task, 5> guide_tasks{{
     {"see-what-is-here", "Read what the application is and can do, then the nodes a person or an agent can act on: each one's path is what `ui.act` takes as `node`", steps_see_what_is_here},
     {"find-a-node", "Find nodes by role or name instead of reading the whole tree", steps_find_a_node},
     {"ask-what-happened", "Read what was done here and by whom, then the steps that can be taken back", steps_ask_what_happened},
     {"read-what-changed", "After acting, read the changes alone instead of the whole tree again", steps_read_what_changed},
+    {"see-what-it-looks-like", "See it as drawn, by the renderer that draws it: its pixels (PNG), then its vectors with each node's drawing marked (SVG) — not a screenshot of a browser or of the screen", steps_see_what_it_looks_like},
 }};
 inline constexpr mlibs::control::Guide guide{"Read, find, act on, wait for, capture and inspect a running application's semantic tree.", guide_tasks};
 }  // namespace omui::agent
@@ -279,7 +287,7 @@ inline constexpr mlibs::control::Guide guide{"Read, find, act on, wait for, capt
 // The listing (omui.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace omui::agent::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "23534\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "24033\0" "" R"listing({
   "kind": "omui.ops",
   "version": 1,
   "product": "omui",
@@ -338,6 +346,8 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "23534\0" "" R"li
     {"name": "ui.wait", "description": "Answer when a condition holds: a node present or absent, the tree settled", "effect": "read", "person": false, "delegated": false, "cost": "heavy", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"q": {"description": "a query that must match"}, "absent": {"description": "a query that must not match"}, "settled": {"type": "boolean", "description": "no animation or layout pending"}, "timeout": {"type": "number", "description": "seconds"}}, "required": []}},
     {"name": "ui.capture", "description": "The picture as drawn: the window, a node, or a region of it, as PNG pixels or as SVG with every node's drawing marked", "effect": "read", "person": false, "delegated": false, "cost": "frame", "undo": "", "undoable": false, "cancellable": false, "result": "image",
+     "examples": [{"op":"ui.capture","format":"png"}],
+     "keywords": ["see", "look", "picture", "pixels", "screenshot", "image", "render", "drawn", "review", "vector"],
      "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "a node (its id)"}, "region": {"description": "[x, y, width, height] from the node's corner, in logical pixels"}, "format": {"type": "string", "description": "png (pixels, the default) or svg (vectors at any size; each node's drawing a group marked data-node with its path; what SVG cannot say kept as pixels, listed in `islands`)"}}, "required": []}},
     {"name": "ui.input", "description": "A person's input as their devices give it (pointer, keys, text), delivered a frame at a time; answers what each press hit", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "what the input performed is the actions' own (ui.undo for reversible ones)", "undoable": false, "cancellable": false, "result": "json",
      "then": [{"why": "read what changed in the tree, without reading it all again", "request": {"op":"ui.changes"}}],
@@ -400,6 +410,10 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "23534\0" "" R"li
     {"name": "read-what-changed", "summary": "After acting, read the changes alone instead of the whole tree again", "steps": [
       {"op":"ui.snapshot","depth":1},
       {"op":"ui.changes"}
+    ]},
+    {"name": "see-what-it-looks-like", "summary": "See it as drawn, by the renderer that draws it: its pixels (PNG), then its vectors with each node's drawing marked (SVG) — not a screenshot of a browser or of the screen", "steps": [
+      {"op":"ui.capture","format":"png"},
+      {"op":"ui.capture","format":"svg"}
     ]}
   ]
 }
@@ -407,5 +421,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "23534\0" "" R"li
 }  // namespace omui::agent::carried
 
 export namespace omui::agent {
-inline constexpr std::string_view listing{carried::listing + 23, 23534};
+inline constexpr std::string_view listing{carried::listing + 23, 24033};
 }  // namespace omui::agent

@@ -481,6 +481,16 @@ Envelope Protocol::handle(const Value& req, const Value& re, const Reply& reply,
         for (const auto& entry : catalog) ops.emplace_back(wire_name(entry));
         Value d;
         d.set("interface", interface_name).set("spec", spec::version).set("app", options_.app).set("operations", Value(std::move(ops)));
+        // What the endpoint is and the tasks to begin with (D-186), as the tool kernel's `describe` gives a catalog's
+        // guide: an agent that knows nothing of it reads where to start here, not only the operations' names.
+        d.set("about", std::string(guide.about));
+        Value::List tasks;
+        for (const mlibs::control::Task& task : guide.tasks) {
+            Value::List steps;
+            for (const std::string_view step : task.steps) steps.push_back(parse_json(step).value_or(Value{}));
+            tasks.push_back(Value{}.set("name", std::string(task.name)).set("summary", std::string(task.summary)).set("steps", Value(std::move(steps))));
+        }
+        d.set("tasks", Value(std::move(tasks)));
         d.set("revision", static_cast<std::int64_t>(runtime_.semantic_revision()));
         d.set("capture", static_cast<bool>(options_.capture));
         const auto state = runtime_.agent_access().effective(session_.get());

@@ -58,6 +58,24 @@ static UTest cases{"devtools.lint", [] {
         expect(code.contains("int a;") && code.contains("int n = 1'000;")) << code;
     };
 
+    "what a pattern's every match holds: a file without any of it is not searched (red 184)"_test = [] {
+        using Texts = std::optional<std::vector<std::string>>;
+        // Each alternative its longest plain run; a character a quantifier may drop ends the run before it.
+        expect(lint::needles(R"(0x100000001b3|\b1469598103934665603[0-9]?|\b16777619u?\b)") ==
+               Texts{{"0x100000001b3", "1469598103934665603", "16777619"}});
+        expect(lint::needles(R"(\b705'?600'?000\b)") == Texts{{"705"}});
+        expect(lint::needles(R"(\banimations\(\)|\.transition\("motion\.)") ==
+               Texts{{"animations()", ".transition(\"motion."}});
+        // A group of plain alternatives stands for them; one that may be absent says nothing.
+        expect(lint::needles(R"(\b(weighed|patience)\b\s*(=|\{)\s*\d+)") == Texts{{"weighed", "patience"}});
+        expect(lint::needles(R"((?:abc)?defg)") == Texts{{"defg"}});
+        // Nothing to say: an alternative without plain text, texts too short, a pattern it does not read.
+        expect(!lint::needles(R"(abcd|\d+)").has_value());
+        expect(!lint::needles(R"(ab|cd)").has_value());
+        expect(!lint::needles(R"(abc(def)").has_value());
+        // Every capability of the table still finds its sample (the self-test's owner cases) through them.
+    };
+
     "a rule named alone: only its problems"_test = [] {
         const std::vector<std::string> only{"macros"};
         // What `run` keeps when a rule is named, on problems of two rules: the repository has none to keep, and

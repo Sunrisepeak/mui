@@ -509,7 +509,12 @@ Player::Player(Runtime& runtime, Manifest manifest, std::vector<Language> langua
     });
 }
 
-Player::~Player() { impl_->rt.set_source_reloader({}); }
+// The designer goes first, while the player is whole: it stands on the player and takes its verbs back through it.
+// From the Impl's own destructor it would reach a player whose `impl_` libc++'s unique_ptr has already let go of.
+Player::~Player() {
+    impl_->designer.reset();
+    impl_->rt.set_source_reloader({});
+}
 
 Status Player::start() {
     mlibs::trace::Span span("player.start", "player");

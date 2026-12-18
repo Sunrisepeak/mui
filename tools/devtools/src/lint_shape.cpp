@@ -48,8 +48,9 @@ std::vector<std::pair<std::size_t, std::string>> relative_links(std::string_view
         }
         if (fenced) continue;
         std::vector<std::string> targets;
-        if (std::smatch found; std::regex_search(line, found, reference) && found.position(0) == 0) targets.push_back(found[1].str());
-        else
+        // Each pattern only where its literal part is (red 184: std::regex unoptimized is slow over every line).
+        if (std::smatch found; line.contains("]:") && std::regex_search(line, found, reference) && found.position(0) == 0) targets.push_back(found[1].str());
+        else if (line.contains("]("))
             for (std::sregex_iterator it(line.begin(), line.end(), inline_link), end; it != end; ++it) targets.push_back((*it)[1].str());
         for (auto& target : targets) {
             if (target.empty() || target.starts_with('#') || target.starts_with('/') || target.contains("://") || target.starts_with("mailto:") ||

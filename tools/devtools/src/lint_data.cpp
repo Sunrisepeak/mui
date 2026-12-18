@@ -253,6 +253,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             for (const auto& other : workspace.members) skipped = skipped || (other.path.starts_with(base) && file.starts_with(other.path + "/"));
             if (skipped) continue;
             const std::string text = text_of(file);  // names are string literals: not blanked
+            if (!text.contains("openas::Effect::")) continue;  // the pattern's literal part: no search where it is not
             for (const auto& name : all_matches(text, operation_in_source())) declared.try_emplace(name, file);
         }
         if (declared.empty() && catalogs.empty()) continue;
@@ -974,6 +975,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
         for (const auto& file : files) {
             if (!file.starts_with("modules/projects/") || !std::ranges::contains(texts, extension(file))) continue;
             const std::string text = text_of(file);
+            if (!text.contains("../tools")) continue;  // what every match holds: no search where it is not
             for (std::sregex_iterator it(text.begin(), text.end(), climbing), end; it != end; ++it) {
                 // Where the path lands, from the file's directory.
                 std::vector<std::string> parts;
@@ -1101,10 +1103,13 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             for (const auto part : std::views::split(std::string_view(text_of(file)), '\n')) {
                 ++number;
                 const std::string line(part.begin(), part.end());
-                for (auto at = std::sregex_iterator(line.begin(), line.end(), mark); at != std::sregex_iterator(); ++at)
-                    if (ledger_here && !claimed.contains((*at)[1].str()))
-                        add("claims", std::format("{}:{}", file, number), std::format("`claim:{}` is no claim of {}", (*at)[1].str(), where));
+                if (line.contains("claim:"))
+                    for (auto at = std::sregex_iterator(line.begin(), line.end(), mark); at != std::sregex_iterator(); ++at)
+                        if (ledger_here && !claimed.contains((*at)[1].str()))
+                            add("claims", std::format("{}:{}", file, number), std::format("`claim:{}` is no claim of {}", (*at)[1].str(), where));
                 // A ratio is written 3.5× (a spaced × multiplies: 64 × 50); a signed one (−5×) is a speed, not a comparison.
+                // Searched only where one of its literal parts is.
+                if (!line.contains("×") && !line.contains("倍") && !line.contains(" times ")) continue;
                 const bool any_ratio = std::ranges::any_of(std::ranges::subrange(std::sregex_iterator(line.begin(), line.end(), ratio), std::sregex_iterator()),
                                                            [&](const std::smatch& found) {
                                                                const std::string_view before = std::string_view(line).substr(0, found.position());

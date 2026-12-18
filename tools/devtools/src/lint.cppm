@@ -19,6 +19,11 @@ export namespace mlibs::devtools::lint {
 [[nodiscard]] std::vector<Problem> run(const std::filesystem::path& root, std::span<const std::string> only = {},
                                        std::vector<Spent>* spent = nullptr);
 
+// The texts one of which every match of an ECMAScript pattern contains (each alternative's run of plain characters, or
+// a group's texts), so a file holding none of them is not searched; none where the pattern does not say, or says only
+// texts under three characters.
+[[nodiscard]] std::optional<std::vector<std::string>> needles(std::string_view pattern);
+
 // The problems of the rules named (all of them when none is): what `run` keeps.
 [[nodiscard]] std::vector<Problem> select(std::vector<Problem> problems, std::span<const std::string> only);
 

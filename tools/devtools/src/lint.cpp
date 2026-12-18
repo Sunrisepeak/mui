@@ -21,6 +21,9 @@ using json = nlohmann::json;
 namespace {
 
 constexpr std::array source_suffixes{".cppm", ".cpp", ".ixx", ".cc", ".cxx", ".h", ".hpp", ".hh", ".hxx", ".inl"};
+// The rules over the sources' text (check_source).
+constexpr std::array<std::string_view, 12> source_rules{"macros", "headers", "platform", "thirdparty", "legacy-import", "testing",
+                                                        "cmdline", "naming", "exceptions", "paths", "determinism", "owner"};
 constexpr std::array header_suffixes{".h", ".hpp", ".hh", ".hxx", ".inl"};
 constexpr std::string_view the_header = "spec/include/openmui.h";
 // Linux's process directory, spelled so this file does not name it in a literal (the rule reads literals too).
@@ -149,10 +152,143 @@ std::vector<std::string_view> parts_of(std::string_view path) {
     return out;
 }
 
+// What an ECMAScript pattern's matches must contain (`needles`), read the way the pattern is written: a run of plain
+// characters, a group (its alternatives' texts together), each alternative its most telling one.
+std::optional<std::vector<std::string>> alternation(std::string_view pattern, std::size_t& at, bool& unread);
+
+// The least count of the quantifier at `at` (0 for ? and *, 1 for +, n for {n…}), moved past it and a lazy `?`; none
+// where nothing quantifies.
+std::optional<int> quantifier(std::string_view pattern, std::size_t& at, bool& unread) {
+    if (at >= pattern.size()) return std::nullopt;
+    int least = 0;
+    switch (pattern[at]) {
+        case '?': case '*': ++at; break;
+        case '+': least = 1; ++at; break;
+        case '{': {
+            const std::size_t close = pattern.find('}', at);
+            if (close == std::string_view::npos) {
+                unread = true;
+                return std::nullopt;
+            }
+            const auto count = pattern.substr(at + 1, close - at - 1);
+            const auto digits = count.substr(0, count.find(','));
+            if (digits.empty() || std::from_chars(digits.data(), digits.data() + digits.size(), least).ec != std::errc{}) unread = true;
+            at = close + 1;
+            break;
+        }
+        default: return std::nullopt;
+    }
+    if (at < pattern.size() && pattern[at] == '?') ++at;
+    return least;
+}
+
+// One alternative, read to the `|` or `)` that ends it: its requirement whose shortest text is longest.
+std::optional<std::vector<std::string>> sequence(std::string_view pattern, std::size_t& at, bool& unread) {
+    std::optional<std::vector<std::string>> best;
+    std::string run;
+    const auto shortest = [](const std::vector<std::string>& texts) {
+        return std::ranges::min(texts | std::views::transform([](const std::string& text) { return text.size(); }));
+    };
+    const auto consider = [&](std::vector<std::string> texts) {
+        if (texts.empty() || shortest(texts) == 0) return;
+        if (!best || shortest(texts) > shortest(*best)) best = std::move(texts);
+    };
+    const auto end_run = [&] {
+        if (!run.empty()) consider({run});
+        run.clear();
+    };
+    while (at < pattern.size() && !unread) {
+        const char next = pattern[at];
+        if (next == '|' || next == ')') break;
+        char plain = 0;
+        if (next == '(') {
+            ++at;
+            const bool look = pattern.substr(at).starts_with("?=") || pattern.substr(at).starts_with("?!");
+            if (look || pattern.substr(at).starts_with("?:")) at += 2;
+            auto inner = alternation(pattern, at, unread);
+            if (at >= pattern.size() || pattern[at] != ')') {
+                unread = true;
+                break;
+            }
+            ++at;
+            const auto least = quantifier(pattern, at, unread);
+            end_run();
+            if (!look && inner && least.value_or(1) >= 1) consider(std::move(*inner));
+            continue;
+        }
+        if (next == '[') {
+            end_run();
+            ++at;
+            if (at < pattern.size() && pattern[at] == '^') ++at;
+            if (at < pattern.size() && pattern[at] == ']') ++at;
+            while (at < pattern.size() && pattern[at] != ']') at += pattern[at] == '\\' ? 2 : 1;
+            if (at >= pattern.size()) unread = true;
+            ++at;
+            (void)quantifier(pattern, at, unread);
+            continue;
+        }
+        if (next == '\\') {
+            if (at + 1 >= pattern.size()) {
+                unread = true;
+                break;
+            }
+            const char escaped = pattern[at + 1];
+            at += 2;
+            if (std::isalnum(static_cast<unsigned char>(escaped))) {  // a class (\d, \w, \s), a boundary (\b) or a code (\x, \u)
+                at += escaped == 'x' ? 2 : escaped == 'u' ? 4 : escaped == 'c' ? 1 : 0;
+                end_run();
+                (void)quantifier(pattern, at, unread);
+                continue;
+            }
+            plain = escaped;
+        } else if (next == '.' || next == '^' || next == '$') {
+            ++at;
+            end_run();
+            (void)quantifier(pattern, at, unread);
+            continue;
+        } else if (next == '?' || next == '*' || next == '+' || next == '{') {
+            unread = true;
+            break;
+        } else {
+            plain = next;
+            ++at;
+        }
+        const auto least = quantifier(pattern, at, unread);
+        if (!least) {
+            run += plain;
+        } else if (*least == 0) {
+            end_run();  // it may be absent
+        } else {
+            run += plain;  // there at least once: the run ends with it
+            end_run();
+        }
+    }
+    end_run();
+    return best;
+}
+
+std::optional<std::vector<std::string>> alternation(std::string_view pattern, std::size_t& at, bool& unread) {
+    std::vector<std::string> all;
+    bool every = true;
+    while (!unread) {
+        auto one = sequence(pattern, at, unread);
+        if (one) all.insert(all.end(), std::make_move_iterator(one->begin()), std::make_move_iterator(one->end()));
+        else every = false;
+        if (at >= pattern.size() || pattern[at] != '|') break;
+        ++at;
+    }
+    if (unread || !every) return std::nullopt;
+    return all;
+}
+
 // One capability's owner and the signature of a re-implementation.
 struct Capability {
     std::string name, owner, use, marker;
     std::vector<std::regex> expressions;  // one, or several that must appear together within `window` lines
+    // Texts one of which a file holds where the first expression can match (lower case where it ignores case): a
+    // file without any is not searched — std::regex unoptimized over libc++ took minutes over the tree (red 184).
+    std::optional<std::vector<std::string>> needles;
+    bool folded = false;
     std::size_t window = 1;
     std::vector<std::string> mine, within, skip;
     std::string sample_path, sample_text;
@@ -167,10 +303,17 @@ std::vector<Capability> owners_of(const fs::path& file) {
     for (const auto& row : data["capability"]) {
         Capability capability{.name = row.value("name", ""), .owner = row.value("owner", ""), .use = row.value("use", ""),
                               .marker = row.value("marker", "")};
-        const auto flags = row.value("ignore_case", false) ? std::regex::ECMAScript | std::regex::icase : std::regex::ECMAScript;
-        if (row.contains("pattern")) capability.expressions.emplace_back(row["pattern"].get<std::string>(), flags);
+        const bool folded = row.value("ignore_case", false);
+        const auto flags = folded ? std::regex::ECMAScript | std::regex::icase : std::regex::ECMAScript;
+        std::vector<std::string> patterns;
+        if (row.contains("pattern")) patterns.push_back(row["pattern"].get<std::string>());
         else
-            for (const auto& one : row["together"]) capability.expressions.emplace_back(one.get<std::string>(), flags);
+            for (const auto& one : row["together"]) patterns.push_back(one.get<std::string>());
+        for (const auto& pattern : patterns) capability.expressions.emplace_back(pattern, flags);
+        if (!patterns.empty()) capability.needles = needles(patterns.front());
+        if (capability.needles && folded)
+            for (auto& needle : *capability.needles) std::ranges::transform(needle, needle.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        capability.folded = folded;
         capability.window = row.value("window", std::size_t{1});
         for (const auto& path : row.value("paths", json::array())) capability.mine.push_back(path.get<std::string>());
         for (const auto& allow : row.value("allow", json::array())) capability.mine.push_back(allow["path"].get<std::string>());
@@ -305,12 +448,24 @@ void check_source(std::string_view rel, std::string_view text, const Patterns& r
             if (lines[index].contains("string()") && search(lines[index], re.narrowed) && !(index < raw.size() && raw[index].contains("NARROW-OK:")))
                 add("paths", at(index + 1), "path::string() narrows through the code page on Windows; use utf8() / generic_utf8()");
 
+    std::optional<std::string> lowered;  // the code in lower case, made once where a capability ignores case
+    const auto folded = [&]() -> const std::string& {
+        if (!lowered) {
+            lowered = code;
+            std::ranges::transform(*lowered, lowered->begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        }
+        return *lowered;
+    };
     for (const auto& capability : owners) {
         const auto under = [&](std::span<const std::string> prefixes) {
             return std::ranges::any_of(prefixes, [&](const std::string& prefix) { return rel.starts_with(prefix); });
         };
         if (under(capability.mine) || (!capability.within.empty() && !under(capability.within))) continue;
         if (std::ranges::any_of(capability.skip, [&](const std::string& part) { return has_part(part); })) continue;
+        if (capability.needles && std::ranges::none_of(*capability.needles, [&](const std::string& needle) {
+                return std::string_view(capability.folded ? folded() : code).contains(needle);
+            }))
+            continue;  // none of what a match holds: no search
         if (!search(code, capability.expressions.front())) continue;  // one search a file; the lines only where it is
         for (std::size_t index = 0; index < lines.size(); ++index) {
             if (!capability.marker.empty() && index < raw.size() && raw[index].contains(capability.marker)) continue;
@@ -400,6 +555,15 @@ std::vector<Capability> localised(std::vector<Capability> owners, const Workspac
 }  // namespace
 
 std::span<const Rule> rules() noexcept { return all_rules; }
+
+std::optional<std::vector<std::string>> needles(std::string_view pattern) {
+    std::size_t at = 0;
+    bool unread = false;
+    auto all = alternation(pattern, at, unread);
+    if (unread || at != pattern.size() || !all || all->empty()) return std::nullopt;
+    if (std::ranges::any_of(*all, [](const std::string& text) { return text.size() < 3; })) return std::nullopt;
+    return all;
+}
 
 std::string strip_comments(std::string_view text) {
     std::string out;
@@ -494,7 +658,9 @@ std::vector<Problem> run_with(const fs::path& root, std::span<const std::string>
         const auto at = system ? workspace.table->place(rel) : std::nullopt;
         return at && at->repository == system->repository;
     };
-    std::ranges::move(check_sources(root, owners, deterministic_members(workspace), systems_own), std::back_inserter(problems));
+    // The sources' text is the costliest read: only where one of its rules is asked for (closure asks agent-surface).
+    if (only.empty() || std::ranges::any_of(only, [](const std::string& rule) { return std::ranges::contains(source_rules, rule); }))
+        std::ranges::move(check_sources(root, owners, deterministic_members(workspace), systems_own), std::back_inserter(problems));
     lap("sources");
     if (fs::exists(root / ".agents/docs/evaluation/lead.features.xdef.json"))
         for (auto& [where, what] : lead::problems(root)) problems.push_back({"lead", std::move(where), std::move(what)});

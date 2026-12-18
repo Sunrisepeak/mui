@@ -278,7 +278,7 @@ std::expected<Report, std::string> check(const fs::path& root) {
         for (const auto& file : files_of(root, everywhere, [](const fs::path& path) { return mcpplibs::os::fs::utf8(path.filename()).ends_with("_test.cpp"); })) {
             std::ifstream in(file);
             for (std::string line; std::getline(in, line);)
-                if (std::smatch match; std::regex_search(line, match, import_line)) imported.insert(match[1].str());
+                if (std::smatch match; line.contains("import") && std::regex_search(line, match, import_line)) imported.insert(match[1].str());
         }
     }
     // The consumer probes' fixtures: each manifest's dependencies (by path, or by a published version).

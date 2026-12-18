@@ -785,6 +785,7 @@ Order of the [wave-1 execution plan](2026-11-19-wave1-execution-plan.md) §6 (tw
 | 149 | the site's delivery (the C++ site) 4,002,180 B against its 4,000,000 budget: 2,180 B over, so Pages did not publish | Pages run 44734305332 (19add223); 2026-11-20 | goal (size) | fixed: HarfBuzz without FreeType (mcpp-index#860) — 3.77 MB on Pages run 44745478727 (249ed411); the C++ site since removed |
 | 150 | the site's fonts check: "switching to Chinese after the full face arrives matches a direct Chinese visit" failed | Pages runs 44734305332, 44745478727; 2026-11-20 | R | fixed (the check's: an agent's presence trail over the heading; a real click instead), 20 of 20 here; then the C++ site and its fonts check removed (2026-11-21) |
 | 151 | `mlibs.markdown`'s `markdown_test` threw: it walks `site/content`, removed with the C++ site five commits before (0b29b503) and not run since | local, `mcpp test -p mlibs.markdown`; 2026-11-26 | T | fixed: the test reads `docs/` (and holds each page written as Markdown to parse back); found by UI2's run, the whole run of P0 would have |
+| 185 | Web: `designer.edit.frame` on lang.js's stand-in showed the edit two frames after its answer (bar one): the page settled an edited module over several of its turns | Web row, run 50219659982; 2026-12-18 | T | fixed (2b87cefb): a frame lets the page take turns until it has settled what it was given (`lang::js::page_settled`), then draws. Confirmed: Web row of run 50235107399, the five slot cases in headless Chromium |
 
 ## SP0–SP3 — rows done (moved 2026-12-18)
 

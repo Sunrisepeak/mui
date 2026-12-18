@@ -233,7 +233,10 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
     }
 
     done("media");
-    // ops: a package that declares operations (a name with an openas effect) has their catalogs and a skill.
+    // ops: a package that declares operations (a name with an openas effect) has their catalogs and a skill; a
+    // whole name a catalog gives another's (`omui/ui.capture`) is one of that catalog's operations.
+    std::map<std::string, std::set<std::string>> operations_of;  // a catalog's product → its operations
+    std::vector<std::pair<std::string, std::string>> referred;   // (catalog, whole name)
     for (const auto& member : workspace.members) {
         const std::string base = member.path + "/";
         std::map<std::string, std::string> declared;
@@ -277,6 +280,8 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
                     add("ops", catalog, read.error().empty() ? std::string("does not read") : read.error().front());
                     continue;
                 }
+                for (const auto& operation : read->operations) operations_of[read->product].insert(operation.name);
+                for (const auto& whole : read->refers) referred.emplace_back(catalog, whole);
                 const fs::path out = (root / path_of(catalog)).parent_path() / path_of(read->generated);
                 const auto current = [&](const fs::path& file, const std::string& now) {
                     if (read_text(file).value_or("") != now)
@@ -303,6 +308,13 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             if (!listed.contains(name)) add("ops", where, std::format("operation `{}` is not in {}", name, names));
         if (!fs::exists(root / path_of(member.path) / "skill.omui.md"))
             add("ops", base, "has operations but no skill.omui.md (how an Agent does the work, and how it is verified)");
+    }
+    // A product this tree does not hold is another repository's: checked where both are (its lower repositories beside).
+    for (const auto& [catalog, whole] : referred) {
+        const std::string product = whole.substr(0, whole.find('/')), name = whole.substr(whole.find('/') + 1);
+        const auto found = operations_of.find(product);
+        if (found != operations_of.end() && !found->second.contains(name))
+            add("ops", catalog, std::format("names `{}`: `{}` has no operation `{}`", whole, product, name));
     }
 
     done("ops");

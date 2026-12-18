@@ -79,7 +79,19 @@ std::vector<Found> find(std::span<Subject* const> subjects, std::string_view que
         }
         for (const mlibs::control::Task& task : subject->guide().tasks)
             all.push_back({{.kind = "task", .subject = owner, .name = std::string(task.name), .text = std::string(task.summary), .requests = {task.steps.begin(), task.steps.end()}},
-                           words(task.name), words(task.summary), {}});
+                           words(task.name), words(task.summary), words(task.doc)});
+        // A rule: what must hold, found by what it is about; sent, a request it takes, else its subject described
+        // (where the rule is given whole).
+        for (const mlibs::control::Rule& rule : subject->guide().rules) {
+            std::string more(rule.why);
+            for (const std::string_view name : rule.applies) more += std::format(" {}", name);
+            all.push_back({{.kind = "rule",
+                            .subject = owner,
+                            .name = std::string(rule.name),
+                            .text = std::string(rule.summary),
+                            .requests = {rule.good.empty() ? std::format("{{\"op\":\"describe\",\"subject\":{}}}", json_text(owner)) : std::string(rule.good)}},
+                           words(rule.name), words(rule.summary), words(more)});
+        }
         for (Term& term : subject->terms()) {
             std::vector<std::string> name = words(term.name), text = words(term.text);
             all.push_back({{.kind = std::move(term.kind), .subject = owner, .name = std::move(term.name), .text = std::move(term.text), .requests = {std::move(term.request)}},

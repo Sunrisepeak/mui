@@ -157,8 +157,8 @@ void declare(const Probe& given, mlibs::cts::Against who, std::source_location a
                                      check.that(answer.exit_code().value_or(0) != 0, "a text that does not run is refused");
                                      const auto error = std::ranges::find_if(answer.records(), [](const auto& record) { return record.kind == spec::RecordKind::error; });
                                      const bool way_out = error != answer.records().end() && error->body.get("text") && !error->body.get("text")->as_string().empty() &&
-                                                          error->body.get("way") && !error->body.get("way")->as_string().empty();
-                                     check.that(way_out, std::format("refused saying why and the way out (`way`): {}", answer.ndjson()));
+                                                          error->body.get("hint") && !error->body.get("hint")->as_string().empty();
+                                     check.that(way_out, std::format("refused saying why and the way out (`hint`): {}", answer.ndjson()));
                                      app->settle();
                                      app->frame();
                                      check.that(app->picture() == before, "what ran before is still on screen");

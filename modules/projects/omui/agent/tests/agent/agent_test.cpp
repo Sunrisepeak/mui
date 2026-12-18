@@ -471,7 +471,13 @@ static UTest cases{"agent", [] {
         expect(!added || added->list()->empty()) << "nothing new for this client";
         expect(exit_of(talk(p, "not json")) == 1);
         auto unknown = talk(p, R"({"op":"click"})");
-        expect(exit_of(unknown) == 1 && unknown[0].get("hint")->as_string().find("snapshot") != std::string_view::npos);
+        expect(exit_of(unknown) == 1 && unknown[0].get("hint")->as_string().find("snapshot") != std::string_view::npos) << "the operations, in words";
+        expect(unknown[0].get("next") && unknown[0].get("next")->list()->front().get("request")->get("op")->as_string() == "describe") << "and the request that describes them";
+        // A step that is a request is in `next`, sent as it is; one that is none stays words (openas's `hint`).
+        auto steps = talk(p, R"({"op":"transaction"})");
+        expect(exit_of(steps) == 1 && steps[0].get("next") && !steps[0].get("hint") && steps[0].get("next")->list()->front().get("request")->get("op")->as_string() == "transaction");
+        auto actor = talk(p, R"({"op":"snapshot","actor":"nobody"})");
+        expect(exit_of(actor) == 1 && actor[0].get("hint") && !actor[0].get("next")) << "an actor's form is words, not a request";
         expect(exit_of(talk(p, R"({"op":"find"})")) == 1);
         expect(exit_of(talk(p, R"({"op":"find","q":{"role":"knob"}})")) == 1);
         expect(exit_of(talk(p, R"({"op":"capture"})")) == 1) << "no renderer: refused";

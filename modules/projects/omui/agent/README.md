@@ -15,8 +15,9 @@ and the reference in `src/catalog/`; how an Agent works with it is
   `result`; `"re"` correlates records with requests; `wait` answers when the
   condition holds (checked after every frame) or times out with exit code 3;
   `act` applies the effect rules (`needs-answer`, exit code 2) and records the
-  actor (`agent:planner;via=person:alice`) in the runtime's journal. Errors
-  carry hints that show the correct form.
+  actor (`agent:planner;via=person:alice`) in the runtime's journal. An error
+  carries what helps: a request of the correct form, to send as it is, in
+  `next` (with why), or a step that is no request, in words (openas's `hint`).
 - Undo, transactions, dry runs (S-12, S-13): `undo` / `redo` take back or
   put forward a step of a scope's history (`"scope"`, default the window),
   `history` lists it, `transaction` performs `steps` as one step (the first

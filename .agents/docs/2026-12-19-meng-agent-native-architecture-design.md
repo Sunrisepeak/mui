@@ -1,6 +1,6 @@
 # Meng 的 Agent 原生架构：一份目录，一个内核，多个门
 
-状态：设计第二版，实施中（2026-12-19 采纳；A1 与 A2 第一步已完成，见 STATUS 的 AG9；第一版的多角度自审见 §8）。决策：D-321–D-325。上级：[底层架构综合方案](2026-11-12-foundation-omui-xengine-emergent-world-design.md) §3（Agent 原生是底层架构；§3.7 语义与引导是系统自带的，D-186）、[收敛与发布方案](2026-11-15-convergence-first-release-design.md) §4.5（工具从目录导出三个入口，D-203–D-207）、[仓库拆分方案](2026-12-17-architecture-repository-split-design.md)。
+状态：设计第二版，实施中（2026-12-19 采纳；A1 与 A2 前两步已完成，见 STATUS 的 AG9；第一版的多角度自审见 §8）。决策：D-321–D-325。上级：[底层架构综合方案](2026-11-12-foundation-omui-xengine-emergent-world-design.md) §3（Agent 原生是底层架构；§3.7 语义与引导是系统自带的，D-186）、[收敛与发布方案](2026-11-15-convergence-first-release-design.md) §4.5（工具从目录导出三个入口，D-203–D-207）、[仓库拆分方案](2026-12-17-architecture-repository-split-design.md)。
 
 ## 0. 核心点
 
@@ -22,7 +22,7 @@
 | G3 | 程序只回答已连上的主体：`mstudio find "see what the app looks like"` 答 `mstudio.mcp`，不答它携带的 `ui.capture` | 缺失 |
 | G4 | 用 cmdline 的程序没有 `--agent-skill-doc` | 缺失 |
 | G5 | 封闭集合的错词被静默替换成缺省值；规范 stubs 声明为 `Operand<string>` | 吞错 |
-| G6 | 成功的回答带 `then`，失败的带 `next`，两者都是 `[{why, request}]`；应用协议的错误另带 `hint`（一个例子请求的文字） | 一义三名 |
+| G6 | 成功的回答带 `then`，失败的带 `next`，两者都是 `[{why, request}]`；应用协议的错误把例子请求写进 openas 的 `hint`（它本是一步的文字） | 一义三名 |
 | G7 | 目录的任务（规范脚本 API 的 `task()`）与背景任务的动词 `task.*` 共用一个词 | 一名两义 |
 | G8 | MCP 的检索工具叫 `ui_more`，其余门叫 `find` | 一义两名 |
 | G9 | `mstudio agent` 的用法行自称 `omui agent` | 一义两名 |
@@ -88,7 +88,7 @@
 
 ### 3.4 标准的边界
 
-标准与契约各有一个拥有者，本方案不新增：openas（行动者、效果、信封、授权）；内核契约（请求与回答、`next`，`mlibs.agent` 的 CONTRACT）；接口（`openmui.tree@0.1` 等，由各主体的目录定义）；目录格式（xdef 种类 ops@2，内部规范，`mlibs.control` 拥有）。规范层面的改动只有一处：openmui stubs 的封闭集合写成字面量联合。`then` 与 `next` 都不在 openas 里（openas 0.2.1 只定义行动者、效果、信封与授权），二者是内核契约（`mlibs.agent` 的 CONTRACT）的字段，`then` → `next` 只改内核契约。
+标准与契约各有一个拥有者，本方案不新增：openas（行动者、效果、信封、授权）；内核契约（请求与回答、`next`，`mlibs.agent` 的 CONTRACT）；接口（`openmui.tree@0.1` 等，由各主体的目录定义）；目录格式（xdef 种类 ops@2，内部规范，`mlibs.control` 拥有）。规范层面的改动有两处：openmui stubs 的封闭集合写成字面量联合；openas 的信封增补 `next`。openas 0.2.1 的信封（§6.1）在 `error` 与 `notice` 上定义 `hint`，即“有帮助的那一步”的文字，不定义 `then` 与 `next`。分工因此是：`hint` 是一步的文字，`next` 是可以原样发送的请求及其理由；一步能写成请求时用 `next`，否则用 `hint`。`next` 作为增补字段提交 openas（`error`、`notice`、`result` 都可带，补丁版本），合入前是内核契约（`mlibs.agent` 的 CONTRACT）的字段。
 
 ### 3.5 生成
 
@@ -128,10 +128,10 @@
 |---|---|---|---|
 | A1 | 在途修正收口：G1、G2、G5 的运行时警告、G9；组织主页的连线与右栏 | 所属包的用例；组织主页重画 | — |
 | A2 | ops@2：`then` → `next`，任务加 `doc`，背景任务的动词 `task.*` → `job.*`（G7），加 `rules`，全名，枚举类型；`xdef migrate` 一次改完 25 份目录；手写的 `skill.omui.md` 迁入目录的任务（`doc`）后删除，参考页由生成给出（G11） | 生成物与 lint 0；性质 9 扩展通过 | A1 |
-| A3 | 内核：回答形状统一为 `next`，应用协议的 `hint` 也改为 `next`（G6）；`find`／`describe` 覆盖携带的目录与任务、规则（G3）；运行时 `next` | 性质 12 扩展通过；`mstudio find` 前三有 `omui/ui.capture` | A2 |
-| A4 | 门：内核生成 cmdline 命令树（G10、G4）；MCP 的 `ui_more` → `find`（G8）；`omui describe` 改名（G13） | cmdline 的 `agent_skills::check`；MCP 用例 | A2 |
+| A3 | 内核：回答形状统一为 `next`；应用协议的例子请求从 `hint` 移到 `next`，文字的一步留在 `hint`，领域错误的 `way` 改为 `hint`（G6）；运行时 `next`（成功的回答经 openmui 的 `Envelope::result` 携带，随 A6） | 性质 12 扩展通过 | A2 |
+| A4 | 门：内核生成 cmdline 命令树（G10、G4），携带的目录是命令树的挂载点（`agent <app>`），`find`／`describe` 覆盖它们（G3）；MCP 的 `ui_more` → `find`（G8）；`omui describe` 改名（G13） | cmdline 的 `agent_skills::check`；MCP 用例；`mstudio find` 前三有 `omui/ui.capture` | A2 |
 | A5 | 生成：预演运行适用的规则；首批规则迁入（封闭集合、组件不写动画、交互节点显式 id）（G12） | 生成的用例；违反时回答带规则名 | A3 |
-| A6 | 规范：stubs 的封闭集合（G5） | 规范仓库的 CI | A2 |
+| A6 | 规范：stubs 的封闭集合（G5）；openmui 的 `Envelope::result` 可带额外字段（`next`）；openas 信封增补 `next`（§3.4） | 规范仓库的 CI；补丁版本的 tag | A2 |
 | A7 | 冷启动并排 | 改动前后的成功率与步数 | A3–A5 |
 
 次序：A1 → A2 → A3、A4、A6 → A5 → A7。
@@ -166,6 +166,6 @@
 ## 10. 待 review 的取舍
 
 1. 一名两义的解法（已定，2026-12-19）：“任务”已是 openmui 规范脚本 API 的词（`task()`、`TaskStep`），背景任务的动词只在实现里（7 个文件），所以任务保留原名，背景任务改称 `job.*`，规范不作非增补的修改。
-2. `then` → `next`（已核对，2026-12-19）：openas 不定义这两个字段，只改内核契约，不升 openas 的版本。
+2. `then` → `next`（已核对，2026-12-19）：openas 不定义这两个字段，改名只改内核契约；openas 的 `hint` 保留为一步的文字，`next` 作为增补字段提交 openas（补丁版本，见 §3.4）。
 3. 规则准入“必须可检查”：不可检查的经验只能写进操作或任务的说明。
 4. 内核改用 cmdline。从数据构造命令树已可行（cmdline 0.6.0 的 `App::subcommand(App)` 返回 `App&`，可在循环里按目录逐个加入）；待核对的是内核自有的写法——`名字=值` 的参数、`--request` 的 JSON、按参数类型区分开关与取值、操作的 `--help` 给出整个条目——cmdline 缺的通用部分向上游补，专属部分留在内核的薄层。备选是保留内核自己的解析、只补 `--agent-skill-doc`，代价是两套实现长期并存。

@@ -214,7 +214,7 @@ Envelope Verbs::invoke(std::string_view name, const Invocation& given) {
 
 Envelope& failed(Envelope& answer, const Failure& failure) {
     Value extra;
-    if (!failure.way.empty()) extra.set("way", failure.way);
+    if (!failure.way.empty()) extra.set("hint", failure.way);  // the code's way out in words: openas's `hint` (§6.1)
     return answer.error(std::string(mlibs::error::name(failure.kind)), failure.message, std::move(extra)).result(spec::exit_code::failure);
 }
 

@@ -8,7 +8,7 @@ The designer slot's conformance suite (D-294; [repository split](../../../../../
 | `designer.edit.frame` | `design.edit` is on screen the frame after its answer (edit to pixel within one frame); the file untouched |
 | `designer.discard` | `design.discard`: the picture, the running text and the file as they were |
 | `designer.commit` | `design.commit`: the edit is the file's text, what runs, and not run twice |
-| `designer.refusal` | A text that does not run is refused with its text and its way out (`way`); what ran before is still on screen |
+| `designer.refusal` | A text that does not run is refused with its text and its way out in words (`hint`); what ran before is still on screen |
 
 The suite knows no host and no language. The designer's owner hands it a probe: how the application is made over a directory that holds its one script, and three texts of the script (two that run and are drawn differently, one that does not run).
 

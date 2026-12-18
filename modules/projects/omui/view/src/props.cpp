@@ -221,7 +221,10 @@ void apply_layout(mlibs::layout::Style& s, std::string_view k, const Value& v, c
     else if (k == "grow") s.grow = static_cast<float>(v.as_double());
     else if (k == "shrink") s.shrink = static_cast<float>(v.as_double(1));
     else if (k == "basis") s.basis = to_length(v, theme);
-    else if (k == "position") s.position = v.as_string() == "absolute" ? Position::absolute : Position::relative;
+    else if (k == "position") {
+        constexpr std::array<std::pair<std::string_view, Position>, 2> t{{{"relative", Position::relative}, {"absolute", Position::absolute}}};
+        s.position = chosen(k, v, t, Position::relative);
+    }
     else if (k == "left") s.left = to_length(v, theme);
     else if (k == "top") s.top = to_length(v, theme);
     else if (k == "right") s.right = to_length(v, theme);

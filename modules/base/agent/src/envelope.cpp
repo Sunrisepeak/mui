@@ -74,7 +74,7 @@ void Answer::notice(std::string_view text) { record("notice", std::format("\"tex
 void Answer::error(std::string_view code, std::string_view text, std::string_view next, std::string_view way) {
     if (next.empty()) next = otherwise_;
     std::string members = std::format("\"code\":{},\"text\":{}", json_text(code), json_text(text));
-    if (!way.empty()) members += std::format(",\"way\":{}", json_text(way));
+    if (!way.empty()) members += std::format(",\"hint\":{}", json_text(way));  // the way out in words: openas's `hint` (§6.1)
     if (!next.empty()) members += std::format(",\"next\":{}", next);
     record("error", members);
 }

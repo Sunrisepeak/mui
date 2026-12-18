@@ -726,6 +726,8 @@ static UTest cases{"view", [] {
         Runtime rt(options());
         auto spread = column({.id = "spread"}, {text({.id = "a", .text = "a"}), text({.id = "b", .text = "b"})});
         spread.prop("justify", Source(Value(std::string("space-between"))));
+        // `position`'s two words likewise: `fixed` (CSS) was laid out as relative, nothing said.
+        spread.prop("position", Source(Value(std::string("fixed"))));
         rt.mount("main", std::move(spread));
         (void)rt.frame({seconds(0), {}});
         set_log_sink(nullptr, nullptr);
@@ -733,6 +735,8 @@ static UTest cases{"view", [] {
             return m.contains("`justify`: `space-between` is none of") && m.contains("`space_evenly`") && m.contains("— `space_between`?") &&
                    m.contains("`start` is used");
         })) << (said.empty() ? std::string("nothing logged") : said.front());
+        expect(std::ranges::any_of(said, [](const std::string& m) { return m.contains("`position`: `fixed` is none of") && m.contains("`relative` is used"); }))
+            << (said.empty() ? std::string("nothing logged") : said.back());
     };
 
     "time control: pause, step, rate, and seeking back into finished animations (F4)"_test = [] {

@@ -34,6 +34,23 @@ std::string requests(std::span<const std::string_view> lines) {
     return out + "]";
 }
 
+// A set's words, a space between, as a JSON array.
+std::string words_json(std::string_view words) {
+    std::string out = "[";
+    for (const auto word : std::views::split(words, ' '))
+        if (!std::string_view(word).empty()) out += std::format("{}{}", out.size() > 1 ? "," : "", json_text(std::string_view(word)));
+    return out + "]";
+}
+
+// A rule as `describe` gives it.
+std::string rule_json(const mlibs::control::Rule& rule) {
+    std::string applies = "[";
+    for (const std::string_view name : rule.applies) applies += std::format("{}{}", applies.size() > 1 ? "," : "", json_text(name));
+    return std::format("{{\"name\":{},\"summary\":{},\"why\":{},\"applies\":{}],\"check\":{}{}{}}}", json_text(rule.name), json_text(rule.summary), json_text(rule.why), applies,
+                       json_text(rule.check), rule.bad.empty() ? std::string() : std::format(",\"bad\":{}", rule.bad),
+                       rule.good.empty() ? std::string() : std::format(",\"good\":{}", rule.good));
+}
+
 // Briefly: what it is and the tasks to begin with (its catalog's guide), then each operation's name, effect and a line.
 std::string brief(const Subject& subject) {
     const mlibs::control::Guide guide = subject.guide();
@@ -43,8 +60,14 @@ std::string brief(const Subject& subject) {
         out += "\"tasks\":[";
         for (std::size_t index = 0; index < guide.tasks.size(); ++index) {
             const mlibs::control::Task& task = guide.tasks[index];
-            out += std::format("{}{{\"name\":{},\"summary\":{},\"steps\":{}}}", index ? "," : "", json_text(task.name), json_text(task.summary), requests(task.steps));
+            out += std::format("{}{{\"name\":{},\"summary\":{},{}\"steps\":{}}}", index ? "," : "", json_text(task.name), json_text(task.summary),
+                               task.doc.empty() ? std::string() : std::format("\"doc\":{},", json_text(task.doc)), requests(task.steps));
         }
+        out += "],";
+    }
+    if (!guide.rules.empty()) {
+        out += "\"rules\":[";
+        for (std::size_t index = 0; index < guide.rules.size(); ++index) out += std::format("{}{}", index ? "," : "", rule_json(guide.rules[index]));
         out += "],";
     }
     out += "\"operations\":[";
@@ -59,7 +82,7 @@ std::string brief(const Subject& subject) {
     return out;
 }
 
-// One operation whole: its parameters, what it answers, its cost, how it is undone.
+// One operation whole: its parameters, what it answers, its cost, how it is undone, what to send next.
 std::string whole(const mlibs::control::CatalogEntry& entry) {
     std::string out = std::format("{{\"name\":{},\"effect\":{},\"summary\":{},\"parameters\":[", json_text(entry.operation.name),
                                   json_text(openas::name(entry.operation.effect)), json_text(entry.summary));
@@ -67,12 +90,17 @@ std::string whole(const mlibs::control::CatalogEntry& entry) {
     for (const mlibs::control::Parameter& parameter : entry.parameters) {
         if (!first) out += ',';
         first = false;
-        out += std::format("{{\"name\":{},\"type\":{},\"doc\":{},\"optional\":{}}}", json_text(parameter.name), json_text(parameter.type), json_text(parameter.doc),
-                           parameter.optional);
+        out += std::format("{{\"name\":{},\"type\":{},\"doc\":{},\"optional\":{}{}}}", json_text(parameter.name), json_text(parameter.type), json_text(parameter.doc),
+                           parameter.optional, parameter.values.empty() ? std::string() : std::format(",\"values\":{}", words_json(parameter.values)));
     }
     out += std::format("],\"result\":{},\"cost\":{},\"undo\":{},\"undoable\":{},\"cancellable\":{}", json_text(entry.result), json_text(cost_name(entry.cost)),
                        json_text(entry.undo), entry.undoable, entry.cancellable);
     if (!entry.examples.empty()) out += std::format(",\"examples\":{}", requests(entry.examples));
+    if (!entry.next.empty()) {
+        out += ",\"next\":[";
+        for (std::size_t index = 0; index < entry.next.size(); ++index) out += std::format("{}{}", index ? "," : "", way_out(entry.next[index].why, entry.next[index].request));
+        out += "]";
+    }
     return out + "}";
 }
 
@@ -147,6 +175,29 @@ std::string answered(const Request& request) {
     for (const auto& [key, value] : request.document->root().members())
         if (key != "answer") out += std::format("{}:{},", json_text(key), value.dump());
     return out + "\"answer\":\"yes\"}";
+}
+
+// Of a closed set (its words a space between), the word `given` means: the one it begins or that begins it, else
+// the fewest letters off (of equals, the set's order); the set's first when none is within two.
+std::string_view word_meant(std::string_view words, std::string_view given) {
+    std::string_view best;
+    std::size_t least = 3;
+    for (const auto part : std::views::split(words, ' ')) {
+        const std::string_view word(part.begin(), part.end());
+        if (word.empty()) continue;
+        if (best.empty() && least == 3) best = word;  // the set's first, failing a nearer one
+        const std::size_t distance = !given.empty() && (word.starts_with(given) || given.starts_with(word)) ? 0 : apart(given, word);
+        if (distance < least) least = distance, best = word;
+    }
+    return best;
+}
+
+// The request again, `name` set to `word`.
+std::string with_word(const Request& request, std::string_view name, std::string_view word) {
+    std::string out = "{";
+    for (const auto& [key, value] : request.document->root().members())
+        out += std::format("{}{}:{}", out.size() > 1 ? "," : "", json_text(key), key == name ? json_text(word) : value.dump());
+    return out + "}";
 }
 
 }  // namespace
@@ -386,6 +437,21 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                  ways_of(*found));
             return;
         }
+    // A closed set takes its words only: one outside it is refused here, before the subject guesses at it, with
+    // the set and the request again with the word it most likely means.
+    for (const mlibs::control::Parameter& parameter : found->parameters) {
+        if (parameter.values.empty()) continue;
+        const mlibs::json::Node given = request[parameter.name];
+        if (!given) continue;
+        const std::string word = given.text().value_or(given.dump());
+        if (!word.empty() && std::format(" {} ", parameter.values).contains(std::format(" {} ", word))) continue;
+        const std::string_view meant = word_meant(parameter.values, word);
+        fail(found->operation.effect, openas::error_code::invalid_argument,
+             std::format("`{}`: `{}` is `{}`, not one of its set ({})", request.op, parameter.name, word, parameter.values), openas::exit_code::failed,
+             ways({way_out(std::format("the same request with `{}`", meant), with_word(request, parameter.name, meant)),
+                   way_out(std::format("what `{}` takes and answers", found->operation.name), describing(found->operation.name))}));
+        return;
+    }
     // A failure the subject answers without a way out still carries the operation's.
     answer.otherwise(ways_of(*found));
     if (!found->next.empty()) {

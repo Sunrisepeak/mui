@@ -113,11 +113,23 @@ Value pipeline_value(Runtime& rt) {
     return v;
 }
 
-Envelope invalid(std::string message, std::string_view hint = {}) {
-    Envelope e;
+// What helps, as openas's envelope and the tool kernel's carry it: a step that is a request, in `next` with why
+// (sent as it is); a step that is none, in words (`hint`).
+Value helps(std::string_view step, std::string_view why) {
     Value extra;
-    if (!hint.empty()) extra.set("hint", hint);
-    e.error(spec::error_code::invalid_argument, message, std::move(extra)).result(spec::exit_code::failure);
+    if (step.empty()) return extra;
+    if (auto request = parse_json(step); request && request->map() && request->get("op")) {
+        Value way;
+        way.set("why", why).set("request", std::move(*request));
+        extra.set("next", Value(Value::List{std::move(way)}));
+    } else
+        extra.set("hint", step);
+    return extra;
+}
+
+Envelope invalid(std::string message, std::string_view step = {}) {
+    Envelope e;
+    e.error(spec::error_code::invalid_argument, message, helps(step, "a request of it that is well formed")).result(spec::exit_code::failure);
     return e;
 }
 
@@ -429,9 +441,7 @@ void Protocol::request(std::string_view line, const Reply& reply) {
     mlibs::trace::Span span("request", "agent");
     auto req = parse_json(line);
     if (!req) {
-        send(reply, invalid(std::format("the request is not JSON: {}", req.error().text()),
-                            R"(one JSON object per line, e.g. {"op":"snapshot"})"),
-             {});
+        send(reply, invalid(std::format("the request is not JSON: {}; a request is one JSON object a line", req.error().text()), R"({"op":"snapshot"})"), {});
         return;
     }
     if (!req->map()) {
@@ -1193,10 +1203,13 @@ Envelope Protocol::handle(const Value& req, const Value& re, const Reply& reply,
         d.set("slow_frame_ms", o.slow_frame_ms);
         return e.data(std::move(d)).result(spec::exit_code::success);
     }
+    // Not one of them: their names in words, and the request that describes them.
     std::string known;
     for (const auto& entry : catalog) known += std::format("{}{}", known.empty() ? "" : ", ", wire_name(entry));
-    return invalid(op.empty() ? std::string("a request names its operation in `op`") : std::format("no operation `{}`", op),
-                   std::format("operations: {}", known));
+    Value extra = helps(R"({"op":"describe"})", "what this application is, its operations and the tasks to begin with");
+    extra.set("hint", std::format("operations: {}", known));
+    return e.error(spec::error_code::invalid_argument, op.empty() ? std::string("a request names its operation in `op`") : std::format("no operation `{}`", op), std::move(extra))
+        .result(spec::exit_code::failure);
 }
 
 std::optional<AgentInput> Protocol::take_input() {

@@ -86,6 +86,54 @@ UTest cases{"mlibs.control.gen", [] {
         expect(says("a task's name is lowercase words joined by `-`") && says("`x.fly` is not one of its operations") && says("task `nothing` has the requests that do it"));
     };
 
+    "a closed set, a rule and another catalog's operation by its whole name (D-322): read, checked, written to the table, the listing and the reference"_test = [] {
+        const auto catalog = gen::read_catalog(R"({"$format": "ops@2", "ops": {
+  "product": "x", "module": "x.control", "namespace": "x::control", "doc": "A picture.",
+  "operations": [
+    {"name": "x.draw", "effect": "read", "summary": "draws", "params": [{"name": "format", "type": "string", "values": ["png", "svg"]}],
+     "examples": [{"format": "svg"}], "next": [{"why": "see it whole", "request": {"op": "omui/ui.capture", "format": "png"}}]}
+  ],
+  "tasks": [{"name": "draw-and-look", "summary": "Draw, then see the window", "steps": [{"op": "x.draw", "format": "png"}, {"op": "omui/ui.capture"}]}],
+  "rules": [
+    {"name": "known-formats", "summary": "A picture is PNG or SVG.", "why": "Nothing else is drawn.", "applies": ["x.draw"], "check": "x.draw",
+     "bad": {"op": "x.draw", "format": "gif"}, "good": {"op": "x.draw", "format": "png"}},
+    {"name": "ids-named", "summary": "Each node has an id.", "why": "Edits find it.", "applies": ["x.draw", "omui/design.apply"], "check": "lint ids"}
+  ]
+}})", "x.ops.xdef.json");
+        expect(fatal(catalog.has_value())) << (catalog ? std::string() : catalog.error().front());
+        expect(catalog->operations[0].parameters[0].values == std::vector<std::string>{"png", "svg"});
+        expect(catalog->refers == std::vector<std::string>{"omui/ui.capture", "omui/design.apply"}) << "each whole name once, in the order met";
+        expect(catalog->tasks[0].steps[1] == R"({"op":"ui.capture"})") << "sent by its own name";
+        expect(fatal(eq(catalog->rules.size(), std::size_t{2})));
+        expect(catalog->rules[0].bad == R"({"op":"x.draw","format":"gif"})") << "a refused example as it is sent, its word unchecked";
+        const std::string table = gen::emit_catalog_cpp(*catalog, "x.ops.xdef.json");
+        for (const std::string_view wanted : {"{\"format\", \"string\", \"\", false, \"png svg\"},", "inline constexpr std::array<std::string_view, 2> applies_ids_named{{",
+                                              "inline constexpr std::array<mlibs::control::Rule, 2> guide_rules{{",
+                                              "inline constexpr mlibs::control::Guide guide{\"A picture.\", guide_tasks, guide_rules};"})
+            expect(table.contains(wanted)) << wanted << "\n" << table;
+        const std::string listing = gen::emit_catalog_json(*catalog);
+        expect(listing.contains(R"("format": {"type": "string", "enum": ["png", "svg"]})")) << "a set is the schema's enum: what MCP gives\n" << listing;
+        expect(listing.contains(R"("rules": [)") && listing.contains(R"("check": "lint ids"})") && listing.contains(R"("refers": ["omui/ui.capture", "omui/design.apply"])")) << listing;
+        const std::string reference = gen::emit_catalog_markdown(*catalog);
+        expect(reference.contains("`format`: string (png svg)") && reference.contains("## Rules") && reference.contains("**known-formats** — A picture is PNG or SVG.")) << reference;
+
+        // A word outside its set, a rule no checker holds, a lint's rule with requests, a rule on no operation of its own.
+        const auto broken = gen::read_catalog(R"({"$format": "ops@2", "ops": {
+  "product": "x",
+  "operations": [{"name": "x.draw", "effect": "read", "summary": "draws", "params": [{"name": "format", "type": "string", "values": ["png", "svg"]},
+                  {"name": "size", "type": "integer", "optional": true, "values": ["1", "2"]}], "examples": [{"format": "gif"}]}],
+  "rules": [
+    {"name": "be-nice", "summary": "Be nice.", "why": "It is nicer.", "applies": ["x.draw"]},
+    {"name": "ids-named", "summary": "Ids.", "why": "Edits.", "applies": ["x.paint"], "check": "lint ids", "good": {"op": "x.draw", "format": "png"}}
+  ]
+}})", "x.ops.xdef.json");
+        expect(!broken);
+        if (broken) return;
+        const auto says = [&](std::string_view text) { return std::ranges::any_of(broken.error(), [&](const std::string& problem) { return problem.contains(text); }); };
+        expect(says("`format` is \"gif\", none of its set") && says("a set is of words (a string or a kind), not integer"));
+        expect(says("rule `be-nice` names what holds it (check)") && says("rule `ids-named` is held by the lint") && says("rule `ids-named` applies to `x.paint`, not an operation of the catalog"));
+    };
+
     "a malformed catalog is reported line by line"_test = [] {
         const auto broken = gen::read_catalog(R"({"$format": "ops@2", "ops": {
   "product": "x",

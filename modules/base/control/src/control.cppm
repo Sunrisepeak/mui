@@ -179,6 +179,9 @@ struct Operation {
 struct Parameter {
     std::string_view name, type, doc;  // type: bool integer number seconds string json, or a named kind ("playback")
     bool optional = false;
+    // A closed set: the words it takes, a space between ("png svg"); empty, any value of its type. A word outside
+    // it is refused before the subject is asked, with the set and the word meant.
+    std::string_view values;
 };
 enum class Cost : std::uint8_t { instant, frame, bounded, heavy };
 // A request that leads on from an answer, and why it does: a way out of an error, what to do after a change.
@@ -216,11 +219,24 @@ struct Task {
     std::span<const std::string_view> steps;
     std::string_view doc;
 };
-// What a catalog tells an agent that knows nothing of its subject (D-186): what the subject is, in a line, and
-// the tasks to begin with. A catalog's data, as its operations are (`<product>.ops.xdef.ts`: doc, tasks).
+// What must hold of a kind of request, and why (D-324): the operations it applies to, the checker that holds it
+// (`lint <rule>`, or an operation that checks — `<product>/<operation>`, or the operation's own name when it is
+// the subject's), and a request it refuses and one it takes, each as it is sent, when its checker is an operation.
+// A practice no checker holds is not a rule: it is a task's `doc` or an operation's summary.
+struct Rule {
+    std::string_view name;     // "closed-set-words"
+    std::string_view summary;
+    std::string_view why;
+    std::span<const std::string_view> applies;
+    std::string_view check;
+    std::string_view bad, good;
+};
+// What a catalog tells an agent that knows nothing of its subject (D-186): what the subject is, in a line, the
+// tasks to begin with and the rules that hold. A catalog's data, as its operations are (`<product>.ops.xdef.ts`).
 struct Guide {
     std::string_view about;
     std::span<const Task> tasks;
+    std::span<const Rule> rules;
 };
 // Cold synchronous admission. Bind authority before authorization callbacks;
 // keep this scope alive through domain execution and dependent output.

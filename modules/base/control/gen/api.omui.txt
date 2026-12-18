@@ -4,6 +4,7 @@ namespace mlibs::control::gen {
     std::string name, type, doc;
     bool optional = false;
     std::string space;
+    std::vector<std::string> values;
   };
   struct Operation {
     std::string name, effect, summary, result, cost = "instant", undo;
@@ -22,6 +23,11 @@ namespace mlibs::control::gen {
     std::vector<std::string> steps;
     int line = 0;
   };
+  struct Rule {
+    std::string name, summary, why, check, bad, good;
+    std::vector<std::string> applies;
+    int line = 0;
+  };
   struct Tier {
     std::string name, view = "drawn", doc;
     int reaction_ms = 0, actions_per_second = 0;
@@ -35,6 +41,8 @@ namespace mlibs::control::gen {
     std::vector<Operation> operations;
     std::vector<Tier> tiers;
     std::vector<Task> tasks;
+    std::vector<Rule> rules;
+    std::vector<std::string> refers;
   };
   [[nodiscard]] std::expected<Catalog, std::vector<std::string>> read_catalog(std::string_view text, std::string_view file);
   [[nodiscard]] std::expected<Catalog, std::vector<std::string>> read_catalog_file(const std::filesystem::path& file);

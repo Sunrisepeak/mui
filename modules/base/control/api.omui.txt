@@ -87,6 +87,7 @@ namespace mlibs::control {
   struct Parameter {
     std::string_view name, type, doc;
     bool optional = false;
+    std::string_view values;
   };
   enum class Cost : std::uint8_t { instant, frame, bounded, heavy };
   struct Way {
@@ -114,9 +115,18 @@ namespace mlibs::control {
     std::span<const std::string_view> steps;
     std::string_view doc;
   };
+  struct Rule {
+    std::string_view name;
+    std::string_view summary;
+    std::string_view why;
+    std::span<const std::string_view> applies;
+    std::string_view check;
+    std::string_view bad, good;
+  };
   struct Guide {
     std::string_view about;
     std::span<const Task> tasks;
+    std::span<const Rule> rules;
   };
   class OperationScope {
     OperationScope(InvocationContext&, std::shared_ptr<const Access>, const Invocation&, Operation);

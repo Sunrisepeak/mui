@@ -9,7 +9,7 @@ export default defineOps({
   module: "omui.host.terminal",
   namespace: "omui::terminal",
   generated: "src",
-  doc: "Read an application's picture in a terminal: its cells as text, their colours and style, and what drew one.",
+  doc: "Read an application's picture in a terminal: its cells as text, their colours and style, and what drew one. Beside the interface (`ui`) the subject `terminal` is the picture in cells: it observes and traces and changes nothing, as control is the interface's. Pixels and vectors are not here: `ui.capture` is refused in a terminal, so the text is read; images and effects are not drawn in cells.",
   operations: [
     {
       name: "terminal.frame",
@@ -30,6 +30,7 @@ export default defineOps({
     {
       name: "read-the-screen",
       summary: "Read what the terminal shows, a row a line",
+      doc: "`terminal.frame` gives the size in cells, the grid (a cell in the interface's pixels) and the text a row a line: read it as a person reads the screen. Colours and style are in the frame with `cells`: ask only when they are in question, as it costs about 60 bytes a cell. After a change, read `terminal.frame` again: the text is what a person now sees, and the subject's state hash changes only if a cell did.",
       steps: [
         { op: "terminal.frame" },
       ],
@@ -37,6 +38,7 @@ export default defineOps({
     {
       name: "ask-what-drew-a-cell",
       summary: "Go from a cell back to the node that drew it",
+      doc: "To act where something is shown, take the cell to its node: `terminal.at` with `[column, row]` gives the node's path and the point a pointer there would hit. The interface is operated as in a window, `ui.*` by id (actions, focus, values), or by input as a person's devices give it where the application allows agent input; nothing about the interface is terminal-specific. Its facts (`ui.timeline`, `ui.explain`) say why it shows what it does; the picture only shows it.",
       steps: [
         { op: "terminal.at", at: [2, 1] },
       ],

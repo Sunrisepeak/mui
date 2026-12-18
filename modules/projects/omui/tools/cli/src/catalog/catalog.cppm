@@ -82,20 +82,29 @@ inline constexpr std::array<std::string_view, 1> examples_omui_new{{
 inline constexpr std::array<std::string_view, 1> examples_omui_build{{
     "{\"op\":\"omui.build\"}",
 }};
+inline constexpr std::array<std::string_view, 1> examples_omui_test{{
+    "{\"op\":\"omui.test\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_omui_check{{
+    "{\"op\":\"omui.check\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_omui_package{{
+    "{\"op\":\"omui.package\"}",
+}};
 
-// The project's commands: create, build, test, check, describe, package; dependencies and tools.
+// The project's commands: create, build, test, check, describe, package; dependencies and tools. In MCP they are the `omui_*` tools of `omui mcp`, in a shell `omui <command>`: a record a line each, its data, an error with its ways out, and the result with the exit code (0 done, 1 failed, 2 arguments that make no request). A command that writes something to keep (`new`, `package`, `design sync`, `design film`) needs the person's answer: with MCP the client asks them, and without one the tool refuses until it is called again with `answer: "yes"`, which only the person's own word allows. Live Design's history (`.omui/design/`) is Meng Studio's to carry: `mstudio design sync` into git, `mstudio design film` as a film.
 inline constexpr std::array<mlibs::control::CatalogEntry, 21> catalog{{
     {{"omui.doctor", openas::Effect::read, false}, "Which tools are there and which are missing, and the project's health: the general rules, the workspace's and omui's profiles (an app, an extension), each finding with its fix", parameters_omui_doctor, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_omui_doctor, "health rules profile conventions"},
     {{"omui.templates", openas::Effect::read, false}, "The templates a project is made from, and what each makes", {}, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
     {{"omui.new", openas::Effect::irreversible, false}, "A new project from a template (app-ts by default): a directory of files, written beside the one the server runs in", parameters_omui_new, "json", mlibs::control::Cost::heavy, "none: delete the directory it made", false, false, false, examples_omui_new},
     {{"omui.build", openas::Effect::reversible, false}, "Builds the project (mcpp build): its outputs under target/, nothing else changed", parameters_omui_build, "json", mlibs::control::Cost::heavy, "none needed: target/ is the build's own", false, false, false, examples_omui_build},
-    {{"omui.test", openas::Effect::reversible, false}, "Runs the project's tests (mtest): which passed, which failed and where", parameters_omui_test, "json", mlibs::control::Cost::heavy, "none needed: tests change nothing they keep", false, false, false, {}},
-    {{"omui.dev", openas::Effect::reversible, false}, "Runs the application in development mode: hot reload and the agent endpoint; with Meng Studio in the project, its development player — the application its own designer, a person and an agent design it live (D-149) — or, for an application in C++, its development host, rebuilt as its sources change (W16); without it, says how to add it", parameters_omui_dev, "json", mlibs::control::Cost::heavy, "none needed: it ends when stopped", false, false, false, {}, "", {}, true},
+    {{"omui.test", openas::Effect::reversible, false}, "Runs the project's tests (mtest): which passed, which failed and where", parameters_omui_test, "json", mlibs::control::Cost::heavy, "none needed: tests change nothing they keep", false, false, false, examples_omui_test},
+    {{"omui.dev", openas::Effect::reversible, false}, "Runs the application in development mode: hot reload and the agent endpoint, from which the work goes through the application's own tools (`ui_*`), not through files; with Meng Studio in the project, its development player — the application its own designer, a person and an agent design it live (D-149) — or, for an application in C++, its development host, rebuilt as its sources change (W16); without it, says how to add it", parameters_omui_dev, "json", mlibs::control::Cost::heavy, "none needed: it ends when stopped", false, false, false, {}, "", {}, true},
     {{"omui.run", openas::Effect::reversible, false}, "Runs the application as it ships (mcpp run); after --, its own switches: --headless, --png FILE, --serve …", parameters_omui_run, "json", mlibs::control::Cost::heavy, "none needed: it ends when stopped", false, false, false, {}, "", {}, true},
     {{"omui.connect", openas::Effect::reversible, false}, "Starts the bridge a page in your browser pairs with, so an agent operates it with `omui page …` (it runs until stopped)", parameters_omui_connect, "json", mlibs::control::Cost::heavy, "none needed: it ends when stopped", false, false, false, {}, "", {}, true},
     {{"omui.mcp", openas::Effect::reversible, false}, "An MCP server on standard input and output: agents operate running applications with ui_* tools, and the project's commands", parameters_omui_mcp, "json", mlibs::control::Cost::heavy, "none needed: it ends when its input does", false, false, false, {}, "", {}, true},
     {{"omui.replay", openas::Effect::reversible, false}, "Plays a recording (the protocol's `record`, development mode) in a fresh instance, headless, and checks it ends as it did: the semantic tree's hash and the pixels' (W12)", parameters_omui_replay, "json", mlibs::control::Cost::heavy, "none needed: a replay keeps nothing", false, false, false, {}},
-    {{"omui.check", openas::Effect::read, false}, "Type-checks the project's TypeScript against the API it registers (tsc), or view documents: each problem at its line", parameters_omui_check, "json", mlibs::control::Cost::heavy, "", false, false, false, {}},
+    {{"omui.check", openas::Effect::read, false}, "Type-checks the project's TypeScript against the API it registers (tsc), or view documents: each problem at its line", parameters_omui_check, "json", mlibs::control::Cost::heavy, "", false, false, false, examples_omui_check},
     {{"omui.describe", openas::Effect::read, false}, "What writing for the project takes: every builder, native module, theme token and verb, as JSON", parameters_omui_describe, "json", mlibs::control::Cost::heavy, "", false, false, false, {}},
     {{"omui.fmt", openas::Effect::reversible, false}, "View documents written in the canonical format; with check, only which are not", parameters_omui_fmt, "json", mlibs::control::Cost::bounded, "the files as they were (version control)", false, false, false, {}},
     {{"omui.schema", openas::Effect::reversible, false}, "The JSON Schema of view documents over the official components (written to out when given)", parameters_omui_schema, "json", mlibs::control::Cost::bounded, "delete the file written", false, false, false, {}},
@@ -105,7 +114,7 @@ inline constexpr std::array<mlibs::control::CatalogEntry, 21> catalog{{
     {{"omui.config", openas::Effect::read, false}, "The project's omui.config.ts over the defaults: how far agents may go, what the recorder keeps, whether the designer is linked", {}, "json", mlibs::control::Cost::bounded, "", false, false, false, {}},
     {{"omui.add", openas::Effect::reversible, false}, "Adds a dependency to mcpp.toml (mcpp add)", parameters_omui_add, "json", mlibs::control::Cost::bounded, "omui.remove", false, false, false, {}},
     {{"omui.remove", openas::Effect::reversible, false}, "Removes a dependency from mcpp.toml (mcpp remove)", parameters_omui_remove, "json", mlibs::control::Cost::bounded, "omui.add", false, false, false, {}},
-    {{"omui.package", openas::Effect::irreversible, false}, "Packages the application for people to install (mcpp pack): an artifact written to keep and hand out", parameters_omui_package, "json", mlibs::control::Cost::heavy, "none: delete the package it wrote", false, false, false, {}},
+    {{"omui.package", openas::Effect::irreversible, false}, "Packages the application for people to install (mcpp pack): an artifact written to keep and hand out", parameters_omui_package, "json", mlibs::control::Cost::heavy, "none: delete the package it wrote", false, false, false, examples_omui_package},
 }};
 
 inline constexpr std::array<std::string_view, 3> steps_a_first_project{{
@@ -113,20 +122,30 @@ inline constexpr std::array<std::string_view, 3> steps_a_first_project{{
     "{\"op\":\"omui.new\",\"name\":\"hello\"}",
     "{\"op\":\"omui.build\"}",
 }};
-inline constexpr std::array<mlibs::control::Task, 1> guide_tasks{{
-    {"a-first-project", "What is installed, a project from a template, then built", steps_a_first_project},
+inline constexpr std::array<std::string_view, 2> steps_check_and_test{{
+    "{\"op\":\"omui.check\"}",
+    "{\"op\":\"omui.test\"}",
 }};
-inline constexpr mlibs::control::Guide guide{"The project's commands: create, build, test, check, describe, package; dependencies and tools.", guide_tasks};
+inline constexpr std::array<std::string_view, 2> steps_build_and_package{{
+    "{\"op\":\"omui.build\",\"release\":true}",
+    "{\"op\":\"omui.package\"}",
+}};
+inline constexpr std::array<mlibs::control::Task, 3> guide_tasks{{
+    {"a-first-project", "What is installed, a project from a template, then built", steps_a_first_project, "`omui.doctor` says what is installed: a required tool missing (`mcpp`, `xlings`) is the person's to install, so say which, and stop. `omui.new` makes a project from a template (`app-ts` unless asked); it writes a directory to keep, so the person is asked first, and their answer is never given for them. `omui.build` then builds it."},
+    {"check-and-test", "Type-check the TypeScript against the API the application registers, then run the tests", steps_check_and_test, "`omui.check` type-checks the TypeScript against the API the application registers: every problem it lists is fixed before the tests run. `portable` also reports what ties the scripts to omui. `omui.test` runs the project's tests: a failure is a fact to read (its records), not to retry blindly."},
+    {"build-and-package", "Build what people get, with no designer linked, and package it to hand out", steps_build_and_package, "`omui.build` with `release` builds what people get, with no designer linked. `omui.package` makes an artifact to hand out; it writes something to keep, so the person is asked first."},
+}};
+inline constexpr mlibs::control::Guide guide{"The project's commands: create, build, test, check, describe, package; dependencies and tools. In MCP they are the `omui_*` tools of `omui mcp`, in a shell `omui <command>`: a record a line each, its data, an error with its ways out, and the result with the exit code (0 done, 1 failed, 2 arguments that make no request). A command that writes something to keep (`new`, `package`, `design sync`, `design film`) needs the person's answer: with MCP the client asks them, and without one the tool refuses until it is called again with `answer: \"yes\"`, which only the person's own word allows. Live Design's history (`.omui/design/`) is Meng Studio's to carry: `mstudio design sync` into git, `mstudio design film` as a film.", guide_tasks};
 }  // namespace omui::cli::ops
 
 // The listing (omui-cli.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace omui::cli::ops::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "13061\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "15157\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "omui-cli",
-  "doc": "The project's commands: create, build, test, check, describe, package; dependencies and tools.",
+  "doc": "The project's commands: create, build, test, check, describe, package; dependencies and tools. In MCP they are the `omui_*` tools of `omui mcp`, in a shell `omui <command>`: a record a line each, its data, an error with its ways out, and the result with the exit code (0 done, 1 failed, 2 arguments that make no request). A command that writes something to keep (`new`, `package`, `design sync`, `design film`) needs the person's answer: with MCP the client asks them, and without one the tool refuses until it is called again with `answer: \"yes\"`, which only the person's own word allows. Live Design's history (`.omui/design/`) is Meng Studio's to carry: `mstudio design sync` into git, `mstudio design film` as a film.",
   "tools": [
     {"name": "omui.doctor", "description": "Which tools are there and which are missing, and the project's health: the general rules, the workspace's and omui's profiles (an app, an extension), each finding with its fix", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"omui.doctor"}],
@@ -141,8 +160,9 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "13061\0" "" R"li
      "examples": [{"op":"omui.build"}],
      "inputSchema": {"type": "object", "properties": {"release": {"type": "boolean", "description": "the release profile (no designer linked)"}, "web": {"type": "boolean", "description": "the page on the Web instead (D-236): the program run natively writes its first screen as static HTML (target/web/<program>.static.html), then mcpp pack --target wasm32-emscripten --release --pkg-format dist-toy packs it with the page"}, "lang": {"type": "string", "description": "with web: the language of the first screen and the page (en, zh-CN)"}, "look": {"type": "boolean", "description": "with web: the static HTML carries the look of the frame it was read from — each element its node's layout, faces and colours — so the page before the program is set as the program will draw it (UI5)"}, "rest": {"description": "words passed on to mcpp build as they are (after --)"}}, "required": []}},
     {"name": "omui.test", "description": "Runs the project's tests (mtest): which passed, which failed and where", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "none needed: tests change nothing they keep", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"omui.test"}],
      "inputSchema": {"type": "object", "properties": {"rest": {"description": "words passed on to mcpp test as they are (after --: which cases)"}}, "required": []}},
-    {"name": "omui.dev", "description": "Runs the application in development mode: hot reload and the agent endpoint; with Meng Studio in the project, its development player — the application its own designer, a person and an agent design it live (D-149) — or, for an application in C++, its development host, rebuilt as its sources change (W16); without it, says how to add it", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "none needed: it ends when stopped", "undoable": false, "cancellable": false, "result": "json", "terminal": true,
+    {"name": "omui.dev", "description": "Runs the application in development mode: hot reload and the agent endpoint, from which the work goes through the application's own tools (`ui_*`), not through files; with Meng Studio in the project, its development player — the application its own designer, a person and an agent design it live (D-149) — or, for an application in C++, its development host, rebuilt as its sources change (W16); without it, says how to add it", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "none needed: it ends when stopped", "undoable": false, "cancellable": false, "result": "json", "terminal": true,
      "inputSchema": {"type": "object", "properties": {"headless": {"type": "boolean", "description": "no window: an agent designs through the protocol (the same operations, the same pixels)"}, "rest": {"description": "words passed on to the application as they are (after --)"}}, "required": []}},
     {"name": "omui.run", "description": "Runs the application as it ships (mcpp run); after --, its own switches: --headless, --png FILE, --serve …", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "none needed: it ends when stopped", "undoable": false, "cancellable": false, "result": "json", "terminal": true,
      "inputSchema": {"type": "object", "properties": {"release": {"type": "boolean", "description": "an optimised build"}, "rest": {"description": "words passed on to the application as they are (after --)"}}, "required": []}},
@@ -153,6 +173,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "13061\0" "" R"li
     {"name": "omui.replay", "description": "Plays a recording (the protocol's `record`, development mode) in a fresh instance, headless, and checks it ends as it did: the semantic tree's hash and the pixels' (W12)", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "none needed: a replay keeps nothing", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path: the recording (JSON)"}}, "required": ["file"]}},
     {"name": "omui.check", "description": "Type-checks the project's TypeScript against the API it registers (tsc), or view documents: each problem at its line", "effect": "read", "person": false, "delegated": false, "cost": "heavy", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"omui.check"}],
      "inputSchema": {"type": "object", "properties": {"files": {"description": "*.view.xdef.json documents to check instead of the project"}, "portable": {"type": "boolean", "description": "also what only this implementation offers (D-157)"}}, "required": []}},
     {"name": "omui.describe", "description": "What writing for the project takes: every builder, native module, theme token and verb, as JSON", "effect": "read", "person": false, "delegated": false, "cost": "heavy", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"llms": {"type": "string", "description": "a file or directory path: also write it as llms.txt, for a model's context"}}, "required": []}},
@@ -173,14 +194,23 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "13061\0" "" R"li
     {"name": "omui.remove", "description": "Removes a dependency from mcpp.toml (mcpp remove)", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "omui.add", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"package": {"type": "string", "description": "a dependency the project has"}}, "required": ["package"]}},
     {"name": "omui.package", "description": "Packages the application for people to install (mcpp pack): an artifact written to keep and hand out", "effect": "irreversible", "person": false, "delegated": false, "cost": "heavy", "undo": "none: delete the package it wrote", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"omui.package"}],
      "inputSchema": {"type": "object", "properties": {"format": {"type": "string", "description": "a format mcpp pack makes (dist-toy: a Bilibili Toy page)"}}, "required": []}}
   ],
   "tiers": [],
   "tasks": [
-    {"name": "a-first-project", "summary": "What is installed, a project from a template, then built", "steps": [
+    {"name": "a-first-project", "summary": "What is installed, a project from a template, then built", "doc": "`omui.doctor` says what is installed: a required tool missing (`mcpp`, `xlings`) is the person's to install, so say which, and stop. `omui.new` makes a project from a template (`app-ts` unless asked); it writes a directory to keep, so the person is asked first, and their answer is never given for them. `omui.build` then builds it.", "steps": [
       {"op":"omui.doctor"},
       {"op":"omui.new","name":"hello"},
       {"op":"omui.build"}
+    ]},
+    {"name": "check-and-test", "summary": "Type-check the TypeScript against the API the application registers, then run the tests", "doc": "`omui.check` type-checks the TypeScript against the API the application registers: every problem it lists is fixed before the tests run. `portable` also reports what ties the scripts to omui. `omui.test` runs the project's tests: a failure is a fact to read (its records), not to retry blindly.", "steps": [
+      {"op":"omui.check"},
+      {"op":"omui.test"}
+    ]},
+    {"name": "build-and-package", "summary": "Build what people get, with no designer linked, and package it to hand out", "doc": "`omui.build` with `release` builds what people get, with no designer linked. `omui.package` makes an artifact to hand out; it writes something to keep, so the person is asked first.", "steps": [
+      {"op":"omui.build","release":true},
+      {"op":"omui.package"}
     ]}
   ]
 }
@@ -188,5 +218,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "13061\0" "" R"li
 }  // namespace omui::cli::ops::carried
 
 export namespace omui::cli::ops {
-inline constexpr std::string_view listing{carried::listing + 23, 13061};
+inline constexpr std::string_view listing{carried::listing + 23, 15157};
 }  // namespace omui::cli::ops

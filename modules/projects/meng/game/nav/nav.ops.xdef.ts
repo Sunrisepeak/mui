@@ -11,7 +11,7 @@ export default defineOps({
   module: "meng.nav.agent",
   namespace: "meng::nav::agent",
   generated: "src/agent",
-  doc: "Build a navigation mesh from triangles, ask paths, rays and the nearest place on it, add walkers and send them, place obstacles and links, step the crowd, return to a frame, and ask what would be. Ask `subjects` first: the subject `nav` says what it can do (observation within a budget, control, time, preview) and what it cannot yet (causes, the source of what it puts out, history). A place is metres, `[x, y, z]` with y up. Why a walker went where it went as a record (who sent it, which walker made it step aside, why its path was planned again) comes with the kernels' record of causes. Bodies of a 3D rigid world are not seen by the crowd unless placed here as obstacles.",
+  doc: "Build a navigation mesh from triangles, ask paths, rays and the nearest place on it, add walkers and send them, place obstacles and links, step the crowd, return to a frame, and ask what would be. A place is metres, `[x, y, z]` with y up. Why a walker went where it went as a record (who sent it, which walker made it step aside, why its path was planned again) comes with the kernels' record of causes. Bodies of a 3D rigid world are not seen by the crowd unless placed here as obstacles.",
   operations: [
     {
       name: "nav.observe",
@@ -190,7 +190,7 @@ export default defineOps({
     {
       name: "find-the-way",
       summary: "Read the mesh, then the way between two places and how far a straight walk gets",
-      doc: "`nav.observe` gives the frame, the mesh's tiles and polygons, how many walkers are going which way, and how many obstacles and links there are. Ask the way before sending anyone: `nav.path` says whether it reaches (or ends as near as it can), its corners and its length; `nav.ray` whether a straight walk gets there and where it stops. A place off the mesh is refused, and `nav.nearest` finds the mesh near it. A refusal says why and what to ask instead (a walker or obstacle that is not there, a place off the mesh, steps out of range): do not repeat it.",
+      doc: "Ask `subjects` first: the subject `nav` says what it can do (observation within a budget, control, time, preview) and what it cannot yet (causes, the source of what it puts out, history). `nav.observe` gives the frame, the mesh's tiles and polygons, how many walkers are going which way, and how many obstacles and links there are. Ask the way before sending anyone: `nav.path` says whether it reaches (or ends as near as it can), its corners and its length; `nav.ray` whether a straight walk gets there and where it stops. A place off the mesh is refused, and `nav.nearest` finds the mesh near it. A refusal says why and what to ask instead (a walker or obstacle that is not there, a place off the mesh, steps out of range): do not repeat it.",
       steps: [
         { op: "nav.observe" },
         { op: "nav.path", from: [-5, 0, -5], to: [5, 0, -5] },

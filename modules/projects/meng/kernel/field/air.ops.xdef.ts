@@ -10,7 +10,7 @@ export default defineOps({
   module: "meng.field.agent",
   namespace: "meng::field::agent",
   generated: "src/agent",
-  doc: "Read the air's cells and wind, apply a quantity at a place, step it, return to a frame, ask what would be, and why a cell is what it is. Ask `subjects` first: the subject `air` says what it can do (observation within a budget, control, time, preview, causes) and what it cannot yet (the source of what it puts out, history). A place is `[x, y, z]` in metres, y up. What a body or a particle in the air does with the wind and the heat is theirs (they join a step as guests); why something elsewhere is as it is, across carriers, comes with the world's subject.",
+  doc: "Read the air's cells and wind, apply a quantity at a place, step it, return to a frame, ask what would be, and why a cell is what it is. A place is `[x, y, z]` in metres, y up. What a body or a particle in the air does with the wind and the heat is theirs (they join a step as guests); why something elsewhere is as it is, across carriers, comes with the world's subject.",
   operations: [
     {
       name: "air.observe",
@@ -88,7 +88,7 @@ export default defineOps({
     {
       name: "see-the-air",
       summary: "Read the field as a whole and the air at one place",
-      doc: "`air.observe` gives the frame, the cells and parked blocks, the strongest wind and each channel over the field: least, most and where, total. `air.at` reads one place: its cell (none where the air has no cells), each channel in its unit, how warm in kelvin, and the wind.",
+      doc: "Ask `subjects` first: the subject `air` says what it can do (observation within a budget, control, time, preview, causes) and what it cannot yet (the source of what it puts out, history). `air.observe` gives the frame, the cells and parked blocks, the strongest wind and each channel over the field: least, most and where, total. `air.at` reads one place: its cell (none where the air has no cells), each channel in its unit, how warm in kelvin, and the wind.",
       steps: [
         { op: "air.observe" },
         { op: "air.at", at: [0.5, 1.5, 0.5] },

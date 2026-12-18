@@ -11,7 +11,7 @@ export default defineOps({
   module: "meng.cellular.agent",
   namespace: "meng::cellular::agent",
   generated: "src/agent",
-  doc: "Read a field of cells as numbers, place values in it, step it, return to a frame, ask what would be, and who changed a cell. Ask `subjects` first: the subject `field` says what it can do (observation within a budget, control, time, preview, causes) and what it cannot (the source of what it puts out, history). Where the field is of matter, a second subject, `matter`, is beside it: use that one for everything but time. What a channel means (a material, a temperature, a count) is the program's: read its owner's notes, do not guess from values. What the field looks like on screen is its presenter's (present) and the renderer's.",
+  doc: "Read a field of cells as numbers, place values in it, step it, return to a frame, ask what would be, and who changed a cell. Where the field is of matter, a second subject, `matter`, is beside it: use that one for everything but time. What a channel means (a material, a temperature, a count) is the program's: read its owner's notes, do not guess from values. What the field looks like on screen is its presenter's (present) and the renderer's.",
   operations: [
     {
       name: "field.observe",
@@ -97,7 +97,7 @@ export default defineOps({
     {
       name: "read-the-field",
       summary: "Read the field's channels in brief, then one channel's cells in a region",
-      doc: "Read numbers before cells: `field.observe` with no region gives the shape, the frame, the steps run and each channel as numbers; over the region in question it gives least, most, sum and cells not zero, which tells where something is. Narrow the region, then `field.cells` reads the few cells that matter (4096 at most a request). With many channels, give a `budget`: channels are left out from the last and `more` says how many. A refusal says why (a region outside the field, more cells than a request reads, a budget below the least answer): ask for less, do not repeat it.",
+      doc: "Ask `subjects` first: the subject `field` says what it can do (observation within a budget, control, time, preview, causes) and what it cannot (the source of what it puts out, history). Read numbers before cells: `field.observe` with no region gives the shape, the frame, the steps run and each channel as numbers; over the region in question it gives least, most, sum and cells not zero, which tells where something is. Narrow the region, then `field.cells` reads the few cells that matter (4096 at most a request). With many channels, give a `budget`: channels are left out from the last and `more` says how many. A refusal says why (a region outside the field, more cells than a request reads, a budget below the least answer): ask for less, do not repeat it.",
       steps: [
         { op: "field.observe" },
         { op: "field.cells", channel: 0, region: [0, 0, 4, 4] },

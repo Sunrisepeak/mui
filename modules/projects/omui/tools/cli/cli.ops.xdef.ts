@@ -14,7 +14,7 @@ export default defineOps({
   product: "omui-cli",
   module: "omui.cli",
   namespace: "omui::cli::ops",
-  doc: "The project's commands: create, build, test, check, describe, package; dependencies and tools.",
+  doc: "The project's commands: create, build, test, check, describe, package; dependencies and tools. In MCP they are the `omui_*` tools of `omui mcp`, in a shell `omui <command>`: a record a line each, its data, an error with its ways out, and the result with the exit code (0 done, 1 failed, 2 arguments that make no request). A command that writes something to keep (`new`, `package`, `design sync`, `design film`) needs the person's answer: with MCP the client asks them, and without one the tool refuses until it is called again with `answer: \"yes\"`, which only the person's own word allows. Live Design's history (`.omui/design/`) is Meng Studio's to carry: `mstudio design sync` into git, `mstudio design film` as a film.",
   generated: "src/catalog",
   operations: [
     {
@@ -45,7 +45,7 @@ export default defineOps({
       name: "omui.dev",
       effect: "reversible",
       terminal: true,
-      summary: "Runs the application in development mode: hot reload and the agent endpoint; with Meng Studio in the project, its development player — the application its own designer, a person and an agent design it live (D-149) — or, for an application in C++, its development host, rebuilt as its sources change (W16); without it, says how to add it",
+      summary: "Runs the application in development mode: hot reload and the agent endpoint, from which the work goes through the application's own tools (`ui_*`), not through files; with Meng Studio in the project, its development player — the application its own designer, a person and an agent design it live (D-149) — or, for an application in C++, its development host, rebuilt as its sources change (W16); without it, says how to add it",
       params: [
         { name: "headless", type: "bool", doc: "no window: an agent designs through the protocol (the same operations, the same pixels)", optional: true },
         { name: "rest", type: "json", doc: "words passed on to the application as they are (after --)", optional: true },
@@ -162,7 +162,26 @@ export default defineOps({
     {
       name: "a-first-project",
       summary: "What is installed, a project from a template, then built",
+      doc: "`omui.doctor` says what is installed: a required tool missing (`mcpp`, `xlings`) is the person's to install, so say which, and stop. `omui.new` makes a project from a template (`app-ts` unless asked); it writes a directory to keep, so the person is asked first, and their answer is never given for them. `omui.build` then builds it.",
       steps: [{ op: "omui.doctor" }, { op: "omui.new", name: "hello" }, { op: "omui.build" }],
+    },
+    {
+      name: "check-and-test",
+      summary: "Type-check the TypeScript against the API the application registers, then run the tests",
+      doc: "`omui.check` type-checks the TypeScript against the API the application registers: every problem it lists is fixed before the tests run. `portable` also reports what ties the scripts to omui. `omui.test` runs the project's tests: a failure is a fact to read (its records), not to retry blindly.",
+      steps: [
+        { op: "omui.check" },
+        { op: "omui.test" },
+      ],
+    },
+    {
+      name: "build-and-package",
+      summary: "Build what people get, with no designer linked, and package it to hand out",
+      doc: "`omui.build` with `release` builds what people get, with no designer linked. `omui.package` makes an artifact to hand out; it writes something to keep, so the person is asked first.",
+      steps: [
+        { op: "omui.build", release: true },
+        { op: "omui.package" },
+      ],
     },
   ],
 });

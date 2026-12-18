@@ -11,7 +11,7 @@ export default defineOps({
   module: "meng.particles.agent",
   namespace: "meng::particles::agent",
   generated: "src/agent",
-  doc: "Read a cloud of particles in flight — where each is, what it is made of, how hot — and what struck the world, find those near a place, emit more, step it, return to a frame, and ask what would be. Ask `subjects` first: the subject `particles` says what it can do (observation within a budget, control, time, preview) and what it cannot yet (causes, the source of what it puts out, history). Places are metres, `[x, y, z]` with y up. Why a particle is as it is as a record, which law cooled it and which strike turned it, comes with the kernels' record of causes. What it looks like is the world's look (`Look::shade()` over the cloud's state) drawn by `mrender.particle`; what a strike sounds like is the audio engine's.",
+  doc: "Read a cloud of particles in flight — where each is, what it is made of, how hot — and what struck the world, find those near a place, emit more, step it, return to a frame, and ask what would be. Places are metres, `[x, y, z]` with y up. Why a particle is as it is as a record, which law cooled it and which strike turned it, comes with the kernels' record of causes. What it looks like is the world's look (`Look::shade()` over the cloud's state) drawn by `mrender.particle`; what a strike sounds like is the audio engine's.",
   operations: [
     {
       name: "particles.observe",
@@ -109,7 +109,7 @@ export default defineOps({
     {
       name: "see-what-is-in-flight",
       summary: "Read the cloud, then the first particles and those near the middle",
-      doc: "`particles.observe` gives the frame, the fingerprint, how many are in flight by material, what struck the world's surfaces in the last step (fastest first) and how many things matter's laws did. `particles.list` gives particles in the order emitted, a page at a time with `first` and `most`, and `particles.near` a place gives the nearest first. Each particle says its material, place, velocity, age, life left and temperature in kelvin.",
+      doc: "Ask `subjects` first: the subject `particles` says what it can do (observation within a budget, control, time, preview) and what it cannot yet (causes, the source of what it puts out, history). `particles.observe` gives the frame, the fingerprint, how many are in flight by material, what struck the world's surfaces in the last step (fastest first) and how many things matter's laws did. `particles.list` gives particles in the order emitted, a page at a time with `first` and `most`, and `particles.near` a place gives the nearest first. Each particle says its material, place, velocity, age, life left and temperature in kelvin.",
       steps: [
         { op: "particles.observe" },
         { op: "particles.list", first: 0, most: 16 },

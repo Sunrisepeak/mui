@@ -50,9 +50,14 @@ namespace omui::cli::ops {
   inline constexpr std::array<std::string_view, 1> examples_omui_doctor{…};
   inline constexpr std::array<std::string_view, 1> examples_omui_new{…};
   inline constexpr std::array<std::string_view, 1> examples_omui_build{…};
+  inline constexpr std::array<std::string_view, 1> examples_omui_test{…};
+  inline constexpr std::array<std::string_view, 1> examples_omui_check{…};
+  inline constexpr std::array<std::string_view, 1> examples_omui_package{…};
   inline constexpr std::array<mlibs::control::CatalogEntry, 21> catalog{…};
   inline constexpr std::array<std::string_view, 3> steps_a_first_project{…};
-  inline constexpr std::array<mlibs::control::Task, 1> guide_tasks{…};
+  inline constexpr std::array<std::string_view, 2> steps_check_and_test{…};
+  inline constexpr std::array<std::string_view, 2> steps_build_and_package{…};
+  inline constexpr std::array<mlibs::control::Task, 3> guide_tasks{…};
   inline constexpr mlibs::control::Guide guide{…};
 }
 namespace omui::cli::ops {

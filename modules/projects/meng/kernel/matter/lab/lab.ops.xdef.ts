@@ -14,7 +14,7 @@ export default defineOps({
   module: "meng.matter.lab",
   namespace: "meng::matter::lab",
   generated: "src",
-  doc: "Design matter: change a material's row or a law and see the same scene under the new definition, try a change before making it, keep every step as a commit, and hold the part you are working on. The scene is its edits — what was placed and applied, each at its step: a change of the definition plays it again to its last edit, and steps run on after that are the running world's, not the scene's. A lab's session has four subjects: `lab` (the design, this catalog), `matter` (what is there, why, what would be), `field` (time) and `frame` (the picture); each, asked to describe itself, lists its operations. Time is the field's (`field.step`, `field.seek`; a seek back drops the scene's edits made after it). Definitions are JSON snapshots, what a `*.matter.xdef.ts` evaluates to (`xdef snapshot`); the lab writes `world.matter.xdef.json` and `world.appearance.xdef.json` beside its sources for a world to load. Bodies (soft and rigid) are dynamics'; the lab's field is the lattice.",
+  doc: "Design matter: change a material's row or a law and see the same scene under the new definition, try a change before making it, keep every step as a commit, and hold the part you are working on. The scene is its edits — what was placed and applied, each at its step: a change of the definition plays it again to its last edit, and steps run on after that are the running world's, not the scene's. A lab's session has four subjects: `lab` (the design, this catalog), `matter` (what is there, why, what would be), `field` (time) and `frame` (the picture); each, asked to describe itself, lists its operations.",
   operations: [
     {
       name: "lab.describe",
@@ -299,7 +299,7 @@ export default defineOps({
     {
       name: "keep-the-scene",
       summary: "Keep a scene worth returning to as a commit",
-      doc: "The scene is set with `matter.place` and `matter.apply` and run with `field.step` (the matter and field catalogs). Every edit is kept in `scene.json` with its step and who made it, and the scene is played again, edit by edit, whenever the definition changes. `lab.commit` keeps a scene worth returning to.",
+      doc: "The scene is set with `matter.place` and `matter.apply` and run with `field.step` (the matter and field catalogs). Every edit is kept in `scene.json` with its step and who made it, and the scene is played again, edit by edit, whenever the definition changes. `lab.commit` keeps a scene worth returning to. Time is the field's (`field.step`, `field.seek`; a seek back drops the scene's edits made after it). Definitions are JSON snapshots, what a `*.matter.xdef.ts` evaluates to (`xdef snapshot`); the lab writes `world.matter.xdef.json` and `world.appearance.xdef.json` beside its sources for a world to load. Bodies (soft and rigid) are dynamics'; the lab's field is the lattice.",
       steps: [
         { op: "lab.commit", message: "a hearth" },
       ],

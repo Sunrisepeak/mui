@@ -14,7 +14,7 @@ export default defineOps({
   product: "gongfu",
   module: "gongfu.studio",
   namespace: "gongfu::studio::ops",
-  doc: "Make and check fighters: hurtboxes baked from the animation, contact sheets, stage pictures, art cut from sheets, the roster's balance. A fighter is data: `<name>.fighter.gongfu.toml` (its moves, frame data, boxes), its look (`.look.gongfu.toml`: the drawn parts, bones and clips) and its pictures beside them; a problem is reported with the move and the field, at line and column, so an existing fighter is read before one is written. Each operation is `gongfu-studio <verb> …` (`fighter.bake` is `gongfu-studio bake`, `roster.versus` is `gongfu-studio versus`): JSON on standard output, exit 0 done, 1 failed with its problems, 2 a wrong command. Playing a match is a host's: the fighting showcase's stage (`press`, `turn`, `inputs`, its catalog of actions in its contract), and a match replays: the stage's `inputs` (both pads, frame by frame, and the checksum) played again give the same checksum. The rules of play (fixed-point simulation, rollback) are gongfu's library API.",
+  doc: "Make and check fighters: hurtboxes baked from the animation, contact sheets, stage pictures, art cut from sheets, the roster's balance. Each operation is `gongfu-studio <verb> …` (`fighter.bake` is `gongfu-studio bake`, `roster.versus` is `gongfu-studio versus`): JSON on standard output, exit 0 done, 1 failed with its problems, 2 a wrong command.",
   generated: "src/catalog",
   operations: [
     {
@@ -137,7 +137,7 @@ export default defineOps({
     {
       name: "keep-the-bakes-current",
       summary: "Whether the baked hurtboxes are current, then bake them again",
-      doc: "`fighter.check` says whether the baked hurtboxes are current; a stale one names the command that fixes it. The fighter's files (moves, look) are edited with any editor, then `fighter.bake` the directory: the hurtboxes follow the animation, so a limb reaching out past the stance gets its box. A `.boxes.gongfu.toml` is never edited by hand. `fighter.check` reports every fighter `current` when done, and a program's build (`gongfu.rules` runs `fighter.embed`) refuses stale boxes.",
+      doc: "A fighter is data: `<name>.fighter.gongfu.toml` (its moves, frame data, boxes), its look (`.look.gongfu.toml`: the drawn parts, bones and clips) and its pictures beside them; a problem is reported with the move and the field, at line and column, so an existing fighter is read before one is written. `fighter.check` says whether the baked hurtboxes are current; a stale one names the command that fixes it. The fighter's files (moves, look) are edited with any editor, then `fighter.bake` the directory: the hurtboxes follow the animation, so a limb reaching out past the stance gets its box. A `.boxes.gongfu.toml` is never edited by hand. `fighter.check` reports every fighter `current` when done, and a program's build (`gongfu.rules` runs `fighter.embed`) refuses stale boxes.",
       steps: [
         { op: "fighter.check", dir: "showcase/fighting/fighters" },
         { op: "fighter.bake", dir: "showcase/fighting/fighters" },
@@ -155,7 +155,7 @@ export default defineOps({
     {
       name: "check-the-balance",
       summary: "Let bots play every pair and read each fighter's win rate and where its damage comes from",
-      doc: "`roster.versus` has bots play every pair of the directory's fighters, sides swapped: read each fighter's win rate and where its damage comes from. A balance claim cites the report (its rounds and seed), never one game.",
+      doc: "`roster.versus` has bots play every pair of the directory's fighters, sides swapped: read each fighter's win rate and where its damage comes from. A balance claim cites the report (its rounds and seed), never one game. Playing a match is a host's: the fighting showcase's stage (`press`, `turn`, `inputs`, its catalog of actions in its contract), and a match replays: the stage's `inputs` (both pads, frame by frame, and the checksum) played again give the same checksum. The rules of play (fixed-point simulation, rollback) are gongfu's library API.",
       steps: [
         { op: "roster.versus", dir: "showcase/fighting/fighters", rounds: 50, seed: 1 },
       ],

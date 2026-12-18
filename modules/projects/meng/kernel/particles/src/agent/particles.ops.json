@@ -2,7 +2,7 @@
   "kind": "omui.ops",
   "version": 2,
   "product": "particles",
-  "doc": "Read a cloud of particles in flight — where each is, what it is made of, how hot — and what struck the world, find those near a place, emit more, step it, return to a frame, and ask what would be. Ask `subjects` first: the subject `particles` says what it can do (observation within a budget, control, time, preview) and what it cannot yet (causes, the source of what it puts out, history). Places are metres, `[x, y, z]` with y up. Why a particle is as it is as a record, which law cooled it and which strike turned it, comes with the kernels' record of causes. What it looks like is the world's look (`Look::shade()` over the cloud's state) drawn by `mrender.particle`; what a strike sounds like is the audio engine's.",
+  "doc": "Read a cloud of particles in flight — where each is, what it is made of, how hot — and what struck the world, find those near a place, emit more, step it, return to a frame, and ask what would be. Places are metres, `[x, y, z]` with y up. Why a particle is as it is as a record, which law cooled it and which strike turned it, comes with the kernels' record of causes. What it looks like is the world's look (`Look::shade()` over the cloud's state) drawn by `mrender.particle`; what a strike sounds like is the audio engine's.",
   "tools": [
     {"name": "particles.observe", "description": "The frame, the cloud's fingerprint, how many are in flight (by material), what struck the world in the last step (fastest first) and how many things matter's laws did", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"particles.observe"}],
@@ -31,7 +31,7 @@
   ],
   "tiers": [],
   "tasks": [
-    {"name": "see-what-is-in-flight", "summary": "Read the cloud, then the first particles and those near the middle", "doc": "`particles.observe` gives the frame, the fingerprint, how many are in flight by material, what struck the world's surfaces in the last step (fastest first) and how many things matter's laws did. `particles.list` gives particles in the order emitted, a page at a time with `first` and `most`, and `particles.near` a place gives the nearest first. Each particle says its material, place, velocity, age, life left and temperature in kelvin.", "steps": [
+    {"name": "see-what-is-in-flight", "summary": "Read the cloud, then the first particles and those near the middle", "doc": "Ask `subjects` first: the subject `particles` says what it can do (observation within a budget, control, time, preview) and what it cannot yet (causes, the source of what it puts out, history). `particles.observe` gives the frame, the fingerprint, how many are in flight by material, what struck the world's surfaces in the last step (fastest first) and how many things matter's laws did. `particles.list` gives particles in the order emitted, a page at a time with `first` and `most`, and `particles.near` a place gives the nearest first. Each particle says its material, place, velocity, age, life left and temperature in kelvin.", "steps": [
       {"op":"particles.observe"},
       {"op":"particles.list","first":0,"most":16},
       {"op":"particles.near","at":[0,0,0],"radius":1}

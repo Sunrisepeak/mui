@@ -11,7 +11,7 @@ export default defineOps({
   module: "meng.dynamics.agent",
   namespace: "meng::dynamics::agent",
   generated: "src/agent",
-  doc: "Read a soft body's place, squash, speed and contacts, push it, step it, return to a frame, and ask what would be. Ask `subjects` first: the subject `body` says what it can do (observation within a budget, control, time, preview) and what it cannot yet (causes, the source of what it puts out, history). The page's y grows downwards. Why the body is where it is as a record, who pushed it and which contact turned it, comes with the kernels' record of causes. What it looks like is its consumer's (hanim carries a figure on it) and the renderer's.",
+  doc: "Read a soft body's place, squash, speed and contacts, push it, step it, return to a frame, and ask what would be. The page's y grows downwards. Why the body is where it is as a record, who pushed it and which contact turned it, comes with the kernels' record of causes. What it looks like is its consumer's (hanim carries a figure on it) and the renderer's.",
   operations: [
     {
       name: "body.observe",
@@ -85,7 +85,7 @@ export default defineOps({
     {
       name: "see-where-it-is",
       summary: "Read where the body is and what it touches, as numbers and in words",
-      doc: "`body.observe` gives the frame, the centre, the bounds, the area against the rest area (its squash), the fastest particle's speed and what the last step touched. A body at rest has contacts and a `fastest` near zero; one in the air has none. Rest is that over several steps, not one reading. `body.contacts` says the same in words, and `body.particles` gives every particle when the outline itself is in question.",
+      doc: "Ask `subjects` first: the subject `body` says what it can do (observation within a budget, control, time, preview) and what it cannot yet (causes, the source of what it puts out, history). `body.observe` gives the frame, the centre, the bounds, the area against the rest area (its squash), the fastest particle's speed and what the last step touched. A body at rest has contacts and a `fastest` near zero; one in the air has none. Rest is that over several steps, not one reading. `body.contacts` says the same in words, and `body.particles` gives every particle when the outline itself is in question.",
       steps: [
         { op: "body.observe" },
         { op: "body.contacts" },

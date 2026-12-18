@@ -68,7 +68,7 @@ Act on a node's action (`activate`, `toggle`, `set_value`, …) with `ui.act`, o
 {"op":"ui.act","node":"main/dark","action":"toggle","dry_run":true}
 {"op":"ui.act","node":"main/dark","action":"toggle"}
 {"op":"ui.changes"}
-{"op":"ui.wait","settled":true,"timeout":5}
+{"op":"ui.wait","q":{"id":"main/dark"},"timeout":5}
 ```
 
 **do-steps-together** — Show what steps would make, perform them as one that is taken back whole if it fails, and take it back

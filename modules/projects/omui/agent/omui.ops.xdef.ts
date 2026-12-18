@@ -409,7 +409,7 @@ export default defineOps({
         { op: "ui.act", node: "main/dark", action: "toggle", dry_run: true },
         { op: "ui.act", node: "main/dark", action: "toggle" },
         { op: "ui.changes" },
-        { op: "ui.wait", settled: true, timeout: 5 },
+        { op: "ui.wait", q: { id: "main/dark" }, timeout: 5 },
       ],
     },
     {

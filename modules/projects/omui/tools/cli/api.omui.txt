@@ -41,7 +41,7 @@ namespace omui::cli::ops {
   inline constexpr std::array<mlibs::control::Parameter, 6> parameters_omui_mcp{…};
   inline constexpr std::array<mlibs::control::Parameter, 1> parameters_omui_replay{…};
   inline constexpr std::array<mlibs::control::Parameter, 2> parameters_omui_check{…};
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_omui_describe{…};
+  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_omui_api{…};
   inline constexpr std::array<mlibs::control::Parameter, 2> parameters_omui_fmt{…};
   inline constexpr std::array<mlibs::control::Parameter, 1> parameters_omui_schema{…};
   inline constexpr std::array<mlibs::control::Parameter, 1> parameters_omui_add{…};

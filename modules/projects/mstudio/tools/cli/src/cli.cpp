@@ -1,10 +1,7 @@
-// mstudio — Meng Studio's command line (D-294). Live Design's commands, over omui's:
-//
-//   mstudio design sync [--dir DIR]          the design's history carried into git as design/<branch>
-//   mstudio design film [--out F] …          the design's history as a film (the application with the designer
-//                                            makes the frames; the engine's video toolkit, `meng video`, encodes them)
-//   mstudio agent <verb> <app> …             omui's agent command with the designer's catalog: design.* typed
-//   mstudio mcp                              omui's MCP server with the designer's verbs as design_* tools
+// mstudio — Meng Studio's command line (D-294). Live Design's commands, over omui's: its catalog's operations
+// (`mstudio design sync`, `mstudio design film`, `mstudio mcp`) through the tool kernel's command line, whose tree,
+// help and sheets are made from the catalog (D-324), and `mstudio agent <verb> <app> …`, omui's agent command with
+// the designer's catalog carried (design.* typed).
 //
 // Records out, one a line; exit 0 done, 1 failed (why, and the ways out), 2 arguments that make no request.
 module mstudio.cli;
@@ -121,47 +118,28 @@ void Studio::operate(std::string_view op, const mlibs::agent::Request& request, 
 }
 
 int run(std::span<const std::string> argv, std::ostream& out, std::ostream& err) {
-    std::vector<std::string> words(argv.begin() + static_cast<std::ptrdiff_t>(std::min<std::size_t>(argv.size(), 1)), argv.end());
-    if (words.empty() || words.front() == "--help" || words.front() == "-h" || words.front() == "help") {
-        out << "mstudio — Meng Studio: Live Design's commands\n\n"
-               "  mstudio design sync [--dir DIR]   Live Design's history carried into git as design/<branch>\n"
-               "  mstudio design film [--out F] [--branch B] [--fps N] [--seconds S]   the history as a captioned film\n"
-               "  mstudio agent <verb> <app> …      a running application's operations, Live Design's design.* among them\n"
-               "  mstudio mcp                       omui's MCP server with Live Design's verbs as design_* tools\n\n"
-               "`omui dev` starts Meng Studio's development player when Meng Studio is in the project (its designer linked).\n"
-               "mstudio <command> --help describes one; mstudio find WORDS finds one.\n";
-        return 0;
-    }
-    if (words.front() == "--version" || words.front() == "-V") {
-        out << "mstudio 0.1.0\n";
-        return 0;
-    }
+    const std::vector<std::string> words(argv.begin() + static_cast<std::ptrdiff_t>(std::min<std::size_t>(argv.size(), 1)), argv.end());
     // A running application's operations: omui's agent command with the designer's catalog carried.
-    if (words.front() == "agent") {
+    const auto running = [](std::span<const std::string_view> rest, std::ostream& out, std::ostream& err) {
+        std::vector<std::string> words(rest.begin(), rest.end());
         std::optional<std::string> dir;
-        if (const auto at = std::ranges::find(words.begin() + 1, words.end(), std::string("--dir")); at != words.end() && at + 1 != words.end()) {
+        if (const auto at = std::ranges::find(words, std::string("--dir")); at != words.end() && at + 1 != words.end()) {
             dir = *(at + 1);
             words.erase(at, at + 2);
         }
-        words.erase(words.begin());
         return omui::cli::agent(std::move(words), dir, out, err, carried);
-    }
+    };
     Studio studio;
     studio.live_out = &out;
     studio.live_errors = &err;
     mlibs::agent::SubjectSession session({&studio}, {.command_line = true});
-    // A name of two words (design sync) is one.
-    if (words.size() > 1 && !words[1].starts_with("-") &&
-        std::ranges::any_of(ops::catalog, [&](const auto& entry) { return entry.operation.name == std::format("mstudio.{}.{}", words[0], words[1]); })) {
-        words[0] += "." + words[1];
-        words.erase(words.begin() + 1);
-    }
-    // A name of its catalog is taken whole (`design.sync` is mstudio.design.sync).
-    if (const std::string whole = words.front().starts_with("mstudio.") ? words.front() : "mstudio." + words.front();
-        std::ranges::any_of(ops::catalog, [&](const auto& entry) { return entry.operation.name == whole; }))
-        words.front() = whole;
     const std::vector<std::string_view> viewed(words.begin(), words.end());
-    return mlibs::agent::command_line(session, viewed, out, err, {.product = "mstudio"});
+    return mlibs::agent::command_line(
+        session, viewed, out, err,
+        {.product = "mstudio",
+         .version = "0.1.0",
+         .about = "Meng Studio: Live Design's commands. `omui dev` starts its development player when it is in the project (its designer linked).",
+         .mounts = {{.name = "agent", .summary = "A running application's operations, Live Design's design.* among them", .run = running}}});
 }
 
 }  // namespace mstudio::cli

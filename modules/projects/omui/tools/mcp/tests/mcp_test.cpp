@@ -225,7 +225,7 @@ UTest cases{"mcp", [] {
         expect(c.reply(3) && c.error(3)) << "a tool not listed answers as a verb the application lacks";
     };
 
-    "lean by default (C7): the few tools most tasks use, and ui_more finding the rest by intent and running them"_test = [] {
+    "lean by default (C7): the few tools most tasks use, and find finding the rest by intent and running them"_test = [] {
         const auto dir = scratch_dir("mcp-lean");
         Notes notes(dir);
         if (!notes.h.endpoint()) return;
@@ -236,11 +236,11 @@ UTest cases{"mcp", [] {
         Client c;
         c.in = {initialize(1, false),
                 request(2, "tools/list"),
-                call(3, "ui_more", Value{}.set("intent", "pause the time and step one frame of the animation")),
-                call(4, "ui_more", Value{}.set("intent", "why did nothing happen when I pressed it")),
-                call(5, "ui_more", Value{}.set("tool", "ui_describe")),
-                call(6, "ui_more"),
-                call(7, "ui_more", Value{}.set("tool", "ui_nothing")),
+                call(3, "find", Value{}.set("q", "pause the time and step one frame of the animation")),
+                call(4, "find", Value{}.set("q", "why did nothing happen when I pressed it")),
+                call(5, "find", Value{}.set("tool", "ui_describe")),
+                call(6, "find"),
+                call(7, "find", Value{}.set("tool", "ui_nothing")),
                 call(8, "ui_clock"),
                 // several in order in one call, checked by what must hold after; the first that fails ends them
                 call(9, "ui_act", Value{}.set("steps", Value(Value::List{Value{}.set("node", "prefs/volume").set("action", "set_value").set("args", Value{}.set("value", 40.0)),
@@ -250,18 +250,18 @@ UTest cases{"mcp", [] {
                                                                     Value{}.set("node", "prefs/nothing").set("action", "activate")})))};
         serve(notes.h, server, c);
         const Value* init = c.reply(1) ? c.reply(1)->get("result") : nullptr;
-        expect(init && init->get("instructions") && init->get("instructions")->as_string().contains("ui_more finds the rest")) << (init ? init->json() : std::string());
+        expect(init && init->get("instructions") && init->get("instructions")->as_string().contains("find (`q`) finds the rest")) << (init ? init->json() : std::string());
         const Value* tools = c.reply(2) ? c.reply(2)->get("result")->get("tools") : nullptr;
         std::set<std::string> names;
         if (tools && tools->list())
             for (const Value& listed : *tools->list()) names.insert(std::string(listed.get("name")->as_string()));
-        expect((names == std::set<std::string>{"ui_apps", "ui_snapshot", "ui_find", "ui_act", "ui_invoke", "ui_transaction", "ui_preview", "ui_wait", "ui_capture", "ui_undo", "ui_more"}))
+        expect((names == std::set<std::string>{"ui_apps", "ui_snapshot", "ui_find", "ui_act", "ui_invoke", "ui_transaction", "ui_preview", "ui_wait", "ui_capture", "ui_undo", "find"}))
             << (tools ? tools->json() : std::string("<none>"));
         expect(!c.error(3) && c.text(3).starts_with("- ui_clock") && c.text(3).contains("args: ")) << c.text(3);
         expect(!c.error(4) && c.text(4).starts_with("- ui_explain")) << c.text(4);
         expect(!c.error(5) && c.text(5).contains("- notes.pin (")) << "run by name: " << c.text(5);
         expect(!c.error(6) && c.text(6).contains("ui_explain") && !c.text(6).contains("ui_preview") && !c.text(6).contains("design_edit")) << "the names, what runs offers: " << c.text(6);
-        expect(c.error(7) && c.text(7).contains("ui_more with `intent`")) << c.text(7);
+        expect(c.error(7) && c.text(7).contains("find with `q`")) << c.text(7);
         expect(c.reply(8) && !c.error(8)) << "a tool not listed still answers by name";
         expect(!c.error(9) && c.text(9).starts_with("done: 2 steps in order, 1 expectation held") && c.text(9).contains("~ prefs/volume value: 30 → 50")) << c.text(9);
         expect(c.error(10) && c.text(10).contains("the 1 step before it stays done") && volume.peek() == 55) << c.text(10);
@@ -575,7 +575,7 @@ UTest cases{"mcp", [] {
         c.in = {initialize(1, false), request(2, "tools/list"), call(3, "notes_pin"), call(4, "notes_delete")};
         serve(notes.h, server, c);
         const Value* tools = c.reply(2) ? c.reply(2)->get("result")->get("tools") : nullptr;
-        expect(tools && tools->list() && tools->list()->size() == 13) << "the ten everyday tools, the two listed (asked for: listed even when lean) and ui_more";
+        expect(tools && tools->list() && tools->list()->size() == 13) << "the ten everyday tools, the two listed (asked for: listed even when lean) and find";
         if (tools && tools->list() && tools->list()->size() == 13) {
             const Value& pin = (*tools->list())[10];
             const Value& del = (*tools->list())[11];

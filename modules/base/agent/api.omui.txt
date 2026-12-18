@@ -227,8 +227,15 @@ namespace mlibs::agent {
     bool finished = false;
   };
   [[nodiscard]] Answered answer_to(Session& session, std::string_view request, std::chrono::milliseconds wait = std::chrono::seconds(30));
+  struct Mount {
+    std::string name, summary;
+    std::function<int(std::span<const std::string_view>, std::ostream&, std::ostream&)> run;
+  };
   struct CommandLine {
     std::string product;
+    std::string version;
+    std::string about;
+    std::vector<Mount> mounts;
   };
   int command_line(Session& session, std::span<const std::string_view> arguments, std::ostream& out, std::ostream& errors, const CommandLine& how = {…});
   class Arguments {

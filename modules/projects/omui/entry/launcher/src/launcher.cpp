@@ -34,7 +34,7 @@ std::string major_minor(std::string_view version) {
 
 // The specification, the runtime line and that line's capabilities this launcher was released with: where they
 // satisfy an application, the command installs that line; else the newest runtime (its runtime.json says).
-constexpr std::string_view released_openmui = "0.4";
+constexpr std::string_view released_openmui = "0.5";
 constexpr std::string_view released_runtime = "0.1";
 constexpr std::array<std::string_view, 4> released_capabilities{"accessibility-bridge", "agent", "generate", "gpu"};
 

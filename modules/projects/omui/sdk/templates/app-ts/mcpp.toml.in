@@ -19,7 +19,7 @@ main = "app/main.ts"
 # "accessibility-bridge"]). The newest installed runtime that satisfies it
 # starts it; with none, omui-launch says the command that installs one.
 [package.metadata.openmui.runtime]
-openmui = "0.4"
+openmui = "0.5"
 
 # No C++ to write: the program's main is the player's (an entry target of
 # omui.entry.player); the application is app/. The `closure` entry carries the

@@ -13,5 +13,5 @@ size  = "480x420"
 main = "app/main.ts"
 
 [package.metadata.openmui.runtime]
-openmui = "0.4"
+openmui = "0.5"
 needs   = ["generate"]

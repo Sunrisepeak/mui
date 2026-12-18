@@ -77,7 +77,7 @@ std::optional<std::string> tsc(const fs::path& root) {
 }  // namespace
 
 static UTest cases{"lang.js declare", [] {
-    "what an application describes (omui describe --api) and what its TypeScript is checked against agree: every builder, property and event (W3)"_test = [] {
+    "what an application describes (omui api) and what its TypeScript is checked against agree: every builder, property and event (W3)"_test = [] {
         if (!omui::lang::js::typescript().declare) return skip("the TypeScript language declares nothing on the Web (a page type-checks nothing: omui check is the desktop's)");
         // The declarations as omui check writes them, from the same runtime's catalogue …
         const fs::path root = temp_dir() / "app";

@@ -127,6 +127,11 @@ Value helps(std::string_view step, std::string_view why) {
     return extra;
 }
 
+// What usually follows an answer, at run time: requests to send as they are, each with why (openas §6.6), on the
+// result; the protocol's own names, which it answers to.
+Value way(std::string_view why, Value request) { return Value{}.set("why", why).set("request", std::move(request)); }
+Value next_of(Value::List ways) { return Value{}.set("next", Value(std::move(ways))); }
+
 Envelope invalid(std::string message, std::string_view step = {}) {
     Envelope e;
     e.error(spec::error_code::invalid_argument, message, helps(step, "a request of it that is well formed")).result(spec::exit_code::failure);
@@ -576,8 +581,17 @@ Envelope Protocol::handle(const Value& req, const Value& re, const Reply& reply,
         auto query = semantic::Query::parse(*q);
         if (!query) return invalid(query.error().message);
         Value::List nodes;
-        for (const spec::SemanticNode& n : tree_.find(*query)) nodes.push_back(spec::to_value(n));
-        return e.data(Value{}.set("nodes", Value(std::move(nodes)))).result(spec::exit_code::success);
+        const auto found = tree_.find(*query);
+        for (const spec::SemanticNode& n : found) nodes.push_back(spec::to_value(n));
+        // What follows: the first one acted on (its first action) and seen as drawn; nothing found, the tree to ask again.
+        Value::List ways;
+        if (found.empty()) ways.push_back(way("what there is, to ask for otherwise", Value{}.set("op", "snapshot")));
+        else {
+            const spec::SemanticNode& first = found.front();
+            if (!first.actions.empty()) ways.push_back(way("the first found, its first action", Value{}.set("op", "act").set("node", first.id).set("action", first.actions.front().name)));
+            ways.push_back(way("the first found, as drawn", Value{}.set("op", "capture").set("node", first.id)));
+        }
+        return e.data(Value{}.set("nodes", Value(std::move(nodes)))).result(spec::exit_code::success, next_of(std::move(ways)));
     }
     if (op == "act" && req.get("steps")) {
         // Several actions in order, in one request (C7): each as `act` alone — its own effect, answer and history —
@@ -814,7 +828,9 @@ Envelope Protocol::handle(const Value& req, const Value& re, const Reply& reply,
         Value d;
         d.set("format", "png").set("bounds", Value(Value::List{Value(region.x), Value(region.y), Value(region.width), Value(region.height)}));
         d.set("base64", mlibs::base64::encode(*png));
-        return e.data(std::move(d)).result(spec::exit_code::success);
+        // What follows a picture: which node drew a place of it (its middle), and why it is there.
+        const Value middle(Value::List{Value(region.x + region.width / 2), Value(region.y + region.height / 2)});
+        return e.data(std::move(d)).result(spec::exit_code::success, next_of({way("which node drew its middle, and the steps that put it there", Value{}.set("op", "drew").set("at", middle))}));
     }
     if (op == "input") {
         // A person's input, as their devices give it, delivered a frame at a

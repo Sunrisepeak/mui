@@ -486,6 +486,16 @@ static UTest cases{"agent", [] {
                                                }});
         auto cap = talk(with_capture, R"({"op":"capture","node":"notes/save"})");
         expect(exit_of(cap) == 0 && cap[0].get("data")->get("base64")->as_string() == "UE5H");
+        // What follows a picture and a find, on the result (openas §6.6): requests to send as they are.
+        const Value* drawn_next = cap.back().get("next");
+        expect(drawn_next && drawn_next->list() && drawn_next->list()->front().get("request")->get("op")->as_string() == "drew") << cap.back().json();
+        auto found = talk(with_capture, R"({"op":"find","q":{"id":"notes/save"}})");
+        const Value* found_next = found.back().get("next");
+        expect(exit_of(found) == 0 && found_next && found_next->list() && found_next->list()->back().get("request")->get("op")->as_string() == "capture" &&
+               found_next->list()->back().get("request")->get("node")->as_string() == "notes/save")
+            << found.back().json();
+        auto nothing = talk(with_capture, R"({"op":"find","q":{"id":"notes/nowhere"}})");
+        expect(nothing.back().get("next") && nothing.back().get("next")->list()->front().get("request")->get("op")->as_string() == "snapshot") << nothing.back().json();
         // A part of the window, to look closer: clipped to what is captured; outside, refused.
         Rect asked{};
         agent::Protocol closer(app.rt, {.capture = [&](Rect r) -> std::expected<std::vector<std::uint8_t>, ViewFailure> {

@@ -168,8 +168,45 @@ static UTest cases{"agent.host", [] {
         std::ostringstream how;
         const std::array asking_how{std::string_view("describe"), std::string_view("--help")};
         expect(eq(agent::command_line(session, asking_how, how, errors), 0) && !how.str().contains("not-found") && how.str().contains("subjects")) << how.str();
+        // Nothing asked: the help, as `--help`.
         std::ostringstream none;
-        expect(eq(agent::command_line(session, {}, none, errors), 2));
+        expect(eq(agent::command_line(session, {}, none, errors), 0) && none.str().contains("A count.") && none.str().contains("    counter ")) << none.str();
+    };
+
+    "the command tree is the catalogs' (D-324): help, nested names, a program's own commands, version, an agent's sheets"_test = [] {
+        Counter counter;
+        agent::SubjectSession session({&counter}, {.command_line = true});
+        int mounted = 0;
+        const agent::CommandLine how{.product = "counter",
+                                     .version = "1.2.3",
+                                     .mounts = {{.name = "serve", .summary = "Serves the count to others", .run = [&](std::span<const std::string_view> rest, std::ostream&, std::ostream&) {
+                                                     mounted = static_cast<int>(rest.size());
+                                                     return 0;
+                                                 }}}};
+        const auto ran = [&](std::initializer_list<std::string_view> given, int& code) {
+            std::ostringstream out, errors;
+            code = agent::command_line(session, words(given), out, errors, how);
+            return out.str() + errors.str();
+        };
+        int code = -1;
+        // The help: what it is, its commands from the catalog (a product's own without the product), its own words and commands.
+        const std::string help = ran({"--help"}, code);
+        expect(eq(code, 0) && help.contains("A count.") && help.contains("add") && help.contains("Adds to the count") && help.contains("serve") &&
+               help.contains("find") && help.contains("holds the terminal") && help.contains("--agent-skill-doc"))
+            << help;
+        expect(ran({"--version"}, code).contains("counter 1.2.3") && eq(code, 0));
+        // A program's own command runs with the words after it.
+        expect(eq(agent::command_line(session, words({"serve", "a", "b"}), std::cout, std::cerr, how), 0) && eq(mounted, 2));
+        // An operation by its parts as words: `counter add 2` is counter.add.
+        expect(ran({"counter", "add", "2"}, code).contains(R"("count":2)") && eq(code, 0)) << ran({"counter", "add", "2"}, code);
+        // An agent's sheet: the program at the root, an operation below it.
+        const std::string root_sheet = ran({"--agent-skill-doc"}, code);
+        expect(eq(code, 0) && root_sheet.starts_with("# counter\n") && root_sheet.contains("`counter add` — Adds to the count") && root_sheet.contains("counter subjects")) << root_sheet;
+        const std::string add_sheet = ran({"add", "--agent-skill-doc"}, code);
+        expect(eq(code, 0) && add_sheet.starts_with("# counter add\n") && add_sheet.contains("`--by` (integer, optional)") && add_sheet.contains("undone by")) << add_sheet;
+        expect(ran({"nothing", "--agent-skill-doc"}, code).contains("no command `nothing`") && eq(code, 2));
+        // An operation's --help is still it described whole, as records.
+        expect(ran({"add", "--help"}, code).contains(R"("name":"counter.add")") && eq(code, 0));
     };
 
     "what holds the terminal is a person's command line's: run there, refused elsewhere with the way, no MCP tool"_test = [] {

@@ -56,7 +56,7 @@ Begin with `design.begin`, saying what the session is for: from then every step 
 
 **read-before-writing** — Read what runs now and what there is to write with, then find the line that built a node
 
-`design.sources` says what runs now, and `design.api` (or `describe` with `api: true`, the same as `omui describe --api`; `omui check` type-checks against it) what there is to write with. What to change is found from what was seen: `design.locate` maps a node to the line that built it, and a line to its nodes.
+`design.sources` says what runs now, and `design.api` (or `describe` with `api: true`, the same as `omui api`; `omui check` type-checks against it) what there is to write with. What to change is found from what was seen: `design.locate` maps a node to the line that built it, and a line to its nodes.
 
 ```json
 {"op":"design.sources"}

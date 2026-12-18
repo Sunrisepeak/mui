@@ -585,7 +585,7 @@ int operation(std::string_view op, const mlibs::agent::Arguments& a, std::ostrea
         if (!found) return 1;
         return report(*found, files.size(), true, out, err);
     }
-    if (name == "describe") return describe(a.value("llms"), out, err);
+    if (name == "api") return api(a.value("llms"), out, err);
     if (name == "fmt") return fmt(a, out, err);
     if (name == "schema") return schema(a, out, err);
     if (name == "replay") {

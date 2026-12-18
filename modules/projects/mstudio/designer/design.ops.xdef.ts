@@ -413,7 +413,7 @@ export default defineOps({
     {
       name: "read-before-writing",
       summary: "Read what runs now and what there is to write with, then find the line that built a node",
-      doc: "`design.sources` says what runs now, and `design.api` (or `describe` with `api: true`, the same as `omui describe --api`; `omui check` type-checks against it) what there is to write with. What to change is found from what was seen: `design.locate` maps a node to the line that built it, and a line to its nodes.",
+      doc: "`design.sources` says what runs now, and `design.api` (or `describe` with `api: true`, the same as `omui api`; `omui check` type-checks against it) what there is to write with. What to change is found from what was seen: `design.locate` maps a node to the line that built it, and a line to its nodes.",
       steps: [
         { op: "design.sources" },
         { op: "design.api" },

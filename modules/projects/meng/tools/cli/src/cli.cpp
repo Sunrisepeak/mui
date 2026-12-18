@@ -28,13 +28,6 @@ import meng.audition;
 
 namespace {
 
-constexpr std::string_view usage =
-    "meng — the toolchain whole: every project's toolkit behind one tool kernel\n\n"
-    "  meng <toolkit> <words…>    a toolkit's own command line: omui, hanim, hanim-timeline, mrender, video, audition;\n"
-    "                             and those the project offers (gongfu-studio, studio, …: `meng toolkits` lists them)\n"
-    "  meng <operation> <words…>  an operation by its whole name (document.check, effect.preview, video.render …)\n"
-    "  meng subjects | find WORDS | describe NAME   what is here, across the toolkits\n"
-    "  meng mcp                   every toolkit's operations to an MCP client, on stdio\n";
 
 // The toolkits the project offers meng (found in its dependency graph, never linked): each name and how it starts.
 std::vector<mlibs::project::Contribution> offered() {
@@ -92,45 +85,57 @@ int run(std::span<const std::string> argv, std::istream& in, std::ostream& out, 
     meng::audition::Audition audition;  // a timeline's gain heard and seen: hanim, meng.audio and omui together
     const std::vector<std::pair<std::string_view, mlibs::agent::Subject*>> toolkits{
         {"hanim", &documents}, {"hanim-timeline", &timelines}, {"mrender", &renderer}, {"video", films.get()}, {"audition", &audition}};
-    if (!given.empty()) {
-        // omui's command line is a function of its words (agent, page, the project's catalog): called as `omui` calls it.
-        if (given.front() == "omui") {
-            std::vector<std::string> words{"omui"};
-            words.insert(words.end(), given.begin() + 1, given.end());
-            return omui::cli::run(words, out, errors);
-        }
-        if (const auto toolkit = std::ranges::find(toolkits, std::string_view(given.front()), &std::pair<std::string_view, mlibs::agent::Subject*>::first);
-            toolkit != toolkits.end()) {
-            mlibs::agent::SubjectSession session({toolkit->second}, {.command_line = true});
-            const std::vector<std::string_view> words(given.begin() + 1, given.end());
-            if (!words.empty() && words.front() == "mcp")
-                return mlibs::agent::serve_mcp(session, in, out, {.name = std::string(toolkit->first), .version = "0.1.0"});
-            // `meng video render …` as `video render …`: its words name video.render.
-            return mlibs::agent::command_line(session, words, out, errors, {.product = toolkit->first == "video" || toolkit->first == "audition" ? std::string(toolkit->first) : std::string()});
-        }
-        // The toolkits the project offers: found by name, run as their own programs.
-        if (given.front() == "toolkits") {
-            for (const auto& toolkit : offered())
-                out << std::format(R"({{"toolkit":"{}","program":"{}","package":"{}"}})", toolkit.name, toolkit.program, toolkit.package) << '\n';
-            return 0;
-        }
-        const auto found = offered();
-        if (const auto toolkit = std::ranges::find(found, given.front(), &mlibs::project::Contribution::name); toolkit != found.end())
-            return run_offered(*toolkit, std::span(given).subspan(1), in, out, errors);
-    }
-    if (given.empty() || given.front() == "--help" || given.front() == "-h" || given.front() == "help") {
-        out << usage;
-        return 0;
-    }
+    // Each linked toolkit's own command line, the project's offered ones, `toolkits` and `mcp`: the program's
+    // commands beside the linked catalogs, in the tool kernel's one tree (D-324).
+    std::vector<mlibs::agent::Mount> mounts;
+    // omui's command line is a function of its words (agent, page, the project's catalog): called as `omui` calls it.
+    mounts.push_back({.name = "omui", .summary = "omui's command line: a project's commands, its documents, running applications",
+                      .run = [](std::span<const std::string_view> rest, std::ostream& out, std::ostream& errors) {
+                          std::vector<std::string> words{"omui"};
+                          words.insert(words.end(), rest.begin(), rest.end());
+                          return omui::cli::run(words, out, errors);
+                      }});
+    for (const auto& [name, subject] : toolkits)
+        mounts.push_back({.name = std::string(name),
+                          .summary = std::format("{}'s toolkit: its own command line (`meng {} --help`)", name, name),
+                          .run = [&in, name, subject](std::span<const std::string_view> words, std::ostream& out, std::ostream& errors) {
+                              mlibs::agent::SubjectSession session({subject}, {.command_line = true});
+                              if (!words.empty() && words.front() == "mcp")
+                                  return mlibs::agent::serve_mcp(session, in, out, {.name = std::string(name), .version = "0.1.0"});
+                              // `meng video render …` as `video render …`: its words name video.render.
+                              return mlibs::agent::command_line(session, words, out, errors,
+                                                                {.product = name == "video" || name == "audition" ? std::string(name) : std::string(), .version = "0.1.0"});
+                          }});
+    // The toolkits the project offers: found by name, run as their own programs (the dependency graph read once).
+    const std::vector<mlibs::project::Contribution> offers = offered();
+    mounts.push_back({.name = "toolkits", .summary = "The toolkits this project offers (its dependency graph's contributions), each with its program",
+                      .run = [&offers](std::span<const std::string_view>, std::ostream& out, std::ostream&) {
+                          for (const auto& toolkit : offers)
+                              out << std::format(R"({{"toolkit":"{}","program":"{}","package":"{}"}})", toolkit.name, toolkit.program, toolkit.package) << '\n';
+                          return 0;
+                      }});
+    for (const auto& toolkit : offers)
+        mounts.push_back({.name = toolkit.name, .summary = std::format("{}'s toolkit `{}`, run as its own program", toolkit.package, toolkit.program),
+                          .run = [&in, toolkit](std::span<const std::string_view> words, std::ostream& out, std::ostream& errors) {
+                              const std::vector<std::string> passed(words.begin(), words.end());
+                              return run_offered(toolkit, passed, in, out, errors);
+                          }});
     mlibs::agent::SubjectSession session({&project, &documents, &timelines, &renderer, films.get(), &audition}, {.command_line = true});
+    mounts.push_back({.name = "mcp", .summary = "Every linked toolkit's operations to an MCP client, on standard input and output",
+                      .run = [&in, &session](std::span<const std::string_view>, std::ostream& out, std::ostream&) {
+                          return mlibs::agent::serve_mcp(session, in, out, {.name = "meng", .version = "0.1.0"});
+                      }});
     const std::vector<std::string_view> words(given.begin(), given.end());
-    if (words.front() == "mcp") return mlibs::agent::serve_mcp(session, in, out, {.name = "meng", .version = "0.1.0"});
-    const int code = mlibs::agent::command_line(session, words, out, errors);
+    const int code = mlibs::agent::command_line(
+        session, words, out, errors,
+        {.version = "0.1.0", .about = "meng — the toolchain whole: every project's toolkit behind one tool kernel; an operation by its whole name runs in "
+                                      "whichever linked toolkit has it.",
+         .mounts = std::move(mounts)});
     // An operation none of the linked toolkits has may be a found toolkit's: say which ones the project offers.
-    if (code == 1 && words.front().contains('.'))
-        if (const auto found = offered(); !found.empty()) {
+    if (code == 1 && !words.empty() && words.front().contains('.'))
+        if (!offers.empty()) {
             std::string names;
-            for (const auto& toolkit : found) names += std::format("{}`meng {} {} …`", names.empty() ? "" : ", ", toolkit.name, words.front());
+            for (const auto& toolkit : offers) names += std::format("{}`meng {} {} …`", names.empty() ? "" : ", ", toolkit.name, words.front());
             errors << std::format("meng: the project also offers toolkits not linked here; an operation of theirs runs through them: {}\n", names);
         }
     return code;

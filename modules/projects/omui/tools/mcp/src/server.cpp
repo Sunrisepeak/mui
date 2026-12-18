@@ -128,12 +128,12 @@ std::string_view str(const Value& args, std::string_view key) {
     return v ? v->as_string() : std::string_view{};
 }
 
-// The tools most tasks use, listed on every turn unless every tool is asked for; the rest wait behind ui_more,
+// The tools most tasks use, listed on every turn unless every tool is asked for; the rest wait behind `find`,
 // found by a few words of intent (C7: a short task's tokens are mostly what every turn carries, and a client defers
 // a long list behind a search step).
 constexpr std::array<std::string_view, 10> everyday_tools{"ui_apps",        "ui_snapshot", "ui_find", "ui_act",     "ui_invoke",
                                                          "ui_transaction", "ui_preview",  "ui_wait", "ui_capture", "ui_undo"};
-constexpr std::string_view more_tool = "ui_more";
+constexpr std::string_view more_tool = "find";  // the kernel's word for what answers an intent (D-323)
 bool everyday(const Value& listed) { return std::ranges::contains(everyday_tools, str(listed, "name")); }
 
 // A tool's arguments in one line, `name: type — what it is` (`?`: optional; `app` left out, every one takes it).
@@ -282,7 +282,7 @@ struct Server::Impl {
     std::map<std::string, std::string>     verbs;
     // The command line's commands as tools (omui_build …): each one's command and effect.
     std::map<std::string, std::pair<std::string, std::string>> commands;
-    // Words an intent may use for a listed tool that its description does not (its catalog's keywords), for ui_more.
+    // Words an intent may use for a listed tool that its description does not (its catalog's keywords), for `find`.
     std::map<std::string, std::string> keywords;
     // The tools of listings given by name (`--ops`): an application's verbs asked for, listed even when lean.
     std::set<std::string> asked;
@@ -463,23 +463,23 @@ struct Server::Impl {
         return all;
     }
 
-    // ui_more (C7): the tools not listed on every turn, found by a few words of what is wanted — mlibs.agent's
+    // find (C7): the tools not listed on every turn, found by a few words of what is wanted (`q`) — mlibs.agent's
     // ranking, the same answer everywhere — and each with its arguments; or one of them run by name; or, asked
     // nothing, their names.
     Value more(Value::List rest, const Value& args, Transport& t) {
         if (const std::string_view name = str(args, "tool"); !name.empty()) {
             const bool known = name != more_tool && (std::ranges::contains(everyday_tools, name) ||
                                                      std::ranges::any_of(rest, [&](const Value& one) { return str(one, "name") == name; }));
-            if (!known) return tool_result(std::format("no tool `{}` here: ui_more with `intent` finds one", name), true);
+            if (!known) return tool_result(std::format("no tool `{}` here: find with `q` finds one", name), true);
             Value given = args.get("args") && args.get("args")->map() ? *args.get("args") : Value(Value::Map{});
             if (const std::string_view app = str(args, "app"); !app.empty() && !given.get("app")) given.set("app", app);
             return run_tool(name, given, t);
         }
-        const std::string_view intent = str(args, "intent");
+        const std::string_view intent = str(args, "q");
         if (intent.empty()) {
             std::string names;
             for (const Value& one : rest) names += std::format("{}{}", names.empty() ? "" : ", ", str(one, "name"));
-            return tool_result(std::format("{} more: {}\n(ui_more with `intent` says what the ones that fit take)", rest.size(), names));
+            return tool_result(std::format("{} more: {}\n(find with `q` says what the ones that fit take)", rest.size(), names));
         }
         std::vector<mlibs::agent::Candidate> candidates;
         for (const Value& one : rest) {
@@ -489,14 +489,14 @@ struct Server::Impl {
             candidates.push_back({.found = {.kind = "tool", .name = std::string(str(one, "name")), .text = std::string(str(one, "description"))}, .more = std::move(more_words)});
         }
         const auto found = mlibs::agent::rank(std::move(candidates), intent, 5);
-        if (found.empty()) return tool_result(std::format("nothing here answers \"{}\": ui_more with no arguments lists every name", intent));
+        if (found.empty()) return tool_result(std::format("nothing here answers \"{}\": find with no arguments lists every name", intent));
         std::string out;
         for (const auto& one : found) {
             out += std::format("- {} — {}\n", one.name, one.text);
             if (const auto listed = std::ranges::find_if(rest, [&](const Value& each) { return str(each, "name") == one.name; }); listed != rest.end())
                 out += arguments_text(*listed);
         }
-        out += "run one: ui_more {tool, args}";
+        out += "run one: find {tool, args}";
         return tool_result(std::move(out));
     }
 
@@ -1090,9 +1090,9 @@ Value::List Server::offered_tools() const {
     out.push_back(tool(more_tool, "Everything else, by intent",
                        std::format("The {} other tools: redo, why something happened (explain, timeline), input as a person, "
                                    "recordings, hot reload, the clock, the verbs described, Live Design, generation, background jobs, the project's commands. "
-                                   "`intent`, a few words of what you want: the ones that fit, with their arguments. `tool` and `args`: run one.",
+                                   "`q`, a few words of what you want: the ones that fit, with their arguments. `tool` and `args`: run one.",
                                    rest),
-                       object_schema({{"intent", prop("string", "what you want, in a few words")}, {"tool", prop("string", "a tool to run, by name")},
+                       object_schema({{"q", prop("string", "what you want, in a few words")}, {"tool", prop("string", "a tool to run, by name")},
                                       {"args", prop("object", "its arguments")}, app_prop}),
                        "ui.act"));  // it runs what it names: as an action's, at most irreversible
     return out;
@@ -1148,13 +1148,13 @@ void Server::handle(std::string_view line, Transport& t) {
             t.write(response(*id, std::move(r)).json());
             return;
         }
-        // What every tool is for, as the list has them: the few and ui_more, or every one.
+        // What every tool is for, as the list has them: the few and find, or every one.
         const std::string_view tools_said =
             d.options.every_tool ? "ui_describe for the application's verbs, ui_act or ui_invoke to change (ui_act's `steps` for several in order, "
                                    "ui_transaction for all or nothing, each with `expect`, what must hold after), ui_wait to let the interface settle, ui_capture to see pixels, ui_input to point, click, drag, scroll and type as a "
                                    "person does (when the application allows it), ui_clock for its time"
                                  : "ui_act or ui_invoke to change (ui_act's `steps` for several in order, ui_transaction for all or nothing, each with `expect`, what must hold after; ui_preview to show them first), ui_undo to take back, ui_wait "
-                                   "to let the interface settle, ui_capture to see pixels; ui_more finds the rest by a few words of what you want (the verbs "
+                                   "to let the interface settle, ui_capture to see pixels; find (`q`) finds the rest by a few words of what you want (the verbs "
                                    "described, why something happened, input as a person, the clock) and runs it";
         r.set("instructions", std::format("Operate running openmui applications through their semantic trees: ui_apps to see what runs, ui_snapshot or "
                                           "ui_find to read, {}. Ids are stable paths. Actions marked irreversible or external are confirmed by the user; "

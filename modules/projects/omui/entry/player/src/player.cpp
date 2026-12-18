@@ -494,7 +494,7 @@ int player_main(int argc, char** argv, void (*components)()) {
                 std::println(std::cerr, "{}", files.error());
                 return 1;
             }
-            // Beside them, the same API as data (omui.agent:api): `omui describe --api`, llms.txt and
+            // Beside them, the same API as data (omui.agent:api): `omui api`, llms.txt and
             // `omui check --portable` read it.
             const auto api = *types / "api.json";
             if (auto written = mcpplibs::os::fs::write_atomic(api, agent::api_of(headless.runtime()).json()); !written) {

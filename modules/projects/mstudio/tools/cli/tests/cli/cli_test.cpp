@@ -45,8 +45,11 @@ static UTest cases{"mstudio", [] {
     "mstudio alone: Live Design's commands, and where the development player comes from"_test = [] {
         const Ran ran = invoke({"mstudio"});
         expect(eq(ran.code, 0));
-        for (const auto* command : {"mstudio design sync", "mstudio design film", "mstudio agent", "mstudio mcp", "omui dev"})
-            expect(ran.out.contains(command)) << command;
+        // The tool kernel's tree, made from the catalog (D-324): `design` holds sync and film.
+        for (const auto* command : {"    design ", "    agent ", "    mcp ", "omui dev"})
+            expect(ran.out.contains(command)) << command << ran.out;
+        const Ran design = invoke({"mstudio", "design"});
+        expect(eq(design.code, 0) && design.out.contains("sync") && design.out.contains("film")) << design.out;
         expect(invoke({"mstudio", "design", "sync", "--help"}).out.contains(R"("name":"mstudio.design.sync")"));
     };
 

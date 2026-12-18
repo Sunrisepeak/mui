@@ -243,7 +243,7 @@ inline constexpr std::array<std::string_view, 1> steps_finish_the_design{{
 }};
 inline constexpr std::array<mlibs::control::Task, 7> guide_tasks{{
     {"begin-a-design", "Begin a session, saying what it is for", steps_begin_a_design, "Begin with `design.begin`, saying what the session is for: from then every step is a commit of the design's history that says it, and the person sees the agent's presence."},
-    {"read-before-writing", "Read what runs now and what there is to write with, then find the line that built a node", steps_read_before_writing, "`design.sources` says what runs now, and `design.api` (or `describe` with `api: true`, the same as `omui describe --api`; `omui check` type-checks against it) what there is to write with. What to change is found from what was seen: `design.locate` maps a node to the line that built it, and a line to its nodes."},
+    {"read-before-writing", "Read what runs now and what there is to write with, then find the line that built a node", steps_read_before_writing, "`design.sources` says what runs now, and `design.api` (or `describe` with `api: true`, the same as `omui api`; `omui check` type-checks against it) what there is to write with. What to change is found from what was seen: `design.locate` maps a node to the line that built it, and a line to its nodes."},
     {"change-in-the-smallest-form", "Set a property, insert a part, remove it: each a step the person can follow", steps_change_in_the_smallest_form, "Change in the smallest form that says it: `design.set`, `design.insert` and `design.remove` act on one node and edit the TypeScript where the node was built, laid out like the code around it; `design.edit` with a whole text is for a change that is structural or a node that was not built in a list of children. A text that does not run is refused with its way out, and nothing changes. Each step is presented (written in, grown, dissolved) so the person can follow; `design.pace` sets how fast. What each verb did is in its answer: the semantic changes, the time and the lines it changed. The pixels after are `ui.capture`'s, by the same renderer as on screen, and an edit is on screen the frame after its answer (omui's designer slot suite, omui.player.cts, case designer.edit.frame)."},
     {"write-down-what-is-wanted", "Keep what the person expects as facts that can be checked, then check them", steps_write_down_what_is_wanted, "`design.expect` writes down what is wanted as a fact that can be checked: a query that holds, or how something moves, measured in a twin. `design.check` reads each against the interface as it is now. Report facts (\"springs 18 %, more than 10 %\"), propose the fix, and apply it when the person agrees."},
     {"hand-over-and-keep-the-test", "Hand the floor to the person, check again, and keep their demonstration as a test", steps_hand_over_and_keep_the_test, "`design.handover` when the person wants to try it. When they are done, `design.check` again, and keep their demonstration as a test with `design.save_scenario`; `design.replay` plays it."},
@@ -256,7 +256,7 @@ inline constexpr mlibs::control::Guide guide{"Design a running application live:
 // The listing (design.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::designer::ops::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "31614\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "31603\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "design",
@@ -354,7 +354,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "31614\0" "" R"li
     {"name": "begin-a-design", "summary": "Begin a session, saying what it is for", "doc": "Begin with `design.begin`, saying what the session is for: from then every step is a commit of the design's history that says it, and the person sees the agent's presence.", "steps": [
       {"op":"design.begin","intent":"a subscription settings page"}
     ]},
-    {"name": "read-before-writing", "summary": "Read what runs now and what there is to write with, then find the line that built a node", "doc": "`design.sources` says what runs now, and `design.api` (or `describe` with `api: true`, the same as `omui describe --api`; `omui check` type-checks against it) what there is to write with. What to change is found from what was seen: `design.locate` maps a node to the line that built it, and a line to its nodes.", "steps": [
+    {"name": "read-before-writing", "summary": "Read what runs now and what there is to write with, then find the line that built a node", "doc": "`design.sources` says what runs now, and `design.api` (or `describe` with `api: true`, the same as `omui api`; `omui check` type-checks against it) what there is to write with. What to change is found from what was seen: `design.locate` maps a node to the line that built it, and a line to its nodes.", "steps": [
       {"op":"design.sources"},
       {"op":"design.api"},
       {"op":"design.locate","node":"main/title"}
@@ -388,5 +388,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "31614\0" "" R"li
 }  // namespace mstudio::designer::ops::carried
 
 export namespace mstudio::designer::ops {
-inline constexpr std::string_view listing{carried::listing + 23, 31614};
+inline constexpr std::string_view listing{carried::listing + 23, 31603};
 }  // namespace mstudio::designer::ops

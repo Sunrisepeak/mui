@@ -27,7 +27,7 @@ size  = "1280x800"
 main = "app/main.ts"
 
 [package.metadata.openmui.runtime]
-openmui = "0.4"
+openmui = "0.5"
 needs   = ["generate"]  # its design, played in place
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): the brand's (brand/), read by tools and

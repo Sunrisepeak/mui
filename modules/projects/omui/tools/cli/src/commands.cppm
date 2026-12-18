@@ -98,8 +98,8 @@ struct Found {
 int report(const std::vector<Found>& found, std::size_t files, bool json, std::ostream& out, std::ostream& err);
 // `omui check` with no files: the project here (typecheck.cpp).
 int check_project(bool json, bool portable, std::ostream& out, std::ostream& err);
-// omui.describe: the project's API (typecheck.cpp), also written as llms.txt to `llms` when given.
-int describe(const std::optional<std::string>& llms, std::ostream& out, std::ostream& err);
+// omui.api: the project's API (typecheck.cpp), also written as llms.txt to `llms` when given.
+int api(const std::optional<std::string>& llms, std::ostream& out, std::ostream& err);
 // omui.fmt and omui.schema: view documents in the canonical format; their JSON Schema.
 int fmt(const mlibs::agent::Arguments& a, std::ostream& out, std::ostream& err);
 int schema(const mlibs::agent::Arguments& a, std::ostream& out, std::ostream& err);

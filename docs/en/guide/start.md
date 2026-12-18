@@ -72,7 +72,7 @@ The count in the window went up by one. The agent used the button you use, not a
 
 ## 5. As it ships: data on a shared runtime
 
-A TypeScript application is data: its `mcpp.toml`, `omui.config.ts` and `app/`, a few kilobytes. Its manifest says what it needs of a runtime in `[package.metadata.openmui.runtime]`: `openmui = "0.4"`, the specification its scripts are written against; `needs = ["agent"]`, the capabilities it uses (`agent`, `generate`, `gpu`, `accessibility-bridge`); and, only if it must, one runtime exactly, `runtime = "=0.1.0"`. The template writes the first.
+A TypeScript application is data: its `mcpp.toml`, `omui.config.ts` and `app/`, a few kilobytes. Its manifest says what it needs of a runtime in `[package.metadata.openmui.runtime]`: `openmui = "0.5"`, the specification its scripts are written against; `needs = ["agent"]`, the capabilities it uses (`agent`, `generate`, `gpu`, `accessibility-bridge`); and, only if it must, one runtime exactly, `runtime = "=0.1.0"`. The template writes the first.
 
 Runtimes of several versions are installed side by side, each in a directory of its own. `omui-launch`, which the runtime's package puts on the PATH, starts the application on the newest installed one that satisfies what it declares; `omui run` goes through it when one does.
 

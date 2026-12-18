@@ -85,6 +85,15 @@ Value component_schema(const ComponentType& t) {
         props_schema.set("propertyNames", object().set("anyOf", list({object().set("enum", strings(own)), refer("runtime_property_name")})));
     }
     props_schema.set("additionalProperties", refer("runtime_property"));
+    // The runtime properties that take a closed set of words (spec V-5); `align` and `wrap` only where the node
+    // gives them no meaning of its own (text's `align`, text's and carousel's `wrap`).
+    {
+        const auto owns = [&](std::string_view name) { return c && std::ranges::any_of(c->props, [&](const spec::PropInfo& p) { return p.name == name; }); };
+        Value::List sets{refer("runtime_values")};
+        if (!owns("align")) sets.push_back(refer("runtime_align"));
+        if (!owns("wrap")) sets.push_back(refer("runtime_wrap"));
+        props_schema.set("allOf", Value(std::move(sets)));
+    }
 
     Value on = typed("object");
     if (c || !t.event) {
@@ -121,6 +130,29 @@ Value defs(bool with_document_components) {
     d.set("expression", expression());
     d.set("runtime_property", object().set("description", "A property every node has (layout, look, motion, semantics)"));
     d.set("runtime_property_name", object().set("enum", strings(runtime_properties())));
+    // The closed sets of the runtime's layout and input properties (spec V-5; the words omui.view reads, `props.cpp`).
+    const auto words = [&](std::initializer_list<std::string_view> each) { return object().set("anyOf", list({object().set("enum", strings(std::vector<std::string_view>(each))), refer("oneway")})); };
+    const auto aligns = [&] { return words({"auto", "start", "end", "center", "stretch", "baseline", "flex_start"}); };
+    d.set("runtime_values", object()
+                                .set("description", "The runtime properties that take a closed set of words. A word outside the set is a problem; an expression or a binding is accepted.")
+                                .set("properties", object()
+                                                       .set("align_content", aligns())
+                                                       .set("align_items", aligns())
+                                                       .set("align_self", aligns())
+                                                       .set("direction", words({"row", "column", "row_reverse", "column_reverse"}))
+                                                       .set("display", words({"flex", "grid", "stack", "none"}))
+                                                       .set("grid_flow", words({"row", "column"}))
+                                                       .set("justify", words({"start", "end", "center", "space_between", "space_around", "space_evenly"}))
+                                                       .set("justify_self", aligns())
+                                                       .set("overflow", words({"visible", "clip", "scroll"}))
+                                                       .set("pointer_events", words({"auto", "none", "children"}))
+                                                       .set("position", words({"relative", "absolute"}))));
+    d.set("runtime_align", object()
+                               .set("description", "`align`, a runtime property of the nodes that do not give it a meaning of their own (text's `align` is its own).")
+                               .set("properties", object().set("align", aligns())));
+    d.set("runtime_wrap", object()
+                              .set("description", "`wrap`, a runtime property of the nodes that do not give it a meaning of their own (text's and carousel's `wrap` are their own): the flex lines' wrapping, or a boolean.")
+                              .set("properties", object().set("wrap", object().set("anyOf", list({object().set("enum", strings(std::vector<std::string_view>{"no_wrap", "wrap", "wrap_reverse"})), typed("boolean"), refer("oneway")})))));
     d.set("runtime_event", object().set("enum", strings(runtime_events())));
 
     Value expr_binding = closed(object().set("expr", refer("expression")), {"expr"});

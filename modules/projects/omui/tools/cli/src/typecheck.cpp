@@ -14,7 +14,7 @@
 // --portable, 4: what ties a script to omui (D-157) — an `omui` import, a
 // builder of a component that is not the spec's (api.json says which).
 //
-// omui describe --api (W3, D-145): the same declaration step, its api.json
+// omui api (W3, D-145): the same declaration step, its api.json
 // printed, or written as llms.txt — the source of the declarations too.
 module omui.cli;
 
@@ -193,7 +193,7 @@ std::string args_text(const Value* map) {
 
 // The API as llms.txt: a model's context, a line an item.
 std::string llms_text(const Value& api, std::string_view project) {
-    std::string out = std::format("# {}\n\n> What writing for it takes, from what it registers (omui describe --api). Scripts are TypeScript: "
+    std::string out = std::format("# {}\n\n> What writing for it takes, from what it registers (omui api). Scripts are TypeScript: "
                                   "`import {{ … }} from \"openmui\"`; the full declarations are .omui/types/openmui.d.ts.\n\n## Components\n\n",
                                   project);
     if (const Value* components = api.get("components"); components && components->map())
@@ -332,11 +332,11 @@ int check_project(bool json, bool portable, std::ostream& out, std::ostream& err
     return report(found, typescript.size() + documents.size(), json, out, err);
 }
 
-int describe(const std::optional<std::string>& llms_file, std::ostream& out, std::ostream& err) {
+int api(const std::optional<std::string>& llms_file, std::ostream& out, std::ostream& err) {
     const fs::path root = fs::current_path();
     auto manifest = mcpplibs::os::fs::read(root / "mcpp.toml");
     if (!manifest || !manifest->contains("omui.entry.player")) {
-        err << "omui describe: run it in an application the player runs (its mcpp.toml names omui.entry.player)\n";
+        err << "omui api: run it in an application the player runs (its mcpp.toml names omui.entry.player)\n";
         return 2;
     }
     const auto dir = declare_types(root);
@@ -349,13 +349,13 @@ int describe(const std::optional<std::string>& llms_file, std::ostream& out, std
     if (text)
         if (auto read = parse_json(*text)) api = std::move(*read);
     if (!api) {
-        err << "omui describe: the application wrote no api.json\n";
+        err << "omui api: the application wrote no api.json\n";
         return 1;
     }
     const std::string llms = llms_text(*api, utf8(root.filename()));
     if (const auto& file = llms_file) {
         if (auto written = mcpplibs::os::fs::write_atomic(mcpplibs::os::fs::from_utf8(*file), llms); !written) {
-            err << std::format("omui describe: cannot write {}: {}\n", *file, written.error().message());
+            err << std::format("omui api: cannot write {}: {}\n", *file, written.error().message());
             return 1;
         }
     }

@@ -40,10 +40,27 @@ struct Answered {
 // The command line's entry: the request the arguments make — an operation's words without names are its
 // parameters in its catalog's order, the ones it needs first (`document.check rise.json` is --file rise.json) — sent; its records printed one a line on `out`; the
 // result's exit code returned (2: the arguments make no request, said on `errors` with the way to write one).
+// A command a program has beside its catalogs' operations (`omui agent`, `meng hanim`): its name, a line for the
+// help, and what it runs with the words after its name.
+struct Mount {
+    std::string name, summary;
+    std::function<int(std::span<const std::string_view>, std::ostream&, std::ostream&)> run;
+};
 // How a program's command line names its operations: `product` ("omui") lets a name without a dot be the
-// product's own (`omui new app` is omui.new), as a person types it; the whole name works as well.
+// product's own (`omui new app` is omui.new), as a person types it; the whole name works as well, and so do its
+// parts as words (`omui tools install` is omui.tools.install). `mounts` are its commands beside the catalogs';
+// `version`, what --version says; `about`, the help's first line (empty: the first subject's guide).
+//
+// The command tree is mcpplibs.cmdline's, made from the catalogs (D-324): each operation a command at its dotted
+// name's path, the session's own words and the mounts beside them. `--help` alone is the tree's help; `--version`;
+// `--agent-skill-doc` after a command (or alone) is an agent's sheet of it — at the root what the program is, its
+// tasks with their command lines and its commands; at an operation its parameters, examples and what follows —
+// all from the catalogs. An operation's `--help` is it described whole, as records.
 struct CommandLine {
     std::string product;
+    std::string version;
+    std::string about;
+    std::vector<Mount> mounts;
 };
 int command_line(Session& session, std::span<const std::string_view> arguments, std::ostream& out, std::ostream& errors, const CommandLine& how = {});
 

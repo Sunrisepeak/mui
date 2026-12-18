@@ -20,7 +20,7 @@ inline constexpr std::array<mlibs::control::Parameter, 6> parameters_mstudio_mcp
     {"app", "string", "the application a call names none of (default: the one running)", true},
     {"actor", "string", "who acts (default: the client's name, agent:claude-code)", true},
     {"way", "string", "semantic (default); a11y-tree or screenshot (D-142)", true, "semantic a11y-tree screenshot"},
-    {"tools", "string", "lean (default): the few tools most tasks use, and ui_more finding the rest by intent; all: every tool on every turn", true},
+    {"tools", "string", "lean (default): the few tools most tasks use, and find finding the rest by intent; all: every tool on every turn", true},
     {"ops", "json", "an application's verbs as tools, from its <product>.ops.json listing (ops-gen); given again for more", true},
     {"dir", "path", "where the running applications' endpoints are (default: the per-user directory)", true},
 }};
@@ -51,7 +51,7 @@ inline constexpr mlibs::control::Guide guide{"Meng Studio's commands for Live De
 // The listing (mstudio.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::cli::ops::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "4231\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "4228\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "mstudio",
@@ -64,7 +64,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "4231\0" "" R"lis
      "examples": [{"op":"mstudio.design.film"}],
      "inputSchema": {"type": "object", "properties": {"out": {"type": "string", "description": "a file or directory path: the film (design.webm)"}, "branch": {"type": "string", "description": "whose commits"}, "fps": {"type": "integer", "description": "frames a second (30)"}, "seconds": {"type": "number", "description": "each step's time on screen (1.5)"}}, "required": []}},
     {"name": "mstudio.mcp", "description": "An MCP server on standard input and output: omui's (the ui_* tools, the project's commands) with Live Design's verbs as design_* tools", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "none needed: it ends when its input does", "undoable": false, "cancellable": false, "result": "json", "terminal": true,
-     "inputSchema": {"type": "object", "properties": {"app": {"type": "string", "description": "the application a call names none of (default: the one running)"}, "actor": {"type": "string", "description": "who acts (default: the client's name, agent:claude-code)"}, "way": {"type": "string", "enum": ["semantic", "a11y-tree", "screenshot"], "description": "semantic (default); a11y-tree or screenshot (D-142)"}, "tools": {"type": "string", "description": "lean (default): the few tools most tasks use, and ui_more finding the rest by intent; all: every tool on every turn"}, "ops": {"description": "an application's verbs as tools, from its <product>.ops.json listing (ops-gen); given again for more"}, "dir": {"type": "string", "description": "a file or directory path: where the running applications' endpoints are (default: the per-user directory)"}}, "required": []}}
+     "inputSchema": {"type": "object", "properties": {"app": {"type": "string", "description": "the application a call names none of (default: the one running)"}, "actor": {"type": "string", "description": "who acts (default: the client's name, agent:claude-code)"}, "way": {"type": "string", "enum": ["semantic", "a11y-tree", "screenshot"], "description": "semantic (default); a11y-tree or screenshot (D-142)"}, "tools": {"type": "string", "description": "lean (default): the few tools most tasks use, and find finding the rest by intent; all: every tool on every turn"}, "ops": {"description": "an application's verbs as tools, from its <product>.ops.json listing (ops-gen); given again for more"}, "dir": {"type": "string", "description": "a file or directory path: where the running applications' endpoints are (default: the per-user directory)"}}, "required": []}}
   ],
   "tiers": [],
   "tasks": [
@@ -78,5 +78,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "4231\0" "" R"lis
 }  // namespace mstudio::cli::ops::carried
 
 export namespace mstudio::cli::ops {
-inline constexpr std::string_view listing{carried::listing + 22, 4231};
+inline constexpr std::string_view listing{carried::listing + 22, 4228};
 }  // namespace mstudio::cli::ops

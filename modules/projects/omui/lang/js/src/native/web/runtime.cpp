@@ -241,6 +241,10 @@ void Script::on_error(std::function<void(std::string_view)> fn) { impl_->errors 
 
 bool let_page_run() { return omui_script_pause() == 1; }
 
+bool page_settled() {
+    return std::ranges::all_of(scripts(), [](const auto& entry) { return entry.second->runs.empty(); });
+}
+
 std::future<Result<void>> Script::run(std::string code, std::string name) { return evaluate(*impl_, code, name); }
 
 std::future<Result<void>> Script::reload(std::string code, std::string name) {

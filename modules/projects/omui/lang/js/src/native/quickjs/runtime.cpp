@@ -395,6 +395,8 @@ bool let_page_run() {
     return true;
 }
 
+bool page_settled() { return true; }
+
 namespace {
 
 Error gone() { return Error{abi::OMUI_ERROR_REFUSED, "the script is gone"}; }

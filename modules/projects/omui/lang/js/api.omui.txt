@@ -17,6 +17,7 @@ namespace omui::lang::js {
     struct Impl;
   };
   bool let_page_run();
+  [[nodiscard]] bool page_settled();
   [[nodiscard]] player::Language javascript();
   [[nodiscard]] player::Language typescript();
 }

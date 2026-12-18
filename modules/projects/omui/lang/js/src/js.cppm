@@ -67,6 +67,11 @@ private:
 // Elsewhere a short sleep (the script thread runs it).
 bool let_page_run();
 
+// Whether the page has settled every module evaluation it was given (the Web); elsewhere true — a script thread's run
+// is waited for where it is asked. A frame loop that lets the page run until then draws what an edit did in the frame
+// after it, as a browser runs a page's tasks between its frames.
+[[nodiscard]] bool page_settled();
+
 // JavaScript for the player: `lang = "js"`, *.js and *.mjs.
 [[nodiscard]] player::Language javascript();
 // TypeScript for the player: `lang = "ts"`, *.ts and *.mts, its types

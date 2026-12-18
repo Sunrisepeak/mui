@@ -162,8 +162,10 @@ Kind: R regression, E environment, F flaky or time, T test expectation.
 | 179 | Quay on the Web, headed Chromium with WebGPU on the RTX 4080 (EN1): frame p99 83.2 ms, worst 112.9, p50 12.70 (bar 16.7; the desktop bench 5.27) | local, `web_frame_test`, one run; 2026-11-27 | goal (frame) | open: not split into the wasm's CPU and the device's wait; leads: the wasm at -O1, pipeline compiles, memory growth. The instrumented test is a patch (`target/en-unfinished/web_frame_test.patch`) |
 | 180 | Pages: the site's path fails "while it waits, the O breathes" on CI (five identical frames, as with less motion) at b43837a8; here 27 of 27 on the same tree | Pages, run 46002448262; 2026-11-27 | T | open; lead: CI's software frames during the show let the frame governor lower motion (`adapt`), and a waiting page draws no frames to raise it — the breath needs full motion |
 | 181 | the show's sound in a browser is up to 40.0 ms from the show (95% within 36.8; bar a frame, 16.7 ms): a sawtooth of 10–40 ms a beat | local, `check site path`, headed Chromium, 149 frames; 2026-11-27 | goal (sync) | open: the `<audio>` element's clock is coarse and each beat's telling moves it; to pace the element by a smoothed estimate of its clock, not by each sample |
-| 182 | a row's child with `grow` and `basis: 0` is measured at width 0: its wrapped text sets the row's height many times over (the org page's cards were 2,700 px) | local, Live Design of the org page (D-320); the design uses explicit widths |
-| 183 | the designer's uncommitted edit of a script is dropped when a module it imports reloads: the application returns to the file on disk | local, `mstudio-player --dev`, app/progress.ts rewritten during the org page's session |
+| 182 | a row's child with `grow` and `basis: 0` is measured at width 0: its wrapped text sets the row's height many times over (the org page's cards were 2,700 px) | local, Live Design of the org page (D-320); 2026-12-18 | R (layout) | open: the design uses explicit widths |
+| 183 | the designer's uncommitted edit of a script is dropped when a module it imports reloads: the application returns to the file on disk | local, `mstudio-player --dev`, app/progress.ts rewritten during the org page's session; 2026-12-18 | R (designer) | open |
+| 184 | `devtools.lint` and `devtools.closure` (which runs the lint) take 178–282 s on the Linux, arm64 rows and pass 300 s on macOS and Windows; here 13 and 15 s (15 on four cores), the CI lint job 9 s, the 2026-11-27 Linux row 17 s | matrix, run 50211152521; 2026-12-18 | F | open: cause not found here; `lint --times` and the test print each part's time (the data group's rules one by one) and the tree's largest files when a run takes over a minute |
+| 185 | Web: `designer.edit.frame` on lang.js's stand-in shows the edit two frames after its answer (bar one): the page settles an edited module over several of its turns | Web row, run 50219659982; 2026-12-18 | T | fixed here: a frame lets the page take turns until it has settled what it was given (`lang::js::page_settled`), then draws; in headless Chromium (wasm-browser, as the row) 34 of 34, edit to pixel 1 frame; desktop 34 of 34. The row confirms at the next round |
 
 ### Upstream issues
 
@@ -185,11 +187,9 @@ Kind: R regression, E environment, F flaky or time, T test expectation.
 ## Self-review (2026-12-18, SP10 of the split; the one before: 2026-11-27, in the archive)
 
 - Architecture: eleven repositories, each a workspace of its own whose lower repositories are git dependencies at the train's commits; `lower` checks them out beside it and the lint and the registry read them there (one owner: `mlibs::xdef::beside`); mui keeps the records, the table, the train and `meng-system`, and is named nowhere a repository receives (D-319, guarded by split_test).
-- Tests: every repository's whole workspace in its own CI (checkpoint 3: ten of eleven green; checkpoint 4 running); the drill found five layout-bound tests (fixed) and mcpp#1101 again (example 07).
-- Cross-platform: a repository's own CI is Linux only; macOS, Windows, Web and arm64 stay mui's matrix (split lane) until each repository carries its lanes — a follow-up before mui is retired.
-- Contributors: each repository's AGENTS names `lower` beside the lint; the org page (D-320) is refreshed by `meng-system org --push` after a round. Two framework reds from its session (182, 183).
-- Simplicity: one CI template, one tool shape, one README shape for all eleven; the one special case is the specification's directory (`spec`, `beside_directory`).
-- Stability: the design branches were begun again once (D-319); from here a round only adds commits, and the cut-over's GitHub calls retry.
+- Tests and platforms: every repository's whole workspace in its own CI (checkpoint 3: ten of eleven green); the drill found five layout-bound tests (fixed) and mcpp#1101 again (example 07). A repository's own CI is Linux only; macOS, Windows, Web and arm64 stay mui's matrix until each repository carries its lanes — a follow-up before mui is retired.
+- Contributors: each repository's AGENTS names `lower` beside the lint; the org page (D-320) is refreshed by `meng-system org --push` after a round (reds 182, 183 from its session).
+- Simplicity and stability: one CI template, tool shape and README shape for all eleven (the one special case: the specification's directory, `spec`); the design branches were begun again once (D-319), from here a round only adds commits and the cut-over's GitHub calls retry.
 
 ## Next
 

@@ -107,6 +107,12 @@ UTest cases{"matter.lab", [] {
             .source = R"({"op":"lab.explain","part":"materials/wood","property":"ignition"})",
             .budgeted = R"({"op":"lab.describe","budget":400})",
             .budget = 400,
+            // The field, the matter and the frame beside the lab, as its session has them: a task's scene is placed there.
+            .beside = [](agent::Subject& made) {
+                auto subjects = static_cast<lab::Lab&>(made).subjects();
+                std::erase(subjects, &made);
+                return subjects;
+            },
         };
         contract::declare(probe, {.subject = "meng.matter.lab"});
         const std::vector<std::string> unsupported = contract::unsupported(probe.make()->capabilities());

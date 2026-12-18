@@ -44,6 +44,9 @@ struct Probe {
     std::string source;               // from something it put out to what made it (provenance)
     std::string budgeted;             // `read` asked within a budget (budget) …
     std::size_t budget = 0;           // … of this many bytes of answer
+    // The subjects that stand beside it in a session (a lab's field and matter), kept by the one it is given: a
+    // task's step that names another catalog's operation (`matter/matter.place`) runs on them. None: it alone.
+    std::function<std::vector<Subject*>(Subject&)> beside;
 };
 
 // The capabilities a case may need, as Capabilities names them.

@@ -205,8 +205,10 @@ inline constexpr std::array<std::string_view, 3> steps_hold_the_part_you_work_on
     "{\"op\":\"lab.claims\"}",
     "{\"op\":\"lab.release\",\"part\":\"materials/wood\"}",
 }};
-inline constexpr std::array<std::string_view, 2> steps_keep_the_scene{{
-    "{\"op\":\"lab.tag\",\"name\":\"hearth\"}",
+inline constexpr std::array<std::string_view, 4> steps_keep_the_scene{{
+    "{\"op\":\"matter.place\",\"material\":\"stone\",\"region\":[0,7,16,1]}",
+    "{\"op\":\"lab.commit\",\"message\":\"a floor of stone\"}",
+    "{\"op\":\"lab.tag\",\"name\":\"floor\"}",
     "{\"op\":\"lab.history\",\"limit\":3}",
 }};
 inline constexpr std::array<std::string_view, 1> steps_look_at_the_lab{{
@@ -234,7 +236,7 @@ inline constexpr mlibs::control::Guide guide{"Design matter: change a material's
 // The listing (lab.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace meng::matter::lab::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "21890\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "22050\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "lab",
@@ -328,7 +330,9 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "21890\0" "" R"li
       {"op":"lab.release","part":"materials/wood"}
     ]},
     {"name": "keep-the-scene", "summary": "Keep a scene worth returning to as a commit, and name it", "doc": "The scene is set with `matter.place` and `matter.apply` and run with `field.step` (the matter and field catalogs, in the same session as the lab). Every edit is kept in `scene.json` with its step and who made it, and the scene is played again, edit by edit, whenever the definition changes. `lab.commit` keeps what was placed since the last commit (a change of the definition keeps itself); `lab.tag` names the commit worth returning to, and `lab.history` shows it. Time is the field's (`field.step`, `field.seek`; a seek back drops the scene's edits made after it). Definitions are JSON snapshots, what a `*.matter.xdef.ts` evaluates to (`xdef snapshot`); the lab writes `world.matter.xdef.json` and `world.appearance.xdef.json` beside its sources for a world to load. Bodies (soft and rigid) are dynamics'; the lab's field is the lattice.", "steps": [
-      {"op":"lab.tag","name":"hearth"},
+      {"op":"matter.place","material":"stone","region":[0,7,16,1]},
+      {"op":"lab.commit","message":"a floor of stone"},
+      {"op":"lab.tag","name":"floor"},
       {"op":"lab.history","limit":3}
     ]},
     {"name": "look-at-the-lab", "summary": "Take the field as it looks now as a picture kept by content", "doc": "`lab.picture` writes a file kept by content, at any scale; `frame.capture` gives the PNG and `frame.at` a pixel and the layer that drew it, and `matter.explain` on a cell says why it is what it is.", "steps": [
@@ -340,11 +344,12 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "21890\0" "" R"li
       {"op":"lab.switch","to":"main"},
       {"op":"lab.merge","from":"resins"}
     ]}
-  ]
+  ],
+  "refers": ["matter/matter.place"]
 }
 )listing";
 }  // namespace meng::matter::lab::carried
 
 export namespace meng::matter::lab {
-inline constexpr std::string_view listing{carried::listing + 23, 21890};
+inline constexpr std::string_view listing{carried::listing + 23, 22050};
 }  // namespace meng::matter::lab

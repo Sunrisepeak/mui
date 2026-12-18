@@ -281,12 +281,15 @@ void guide_runs(const Probe& probe, Check& check) {
     std::size_t steps = 0;
     for (const mlibs::control::Task& task : guide.tasks) {
         check.that(!task.name.empty() && !task.summary.empty() && !task.steps.empty(), std::format("task `{}` says what it gets done and has the requests that do it", task.name));
-        // Each task from the beginning: on a subject as it is made.
+        // Each task from the beginning: on a subject as it is made, with those beside it.
         const auto fresh = probe.make();
-        SubjectSession session({fresh.get()});
+        std::vector<Subject*> here{fresh.get()};
+        if (probe.beside) std::ranges::copy(probe.beside(*fresh), std::back_inserter(here));
+        SubjectSession session(here);
         for (const std::string_view step : task.steps) {
             ++steps;
-            if (!check.that(entry_of(*fresh, operation_of(step)) != nullptr, std::format("task `{}`: {} is a request of the catalog", task.name, step))) continue;
+            const bool named = std::ranges::any_of(here, [&](const Subject* subject) { return entry_of(*subject, operation_of(step)) != nullptr; });
+            if (!check.that(named, std::format("task `{}`: {} is a request of the catalog, or of a subject beside it", task.name, step))) continue;
             const Answered answered = ask(session, step);
             check.that(answered.exit == 0, std::format("task `{}`: {} runs as written ({} {})", task.name, step, answered.code, answered.message));
         }

@@ -55,6 +55,17 @@ bool taken_in(const fs::path& exported, std::string_view commit) {
     return false;
 }
 
+// `gh ARGS…`, tried again after a moment when it fails (GitHub's API ends a connection now and then: `EOF`).
+std::expected<process::Ran, std::string> gh(const fs::path& root, std::vector<std::string> args) {
+    std::expected<process::Ran, std::string> ran = std::unexpected(std::string("not run"));
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        if (attempt > 0) std::this_thread::sleep_for(std::chrono::seconds(5 * attempt));
+        ran = process::program(root, "gh", args, {.merged = true});
+        if (ran && ran->status == 0) break;
+    }
+    return ran;
+}
+
 }  // namespace
 
 std::expected<Train, std::string> read(const fs::path& root) {
@@ -150,8 +161,10 @@ int run(const fs::path& root, const Asked& asked) {
         }
         if (asked.pull_request) {
             const std::string slug = slug_of(*address);
-            auto open = process::output(root, "gh", {"pr", "list", "-R", slug, "--head", "design", "--state", "open", "--json", "number", "--jq", ".[0].number"});
-            if (open) std::erase(*open, '\n');
+            const auto listed = gh(root, {"pr", "list", "-R", slug, "--head", "design", "--state", "open", "--json", "number", "--jq", ".[0].number"});
+            if (!listed || listed->status != 0) return failed(std::format("{}: pull requests: {}", name, listed ? listed->out : listed.error()));
+            std::optional<std::string> open = listed->out;
+            std::erase(*open, '\n');
             const std::string title = std::format("{}: the design branch", name);
             const std::string body = std::format(
                 "The {} repository of the meng engine. Its work continues on this branch, a checkpoint a commit; it merges with a "
@@ -159,12 +172,11 @@ int run(const fs::path& root, const Asked& asked) {
                 "git dependencies at the commits its manifests name; `{}-devtools lower` checks them out beside it.",
                 name, name);
             if (open && !open->empty()) {
-                const auto edited = process::program(root, "gh", {"pr", "edit", *open, "-R", slug, "--title", title, "--body", body}, {.merged = true});
+                const auto edited = gh(root, {"pr", "edit", *open, "-R", slug, "--title", title, "--body", body});
                 if (!edited || edited->status != 0) return failed(std::format("{}: pull request #{}: {}", name, *open, edited ? edited->out : edited.error()));
                 std::println("  {:<9} pull request #{}: title and text current", name, *open);
             } else {
-                const auto made = process::program(root, "gh", {"pr", "create", "-R", slug, "--base", "main", "--head", "design", "--title", title, "--body", body},
-                                               {.merged = true});
+                const auto made = gh(root, {"pr", "create", "-R", slug, "--base", "main", "--head", "design", "--title", title, "--body", body});
                 if (!made || made->status != 0) return failed(std::format("{}: pull request: {}", name, made ? made->out : made.error()));
                 std::print("  {:<9} {}", name, made->out);
             }

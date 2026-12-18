@@ -110,6 +110,9 @@ inline constexpr std::array<std::string_view, 1> examples_lab_try{{
 inline constexpr std::array<std::string_view, 1> examples_lab_explain{{
     "{\"op\":\"lab.explain\",\"part\":\"materials/wood\",\"property\":\"ignition\"}",
 }};
+inline constexpr std::array<std::string_view, 1> examples_lab_picture{{
+    "{\"op\":\"lab.picture\",\"scale\":4}",
+}};
 inline constexpr std::array<std::string_view, 1> examples_lab_history{{
     "{\"op\":\"lab.history\",\"limit\":3}",
 }};
@@ -156,7 +159,7 @@ inline constexpr std::array<mlibs::control::Way, 2> next_lab_law{{
     {"see the commit it made", "{\"op\":\"lab.history\",\"limit\":1}"},
 }};
 
-// Design matter: change a material's row or a law and see the same scene under the new definition, try a change before making it, keep every step as a commit, and hold the part you are working on. The scene is its edits — what was placed and applied, each at its step: a change of the definition plays it again to its last edit, and steps run on after that are the running world's, not the scene's.
+// Design matter: change a material's row or a law and see the same scene under the new definition, try a change before making it, keep every step as a commit, and hold the part you are working on. The scene is its edits — what was placed and applied, each at its step: a change of the definition plays it again to its last edit, and steps run on after that are the running world's, not the scene's. A lab's session has four subjects: `lab` (the design, this catalog), `matter` (what is there, why, what would be), `field` (time) and `frame` (the picture); each, asked to describe itself, lists its operations. Time is the field's (`field.step`, `field.seek`; a seek back drops the scene's edits made after it). Definitions are JSON snapshots, what a `*.matter.xdef.ts` evaluates to (`xdef snapshot`); the lab writes `world.matter.xdef.json` and `world.appearance.xdef.json` beside its sources for a world to load. Bodies (soft and rigid) are dynamics'; the lab's field is the lattice.
 inline constexpr std::array<mlibs::control::CatalogEntry, 20> catalog{{
     {{"lab.describe", openas::Effect::read, false}, "What is being designed: each source with its lines and hash — a material a file (materials/wood.json), the laws (laws.json), the look (look.json), the scene (scene.json) — the world's shape and steps, the commit shown, whether there are changes not committed, and the claims held", parameters_lab_describe, "json", mlibs::control::Cost::instant, "", false, false, false, examples_lab_describe},
     {{"lab.read", openas::Effect::read, false}, "One source's text as it is now", parameters_lab_read, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_lab_read},
@@ -166,7 +169,7 @@ inline constexpr std::array<mlibs::control::CatalogEntry, 20> catalog{{
     {{"lab.try", openas::Effect::read, false}, "What a change would do, nothing changed: the same scene played under the changed sources and under these, some steps on — cells that differ, materials in each, what happened in each counted by name", parameters_lab_try, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_lab_try},
     {{"lab.reset", openas::Effect::reversible, false}, "The scene begun anew: a field of a shape filled with one material, nothing placed, no step run. Answers as lab.edit", parameters_lab_reset, "json", mlibs::control::Cost::bounded, "lab.revert to the commit before it (`HEAD~1`)", false, false, false, {}},
     {{"lab.explain", openas::Effect::read, false}, "Why a part of the design is what it is: the commits that changed its source, newest first — who, what for, the lines before and after — and who holds it now. With a property: the line that says it and the commit that last wrote that line", parameters_lab_explain, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_lab_explain},
-    {{"lab.picture", openas::Effect::read, false}, "The field as it looks now — every cell by the look, its light as a glow — as a PNG kept beside the lab by its content: its path, size and hash", parameters_lab_picture, "json", mlibs::control::Cost::bounded, "", false, false, false, {}},
+    {{"lab.picture", openas::Effect::read, false}, "The field as it looks now — every cell by the look, its light as a glow — as a PNG kept beside the lab by its content: its path, size and hash", parameters_lab_picture, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_lab_picture},
     {{"lab.history", openas::Effect::read, false}, "The design's history: the branch worked on, branches and tags, a branch's commits newest first — each with who made it — and whether what runs has changes not committed", parameters_lab_history, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_lab_history},
     {{"lab.commit", openas::Effect::reversible, false}, "What runs now kept as a commit on the branch worked on, with its picture (a change of the definition keeps itself; this keeps what was placed in the scene since)", parameters_lab_commit, "json", mlibs::control::Cost::bounded, "lab.revert to the commit before it (`HEAD~1`)", false, false, false, examples_lab_commit},
     {{"lab.branch", openas::Effect::reversible, false}, "A branch made at a commit (the one worked on when none is given); work stays where it is", parameters_lab_branch, "json", mlibs::control::Cost::instant, "a branch is left behind by switching away; nothing is lost", false, false, false, examples_lab_branch},
@@ -202,24 +205,39 @@ inline constexpr std::array<std::string_view, 3> steps_hold_the_part_you_work_on
     "{\"op\":\"lab.claims\"}",
     "{\"op\":\"lab.release\",\"part\":\"materials/wood\"}",
 }};
-inline constexpr std::array<mlibs::control::Task, 5> guide_tasks{{
-    {"read-the-definition", "Read what the definition is made of, then one material's row", steps_read_the_definition},
-    {"try-before-changing", "See the same scene under a changed row, beside the scene as it is, nothing changed", steps_try_before_changing},
-    {"change-a-material-and-ask-why", "Change a property of a material, see the commit it made, and ask who set the property and why", steps_change_a_material_and_ask_why},
-    {"take-a-change-back", "Make a change, compare it with the commit before, and go back to that commit", steps_take_a_change_back},
-    {"hold-the-part-you-work-on", "Say which part you are working on so others do not write over it, and let it go", steps_hold_the_part_you_work_on},
+inline constexpr std::array<std::string_view, 1> steps_keep_the_scene{{
+    "{\"op\":\"lab.commit\",\"message\":\"a hearth\"}",
 }};
-inline constexpr mlibs::control::Guide guide{"Design matter: change a material's row or a law and see the same scene under the new definition, try a change before making it, keep every step as a commit, and hold the part you are working on. The scene is its edits — what was placed and applied, each at its step: a change of the definition plays it again to its last edit, and steps run on after that are the running world's, not the scene's.", guide_tasks};
+inline constexpr std::array<std::string_view, 1> steps_look_at_the_lab{{
+    "{\"op\":\"lab.picture\",\"scale\":4}",
+}};
+inline constexpr std::array<std::string_view, 4> steps_work_on_a_branch{{
+    "{\"op\":\"lab.branch\",\"name\":\"resins\"}",
+    "{\"op\":\"lab.switch\",\"to\":\"resins\"}",
+    "{\"op\":\"lab.switch\",\"to\":\"main\"}",
+    "{\"op\":\"lab.merge\",\"from\":\"resins\"}",
+}};
+inline constexpr std::array<mlibs::control::Task, 8> guide_tasks{{
+    {"read-the-definition", "Read what the definition is made of, then one material's row", steps_read_the_definition, "`lab.describe` gives the sources (a material a file, `laws.json`, `look.json`, `scene.json`), the world's shape and steps, the branch and commit shown, whether there are changes not committed, and the claims held; with others at the lab, read `claims` first. `matter.describe` says what the definition holds (materials, channels with their units, laws as written). A property that is not certain is read from the material's row (`lab.read`), not guessed. The same sources and the same steps are the same bits: `lab.describe`'s world hash on another machine, or after the directory is opened again, says so."},
+    {"try-before-changing", "See the same scene under a changed row, beside the scene as it is, nothing changed", steps_try_before_changing, "Before changing a row, `lab.try` plays the scene under the change and under what runs, some `steps` on: `differ` (cells whose material is another), `materials` and `happened`, each `[as it is, as it would be]`. Try two values rather than making one and reverting. What `lab.try` says is what the change does: the same `materials`, the same `differ`."},
+    {"change-a-material-and-ask-why", "Change a property of a material, see the commit it made, and ask who set the property and why", steps_change_a_material_and_ask_why, "Change one thing at a time: `lab.material` (a row's properties; `null` takes one away; `look` is the row's colour), `lab.law` (one law by name), `lab.edit` (a source's whole text). The answer says what the change did to the world at the same step; `intent` becomes the commit's message, so it says what the change is for. A new material is a row: its properties, what it becomes (`burnt`, `melted`, `boiled`, `frozen`: other materials' names) and a `look`. It needs no law, as the laws read properties: a law that would name the material means a property is missing, and the property is added. A change that is refused changed nothing, and says where: the source and the place in it (`materials/coal.json /burnt`, `laws.json /4/when`, `scene.json /edits/2`). `lab.explain` on a part gives the commits that changed it (who, what for, the lines); with `property`, the line that says it now and who wrote it."},
+    {"take-a-change-back", "Make a change, compare it with the commit before, and go back to that commit", steps_take_a_change_back, "`lab.revert` to `HEAD~1` puts a commit's sources back as a new commit: nothing is lost. `lab.diff` shows the lines of the difference."},
+    {"hold-the-part-you-work-on", "Say which part you are working on so others do not write over it, and let it go", steps_hold_the_part_you_work_on, "Working beside others, `lab.claim` the part about to be changed (`materials/<name>`, `laws/<name>`, `look`, `scene`), with an `intent` another can read. It is a lease: claim again to renew it, and `lab.release` when done. A refusal with `conflict` says who holds the part and for how long: work on another part, or wait, and do not retry in a loop."},
+    {"keep-the-scene", "Keep a scene worth returning to as a commit", steps_keep_the_scene, "The scene is set with `matter.place` and `matter.apply` and run with `field.step` (the matter and field catalogs). Every edit is kept in `scene.json` with its step and who made it, and the scene is played again, edit by edit, whenever the definition changes. `lab.commit` keeps a scene worth returning to."},
+    {"look-at-the-lab", "Take the field as it looks now as a picture kept by content", steps_look_at_the_lab, "`lab.picture` writes a file kept by content, at any scale; `frame.capture` gives the PNG and `frame.at` a pixel and the layer that drew it, and `matter.explain` on a cell says why it is what it is."},
+    {"work-on-a-branch", "Keep an alternative on a branch and bring it back, by source and by line", steps_work_on_a_branch, "Alternatives live on branches: `lab.branch`, `lab.switch` (commit first), `lab.merge`, by source and by line, so two materials added on two branches are both there. A merge that says both changed the same lines names the sources: agree on one side (`lab.diff` shows the lines), commit, merge again."},
+}};
+inline constexpr mlibs::control::Guide guide{"Design matter: change a material's row or a law and see the same scene under the new definition, try a change before making it, keep every step as a commit, and hold the part you are working on. The scene is its edits — what was placed and applied, each at its step: a change of the definition plays it again to its last edit, and steps run on after that are the running world's, not the scene's. A lab's session has four subjects: `lab` (the design, this catalog), `matter` (what is there, why, what would be), `field` (time) and `frame` (the picture); each, asked to describe itself, lists its operations. Time is the field's (`field.step`, `field.seek`; a seek back drops the scene's edits made after it). Definitions are JSON snapshots, what a `*.matter.xdef.ts` evaluates to (`xdef snapshot`); the lab writes `world.matter.xdef.json` and `world.appearance.xdef.json` beside its sources for a world to load. Bodies (soft and rigid) are dynamics'; the lab's field is the lattice.", guide_tasks};
 }  // namespace meng::matter::lab
 
 // The listing (lab.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace meng::matter::lab::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "17201\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "21687\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "lab",
-  "doc": "Design matter: change a material's row or a law and see the same scene under the new definition, try a change before making it, keep every step as a commit, and hold the part you are working on. The scene is its edits — what was placed and applied, each at its step: a change of the definition plays it again to its last edit, and steps run on after that are the running world's, not the scene's.",
+  "doc": "Design matter: change a material's row or a law and see the same scene under the new definition, try a change before making it, keep every step as a commit, and hold the part you are working on. The scene is its edits — what was placed and applied, each at its step: a change of the definition plays it again to its last edit, and steps run on after that are the running world's, not the scene's. A lab's session has four subjects: `lab` (the design, this catalog), `matter` (what is there, why, what would be), `field` (time) and `frame` (the picture); each, asked to describe itself, lists its operations. Time is the field's (`field.step`, `field.seek`; a seek back drops the scene's edits made after it). Definitions are JSON snapshots, what a `*.matter.xdef.ts` evaluates to (`xdef snapshot`); the lab writes `world.matter.xdef.json` and `world.appearance.xdef.json` beside its sources for a world to load. Bodies (soft and rigid) are dynamics'; the lab's field is the lattice.",
   "tools": [
     {"name": "lab.describe", "description": "What is being designed: each source with its lines and hash — a material a file (materials/wood.json), the laws (laws.json), the look (look.json), the scene (scene.json) — the world's shape and steps, the commit shown, whether there are changes not committed, and the claims held", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"lab.describe"}],
@@ -248,6 +266,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "17201\0" "" R"li
      "examples": [{"op":"lab.explain","part":"materials/wood","property":"ignition"}],
      "inputSchema": {"type": "object", "properties": {"part": {"type": "string", "description": "materials/<name>, laws, look or scene"}, "property": {"type": "string", "description": "a property of a material's row, or any member's key in the source"}, "limit": {"type": "integer", "description": "the most commits answered (10 when none is given)"}}, "required": ["part"]}},
     {"name": "lab.picture", "description": "The field as it looks now — every cell by the look, its light as a glow — as a PNG kept beside the lab by its content: its path, size and hash", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"lab.picture","scale":4}],
      "inputSchema": {"type": "object", "properties": {"scale": {"type": "integer", "description": "pixels a cell (the lab's own when none is given; 1 … 16)"}}, "required": []}},
     {"name": "lab.history", "description": "The design's history: the branch worked on, branches and tags, a branch's commits newest first — each with who made it — and whether what runs has changes not committed", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"lab.history","limit":3}],
@@ -285,27 +304,39 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "17201\0" "" R"li
   ],
   "tiers": [],
   "tasks": [
-    {"name": "read-the-definition", "summary": "Read what the definition is made of, then one material's row", "steps": [
+    {"name": "read-the-definition", "summary": "Read what the definition is made of, then one material's row", "doc": "`lab.describe` gives the sources (a material a file, `laws.json`, `look.json`, `scene.json`), the world's shape and steps, the branch and commit shown, whether there are changes not committed, and the claims held; with others at the lab, read `claims` first. `matter.describe` says what the definition holds (materials, channels with their units, laws as written). A property that is not certain is read from the material's row (`lab.read`), not guessed. The same sources and the same steps are the same bits: `lab.describe`'s world hash on another machine, or after the directory is opened again, says so.", "steps": [
       {"op":"lab.describe"},
       {"op":"lab.read","path":"materials/wood.json"}
     ]},
-    {"name": "try-before-changing", "summary": "See the same scene under a changed row, beside the scene as it is, nothing changed", "steps": [
+    {"name": "try-before-changing", "summary": "See the same scene under a changed row, beside the scene as it is, nothing changed", "doc": "Before changing a row, `lab.try` plays the scene under the change and under what runs, some `steps` on: `differ` (cells whose material is another), `materials` and `happened`, each `[as it is, as it would be]`. Try two values rather than making one and reverting. What `lab.try` says is what the change does: the same `materials`, the same `differ`.", "steps": [
       {"op":"lab.try","material":"wood","properties":{"ignition":5000},"steps":40}
     ]},
-    {"name": "change-a-material-and-ask-why", "summary": "Change a property of a material, see the commit it made, and ask who set the property and why", "steps": [
+    {"name": "change-a-material-and-ask-why", "summary": "Change a property of a material, see the commit it made, and ask who set the property and why", "doc": "Change one thing at a time: `lab.material` (a row's properties; `null` takes one away; `look` is the row's colour), `lab.law` (one law by name), `lab.edit` (a source's whole text). The answer says what the change did to the world at the same step; `intent` becomes the commit's message, so it says what the change is for. A new material is a row: its properties, what it becomes (`burnt`, `melted`, `boiled`, `frozen`: other materials' names) and a `look`. It needs no law, as the laws read properties: a law that would name the material means a property is missing, and the property is added. A change that is refused changed nothing, and says where: the source and the place in it (`materials/coal.json /burnt`, `laws.json /4/when`, `scene.json /edits/2`). `lab.explain` on a part gives the commits that changed it (who, what for, the lines); with `property`, the line that says it now and who wrote it.", "steps": [
       {"op":"lab.material","name":"wood","properties":{"ignition":600},"intent":"wood lights sooner"},
       {"op":"lab.history","limit":3},
       {"op":"lab.explain","part":"materials/wood","property":"ignition"}
     ]},
-    {"name": "take-a-change-back", "summary": "Make a change, compare it with the commit before, and go back to that commit", "steps": [
+    {"name": "take-a-change-back", "summary": "Make a change, compare it with the commit before, and go back to that commit", "doc": "`lab.revert` to `HEAD~1` puts a commit's sources back as a new commit: nothing is lost. `lab.diff` shows the lines of the difference.", "steps": [
       {"op":"lab.material","name":"wood","properties":{"ignition":600},"intent":"wood lights sooner"},
       {"op":"lab.diff","from":"HEAD~1"},
       {"op":"lab.revert","to":"HEAD~1"}
     ]},
-    {"name": "hold-the-part-you-work-on", "summary": "Say which part you are working on so others do not write over it, and let it go", "steps": [
+    {"name": "hold-the-part-you-work-on", "summary": "Say which part you are working on so others do not write over it, and let it go", "doc": "Working beside others, `lab.claim` the part about to be changed (`materials/<name>`, `laws/<name>`, `look`, `scene`), with an `intent` another can read. It is a lease: claim again to renew it, and `lab.release` when done. A refusal with `conflict` says who holds the part and for how long: work on another part, or wait, and do not retry in a loop.", "steps": [
       {"op":"lab.claim","part":"materials/wood","intent":"tuning how wood burns"},
       {"op":"lab.claims"},
       {"op":"lab.release","part":"materials/wood"}
+    ]},
+    {"name": "keep-the-scene", "summary": "Keep a scene worth returning to as a commit", "doc": "The scene is set with `matter.place` and `matter.apply` and run with `field.step` (the matter and field catalogs). Every edit is kept in `scene.json` with its step and who made it, and the scene is played again, edit by edit, whenever the definition changes. `lab.commit` keeps a scene worth returning to.", "steps": [
+      {"op":"lab.commit","message":"a hearth"}
+    ]},
+    {"name": "look-at-the-lab", "summary": "Take the field as it looks now as a picture kept by content", "doc": "`lab.picture` writes a file kept by content, at any scale; `frame.capture` gives the PNG and `frame.at` a pixel and the layer that drew it, and `matter.explain` on a cell says why it is what it is.", "steps": [
+      {"op":"lab.picture","scale":4}
+    ]},
+    {"name": "work-on-a-branch", "summary": "Keep an alternative on a branch and bring it back, by source and by line", "doc": "Alternatives live on branches: `lab.branch`, `lab.switch` (commit first), `lab.merge`, by source and by line, so two materials added on two branches are both there. A merge that says both changed the same lines names the sources: agree on one side (`lab.diff` shows the lines), commit, merge again.", "steps": [
+      {"op":"lab.branch","name":"resins"},
+      {"op":"lab.switch","to":"resins"},
+      {"op":"lab.switch","to":"main"},
+      {"op":"lab.merge","from":"resins"}
     ]}
   ]
 }
@@ -313,5 +344,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "17201\0" "" R"li
 }  // namespace meng::matter::lab::carried
 
 export namespace meng::matter::lab {
-inline constexpr std::string_view listing{carried::listing + 23, 17201};
+inline constexpr std::string_view listing{carried::listing + 23, 21687};
 }  // namespace meng::matter::lab

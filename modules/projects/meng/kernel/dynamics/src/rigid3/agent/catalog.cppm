@@ -115,7 +115,7 @@ inline constexpr std::array<mlibs::control::Way, 1> next_rigid3_seek{{
     {"read the world at the frame returned to", "{\"op\":\"rigid3.observe\"}"},
 }};
 
-// Read a 3D rigid world's bodies, joints, characters and what touched what, cast a ray or a shape into it, push a body, drive a joint's motor, walk and jump a character, step it, return to a frame, and ask what would be.
+// Read a 3D rigid world's bodies, joints, characters and what touched what, cast a ray or a shape into it, push a body, drive a joint's motor, walk and jump a character, step it, return to a frame, and ask what would be. A place is metres, `[x, y, z]` with y up. The same requests give the same hash, on every platform and with any number of workers.
 inline constexpr std::array<mlibs::control::CatalogEntry, 14> catalog{{
     {{"rigid3.observe", openas::Effect::read, false}, "The frame, the state's hash, how many bodies (and how many awake), joints and characters, and what began and ended touching in the last step (a sensor's overlaps marked `sensor`)", parameters_rigid3_observe, "json", mlibs::control::Cost::instant, "", false, false, false, examples_rigid3_observe},
     {{"rigid3.bodies", openas::Effect::read, false}, "Each body's id, kind, place, turn, velocity and whether it is awake, in the order made", {}, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_rigid3_bodies},
@@ -159,24 +159,34 @@ inline constexpr std::array<std::string_view, 2> steps_ask_before_pushing{{
     "{\"op\":\"rigid3.branch\",\"steps\":30,\"body\":1,\"impulse\":[0,400,0]}",
     "{\"op\":\"rigid3.observe\"}",
 }};
-inline constexpr std::array<mlibs::control::Task, 5> guide_tasks{{
-    {"see-what-is-there", "Read the bodies, then what lies straight down from above", steps_see_what_is_there},
-    {"push-and-watch", "Push a body, step the world, and read what it struck", steps_push_and_watch},
-    {"walk-a-character", "Walk a character, step, and read where it stands", steps_walk_a_character},
-    {"turn-a-motor", "Read the joints, drive a hinge's motor, step, and read its angle", steps_turn_a_motor},
-    {"ask-before-pushing", "See what a push would do some steps ahead, the world itself untouched", steps_ask_before_pushing},
+inline constexpr std::array<std::string_view, 1> steps_ask_whether_it_fits{{
+    "{\"op\":\"rigid3.cast\",\"shape\":\"sphere\",\"radius\":0.5,\"from\":[0,20,0],\"to\":[0,-20,0]}",
 }};
-inline constexpr mlibs::control::Guide guide{"Read a 3D rigid world's bodies, joints, characters and what touched what, cast a ray or a shape into it, push a body, drive a joint's motor, walk and jump a character, step it, return to a frame, and ask what would be.", guide_tasks};
+inline constexpr std::array<std::string_view, 3> steps_go_back_and_try_otherwise{{
+    "{\"op\":\"rigid3.step\",\"steps\":30}",
+    "{\"op\":\"rigid3.seek\",\"frame\":120}",
+    "{\"op\":\"rigid3.observe\"}",
+}};
+inline constexpr std::array<mlibs::control::Task, 7> guide_tasks{{
+    {"see-what-is-there", "Read the bodies, then what lies straight down from above", steps_see_what_is_there, "Look first: `rigid3.observe` gives the frame, the hash, how many bodies are awake and what touched what in the last step; rest is `awake` falling to 0 over several steps, not one reading. `rigid3.bodies` gives each body's id, place and velocity. To find a body by where it is, `rigid3.ray` from above (or along a line of sight) names the first body it meets."},
+    {"push-and-watch", "Push a body, step the world, and read what it struck", steps_push_and_watch, "`rigid3.push` gives an impulse on the next step; `rigid3.step` plays it on. What the push struck is in the contacts of the steps after `effective`."},
+    {"walk-a-character", "Walk a character, step, and read where it stands", steps_walk_a_character, "`rigid3.where` first (its id, feet, ground); `rigid3.move` sets the walk it keeps until told otherwise; `rigid3.jump` acts only from the ground, and its answer says whether it stands now. A character's state is a step's output: read `rigid3.ground` after `rigid3.step`, not right after `rigid3.move` or `rigid3.jump`."},
+    {"turn-a-motor", "Read the joints, drive a hinge's motor, step, and read its angle", steps_turn_a_motor, "`rigid3.joints` lists each joint with its value (a hinge's angle, a slider's place, a rope's length); `rigid3.drive` sets a hinge's or slider's motor (`velocity` or `position`, a `target`) from the next step. A rope, a point, a cone or a fixed joint has no motor and says so."},
+    {"ask-before-pushing", "See what a push would do some steps ahead, the world itself untouched", steps_ask_before_pushing, "Before pushing, ask `rigid3.branch` with the same `body` and `impulse`: the world some steps ahead, itself untouched. A branch's hash is the hash of the same steps played. Compare branches rather than trying one and seeking back."},
+    {"ask-whether-it-fits", "Sweep a shape along a path and read the first body it meets", steps_ask_whether_it_fits, "To ask whether something fits along a path, `rigid3.cast` the shape rather than a ray."},
+    {"go-back-and-try-otherwise", "Step on, return to an earlier frame and run from there as a new branch", steps_go_back_and_try_otherwise, "To try otherwise, `rigid3.seek` back to a frame within the history kept: a seek reaches a frame's hash again exactly."},
+}};
+inline constexpr mlibs::control::Guide guide{"Read a 3D rigid world's bodies, joints, characters and what touched what, cast a ray or a shape into it, push a body, drive a joint's motor, walk and jump a character, step it, return to a frame, and ask what would be. A place is metres, `[x, y, z]` with y up. The same requests give the same hash, on every platform and with any number of workers.", guide_tasks};
 }  // namespace meng::dynamics::rigid3::agent
 
 // The listing (rigid3.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace meng::dynamics::rigid3::agent::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "10725\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "12933\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "rigid3",
-  "doc": "Read a 3D rigid world's bodies, joints, characters and what touched what, cast a ray or a shape into it, push a body, drive a joint's motor, walk and jump a character, step it, return to a frame, and ask what would be.",
+  "doc": "Read a 3D rigid world's bodies, joints, characters and what touched what, cast a ray or a shape into it, push a body, drive a joint's motor, walk and jump a character, step it, return to a frame, and ask what would be. A place is metres, `[x, y, z]` with y up. The same requests give the same hash, on every platform and with any number of workers.",
   "tools": [
     {"name": "rigid3.observe", "description": "The frame, the state's hash, how many bodies (and how many awake), joints and characters, and what began and ended touching in the last step (a sensor's overlaps marked `sensor`)", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"rigid3.observe"}],
@@ -229,30 +239,38 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "10725\0" "" R"li
   ],
   "tiers": [],
   "tasks": [
-    {"name": "see-what-is-there", "summary": "Read the bodies, then what lies straight down from above", "steps": [
+    {"name": "see-what-is-there", "summary": "Read the bodies, then what lies straight down from above", "doc": "Look first: `rigid3.observe` gives the frame, the hash, how many bodies are awake and what touched what in the last step; rest is `awake` falling to 0 over several steps, not one reading. `rigid3.bodies` gives each body's id, place and velocity. To find a body by where it is, `rigid3.ray` from above (or along a line of sight) names the first body it meets.", "steps": [
       {"op":"rigid3.observe"},
       {"op":"rigid3.bodies"},
       {"op":"rigid3.ray","from":[0,20,0],"to":[0,-20,0]}
     ]},
-    {"name": "push-and-watch", "summary": "Push a body, step the world, and read what it struck", "steps": [
+    {"name": "push-and-watch", "summary": "Push a body, step the world, and read what it struck", "doc": "`rigid3.push` gives an impulse on the next step; `rigid3.step` plays it on. What the push struck is in the contacts of the steps after `effective`.", "steps": [
       {"op":"rigid3.push","body":1,"impulse":[0,400,0]},
       {"op":"rigid3.step","steps":30},
       {"op":"rigid3.observe"}
     ]},
-    {"name": "walk-a-character", "summary": "Walk a character, step, and read where it stands", "steps": [
+    {"name": "walk-a-character", "summary": "Walk a character, step, and read where it stands", "doc": "`rigid3.where` first (its id, feet, ground); `rigid3.move` sets the walk it keeps until told otherwise; `rigid3.jump` acts only from the ground, and its answer says whether it stands now. A character's state is a step's output: read `rigid3.ground` after `rigid3.step`, not right after `rigid3.move` or `rigid3.jump`.", "steps": [
       {"op":"rigid3.where"},
       {"op":"rigid3.move","character":1,"velocity":[2,0,0]},
       {"op":"rigid3.step","steps":60},
       {"op":"rigid3.ground"}
     ]},
-    {"name": "turn-a-motor", "summary": "Read the joints, drive a hinge's motor, step, and read its angle", "steps": [
+    {"name": "turn-a-motor", "summary": "Read the joints, drive a hinge's motor, step, and read its angle", "doc": "`rigid3.joints` lists each joint with its value (a hinge's angle, a slider's place, a rope's length); `rigid3.drive` sets a hinge's or slider's motor (`velocity` or `position`, a `target`) from the next step. A rope, a point, a cone or a fixed joint has no motor and says so.", "steps": [
       {"op":"rigid3.joints"},
       {"op":"rigid3.drive","joint":1,"mode":"velocity","target":2},
       {"op":"rigid3.step","steps":60},
       {"op":"rigid3.joints"}
     ]},
-    {"name": "ask-before-pushing", "summary": "See what a push would do some steps ahead, the world itself untouched", "steps": [
+    {"name": "ask-before-pushing", "summary": "See what a push would do some steps ahead, the world itself untouched", "doc": "Before pushing, ask `rigid3.branch` with the same `body` and `impulse`: the world some steps ahead, itself untouched. A branch's hash is the hash of the same steps played. Compare branches rather than trying one and seeking back.", "steps": [
       {"op":"rigid3.branch","steps":30,"body":1,"impulse":[0,400,0]},
+      {"op":"rigid3.observe"}
+    ]},
+    {"name": "ask-whether-it-fits", "summary": "Sweep a shape along a path and read the first body it meets", "doc": "To ask whether something fits along a path, `rigid3.cast` the shape rather than a ray.", "steps": [
+      {"op":"rigid3.cast","shape":"sphere","radius":0.5,"from":[0,20,0],"to":[0,-20,0]}
+    ]},
+    {"name": "go-back-and-try-otherwise", "summary": "Step on, return to an earlier frame and run from there as a new branch", "doc": "To try otherwise, `rigid3.seek` back to a frame within the history kept: a seek reaches a frame's hash again exactly.", "steps": [
+      {"op":"rigid3.step","steps":30},
+      {"op":"rigid3.seek","frame":120},
       {"op":"rigid3.observe"}
     ]}
   ]
@@ -261,5 +279,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "10725\0" "" R"li
 }  // namespace meng::dynamics::rigid3::agent::carried
 
 export namespace meng::dynamics::rigid3::agent {
-inline constexpr std::string_view listing{carried::listing + 23, 10725};
+inline constexpr std::string_view listing{carried::listing + 23, 12933};
 }  // namespace meng::dynamics::rigid3::agent

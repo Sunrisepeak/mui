@@ -10,7 +10,7 @@ export default defineOps({
   module: "meng.cellular.matter.agent",
   namespace: "meng::cellular::matter_agent",
   generated: "src/matter/agent",
-  doc: "Read a field of matter by material and in units, place a material, apply a quantity, ask why a cell is what it is, what happened, and what would.",
+  doc: "Read a field of matter by material and in units, place a material, apply a quantity, ask why a cell is what it is, what happened, and what would. Speak of the field as matter: materials by name, channels in their units, laws by name. Time stays the field's catalog's (`field.step`, `field.seek`), and every `matter` answer says the frame it is of. Do not guess a property: a law's condition is given as it is written.",
   operations: [
     {
       name: "matter.describe",
@@ -171,6 +171,7 @@ export default defineOps({
     {
       name: "learn-what-there-is",
       summary: "Read the materials, channels and laws of this world, then the field as it is",
+      doc: "`matter.describe` first: the materials, the channels with their units, the laws; then one material (`material`) or one law (`law`) in full, when it matters. Then look: `matter.observe` over a region gives the cells of each material, each channel's least, most and mean in its unit, and how many cells are in each named state (burning).",
       steps: [
         { op: "matter.describe" },
         { op: "matter.observe" },
@@ -179,6 +180,7 @@ export default defineOps({
     {
       name: "place-and-ask-why",
       summary: "Place a material, read the cell, and ask why it is what it is",
+      doc: "`matter.at` reads one cell, and also gives the properties its state has changed (`adjusted`: wet wood's ignition point). `matter.explain` on the cell says why it is what it is: read `records` from the first (the latest): `what` happened, by which `law`, what the law `read`, and the neighbours' parts (who `gave` what it needed, who `took` it away, what was `beside` it when something ran short), each with its own `because`, back to an `applied` or `placed` with its `by`. `depth` says how far back (2 unless said). For something that did not happen, name the law: `judged` says whether it holds now, the comparison that `fails`, and the values read. What `explain` says a law read is what `describe` says the law compares, and a record names an actor the session knows, never one a request claims.",
       steps: [
         { op: "matter.place", material: "water", region: [5, 0, 2, 1] },
         { op: "matter.at", cell: [5, 0] },
@@ -188,6 +190,7 @@ export default defineOps({
     {
       name: "heat-a-spot",
       summary: "Raise the temperature of a region and read what happened",
+      doc: "Change with `matter.place` (a region of a material, new) and `matter.apply` (a channel `set`, raised by `add` or lowered by `take`, in its unit). Each is a frame, recorded with who did it; `field.seek` to the frame before takes it back.",
       steps: [
         { op: "matter.apply", channel: "temperature", set: 900, region: [5, 0, 2, 1] },
         { op: "matter.events" },
@@ -196,8 +199,17 @@ export default defineOps({
     {
       name: "ask-what-would-happen",
       summary: "See the field some steps ahead with a material placed first, the world itself untouched",
+      doc: "Before changing anything, `matter.branch` runs some steps ahead on a copy, a material placed or a quantity applied first, and answers the materials of a region now and then, and what would happen, counted by name (`ignite`, `boil`, `freeze`). Compare two branches. A branch's `events` are the events of the same frames when they are stepped.",
       steps: [
         { op: "matter.branch", steps: 60, place: { material: "water", region: [2, 0, 8, 2] } },
+      ],
+    },
+    {
+      name: "see-what-happened-meanwhile",
+      summary: "Read what happened since the frame last known",
+      doc: "`matter.events` since the frame last known, of a `name`, in a `region`; with a `budget` the latest are kept and `more` says how many were left out.",
+      steps: [
+        { op: "matter.events", since: 1 },
       ],
     },
   ],

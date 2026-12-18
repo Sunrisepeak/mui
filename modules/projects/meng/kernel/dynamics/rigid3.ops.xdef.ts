@@ -12,7 +12,7 @@ export default defineOps({
   module: "meng.dynamics.rigid3.agent",
   namespace: "meng::dynamics::rigid3::agent",
   generated: "src/rigid3/agent",
-  doc: "Read a 3D rigid world's bodies, joints, characters and what touched what, cast a ray or a shape into it, push a body, drive a joint's motor, walk and jump a character, step it, return to a frame, and ask what would be.",
+  doc: "Read a 3D rigid world's bodies, joints, characters and what touched what, cast a ray or a shape into it, push a body, drive a joint's motor, walk and jump a character, step it, return to a frame, and ask what would be. A place is metres, `[x, y, z]` with y up. The same requests give the same hash, on every platform and with any number of workers.",
   operations: [
     {
       name: "rigid3.observe",
@@ -169,6 +169,7 @@ export default defineOps({
     {
       name: "see-what-is-there",
       summary: "Read the bodies, then what lies straight down from above",
+      doc: "Look first: `rigid3.observe` gives the frame, the hash, how many bodies are awake and what touched what in the last step; rest is `awake` falling to 0 over several steps, not one reading. `rigid3.bodies` gives each body's id, place and velocity. To find a body by where it is, `rigid3.ray` from above (or along a line of sight) names the first body it meets.",
       steps: [
         { op: "rigid3.observe" },
         { op: "rigid3.bodies" },
@@ -178,6 +179,7 @@ export default defineOps({
     {
       name: "push-and-watch",
       summary: "Push a body, step the world, and read what it struck",
+      doc: "`rigid3.push` gives an impulse on the next step; `rigid3.step` plays it on. What the push struck is in the contacts of the steps after `effective`.",
       steps: [
         { op: "rigid3.push", body: 1, impulse: [0, 400, 0] },
         { op: "rigid3.step", steps: 30 },
@@ -187,6 +189,7 @@ export default defineOps({
     {
       name: "walk-a-character",
       summary: "Walk a character, step, and read where it stands",
+      doc: "`rigid3.where` first (its id, feet, ground); `rigid3.move` sets the walk it keeps until told otherwise; `rigid3.jump` acts only from the ground, and its answer says whether it stands now. A character's state is a step's output: read `rigid3.ground` after `rigid3.step`, not right after `rigid3.move` or `rigid3.jump`.",
       steps: [
         { op: "rigid3.where" },
         { op: "rigid3.move", character: 1, velocity: [2, 0, 0] },
@@ -197,6 +200,7 @@ export default defineOps({
     {
       name: "turn-a-motor",
       summary: "Read the joints, drive a hinge's motor, step, and read its angle",
+      doc: "`rigid3.joints` lists each joint with its value (a hinge's angle, a slider's place, a rope's length); `rigid3.drive` sets a hinge's or slider's motor (`velocity` or `position`, a `target`) from the next step. A rope, a point, a cone or a fixed joint has no motor and says so.",
       steps: [
         { op: "rigid3.joints" },
         { op: "rigid3.drive", joint: 1, mode: "velocity", target: 2 },
@@ -207,8 +211,27 @@ export default defineOps({
     {
       name: "ask-before-pushing",
       summary: "See what a push would do some steps ahead, the world itself untouched",
+      doc: "Before pushing, ask `rigid3.branch` with the same `body` and `impulse`: the world some steps ahead, itself untouched. A branch's hash is the hash of the same steps played. Compare branches rather than trying one and seeking back.",
       steps: [
         { op: "rigid3.branch", steps: 30, body: 1, impulse: [0, 400, 0] },
+        { op: "rigid3.observe" },
+      ],
+    },
+    {
+      name: "ask-whether-it-fits",
+      summary: "Sweep a shape along a path and read the first body it meets",
+      doc: "To ask whether something fits along a path, `rigid3.cast` the shape rather than a ray.",
+      steps: [
+        { op: "rigid3.cast", shape: "sphere", radius: 0.5, from: [0, 20, 0], to: [0, -20, 0] },
+      ],
+    },
+    {
+      name: "go-back-and-try-otherwise",
+      summary: "Step on, return to an earlier frame and run from there as a new branch",
+      doc: "To try otherwise, `rigid3.seek` back to a frame within the history kept: a seek reaches a frame's hash again exactly.",
+      steps: [
+        { op: "rigid3.step", steps: 30 },
+        { op: "rigid3.seek", frame: 120 },
         { op: "rigid3.observe" },
       ],
     },

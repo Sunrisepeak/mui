@@ -2,7 +2,7 @@
   "kind": "omui.ops",
   "version": 2,
   "product": "field",
-  "doc": "Read a field of cells as numbers, place values in it, step it, return to a frame, ask what would be, and who changed a cell.",
+  "doc": "Read a field of cells as numbers, place values in it, step it, return to a frame, ask what would be, and who changed a cell. Ask `subjects` first: the subject `field` says what it can do (observation within a budget, control, time, preview, causes) and what it cannot (the source of what it puts out, history). Where the field is of matter, a second subject, `matter`, is beside it: use that one for everything but time. What a channel means (a material, a temperature, a count) is the program's: read its owner's notes, do not guess from values. What the field looks like on screen is its presenter's (present) and the renderer's.",
   "tools": [
     {"name": "field.observe", "description": "The frame, the steps run, the state's hash, the field's shape, and each channel of a region as numbers: least, most, sum, cells not zero", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"field.observe"}],
@@ -31,21 +31,27 @@
   ],
   "tiers": [],
   "tasks": [
-    {"name": "read-the-field", "summary": "Read the field's channels in brief, then one channel's cells in a region", "steps": [
+    {"name": "read-the-field", "summary": "Read the field's channels in brief, then one channel's cells in a region", "doc": "Read numbers before cells: `field.observe` with no region gives the shape, the frame, the steps run and each channel as numbers; over the region in question it gives least, most, sum and cells not zero, which tells where something is. Narrow the region, then `field.cells` reads the few cells that matter (4096 at most a request). With many channels, give a `budget`: channels are left out from the last and `more` says how many. A refusal says why (a region outside the field, more cells than a request reads, a budget below the least answer): ask for less, do not repeat it.", "steps": [
       {"op":"field.observe"},
       {"op":"field.cells","channel":0,"region":[0,0,4,4]}
     ]},
-    {"name": "place-step-and-look", "summary": "Place a value, step the rules, and read what became of it", "steps": [
+    {"name": "place-step-and-look", "summary": "Place a value, step the rules, and read what became of it", "doc": "`field.place` sets one channel over a region and is a frame of its own; `field.step` runs the program. Their answers give the frame and the hash, and the same requests give the same hash: run a sequence twice and compare. What must be conserved (a material's sum) is checked with `field.observe`'s `sum` before and after.", "steps": [
       {"op":"field.place","channel":0,"value":1,"region":[9,0,1,3]},
       {"op":"field.step","steps":5},
       {"op":"field.observe"}
     ]},
-    {"name": "ask-what-would-be", "summary": "See the field some steps ahead with a value placed first, the field itself untouched", "steps": [
+    {"name": "ask-what-would-be", "summary": "See the field some steps ahead with a value placed first, the field itself untouched", "doc": "Before changing the field, ask `field.branch` what would be: a value placed and some steps run on a copy, observed over the region that matters. It never changes the field, and its hash is the hash of the same frames played. Compare two branches rather than trying one and seeking back.", "steps": [
       {"op":"field.branch","steps":8,"channel":0,"value":1,"place":[0,0,16,1]}
     ]},
-    {"name": "ask-who-changed-a-cell", "summary": "Place a value and ask who changed a cell, and what the last step did to it", "steps": [
+    {"name": "ask-who-changed-a-cell", "summary": "Place a value and ask who changed a cell, and what the last step did to it", "doc": "`field.explain` names who changed a cell and what the last step did to it. Which rule wrote a cell of a field of plain rules is not here (a field of matter says which law, in the matter catalog). The record keeps the last so many things (`kept`); what is older is gone.", "steps": [
       {"op":"field.place","channel":0,"value":1,"region":[10,3,3,1]},
       {"op":"field.explain","cell":[11,3]}
+    ]},
+    {"name": "go-back-and-try-otherwise", "summary": "Step on, return to an earlier frame and run from there as a new branch", "doc": "To try otherwise, `field.seek` back to a frame within the history kept (`earliest` … `latest`): what is run from there is a new branch, and a seek back drops what came after.", "steps": [
+      {"op":"field.step","steps":5},
+      {"op":"field.seek","frame":1},
+      {"op":"field.step","steps":5},
+      {"op":"field.observe"}
     ]}
   ]
 }

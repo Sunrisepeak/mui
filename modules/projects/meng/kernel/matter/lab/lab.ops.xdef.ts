@@ -14,7 +14,7 @@ export default defineOps({
   module: "meng.matter.lab",
   namespace: "meng::matter::lab",
   generated: "src",
-  doc: "Design matter: change a material's row or a law and see the same scene under the new definition, try a change before making it, keep every step as a commit, and hold the part you are working on. The scene is its edits — what was placed and applied, each at its step: a change of the definition plays it again to its last edit, and steps run on after that are the running world's, not the scene's.",
+  doc: "Design matter: change a material's row or a law and see the same scene under the new definition, try a change before making it, keep every step as a commit, and hold the part you are working on. The scene is its edits — what was placed and applied, each at its step: a change of the definition plays it again to its last edit, and steps run on after that are the running world's, not the scene's. A lab's session has four subjects: `lab` (the design, this catalog), `matter` (what is there, why, what would be), `field` (time) and `frame` (the picture); each, asked to describe itself, lists its operations. Time is the field's (`field.step`, `field.seek`; a seek back drops the scene's edits made after it). Definitions are JSON snapshots, what a `*.matter.xdef.ts` evaluates to (`xdef snapshot`); the lab writes `world.matter.xdef.json` and `world.appearance.xdef.json` beside its sources for a world to load. Bodies (soft and rigid) are dynamics'; the lab's field is the lattice.",
   operations: [
     {
       name: "lab.describe",
@@ -252,6 +252,7 @@ export default defineOps({
     {
       name: "read-the-definition",
       summary: "Read what the definition is made of, then one material's row",
+      doc: "`lab.describe` gives the sources (a material a file, `laws.json`, `look.json`, `scene.json`), the world's shape and steps, the branch and commit shown, whether there are changes not committed, and the claims held; with others at the lab, read `claims` first. `matter.describe` says what the definition holds (materials, channels with their units, laws as written). A property that is not certain is read from the material's row (`lab.read`), not guessed. The same sources and the same steps are the same bits: `lab.describe`'s world hash on another machine, or after the directory is opened again, says so.",
       steps: [
         { op: "lab.describe" },
         { op: "lab.read", path: "materials/wood.json" },
@@ -260,6 +261,7 @@ export default defineOps({
     {
       name: "try-before-changing",
       summary: "See the same scene under a changed row, beside the scene as it is, nothing changed",
+      doc: "Before changing a row, `lab.try` plays the scene under the change and under what runs, some `steps` on: `differ` (cells whose material is another), `materials` and `happened`, each `[as it is, as it would be]`. Try two values rather than making one and reverting. What `lab.try` says is what the change does: the same `materials`, the same `differ`.",
       steps: [
         { op: "lab.try", material: "wood", properties: { ignition: 5000 }, steps: 40 },
       ],
@@ -267,6 +269,7 @@ export default defineOps({
     {
       name: "change-a-material-and-ask-why",
       summary: "Change a property of a material, see the commit it made, and ask who set the property and why",
+      doc: "Change one thing at a time: `lab.material` (a row's properties; `null` takes one away; `look` is the row's colour), `lab.law` (one law by name), `lab.edit` (a source's whole text). The answer says what the change did to the world at the same step; `intent` becomes the commit's message, so it says what the change is for. A new material is a row: its properties, what it becomes (`burnt`, `melted`, `boiled`, `frozen`: other materials' names) and a `look`. It needs no law, as the laws read properties: a law that would name the material means a property is missing, and the property is added. A change that is refused changed nothing, and says where: the source and the place in it (`materials/coal.json /burnt`, `laws.json /4/when`, `scene.json /edits/2`). `lab.explain` on a part gives the commits that changed it (who, what for, the lines); with `property`, the line that says it now and who wrote it.",
       steps: [
         { op: "lab.material", name: "wood", properties: { ignition: 600 }, intent: "wood lights sooner" },
         { op: "lab.history", limit: 3 },
@@ -276,6 +279,7 @@ export default defineOps({
     {
       name: "take-a-change-back",
       summary: "Make a change, compare it with the commit before, and go back to that commit",
+      doc: "`lab.revert` to `HEAD~1` puts a commit's sources back as a new commit: nothing is lost. `lab.diff` shows the lines of the difference.",
       steps: [
         { op: "lab.material", name: "wood", properties: { ignition: 600 }, intent: "wood lights sooner" },
         { op: "lab.diff", from: "HEAD~1" },
@@ -285,10 +289,38 @@ export default defineOps({
     {
       name: "hold-the-part-you-work-on",
       summary: "Say which part you are working on so others do not write over it, and let it go",
+      doc: "Working beside others, `lab.claim` the part about to be changed (`materials/<name>`, `laws/<name>`, `look`, `scene`), with an `intent` another can read. It is a lease: claim again to renew it, and `lab.release` when done. A refusal with `conflict` says who holds the part and for how long: work on another part, or wait, and do not retry in a loop.",
       steps: [
         { op: "lab.claim", part: "materials/wood", intent: "tuning how wood burns" },
         { op: "lab.claims" },
         { op: "lab.release", part: "materials/wood" },
+      ],
+    },
+    {
+      name: "keep-the-scene",
+      summary: "Keep a scene worth returning to as a commit",
+      doc: "The scene is set with `matter.place` and `matter.apply` and run with `field.step` (the matter and field catalogs). Every edit is kept in `scene.json` with its step and who made it, and the scene is played again, edit by edit, whenever the definition changes. `lab.commit` keeps a scene worth returning to.",
+      steps: [
+        { op: "lab.commit", message: "a hearth" },
+      ],
+    },
+    {
+      name: "look-at-the-lab",
+      summary: "Take the field as it looks now as a picture kept by content",
+      doc: "`lab.picture` writes a file kept by content, at any scale; `frame.capture` gives the PNG and `frame.at` a pixel and the layer that drew it, and `matter.explain` on a cell says why it is what it is.",
+      steps: [
+        { op: "lab.picture", scale: 4 },
+      ],
+    },
+    {
+      name: "work-on-a-branch",
+      summary: "Keep an alternative on a branch and bring it back, by source and by line",
+      doc: "Alternatives live on branches: `lab.branch`, `lab.switch` (commit first), `lab.merge`, by source and by line, so two materials added on two branches are both there. A merge that says both changed the same lines names the sources: agree on one side (`lab.diff` shows the lines), commit, merge again.",
+      steps: [
+        { op: "lab.branch", name: "resins" },
+        { op: "lab.switch", to: "resins" },
+        { op: "lab.switch", to: "main" },
+        { op: "lab.merge", from: "resins" },
       ],
     },
   ],

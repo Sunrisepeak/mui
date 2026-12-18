@@ -113,7 +113,7 @@ jobs:
           gcc -std=c99 -Wall -Wextra -pedantic -Werror -Ispec/include -fsyntax-only tools/lint/abi_c99.c
           g++ -std=c++11 -Wall -Wextra -pedantic -Werror -Ispec/include -x c++ -fsyntax-only tools/lint/abi_c99.c
 
-  # The split drill (design 2026-12-17 SP7, D-55): every repository of mui.repos.xdef.ts but mui exported beside
+  # The split drill (design 2026-12-17 SP7, D-55): every repository of system.repos.xdef.ts but mui exported beside
   # the others (mui-system split --all), each tested as a workspace of its own, one row per repository. A lower
   # repository is reached beside it by path, as its git address and commit will reach it after the cut-over;
   # whatever a repository needs and does not declare is missing there, and its build or a test says so.

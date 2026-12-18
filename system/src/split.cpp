@@ -40,10 +40,6 @@ std::string relative(std::string_view to, std::string_view from) {
     return text.empty() ? std::string(".") : text;
 }
 
-// The system's own repository (what stays in mui: its records, the release's tables), for a link that leaves the
-// repository a document is exported to and lands in none.
-constexpr std::string_view system_address = "https://github.com/Sunrisepeak/mui";
-
 // Where a directory of this tree lands when it is no mapping of its own: a project's directory is its repository's
 // root (its identity lands there); else the one directory every mapping under it lands in, when there is one.
 std::optional<repos::Landing> directory_landing(const repos::Table& table, std::string_view at) {
@@ -67,7 +63,8 @@ std::optional<repos::Landing> directory_landing(const repos::Table& table, std::
 }
 
 // A document's relative links, written for where it lies here, rewritten for where it lands (design 2026-12-17 SP7):
-// a file of the same repository by its path there, another repository's by its address, what stays in mui by mui's.
+// a file of the same repository by its path there, another repository's by its address. A link to what stays here
+// (the records, the release's tables: this tree is internal, no repository names it) is taken out, its text kept.
 // Addresses, anchors and fenced blocks are left as they are; `address_of_repository` gives a repository's address.
 std::string relinked(std::string_view text, std::string_view here, std::string_view there, std::string_view repository, const repos::Table& table,
                      const std::function<std::string(const std::string&)>& address_of_repository) {
@@ -86,23 +83,22 @@ std::string relinked(std::string_view text, std::string_view here, std::string_v
         // tools/), before the prefix that holds it.
         auto landed = directory_landing(table, at);
         if (!landed) landed = table.place(at);
-        if (!landed) return std::format("{}/blob/main/{}{}", system_address, at, rest);
+        if (!landed) return std::string();  // stays here: no link
         const std::string& name = table.repositories[landed->repository].name;
-        if (const auto system = table.place(repos::table_file); system && system->repository == landed->repository)
-            return std::format("{}/blob/main/{}{}", system_address, at, rest);  // what stays in mui
+        if (const auto system = table.place(repos::table_file); system && system->repository == landed->repository) return std::string();
         if (name == repository) {
             std::string near = relative(landed->path, from_there);
             if (file.ends_with('/') && !near.ends_with('/')) near += '/';
             return near + rest;
         }
         const std::string address = address_of_repository(name);
-        if (address.empty()) return std::format("{}/blob/main/{}{}", system_address, at, rest);
+        if (address.empty()) return std::string();
         return std::format("{}/blob/main/{}{}", address, landed->path, rest);
     };
     std::string out;
     out.reserve(text.size());
     bool fenced = false;
-    static const std::regex inline_link(R"(\]\(([^()\s]+)((?:\s+"[^"]*")?)\))");
+    static const std::regex inline_link(R"((!?)\[([^\]]*)\]\(([^()\s]+)((?:\s+"[^"]*")?)\))");
     static const std::regex reference(R"(^(\s{0,3}\[[^\]]+\]:\s*)(\S+)(.*)$)");
     for (auto part : std::views::split(text, '\n')) {
         std::string line(part.begin(), part.end());
@@ -111,14 +107,18 @@ std::string relinked(std::string_view text, std::string_view here, std::string_v
         if (!fenced) {
             std::smatch found;
             if (std::regex_match(line, found, reference)) {
-                if (const auto target = rewritten(found[2].str())) line = found[1].str() + *target + found[3].str();
+                if (const auto target = rewritten(found[2].str())) {
+                    if (target->empty()) continue;  // a definition of a link to what stays here: dropped
+                    line = found[1].str() + *target + found[3].str();
+                }
             } else {
                 std::string done;
                 auto from = line.cbegin();
                 for (std::sregex_iterator it(line.begin(), line.end(), inline_link), end; it != end; ++it) {
                     done.append(from, (*it)[0].first);
-                    const auto target = rewritten((*it)[1].str());
-                    done += std::format("]({}{})", target.value_or((*it)[1].str()), (*it)[2].str());
+                    const auto target = rewritten((*it)[3].str());
+                    if (target && target->empty()) done += (*it)[2].str();  // its text alone
+                    else done += std::format("{}[{}]({}{})", (*it)[1].str(), (*it)[2].str(), target.value_or((*it)[3].str()), (*it)[4].str());
                     from = (*it)[0].second;
                 }
                 done.append(from, line.cend());
@@ -346,8 +346,7 @@ std::expected<void, std::string> write(const fs::path& root, const Plan& plan, c
     for (const auto& [_, there] : plan.members)
         if (!there.empty()) listed += std::format("    \"{}\",\n", there);
     std::string manifest = root_package.empty()
-                               ? std::format("# {}: a repository of the meng-engine system, exported from mui by `{} split` (design 2026-12-17).\n",
-                                             plan.repository, run::program_name())
+                               ? std::format("# {}: a repository of the meng engine; its members below (design 2026-12-17 §4.3).\n", plan.repository)
                                : root_package + (root_package.ends_with('\n') ? "" : "\n");
     if (!listed.empty() || root_package.empty()) manifest += std::format("\n[workspace]\nmembers = [\n{}]\n", listed);
     if (const auto tables = workspace_tables(read(root / "mcpp.toml")); !tables.empty()) manifest += "\n" + tables;

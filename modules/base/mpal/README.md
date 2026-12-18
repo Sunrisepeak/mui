@@ -57,7 +57,7 @@ Preview. Done: `notify` (Linux, Windows, macOS), `pick` (Linux's desktop portal)
 
 ## In the system
 
-Layer 0, beside mlibs: above `mcpplibs.os` (openkal → os → mpal), it depends on nothing of the system but its tool on mlibs.devtools. Used by [omui](https://github.com/meng-engine/omui)'s desktop host (notifications, the file chooser, the person's preferences). The train: [mui](https://github.com/Sunrisepeak/mui).
+Layer 0, beside mlibs: above `mcpplibs.os` (openkal → os → mpal), it depends on nothing of the system but its tool on mlibs.devtools. Used by [omui](https://github.com/meng-engine/omui)'s desktop host (notifications, the file chooser, the person's preferences).
 
 ## Licence
 

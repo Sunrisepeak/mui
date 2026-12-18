@@ -59,7 +59,7 @@ Preview (0.1.0). Not yet: pages and layouts written as TypeScript views, code hi
 
 ## In the system
 
-Layer 4, a framework on omui beside the game layer: neither knows the other (D-275). Depends on [omui](https://github.com/meng-engine/omui) (views, the semantic tree, the headless host, the base and Markdown components) and [mlibs](https://github.com/meng-engine/mlibs) (`mlibs.markdown`, `mlibs.agent`, `mlibs.text.fonts`, `mlibs.delivery`); nothing of meng. Used by the [site](https://github.com/meng-engine/site). The train: [mui](https://github.com/Sunrisepeak/mui).
+Layer 4, a framework on omui beside the game layer: neither knows the other (D-275). Depends on [omui](https://github.com/meng-engine/omui) (views, the semantic tree, the headless host, the base and Markdown components) and [mlibs](https://github.com/meng-engine/mlibs) (`mlibs.markdown`, `mlibs.agent`, `mlibs.text.fonts`, `mlibs.delivery`); nothing of meng. Used by the [site](https://github.com/meng-engine/site).
 
 ## Licence
 

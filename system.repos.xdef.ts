@@ -4,7 +4,7 @@
 // Who a repository is (its layer, its address, the repositories it depends on) is its identity's — the
 // `<name>.project.xdef.ts` that lands at its root — not this table's (D-310). Read by the lint (`repo-dag`)
 // and by the export (SP7).
-import { defineRepos } from "mui/define";
+import { defineRepos } from "mlibs/define";
 
 // `from/<name>` → `to/<name>` for each name.
 const each = (from: string, to: string, names: string[]) =>
@@ -157,7 +157,7 @@ export default defineRepos({
                 "README.md": "README.md",
                 "README.zh.md": "README.zh.md",
                 "mcpp.toml": "mcpp.toml",
-                "mui.repos.xdef.ts": "mui.repos.xdef.ts",
+                "system.repos.xdef.ts": "system.repos.xdef.ts",
                 "train.xdef.json": "train.xdef.json",  // the system at one set of commits (D-296), written by `mui-system cutover`
                 "system": "system",
                 "mcpp/README.md": "mcpp/README.md",

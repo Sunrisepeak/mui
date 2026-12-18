@@ -1,5 +1,5 @@
 // showcase.devtools.program: the showcase's own commands — the benchmarks against the best of each field (bench) — for
-// showcase-devtools and for the programs that compose it (mui-system).
+// showcase-devtools and for the programs that compose it (the system's tool).
 export module showcase.devtools.program;
 
 import std;

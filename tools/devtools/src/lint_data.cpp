@@ -178,7 +178,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
         for (const auto& file : files)
             if (file.ends_with(governed.suffix)) documents.push_back(file);
         if (documents.empty()) continue;
-        // The specification's schemas: in the tree (mui's submodule) or beside it (a repository's checkout of it).
+        // The specification's schemas: in the tree (a submodule) or beside it (a repository's checkout of it).
         std::error_code missing;
         const std::string_view spec = workspace.own.empty() || fs::exists(root / "spec" / "schema", missing) ? "spec" : "../spec";
         const std::string schema_path = std::format("{}/schema/{}", spec, governed.schema);
@@ -849,7 +849,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             // A suite's own tests that run it (against a reference, or on another backend) are a runner too.
             std::error_code missing;
             if (reason == "suite" && std::filesystem::is_directory(root / path_of(member.path) / "tests", missing)) ++users;
-            // Its users are counted where every repository's packages are (mui): a repository of its own sees its own alone.
+            // Its users are counted where every repository's packages are (the system's tree): a repository of its own sees its own alone.
             if ((reason == "library" || reason == "suite") && users < 2 && workspace.own.empty())
                 add("packages", where,
                     std::format("separate says {}, but {} member(s) use it: a {} stands apart when two or more do; merge it into its consumer "
@@ -942,7 +942,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
 
     // splittable (plan §4.5, D-55): a project names nothing of the repository's own tools/ — no manifest, source or
     // document of it reaches there by a relative path — so it can leave as a repository of its own. A tool that lands
-    // in a repository of the split (mui.repos.xdef.ts: mlibs' tools/devtools) is that repository's, reached as any of
+    // in a repository of the split (system.repos.xdef.ts: mlibs' tools/devtools) is that repository's, reached as any of
     // its packages is (lint repo-dag holds the edge); what lands in the table's own repository, or nowhere, is not.
     {
         constexpr std::array texts{".md", ".toml", ".cpp", ".cppm", ".ts", ".json", ".mcpp", ".slang"};
@@ -1028,7 +1028,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
                    (file.starts_with("showcase/") && file.ends_with("/README.md")) || (file.starts_with("examples/") && file.ends_with("/README.md"));
         };
         std::map<std::string, std::string> claimed;  // id → where it is said
-        // The ledger is the system's (mui keeps it): a repository of its own still marks each ratio, and mui checks the marks.
+        // The ledger is the system's (the system's tree keeps it): a repository of its own still marks each ratio, and the system's tree checks the marks.
         const auto ledger_text = read_text(root / path_of(where));
         const bool ledger_here = ledger_text.has_value() || workspace.own.empty();
         const auto ledger = mlibs::json::Document::parse(ledger_text.value_or("{}"), std::string(where));

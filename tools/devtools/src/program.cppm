@@ -1,7 +1,7 @@
 // mlibs.devtools.program — a repository's tool made of parts (design 2026-12-17 §5.1, D-312): mlibs.devtools' own
 // commands (the lint, govern, ci and its lanes, api, docs, closure, llvm, consumer, gpu, lead, incremental, rename)
 // and the commands each part adds, one command line. `mcpp run` runs no program of a dependency, so every repository
-// has a thin program of its own on this: mlibs-devtools here, `<repository>-devtools` in each repository, mui-system
+// has a thin program of its own on this: mlibs-devtools here, `<repository>-devtools` in each repository, the system's tool
 // for the whole tree before the cut-over.
 export module mlibs.devtools.program;
 

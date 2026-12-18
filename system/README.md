@@ -4,7 +4,7 @@
 
 | Command | |
 |---|---|
-| `split` | a repository of `mui.repos.xdef.ts` exported as a tree of its own: its files where they land, its members' dependencies on lower repositories rewritten (beside it by path, or by address and commit); `split --all --test` tests each written repository as its own workspace (the drill) |
+| `split` | a repository of `system.repos.xdef.ts` exported as a tree of its own: its files where they land, its members' dependencies on lower repositories rewritten (beside it by path, or by address and commit); `split --all --test` tests each written repository as its own workspace (the drill) |
 | `release` | the release channel: the templates' closure and its index entries, the tool and the runtime as a release ships them, the release tried as a new user meets it |
 | `platforms` | the platform pages from `docs/release.platforms.xdef.json` |
 | `local [MEMBER…]` | CI's matrix on this one Linux machine, for when hosted runners are unavailable (wine for the Windows row) |

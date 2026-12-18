@@ -12,8 +12,8 @@ This repository's open tasks and reds, at most 200 lines; a row a task (at most 
 | ST6 delivery | done (published) | `mlibs.delivery` (preview): a file as stored and as sent, budgets by pattern, the delivery manifest; a route readable at most 100,000 B sent or the build fails naming it |
 | RL4 (RC3.11) project rules and profiles | in progress | `mlibs.project` (preview): general and workspace rules; profiles are owners' data (`*.profile.xdef.ts`: conditions over a package, with doc and fix). Owed: the templates from the release (RC3.1) |
 | SP4 (D-312) the tools by repository | in progress | `mlibs.devtools` (lint, ci, govern, api, docs, closure, consumer, lead, gpu; `mlibs-devtools`) is the base of each repository's own tool; the lint's data (capability owners, licences) is carried by each repository. Next: each repository's lanes data |
-| SP6 its repository's shape | done (local) | README, twin, AGENTS, STATUS, docs/, the export's `modules/` and `tests/` READMEs; `mui-system split mlibs` writes them at the root |
+| SP6 its repository's shape | done (local) | README, twin, AGENTS, STATUS, docs/, the export's `modules/` and `tests/` READMEs; the export writes them at the root |
 
 ## Reds
 
-None open of this repository's own. The environment rows that touch every repository's CI (9, 50, 67) are in the system's list in [mui](https://github.com/Sunrisepeak/mui).
+None open of this repository's own. The environment rows that touch every repository's CI (9, 50, 67) are in the system's list.

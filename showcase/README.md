@@ -58,7 +58,7 @@ Preview, except fighting, Glade and Swarm (experimental) and the benchmarks (sta
 
 ## In the system
 
-Layer 5, a product: depends on [mlibs](https://github.com/meng-engine/mlibs), [mpal](https://github.com/meng-engine/mpal), [mrender](https://github.com/meng-engine/mrender), [hanim](https://github.com/Sunrisepeak/hanim), [omui](https://github.com/meng-engine/omui), [gongfu](https://github.com/meng-engine/gongfu), [oweb](https://github.com/meng-engine/oweb) and [meng](https://github.com/meng-engine/meng); nothing depends on it. A work consumes public capability only; a gap goes back to the owner. The train: [mui](https://github.com/Sunrisepeak/mui).
+Layer 5, a product: depends on [mlibs](https://github.com/meng-engine/mlibs), [mpal](https://github.com/meng-engine/mpal), [mrender](https://github.com/meng-engine/mrender), [hanim](https://github.com/Sunrisepeak/hanim), [omui](https://github.com/meng-engine/omui), [gongfu](https://github.com/meng-engine/gongfu), [oweb](https://github.com/meng-engine/oweb) and [meng](https://github.com/meng-engine/meng); nothing depends on it. A work consumes public capability only; a gap goes back to the owner.
 
 ## Licence
 

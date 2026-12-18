@@ -59,7 +59,7 @@ return std::format("shown {}", *shown);
 
 ## 在系统里的位置
 
-第 0 层，与 mlibs 并列：在 `mcpplibs.os` 之上（openkal → os → mpal），除了建在 mlibs.devtools 上的工具，不依赖系统里的任何东西。使用它的是 [omui](https://github.com/meng-engine/omui) 的桌面宿主（通知、文件选择、人的偏好）。列车：[mui](https://github.com/Sunrisepeak/mui)。
+第 0 层，与 mlibs 并列：在 `mcpplibs.os` 之上（openkal → os → mpal），除了建在 mlibs.devtools 上的工具，不依赖系统里的任何东西。使用它的是 [omui](https://github.com/meng-engine/omui) 的桌面宿主（通知、文件选择、人的偏好）。
 
 ## 许可
 

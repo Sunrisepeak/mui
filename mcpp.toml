@@ -1,7 +1,7 @@
 # The workspace of every member. Each member has its own mcpp.toml and depends
 # on others only by `path`, so any of them can move to its own repository
 # (D-41; the split's export writes a lower repository's as `git` and `rev`,
-# mui.repos.xdef.ts). The umbrella package users name is
+# system.repos.xdef.ts). The umbrella package users name is
 # modules/projects/omui/sdk; this manifest declares no package (convergence
 # plan §9.2).
 # The workspace's tools, from xlings, installed for the verbs that need them:

@@ -212,8 +212,8 @@ UTest cases{"shader", [] {
         using V = std::vector<std::string>;
         expect(depfile_prerequisites("out.spv: a.slang b\\ c.slang\n") == V{"a.slang", "b c.slang"});
         // slangc on Windows: the drive's colon escaped, backslash separators kept.
-        expect(depfile_prerequisites("D\\:/a/x.spv: D\\:/a/mui/shaders/ui.slang \\\r\n  D\\:\\a\\inc\\common.slang\r\n") ==
-              V{"D:/a/mui/shaders/ui.slang", "D:\\a\\inc\\common.slang"});
+        expect(depfile_prerequisites("D\\:/a/x.spv: D\\:/a/repo/shaders/ui.slang \\\r\n  D\\:\\a\\inc\\common.slang\r\n") ==
+              V{"D:/a/repo/shaders/ui.slang", "D:\\a\\inc\\common.slang"});
         expect(depfile_prerequisites("C:/out/x.spv: C:/src/x.slang \\\n C:/src/y.slang\n") == V{"C:/src/x.slang", "C:/src/y.slang"});
         expect(depfile_prerequisites("x: a$$b \\#c\nother: d\n") == V{"a$b", "#c"});
         expect(depfile_prerequisites("no rule here").empty());

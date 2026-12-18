@@ -1,6 +1,6 @@
 # tools
 
-mlibs' tools: what every repository of the system checks itself with. A project's own tools live with the project (omui's command line, MCP server and generator in its `tools/`); the system's tool, `mui-system`, lives in the system's repository.
+mlibs' tools: what every repository of the system checks itself with. A project's own tools live with the project (omui's command line, MCP server and generator in its `tools/`); the system's tool lives with the system's records.
 
 | Package | |
 |---|---|

@@ -60,7 +60,7 @@ echo '{"op":"world.state"}' | swarm-play run --session game.jsonl
 
 ## 在系统里的位置
 
-第 5 层，产品：依赖 [mlibs](https://github.com/meng-engine/mlibs)、[mpal](https://github.com/meng-engine/mpal)、[mrender](https://github.com/meng-engine/mrender)、[hanim](https://github.com/Sunrisepeak/hanim)、[omui](https://github.com/meng-engine/omui)、[gongfu](https://github.com/meng-engine/gongfu)、[oweb](https://github.com/meng-engine/oweb) 与 [meng](https://github.com/meng-engine/meng)；没有谁依赖它。作品只消费公开的能力，缺口回到它的归属者。列车：[mui](https://github.com/Sunrisepeak/mui)。
+第 5 层，产品：依赖 [mlibs](https://github.com/meng-engine/mlibs)、[mpal](https://github.com/meng-engine/mpal)、[mrender](https://github.com/meng-engine/mrender)、[hanim](https://github.com/Sunrisepeak/hanim)、[omui](https://github.com/meng-engine/omui)、[gongfu](https://github.com/meng-engine/gongfu)、[oweb](https://github.com/meng-engine/oweb) 与 [meng](https://github.com/meng-engine/meng)；没有谁依赖它。作品只消费公开的能力，缺口回到它的归属者。
 
 ## 许可
 

@@ -11,7 +11,7 @@ This repository's open tasks and reds, at most 200 lines; a row a task (at most 
 | AG3 the show in the page; the site's first screen | acceptance met (steps 1–7); a side by side owed | `design.show`; a replay played as its show; a beat paced by its measured motion. `show_test`: 13.7 s, 66% still → 21.5 s, 24% (held ≤ 30%); held while unseen. Owed: a named side by side |
 | AG4 a show as a film; its sound | in progress | the show's score in the timeline: WebM 2,359,853 B with sound, 1,962,396 without; the site's score (10 bars, 100 a minute). Owed: red 181 (the browser's audio clock) |
 | AG6 cold start on the site (D-192) | done here; A waits for RL1 | a fresh session, no skill, one program: the site by its command 12 of 12 (5 commands, 9.7k fresh tokens, 24 s at the median) and by its address 12 of 12 (3; 10.2k; 15 s) |
-| SP6 its repository's shape | done (local) | README, twin, AGENTS, STATUS; the page's detail moved to `app/README.md`; `mui-system split site` writes them at the root |
+| SP6 its repository's shape | done (local) | README, twin, AGENTS, STATUS; the page's detail moved to `app/README.md`; the export writes them at the root |
 
 ## Reds
 

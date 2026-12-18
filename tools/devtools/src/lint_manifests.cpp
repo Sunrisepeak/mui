@@ -121,7 +121,7 @@ struct Projects {
 };
 
 constexpr std::string_view projects_root = "modules/projects";
-constexpr std::string_view repos_table = "mui.repos.xdef.ts";
+constexpr std::string_view repos_table = repos::table_file;
 
 const ProjectPart* project_of(const Projects& projects, std::string_view member);
 
@@ -224,7 +224,7 @@ Projects read_projects(const Workspace& workspace) {
     projects.parts.push_back({.path = "../spec", .name = "spec", .project = "spec"});  // a repository's checkout beside it
     // A repository's paths outside its identity's directory — mlibs' tools/devtools, omui's build plugins (mcpp/build:
     // a package below omui that builds with them would need omui to build), a consumer probe — are its project's, at
-    // its tier, as mui.repos.xdef.ts lands them. mui's own (the system's records and tool) are no project's.
+    // its tier, as system.repos.xdef.ts lands them. The system's own (its records and tool) are no project's.
     if (workspace.table)
         for (const auto& repository : workspace.table->repositories) {
             const auto home = std::ranges::find_if(projects.parts, [&](const ProjectPart& part) { return part.name == repository.name && part.project == repository.name; });
@@ -482,7 +482,7 @@ Workspace Workspace::read(const fs::path& root) {
         return std::string(name.substr(0, name.size() - std::string_view(".project.xdef.ts").size()));
     };
     if (workspace.table) {
-        // mui: the table's repositories, each identity where its root's file comes from.
+        // The system's tree: the table's repositories, each identity where its root's file comes from.
         for (const auto& repository : workspace.table->repositories) {
             const auto identity = workspace.table->origin(repository.name, repository.name + ".project.xdef.ts");
             add(repository.name, workspace.table->origin(repository.name, "").value_or(""),
@@ -803,7 +803,7 @@ std::vector<Problem> check_projects(const Workspace& workspace) {
     return problems;
 }
 
-// repo-dag (the split, design 2026-12-17 §4.1, §8: SP1). The repositories' table (`mui.repos.xdef.ts`, where the
+// repo-dag (the split, design 2026-12-17 §4.1, §8: SP1). The repositories' table (`system.repos.xdef.ts`, where the
 // tree has one) puts each file in one repository: the longest prefix among the repositories' paths decides,
 // `shared` files go to all, `external` paths are another organisation's repository. A repository's identity is the
 // `<name>.project.xdef.ts` that lands at its root: its layer and the projects it depends on (a part's name stands
@@ -879,12 +879,13 @@ std::vector<Problem> check_repos(const Workspace& workspace) {
         }
         if (landing == repositories[at].name + ".project.xdef.ts") identity_of[repositories[at].name] = file;
     }
-    // Each repository but this one says who it is at its root.
+    // Each repository but the system's own (the one the table lands in) says who it is at its root.
+    const std::size_t system = place(std::string(repos_table)).first;
     std::map<std::string, std::size_t> repository_of_project;  // a project's or a part's name → its repository
     std::vector<std::set<std::string>> named(repositories.size());
     for (std::size_t at = 0; at < repositories.size(); ++at) {
         const auto& repository = repositories[at];
-        if (repository.name == "mui") continue;
+        if (at == system) continue;
         const auto found = identity_of.find(repository.name);
         if (found == identity_of.end()) {
             add(std::string(repos_table), std::format("{} has no identity: the file that lands at its root as {}.project.xdef.ts (D-310)", repository.name, repository.name));
@@ -961,7 +962,7 @@ std::vector<Problem> check_repos(const Workspace& workspace) {
     std::set<std::pair<std::string_view, std::string_view>> pending_seen;
     for (const auto& member : workspace.members) {
         const auto [own, _] = place(member.path + "/mcpp.toml");
-        if (own == std::string::npos || repositories[own].name == "mui") continue;
+        if (own == std::string::npos || own == system) continue;
         for (const auto& [dependency, name, what] : edges_of(workspace, member)) {
             if (dependency.empty()) continue;
             std::string target;

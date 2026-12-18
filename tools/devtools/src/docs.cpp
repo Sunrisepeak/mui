@@ -6,6 +6,7 @@ import mcpplibs.os;
 import nlohmann.json;
 import mlibs.xdef.tool;
 import mlibs.devtools.members;
+import mlibs.devtools.repos;
 
 namespace mlibs::devtools::docs {
 
@@ -184,7 +185,11 @@ std::expected<Inventory, std::string> read(const fs::path& root) {
     if (!manifest) return std::unexpected("no mcpp.toml at the root");
     Inventory inventory;
     std::map<std::string, std::size_t> section_at;  // a README's path → its section's index
+    // The system's own packages (its tool, where the repositories' table lands) are no repository's: none of a release.
+    const auto table = repos::read(root);
+    const auto system = table && *table ? (*table)->place(repos::table_file) : std::nullopt;
     for (const auto& path : members::listed(*manifest)) {
+        if (const auto at = system ? (*table)->place(path + "/mcpp.toml") : std::nullopt; at && at->repository == system->repository) continue;
         const auto text = read_text(root / path_of(path) / "mcpp.toml");
         if (!text) continue;  // a listed member not checked out (the specification's submodule)
         toml::table data;

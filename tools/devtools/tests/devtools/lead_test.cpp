@@ -92,7 +92,7 @@ static UTest cases{"devtools.lead", [] {
 
     "the repository's lead pages are the ledger's"_test = [] {
         if (!std::filesystem::exists(root() / ".agents/docs/evaluation/lead.ledger.xdef.jsonl")) {
-            skip("no lead ledger here: the system's records stay in mui (a repository of the split)");
+            skip("no lead ledger here: the system's records are not in a repository of the split");
             return;
         }
         const auto problems = lead::problems(root());

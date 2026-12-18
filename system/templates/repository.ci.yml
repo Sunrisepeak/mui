@@ -1,8 +1,8 @@
 name: CI
 
-# {{repository}} (design 2026-12-17 §4.3, written by `mui-system split`): a push runs the lint; the workspace's tests
+# {{repository}} (design 2026-12-17 §4.3): a push runs the lint; the workspace's tests
 # run on main, by hand, and when a commit's last paragraph says `CI: test` (D-254). Its lower repositories are git
-# dependencies at the commits the train gives; mcpp builds them, and runs only this repository's tests (D-307); `lower`
+# dependencies at the commits its manifests name; mcpp builds them, and runs only this repository's tests (D-307); `lower`
 # checks them out beside it, where the lint reads their packages.
 on:
   push:

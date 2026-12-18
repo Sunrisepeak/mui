@@ -66,7 +66,7 @@ Agent 内核（`mlibs.agent`）的两个主体：帧（`frame.layers`、`frame.c
 
 ## 在系统里的位置
 
-第 1 层。依赖 [mlibs](https://github.com/meng-engine/mlibs)（`mlibs.rhi`、`mlibs.shader`、`mlibs.text`、`mlibs.image`）。使用它的有 [hanim](https://github.com/Sunrisepeak/hanim)、[omui](https://github.com/meng-engine/omui)、[meng](https://github.com/meng-engine/meng) 与 [gongfu](https://github.com/meng-engine/gongfu)。整个系统是 [meng](https://github.com/meng-engine/meng)；一起构建的那组提交是 [mui](https://github.com/Sunrisepeak/mui) 里的列车。
+第 1 层。依赖 [mlibs](https://github.com/meng-engine/mlibs)（`mlibs.rhi`、`mlibs.shader`、`mlibs.text`、`mlibs.image`）。使用它的有 [hanim](https://github.com/Sunrisepeak/hanim)、[omui](https://github.com/meng-engine/omui)、[meng](https://github.com/meng-engine/meng) 与 [gongfu](https://github.com/meng-engine/gongfu)。整个系统是 [meng](https://github.com/meng-engine/meng)。
 
 ## 许可
 

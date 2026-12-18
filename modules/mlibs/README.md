@@ -58,7 +58,7 @@ Stable except `mlibs.compose`, `mlibs.delivery`, `mlibs.dynamics`, `mlibs.projec
 
 ## In the system
 
-Layer 0: depends on nothing of the system, on the standard library and published third-party libraries. Every repository depends on it; its tool, `mlibs.devtools`, is the base of each repository's own. [mpal](https://github.com/meng-engine/mpal) is beside it, not in it. The system is [meng](https://github.com/meng-engine/meng); the commits that build together are the train in [mui](https://github.com/Sunrisepeak/mui).
+Layer 0: depends on nothing of the system, on the standard library and published third-party libraries. Every repository depends on it; its tool, `mlibs.devtools`, is the base of each repository's own. [mpal](https://github.com/meng-engine/mpal) is beside it, not in it. The system is [meng](https://github.com/meng-engine/meng).
 
 ## Licence
 

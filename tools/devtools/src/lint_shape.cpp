@@ -1,5 +1,5 @@
 // The rules over a repository's shape (design 2026-12-17 §4.3): readme, root-shape and links. A repository is read
-// where its files are in this tree — through the repositories' table in mui, at the root in a repository of its own;
+// where its files are in this tree — through the repositories' table in the system's tree, at the root in a repository of its own;
 // a tree that is neither (a planted one) has no repository's shape to hold.
 //
 // readme      its README at most 100 lines, opening with its title and its identity's sentence word for word; the
@@ -69,11 +69,11 @@ std::vector<Problem> check_shape(const Workspace& workspace) {
     const auto add = [&](std::string rule, std::string where, std::string what) { problems.push_back({std::move(rule), std::move(where), std::move(what)}); };
     std::error_code error;
 
-    // readme and root-shape: each repository this tree holds whole or maps (mui), or the one it is.
+    // readme and root-shape: each repository this tree holds whole or maps (the system's tree), or the one it is.
     const bool repositories_here = workspace.table.has_value() || !workspace.own.empty();
     if (repositories_here)
         for (const RepositoryData* data : workspace.checked()) {
-            if (data->identity.empty()) continue;  // mui itself and the specification's checkout: no repository of the split
+            if (data->identity.empty()) continue;  // the system's own and the specification's checkout: no repository of the split
             const auto file = [&](std::string_view name) { return workspace.here(data->name, name).value_or(std::string(name)); };
             // readme
             const std::string readme = file("README.md");
@@ -93,7 +93,7 @@ std::vector<Problem> check_shape(const Workspace& workspace) {
                 if (!document) add("readme", at, std::format("{} has no {} at its root", data->name, name));
                 else if (const auto count = lines_in(*document); count > most) add("readme", at, std::format("{} lines: at most {}", count, most));
             }
-            // root-shape: what lands at the root is only known in a repository of its own (mui maps it; the export is checked there)
+            // root-shape: what lands at the root is only known in a repository of its own (the system's tree maps it; the export is checked there)
             if (workspace.table) continue;
             for (const auto* name : root_files)
                 if (!fs::exists(workspace.root / name, error)) add("root-shape", name, std::format("{} has no {} at its root (design 2026-12-17 §4.3)", data->name, name));

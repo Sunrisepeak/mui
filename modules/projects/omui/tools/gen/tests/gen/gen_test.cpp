@@ -21,11 +21,11 @@ std::filesystem::path repository() {
     return at;
 }
 std::filesystem::path here() { return std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path(); }
-// The specification: the repository's spec/ (mui's submodule), or its checkout beside the repository.
+// The specification: the repository's spec/ (a submodule), or its checkout beside the repository.
 std::filesystem::path spec_dir() {
     return std::filesystem::exists(repository() / "spec" / "registry") ? repository() / "spec" : repository().parent_path() / "spec";
 }
-// A path of a project as this tree has it: under modules/projects/<name> here (mui), in the project's repository — this
+// A path of a project as this tree has it: under modules/projects/<name> in the system's tree, in the project's repository — this
 // one, or its checkout beside — where its packages are under modules/ (omui's abi is modules/abi there).
 std::filesystem::path in_project(std::string_view name, std::string_view sub) {
     const auto root = repository();

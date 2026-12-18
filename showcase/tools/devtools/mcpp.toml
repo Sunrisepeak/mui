@@ -1,7 +1,7 @@
 # showcase.devtools — the showcase's tool (design 2026-12-17 §5.1, D-312): the benchmarks against the best of each
 # field (bench: competitors, apps, windows, sites, Material 3; moved from omui.devtools) with the repositories' common
 # commands (mlibs.devtools: the lint, ci and its lanes, govern, api, docs …), as this repository's own program
-# `showcase-devtools` (`mcpp run` runs no program of a dependency); mui-system composes its commands.
+# `showcase-devtools` (`mcpp run` runs no program of a dependency); the system's tool composes its commands.
 [package]
 namespace   = "showcase"
 name        = "devtools"

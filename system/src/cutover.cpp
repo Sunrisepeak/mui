@@ -46,6 +46,15 @@ std::expected<void, std::string> replace_tree(const fs::path& clone, const fs::p
     return {};
 }
 
+// Whether an export's manifests take a commit (a repository below it, by git).
+bool taken_in(const fs::path& exported, std::string_view commit) {
+    std::error_code error;
+    for (auto it = fs::recursive_directory_iterator(exported, error); !error && it != fs::recursive_directory_iterator(); it.increment(error))
+        if (it->path().filename() == "mcpp.toml")
+            if (const auto text = mcpplibs::os::fs::read(it->path()); text && text->contains(commit)) return true;
+    return false;
+}
+
 }  // namespace
 
 std::expected<Train, std::string> read(const fs::path& root) {
@@ -113,20 +122,18 @@ int run(const fs::path& root, const Asked& asked) {
         }
         if (auto fetched = git(clone, {"fetch", "--quiet", "origin"}); !fetched) return failed(std::format("{}: fetch: {}", name, fetched.error()));
         const bool remote_design = git(clone, {"rev-parse", "--verify", "--quiet", "origin/design"}).has_value();
-        if (auto checked = git(clone, {"checkout", "--quiet", "-B", "design", remote_design ? "origin/design" : "origin/main"}); !checked)
+        if (auto checked = git(clone, {"checkout", "--quiet", "-B", "design", remote_design && !asked.restart ? "origin/design" : "origin/main"}); !checked)
             return failed(std::format("{}: checkout: {}", name, checked.error()));
         if (auto replaced = replace_tree(clone, exported); !replaced) return failed(std::format("{}: {}", name, replaced.error()));
         if (auto added = git(clone, {"add", "-A"}); !added) return failed(std::format("{}: add: {}", name, added.error()));
         const bool changed = !git(clone, {"diff", "--cached", "--quiet"}).has_value();
         if (changed) {
+            // What the commit says is the repository's own: the round, and the commits of the repositories it takes.
             std::string lower;
             for (const auto& [repository, commit] : reach.revisions)
-                if (commit.size() >= 12) lower += std::format("\n- {} {}", repository, commit.substr(0, 12));
-            const std::string message = std::format(
-                "{}: the repository exported from mui at {} (design 2026-12-17 SP9)\n\n"
-                "Written by `mui-system cutover`: the files mui.repos.xdef.ts gives {}, each where it lands; a lower\n"
-                "repository is a git dependency at the commit the train holds.{}{}",
-                name, from->substr(0, 12), name, lower.empty() ? "" : "\n\nThe train's commits of the repositories below it:", lower);
+                if (commit.size() >= 12 && taken_in(exported, commit)) lower += std::format("\n- {} {}", repository, commit.substr(0, 12));
+            const std::string message = std::format("{}: {}{}{}", name, asked.message.empty() ? "the design checkpoint" : asked.message,
+                                                    lower.empty() ? "" : "\n\nThe repositories below it, taken by git at these commits:", lower);
             if (auto committed = git(clone, {"commit", "--quiet", "-m", message}); !committed)
                 return failed(std::format("{}: commit: {}", name, committed.error()));
         }
@@ -135,23 +142,27 @@ int run(const fs::path& root, const Asked& asked) {
         std::println("  {:<9} {} {}", name, commit->substr(0, 12), changed ? "committed on design" : "unchanged");
 
         if (asked.push) {
-            if (auto pushed = git(clone, {"push", "--quiet", "origin", "design"}); !pushed) return failed(std::format("{}: push: {}", name, pushed.error()));
+            std::vector<std::string> push{"push", "--quiet", "origin", "design"};
+            if (asked.restart) push.insert(push.begin() + 2, "--force-with-lease=design");
+            if (auto pushed = git(clone, push); !pushed) return failed(std::format("{}: push: {}", name, pushed.error()));
             std::println("  {:<9} pushed to {} design", name, *address);
         }
         if (asked.pull_request) {
             const std::string slug = slug_of(*address);
             auto open = process::output(root, "gh", {"pr", "list", "-R", slug, "--head", "design", "--state", "open", "--json", "number", "--jq", ".[0].number"});
             if (open) std::erase(*open, '\n');
+            const std::string title = std::format("{}: the design branch", name);
+            const std::string body = std::format(
+                "The {} repository of the meng engine. Its work continues on this branch, a checkpoint a commit; it merges with a "
+                "merge commit once the repository is at release quality, lower repositories first. The repositories below it are "
+                "git dependencies at the commits its manifests name; `{}-devtools lower` checks them out beside it.",
+                name, name);
             if (open && !open->empty()) {
-                std::println("  {:<9} pull request #{} is open", name, *open);
+                const auto edited = process::program(root, "gh", {"pr", "edit", *open, "-R", slug, "--title", title, "--body", body}, {.merged = true});
+                if (!edited || edited->status != 0) return failed(std::format("{}: pull request #{}: {}", name, *open, edited ? edited->out : edited.error()));
+                std::println("  {:<9} pull request #{}: title and text current", name, *open);
             } else {
-                const std::string body = std::format(
-                    "The {} repository of the meng engine, exported from mui (design 2026-12-17 §7, SP9). Its work continues on this "
-                    "branch, a checkpoint a commit; it merges with a merge commit once the repository is at release quality, lower "
-                    "repositories first (D-298, D-307). Its lower repositories are git dependencies at the commits mui's train holds.",
-                    name);
-                const auto made = process::program(root, "gh", {"pr", "create", "-R", slug, "--base", "main", "--head", "design", "--title",
-                                                            std::format("{}: the repository from mui (design 2026-12-17)", name), "--body", body},
+                const auto made = process::program(root, "gh", {"pr", "create", "-R", slug, "--base", "main", "--head", "design", "--title", title, "--body", body},
                                                {.merged = true});
                 if (!made || made->status != 0) return failed(std::format("{}: pull request: {}", name, made ? made->out : made.error()));
                 std::print("  {:<9} {}", name, made->out);

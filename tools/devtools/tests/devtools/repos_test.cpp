@@ -1,4 +1,4 @@
-// mlibs.devtools.repos: a repository's path found in a tree — through the table in mui (a directory taken file by file
+// mlibs.devtools.repos: a repository's path found in a tree — through the table in the system's tree (a directory taken file by file
 // nearer than a project's repository/ above it), as it is in the repository of its own, beside it for a lower one;
 // the lower repositories a tree takes by git, found beside it, and their packages there.
 import std;

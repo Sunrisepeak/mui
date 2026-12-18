@@ -1,6 +1,6 @@
 # showcase.devtools
 
-The showcase's tool, `showcase-devtools`: the repositories' common commands ([mlibs.devtools](../../../tools/devtools)) for this repository — `lint`, `ci plan` and `ci request`, `govern`, `api`, `docs` and the rest — and the showcase's own: the benchmarks against the best of each field (`bench`), moved from omui's tool (design 2026-12-17 §5.1). The competitors are pinned beside them (`bench/competitors`); a page is driven through omui's page driver (`omui.devtools.browser`, `omui.devtools.cdp`) and a window's pictures read through `omui.devtools.x11`. `mui-system` composes the same commands with the rest of the tree's.
+The showcase's tool, `showcase-devtools`: the repositories' common commands ([mlibs.devtools](../../../tools/devtools)) for this repository — `lint`, `ci plan` and `ci request`, `govern`, `api`, `docs` and the rest — and the showcase's own: the benchmarks against the best of each field (`bench`), moved from omui's tool (design 2026-12-17 §5.1). The competitors are pinned beside them (`bench/competitors`); a page is driven through omui's page driver (`omui.devtools.browser`, `omui.devtools.cdp`) and a window's pictures read through `omui.devtools.x11`. The system's tool composes the same commands with the rest of the tree's.
 
 ```sh
 showcase-devtools bench competitors [--ledger [--rounds N] [--dry-run]]   # our side built, the pinned competitors installed, every comparison run

@@ -1,7 +1,8 @@
 // mui.system.cutover — the cut-over (design 2026-12-17 §7, SP9): each repository of the split, lowest first, exported
 // by address (its lower repositories at the commits the train holds), committed on its `design` branch over the seed
-// (a later run adds a commit: the branch's history is never rewritten, D-298), pushed, and its pull request #1 opened;
-// each commit written into the train (`train.xdef.json`, D-296) before the repository above it is exported.
+// (a later run adds a commit, D-298; `restart` begins the branch again from main), pushed, and its pull request #1
+// opened; each commit written into the train (`train.xdef.json`, D-296) before the repository above it is exported.
+// What a repository receives says nothing of this tree: the tree is internal, its commits and its name stay here.
 export module mui.system.cutover;
 
 import std;
@@ -29,8 +30,10 @@ struct Train {
 struct Asked {
     std::vector<std::string> only;  // these repositories (none: every one), still lowest first
     std::filesystem::path work;     // the clones and the exports (default: target/cutover)
+    std::string message;            // the round's commit, after `<repository>: ` (default: the design checkpoint)
     bool push = false;              // `design` pushed to each repository
-    bool pull_request = false;      // and its pull request opened when it has none
+    bool pull_request = false;      // and its pull request opened when it has none, else its title and text current
+    bool restart = false;           // each design branch begun again from main (pushed with a lease)
 };
 
 // Each repository asked, in order: exported, committed, and (asked) pushed and proposed; the train written after each.

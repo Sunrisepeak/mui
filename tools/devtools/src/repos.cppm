@@ -1,4 +1,4 @@
-// mlibs.devtools.repos — the repositories of the split (design 2026-12-17 §4.1, §4.5): the table `mui.repos.xdef.ts`
+// mlibs.devtools.repos — the repositories of the split (design 2026-12-17 §4.1, §4.5): the table `system.repos.xdef.ts`
 // read (evaluated, D-310), and where a path of this tree lands — in which repository, at which path there. The lint's
 // repo-dag and the export (split) read it the same way.
 export module mlibs.devtools.repos;
@@ -7,7 +7,7 @@ import std;
 
 export namespace mlibs::devtools::repos {
 
-inline constexpr std::string_view table_file = "mui.repos.xdef.ts";
+inline constexpr std::string_view table_file = "system.repos.xdef.ts";
 
 struct Repository {
     std::string name;
@@ -33,7 +33,7 @@ struct Table {
     // files are taken one by one, the one directory they come from), or nothing.
     [[nodiscard]] std::optional<std::string> origin(std::string_view repository, std::string_view path) const;
     [[nodiscard]] const Repository* find(std::string_view name) const;
-    // The repositories an export writes: every one but the one the table itself lands in (mui: the system's records
+    // The repositories an export writes: every one but the one the table itself lands in (the system's tree: its records
     // stay here), in the table's order, lowest first.
     [[nodiscard]] std::vector<std::string> exported() const;
 };
@@ -41,7 +41,7 @@ struct Table {
 // The tree's table, or nothing when it has none (a repository of its own), or why it cannot be read.
 [[nodiscard]] std::expected<std::optional<Table>, std::string> read(const std::filesystem::path& root);
 
-// A path of a repository, in this tree: through the table where there is one (mui: tests/eval of mstudio is tools/eval
+// A path of a repository, in this tree: through the table where there is one (the system's tree: tests/eval of mstudio is tools/eval
 // here), the path itself in the repository of its own, and a repository below in its checkout beside it (../oweb); a
 // repository's tool names its paths once, in its own terms.
 [[nodiscard]] std::filesystem::path in_tree(const std::filesystem::path& root, std::string_view repository, std::string_view path);

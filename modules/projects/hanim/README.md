@@ -69,7 +69,7 @@ Stable: values, curves, channels, programs, the engine, the visual representatio
 
 ## In the system
 
-Layer 2: the one owner of general animation. Depends on [mlibs](https://github.com/meng-engine/mlibs) and, for drawing, [mrender](https://github.com/meng-engine/mrender); no UI, specification or game. Used by [omui](https://github.com/meng-engine/omui), [meng](https://github.com/meng-engine/meng) (media), [gongfu](https://github.com/meng-engine/gongfu) and [Meng Studio](https://github.com/meng-engine/mstudio). The system is meng; the train is in [mui](https://github.com/Sunrisepeak/mui).
+Layer 2: the one owner of general animation. Depends on [mlibs](https://github.com/meng-engine/mlibs) and, for drawing, [mrender](https://github.com/meng-engine/mrender); no UI, specification or game. Used by [omui](https://github.com/meng-engine/omui), [meng](https://github.com/meng-engine/meng) (media), [gongfu](https://github.com/meng-engine/gongfu) and [Meng Studio](https://github.com/meng-engine/mstudio). The system is meng.
 
 ## Licence
 

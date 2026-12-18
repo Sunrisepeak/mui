@@ -31,10 +31,10 @@ static UTest cases{"devtools.lint", [] {
     };
 
     "comments and literals are blanked, every line where it was"_test = [] {
-        const std::string text = "int a; // #define X\n/* a\n b */ auto s = \"mui::x\";\nauto r = R\"x(#include <unistd.h>\n)x\"; char c = '\"'; int n = 1'000;\n";
+        const std::string text = "int a; // #define X\n/* a\n b */ auto s = \"old::x\";\nauto r = R\"x(#include <unistd.h>\n)x\"; char c = '\"'; int n = 1'000;\n";
         const std::string code = lint::strip_comments(text);
         expect(eq(std::ranges::count(code, '\n'), std::ranges::count(text, '\n')));
-        expect(!code.contains("#define") && !code.contains("mui::") && !code.contains("unistd")) << code;
+        expect(!code.contains("#define") && !code.contains("old::") && !code.contains("unistd")) << code;
         expect(code.contains("int a;") && code.contains("int n = 1'000;")) << code;
     };
 

@@ -9,6 +9,7 @@ import mlibs.devtools.api;
 import mlibs.devtools.lead;
 import mlibs.devtools.run;
 import mlibs.xdef.tool;
+import mlibs.devtools.repos;
 import :tree;
 
 namespace mlibs::devtools::lint {
@@ -42,7 +43,7 @@ constexpr Rule all_rules[]{
     {"legacy-import", "no removed forwarder, Lua or Python binding, omui:: alias of another owner, or the engine's old name (D-106, D-138, D-234)"},
     {"testing", "mlibs.testing only in test programs (tests/)"},
     {"cmdline", "a program's command line declared with mcpplibs.cmdline, never scanned by hand (D-56)"},
-    {"naming", "no bare `mui`: the owner's name (openmui, omui, a product, mlibs, meng); mui.system is the meta-repository's tool"},
+    {"naming", "no bare `mui`: the owner's name (openmui, omui, a product, mlibs, meng); the system's own files keep theirs"},
     {"exceptions", "no throw / try in runtime and module sources; a native/ unit may catch a library's"},
     {"paths", "no path::string() / generic_string() outside tests: utf8() / generic_utf8()"},
     {"determinism", "deterministic members call no libm transcendental"},
@@ -53,7 +54,7 @@ constexpr Rule all_rules[]{
     {"layering", "a member depends only on the layers below it (D-82)"},
     {"modules", "an independent component (mlibs, the kernels) depends on nothing above it (D-55)"},
     {"project-dag", "no project depends on one not below it, nor on a tier above its own, its tests included (D-161, D-231)"},
-    {"repo-dag", "every file lands in one repository (mui.repos.xdef.ts); a dependency into another repository is one its identity declares, at its layer or below, with no cycle (design 2026-12-17)"},
+    {"repo-dag", "every file lands in one repository (system.repos.xdef.ts); a dependency into another repository is one its identity declares, at its layer or below, with no cycle (design 2026-12-17)"},
     {"layout", "a library's directory is its name; a directory with packages lists them in its README (D-80)"},
     {"licenses", "every index package is in tools/lint/licenses.toml; no GPL or AGPL; LGPL only dynamic (D-83)"},
     {"platforms", "a package on the Web depends only on packages that say they are (D-84)"},
@@ -206,8 +207,7 @@ struct Patterns {
     std::regex moved_designer{R"((^|[^\w])omui(\.designer\b|::designer::|\.entry\.devhost\b|::agent::design::))"};
     std::regex testing_import{R"((export\s+)?import\s+(mlibs|openmui)\.testing\b)"};
     std::regex hand_parsed{R"(==\s*"--[A-Za-z]|starts_with\("--[A-Za-z]|\bargv\[[a-z_]\w*\])"};
-    // `mui.system` (namespace mui::system) is the system's own tool, the meta-repository's (design 2026-12-17 §4.4).
-    std::regex bare_mui{R"(\bmui(::(?!system\b)|_[a-z])|\bMUI_|\bnamespace\s+mui\b(?!::system\b)|\bmodule\s+mui\b(?!\.system\b)|import\s+mui\b(?!\.system\b))"};
+    std::regex bare_mui{R"(\bmui(::|_[a-z])|\bMUI_|\bnamespace\s+mui\b|\bmodule\s+mui\b|import\s+mui\b)"};
     std::regex thrown{R"(\bthrow\b)"};
     std::regex thrown_or_caught{R"(\bthrow\b|\btry\s*\{|\bcatch\s*\()"};
     std::regex narrowed{R"(\.(generic_)?string\(\))"};
@@ -216,7 +216,7 @@ struct Patterns {
 };
 
 void check_source(std::string_view rel, std::string_view text, const Patterns& re, std::span<const Capability> owners,
-                  std::span<const std::string> deterministic, std::vector<Problem>& problems) {
+                  std::span<const std::string> deterministic, bool systems_own, std::vector<Problem>& problems) {
     const std::string code = strip_comments(text);
     const auto lines = lines_of(code);
     const auto raw = lines_of(text);
@@ -285,7 +285,7 @@ void check_source(std::string_view rel, std::string_view text, const Patterns& r
             add("cmdline", at(no),
                 "a command line scanned by hand: declare its options with mcpplibs.cmdline (a program run by omui::run adds them beside "
                 "RunOptions::declare) (D-56)");
-        if ((line.contains("mui") || line.contains("MUI_")) && search(line, re.bare_mui))
+        if (!systems_own && (line.contains("mui") || line.contains("MUI_")) && search(line, re.bare_mui))
             add("naming", at(no), "bare `mui`; use the owner: openmui (spec), omui (UI), a named product, mlibs or meng");
     }
 
@@ -339,7 +339,10 @@ void check_source(std::string_view rel, std::string_view text, const Patterns& r
     }
 }
 
-std::vector<Problem> check_sources(const fs::path& root, std::span<const Capability> owners, std::span<const std::string> deterministic) {
+// `systems_own`: a file of the repository the repositories' table lands in (the system's own tool and records, which
+// keep the system's name); none where there is no table.
+std::vector<Problem> check_sources(const fs::path& root, std::span<const Capability> owners, std::span<const std::string> deterministic,
+                                   const std::function<bool(std::string_view)>& systems_own) {
     static const Patterns patterns;
     const auto files = source_files(root);
     // The files are independent: shared out among the machine's threads, each its own list, joined in the files' order.
@@ -353,7 +356,7 @@ std::vector<Problem> check_sources(const fs::path& root, std::span<const Capabil
                 for (std::size_t index = next++; index < files.size(); index = next++) {
                     const auto& rel = files[index];
                     const auto text = read_text(root / path_of(rel));
-                    if (text) check_source(rel, *text, patterns, owners, deterministic, found[index]);
+                    if (text) check_source(rel, *text, patterns, owners, deterministic, systems_own(rel), found[index]);
                 }
             });
     }
@@ -466,7 +469,12 @@ std::vector<Problem> run_with(const fs::path& root, std::span<const std::string>
                              check_data(workspace, owed), check_docs(workspace), check_shape(workspace)})
             std::ranges::move(found, std::back_inserter(problems));
     }
-    std::ranges::move(check_sources(root, owners, deterministic_members(workspace)), std::back_inserter(problems));
+    const auto system = workspace.table ? workspace.table->place(repos::table_file) : std::nullopt;
+    const auto systems_own = [&](std::string_view rel) {
+        const auto at = system ? workspace.table->place(rel) : std::nullopt;
+        return at && at->repository == system->repository;
+    };
+    std::ranges::move(check_sources(root, owners, deterministic_members(workspace), systems_own), std::back_inserter(problems));
     if (fs::exists(root / ".agents/docs/evaluation/lead.features.xdef.json"))
         for (auto& [where, what] : lead::problems(root)) problems.push_back({"lead", std::move(where), std::move(what)});
     // api: a listing committed beside a package is the surface its interface units export now — a change to one is
@@ -613,7 +621,7 @@ void plant(const fs::path& root, const Planted& planted, const fs::path& owners_
     for (const auto& [path, text] : planted.files) write(root / path_of(path), text);
     if (planted.view_schema) {
         fs::create_directories(root / "spec" / "schema", error);
-        // The specification in the repository (mui's submodule), or beside it (a repository of the split).
+        // The specification in the repository (a submodule), or beside it (a repository of the split).
         const fs::path repository = fs::absolute(owners_table).lexically_normal().parent_path().parent_path().parent_path();
         const fs::path schema = fs::exists(repository / "spec" / "schema" / "view.schema.json", error) ? repository / "spec" / "schema" / "view.schema.json"
                                                                                                    : repository.parent_path() / "spec" / "schema" / "view.schema.json";
@@ -675,8 +683,9 @@ int self_test(const fs::path& repository, const fs::path& scratch, std::ostream&
         // the split (design 2026-12-17): a repository depends on one its identity does not declare
         {.rule = "repo-dag", .dependencies = {{"modules/ui/core", "[dependencies]\nhanim = { path = \"../../gfx/hanim\" }\n"}},
          .also_unexpected = {"project-dag", "readme"},
-         .files = {{"mui.repos.xdef.ts", "import { defineRepos } from \"mui/define\";\nexport default defineRepos({ shared: [], external: { spec: \"https://example.org/spec\" }, "
-                    "repos: [{ name: \"low\", paths: { \"\": \"\" } }, { name: \"high\", paths: { \"modules/gfx\": \"modules\", "
+         .files = {{"system.repos.xdef.ts", "import { defineRepos } from \"mlibs/define\";\nexport default defineRepos({ shared: [], external: { spec: \"https://example.org/spec\" }, "
+                    "repos: [{ name: \"system\", paths: { \"system.repos.xdef.ts\": \"system.repos.xdef.ts\" } }, { name: \"low\", paths: { \"\": \"\" } }, "
+                    "{ name: \"high\", paths: { \"modules/gfx\": \"modules\", "
                     "\"modules/gfx/high.project.xdef.ts\": \"high.project.xdef.ts\" } }] });\n"},
                    {"low.project.xdef.ts", "import { defineProject } from \"mlibs/define\";\nexport default defineProject({ name: \"low\", tier: \"foundation\", "
                     "layer: 0, repository: \"https://example.org/low\", dependsOn: [\"spec\"] });\n"},
@@ -684,7 +693,7 @@ int self_test(const fs::path& repository, const fs::path& scratch, std::ostream&
                     "layer: 1, repository: \"https://example.org/high\", dependsOn: [\"low\"] });\n"}}},
         // a repository's shape (design 2026-12-17 §4.3): a README over 100 lines, through the table
         {.rule = "readme",
-         .files = {{"mui.repos.xdef.ts", "import { defineRepos } from \"mui/define\";\nexport default defineRepos({ shared: [], external: { spec: \"https://example.org/spec\" }, "
+         .files = {{"system.repos.xdef.ts", "import { defineRepos } from \"mlibs/define\";\nexport default defineRepos({ shared: [], external: { spec: \"https://example.org/spec\" }, "
                     "repos: [{ name: \"lone\", paths: { \"\": \"\" } }] });\n"},
                    {"lone.project.xdef.ts", "import { defineProject } from \"mlibs/define\";\nexport default defineProject({ name: \"lone\", tier: \"foundation\", "
                     "layer: 0, summary: \"One sentence.\", repository: \"https://example.org/lone\", dependsOn: [\"spec\"] });\n"},

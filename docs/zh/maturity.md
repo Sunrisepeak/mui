@@ -26,7 +26,6 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | oweb | 0 | 5 | 0 |
 | 作品（showcase） | 0 | 11 | 5 |
 | 官网 | 0 | 2 | 0 |
-| system | 1 | 0 | 0 |
 | 仓库测试 | 6 | 2 | 0 |
 | 仓库工具 | 1 | 0 | 0 |
 
@@ -270,12 +269,6 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 |---|---|---|
 | `site.devtools` | [site/tools/devtools](../../site/tools/devtools) | 预览 |
 | `site` | [site](../../site) | 预览 |
-
-### system
-
-| 包 | 目录 | 标注 |
-|---|---|---|
-| `mui.system` | [system](../../system) | 稳定 |
 
 ### 仓库测试
 

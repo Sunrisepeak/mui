@@ -105,4 +105,4 @@
 - **Sound in a place (meng.audio.space), rendered on the CPU**, Linux arm64: CI row ubuntu-24.04-arm, run 44168311060: meng.audio space_test
 - **Sound in a place (meng.audio.space), rendered on the CPU**, Android: 缺: the member's tests on the emulator row (it runs example 01 only)
 
-由 `mui-system platforms` 从 [release.platforms.xdef.json](../release.platforms.xdef.json) 生成，不要手改。
+由系统的工具（`platforms`）从 [release.platforms.xdef.json](../release.platforms.xdef.json) 生成，不要手改。

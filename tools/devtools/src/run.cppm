@@ -58,7 +58,7 @@ struct Artifact {
 // How many compiles at once keep a build within 90% of this machine; a lower MCPP_JOBS already set is kept.
 [[nodiscard]] int share_of_machine();
 
-// The program these tools run in (mlibs-devtools, a repository's `<repository>-devtools`, mui-system): what a message
+// The program these tools run in (mlibs-devtools, a repository's `<repository>-devtools`, the system's tool): what a message
 // tells a person to run. Named once, at its start.
 [[nodiscard]] std::string_view program_name();
 void name_program(std::string_view name);

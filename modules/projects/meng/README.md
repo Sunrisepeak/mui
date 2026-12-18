@@ -65,7 +65,7 @@ Preview: matter, the lattice, 2D and 3D rigid bodies, audio and space, video, th
 
 ## In the system
 
-Layer 4: the engine and the toolchain's total entry. Depends on [mlibs](https://github.com/meng-engine/mlibs), [mrender](https://github.com/meng-engine/mrender), [hanim](https://github.com/Sunrisepeak/hanim) and, in the bridge `meng.ui` alone, [omui](https://github.com/meng-engine/omui). Its kernels need no UI; a game runs headless. Used by the [showcase](https://github.com/meng-engine/showcase), [site](https://github.com/meng-engine/site) and the toolkits it finds at run time ([gongfu](https://github.com/meng-engine/gongfu)'s studio, [Meng Studio](https://github.com/meng-engine/mstudio)). The train: [mui](https://github.com/Sunrisepeak/mui).
+Layer 4: the engine and the toolchain's total entry. Depends on [mlibs](https://github.com/meng-engine/mlibs), [mrender](https://github.com/meng-engine/mrender), [hanim](https://github.com/Sunrisepeak/hanim) and, in the bridge `meng.ui` alone, [omui](https://github.com/meng-engine/omui). Its kernels need no UI; a game runs headless. Used by the [showcase](https://github.com/meng-engine/showcase), [site](https://github.com/meng-engine/site) and the toolkits it finds at run time ([gongfu](https://github.com/meng-engine/gongfu)'s studio, [Meng Studio](https://github.com/meng-engine/mstudio)).
 
 ## Licence
 

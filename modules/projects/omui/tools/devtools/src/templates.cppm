@@ -1,6 +1,6 @@
 // omui.devtools.templates — the SDK's templates as `mcpp new --template` offers them (component-binding §10.1): where
 // they are, the package that offers them and their names; a rendered template's manifest pointed at a checkout; what
-// a strict TOML reader says of a manifest. `check templates` builds them; mui-system's `release` tries them as a new
+// a strict TOML reader says of a manifest. `check templates` builds them; the system's release tries them as a new
 // user meets them.
 export module omui.devtools.templates;
 

@@ -21,8 +21,8 @@ struct AgentGuide {
 
 // Where prebuilt `omui` comes from: its releases, each file with its SHA-256
 // in SHA256SUMS and its build attested (GitHub's build provenance).
-inline constexpr std::string_view omui_releases = "https://github.com/Sunrisepeak/mui/releases/latest";
-inline constexpr std::string_view omui_repository = "Sunrisepeak/mui";
+inline constexpr std::string_view omui_releases = "https://github.com/meng-engine/omui/releases/latest";
+inline constexpr std::string_view omui_repository = "meng-engine/omui";
 
 // The application as it is mounted (its verbs; its tree's navigation, as `snapshot`).
 [[nodiscard]] AgentGuide agent_guide(const AppSpec& app, Runtime& runtime, const Value& snapshot);

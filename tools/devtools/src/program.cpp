@@ -341,7 +341,7 @@ int ci_lanes(const cmd::ParsedArgs& given, std::string_view command, const fs::p
         return static_cast<bool>(out);
     };
     std::string outputs = lanes::outputs(*catalogue, *planned);
-    // The split lane's rows: one per repository an export writes (mui.repos.xdef.ts, design 2026-12-17 SP7).
+    // The split lane's rows: one per repository an export writes (system.repos.xdef.ts, design 2026-12-17 SP7).
     if (const auto table = mlibs::devtools::repos::read(root); table && *table) {
         std::string names;
         for (const auto& name : (**table).exported()) names += std::format("{}\"{}\"", names.empty() ? "" : ",", name);

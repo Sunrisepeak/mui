@@ -67,7 +67,7 @@ Preview. The designer passes omui's designer slot suite on TypeScript (an edit o
 
 ## In the system
 
-Layer 5, a product: depends on [mlibs](https://github.com/meng-engine/mlibs) (the history, sources and replay formats of `mlibs.agent`), [hanim](https://github.com/Sunrisepeak/hanim) (the show's direction) and [omui](https://github.com/meng-engine/omui) (the designer slot, the player, the agent endpoint); adapters for the engine will depend on [meng](https://github.com/meng-engine/meng). Used by the [site](https://github.com/meng-engine/site), whose page carries the designer. The train: [mui](https://github.com/Sunrisepeak/mui).
+Layer 5, a product: depends on [mlibs](https://github.com/meng-engine/mlibs) (the history, sources and replay formats of `mlibs.agent`), [hanim](https://github.com/Sunrisepeak/hanim) (the show's direction) and [omui](https://github.com/meng-engine/omui) (the designer slot, the player, the agent endpoint); adapters for the engine will depend on [meng](https://github.com/meng-engine/meng). Used by the [site](https://github.com/meng-engine/site), whose page carries the designer.
 
 ## Licence
 

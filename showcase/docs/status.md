@@ -17,7 +17,7 @@ The labels are each package's `maturity` in its manifest; [packages.md](packages
 
 ## Platforms
 
-Linux x64, macOS arm64, Windows x64 and the Web are first-class. Each capability's verification state on each platform is the system's table, `docs/release.platforms.xdef.json` in [mui](https://github.com/Sunrisepeak/mui). A window's tests and measurements that need a real display run on HDMI-0 (120 Hz); performance numbers come from the real GPU, not from lavapipe.
+Linux x64, macOS arm64, Windows x64 and the Web are first-class. Each capability's verification state on each platform is recorded in the system's table of platforms. A window's tests and measurements that need a real display run on HDMI-0 (120 Hz); performance numbers come from the real GPU, not from lavapipe.
 
 ## Known limitations
 

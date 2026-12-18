@@ -30,7 +30,7 @@ const Json* recorded(const Json& record) {
 }  // namespace
 
 std::filesystem::path directory() {
-    // The specification's scenarios, from this file up: the repository's spec/ (mui's submodule), or the checkout of
+    // The specification's scenarios, from this file up: the repository's spec/ (a submodule), or the checkout of
     // the specification beside the repository (a repository of the split).
     const std::filesystem::path here = os::fs::from_utf8(std::source_location::current().file_name());
     std::error_code ec;

@@ -1,6 +1,6 @@
 # mui.system — the system's tool (design 2026-12-17 §4.4, §5.1, D-312): before the cut-over, every repository's
 # commands over the whole tree (mlibs.devtools' and each repository's own), and mui's: the export of each repository
-# by mui.repos.xdef.ts (split, the drill), the release channel (release), the platforms' table (platforms) and CI's
+# by system.repos.xdef.ts (split, the drill), the release channel (release), the platforms' table (platforms) and CI's
 # matrix on this machine (local). Its program is mui-system.
 [package]
 namespace   = "mui"

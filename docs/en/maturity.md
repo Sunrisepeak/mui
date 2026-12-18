@@ -26,7 +26,6 @@ A capability below its package's label is marked in its project's feature table 
 | oweb | 0 | 5 | 0 |
 | works (showcase) | 0 | 11 | 5 |
 | site | 0 | 2 | 0 |
-| system | 1 | 0 | 0 |
 | repository tests | 6 | 2 | 0 |
 | repository tools | 1 | 0 | 0 |
 
@@ -270,12 +269,6 @@ A capability below its package's label is marked in its project's feature table 
 |---|---|---|
 | `site.devtools` | [site/tools/devtools](../../site/tools/devtools) | preview |
 | `site` | [site](../../site) | preview |
-
-### system
-
-| Package | Directory | Label |
-|---|---|---|
-| `mui.system` | [system](../../system) | stable |
 
 ### repository tests
 

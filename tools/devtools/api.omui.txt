@@ -344,7 +344,7 @@ namespace mlibs::devtools::rename {
 }
 == mlibs.devtools.repos
 namespace mlibs::devtools::repos {
-  inline constexpr std::string_view table_file = "mui.repos.xdef.ts";
+  inline constexpr std::string_view table_file = "system.repos.xdef.ts";
   struct Repository {
     std::string name;
     std::vector<std::pair<std::string, std::string>> paths;

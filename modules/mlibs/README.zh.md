@@ -60,7 +60,7 @@ const double wave = math::det::sin(0.5);             // the same bits on every p
 
 ## 在系统里的位置
 
-第 0 层：不依赖系统里的任何东西，只依赖标准库与已发布的第三方库。每个仓库都依赖它；它的工具 `mlibs.devtools` 是各仓库自己的工具的底座。[mpal](https://github.com/meng-engine/mpal) 在它旁边，不在它里面。整个系统是 [meng](https://github.com/meng-engine/meng)；一起构建的那组提交是 [mui](https://github.com/Sunrisepeak/mui) 里的列车。
+第 0 层：不依赖系统里的任何东西，只依赖标准库与已发布的第三方库。每个仓库都依赖它；它的工具 `mlibs.devtools` 是各仓库自己的工具的底座。[mpal](https://github.com/meng-engine/mpal) 在它旁边，不在它里面。整个系统是 [meng](https://github.com/meng-engine/meng)。
 
 ## 许可
 

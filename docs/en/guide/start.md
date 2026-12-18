@@ -13,7 +13,7 @@ xlings install mcpp
 The `omui` command is built from the repository for now (there is no release yet):
 
 ```sh
-git clone --recursive https://github.com/Sunrisepeak/mui && cd mui
+git clone https://github.com/meng-engine/omui && cd omui
 mcpp build -p omui.cli        # gives omui: put it on your PATH
 omui doctor                   # which tools are missing, and what each is for
 ```

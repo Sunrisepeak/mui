@@ -1,6 +1,6 @@
 # omui.devtools
 
-omui's own checks beside the repositories' common commands (mlibs.devtools, design 2026-12-17 §5.1): CI's acceptance steps, AT-SPI, the README media and a wasm program in a real page. Its page driver (`omui.devtools.browser`, `omui.devtools.cdp`, `omui.devtools.pages`), the steps' support (`omui.devtools.support`) and a window's pictures (`omui.devtools.x11`) serve the tools above it. Its program is `omui-devtools`; `mui-system` composes it with the rest of the tree's.
+omui's own checks beside the repositories' common commands (mlibs.devtools, design 2026-12-17 §5.1): CI's acceptance steps, AT-SPI, the README media and a wasm program in a real page. Its page driver (`omui.devtools.browser`, `omui.devtools.cdp`, `omui.devtools.pages`), the steps' support (`omui.devtools.support`) and a window's pictures (`omui.devtools.x11`) serve the tools above it. Its program is `omui-devtools`; the system's tool composes it with the rest of the tree's.
 
 The site's page tools and its check are the site's tool ([site.devtools](../../../../../site/tools/devtools)), the benchmarks against the best of each field the showcase's ([showcase.devtools](../../../../../showcase/tools/devtools)), the agents' evaluations Meng Studio's ([mstudio.devtools](../../../mstudio/tools/devtools)).
 

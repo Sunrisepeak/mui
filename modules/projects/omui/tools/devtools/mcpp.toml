@@ -3,7 +3,7 @@
 # …), the README media, a wasm program in a real page (browser) and the site's page tools; its page driver (browser,
 # cdp) and window pictures (x11) serve the tools above it (the showcase's benchmarks). The evaluations went to Meng
 # Studio's tool, the benchmarks to the showcase's (D-312). Its program omui-devtools is them with mlibs.devtools'
-# commands; mui-system composes them with the rest of the tree's.
+# commands; the system's tool composes them with the rest of the tree's.
 [package]
 namespace   = "omui"
 name        = "devtools"

@@ -17,7 +17,7 @@ The labels are each package's `maturity` in its manifest; [packages.md](packages
 
 ## Platforms
 
-Linux x64, macOS arm64, Windows x64 and the Web are first-class; Linux arm64 and Android are second. Each capability's verification state on each platform is the system's table, `docs/release.platforms.xdef.json` in [mui](https://github.com/Sunrisepeak/mui). A package that needs a platform's API says so in its manifest (`platforms`).
+Linux x64, macOS arm64, Windows x64 and the Web are first-class; Linux arm64 and Android are second. Each capability's verification state on each platform is recorded in the system's table of platforms. A package that needs a platform's API says so in its manifest (`platforms`).
 
 ## Known limitations
 

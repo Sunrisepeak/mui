@@ -13,7 +13,7 @@ xlings install mcpp
 `omui` 命令行目前随仓库构建（项目尚未发布版本）：
 
 ```sh
-git clone --recursive https://github.com/Sunrisepeak/mui && cd mui
+git clone https://github.com/meng-engine/omui && cd omui
 mcpp build -p omui.cli        # 得到 omui，放进 PATH
 omui doctor                   # 缺什么工具、各自干什么用
 ```

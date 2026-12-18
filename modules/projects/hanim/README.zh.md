@@ -71,7 +71,7 @@ expect(near(take(engine.frame(played, 0)).geometry.parts[0].local.tx, 300) && ne
 
 ## 在系统里的位置
 
-第 2 层：通用动画唯一的归属。依赖 [mlibs](https://github.com/meng-engine/mlibs)，画图时依赖 [mrender](https://github.com/meng-engine/mrender)；不依赖 UI、规范或游戏。使用它的有 [omui](https://github.com/meng-engine/omui)、[meng](https://github.com/meng-engine/meng)（媒体）、[gongfu](https://github.com/meng-engine/gongfu) 与 [Meng Studio](https://github.com/meng-engine/mstudio)。整个系统是 meng；列车在 [mui](https://github.com/Sunrisepeak/mui)。
+第 2 层：通用动画唯一的归属。依赖 [mlibs](https://github.com/meng-engine/mlibs)，画图时依赖 [mrender](https://github.com/meng-engine/mrender)；不依赖 UI、规范或游戏。使用它的有 [omui](https://github.com/meng-engine/omui)、[meng](https://github.com/meng-engine/meng)（媒体）、[gongfu](https://github.com/meng-engine/gongfu) 与 [Meng Studio](https://github.com/meng-engine/mstudio)。整个系统是 meng。
 
 ## 许可
 

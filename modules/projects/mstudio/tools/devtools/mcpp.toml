@@ -1,7 +1,7 @@
 # mstudio.devtools — Meng Studio's tool (design 2026-12-17 §5.1, D-312): the evaluations that use what they judge
 # (eval: compare, tasks, animate, duel, cold-start, hot-reload; moved from omui.devtools) with the repositories' common
 # commands (mlibs.devtools: the lint, ci and its lanes, govern, api, docs …), as this repository's own program
-# `mstudio-devtools` (`mcpp run` runs no program of a dependency); mui-system composes its commands.
+# `mstudio-devtools` (`mcpp run` runs no program of a dependency); the system's tool composes its commands.
 [package]
 namespace   = "mstudio"
 name        = "devtools"

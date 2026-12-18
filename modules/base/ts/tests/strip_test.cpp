@@ -220,7 +220,7 @@ std::expected<std::string, std::string> esbuild(const std::filesystem::path& pro
 }
 
 // The repository's TypeScript programs (not declarations), outside build trees. The repository is the nearest
-// directory above with `.xlings.json`: mui, or a repository of the split (each has one, and its identity in TS).
+// directory above with `.xlings.json`: the system's tree, or a repository of the split (each has one, and its identity in TS).
 std::vector<std::filesystem::path> repository_typescript() {
     auto root = here();
     while (!root.empty() && !std::filesystem::exists(root / ".xlings.json") && root != root.parent_path()) root = root.parent_path();

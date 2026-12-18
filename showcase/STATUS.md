@@ -11,7 +11,7 @@ This repository's open tasks and reds, at most 200 lines; a row a task (at most 
 | EN5 the experimental works' basic gate | done (local, 36f64339) | Fighting, Glade and Swarm built and tested on Linux x64, one headless check each; each README states target, gap, limits and graduation (lint `maturity`). Glade: four tasks headless; Swarm: one prompt, 538 s, 55 turns, drawn and played in a window, no sound |
 | AG4 the promo on the show's path | in progress (steps 1–2 are omui's) | the film path exists (`omui-player --film-show`, `video@1`; the site's score in WebM). Next here: the promo rendered by it, and `eval animate` |
 | The benchmarks' ledger | in progress | `showcase.bench` (frame costs, pieces alone, budgets) and its competitors (hanim beside GSAP, mrender beside Skia and resvg, applications beside Slint and Flutter); the lead ledger's records come from them; `docs/benchmarks/2026-10-28-desktop.bench.xdef.json` is a recorded desktop run (2026-10-28) |
-| SP6 its repository's shape | done (local) | README, twin, AGENTS, STATUS, docs/, the export's `works/` README; `mui-system split showcase` writes them at the root |
+| SP6 its repository's shape | done (local) | README, twin, AGENTS, STATUS, docs/, the export's `works/` README; the export writes them at the root |
 
 ## Reds
 

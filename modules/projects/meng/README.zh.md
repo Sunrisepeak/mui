@@ -67,7 +67,7 @@ std::unique_ptr<bodies::MatterWorld> cavern() {
 
 ## 在系统里的位置
 
-第 4 层：引擎与工具链的总入口。依赖 [mlibs](https://github.com/meng-engine/mlibs)、[mrender](https://github.com/meng-engine/mrender)、[hanim](https://github.com/Sunrisepeak/hanim)，只有桥 `meng.ui` 依赖 [omui](https://github.com/meng-engine/omui)。内核不需要 UI；游戏可以无头运行。使用它的有 [showcase](https://github.com/meng-engine/showcase)、[site](https://github.com/meng-engine/site)，以及它在运行时找到的工具包（[gongfu](https://github.com/meng-engine/gongfu) 的 studio、[Meng Studio](https://github.com/meng-engine/mstudio)）。列车：[mui](https://github.com/Sunrisepeak/mui)。
+第 4 层：引擎与工具链的总入口。依赖 [mlibs](https://github.com/meng-engine/mlibs)、[mrender](https://github.com/meng-engine/mrender)、[hanim](https://github.com/Sunrisepeak/hanim)，只有桥 `meng.ui` 依赖 [omui](https://github.com/meng-engine/omui)。内核不需要 UI；游戏可以无头运行。使用它的有 [showcase](https://github.com/meng-engine/showcase)、[site](https://github.com/meng-engine/site)，以及它在运行时找到的工具包（[gongfu](https://github.com/meng-engine/gongfu) 的 studio、[Meng Studio](https://github.com/meng-engine/mstudio)）。
 
 ## 许可
 

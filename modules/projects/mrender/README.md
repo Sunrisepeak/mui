@@ -64,7 +64,7 @@ Labels: 2D (raster, vector, text, effects, frames, the graph, the backends) stab
 
 ## In the system
 
-Layer 1. Depends on [mlibs](https://github.com/meng-engine/mlibs) (`mlibs.rhi`, `mlibs.shader`, `mlibs.text`, `mlibs.image`). Used by [hanim](https://github.com/Sunrisepeak/hanim), [omui](https://github.com/meng-engine/omui), [meng](https://github.com/meng-engine/meng) and [gongfu](https://github.com/meng-engine/gongfu). The system is [meng](https://github.com/meng-engine/meng); the commits that build together are the train in [mui](https://github.com/Sunrisepeak/mui).
+Layer 1. Depends on [mlibs](https://github.com/meng-engine/mlibs) (`mlibs.rhi`, `mlibs.shader`, `mlibs.text`, `mlibs.image`). Used by [hanim](https://github.com/Sunrisepeak/hanim), [omui](https://github.com/meng-engine/omui), [meng](https://github.com/meng-engine/meng) and [gongfu](https://github.com/meng-engine/gongfu). The system is [meng](https://github.com/meng-engine/meng).
 
 ## Licence
 

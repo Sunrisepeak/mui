@@ -1,6 +1,6 @@
 # site.devtools
 
-The site's tool, `site-devtools`: the repositories' common commands ([mlibs.devtools](../../../tools/devtools)) for this repository — `lint`, `ci plan` and `ci request`, `govern`, `api`, `docs` and the rest — and the site's own: its page tools (`site`) and the page as it ships (`check site`). Both moved from omui's tool (design 2026-12-17 §5.1); the page is driven through omui's page driver (`omui.devtools.browser`, `omui.devtools.cdp`, `omui.devtools.pages`). `mui-system` composes the same commands with the rest of the tree's.
+The site's tool, `site-devtools`: the repositories' common commands ([mlibs.devtools](../../../tools/devtools)) for this repository — `lint`, `ci plan` and `ci request`, `govern`, `api`, `docs` and the rest — and the site's own: its page tools (`site`) and the page as it ships (`check site`). Both moved from omui's tool (design 2026-12-17 §5.1); the page is driven through omui's page driver (`omui.devtools.browser`, `omui.devtools.cdp`, `omui.devtools.pages`). The system's tool composes the same commands with the rest of the tree's.
 
 ## site
 

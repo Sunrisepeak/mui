@@ -1,6 +1,6 @@
 # The page (`site/app`)
 
-omui's site is one page: the logo, one sentence, the Live Design key and the install, in four states of one picture (G5; [the site's design](../../.agents/docs/2026-11-19-site-live-design-design.md) §4). GitHub Pages publishes it at https://sunrisepeak.github.io/mui/.
+omui's site is one page: the logo, one sentence, the Live Design key and the install, in four states of one picture (G5; [the site's design](../../.agents/docs/2026-11-19-site-live-design-design.md) §4). GitHub Pages publishes it at https://meng-engine.github.io/site/.
 
 The page is TypeScript (`app/main.ts`) run by the player, like any omui application. It is made by an agent in Live Design. The brand: **the logo is `mui` in a circle; the mascot is Mui's head in the same circle** (AGENTS §1). The four states below, and a design a visitor's agent made, are what `tests/page_test.cpp` draws (1280×800, headless); `omui-devtools media site` copies them in.
 

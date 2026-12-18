@@ -1,6 +1,6 @@
 # mlibs.devtools
 
-The repositories' common tool (design 2026-12-17 §5.1): the checks every repository of the system runs on itself, as a library and its program `mlibs-devtools`. A repository's own tool, `<repository>-devtools` (omui's is [omui-devtools](../../modules/projects/omui/tools/devtools)), is these commands with its own checks; the system's, `mui-system` ([system](../../system)), composes every repository's over the whole tree.
+The repositories' common tool (design 2026-12-17 §5.1): the checks every repository of the system runs on itself, as a library and its program `mlibs-devtools`. A repository's own tool, `<repository>-devtools` (omui's is [omui-devtools](../../modules/projects/omui/tools/devtools)), is these commands with its own checks; the system's tool composes every repository's over the whole tree.
 
 ## ci
 

@@ -10,7 +10,7 @@ import { defineSite } from "oweb/define";
 
 export default defineSite({
   title: "omui",
-  url: "https://sunrisepeak.github.io/mui/",
+  url: "https://meng-engine.github.io/site/",
   languages: ["en", "zh"],
   routes: [
     { path: "/", page: "../target/site" },

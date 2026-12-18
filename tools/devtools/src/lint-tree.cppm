@@ -33,7 +33,7 @@ struct Closure {
 
 // What a repository's identity tells the lint of its own paths (`lint` in `<name>.project.xdef.ts`, design 2026-12-17
 // §5.1: the rules' data are each repository's). Every path is the repository's own, from its root; the lint reads it
-// in mui, where the table places this tree's paths in the repositories, and in the repository itself, alike.
+// in the system's tree, where the table places this tree's paths in the repositories, and in the repository itself, alike.
 struct RepositoryData {
     std::string name;
     std::string root;      // its directory in this tree when one holds all of it ("" the tree's root, "../mlibs" beside it)
@@ -64,12 +64,12 @@ struct Workspace {
     std::vector<Member> externals;  // the packages members reach by path outside the root ("../mlibs/…"): read for their facts
     std::optional<toml::table> root_data;
     std::string root_error;
-    // The system's table (mui.repos.xdef.ts), in mui: it places every path in a repository.
+    // The system's table (system.repos.xdef.ts), in the system's tree: it places every path in a repository.
     std::optional<repos::Table> table;
-    // The repositories: the table's in mui; else each identity of the tree (the root's, and a project's below it
+    // The repositories: the table's in the system's tree; else each identity of the tree (the root's, and a project's below it
     // where the tree is no repository's) and each one beside it that an external's checkout holds.
     std::vector<RepositoryData> repositories;
-    std::string own;                // the repository at the tree's root, when it is one of its own ("" in mui)
+    std::string own;                // the repository at the tree's root, when it is one of its own ("" in the system's tree)
     std::vector<Problem> problems;  // what an identity's `lint` says that does not read
     // A package taken by git → its path in the checkout beside the tree ("../mlibs/…"; empty: not there), found once.
     mutable std::map<std::pair<std::string, std::string>, std::string> by_git;
@@ -82,7 +82,7 @@ struct Workspace {
     // The other way: where a repository's path is in this tree, when it is.
     [[nodiscard]] std::optional<std::string> here(std::string_view repository, std::string_view path) const;
     [[nodiscard]] const RepositoryData* repository(std::string_view name) const;
-    // The repositories whose own rules this tree keeps: every one in mui, those of the tree in a repository of its own.
+    // The repositories whose own rules this tree keeps: every one in the system's tree, those of the tree in a repository of its own.
     [[nodiscard]] std::vector<const RepositoryData*> checked() const;
 };
 

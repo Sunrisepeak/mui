@@ -75,7 +75,7 @@ Experimental (D-199): it ships, and its top goal stands; meng's and gongfu's mem
 
 ## In the system
 
-Layer 3, beside omui: the core needs only the standard library; drawing and the studio use [mlibs](https://github.com/meng-engine/mlibs), [mrender](https://github.com/meng-engine/mrender) and [hanim](https://github.com/Sunrisepeak/hanim). It depends on neither meng nor omui. Used by the fighting work in the [showcase](https://github.com/meng-engine/showcase); [meng](https://github.com/meng-engine/meng)'s total entry finds its studio. The train: [mui](https://github.com/Sunrisepeak/mui).
+Layer 3, beside omui: the core needs only the standard library; drawing and the studio use [mlibs](https://github.com/meng-engine/mlibs), [mrender](https://github.com/meng-engine/mrender) and [hanim](https://github.com/Sunrisepeak/hanim). It depends on neither meng nor omui. Used by the fighting work in the [showcase](https://github.com/meng-engine/showcase); [meng](https://github.com/meng-engine/meng)'s total entry finds its studio.
 
 ## Licence
 

@@ -77,7 +77,7 @@ expect(rollbacks >= 9990 && mismatches == 0) << std::format("{} rollbacks, {} fr
 
 ## 在系统里的位置
 
-第 3 层，与 omui 并列：内核只用标准库；画面与 studio 用 [mlibs](https://github.com/meng-engine/mlibs)、[mrender](https://github.com/meng-engine/mrender) 与 [hanim](https://github.com/Sunrisepeak/hanim)。不依赖 meng 与 omui。使用它的是 [showcase](https://github.com/meng-engine/showcase) 里的格斗作品；[meng](https://github.com/meng-engine/meng) 的总入口能找到它的 studio。列车：[mui](https://github.com/Sunrisepeak/mui)。
+第 3 层，与 omui 并列：内核只用标准库；画面与 studio 用 [mlibs](https://github.com/meng-engine/mlibs)、[mrender](https://github.com/meng-engine/mrender) 与 [hanim](https://github.com/Sunrisepeak/hanim)。不依赖 meng 与 omui。使用它的是 [showcase](https://github.com/meng-engine/showcase) 里的格斗作品；[meng](https://github.com/meng-engine/meng) 的总入口能找到它的 studio。
 
 ## 许可
 

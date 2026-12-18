@@ -526,7 +526,7 @@ int split_command(const cmd::ParsedArgs& asked, const fs::path& root) {
         // by), `<address>` for the specification's, or nothing.
         const auto table = mlibs::devtools::repos::read(root);
         if (!table || !*table) {
-            std::cerr << run::program_name() << " split --where: " << (table ? std::string("this tree has no mui.repos.xdef.ts") : table.error()) << '\n';
+            std::cerr << run::program_name() << " split --where: " << (table ? std::string("this tree has no system.repos.xdef.ts") : table.error()) << '\n';
             return 2;
         }
         int missing = 0;
@@ -626,16 +626,20 @@ std::vector<Command> commands() {
         .option(Option("only").takes_value().value_name("A,B").help("these repositories (still lowest first)"))
         .option(Option("work").takes_value().value_name("DIR").help("the clones and the exports (default: target/cutover)"))
         .option(Option("push").help("push each design branch (GH_TOKEN for the account that may)"))
-        .option(Option("pr").help("open each repository's pull request from design to main when it has none"))
+        .option(Option("pr").help("open each repository's pull request from design to main when it has none, else bring its title and text up to date"))
+        .option(Option("message").takes_value().value_name("TEXT").help("what the round's commit says after `<repository>: ` (default: the design checkpoint)"))
+        .option(Option("restart").help("begin each design branch again from main: its commits replaced by one (pushed with a lease)"))
                        .action([](const cmd::ParsedArgs& given) {
                            mui::system::cutover::Asked asked{.work = mcpplibs::os::fs::from_utf8(given.value("work").value_or("")),
-                                                             .push = given.is_flag_set("push"), .pull_request = given.is_flag_set("pr")};
+                                                             .message = given.value("message").value_or(""),
+                                                             .push = given.is_flag_set("push"), .pull_request = given.is_flag_set("pr"),
+                                                             .restart = given.is_flag_set("restart")};
                            for (const auto part : std::views::split(std::string_view(given.value("only").value_or("")), ','))
                                if (!part.empty()) asked.only.emplace_back(part.begin(), part.end());
                            return mui::system::cutover::run(root(), asked);
                        })});
     out.push_back({.app = cmd::App("split")
-        .description("A repository of the split exported from this tree (mui.repos.xdef.ts; design 2026-12-17 SP7): its files where they land, its members' dependencies rewritten, a root manifest of its own")
+        .description("A repository of the split exported from this tree (system.repos.xdef.ts; design 2026-12-17 SP7): its files where they land, its members' dependencies rewritten, a root manifest of its own")
         .arg(cmd::Arg("repository").help("its name (omui, mlibs, …); with --all, none"))
         .option(Option("all").help("every repository and the specification beside one another under --out (the drill: a lower repository reached beside it, by path)"))
         .option(Option("where").takes_value().value_name("PATH,…").help("only say where each path of this tree lands, as <repository>:<path>"))

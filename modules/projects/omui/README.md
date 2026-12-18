@@ -72,7 +72,7 @@ Stable: the tree, views, components, scripts, desktop and Web hosts, headless, t
 
 ## In the system
 
-Layer 3; the UI framework of [meng](https://github.com/meng-engine/meng), usable on its own. Depends on [mlibs](https://github.com/meng-engine/mlibs), [mpal](https://github.com/meng-engine/mpal), [mrender](https://github.com/meng-engine/mrender), [hanim](https://github.com/Sunrisepeak/hanim) and the [openmui specification](https://github.com/openlifa/openmui); never on a game layer. Used by [oweb](https://github.com/meng-engine/oweb), meng's bridge `meng.ui`, [Meng Studio](https://github.com/meng-engine/mstudio), the [showcase](https://github.com/meng-engine/showcase) and the [site](https://github.com/meng-engine/site). The train: [mui](https://github.com/Sunrisepeak/mui).
+Layer 3; the UI framework of [meng](https://github.com/meng-engine/meng), usable on its own. Depends on [mlibs](https://github.com/meng-engine/mlibs), [mpal](https://github.com/meng-engine/mpal), [mrender](https://github.com/meng-engine/mrender), [hanim](https://github.com/Sunrisepeak/hanim) and the [openmui specification](https://github.com/openlifa/openmui); never on a game layer. Used by [oweb](https://github.com/meng-engine/oweb), meng's bridge `meng.ui`, [Meng Studio](https://github.com/meng-engine/mstudio), the [showcase](https://github.com/meng-engine/showcase) and the [site](https://github.com/meng-engine/site).
 
 ## Licence
 

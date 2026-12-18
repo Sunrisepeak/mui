@@ -1,5 +1,5 @@
 // mui-system split — a repository of the split exported from this tree (design 2026-12-17 §7, SP7; RC3.13, D-55):
-// its files from `mui.repos.xdef.ts`, each where it lands; its members' manifests with every dependency rewritten
+// its files from `system.repos.xdef.ts`, each where it lands; its members' manifests with every dependency rewritten
 // (one in the same repository by its new relative path, one in a lower repository beside it by path or by its address
 // and commit) and its `repo` pointed at the repository it lands in; a root manifest of its own (its members, the
 // workspace's tools and target tables). Building and

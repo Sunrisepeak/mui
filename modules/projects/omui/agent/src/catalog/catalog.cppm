@@ -180,7 +180,7 @@ inline constexpr std::array<std::string_view, 1> examples_ui_restore{{
     "{\"op\":\"ui.restore\",\"state\":{\"values\":[]}}",
 }};
 inline constexpr std::array<std::string_view, 1> examples_ui_wait{{
-    "{\"op\":\"ui.wait\",\"q\":{\"id\":\"main/dark\"},\"timeout\":5}",
+    "{\"op\":\"ui.wait\",\"q\":{\"role\":\"text_box\",\"value\":\"Ada\"},\"timeout\":5}",
 }};
 inline constexpr std::array<std::string_view, 1> examples_ui_capture{{
     "{\"op\":\"ui.capture\",\"format\":\"png\"}",
@@ -280,15 +280,19 @@ inline constexpr std::array<std::string_view, 2> steps_see_what_is_here{{
 inline constexpr std::array<std::string_view, 1> steps_find_a_node{{
     "{\"op\":\"ui.find\",\"q\":{\"role\":\"button\"}}",
 }};
-inline constexpr std::array<std::string_view, 4> steps_act_on_a_node{{
-    "{\"op\":\"ui.act\",\"node\":\"main/dark\",\"action\":\"toggle\",\"dry_run\":true}",
-    "{\"op\":\"ui.act\",\"node\":\"main/dark\",\"action\":\"toggle\"}",
+inline constexpr std::array<std::string_view, 6> steps_act_on_a_node{{
+    "{\"op\":\"ui.find\",\"q\":{\"role\":\"text_box\"}}",
+    "{\"op\":\"ui.act\",\"node\":{\"$last\":\"/nodes/0/id\"},\"action\":\"set_value\",\"args\":{\"value\":\"Ada\"},\"dry_run\":true}",
+    "{\"op\":\"ui.find\",\"q\":{\"role\":\"text_box\"}}",
+    "{\"op\":\"ui.act\",\"node\":{\"$last\":\"/nodes/0/id\"},\"action\":\"set_value\",\"args\":{\"value\":\"Ada\"}}",
     "{\"op\":\"ui.changes\"}",
-    "{\"op\":\"ui.wait\",\"q\":{\"id\":\"main/dark\"},\"timeout\":5}",
+    "{\"op\":\"ui.wait\",\"q\":{\"role\":\"text_box\",\"value\":\"Ada\"},\"timeout\":5}",
 }};
-inline constexpr std::array<std::string_view, 4> steps_do_steps_together{{
-    "{\"op\":\"ui.preview\",\"steps\":[{\"node\":\"main/dark\",\"action\":\"toggle\"}],\"pictures\":false}",
-    "{\"op\":\"ui.transaction\",\"steps\":[{\"node\":\"main/name\",\"action\":\"set_value\",\"args\":{\"value\":\"Ada\"}}]}",
+inline constexpr std::array<std::string_view, 6> steps_do_steps_together{{
+    "{\"op\":\"ui.find\",\"q\":{\"role\":\"text_box\"}}",
+    "{\"op\":\"ui.preview\",\"steps\":[{\"node\":{\"$last\":\"/nodes/0/id\"},\"action\":\"set_value\",\"args\":{\"value\":\"Grace\"}}],\"pictures\":false}",
+    "{\"op\":\"ui.find\",\"q\":{\"role\":\"text_box\"}}",
+    "{\"op\":\"ui.transaction\",\"steps\":[{\"node\":{\"$last\":\"/nodes/0/id\"},\"action\":\"set_value\",\"args\":{\"value\":\"Ada\"}}]}",
     "{\"op\":\"ui.history\"}",
     "{\"op\":\"ui.undo\"}",
 }};
@@ -345,7 +349,7 @@ inline constexpr mlibs::control::Guide guide{"Read, find, act on, wait for, capt
 // The listing (omui.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace omui::agent::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "32581\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "32931\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "omui",
@@ -403,7 +407,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "32581\0" "" R"li
      "examples": [{"op":"ui.restore","state":{"values":[]}}],
      "inputSchema": {"type": "object", "properties": {"state": {"description": "what ui.state answered"}}, "required": ["state"]}},
     {"name": "ui.wait", "description": "Answer when a condition holds: a node present or absent, the tree settled", "effect": "read", "person": false, "delegated": false, "cost": "heavy", "undo": "", "undoable": false, "cancellable": false, "result": "json",
-     "examples": [{"op":"ui.wait","q":{"id":"main/dark"},"timeout":5}],
+     "examples": [{"op":"ui.wait","q":{"role":"text_box","value":"Ada"},"timeout":5}],
      "inputSchema": {"type": "object", "properties": {"q": {"description": "a query that must match"}, "absent": {"description": "a query that must not match"}, "settled": {"type": "boolean", "description": "no animation or layout pending"}, "timeout": {"type": "number", "description": "seconds"}}, "required": []}},
     {"name": "ui.capture", "description": "The picture as drawn: the window, a node, or a region of it, as PNG pixels or as SVG with every node's drawing marked", "effect": "read", "person": false, "delegated": false, "cost": "frame", "undo": "", "undoable": false, "cancellable": false, "result": "image",
      "examples": [{"op":"ui.capture","format":"png"}],
@@ -468,14 +472,18 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "32581\0" "" R"li
       {"op":"ui.find","q":{"role":"button"}}
     ]},
     {"name": "act-on-a-node", "summary": "Say what an action would do, perform it, read what changed and wait for the tree to settle", "doc": "Act on a node's action (`activate`, `toggle`, `set_value`, …) with `ui.act`, or call one of the application's verbs with `ui.invoke`; `dry_run` says what would happen first. Wait for the outcome rather than sleeping: `ui.wait` answers when a node is present or absent, or when no animation or layout is pending. The tree after is the check: `ui.snapshot` or `ui.find` shows the state the task asked for (values, checked, selected, present); `ui.changes` gives what moved without reading it all again. To keep what was done, record the requests, their envelopes and the captures' hashes.", "steps": [
-      {"op":"ui.act","node":"main/dark","action":"toggle","dry_run":true},
-      {"op":"ui.act","node":"main/dark","action":"toggle"},
+      {"op":"ui.find","q":{"role":"text_box"}},
+      {"op":"ui.act","node":{"$last":"/nodes/0/id"},"action":"set_value","args":{"value":"Ada"},"dry_run":true},
+      {"op":"ui.find","q":{"role":"text_box"}},
+      {"op":"ui.act","node":{"$last":"/nodes/0/id"},"action":"set_value","args":{"value":"Ada"}},
       {"op":"ui.changes"},
-      {"op":"ui.wait","q":{"id":"main/dark"},"timeout":5}
+      {"op":"ui.wait","q":{"role":"text_box","value":"Ada"},"timeout":5}
     ]},
     {"name": "do-steps-together", "summary": "Show what steps would make, perform them as one that is taken back whole if it fails, and take it back", "doc": "Steps that belong together go in one `ui.transaction`: all done, or all taken back, with `expect` naming what must hold after (a list of {q, absent}; one that does not hold takes everything back). Before steps the person must decide on, `ui.preview` them: it shows what they would make as pictures before and after and as the semantic changes, runs unseen and takes them back, so nothing stays, no journal entry and no history; a step that asks the person is shown as such and not done. Show the person the pictures, then act on their word. `ui.undo` and `ui.redo` take back and do again the last change of a history scope, and `ui.history` says what can be undone and redone.", "steps": [
-      {"op":"ui.preview","steps":[{"node":"main/dark","action":"toggle"}],"pictures":false},
-      {"op":"ui.transaction","steps":[{"node":"main/name","action":"set_value","args":{"value":"Ada"}}]},
+      {"op":"ui.find","q":{"role":"text_box"}},
+      {"op":"ui.preview","steps":[{"node":{"$last":"/nodes/0/id"},"action":"set_value","args":{"value":"Grace"}}],"pictures":false},
+      {"op":"ui.find","q":{"role":"text_box"}},
+      {"op":"ui.transaction","steps":[{"node":{"$last":"/nodes/0/id"},"action":"set_value","args":{"value":"Ada"}}]},
       {"op":"ui.history"},
       {"op":"ui.undo"}
     ]},
@@ -519,5 +527,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "32581\0" "" R"li
 }  // namespace omui::agent::carried
 
 export namespace omui::agent {
-inline constexpr std::string_view listing{carried::listing + 23, 32581};
+inline constexpr std::string_view listing{carried::listing + 23, 32931};
 }  // namespace omui::agent

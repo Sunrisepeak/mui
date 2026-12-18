@@ -407,10 +407,12 @@ export default defineOps({
       summary: "Say what an action would do, perform it, read what changed and wait for the tree to settle",
       doc: "Act on a node's action (`activate`, `toggle`, `set_value`, …) with `ui.act`, or call one of the application's verbs with `ui.invoke`; `dry_run` says what would happen first. Wait for the outcome rather than sleeping: `ui.wait` answers when a node is present or absent, or when no animation or layout is pending. The tree after is the check: `ui.snapshot` or `ui.find` shows the state the task asked for (values, checked, selected, present); `ui.changes` gives what moved without reading it all again. To keep what was done, record the requests, their envelopes and the captures' hashes.",
       steps: [
-        { op: "ui.act", node: "main/dark", action: "toggle", dry_run: true },
-        { op: "ui.act", node: "main/dark", action: "toggle" },
+        { op: "ui.find", q: { role: "text_box" } },
+        { op: "ui.act", node: { $last: "/nodes/0/id" }, action: "set_value", args: { value: "Ada" }, dry_run: true },
+        { op: "ui.find", q: { role: "text_box" } },
+        { op: "ui.act", node: { $last: "/nodes/0/id" }, action: "set_value", args: { value: "Ada" } },
         { op: "ui.changes" },
-        { op: "ui.wait", q: { id: "main/dark" }, timeout: 5 },
+        { op: "ui.wait", q: { role: "text_box", value: "Ada" }, timeout: 5 },
       ],
     },
     {
@@ -418,8 +420,10 @@ export default defineOps({
       summary: "Show what steps would make, perform them as one that is taken back whole if it fails, and take it back",
       doc: "Steps that belong together go in one `ui.transaction`: all done, or all taken back, with `expect` naming what must hold after (a list of {q, absent}; one that does not hold takes everything back). Before steps the person must decide on, `ui.preview` them: it shows what they would make as pictures before and after and as the semantic changes, runs unseen and takes them back, so nothing stays, no journal entry and no history; a step that asks the person is shown as such and not done. Show the person the pictures, then act on their word. `ui.undo` and `ui.redo` take back and do again the last change of a history scope, and `ui.history` says what can be undone and redone.",
       steps: [
-        { op: "ui.preview", steps: [{ node: "main/dark", action: "toggle" }], pictures: false },
-        { op: "ui.transaction", steps: [{ node: "main/name", action: "set_value", args: { value: "Ada" } }] },
+        { op: "ui.find", q: { role: "text_box" } },
+        { op: "ui.preview", steps: [{ node: { $last: "/nodes/0/id" }, action: "set_value", args: { value: "Grace" } }], pictures: false },
+        { op: "ui.find", q: { role: "text_box" } },
+        { op: "ui.transaction", steps: [{ node: { $last: "/nodes/0/id" }, action: "set_value", args: { value: "Ada" } }] },
         { op: "ui.history" },
         { op: "ui.undo" },
       ],

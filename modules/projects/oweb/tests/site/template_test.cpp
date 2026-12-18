@@ -536,7 +536,7 @@ static UTest cases{"oweb.template", [] {
         // A product's own catalog is its file, from the site's directory: read at each build.
         {
             oweb::Route stated = *reference;
-            stated.reference = stated.source = "../../oweb.ops.xdef.ts";
+            stated.reference = stated.source = std::filesystem::relative(package() / "oweb.ops.xdef.ts", site).generic_string();
             const auto from_file = oweb::source_text(site, stated);
             expect(from_file.has_value() && *from_file == *text) << "the same catalog by its file: the same page";
         }

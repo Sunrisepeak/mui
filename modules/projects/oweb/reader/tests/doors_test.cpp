@@ -13,7 +13,14 @@ namespace reader = oweb::reader;
 
 namespace {
 
-std::filesystem::path docs() { return std::filesystem::path(std::source_location::current().file_name()).parent_path() / "../../tests/site/data/docs"; }
+// oweb's documents of a test site: beside this package in the project (its package at the project's directory here,
+// at modules/oweb in the repository of its own).
+std::filesystem::path docs() {
+    const auto project = std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path().parent_path();
+    for (const auto& candidate : {project / "tests/site/data/docs", project / "oweb/tests/site/data/docs"})
+        if (std::filesystem::is_directory(candidate)) return candidate;
+    return project / "tests/site/data/docs";
+}
 
 std::filesystem::path scratch(std::string_view name) {
     const auto directory = std::filesystem::temp_directory_path() / "openmui-tests" / "oweb.reader" / name;

@@ -19,6 +19,7 @@ import showcase.devtools.program;
 import site.devtools.program;
 import omui.devtools.templates;
 import meng.system.cutover;
+import meng.system.org;
 import meng.system.platforms;
 import meng.system.release;
 import meng.system.split;
@@ -637,6 +638,13 @@ std::vector<Command> commands() {
                            for (const auto part : std::views::split(std::string_view(given.value("only").value_or("")), ','))
                                if (!part.empty()) asked.only.emplace_back(part.begin(), part.end());
                            return meng::system::cutover::run(root(), asked);
+                       })});
+    out.push_back({.app = cmd::App("org")
+        .description("The organisation's page (design 2026-12-17 §14): every repository's facts written as the page's data, its two boards drawn into system/org/profile, the organisation's repository updated")
+        .option(Option("no-pictures").help("only the data (system/org/design/app/progress.ts)"))
+        .option(Option("push").help("make system/org the organisation's .github repository's main (GH_TOKEN for the account that may)"))
+                       .action([](const cmd::ParsedArgs& given) {
+                           return meng::system::org::run(root(), {.pictures = !given.is_flag_set("no-pictures"), .push = given.is_flag_set("push")});
                        })});
     out.push_back({.app = cmd::App("split")
         .description("A repository of the split exported from this tree (system.repos.xdef.ts; design 2026-12-17 SP7): its files where they land, its members' dependencies rewritten, a root manifest of its own")

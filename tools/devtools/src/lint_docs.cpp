@@ -151,6 +151,12 @@ Guide check_guide(const Workspace& workspace, const std::string& rel, std::strin
             continue;
         }
         const auto source = read_text(elsewhere ? repos::in_tree(workspace.root, file.substr(0, colon), path) : workspace.root / path_of(path));
+        // Another repository that is not checked out beside this one (no dependency of it: `lower` leaves it out) is
+        // not read here; the system's tree reads every one.
+        if (!source && elsewhere && !workspace.table) {
+            std::error_code error;
+            if (!fs::is_directory(repos::in_tree(workspace.root, file.substr(0, colon), ""), error)) continue;
+        }
         if (!source) {
             add(*marker + 1, std::format("`{}` does not exist: name a file from the repository's root (`<repository>:<path>` for another repository's)", file));
             continue;

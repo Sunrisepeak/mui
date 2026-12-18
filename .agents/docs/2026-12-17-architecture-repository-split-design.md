@@ -530,7 +530,7 @@ SP0 工具链 ─► SP1 仓库表与仓库图 ─┬─► SP2 切边与改名 
 ### 14.1 做法的次序（D-185）
 
 1. **原始性**：图是一个 omui 应用的视图，不是一张画。同一棵语义树出像素与 SVG，也给 Agent 读（`ui.snapshot`：每个仓库是一个带名字与数值的节点），所以“图上写的”与“Agent 读到的”是同一份事实。进度不由人填，由各仓库自己的事实读出：每个包的标注（稳定、预览、实验）、每个项目的收口清单（十项，`closure`），读法与 `docs/*/maturity.md`、`closure.md` 相同。
-2. **组合**：设计由 Meng Studio 的 Live Design 完成：Agent 用设计器的动词（`design.begin`、`design.edit`、`design.set`、`design.commit`）从 `omui new` 的模板一步步改到成稿，每一步是设计历史的一次提交，历史导出为重放（`design/architecture.replay.xdef.json`），可以回放成一段设计过程。设计与数据分开：`app/main.ts` 是设计，`app/progress.ts` 是生成的数据；数据刷新不动设计，设计改动不动数据。
+2. **组合**：制作就是 Meng Studio 的 Live Design：应用在开发播放器里运行（`mstudio-player --manifest system/org/design --dev`，设计器在窗口里），Agent 经 `mstudio agent` 发设计器的动词——`design.begin`，一步步 `design.edit`（每步在窗口里呈现改动的代码，下一帧见效），配色用 `design.variants`（几种配色各在替身里运行、并排成一块板，挑一个 `design.variants.pick`），`design.commit` 把成稿写回 `app/main.ts`；每一步是设计历史的一次提交，历史导出为重放（`design/architecture.replay.xdef.json`），可以放成一段设计过程的影片（`design.film`）。设计与数据分开：`app/main.ts` 是设计，`app/progress.ts` 是生成的数据；数据刷新不动设计。
 3. **业界做法**（低线）：Mermaid、Graphviz 手写的依赖图与徽章。它们画不出“同一份事实给人与 Agent”，数据也要手改。
 
 ### 14.2 构成
@@ -539,9 +539,9 @@ SP0 工具链 ─► SP1 仓库表与仓库图 ─┬─► SP2 切边与改名 
 |---|---|---|
 | 设计 | `system/org/design/app/main.ts` | 两块画板：`architecture`（架构与分层）与 `progress`（完成情况），一个仓库一张卡片，节点都有显式 ID |
 | 数据 | `system/org/design/app/progress.ts` | 生成：每个仓库的层、类别、一句话、主要模块、各标注的包数、收口清单的通过数与应通过数、数据的日期 |
-| 设计过程 | `design/start.ts`、`design/architecture.replay.xdef.json`、`tests/design_test.cpp` | 从模板经设计器的动词到成稿；测试把成稿与重放固定为基线（`OMUI_EXAMPLE_WRITE=1` 重写） |
-| 出图 | 程序 `org-picture` | 无头宿主载入应用，按画板的节点导出 SVG（文字为轮廓，不依赖字体）与 PNG |
-| 更新 | `meng-system org [--push]` | 读事实写 `progress.ts`，运行 `org-picture` 写 `system/org/profile/*.svg`；`--push` 把 `system/org` 推到 `meng-engine/.github` 的 `main` |
+| 设计过程 | `design/start.ts`、`design/architecture.replay.xdef.json` | `omui new` 的模板（起点）与 Live Design 会话的历史（11 步，2026-12-18） |
+| 出图 | Meng Studio 的播放器与 `mstudio agent capture` | 应用在播放器里运行（无窗口时用 SDL 的 offscreen 驱动），经 Agent 端点按画板的节点导出 SVG（矢量，文字为轮廓，不依赖字体）；另一块画板由界面上的切换（`act … activate`）显示 |
+| 更新 | `meng-system org [--push]` | 读事实写 `progress.ts`，在播放器里出两张 SVG 到 `system/org/profile/`；`--push` 把 `system/org`（文档、图与设计源）推到 `meng-engine/.github` 的 `main` |
 
 ### 14.3 布局与配色
 
@@ -552,5 +552,6 @@ SP0 工具链 ─► SP1 仓库表与仓库图 ─┬─► SP2 切边与改名 
 ### 14.4 更新与约束
 
 - 每轮切换推送（`cutover --push`）之后与每个节点运行一次 `meng-system org --push`；图与提交里只写数据日期与各仓库的事实，不出现开发仓库的名字与地址（D-319）。
-- 验收：`design_test`（设计历史从模板到成稿、重放与成稿固定）；`org-picture` 的 SVG 里每个仓库都有它的节点（`data-node`）；`progress.ts` 的数与 `closure.md`、`maturity.md` 一致（同一个读法）。
+- 验收：重放的最后一步等于 `app/main.ts`，第一步是模板；两张 SVG 里每个仓库都有它的节点（`data-node`）；`progress.ts` 的数与 `closure.md`、`maturity.md` 一致（同一个读法）。
+- 会话里发现的两处框架问题记入红灯：行里 `grow` 加 `basis: 0` 的子节点按宽 0 量折行文字，行的高度成倍放大（omui 布局；本设计改为显式宽度）；设计中的脚本所导入的模块被重新加载时，设计器尚未提交的编辑被丢掉，应用回到磁盘上的文件（Meng Studio 的播放器）。
 - 决策 D-320：组织主页的两张图是 Meng Studio 设计的 omui 应用的视图，数据从仓库的事实生成，随切换与节点更新。

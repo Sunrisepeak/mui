@@ -2,6 +2,12 @@
 
 meng is an agent-native engine system in which people and agents develop and play as equals. Its core is one semantic tree read through many renderings: pixels, accessibility, agents and tests are views of the same tree. Its UI framework, omui, stands on its own and is the UI of meng. Every engine states, observes and controls itself through contracts an agent can discover, and every repository follows the rules in [AGENTS.md](https://github.com/meng-engine/.github/blob/main/AGENTS.md).
 
+<img src="architecture.svg" alt="meng's architecture: six layers, each repository a card in its layer; the standards openmui and openas beside them; one semantic tree under it all, rendered as pixels, motion, accessibility, agents and tests" width="100%">
+
+<img src="progress.svg" alt="Each repository's packages by label and its closure checklist" width="100%">
+
+The two boards are one application, designed live in [Meng Studio](https://github.com/meng-engine/mstudio) through its designer's operations; their figures are read from the repositories and drawn again as the repositories change ([design/](https://github.com/meng-engine/.github/tree/main/design)).
+
 | Repository | What it is |
 |---|---|
 | [mlibs](https://github.com/meng-engine/mlibs) | Domain-free libraries, pure abstract interfaces and the general toolchain under every engine of the system. |

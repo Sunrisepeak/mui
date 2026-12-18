@@ -162,6 +162,8 @@ Kind: R regression, E environment, F flaky or time, T test expectation.
 | 179 | Quay on the Web, headed Chromium with WebGPU on the RTX 4080 (EN1): frame p99 83.2 ms, worst 112.9, p50 12.70 (bar 16.7; the desktop bench 5.27) | local, `web_frame_test`, one run; 2026-11-27 | goal (frame) | open: not split into the wasm's CPU and the device's wait; leads: the wasm at -O1, pipeline compiles, memory growth. The instrumented test is a patch (`target/en-unfinished/web_frame_test.patch`) |
 | 180 | Pages: the site's path fails "while it waits, the O breathes" on CI (five identical frames, as with less motion) at b43837a8; here 27 of 27 on the same tree | Pages, run 46002448262; 2026-11-27 | T | open; lead: CI's software frames during the show let the frame governor lower motion (`adapt`), and a waiting page draws no frames to raise it — the breath needs full motion |
 | 181 | the show's sound in a browser is up to 40.0 ms from the show (95% within 36.8; bar a frame, 16.7 ms): a sawtooth of 10–40 ms a beat | local, `check site path`, headed Chromium, 149 frames; 2026-11-27 | goal (sync) | open: the `<audio>` element's clock is coarse and each beat's telling moves it; to pace the element by a smoothed estimate of its clock, not by each sample |
+| 182 | a row's child with `grow` and `basis: 0` is measured at width 0: its wrapped text sets the row's height many times over (the org page's cards were 2,700 px) | local, Live Design of the org page (D-320); the design uses explicit widths |
+| 183 | the designer's uncommitted edit of a script is dropped when a module it imports reloads: the application returns to the file on disk | local, `mstudio-player --dev`, app/progress.ts rewritten during the org page's session |
 
 ### Upstream issues
 

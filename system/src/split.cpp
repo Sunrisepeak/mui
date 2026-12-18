@@ -138,6 +138,12 @@ std::string relinked(std::string_view text, std::string_view here, std::string_v
 constexpr std::array outside_a_workspace_run{std::string_view("omui.reflect"), std::string_view("mstudio.devhost"),
                                              std::string_view("omui.devtools")};
 
+// Tested in a run of their own after the workspace's (D-210's way around a build tool's fault; the members and their
+// cases stay the same): a member whose test program takes a path package in another selection than the workspace's
+// meets mcpp#1101 — the package's BMI is written again and the workspace's importers read it with a CRC mismatch
+// (omui's example 07, its SDK's whole selection). Gone when mcpp#1101 is fixed.
+constexpr std::array tested_alone{std::string_view("omui.example.headless-and-agent")};
+
 // The packages of a written tree: the root's, then each member's, by their full names.
 std::vector<std::string> packages_of(const fs::path& tree) {
     std::vector<fs::path> manifests{tree / "mcpp.toml"};
@@ -354,11 +360,13 @@ std::expected<void, std::string> write(const fs::path& root, const Plan& plan, c
     // Its CI (§4.3): the lint on a push, its members' tests when asked; from mui's one template.
     std::string workflow = read(root / "system" / "templates" / "repository.ci.yml");
     if (workflow.empty()) return std::unexpected("system/templates/repository.ci.yml is missing");
-    std::string exclude;
-    for (const auto& full : packages_of(out))
-        if (std::ranges::contains(outside_a_workspace_run, full)) exclude += std::format(" --exclude {}", full);
+    std::string exclude, alone;
+    for (const auto& full : packages_of(out)) {
+        if (std::ranges::contains(outside_a_workspace_run, full) || std::ranges::contains(tested_alone, full)) exclude += std::format(" --exclude {}", full);
+        if (std::ranges::contains(tested_alone, full)) alone += std::format("\n          mcpp test -p {} --profile ci", full);
+    }
     for (const auto& [name, value] : {std::pair<std::string_view, std::string>{"{{repository}}", plan.repository},
-                                      {"{{tool}}", plan.repository + "-devtools"}, {"{{exclude}}", exclude}})
+                                      {"{{tool}}", plan.repository + "-devtools"}, {"{{exclude}}", exclude}, {"{{alone}}", alone}})
         for (std::size_t at = workflow.find(name); at != std::string::npos; at = workflow.find(name, at + value.size())) workflow.replace(at, name.size(), value);
     fs::create_directories(out / ".github" / "workflows", error);
     std::ofstream(out / ".github" / "workflows" / "ci.yml", std::ios::binary) << workflow;
@@ -408,8 +416,11 @@ std::expected<std::vector<Tested>, std::string> test(const fs::path& root, const
         std::error_code error;
         if (!fs::exists(tree / "mcpp.toml", error)) return std::unexpected(std::format("{} is not written at {} (split --all first)", name, mcpplibs::os::fs::utf8(tree)));
         std::vector<std::string> args{"test", "--workspace", "--profile", std::string(profile)};
-        for (const auto& full : packages_of(tree))
-            if (std::ranges::contains(outside_a_workspace_run, full)) args.insert(args.end(), {"--exclude", full});
+        std::vector<std::string> alone;
+        for (const auto& full : packages_of(tree)) {
+            if (std::ranges::contains(outside_a_workspace_run, full) || std::ranges::contains(tested_alone, full)) args.insert(args.end(), {"--exclude", full});
+            if (std::ranges::contains(tested_alone, full)) alone.push_back(full);
+        }
         std::println("── {}: mcpp {}", name, [&] {
             std::string joined;
             for (const auto& arg : args) joined += (joined.empty() ? "" : " ") + arg;
@@ -418,7 +429,16 @@ std::expected<std::vector<Tested>, std::string> test(const fs::path& root, const
         std::cout.flush();
         const auto ran = run::program(root, "mcpp", args, {.cwd = tree, .shown = true, .variables = {{"MCPP_JOBS", std::to_string(run::share_of_machine())}}});
         if (!ran) return std::unexpected(std::format("{}: {}", name, ran.error()));
-        results.push_back({.repository = name, .status = ran->status});
+        int status = ran->status;
+        for (const auto& member : alone) {  // each in a run of its own (tested_alone)
+            std::println("── {}: mcpp test -p {} --profile {}", name, member, profile);
+            std::cout.flush();
+            const auto by_itself = run::program(root, "mcpp", {"test", "-p", member, "--profile", std::string(profile)},
+                                                {.cwd = tree, .shown = true, .variables = {{"MCPP_JOBS", std::to_string(run::share_of_machine())}}});
+            if (!by_itself) return std::unexpected(std::format("{}: {}", name, by_itself.error()));
+            if (status == 0) status = by_itself->status;
+        }
+        results.push_back({.repository = name, .status = status});
     }
     return results;
 }

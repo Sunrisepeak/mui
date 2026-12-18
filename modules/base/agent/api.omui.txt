@@ -302,7 +302,22 @@ namespace mlibs::agent {
     virtual void operate(std::string_view operation, const Request& request, Answer& answer) = 0;
     virtual void poll();
   };
+  class CatalogSubject final : public Subject {
+    CatalogSubject(std::string_view name, std::string_view interface_name, std::span<const mlibs::control::CatalogEntry> operations, mlibs::control::Guide guide = {…}, std::string_view listing = {…}) : name_(name), interface_(interface_name), operations_(operations), guide_(guide), listing_(listing);
+    [[nodiscard]] std::string_view name() const noexcept override;
+    [[nodiscard]] std::string_view interface_name() const noexcept override;
+    [[nodiscard]] Capabilities capabilities() const noexcept override;
+    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] std::string_view listing() const noexcept override;
+    [[nodiscard]] mlibs::control::Guide guide() const noexcept override;
+    void operate(std::string_view operation, const Request& request, Answer& answer) override;
+  };
+  struct Carried {
+    Subject* subject = nullptr;
+    std::string through;
+  };
   struct SessionOptions {
+    std::vector<Carried> carried;
     std::shared_ptr<const mlibs::control::Access> access;
     std::shared_ptr<const mlibs::control::Session> session;
     openas::Actor actor{…};

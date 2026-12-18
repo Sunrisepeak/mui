@@ -15,11 +15,11 @@ namespace oweb::reader {
 }
 == oweb.reader:catalog
 namespace oweb::reader {
-  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_page_read{…};
-  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_docs_search{…};
+  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_site_page{…};
+  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_site_search{…};
   inline constexpr std::array<std::string_view, 1> examples_site_describe{…};
-  inline constexpr std::array<std::string_view, 1> examples_page_read{…};
-  inline constexpr std::array<std::string_view, 1> examples_docs_search{…};
+  inline constexpr std::array<std::string_view, 1> examples_site_page{…};
+  inline constexpr std::array<std::string_view, 1> examples_site_search{…};
   inline constexpr std::array<mlibs::control::CatalogEntry, 4> catalog{…};
   inline constexpr std::array<std::string_view, 3> steps_read_the_site{…};
   inline constexpr std::array<mlibs::control::Task, 1> guide_tasks{…};

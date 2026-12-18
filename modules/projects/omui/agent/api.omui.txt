@@ -104,8 +104,8 @@ namespace omui::agent {
   inline constexpr std::array<mlibs::control::CatalogEntry, 32> catalog{…};
   inline constexpr std::array<std::string_view, 2> steps_see_what_is_here{…};
   inline constexpr std::array<std::string_view, 1> steps_find_a_node{…};
-  inline constexpr std::array<std::string_view, 4> steps_act_on_a_node{…};
-  inline constexpr std::array<std::string_view, 4> steps_do_steps_together{…};
+  inline constexpr std::array<std::string_view, 6> steps_act_on_a_node{…};
+  inline constexpr std::array<std::string_view, 6> steps_do_steps_together{…};
   inline constexpr std::array<std::string_view, 2> steps_say_what_you_are_doing{…};
   inline constexpr std::array<std::string_view, 2> steps_ask_what_happened{…};
   inline constexpr std::array<std::string_view, 2> steps_explain_a_press{…};
@@ -188,6 +188,9 @@ namespace omui::agent::generate {
   inline constexpr std::array<std::string_view, 4> steps_draft_preview_and_commit{…};
   inline constexpr std::array<std::string_view, 2> steps_go_back_to_a_version{…};
   inline constexpr std::array<mlibs::control::Task, 3> guide_tasks{…};
+  inline constexpr std::array<std::string_view, 2> applies_explicit_ids{…};
+  inline constexpr std::array<std::string_view, 2> applies_closed_set_words{…};
+  inline constexpr std::array<mlibs::control::Rule, 2> guide_rules{…};
   inline constexpr mlibs::control::Guide guide{…};
 }
 namespace omui::agent::generate {

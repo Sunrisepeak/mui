@@ -16,6 +16,10 @@ namespace omui::cli {
   };
   int operate_running(std::vector<std::string> words, const Transport& send, std::ostream& out, std::ostream& err, std::span<const Verbs> more = {…});
   int agent(std::vector<std::string> words, const std::optional<std::string>& dir, std::ostream& out, std::ostream& err, std::span<const Verbs> more = {…});
+  class Reached {
+    explicit Reached(std::string_view program, std::span<const Verbs> more = {…});
+    [[nodiscard]] std::vector<mlibs::agent::Carried> carried() const;
+  };
   int serve_mcp(const mlibs::agent::Arguments& a, std::ostream& err, std::span<const Verbs> more = {…});
   [[nodiscard]] std::expected<Value, std::string> raw_request(std::span<const std::string> words);
   int print_records(std::vector<Value> records, std::ostream& out);

@@ -55,6 +55,8 @@ namespace mstudio::designer::ops {
   inline constexpr std::array<std::string_view, 3> steps_use_the_history{…};
   inline constexpr std::array<std::string_view, 1> steps_finish_the_design{…};
   inline constexpr std::array<mlibs::control::Task, 7> guide_tasks{…};
+  inline constexpr std::array<std::string_view, 2> applies_components_draw_states{…};
+  inline constexpr std::array<mlibs::control::Rule, 1> guide_rules{…};
   inline constexpr mlibs::control::Guide guide{…};
 }
 namespace mstudio::designer::ops {

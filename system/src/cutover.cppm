@@ -31,6 +31,7 @@ struct Asked {
     std::vector<std::string> only;  // these repositories (none: every one), still lowest first
     std::filesystem::path work;     // the clones and the exports (default: target/cutover)
     std::string message;            // the round's commit, after `<repository>: ` (default: the design checkpoint)
+    std::string ci;                 // its last paragraph `CI: <lanes>` (D-254): `test` runs each repository's tests
     bool push = false;              // `design` pushed to each repository
     bool pull_request = false;      // and its pull request opened when it has none, else its title and text current
     bool restart = false;           // each design branch begun again from main (pushed with a lease)

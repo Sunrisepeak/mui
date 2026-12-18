@@ -133,7 +133,8 @@ int run(const fs::path& root, const Asked& asked) {
             for (const auto& [repository, commit] : reach.revisions)
                 if (commit.size() >= 12 && taken_in(exported, commit)) lower += std::format("\n- {} {}", repository, commit.substr(0, 12));
             const std::string message = std::format("{}: {}{}{}", name, asked.message.empty() ? "the design checkpoint" : asked.message,
-                                                    lower.empty() ? "" : "\n\nThe repositories below it, taken by git at these commits:", lower);
+                                                    lower.empty() ? "" : "\n\nThe repositories below it, taken by git at these commits:", lower) +
+                                        (asked.ci.empty() ? std::string() : std::format("\n\nCI: {}", asked.ci));
             if (auto committed = git(clone, {"commit", "--quiet", "-m", message}); !committed)
                 return failed(std::format("{}: commit: {}", name, committed.error()));
         }

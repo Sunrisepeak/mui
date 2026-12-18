@@ -630,9 +630,11 @@ std::vector<Command> commands() {
         .option(Option("pr").help("open each repository's pull request from design to main when it has none, else bring its title and text up to date"))
         .option(Option("message").takes_value().value_name("TEXT").help("what the round's commit says after `<repository>: ` (default: the design checkpoint)"))
         .option(Option("restart").help("begin each design branch again from main: its commits replaced by one (pushed with a lease)"))
+        .option(Option("ci").takes_value().value_name("LANES").help("the commit's last paragraph `CI: LANES` (test: each repository's tests run)"))
                        .action([](const cmd::ParsedArgs& given) {
                            meng::system::cutover::Asked asked{.work = mcpplibs::os::fs::from_utf8(given.value("work").value_or("")),
                                                              .message = given.value("message").value_or(""),
+                                                             .ci = given.value("ci").value_or(""),
                                                              .push = given.is_flag_set("push"), .pull_request = given.is_flag_set("pr"),
                                                              .restart = given.is_flag_set("restart")};
                            for (const auto part : std::views::split(std::string_view(given.value("only").value_or("")), ','))

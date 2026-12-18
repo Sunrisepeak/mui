@@ -41,8 +41,8 @@
       "name": "gongfu",
       "address": "https://github.com/meng-engine/gongfu",
       "branch": "design",
-      "commit": "00631efb9dcad7b33f6882ad1ae09570593f9af4",
-      "from": "e4d7a28cb1aac6e7fd125bb95010dc6e6b01dc76"
+      "commit": "c0a3bf2f050f2a95a0ccc332c59ac78bcb4240ad",
+      "from": "fbfa820791a80850665f83a3ddf653fe5c3f2afc"
     },
     {
       "name": "oweb",
@@ -62,8 +62,8 @@
       "name": "mstudio",
       "address": "https://github.com/meng-engine/mstudio",
       "branch": "design",
-      "commit": "69b1ed66c7cf9ab871a21dee7fc41a7b5da8672f",
-      "from": "e4d7a28cb1aac6e7fd125bb95010dc6e6b01dc76"
+      "commit": "3a63b56a89f6fbc24750ccbe2b69195693426d42",
+      "from": "fbfa820791a80850665f83a3ddf653fe5c3f2afc"
     },
     {
       "name": "showcase",

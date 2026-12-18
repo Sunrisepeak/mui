@@ -29,10 +29,25 @@ static UTest cases{"devtools.lint", [] {
         std::string listed;
         for (const auto& problem : problems) listed += problem.text() + "\n";
         expect(problems.empty()) << listed;
-        // Its parts' times, said when the whole took long (a run takes seconds where the tree is cached).
+        // Its parts' times, said when the whole took long (a run takes seconds where the tree is cached), with how many
+        // files the tree holds outside its build trees and its largest ones (what the rules read).
         const double whole = std::ranges::fold_left(spent, 0.0, [](double sum, const lint::Spent& part) { return sum + part.time.count(); });
-        if (whole > 60)
-            for (const auto& [part, time] : spent) std::println("    {:14} {:8.2f} s", part, time.count());
+        if (whole <= 60) return;
+        for (const auto& [part, time] : spent) std::println("    {:22} {:8.2f} s", part, time.count());
+        std::vector<std::pair<std::uintmax_t, std::string>> sizes;
+        std::error_code error;
+        for (auto it = std::filesystem::recursive_directory_iterator(root(), error); !error && it != std::filesystem::recursive_directory_iterator(); it.increment(error)) {
+            const std::string name = it->path().filename().generic_string();
+            if (it->is_directory(error)) {
+                if (name == "target" || name == ".git" || name == ".mcpp" || name == ".xlings") it.disable_recursion_pending();
+                continue;
+            }
+            if (it->is_regular_file(error)) sizes.emplace_back(it->file_size(error), it->path().lexically_relative(root()).generic_string());
+        }
+        std::ranges::sort(sizes, std::greater{});
+        std::println("    {} files outside the build trees; the largest:", sizes.size());
+        for (std::size_t index = 0; index < std::min<std::size_t>(sizes.size(), 12); ++index)
+            std::println("    {:>12} {}", sizes[index].first, sizes[index].second);
     };
 
     "comments and literals are blanked, every line where it was"_test = [] {

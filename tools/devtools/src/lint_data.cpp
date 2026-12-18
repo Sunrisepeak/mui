@@ -157,6 +157,9 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
     std::vector<Problem> problems;
     const auto add = [&](std::string_view rule, std::string where, std::string message) { problems.push_back({std::string(rule), std::move(where), std::move(message)}); };
     const fs::path& root = workspace.root;
+    const auto done = [&](std::string_view part) {  // a rule's part of the run, when it is timed
+        if (workspace.lap) workspace.lap(std::format("data: {}", part));
+    };
     const auto files = every_file(root);
     const auto text_of = [&](std::string_view path) { return read_text(root / path_of(path)).value_or(""); };
 
@@ -167,6 +170,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
     else
         for (auto& problem : mlibs::xdef::check(root, *registry)) add("data-format", std::move(problem.file), std::move(problem.text));
 
+    done("data-format");
     // documents: the data files a committed schema governs.
     struct Governed {
         std::string_view suffix, schema, how;
@@ -204,6 +208,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
         }
     }
 
+    done("documents");
     // media: a picture stays under 1 MB; every showcase shows its own picture from media/.
     constexpr std::array pictures{".png", ".gif", ".jpg", ".jpeg", ".webp", ".apng"};
     for (const auto& file : files) {
@@ -227,6 +232,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
         }
     }
 
+    done("media");
     // ops: a package that declares operations (a name with an openas effect) has their catalogs and a skill.
     for (const auto& member : workspace.members) {
         const std::string base = member.path + "/";
@@ -298,6 +304,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             add("ops", base, "has operations but no skill.omui.md (how an Agent does the work, and how it is verified)");
     }
 
+    done("ops");
     // skills: every operation a skill names is in a catalog; a skill points at its own package's catalog.
     {
         std::set<std::string> operations;
@@ -331,6 +338,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
         }
     }
 
+    done("skills");
     // agent-surface (D-174): every package of a project says how an agent reaches what it holds — the packages under
     // the paths its repository's identity names (`lint.agentSurface`).
     {
@@ -442,6 +450,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
         }
     }
 
+    done("agent-surface");
     // typescript (D-139): no `*.omui.toml` data file is read any more.
     for (const auto& file : files)
         if (file.ends_with(".omui.toml")) {
@@ -449,6 +458,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             add("typescript", file, std::format("is TOML: write it as {}.ts (a data module, export default define…)", name.substr(0, name.size() - 5)));
         }
 
+    done("typescript");
     // matter (D-165): no law names a material; no kernel source names one.
     {
         constexpr std::string_view standard_path = "modules/projects/meng/kernel/matter/standard.matter.xdef.json";
@@ -504,6 +514,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             }
     }
 
+    done("matter");
     // shader-inputs: a vertex struct's TEXCOORD places from 0, in order.
     {
         static const std::regex structure(R"(struct\s+VIn\s*\{([\s\S]*?)\};)");
@@ -528,6 +539,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
         }
     }
 
+    done("shader-inputs");
     // status (D-202): at most 200 lines of at most 600 characters; a task done (RC…, a node, the implementation plan's
     // A1…H4, or the 0.1.0 plan's groups: QA0, FE1, UI3…) names its evidence.
     if (const auto status = read_text(root / ".agents/docs/STATUS.md")) {
@@ -551,6 +563,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
         }
     }
 
+    done("status");
     // maturity (D-189, D-199): every package's label; a library depends by default only at its label or above.
     {
         const std::map<std::string, int> rank{{"stable", 2}, {"preview", 1}, {"experimental", 0}};
@@ -629,6 +642,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
         }
     }
 
+    done("maturity");
     // compose (D-238–D-243): what a manifest says of slots and providers (`[package.metadata.openmui.compose]`:
     // `slots`, the ids this package owns; `provides`, the slots it has a provider of; `root = true`, a program's
     // root that chooses providers) holds together. A slot has one owner, is named after it, and its id is in the
@@ -803,6 +817,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
         }
     }
 
+    done("compose");
     // packages (D-194 as revised 2026-11-17, plan §4.2): every member says why it is a package of its own,
     // `separate = "<reason>: <one sentence>"`. The plan's five isolations — platform, build-stage, suite (a CTS
     // more than one package runs), closure (one lint `closure` proves apart), dependency (a heavy dependency or a
@@ -874,6 +889,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
         }
     }
 
+    done("packages");
     // platform-table (D-201): each cell real, software, unverified or unsupported, with what it rests on or lacks.
     if (const auto table_text = read_text(root / "docs/release.platforms.xdef.json")) {
         constexpr std::string_view where = "docs/release.platforms.xdef.json";
@@ -907,6 +923,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
         }
     }
 
+    done("platform-table");
     // tooling (plan §4.5): an engine or library does not import a toolkit (a member whose kind is "tool"); tools sit
     // on top, and what more than one of them needs goes down into a library.
     {
@@ -940,6 +957,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
         }
     }
 
+    done("tooling");
     // splittable (plan §4.5, D-55): a project names nothing of the repository's own tools/ — no manifest, source or
     // document of it reaches there by a relative path — so it can leave as a repository of its own. A tool that lands
     // in a repository of the split (system.repos.xdef.ts: mlibs' tools/devtools) is that repository's, reached as any of
@@ -970,6 +988,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
         }
     }
 
+    done("splittable");
     // scripts (D-206): a script is one its repository keeps (its identity's `lint.scripts`, a glob of its own paths),
     // of one of the kinds, each with its reason; one still being moved into C++ names the checkpoint that removes it
     // (`until`), and an entry naming nothing is stale. The kinds:
@@ -1012,6 +1031,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             if (!entry.used) add("scripts", entry.repository->identity, std::format("{} names no script: remove the entry", entry.script->pattern));
     }
 
+    done("scripts");
     // claims (release plan §6.4, D-193): a public document's ratio against another project (N×, N times, N 倍 beside
     // a comparison) carries `claim:<id>`; every mark is a claim of the ledger; every claim is marked where it says it,
     // and its evidence exists — a test by its name, a benchmark by its name in a budget, a lead ledger row by its metric.
@@ -1096,6 +1116,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             }
         }
     }
+    done("claims");
     return problems;
 }
 

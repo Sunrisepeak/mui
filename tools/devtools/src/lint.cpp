@@ -463,7 +463,8 @@ std::vector<Problem> run_with(const fs::path& root, std::span<const std::string>
         if (spent) spent->push_back({std::string(part), now - since});
         since = now;
     };
-    const auto workspace = Workspace::read(root);
+    auto workspace = Workspace::read(root);
+    if (spent) workspace.lap = lap;
     const auto owners = localised(owners_of(owners_file(root)), workspace);
     const auto closures = planted_closures ? *planted_closures : repository_closures(workspace);
     const auto owed = planted_owed ? *planted_owed : repository_owed(workspace);

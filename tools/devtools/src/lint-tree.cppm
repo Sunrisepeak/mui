@@ -73,6 +73,8 @@ struct Workspace {
     std::vector<Problem> problems;  // what an identity's `lint` says that does not read
     // A package taken by git → its path in the checkout beside the tree ("../mlibs/…"; empty: not there), found once.
     mutable std::map<std::pair<std::string, std::string>, std::string> by_git;
+    // The run's clock, when its parts are timed (`lint --times`): a part of a group of rules done.
+    std::function<void(std::string_view)> lap;
 
     static Workspace read(const std::filesystem::path& root);
     [[nodiscard]] bool system() const { return table.has_value(); }

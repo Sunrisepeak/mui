@@ -15,12 +15,6 @@ export namespace mlibs::devtools::lint {
 // The rules this module checks, in the order they run.
 [[nodiscard]] std::span<const Rule> rules() noexcept;
 
-// How long one part of a run took: the tree read, a group of rules, the sources' patterns.
-struct Spent {
-    std::string                   part;
-    std::chrono::duration<double> time;
-};
-
 // Every rule (or the ones named) over the tree under `root`; each part's time on `spent` when it is given.
 [[nodiscard]] std::vector<Problem> run(const std::filesystem::path& root, std::span<const std::string> only = {},
                                        std::vector<Spent>* spent = nullptr);

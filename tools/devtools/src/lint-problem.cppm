@@ -14,6 +14,12 @@ struct Problem {
     bool operator==(const Problem&) const = default;
 };
 
+// How long one part of a run took: the tree read, a group of rules, the sources' patterns.
+struct Spent {
+    std::string                   part;
+    std::chrono::duration<double> time;
+};
+
 // A rule: its name and one line for --list.
 struct Rule {
     std::string_view name;

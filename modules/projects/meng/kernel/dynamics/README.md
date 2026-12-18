@@ -96,7 +96,7 @@ Run `mcpp test -p meng.dynamics`: the material table, a body as an agent's subje
 
 ## Agent surface
 
-A soft body is a `Subject` of the agent kernel ([mlibs.agent](../../../../base/agent)), module `meng.dynamics.agent` — the package's feature `agent` (`meng.dynamics = { path = …, features = ["agent"] }`), so that the engine's kernels that take a family link no agent kernel through it; every operation is decided there first (openas). Its operations are a catalog, [body.ops.xdef.ts](body.ops.xdef.ts) (the table `src/agent/catalog.cppm` and the listings `src/agent/body.ops.json`, `.md` are `ops-gen`'s); how to use them, in order, is [skill.omui.md](skill.omui.md).
+A soft body is a `Subject` of the agent kernel ([mlibs.agent](../../../../base/agent)), module `meng.dynamics.agent` — the package's feature `agent` (`meng.dynamics = { path = …, features = ["agent"] }`), so that the engine's kernels that take a family link no agent kernel through it; every operation is decided there first (openas). Its operations are a catalog, [body.ops.xdef.ts](body.ops.xdef.ts) (the table `src/agent/catalog.cppm` and the listings `src/agent/body.ops.json`, `.md` are `ops-gen`'s); how to use them, in order, is [body.ops.md](src/agent/body.ops.md).
 
 | | |
 |---|---|

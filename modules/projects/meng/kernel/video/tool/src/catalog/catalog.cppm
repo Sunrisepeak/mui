@@ -14,7 +14,7 @@ inline constexpr std::array<mlibs::control::Parameter, 14> parameters_video_rend
     {"fps", "string", "frames a second: 30, 30000/1001, 29.97 (a view's default: 30)", true},
     {"seconds", "number", "how long (a view's default: 3)", true},
     {"frames", "integer", "how many frames", true},
-    {"format", "string", "webm, weba, y4m, png or wav (default: from out)", true},
+    {"format", "string", "webm, weba, y4m, png or wav (default: from out)", true, "webm weba y4m png wav"},
     {"quality", "integer", "WebM: VP9 at constant quality, 0 (best) … 63 (default 24)", true},
     {"bitrate", "integer", "WebM: a target bit rate (kbps) instead of a quality", true},
     {"speed", "integer", "WebM: libvpx's speed, 0 (smallest) … 9 (fastest) (default 5)", true},
@@ -98,7 +98,7 @@ inline constexpr mlibs::control::Guide guide{"Films on exact frame and sample co
 // The listing (video.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace meng::video::tool::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "7794\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "7841\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "video",
@@ -106,7 +106,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "7794\0" "" R"lis
   "tools": [
     {"name": "video.render", "description": "A video rendered to files on exact frame and sample counts: WebM (VP9 and Opus), its sound alone (WebM with Opus: .weba), Y4M (and a WAV beside it), a PNG sequence, or a WAV", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "delete the files written", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"video.render","file":"site/design/main.show.video.xdef.json","out":"out/x.webm"}],
-     "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path: a video description (*.video.xdef.ts, or its .json) (or, where a composition adds omui's view source, a view document *.view.xdef.json)"}, "out": {"type": "string", "description": "a file or directory path: x.webm, x.weba (the sound alone), x.y4m, x.wav, shots/{:05}.png or shots/"}, "size": {"type": "string", "description": "WxH (a view's default: 1280x720)"}, "fps": {"type": "string", "description": "frames a second: 30, 30000/1001, 29.97 (a view's default: 30)"}, "seconds": {"type": "number", "description": "how long (a view's default: 3)"}, "frames": {"type": "integer", "description": "how many frames"}, "format": {"type": "string", "description": "webm, weba, y4m, png or wav (default: from out)"}, "quality": {"type": "integer", "description": "WebM: VP9 at constant quality, 0 (best) … 63 (default 24)"}, "bitrate": {"type": "integer", "description": "WebM: a target bit rate (kbps) instead of a quality"}, "speed": {"type": "integer", "description": "WebM: libvpx's speed, 0 (smallest) … 9 (fastest) (default 5)"}, "realtime": {"type": "boolean", "description": "WebM: libvpx's real-time mode"}, "lossless": {"type": "boolean", "description": "WebM: every Y'CbCr sample kept"}, "threads": {"type": "integer", "description": "WebM: encoder threads (1, the default, gives the same bytes everywhere)"}, "audio-bitrate": {"type": "integer", "description": "WebM: Opus kbps (default 128)"}}, "required": ["file", "out"]}},
+     "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path: a video description (*.video.xdef.ts, or its .json) (or, where a composition adds omui's view source, a view document *.view.xdef.json)"}, "out": {"type": "string", "description": "a file or directory path: x.webm, x.weba (the sound alone), x.y4m, x.wav, shots/{:05}.png or shots/"}, "size": {"type": "string", "description": "WxH (a view's default: 1280x720)"}, "fps": {"type": "string", "description": "frames a second: 30, 30000/1001, 29.97 (a view's default: 30)"}, "seconds": {"type": "number", "description": "how long (a view's default: 3)"}, "frames": {"type": "integer", "description": "how many frames"}, "format": {"type": "string", "enum": ["webm", "weba", "y4m", "png", "wav"], "description": "webm, weba, y4m, png or wav (default: from out)"}, "quality": {"type": "integer", "description": "WebM: VP9 at constant quality, 0 (best) … 63 (default 24)"}, "bitrate": {"type": "integer", "description": "WebM: a target bit rate (kbps) instead of a quality"}, "speed": {"type": "integer", "description": "WebM: libvpx's speed, 0 (smallest) … 9 (fastest) (default 5)"}, "realtime": {"type": "boolean", "description": "WebM: libvpx's real-time mode"}, "lossless": {"type": "boolean", "description": "WebM: every Y'CbCr sample kept"}, "threads": {"type": "integer", "description": "WebM: encoder threads (1, the default, gives the same bytes everywhere)"}, "audio-bitrate": {"type": "integer", "description": "WebM: Opus kbps (default 128)"}}, "required": ["file", "out"]}},
     {"name": "video.still", "description": "One frame of a video as a PNG", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "delete the PNG", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"video.still","file":"site/design/main.show.video.xdef.json","at":0.5,"out":"still.png"}],
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path: a video description (*.video.xdef.ts, or its .json) (or, where a composition adds omui's view source, a view document *.view.xdef.json)"}, "out": {"type": "string", "description": "a file or directory path: the PNG"}, "frame": {"type": "integer", "description": "the frame"}, "at": {"type": "number", "description": "the frame shown at a time, seconds"}, "size": {"type": "string", "description": "WxH (a view's default: 1280x720)"}, "fps": {"type": "string", "description": "frames a second: 30, 30000/1001, 29.97 (a view's default: 30)"}, "seconds": {"type": "number", "description": "how long (a view's default: 3)"}, "frames": {"type": "integer", "description": "how many frames"}}, "required": ["file", "out"]}},
@@ -141,5 +141,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "7794\0" "" R"lis
 }  // namespace meng::video::tool::carried
 
 export namespace meng::video::tool {
-inline constexpr std::string_view listing{carried::listing + 22, 7794};
+inline constexpr std::string_view listing{carried::listing + 22, 7841};
 }  // namespace meng::video::tool

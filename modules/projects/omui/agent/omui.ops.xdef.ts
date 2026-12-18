@@ -210,6 +210,7 @@ export default defineOps({
           type: "string",
           doc: "png (pixels, the default) or svg (vectors at any size; each node's drawing a group marked data-node with its path; what SVG cannot say kept as pixels, listed in `islands`)",
           optional: true,
+          values: ["png", "svg"],
         },
       ],
       result: "image",
@@ -325,7 +326,7 @@ export default defineOps({
       examples: [{ action: "start" }],
       effect: "reversible",
       summary: "Start or stop recording a trace; stopping answers its summary (and Chrome's format)",
-      params: [{ name: "action", type: "string", doc: "start or stop" }, { name: "chrome", type: "bool", optional: true }],
+      params: [{ name: "action", type: "string", doc: "start or stop", values: ["start", "stop"] }, { name: "chrome", type: "bool", optional: true }],
       result: "json",
       undo: "the other action",
     },
@@ -334,7 +335,7 @@ export default defineOps({
       effect: "read",
       summary: "Recent log records, by level and category",
       params: [
-        { name: "level", type: "string", doc: "trace, debug, info, warning or error", optional: true },
+        { name: "level", type: "string", doc: "trace, debug, info, warning or error", optional: true, values: ["trace", "debug", "info", "warning", "error"] },
         { name: "category", type: "string", optional: true },
         { name: "limit", type: "integer", optional: true },
       ],
@@ -360,7 +361,7 @@ export default defineOps({
       effect: "reversible",
       summary: "The frame's pipeline: show it (a read), or replace, insert or remove one stage between frames",
       params: [
-        { name: "action", type: "string", doc: "show (the default), replace, insert or remove", optional: true },
+        { name: "action", type: "string", doc: "show (the default), replace, insert or remove", optional: true, values: ["show", "replace", "insert", "remove"] },
         { name: "stage", type: "string", optional: true },
         { name: "plugin", type: "string", optional: true },
         { name: "after", type: "json", doc: "the stages it follows (insert)", optional: true },
@@ -375,7 +376,7 @@ export default defineOps({
       effect: "reversible",
       summary: "The application's time: show it (a read), or pause, resume, rate, step, seek and release",
       params: [
-        { name: "action", type: "string", doc: "show (the default), pause, resume, rate, step, seek or release", optional: true },
+        { name: "action", type: "string", doc: "show (the default), pause, resume, rate, step, seek or release", optional: true, values: ["show", "pause", "resume", "rate", "step", "seek", "release"] },
         { name: "rate", type: "number", optional: true },
         { name: "seconds", type: "seconds", doc: "step by, or seek to", optional: true },
       ],

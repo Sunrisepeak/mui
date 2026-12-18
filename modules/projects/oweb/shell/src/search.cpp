@@ -83,6 +83,21 @@ int count_of(const Words& text, std::string_view word, Kind kind) {
     return count;
 }
 
+// How many lines of a text begin with the term and say what it is (`docs.search — …`, `term: …`): the term defined
+// there, as a table's row or a list of definitions has it.
+int defined_in(std::string_view text, std::string_view word) {
+    int count = 0;
+    for (const auto part : std::views::split(text, '\n')) {
+        const std::string_view line(part.begin(), part.end());
+        if (line.size() <= word.size() ||
+            !std::ranges::equal(line.substr(0, word.size()), word, [](char one, char other) { return std::tolower(static_cast<unsigned char>(one)) == other; }))
+            continue;
+        const std::string_view rest = line.substr(word.size());
+        count += rest.starts_with(" \u2014 ") || rest.starts_with(" - ") || rest.starts_with(": ");
+    }
+    return count;
+}
+
 }  // namespace
 
 std::vector<Hit> search(std::span<const Section> sections, std::string_view query, std::size_t limit) {
@@ -134,10 +149,11 @@ std::vector<Hit> search(std::span<const Section> sections, std::string_view quer
         const auto& [title, over, body] = read[index];
         double score = 0;
         bool all = true;
+        // A term defined on a line of the section weighs as its title does: there it says what the term is.
         const auto weigh = [&](std::string_view word, Kind kind, double weight) {
             const int in_title = count_of(title, word, kind), in_trail = count_of(over, word, kind), in_body = count_of(body, word, kind);
             if (in_title + in_trail + in_body == 0) all = false;
-            score += weight * (3.0 * in_title + 1.5 * in_trail + std::min(in_body, 5));
+            score += weight * (3.0 * (in_title + defined_in(section.text, word)) + 1.5 * in_trail + std::min(in_body, 5));
         };
         for (std::size_t at = 0; at < latin.size(); ++at) weigh(latin[at], Kind::latin, latin_weight[at]);
         for (std::size_t at = 0; at < asked.joined.size(); ++at) weigh(asked.joined[at], Kind::joined, joined_weight[at]);

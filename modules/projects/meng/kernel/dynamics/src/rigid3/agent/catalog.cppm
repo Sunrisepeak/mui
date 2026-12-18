@@ -15,7 +15,7 @@ inline constexpr std::array<mlibs::control::Parameter, 2> parameters_rigid3_ray{
     {"to", "json", "[x, y, z]", false},
 }};
 inline constexpr std::array<mlibs::control::Parameter, 6> parameters_rigid3_cast{{
-    {"shape", "string", "sphere (the default), box or capsule", true},
+    {"shape", "string", "sphere (the default), box or capsule", true, "sphere box capsule"},
     {"radius", "number", "sphere, capsule: m (0.5 when none is given)", true},
     {"half", "json", "box: [x, y, z], its half extents", true},
     {"half_height", "number", "capsule: half the length of its middle, along y (0.5 when none is given)", true},
@@ -24,7 +24,7 @@ inline constexpr std::array<mlibs::control::Parameter, 6> parameters_rigid3_cast
 }};
 inline constexpr std::array<mlibs::control::Parameter, 3> parameters_rigid3_drive{{
     {"joint", "integer", "the joint's id", false},
-    {"mode", "string", "off, velocity (the default) or position", true},
+    {"mode", "string", "off, velocity (the default) or position", true, "off velocity position"},
     {"target", "number", "rad/s or m/s (velocity), rad or m (position)", true},
 }};
 inline constexpr std::array<mlibs::control::Parameter, 2> parameters_rigid3_move{{
@@ -182,7 +182,7 @@ inline constexpr mlibs::control::Guide guide{"Read a 3D rigid world's bodies, jo
 // The listing (rigid3.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace meng::dynamics::rigid3::agent::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "12933\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "13012\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "rigid3",
@@ -199,14 +199,14 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "12933\0" "" R"li
      "inputSchema": {"type": "object", "properties": {"from": {"description": "[x, y, z]"}, "to": {"description": "[x, y, z]"}}, "required": ["from", "to"]}},
     {"name": "rigid3.cast", "description": "The first body a shape swept along a segment meets: which, how far along, where and the surface's normal there", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"rigid3.cast","shape":"sphere","radius":0.5,"from":[0,20,0],"to":[0,-20,0]}],
-     "inputSchema": {"type": "object", "properties": {"shape": {"type": "string", "description": "sphere (the default), box or capsule"}, "radius": {"type": "number", "description": "sphere, capsule: m (0.5 when none is given)"}, "half": {"description": "box: [x, y, z], its half extents"}, "half_height": {"type": "number", "description": "capsule: half the length of its middle, along y (0.5 when none is given)"}, "from": {"description": "[x, y, z], where the shape's centre starts"}, "to": {"description": "[x, y, z], where it would end"}}, "required": ["from", "to"]}},
+     "inputSchema": {"type": "object", "properties": {"shape": {"type": "string", "enum": ["sphere", "box", "capsule"], "description": "sphere (the default), box or capsule"}, "radius": {"type": "number", "description": "sphere, capsule: m (0.5 when none is given)"}, "half": {"description": "box: [x, y, z], its half extents"}, "half_height": {"type": "number", "description": "capsule: half the length of its middle, along y (0.5 when none is given)"}, "from": {"description": "[x, y, z], where the shape's centre starts"}, "to": {"description": "[x, y, z], where it would end"}}, "required": ["from", "to"]}},
     {"name": "rigid3.joints", "description": "Each joint's id, form, bodies (0: the world), value (a hinge's angle, a slider's place, a distance joint's length) and motor, in the order made", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"rigid3.joints"}],
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "rigid3.drive", "description": "A hinge's or a slider's motor, from the next step: off, toward a speed, or toward an angle or a place", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "rigid3.seek to the frame before it took effect", "undoable": false, "cancellable": false, "result": "json",
      "next": [{"why": "step the world: the motor drives from the next step", "request": {"op":"rigid3.step"}}],
      "examples": [{"op":"rigid3.drive","joint":1,"mode":"velocity","target":2}],
-     "inputSchema": {"type": "object", "properties": {"joint": {"type": "integer", "description": "the joint's id"}, "mode": {"type": "string", "description": "off, velocity (the default) or position"}, "target": {"type": "number", "description": "rad/s or m/s (velocity), rad or m (position)"}}, "required": ["joint"]}},
+     "inputSchema": {"type": "object", "properties": {"joint": {"type": "integer", "description": "the joint's id"}, "mode": {"type": "string", "enum": ["off", "velocity", "position"], "description": "off, velocity (the default) or position"}, "target": {"type": "number", "description": "rad/s or m/s (velocity), rad or m (position)"}}, "required": ["joint"]}},
     {"name": "rigid3.move", "description": "A character's walk, from the next step until told otherwise: up steps and the slopes it can climb, stuck to the floor going down", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "rigid3.seek to the frame before it took effect", "undoable": false, "cancellable": false, "result": "json",
      "next": [{"why": "step the world: the character walks from the next step", "request": {"op":"rigid3.step"}}],
      "examples": [{"op":"rigid3.move","character":1,"velocity":[2,0,0]}],
@@ -279,5 +279,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "12933\0" "" R"li
 }  // namespace meng::dynamics::rigid3::agent::carried
 
 export namespace meng::dynamics::rigid3::agent {
-inline constexpr std::string_view listing{carried::listing + 23, 12933};
+inline constexpr std::string_view listing{carried::listing + 23, 13012};
 }  // namespace meng::dynamics::rigid3::agent

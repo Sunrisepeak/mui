@@ -20,7 +20,7 @@
 | 作品 | 官网、展示、示例：**验证线** | `site`、`showcase`、`examples` |
 
 - **`modules/` 分两类目录**，每个分组目录都有 README 说明定位和准入：层级分组（`base`／`gfx`／`content`，放 mlibs）；成熟项目（`projects/`，放成熟、复杂、可独立成项目／仓库级别的品牌，品牌内部再容纳尚未毕业的子系统）。**进入 `projects/` 必须能用一句话说清楚它是什么，并有几项明确的、业界领先或面向未来设计的标志性特性**；一句话定义写在项目 README 第一行，特性附对照证据或真实任务演示。判定：通用的放 mlibs，具体实现归所属品牌。
-- **毕业**：meng 子系统或 mlibs 库满足“有标志性特性、至少 2 个独立消费者、API v1 冻结、有 ops／skill、CTS、文档、基准”后，可以拥有自己的品牌，成为 `modules/projects/` 下的独立项目；拿不出有证据的标志性特性的，留在 meng 或 mlibs。
+- **毕业**：meng 子系统或 mlibs 库满足“有标志性特性、至少 2 个独立消费者、API v1 冻结、有带任务的操作目录、CTS、文档、基准”后，可以拥有自己的品牌，成为 `modules/projects/` 下的独立项目；拿不出有证据的标志性特性的，留在 meng 或 mlibs。
 - **包的身份就是主要模块名**（`omui.core` ↔ `import omui.core;`）；**路径就是包名**（叶子目录 = 包名最后一段，lint `layout`）；按角色命名，不按实现命名；不用裸的 `mui`（系统元仓库的工具 `meng.system` 除外，D-312）。
 - **不留兼容层**：内部开发阶段，改名和 API 调整一次改完，不保留转发入口和旧别名（lint `legacy-import`）。M1 已完成命名与目录迁移：omui 的包是 `omui.*`，`openmui` 只指规范（包 `openlifa.openmui`、模块 `openmui.spec`）。**公开名按层面取**：属于规范层面的（协议与格式标识、C ABI、规范 stubs 定义的脚本 API：`import openmui`、`openmui:native/*`、规范定义的数据格式 `openmui/define`）用 `openmui`；具体实现、非规范层面的（包、C++ 模块、命令行、工具、实现层的脚本导入 `omui/define`、`omui`）用 `omui`。只依赖 `openmui` 的脚本可移植；组件都从 `openmui` 导入，可移植性按组件来源由工具检查（D-157）。
 - 保持不变的外部契约：协议字段、schema、`[package.metadata.openmui]`、`spec/include/openmui.h`、C ABI 的 `omui*`／`OMUI_*`、命令行 `omui`、数据文件后缀。
@@ -37,7 +37,7 @@
    - 先定义 Agent 可发现、可观察、可控制的语义契约（经 openas），再用 GUI／TUI 呈现同一能力。
    - Agent 不开 GUI 也能完成完整任务，并用同源 renderer 的真实离屏像素审查画面。
    - 人负责审查、决策、可视化反馈和少量控制。
-   - 每个产品随公开能力提供可发现的 ops 与最小 skill／SOP。
+   - 每个产品随公开能力提供可发现的操作目录；SOP 是目录里可运行的任务，规则是可检查的条目（D-321、D-322）。
    - 游戏里 Agent 可以和人平等地玩，由游戏开发者通过 openas 语义开启。
    - **主路径是 人 → Agent → 系统**（D-136）：
      - 人和 Agent 在开发者、用框架做产品的开发者、终端用户三种角色上都是一等执行者；
@@ -47,7 +47,7 @@
      - Agent 交互的模型归 openas，MCP、WebMCP、A2UI 等只是适配层（D-137）。
    - **应用即设计器，Live Design 是首选的设计范式**（D-149）：开发者/设计器模式是启动模式，默认可视，release 编译期去掉；Agent 直接发 TS 代码或结构化操作，组件级增量求值 ≤ 1 帧，TS 源码是唯一事实来源；设计过程由 hanim 呈现（呈现与状态分离）；人随时接手，Agent 对照可执行的期望核对事实；设计历史可以提交、分支、切换、回退，回放可以编辑并导出成作品（D-151）；UI、应用、动画、动画视频都用这一套模式（D-152）；底座与领域无关（多 Agent 并行、每个 Agent 的指针标识、细粒度认领、工作区与画布），实现只沿 UI 推进（D-160，[通用底座](.agents/docs/2026-11-10-live-design-general-foundation-design.md)）。
    - **人 × Agent × 框架协同**（D-144、D-148）：运行时生成（UI、交互、动画、组件、动作、资产）默认支持代码，开发模式下是顶级能力，发布时由开发者在 `omui.config.ts` 里选择开放程度；框架记录每一次交互及其从输入到效果的因果链，Agent 经 openas 查询事实（`ui.timeline`、`ui.explain`），不依赖人的转述；读取人的记录需要授权。
-   - **观察**以语义为先，需要看时截任意区域，需要精确数据时读 SVG，不做 computer use（D-142）；Agent 需要的 API 由框架从契约自描述导出，skill 只保留 SOP（D-145）。
+   - **观察**以语义为先，需要看时截任意区域，需要精确数据时读 SVG，不做 computer use（D-142）；Agent 需要的 API 由框架从契约自描述导出，SOP 是目录的任务（D-145、D-322）。
    - **语义与引导是系统自带的**（D-186）：不装 skill、没有背景知识的 Agent 只凭端点就能发现、学会和使用——`describe` 给出入门与典型任务，每个拒绝和失败带可执行的出路，日志与诊断是可查询的事实，能力可按意图检索；这些文字是目录的数据，进契约 CTS（[底层架构综合方案 §3.7](.agents/docs/2026-11-12-foundation-omui-xengine-emergent-world-design.md)）。
    - 细则见[核心设计准则 §9](.agents/docs/2026-11-05-local-global-composable-architecture-design.md#9-人与-agent-双第一优先级的设计与验收)（§9.7 是本条）。
 5. **权限由人掌握。** 开发模式（`omui dev`）对可信会话开放全部已声明能力，Agent 拥有全部控制权，是否先问人由它结合人的指示判断，不因授权阻碍开发（D-155）；人在 `omui.config.ts` 或用 `--agent-mode` 为开发、发布分别设定等级；发布范围 = 开发者允许 ∩ 用户配置，再受会话约束；委派不能扩大权限，记录身份、委派链和结果。

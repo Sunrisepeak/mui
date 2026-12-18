@@ -40,7 +40,7 @@ expect(rollbacks >= 9990 && mismatches == 0) << std::format("{} rollbacks, {} fr
 
 ## Agent surface
 
-The command `gongfu-studio` is the subject `gongfu` behind the tool kernel: `fighter.bake`, `fighter.check`, `fighter.embed`, `fighter.sheet`, `roster.versus`; catalog [gongfu.ops.xdef.ts](studio/gongfu.ops.xdef.ts), skill [skill.omui.md](studio/skill.omui.md), `gongfu-studio mcp`; `meng` finds it at run time as its `gongfu` toolkit. A match is played by agents as a game of meng's runtime, on a person's tier (the fighting work).
+The command `gongfu-studio` is the subject `gongfu` behind the tool kernel: `fighter.bake`, `fighter.check`, `fighter.embed`, `fighter.sheet`, `roster.versus`; catalog [gongfu.ops.xdef.ts](studio/gongfu.ops.xdef.ts), tasks [gongfu.ops.md](studio/src/catalog/gongfu.ops.md), `gongfu-studio mcp`; `meng` finds it at run time as its `gongfu` toolkit. A match is played by agents as a game of meng's runtime, on a person's tier (the fighting work).
 
 ## Packages
 

@@ -64,7 +64,7 @@ export default defineOps({
         { name: "site", type: "path", doc: "the site's directory: its source (it holds pages/), or the site as built (the directory a build wrote: read as published, nothing evaluated)" },
         { name: "config", type: "path", doc: "the site's configuration, where it is not the oweb.config.ts in its directory: the same pages as another site — what it states beside the pages (an engine, a route's built page, a catalog) is from its own directory", optional: true },
         { name: "route", type: "string", doc: "its address (/guide/start/)" },
-        { name: "as", type: "string", doc: "markdown (default) or html", optional: true },
+        { name: "as", type: "string", doc: "markdown (default) or html", optional: true, values: ["markdown", "html"] },
         { name: "languages", type: "string", doc: "the site's languages, the default first", optional: true },
       ],
       result: "json",

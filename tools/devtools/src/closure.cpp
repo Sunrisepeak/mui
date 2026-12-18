@@ -352,12 +352,12 @@ std::expected<Report, std::string> check(const fs::path& root) {
             const auto owing = std::ranges::count_if(surface, [&](const lint::Problem& problem) { return under(problem.where.substr(0, problem.where.find(':')), place); });
             items[3] = owing == 0 ? pass("lint agent-surface: none owed") : owed(std::format("lint agent-surface: {} owed", owing));
         }
-        // 5 An operation catalog and a skill (its SOP).
+        // 5 An operation catalog with its tasks (its procedure, each step a request; D-322).
         {
             const auto catalogs = files_of(root, place, [](const fs::path& path) { return mcpplibs::os::fs::utf8(path.filename()).ends_with(".ops.xdef.ts"); });
-            const auto skills = files_of(root, place, [](const fs::path& path) { return path.filename() == "skill.omui.md"; });
-            items[4] = !catalogs.empty() && !skills.empty() ? pass(std::format("{} catalog(s), {} skill(s)", catalogs.size(), skills.size()))
-                       : owed(catalogs.empty() ? "no operation catalog (*.ops.xdef.ts)" : "no skill (skill.omui.md)");
+            const auto with_tasks = std::ranges::count_if(catalogs, [&](const auto& catalog) { return read_file(catalog).contains("tasks: ["); });
+            items[4] = with_tasks > 0 ? pass(std::format("{} catalog(s), {} with tasks", catalogs.size(), with_tasks))
+                       : owed(catalogs.empty() ? "no operation catalog (*.ops.xdef.ts)" : "no catalog with tasks (its procedure)");
         }
         // 6 ★ Tests: each stable or preview package has its own; an experimental project at least one (CI's rows are
         // reconciled by `ci run`).
@@ -478,7 +478,7 @@ std::expected<Report, std::string> check(const fs::path& root) {
 
 std::string page(const Report& report, std::string_view language) {
     const bool zh = language == "zh";
-    constexpr std::array<std::string_view, item_count> zh_names{"定义与特性", "API 复查", "错误", "Agent 面", "ops 与 skill",
+    constexpr std::array<std::string_view, item_count> zh_names{"定义与特性", "API 复查", "错误", "Agent 面", "ops 与任务",
                                                                 "测试", "基准", "并排对照", "独立消费", "已知局限"};
     std::string out = zh ? "# 收口清单\n\n每个项目的收口清单（发布方案 §5.1，发布门第 3 条）：稳定与预览级过全部 10 项，实验级过带 ★ 的 4 项。"
                            "每一格从仓库里读出，由仓库工具（mlibs.devtools）的 `closure` 命令生成，不要手改。✓ 通过，○ 欠着，例外 写明的例外，— 不要求。\n\n"

@@ -153,7 +153,7 @@ UTest cases{"runtime", [] {
         expect(described.data()["about"].text().value_or("").starts_with("A chase on a line: walk onto the mark and it jumps elsewhere; five catches end the game — "))
             << "the game's rules first, then what the runtime is: " << described.data()["about"].dump();
         const auto first = described.data()["tasks"][0];
-        expect(first["name"].text() == "catch-the-first-mark" && eq(described.data()["tasks"].size(), std::size_t{5})) << described.data()["tasks"].dump();
+        expect(first["name"].text() == "catch-the-first-mark" && eq(described.data()["tasks"].size(), std::size_t{6})) << described.data()["tasks"].dump();
         expect(first["steps"].dump() ==
                R"([{"op":"world.act","axis":[1]},{"op":"world.step","steps":60},{"op":"world.act"},{"op":"world.step","steps":1},{"op":"world.observe"}])")
             << first["steps"].dump();

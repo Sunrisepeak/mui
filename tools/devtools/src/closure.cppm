@@ -25,7 +25,7 @@ struct Cell {
 
 inline constexpr std::size_t item_count = 10;
 inline constexpr std::array<std::string_view, item_count> item_names{
-    "definition and features", "API review", "errors", "agent surface", "ops and skill",
+    "definition and features", "API review", "errors", "agent surface", "ops and tasks",
     "tests", "benchmarks", "side by side", "independent use", "known limitations"};
 inline constexpr std::array<bool, item_count> starred{true, false, false, true, false, true, false, false, false, true};
 

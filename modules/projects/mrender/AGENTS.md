@@ -12,7 +12,7 @@ The rules of the whole system (layers, single owners, agent-native design, deter
 - **The CPU is the reference.** Every rendering feature has a deterministic CPU path first; a device path is held to it pixel by pixel in a test, with the bound written in the test and only ever tightened by measurement (never raised to pass).
 - **One graph.** A rendering feature records its passes into `mrender.graph`; no second resource scheduler or texture pool.
 - **Devices through `mlibs.rhi` only.** Backends (`rhi/sdl`, `rhi/webgpu`, `rhi/webgl`) are this repository's implementations, injected by the host; nothing above them names SDL, WebGPU or WebGL.
-- **Agents see what was drawn.** A new kind of drawing says where its pixels came from (`frame.at`) and keeps `frame.capture` exact; its operations go into a catalog (`*.ops.xdef.ts`) with a skill.
+- **Agents see what was drawn.** A new kind of drawing says where its pixels came from (`frame.at`) and keeps `frame.capture` exact; its operations go into a catalog (`*.ops.xdef.ts`) with the tasks that use them.
 - **No fast-math, no floating-point contraction** in the rasteriser and its kin; a frame drawn again allocates nothing (`cpu_frame_alloc_test`).
 - **Pictures in READMEs** are drawn by tests (`media/` of the package), under 1 MB.
 - **Claims** against another renderer (Skia, resvg, ThorVG, Vello) are side-by-side measurements on real hardware, with the ledger entry beside them; software rasterisation is not a performance number.

@@ -233,7 +233,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
     }
 
     done("media");
-    // ops: a package that declares operations (a name with an openas effect) has their catalogs and a skill; a
+    // ops: a package that declares operations (a name with an openas effect) has their catalogs, with tasks; a
     // whole name a catalog gives another's (`omui/ui.capture`) is one of that catalog's operations.
     std::map<std::string, std::set<std::string>> operations_of;  // a catalog's product → its operations
     std::vector<std::pair<std::string, std::string>> referred;   // (catalog, whole name)
@@ -270,6 +270,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             continue;
         }
         std::set<std::string> listed;
+        bool with_tasks = false;  // the procedure (D-322): what an agent new to it begins with
         for (const auto& catalog : catalogs) {
             const std::string text = text_of(catalog);
             if (catalog.ends_with(".ts")) {
@@ -280,6 +281,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
                     add("ops", catalog, read.error().empty() ? std::string("does not read") : read.error().front());
                     continue;
                 }
+                with_tasks = with_tasks || !read->tasks.empty();
                 for (const auto& operation : read->operations) operations_of[read->product].insert(operation.name);
                 for (const auto& whole : read->refers) referred.emplace_back(catalog, whole);
                 const fs::path out = (root / path_of(catalog)).parent_path() / path_of(read->generated);
@@ -306,8 +308,11 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
         for (const auto& catalog : catalogs) names += (names.empty() ? "" : " or ") + file_name(catalog);
         for (const auto& [name, where] : declared)
             if (!listed.contains(name)) add("ops", where, std::format("operation `{}` is not in {}", name, names));
-        if (!fs::exists(root / path_of(member.path) / "skill.omui.md"))
-            add("ops", base, "has operations but no skill.omui.md (how an Agent does the work, and how it is verified)");
+        if (!with_tasks && std::ranges::any_of(catalogs, [](const std::string& catalog) { return catalog.ends_with(".ts"); }))
+            add("ops", base, "has operations but no tasks: what an agent new to it begins with, each step a request (D-322)");
+        // One source of an agent's guidance (D-321): the procedure is the catalog's tasks, not a page beside it.
+        if (fs::exists(root / path_of(member.path) / "skill.omui.md"))
+            add("ops", base + "skill.omui.md", "a hand-written skill: its practice goes into the catalog's tasks (doc and steps), and the page is generated");
     }
     // A product this tree does not hold is another repository's: checked where both are (its lower repositories beside).
     for (const auto& [catalog, whole] : referred) {
@@ -318,40 +323,6 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
     }
 
     done("ops");
-    // skills: every operation a skill names is in a catalog; a skill points at its own package's catalog.
-    {
-        std::set<std::string> operations;
-        std::map<std::string, std::vector<std::string>> catalogs_of;
-        for (const auto& file : files) {
-            if (!file.ends_with(".ops.xdef.ts")) continue;
-            for (auto& name : all_matches(text_of(file), operation_in_catalog())) operations.insert(std::move(name));
-            catalogs_of[parent_of(file)].push_back(file_name(file));
-        }
-        std::set<std::string> products;
-        for (const auto& name : operations) products.insert(name.substr(0, name.find('.')));
-        static const std::regex named(R"(`([a-z][a-z0-9_-]*(?:\.[a-z0-9_-]+)+)`)");
-        static const std::regex a_file(R"(\.(ts|json|jsonl|md|toml|png|webm|webp|cpp|cppm|slang)$)");
-        for (const auto& file : files) {
-            if (file_name(file) != "skill.omui.md") continue;
-            const std::string text = text_of(file);
-            std::size_t number = 0;
-            for (auto part : std::views::split(std::string_view(text), '\n')) {
-                ++number;
-                const std::string line(part.begin(), part.end());
-                for (const auto& name : all_matches(line, named))
-                    if (products.contains(name.substr(0, name.find('.'))) && !operations.contains(name) && !std::regex_search(name, a_file))
-                        add("skills", std::format("{}:{}", file, number), std::format("names `{}`, which no operation catalog has", name));
-            }
-            const auto own = catalogs_of.find(parent_of(file));
-            if (own != catalogs_of.end() && std::ranges::none_of(own->second, [&](const std::string& catalog) { return text.contains(catalog); })) {
-                std::string list;
-                for (const auto& catalog : own->second) list += (list.empty() ? "" : ", ") + catalog;
-                add("skills", file, std::format("does not point at its catalog ({}): the operations are described there, not here", list));
-            }
-        }
-    }
-
-    done("skills");
     // agent-surface (D-174): every package of a project says how an agent reaches what it holds — the packages under
     // the paths its repository's identity names (`lint.agentSurface`).
     {

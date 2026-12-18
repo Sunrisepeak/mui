@@ -641,6 +641,8 @@ export interface Param {
     type: ParamType;
     doc?: string;
     optional?: boolean;
+    /** A closed set: the words it takes (`["png", "svg"]`), none outside them; refused before the subject is asked. */
+    values?: string[];
 }
 export interface Operation {
     /** Dotted: `fighter.bake`. */
@@ -667,17 +669,34 @@ export interface Operation {
     examples?: Record<string, unknown>[];
     /** Words an intent may use for it that the summary does not (`"fire"` for a heat): `find` reads them. */
     keywords?: string[];
-    /** What follows it when it is done (the reading that shows what a change did): given with its result. */
-    then?: { why: string; request: Step }[];
+    /** What to send next when it is done (the reading that shows what a change did): given with its result. */
+    next?: { why: string; request: Step }[];
 }
-/** A request as it is sent: an operation of the catalog by its whole name, and its arguments. */
+/** A request as it is sent: an operation of the catalog by its name, or another catalog's by its whole name
+ *  (`omui/ui.capture`), and its arguments. */
 export type Step = { op: string } & Record<string, unknown>;
-/** A task to begin with: what it gets done, and the requests that do it, in order. */
+/** A task: what it gets done, the requests that do it, in order, and the practice attached to them. */
 export interface Task {
     /** Lowercase words joined by `-`. */
     name: string;
     summary: string;
+    /** When to do it, what to watch, how to tell it worked. */
+    doc?: string;
     steps: Step[];
+}
+/** What must hold of a kind of request, and why, with what holds it (D-322). */
+export interface Rule {
+    /** Lowercase words joined by `-`. */
+    name: string;
+    summary: string;
+    why: string;
+    /** The operations it applies to (another catalog's by its whole name). */
+    applies: string[];
+    /** What holds it: `lint <rule>`, or an operation that refuses what breaks it. */
+    check: string;
+    /** A request it refuses and one it takes, as they are sent, when an operation holds it. */
+    bad?: Step;
+    good?: Step;
 }
 /** A level an agent plays at (games): how it sees and how fast it may act. */
 export interface Tier {
@@ -701,8 +720,9 @@ export interface Catalog {
     /** The partition holding it (`catalog` when absent): a module with two catalogs names the second. */
     partition?: string;
     tiers?: Tier[];
-    /** Three to five tasks an agent that knows nothing of the product begins with; each runs as written. */
+    /** The tasks an agent that knows nothing of the product begins with; each runs as written. */
     tasks?: Task[];
+    rules?: Rule[];
 }
 export declare function defineOps(catalog: Catalog): Defined<"ops">;
 

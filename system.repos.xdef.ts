@@ -61,7 +61,7 @@ export default defineRepos({
         {
             name: "hanim",
             paths: {
-                ...each(hanim, "modules/hanim", ["mcpp.toml", "build.mcpp", "api.omui.txt", "hanim.ops.xdef.ts", "skill.omui.md", "src", "tests"]),
+                ...each(hanim, "modules/hanim", ["mcpp.toml", "build.mcpp", "api.omui.txt", "hanim.ops.xdef.ts", "src", "tests"]),
                 ...each(hanim, "modules", ["core", "rhi", "skeleton", "timeline", "visual"]),
                 ...root(hanim),
                 [`${hanim}/hanim.project.xdef.ts`]: "hanim.project.xdef.ts",
@@ -105,7 +105,7 @@ export default defineRepos({
         {
             name: "oweb",
             paths: {
-                ...each(oweb, "modules/oweb", ["mcpp.toml", "build.mcpp", "api.omui.txt", "oweb.ops.xdef.ts", "skill.omui.md", "src", "tests"]),
+                ...each(oweb, "modules/oweb", ["mcpp.toml", "build.mcpp", "api.omui.txt", "oweb.ops.xdef.ts", "src", "tests"]),
                 ...each(oweb, "modules", ["reader", "rules", "shell"]),
                 ...root(oweb),
                 [`${oweb}/tools`]: "tools",

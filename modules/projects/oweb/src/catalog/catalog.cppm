@@ -33,7 +33,7 @@ inline constexpr std::array<mlibs::control::Parameter, 5> parameters_page_read{{
     {"site", "path", "the site's directory: its source (it holds pages/), or the site as built (the directory a build wrote: read as published, nothing evaluated)", false},
     {"config", "path", "the site's configuration, where it is not the oweb.config.ts in its directory: the same pages as another site — what it states beside the pages (an engine, a route's built page, a catalog) is from its own directory", true},
     {"route", "string", "its address (/guide/start/)", false},
-    {"as", "string", "markdown (default) or html", true},
+    {"as", "string", "markdown (default) or html", true, "markdown html"},
     {"languages", "string", "the site's languages, the default first", true},
 }};
 inline constexpr std::array<mlibs::control::Parameter, 5> parameters_docs_search{{
@@ -83,7 +83,7 @@ inline constexpr mlibs::control::Guide guide{"A site states its title, address, 
 // The listing (oweb.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace oweb::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "11689\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "11719\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "oweb",
@@ -99,7 +99,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "11689\0" "" R"li
      "inputSchema": {"type": "object", "properties": {"site": {"type": "string", "description": "a file or directory path: the site's directory: its source (it holds pages/), or the site as built (the directory a build wrote: read as published, nothing evaluated)"}, "config": {"type": "string", "description": "a file or directory path: the site's configuration, where it is not the oweb.config.ts in its directory: the same pages as another site — what it states beside the pages (an engine, a route's built page, a catalog) is from its own directory"}, "languages": {"type": "string", "description": "its languages, the default first"}}, "required": ["site"]}},
     {"name": "page.read", "description": "One route as it is written — evaluated now from a site's source, or read from a site as built: its Markdown (what an agent that only fetches reads) or its HTML", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"page.read","site":"docs","route":"/"}],
-     "inputSchema": {"type": "object", "properties": {"site": {"type": "string", "description": "a file or directory path: the site's directory: its source (it holds pages/), or the site as built (the directory a build wrote: read as published, nothing evaluated)"}, "config": {"type": "string", "description": "a file or directory path: the site's configuration, where it is not the oweb.config.ts in its directory: the same pages as another site — what it states beside the pages (an engine, a route's built page, a catalog) is from its own directory"}, "route": {"type": "string", "description": "its address (/guide/start/)"}, "as": {"type": "string", "description": "markdown (default) or html"}, "languages": {"type": "string", "description": "the site's languages, the default first"}}, "required": ["site", "route"]}},
+     "inputSchema": {"type": "object", "properties": {"site": {"type": "string", "description": "a file or directory path: the site's directory: its source (it holds pages/), or the site as built (the directory a build wrote: read as published, nothing evaluated)"}, "config": {"type": "string", "description": "a file or directory path: the site's configuration, where it is not the oweb.config.ts in its directory: the same pages as another site — what it states beside the pages (an engine, a route's built page, a catalog) is from its own directory"}, "route": {"type": "string", "description": "its address (/guide/start/)"}, "as": {"type": "string", "enum": ["markdown", "html"], "description": "markdown (default) or html"}, "languages": {"type": "string", "description": "the site's languages, the default first"}}, "required": ["site", "route"]}},
     {"name": "docs.search", "description": "The sections of a site's pages that hold every word asked for, best first: each its route, its anchor, the headings it is under and the line that says so — the same index a built site serves as site.search.xdef.json", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"docs.search","site":"docs","query":"install"}],
      "inputSchema": {"type": "object", "properties": {"site": {"type": "string", "description": "a file or directory path: the site's directory: its source (it holds pages/), or the site as built (the directory a build wrote: read as published, nothing evaluated)"}, "config": {"type": "string", "description": "a file or directory path: the site's configuration, where it is not the oweb.config.ts in its directory: the same pages as another site — what it states beside the pages (an engine, a route's built page, a catalog) is from its own directory"}, "query": {"type": "string", "description": "the words; text without spaces between words matches by characters in a row"}, "limit": {"type": "string", "description": "how many at most (default 8)"}, "languages": {"type": "string", "description": "the site's languages, the default first"}}, "required": ["site", "query"]}}
@@ -120,5 +120,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "11689\0" "" R"li
 }  // namespace oweb::carried
 
 export namespace oweb {
-inline constexpr std::string_view listing{carried::listing + 23, 11689};
+inline constexpr std::string_view listing{carried::listing + 23, 11719};
 }  // namespace oweb

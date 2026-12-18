@@ -46,7 +46,7 @@ export default defineOps({
       summary: "One route as it was written: its Markdown (what an agent that only fetches reads) or its HTML",
       params: [
         { name: "route", type: "string", doc: "its address in the site (/guide/start/)" },
-        { name: "as", type: "string", doc: "markdown (default) or html", optional: true },
+        { name: "as", type: "string", doc: "markdown (default) or html", optional: true, values: ["markdown", "html"] },
       ],
       result: "json",
       cost: "bounded",

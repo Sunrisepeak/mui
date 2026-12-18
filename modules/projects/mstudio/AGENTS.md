@@ -12,7 +12,7 @@ The rules of the whole system (layers, single owners, agent-native design, deter
 - **What runs is the runtime's, what develops is the product's**: a capability a released application needs goes to omui (or mlibs), never here.
 - **Edit to pixels within one frame**: the designer passes omui's slot suite (`omui.player.cts`: an edit on screen the frame after its answer, commit, discard, a refusal with its way out) in its own tests, at every train upgrade with omui.
 - **TypeScript source is the one truth**: agents send code or `design.*` operations; the designer writes them back to the source; the history is git's and loses nothing.
-- **The operation names are protocol**: `design.*` and MCP's `design_*` do not change; a new verb goes into `design.ops.xdef.ts` with its skill.
+- **The operation names are protocol**: `design.*` and MCP's `design_*` do not change; a new verb goes into `design.ops.xdef.ts` with the tasks that use it.
 - **The design's course is presented by hanim**, separate from its state (the show, the film); measurements of a show come from a twin, never from the person's window.
 - **Evaluations use what they judge**: a real agent in an empty directory, the outcome checked on the subject's state, an unavailable agent recorded as neither pass nor failure.
 

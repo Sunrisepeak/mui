@@ -7,7 +7,7 @@ that move it then (innermost first, each by its JSON pointer), the chosen
 step's numbers, words and switches as controls — each change read again whole,
 refused with its problems when it does not read, one step of undo — and Save.
 Its `motion.*` verbs are the same operations, so an Agent points and tunes as
-the person does (the skill's steps below).
+the person does (the catalog's task `tune-a-motion`).
 
 The [Reaction lab](docs/cellular.md) is an additional workspace for editing
 and inspecting integer cellular projects. It shares one model and operation

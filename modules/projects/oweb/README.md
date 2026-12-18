@@ -33,7 +33,7 @@ expect(built->routes.size() == 3u && built->delivery.files.size() == 12u) << bui
 
 ## Agent surface
 
-The subject `oweb` (interface `oweb@1`) behind the tool kernel: `site.build` (reversible), `site.describe`, `routes.list`, `page.read`, `docs.search`; catalog [oweb.ops.xdef.ts](oweb.ops.xdef.ts), skill [skill.omui.md](skill.omui.md), `oweb mcp`. The reading operations answer the same of a source or a built site; a page that has taken its program answers them from inside (the subject `site` of [oweb.reader](reader)). A built site is itself a surface: `llms.txt`, each route's `index.md`, the routes, search and delivery tables, with no engine and no script.
+The subject `oweb` (interface `oweb@1`) behind the tool kernel: `site.build` (reversible), `site.describe`, `routes.list`, `page.read`, `docs.search`; catalog [oweb.ops.xdef.ts](oweb.ops.xdef.ts), tasks [oweb.ops.md](src/catalog/oweb.ops.md), `oweb mcp`. The reading operations answer the same of a source or a built site; a page that has taken its program answers them from inside (the subject `site` of [oweb.reader](reader)). A built site is itself a surface: `llms.txt`, each route's `index.md`, the routes, search and delivery tables, with no engine and no script.
 
 ## Packages
 

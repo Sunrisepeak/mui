@@ -24,7 +24,7 @@ export default defineOps({
         { name: "fps", type: "string", doc: "frames a second: 30, 30000/1001, 29.97 (a view's default: 30)", optional: true },
         { name: "seconds", type: "number", doc: "how long (a view's default: 3)", optional: true },
         { name: "frames", type: "integer", doc: "how many frames", optional: true },
-        { name: "format", type: "string", doc: "webm, weba, y4m, png or wav (default: from out)", optional: true },
+        { name: "format", type: "string", doc: "webm, weba, y4m, png or wav (default: from out)", optional: true, values: ["webm", "weba", "y4m", "png", "wav"] },
         { name: "quality", type: "integer", doc: "WebM: VP9 at constant quality, 0 (best) … 63 (default 24)", optional: true },
         { name: "bitrate", type: "integer", doc: "WebM: a target bit rate (kbps) instead of a quality", optional: true },
         { name: "speed", type: "integer", doc: "WebM: libvpx's speed, 0 (smallest) … 9 (fastest) (default 5)", optional: true },

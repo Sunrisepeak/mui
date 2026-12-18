@@ -9,7 +9,7 @@ export namespace oweb::reader {
 
 inline constexpr std::array<mlibs::control::Parameter, 2> parameters_page_read{{
     {"route", "string", "its address in the site (/guide/start/)", false},
-    {"as", "string", "markdown (default) or html", true},
+    {"as", "string", "markdown (default) or html", true, "markdown html"},
 }};
 inline constexpr std::array<mlibs::control::Parameter, 2> parameters_docs_search{{
     {"query", "string", "the words; text without spaces between words matches by characters in a row", false},
@@ -47,7 +47,7 @@ inline constexpr mlibs::control::Guide guide{"The site this page is of, asked fr
 // The listing (site.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace oweb::reader::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "5191\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "5221\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "site",
@@ -60,7 +60,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "5191\0" "" R"lis
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "page.read", "description": "One route as it was written: its Markdown (what an agent that only fetches reads) or its HTML", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"page.read","route":"/"}],
-     "inputSchema": {"type": "object", "properties": {"route": {"type": "string", "description": "its address in the site (/guide/start/)"}, "as": {"type": "string", "description": "markdown (default) or html"}}, "required": ["route"]}},
+     "inputSchema": {"type": "object", "properties": {"route": {"type": "string", "description": "its address in the site (/guide/start/)"}, "as": {"type": "string", "enum": ["markdown", "html"], "description": "markdown (default) or html"}}, "required": ["route"]}},
     {"name": "docs.search", "description": "The sections of the site's pages that hold every word asked for, best first: each its route, its anchor, the headings it is under and the line that says so. The words are also put in the page's search box: who reads the page sees what was asked and what was found", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"docs.search","query":"install"}],
      "inputSchema": {"type": "object", "properties": {"query": {"type": "string", "description": "the words; text without spaces between words matches by characters in a row"}, "limit": {"type": "string", "description": "the most sections answered (default 8)"}}, "required": ["query"]}}
@@ -78,5 +78,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "5191\0" "" R"lis
 }  // namespace oweb::reader::carried
 
 export namespace oweb::reader {
-inline constexpr std::string_view listing{carried::listing + 22, 5191};
+inline constexpr std::string_view listing{carried::listing + 22, 5221};
 }  // namespace oweb::reader

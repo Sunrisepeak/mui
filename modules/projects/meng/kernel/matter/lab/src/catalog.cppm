@@ -205,8 +205,9 @@ inline constexpr std::array<std::string_view, 3> steps_hold_the_part_you_work_on
     "{\"op\":\"lab.claims\"}",
     "{\"op\":\"lab.release\",\"part\":\"materials/wood\"}",
 }};
-inline constexpr std::array<std::string_view, 1> steps_keep_the_scene{{
-    "{\"op\":\"lab.commit\",\"message\":\"a hearth\"}",
+inline constexpr std::array<std::string_view, 2> steps_keep_the_scene{{
+    "{\"op\":\"lab.tag\",\"name\":\"hearth\"}",
+    "{\"op\":\"lab.history\",\"limit\":3}",
 }};
 inline constexpr std::array<std::string_view, 1> steps_look_at_the_lab{{
     "{\"op\":\"lab.picture\",\"scale\":4}",
@@ -223,7 +224,7 @@ inline constexpr std::array<mlibs::control::Task, 8> guide_tasks{{
     {"change-a-material-and-ask-why", "Change a property of a material, see the commit it made, and ask who set the property and why", steps_change_a_material_and_ask_why, "Change one thing at a time: `lab.material` (a row's properties; `null` takes one away; `look` is the row's colour), `lab.law` (one law by name), `lab.edit` (a source's whole text). The answer says what the change did to the world at the same step; `intent` becomes the commit's message, so it says what the change is for. A new material is a row: its properties, what it becomes (`burnt`, `melted`, `boiled`, `frozen`: other materials' names) and a `look`. It needs no law, as the laws read properties: a law that would name the material means a property is missing, and the property is added. A change that is refused changed nothing, and says where: the source and the place in it (`materials/coal.json /burnt`, `laws.json /4/when`, `scene.json /edits/2`). `lab.explain` on a part gives the commits that changed it (who, what for, the lines); with `property`, the line that says it now and who wrote it."},
     {"take-a-change-back", "Make a change, compare it with the commit before, and go back to that commit", steps_take_a_change_back, "`lab.revert` to `HEAD~1` puts a commit's sources back as a new commit: nothing is lost. `lab.diff` shows the lines of the difference."},
     {"hold-the-part-you-work-on", "Say which part you are working on so others do not write over it, and let it go", steps_hold_the_part_you_work_on, "Working beside others, `lab.claim` the part about to be changed (`materials/<name>`, `laws/<name>`, `look`, `scene`), with an `intent` another can read. It is a lease: claim again to renew it, and `lab.release` when done. A refusal with `conflict` says who holds the part and for how long: work on another part, or wait, and do not retry in a loop."},
-    {"keep-the-scene", "Keep a scene worth returning to as a commit", steps_keep_the_scene, "The scene is set with `matter.place` and `matter.apply` and run with `field.step` (the matter and field catalogs). Every edit is kept in `scene.json` with its step and who made it, and the scene is played again, edit by edit, whenever the definition changes. `lab.commit` keeps a scene worth returning to. Time is the field's (`field.step`, `field.seek`; a seek back drops the scene's edits made after it). Definitions are JSON snapshots, what a `*.matter.xdef.ts` evaluates to (`xdef snapshot`); the lab writes `world.matter.xdef.json` and `world.appearance.xdef.json` beside its sources for a world to load. Bodies (soft and rigid) are dynamics'; the lab's field is the lattice."},
+    {"keep-the-scene", "Keep a scene worth returning to as a commit, and name it", steps_keep_the_scene, "The scene is set with `matter.place` and `matter.apply` and run with `field.step` (the matter and field catalogs, in the same session as the lab). Every edit is kept in `scene.json` with its step and who made it, and the scene is played again, edit by edit, whenever the definition changes. `lab.commit` keeps what was placed since the last commit (a change of the definition keeps itself); `lab.tag` names the commit worth returning to, and `lab.history` shows it. Time is the field's (`field.step`, `field.seek`; a seek back drops the scene's edits made after it). Definitions are JSON snapshots, what a `*.matter.xdef.ts` evaluates to (`xdef snapshot`); the lab writes `world.matter.xdef.json` and `world.appearance.xdef.json` beside its sources for a world to load. Bodies (soft and rigid) are dynamics'; the lab's field is the lattice."},
     {"look-at-the-lab", "Take the field as it looks now as a picture kept by content", steps_look_at_the_lab, "`lab.picture` writes a file kept by content, at any scale; `frame.capture` gives the PNG and `frame.at` a pixel and the layer that drew it, and `matter.explain` on a cell says why it is what it is."},
     {"work-on-a-branch", "Keep an alternative on a branch and bring it back, by source and by line", steps_work_on_a_branch, "Alternatives live on branches: `lab.branch`, `lab.switch` (commit first), `lab.merge`, by source and by line, so two materials added on two branches are both there. A merge that says both changed the same lines names the sources: agree on one side (`lab.diff` shows the lines), commit, merge again."},
 }};
@@ -233,7 +234,7 @@ inline constexpr mlibs::control::Guide guide{"Design matter: change a material's
 // The listing (lab.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace meng::matter::lab::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "21687\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "21890\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "lab",
@@ -326,8 +327,9 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "21687\0" "" R"li
       {"op":"lab.claims"},
       {"op":"lab.release","part":"materials/wood"}
     ]},
-    {"name": "keep-the-scene", "summary": "Keep a scene worth returning to as a commit", "doc": "The scene is set with `matter.place` and `matter.apply` and run with `field.step` (the matter and field catalogs). Every edit is kept in `scene.json` with its step and who made it, and the scene is played again, edit by edit, whenever the definition changes. `lab.commit` keeps a scene worth returning to. Time is the field's (`field.step`, `field.seek`; a seek back drops the scene's edits made after it). Definitions are JSON snapshots, what a `*.matter.xdef.ts` evaluates to (`xdef snapshot`); the lab writes `world.matter.xdef.json` and `world.appearance.xdef.json` beside its sources for a world to load. Bodies (soft and rigid) are dynamics'; the lab's field is the lattice.", "steps": [
-      {"op":"lab.commit","message":"a hearth"}
+    {"name": "keep-the-scene", "summary": "Keep a scene worth returning to as a commit, and name it", "doc": "The scene is set with `matter.place` and `matter.apply` and run with `field.step` (the matter and field catalogs, in the same session as the lab). Every edit is kept in `scene.json` with its step and who made it, and the scene is played again, edit by edit, whenever the definition changes. `lab.commit` keeps what was placed since the last commit (a change of the definition keeps itself); `lab.tag` names the commit worth returning to, and `lab.history` shows it. Time is the field's (`field.step`, `field.seek`; a seek back drops the scene's edits made after it). Definitions are JSON snapshots, what a `*.matter.xdef.ts` evaluates to (`xdef snapshot`); the lab writes `world.matter.xdef.json` and `world.appearance.xdef.json` beside its sources for a world to load. Bodies (soft and rigid) are dynamics'; the lab's field is the lattice.", "steps": [
+      {"op":"lab.tag","name":"hearth"},
+      {"op":"lab.history","limit":3}
     ]},
     {"name": "look-at-the-lab", "summary": "Take the field as it looks now as a picture kept by content", "doc": "`lab.picture` writes a file kept by content, at any scale; `frame.capture` gives the PNG and `frame.at` a pixel and the layer that drew it, and `matter.explain` on a cell says why it is what it is.", "steps": [
       {"op":"lab.picture","scale":4}
@@ -344,5 +346,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "21687\0" "" R"li
 }  // namespace meng::matter::lab::carried
 
 export namespace meng::matter::lab {
-inline constexpr std::string_view listing{carried::listing + 23, 21687};
+inline constexpr std::string_view listing{carried::listing + 23, 21890};
 }  // namespace meng::matter::lab

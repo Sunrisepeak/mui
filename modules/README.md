@@ -15,7 +15,7 @@ Every group directory has a README that states what belongs in it and lists its 
 
 Rule of thumb: general things go to `mlibs`, concrete implementations go to the project that owns them. A name says who owns a package, a directory says which group it is in, and the layer comes from the lint's path-to-layer table, so one project may span layers (`hanim.core` is base, `hanim` is gfx).
 
-**Graduation** (an meng subsystem or an `mlibs` library becoming its own project under `projects/`): a one-sentence definition (the first line of its README), signature features with evidence (a benchmark against the best alternatives, or a real task that only this design makes possible), at least two independent consumers, a frozen v1 API, ops and skill files, a CTS, documentation and benchmarks. A tool in `base/utils` becomes its own library when it grows into a cohesive API or needs its own third-party dependencies.
+**Graduation** (an meng subsystem or an `mlibs` library becoming its own project under `projects/`): a one-sentence definition (the first line of its README), signature features with evidence (a benchmark against the best alternatives, or a real task that only this design makes possible), at least two independent consumers, a frozen v1 API, an operation catalog with its tasks, a CTS, documentation and benchmarks. A tool in `base/utils` becomes its own library when it grows into a cohesive API or needs its own third-party dependencies.
 
 ## Current layout and migration
 

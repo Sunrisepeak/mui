@@ -1,6 +1,6 @@
 # Meng 的 Agent 原生架构：一份目录，一个内核，多个门
 
-状态：设计第二版，实施中（2026-12-19 采纳；A1 与 A2 前两步已完成，见 STATUS 的 AG9；第一版的多角度自审见 §8）。决策：D-321–D-325。上级：[底层架构综合方案](2026-11-12-foundation-omui-xengine-emergent-world-design.md) §3（Agent 原生是底层架构；§3.7 语义与引导是系统自带的，D-186）、[收敛与发布方案](2026-11-15-convergence-first-release-design.md) §4.5（工具从目录导出三个入口，D-203–D-207）、[仓库拆分方案](2026-12-17-architecture-repository-split-design.md)。
+状态：设计第二版，实施中（2026-12-19 采纳；A1、A2 已完成，见 STATUS 的 AG9；第一版的多角度自审见 §8）。决策：D-321–D-325。上级：[底层架构综合方案](2026-11-12-foundation-omui-xengine-emergent-world-design.md) §3（Agent 原生是底层架构；§3.7 语义与引导是系统自带的，D-186）、[收敛与发布方案](2026-11-15-convergence-first-release-design.md) §4.5（工具从目录导出三个入口，D-203–D-207）、[仓库拆分方案](2026-12-17-architecture-repository-split-design.md)。
 
 ## 0. 核心点
 
@@ -132,7 +132,7 @@
 | A4 | 门：内核生成 cmdline 命令树（G10、G4），携带的目录是命令树的挂载点（`agent <app>`），`find`／`describe` 覆盖它们（G3）；MCP 的 `ui_more` → `find`（G8）；`omui describe` 改名（G13） | cmdline 的 `agent_skills::check`；MCP 用例；`mstudio find` 前三有 `omui/ui.capture` | A2 |
 | A5 | 生成：预演运行适用的规则；首批规则迁入（封闭集合、组件不写动画、交互节点显式 id）（G12） | 生成的用例；违反时回答带规则名 | A3 |
 | A6 | 规范：stubs 的封闭集合（G5）；openmui 的 `Envelope::result` 可带额外字段（`next`）；openas 信封增补 `next`（§3.4） | 规范仓库的 CI；补丁版本的 tag | A2 |
-| A7 | 冷启动并排 | 改动前后的成功率与步数 | A3–A5 |
+| A7 | 冷启动并排；性质 9 的扩展：探针可给出同一会话里的其他主体（用全名的步骤因此可运行），工具的目录也有探针（它们的任务步骤以所在仓库的根为相对路径） | 改动前后的成功率与步数；每份目录的任务在 CTS 上运行 | A3–A5 |
 
 次序：A1 → A2 → A3、A4、A6 → A5 → A7。
 

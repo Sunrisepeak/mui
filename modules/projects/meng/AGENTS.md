@@ -12,7 +12,7 @@ The rules of the whole system (layers, single owners, agent-native design, deter
 - **Physics moves, chemistry changes state.** A law of `meng.matter` names properties, never a material (lint `matter`); a work places materials and applies amounts, it never turns one material into another by hand. New laws are data (properties, channels, laws, fields), stacked as packages.
 - **One rule set on every carrier**: cells, bodies, particles and the air run the same laws; a carrier passes the matter suite (`meng.matter.cts`) bit for bit against the reference step.
 - **Determinism first**: a world is a value — copying forks it, restoring and running again gives the same bits frame by frame; state that matters goes to a device only where the device's result is bit-identical (D-184).
-- **Agents are players and developers**: every subsystem is a subject with a catalog (`*.ops.xdef.ts`) and a skill; fairness tiers are declared, authorised through openas.
+- **Agents are players and developers**: every subsystem is a subject with a catalog (`*.ops.xdef.ts`) with its tasks; fairness tiers are declared, authorised through openas.
 - **Sound and look emerge** from events and properties through each kernel's standard library, not per-work scripts.
 - **0.1.0 closes, it does not extend**: meng's members are verified and closed; a new capability waits for 0.2.
 

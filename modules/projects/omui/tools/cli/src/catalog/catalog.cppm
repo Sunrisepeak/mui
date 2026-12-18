@@ -42,7 +42,7 @@ inline constexpr std::array<mlibs::control::Parameter, 5> parameters_omui_connec
 inline constexpr std::array<mlibs::control::Parameter, 6> parameters_omui_mcp{{
     {"app", "string", "the application a call names none of (default: the one running)", true},
     {"actor", "string", "who acts (default: the client's name, agent:claude-code)", true},
-    {"way", "string", "semantic (default); a11y-tree or screenshot: what a browser agent's accessibility tree or computer use offers, on the same application (D-142)", true},
+    {"way", "string", "semantic (default); a11y-tree or screenshot: what a browser agent's accessibility tree or computer use offers, on the same application (D-142)", true, "semantic a11y-tree screenshot"},
     {"tools", "string", "lean (default): the few tools most tasks use, and ui_more finding the rest by intent; all: every tool on every turn", true},
     {"ops", "json", "an application's verbs as tools, from its <product>.ops.json listing (ops-gen); given again for more", true},
     {"dir", "path", "where the running applications' endpoints are (default: the per-user directory)", true},
@@ -141,7 +141,7 @@ inline constexpr mlibs::control::Guide guide{"The project's commands: create, bu
 // The listing (omui-cli.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace omui::cli::ops::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "15157\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "15206\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "omui-cli",
@@ -169,7 +169,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "15157\0" "" R"li
     {"name": "omui.connect", "description": "Starts the bridge a page in your browser pairs with, so an agent operates it with `omui page …` (it runs until stopped)", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "none needed: it ends when stopped", "undoable": false, "cancellable": false, "result": "json", "terminal": true,
      "inputSchema": {"type": "object", "properties": {"code": {"type": "string", "description": "the pairing code the page shows (in the prompt it gave you)"}, "port": {"type": "integer", "description": "the port on 127.0.0.1 (default: the first free of 47110–47113)"}, "name": {"type": "string", "description": "who you are, as the page shows it (Claude Code, Codex …)"}, "origin": {"type": "string", "description": "serve only a page of this origin (https://example.org)"}, "dir": {"type": "string", "description": "a file or directory path: where the bridge says where it is (default: the per-user directory)"}}, "required": ["code"]}},
     {"name": "omui.mcp", "description": "An MCP server on standard input and output: agents operate running applications with ui_* tools, and the project's commands", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "none needed: it ends when its input does", "undoable": false, "cancellable": false, "result": "json", "terminal": true,
-     "inputSchema": {"type": "object", "properties": {"app": {"type": "string", "description": "the application a call names none of (default: the one running)"}, "actor": {"type": "string", "description": "who acts (default: the client's name, agent:claude-code)"}, "way": {"type": "string", "description": "semantic (default); a11y-tree or screenshot: what a browser agent's accessibility tree or computer use offers, on the same application (D-142)"}, "tools": {"type": "string", "description": "lean (default): the few tools most tasks use, and ui_more finding the rest by intent; all: every tool on every turn"}, "ops": {"description": "an application's verbs as tools, from its <product>.ops.json listing (ops-gen); given again for more"}, "dir": {"type": "string", "description": "a file or directory path: where the running applications' endpoints are (default: the per-user directory)"}}, "required": []}},
+     "inputSchema": {"type": "object", "properties": {"app": {"type": "string", "description": "the application a call names none of (default: the one running)"}, "actor": {"type": "string", "description": "who acts (default: the client's name, agent:claude-code)"}, "way": {"type": "string", "enum": ["semantic", "a11y-tree", "screenshot"], "description": "semantic (default); a11y-tree or screenshot: what a browser agent's accessibility tree or computer use offers, on the same application (D-142)"}, "tools": {"type": "string", "description": "lean (default): the few tools most tasks use, and ui_more finding the rest by intent; all: every tool on every turn"}, "ops": {"description": "an application's verbs as tools, from its <product>.ops.json listing (ops-gen); given again for more"}, "dir": {"type": "string", "description": "a file or directory path: where the running applications' endpoints are (default: the per-user directory)"}}, "required": []}},
     {"name": "omui.replay", "description": "Plays a recording (the protocol's `record`, development mode) in a fresh instance, headless, and checks it ends as it did: the semantic tree's hash and the pixels' (W12)", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "none needed: a replay keeps nothing", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path: the recording (JSON)"}}, "required": ["file"]}},
     {"name": "omui.check", "description": "Type-checks the project's TypeScript against the API it registers (tsc), or view documents: each problem at its line", "effect": "read", "person": false, "delegated": false, "cost": "heavy", "undo": "", "undoable": false, "cancellable": false, "result": "json",
@@ -218,5 +218,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "15157\0" "" R"li
 }  // namespace omui::cli::ops::carried
 
 export namespace omui::cli::ops {
-inline constexpr std::string_view listing{carried::listing + 23, 15157};
+inline constexpr std::string_view listing{carried::listing + 23, 15206};
 }  // namespace omui::cli::ops

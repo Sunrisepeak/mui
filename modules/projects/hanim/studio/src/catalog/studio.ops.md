@@ -21,8 +21,8 @@ Each step is a request as it is sent; `describe` gives the same to an agent.
 Start from an example close to the task: twenty, each composed from hanim's recipe library (`studio/examples/README.md`). Write `<name>.animation.xdef.json`: the stage, and objects each with a stable id, a shape (`rect`, `circle`, `ellipse`, `polygon`, `star`, or SVG `path` data), a fill or a stroke and where it stands. The program is steps: the recipes (entrances, exits, cues, idle loops, moves) for the common motions, `move_to`, `scale_to`, `morph` and the like with an ease or a spring for the rest, composed in `sequence`, `parallel`, `stagger` and `loop`. Put a `marker` at each moment the task names. `document.check` answers the plan, or every problem at its JSON pointer: fix them all, then check again; a composition hanim refuses (two recipes with effects on one object at once) is said there too. `document.render` with `frames` (8 is a good strip) gives the frames, a strip of them and a report with each frame's pixel hash: look at the whole course, not only its ends, as entrances appear only when they begin and later objects draw over earlier ones in the document's order. With `svg` each frame is written as SVG too: vectors at any size, to read exact positions, paths and colours rather than estimate them from pixels, and a frame's `islands` counts what had to stay pixels (none in the examples). The strip shows the motion asked for; keep the document, its samples and its strip's frame hashes as the record.
 
 ```json
-{"op":"document.check","file":"studio/examples/01-rise.animation.xdef.json"}
-{"op":"document.render","file":"studio/examples/01-rise.animation.xdef.json","out":"rise","frames":5}
+{"op":"document.check","file":"studio/examples/bounce.animation.xdef.json"}
+{"op":"document.render","file":"studio/examples/bounce.animation.xdef.json","out":"bounce","frames":5}
 ```
 
 **sample-the-moments** — Read every object's numbers at the moments that matter and between them

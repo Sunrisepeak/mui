@@ -13,7 +13,7 @@ The rules of the whole system (layers, single owners, agent-native design, deter
 - **Characters are data**: fighters and systems are files, compiled with every problem at its line and column; a stale bake fails the build and names the command that fixes it. The simulation never samples an animation.
 - **Pictures and sounds read the state and its events**: drawing is a pure function of them; nothing in the core knows a device.
 - **Quality is judged side by side** with Street Fighter 6 (hit feel, readability, rollback) — 2D against 3D the only allowance; the Experimental section says the gap as measured.
-- **Agents play as people do**: the same pads, a declared tier; the studio's operations are a catalog with a skill.
+- **Agents play as people do**: the same pads, a declared tier; the studio's operations are a catalog with its tasks.
 
 ## Checks
 

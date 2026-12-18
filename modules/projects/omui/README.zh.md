@@ -38,7 +38,7 @@ ui.column({.padding = 24, .gap = 12}, [&] {
 
 ## Agent 面
 
-每个应用在它的 Agent 端点（[omui.agent](agent)）上是主体 `ui`：树的快照与增量、查询、动作、等待与检查、区域像素与 SVG、查原因的 `ui.timeline` 与 `ui.explain`、事务与预演，由 openas 判定。目录：[omui.ops.xdef.ts](agent/omui.ops.xdef.ts)、[jobs](agent/jobs.ops.xdef.ts)、[generate](agent/generate.ops.xdef.ts)；命令 `omui` 与 `omui mcp` 提供它们；先回答 `describe`。Skill：[agent/skill.omui.md](agent/skill.omui.md)。
+每个应用在它的 Agent 端点（[omui.agent](agent)）上是主体 `ui`：树的快照与增量、查询、动作、等待与检查、区域像素与 SVG、查原因的 `ui.timeline` 与 `ui.explain`、事务与预演，由 openas 判定。目录：[omui.ops.xdef.ts](agent/omui.ops.xdef.ts)、[jobs](agent/jobs.ops.xdef.ts)、[generate](agent/generate.ops.xdef.ts)；命令 `omui` 与 `omui mcp` 提供它们；先回答 `describe`。任务：[omui.ops.md](agent/src/catalog/omui.ops.md)。
 
 ## 包
 

@@ -35,7 +35,7 @@ expect(built->routes.size() == 3u && built->delivery.files.size() == 12u) << bui
 
 ## Agent 面
 
-工具内核之后的主体 `oweb`（接口 `oweb@1`）：`site.build`（可撤销）、`site.describe`、`routes.list`、`page.read`、`docs.search`；目录 [oweb.ops.xdef.ts](oweb.ops.xdef.ts)，skill [skill.omui.md](skill.omui.md)，`oweb mcp`。读取类操作对源目录与构建好的站点回答相同；接手了程序的页面从内部回答它们（[oweb.reader](reader) 的主体 `site`）。构建好的站点本身就是一个面：`llms.txt`、每条路由的 `index.md`、路由表、搜索表与分发表，不需要引擎和脚本。
+工具内核之后的主体 `oweb`（接口 `oweb@1`）：`site.build`（可撤销）、`site.describe`、`routes.list`、`page.read`、`docs.search`；目录 [oweb.ops.xdef.ts](oweb.ops.xdef.ts)，任务 [oweb.ops.md](src/catalog/oweb.ops.md)，`oweb mcp`。读取类操作对源目录与构建好的站点回答相同；接手了程序的页面从内部回答它们（[oweb.reader](reader) 的主体 `site`）。构建好的站点本身就是一个面：`llms.txt`、每条路由的 `index.md`、路由表、搜索表与分发表，不需要引擎和脚本。
 
 ## 包
 

@@ -141,7 +141,7 @@ mlibs::agent::SubjectSession session((*lab)->subjects());                      /
 
 ## Agent surface
 
-The lab is a `Subject` of the agent kernel and `mlibs::agent::Sources` to the kernel's history; every operation is decided there first (openas). Its operations are a catalog, [lab.ops.xdef.ts](lab.ops.xdef.ts) (the table `src/catalog.cppm` and the listings `src/lab.ops.json`, `.md` are `ops-gen`'s); the order to use them in is [skill.omui.md](skill.omui.md).
+The lab is a `Subject` of the agent kernel and `mlibs::agent::Sources` to the kernel's history; every operation is decided there first (openas). Its operations are a catalog, [lab.ops.xdef.ts](lab.ops.xdef.ts) (the table `src/catalog.cppm` and the listings `src/lab.ops.json`, `.md` are `ops-gen`'s); the order to use them in is [lab.ops.md](src/lab.ops.md).
 
 | | |
 |---|---|

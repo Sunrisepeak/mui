@@ -76,7 +76,7 @@ inline constexpr std::array<mlibs::control::Parameter, 4> parameters_ui_wait{{
 inline constexpr std::array<mlibs::control::Parameter, 3> parameters_ui_capture{{
     {"node", "node", "", true},
     {"region", "json", "[x, y, width, height] from the node's corner, in logical pixels", true},
-    {"format", "string", "png (pixels, the default) or svg (vectors at any size; each node's drawing a group marked data-node with its path; what SVG cannot say kept as pixels, listed in `islands`)", true},
+    {"format", "string", "png (pixels, the default) or svg (vectors at any size; each node's drawing a group marked data-node with its path; what SVG cannot say kept as pixels, listed in `islands`)", true, "png svg"},
 }};
 inline constexpr std::array<mlibs::control::Parameter, 1> parameters_ui_input{{
     {"events", "json", "a list of {type: move, click, drag, wheel, key, keys, text, wait, …}", false},
@@ -116,11 +116,11 @@ inline constexpr std::array<mlibs::control::Parameter, 1> parameters_ui_stats{{
     {"history", "integer", "the last frames, oldest first (up to 240)", true},
 }};
 inline constexpr std::array<mlibs::control::Parameter, 2> parameters_ui_profile{{
-    {"action", "string", "start or stop", false},
+    {"action", "string", "start or stop", false, "start stop"},
     {"chrome", "bool", "", true},
 }};
 inline constexpr std::array<mlibs::control::Parameter, 3> parameters_ui_logs{{
-    {"level", "string", "trace, debug, info, warning or error", true},
+    {"level", "string", "trace, debug, info, warning or error", true, "trace debug info warning error"},
     {"category", "string", "", true},
     {"limit", "integer", "", true},
 }};
@@ -133,14 +133,14 @@ inline constexpr std::array<mlibs::control::Parameter, 6> parameters_ui_debug{{
     {"log", "string", "a filter: layout=debug,*=info", true},
 }};
 inline constexpr std::array<mlibs::control::Parameter, 5> parameters_ui_pipeline{{
-    {"action", "string", "show (the default), replace, insert or remove", true},
+    {"action", "string", "show (the default), replace, insert or remove", true, "show replace insert remove"},
     {"stage", "string", "", true},
     {"plugin", "string", "", true},
     {"after", "json", "the stages it follows (insert)", true},
     {"config", "json", "", true},
 }};
 inline constexpr std::array<mlibs::control::Parameter, 3> parameters_ui_clock{{
-    {"action", "string", "show (the default), pause, resume, rate, step, seek or release", true},
+    {"action", "string", "show (the default), pause, resume, rate, step, seek or release", true, "show pause resume rate step seek release"},
     {"rate", "number", "", true},
     {"seconds", "seconds", "step by, or seek to", true},
 }};
@@ -345,7 +345,7 @@ inline constexpr mlibs::control::Guide guide{"Read, find, act on, wait for, capt
 // The listing (omui.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace omui::agent::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "32353\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "32581\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "omui",
@@ -408,7 +408,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "32353\0" "" R"li
     {"name": "ui.capture", "description": "The picture as drawn: the window, a node, or a region of it, as PNG pixels or as SVG with every node's drawing marked", "effect": "read", "person": false, "delegated": false, "cost": "frame", "undo": "", "undoable": false, "cancellable": false, "result": "image",
      "examples": [{"op":"ui.capture","format":"png"}],
      "keywords": ["see", "look", "picture", "pixels", "screenshot", "image", "render", "drawn", "review", "vector"],
-     "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "a node (its id)"}, "region": {"description": "[x, y, width, height] from the node's corner, in logical pixels"}, "format": {"type": "string", "description": "png (pixels, the default) or svg (vectors at any size; each node's drawing a group marked data-node with its path; what SVG cannot say kept as pixels, listed in `islands`)"}}, "required": []}},
+     "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "a node (its id)"}, "region": {"description": "[x, y, width, height] from the node's corner, in logical pixels"}, "format": {"type": "string", "enum": ["png", "svg"], "description": "png (pixels, the default) or svg (vectors at any size; each node's drawing a group marked data-node with its path; what SVG cannot say kept as pixels, listed in `islands`)"}}, "required": []}},
     {"name": "ui.input", "description": "A person's input as their devices give it (pointer, keys, text), delivered a frame at a time; answers what each press hit. For a task that is about input itself — where a press lands, how a drag feels; acting on nodes (ui.act) is the default", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "what the input performed is the actions' own (ui.undo for reversible ones)", "undoable": false, "cancellable": false, "result": "json",
      "next": [{"why": "read what changed in the tree, without reading it all again", "request": {"op":"ui.changes"}}],
      "examples": [{"op":"ui.input","events":[{"type":"click","at":[24,24]}]}],
@@ -445,18 +445,18 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "32353\0" "" R"li
      "inputSchema": {"type": "object", "properties": {"history": {"type": "integer", "description": "the last frames, oldest first (up to 240)"}}, "required": []}},
     {"name": "ui.profile", "description": "Start or stop recording a trace; stopping answers its summary (and Chrome's format)", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the other action", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"ui.profile","action":"start"}],
-     "inputSchema": {"type": "object", "properties": {"action": {"type": "string", "description": "start or stop"}, "chrome": {"type": "boolean"}}, "required": ["action"]}},
+     "inputSchema": {"type": "object", "properties": {"action": {"type": "string", "enum": ["start", "stop"], "description": "start or stop"}, "chrome": {"type": "boolean"}}, "required": ["action"]}},
     {"name": "ui.logs", "description": "Recent log records, by level and category", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"ui.logs","level":"warning"}],
-     "inputSchema": {"type": "object", "properties": {"level": {"type": "string", "description": "trace, debug, info, warning or error"}, "category": {"type": "string"}, "limit": {"type": "integer"}}, "required": []}},
+     "inputSchema": {"type": "object", "properties": {"level": {"type": "string", "enum": ["trace", "debug", "info", "warning", "error"], "description": "trace, debug, info, warning or error"}, "category": {"type": "string"}, "limit": {"type": "integer"}}, "required": []}},
     {"name": "ui.debug", "description": "Debug overlays (bounds, repaints, inspector, HUD), the slow-frame threshold and the log filter", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "ui.debug with the values it answered before", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"bounds": {"type": "boolean"}, "repaints": {"type": "boolean"}, "inspector": {"type": "boolean"}, "hud": {"type": "boolean"}, "slow_frame_ms": {"type": "number"}, "log": {"type": "string", "description": "a filter: layout=debug,*=info"}}, "required": []}},
     {"name": "ui.pipeline", "description": "The frame's pipeline: show it (a read), or replace, insert or remove one stage between frames", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the opposite change: the stage as show read it", "undoable": false, "cancellable": false, "result": "json",
-     "inputSchema": {"type": "object", "properties": {"action": {"type": "string", "description": "show (the default), replace, insert or remove"}, "stage": {"type": "string"}, "plugin": {"type": "string"}, "after": {"description": "the stages it follows (insert)"}, "config": {}}, "required": []}},
+     "inputSchema": {"type": "object", "properties": {"action": {"type": "string", "enum": ["show", "replace", "insert", "remove"], "description": "show (the default), replace, insert or remove"}, "stage": {"type": "string"}, "plugin": {"type": "string"}, "after": {"description": "the stages it follows (insert)"}, "config": {}}, "required": []}},
     {"name": "ui.clock", "description": "The application's time: show it (a read), or pause, resume, rate, step, seek and release", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "release gives the time back to the host", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"ui.clock","action":"pause"}],
      "keywords": ["time", "pause", "step", "advance", "frame", "animation", "seek"],
-     "inputSchema": {"type": "object", "properties": {"action": {"type": "string", "description": "show (the default), pause, resume, rate, step, seek or release"}, "rate": {"type": "number"}, "seconds": {"type": "number", "description": "seconds: step by, or seek to"}}, "required": []}}
+     "inputSchema": {"type": "object", "properties": {"action": {"type": "string", "enum": ["show", "pause", "resume", "rate", "step", "seek", "release"], "description": "show (the default), pause, resume, rate, step, seek or release"}, "rate": {"type": "number"}, "seconds": {"type": "number", "description": "seconds: step by, or seek to"}}, "required": []}}
   ],
   "tiers": [],
   "tasks": [
@@ -519,5 +519,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "32353\0" "" R"li
 }  // namespace omui::agent::carried
 
 export namespace omui::agent {
-inline constexpr std::string_view listing{carried::listing + 23, 32353};
+inline constexpr std::string_view listing{carried::listing + 23, 32581};
 }  // namespace omui::agent

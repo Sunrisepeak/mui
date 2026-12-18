@@ -355,9 +355,9 @@ std::string prompt(const fs::path& root, const json& brief, const fs::path& hani
         "brief, then verify it with the tool until it does what the brief asks. Use the tool's own answers (document.check, document.sample, "
         "document.render) as evidence; "
         "look at a rendered strip if you can. Do not ask questions; finish the work.\n\nThe tool is `{}` (document.check --file FILE, document.sample --file FILE --at T "
-        "…, document.render --file FILE --out PREFIX --frames N; `subjects` and `describe` say the rest).\n\nTHE BRIEF ({}):\n{}\n\nHANIM'S SKILL:\n{}\n\nTHE DOCUMENT REFERENCE:\n{}\n\nAN EXAMPLE "
+        "…, document.render --file FILE --out PREFIX --frames N; `subjects` and `describe` say the rest).\n\nTHE BRIEF ({}):\n{}\n\nTHE TOOL'S OPERATIONS AND TASKS (its generated reference page):\n{}\n\nTHE DOCUMENT REFERENCE:\n{}\n\nAN EXAMPLE "
         "DOCUMENT:\n{}\n\nWhen done, reply with one line: done, or what you could not do and why.",
-        os::fs::utf8(hanim), brief.value("id", ""), brief.value("text", ""), os::fs::read(root / "modules/projects/hanim/skill.omui.md").value_or(""),
+        os::fs::utf8(hanim), brief.value("id", ""), brief.value("text", ""), os::fs::read(root / "modules/projects/hanim/studio/src/catalog/studio.ops.md").value_or(""),
         os::fs::read(root / "modules/projects/hanim/studio/README.md").value_or(""), os::fs::read(root / "modules/projects/hanim/studio/examples/bounce.animation.xdef.json").value_or(""));
 }
 

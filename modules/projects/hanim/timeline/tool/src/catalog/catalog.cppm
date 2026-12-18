@@ -16,7 +16,7 @@ inline constexpr std::array<mlibs::control::Parameter, 2> parameters_timeline_at
 }};
 inline constexpr std::array<mlibs::control::Parameter, 8> parameters_timeline_edit{{
     {"file", "path", "", false},
-    {"edit", "string", "split, trim, move, remove or ripple-remove", false},
+    {"edit", "string", "split, trim, move, remove or ripple-remove", false, "split trim move remove ripple-remove"},
     {"track", "integer", "the track's index (0: the first)", false},
     {"clip", "integer", "the clip's index on its track", false},
     {"at", "string", "split: where; trim: the new start; move: the new start", true},
@@ -71,7 +71,7 @@ inline constexpr mlibs::control::Guide guide{"Check timelines, read what plays a
 // The listing (timeline.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace hanim::timeline::tool::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "5645\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "5707\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "timeline",
@@ -85,7 +85,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "5645\0" "" R"lis
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}, "time": {"type": "string", "description": "90f, 1.5s, 250ms or 123fl"}}, "required": ["file", "time"]}},
     {"name": "timeline.edit", "description": "Split, trim, move, remove or ripple-remove a clip; the file written as the edit leaves it (or only said, with dry_run)", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "timeline.undo", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"timeline.edit","file":"short.timeline.xdef.json","edit":"split","track":0,"clip":0,"at":"15f","dry_run":true}],
-     "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}, "edit": {"type": "string", "description": "split, trim, move, remove or ripple-remove"}, "track": {"type": "integer", "description": "the track's index (0: the first)"}, "clip": {"type": "integer", "description": "the clip's index on its track"}, "at": {"type": "string", "description": "split: where; trim: the new start; move: the new start"}, "length": {"type": "string", "description": "trim: the new length"}, "to_track": {"type": "integer", "description": "move: another track of its kind"}, "dry_run": {"type": "boolean", "description": "only say what it would leave"}}, "required": ["file", "edit", "track", "clip"]}},
+     "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}, "edit": {"type": "string", "enum": ["split", "trim", "move", "remove", "ripple-remove"], "description": "split, trim, move, remove or ripple-remove"}, "track": {"type": "integer", "description": "the track's index (0: the first)"}, "clip": {"type": "integer", "description": "the clip's index on its track"}, "at": {"type": "string", "description": "split: where; trim: the new start; move: the new start"}, "length": {"type": "string", "description": "trim: the new length"}, "to_track": {"type": "integer", "description": "move: another track of its kind"}, "dry_run": {"type": "boolean", "description": "only say what it would leave"}}, "required": ["file", "edit", "track", "clip"]}},
     {"name": "timeline.undo", "description": "Take back the last edit this command made to the file (its text before it restored exactly; the last 64 kept)", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "make the edit again (timeline.edit)", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"timeline.undo","file":"short.timeline.xdef.json"}],
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}}, "required": ["file"]}}
@@ -110,5 +110,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "5645\0" "" R"lis
 }  // namespace hanim::timeline::tool::carried
 
 export namespace hanim::timeline::tool {
-inline constexpr std::string_view listing{carried::listing + 22, 5645};
+inline constexpr std::string_view listing{carried::listing + 22, 5707};
 }  // namespace hanim::timeline::tool

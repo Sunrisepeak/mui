@@ -298,10 +298,11 @@ export default defineOps({
     },
     {
       name: "keep-the-scene",
-      summary: "Keep a scene worth returning to as a commit",
-      doc: "The scene is set with `matter.place` and `matter.apply` and run with `field.step` (the matter and field catalogs). Every edit is kept in `scene.json` with its step and who made it, and the scene is played again, edit by edit, whenever the definition changes. `lab.commit` keeps a scene worth returning to. Time is the field's (`field.step`, `field.seek`; a seek back drops the scene's edits made after it). Definitions are JSON snapshots, what a `*.matter.xdef.ts` evaluates to (`xdef snapshot`); the lab writes `world.matter.xdef.json` and `world.appearance.xdef.json` beside its sources for a world to load. Bodies (soft and rigid) are dynamics'; the lab's field is the lattice.",
+      summary: "Keep a scene worth returning to as a commit, and name it",
+      doc: "The scene is set with `matter.place` and `matter.apply` and run with `field.step` (the matter and field catalogs, in the same session as the lab). Every edit is kept in `scene.json` with its step and who made it, and the scene is played again, edit by edit, whenever the definition changes. `lab.commit` keeps what was placed since the last commit (a change of the definition keeps itself); `lab.tag` names the commit worth returning to, and `lab.history` shows it. Time is the field's (`field.step`, `field.seek`; a seek back drops the scene's edits made after it). Definitions are JSON snapshots, what a `*.matter.xdef.ts` evaluates to (`xdef snapshot`); the lab writes `world.matter.xdef.json` and `world.appearance.xdef.json` beside its sources for a world to load. Bodies (soft and rigid) are dynamics'; the lab's field is the lattice.",
       steps: [
-        { op: "lab.commit", message: "a hearth" },
+        { op: "lab.tag", name: "hearth" },
+        { op: "lab.history", limit: 3 },
       ],
     },
     {

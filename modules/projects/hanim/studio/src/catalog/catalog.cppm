@@ -36,7 +36,7 @@ inline constexpr std::array<mlibs::control::Parameter, 6> parameters_document_re
     {"svg", "bool", "each frame as SVG too (vectors at any size; what SVG cannot say kept as pixels, counted per frame)", true},
 }};
 inline constexpr std::array<std::string_view, 1> examples_document_check{{
-    "{\"op\":\"document.check\",\"file\":\"studio/examples/01-rise.animation.xdef.json\"}",
+    "{\"op\":\"document.check\",\"file\":\"studio/examples/bounce.animation.xdef.json\"}",
 }};
 inline constexpr std::array<std::string_view, 1> examples_document_sample{{
     "{\"op\":\"document.sample\",\"file\":\"studio/examples/bounce.animation.xdef.json\",\"at\":[0.6,1.2,1.8]}",
@@ -48,7 +48,7 @@ inline constexpr std::array<std::string_view, 1> examples_document_vary{{
     "{\"op\":\"document.vary\",\"file\":\"studio/examples/bounce.animation.xdef.json\",\"set\":\"/program/items/0/duration\",\"value\":[0.8,1.2,1.6],\"out\":\"bounce-duration\"}",
 }};
 inline constexpr std::array<std::string_view, 1> examples_document_render{{
-    "{\"op\":\"document.render\",\"file\":\"studio/examples/01-rise.animation.xdef.json\",\"out\":\"rise\",\"frames\":5}",
+    "{\"op\":\"document.render\",\"file\":\"studio/examples/bounce.animation.xdef.json\",\"out\":\"bounce\",\"frames\":5}",
 }};
 
 // Check, sample, point into, vary and render hanim animation documents (<name>.animation.xdef.json) headless, as the `hanim` command by each operation's name (`hanim document.check --file FILE`) or a tool of `hanim mcp`: a line of record each, exit 0 done, 1 the document's problems, 2 arguments that make no request. Operating a running host's Engine is hanim's own catalog; authoring in code is hanim's C++ API.
@@ -61,8 +61,8 @@ inline constexpr std::array<mlibs::control::CatalogEntry, 5> catalog{{
 }};
 
 inline constexpr std::array<std::string_view, 2> steps_check_and_look{{
-    "{\"op\":\"document.check\",\"file\":\"studio/examples/01-rise.animation.xdef.json\"}",
-    "{\"op\":\"document.render\",\"file\":\"studio/examples/01-rise.animation.xdef.json\",\"out\":\"rise\",\"frames\":5}",
+    "{\"op\":\"document.check\",\"file\":\"studio/examples/bounce.animation.xdef.json\"}",
+    "{\"op\":\"document.render\",\"file\":\"studio/examples/bounce.animation.xdef.json\",\"out\":\"bounce\",\"frames\":5}",
 }};
 inline constexpr std::array<std::string_view, 1> steps_sample_the_moments{{
     "{\"op\":\"document.sample\",\"file\":\"studio/examples/bounce.animation.xdef.json\",\"at\":[0.6,1.2,1.8]}",
@@ -92,7 +92,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8624\0" "" R"lis
   "doc": "Check, sample, point into, vary and render hanim animation documents (<name>.animation.xdef.json) headless, as the `hanim` command by each operation's name (`hanim document.check --file FILE`) or a tool of `hanim mcp`: a line of record each, exit 0 done, 1 the document's problems, 2 arguments that make no request. Operating a running host's Engine is hanim's own catalog; authoring in code is hanim's C++ API.",
   "tools": [
     {"name": "document.check", "description": "The document's plan (duration, tracks, segments, markers, stage size) and the operations it took, or every problem at its JSON pointer (syntax at line and column)", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
-     "examples": [{"op":"document.check","file":"studio/examples/01-rise.animation.xdef.json"}],
+     "examples": [{"op":"document.check","file":"studio/examples/bounce.animation.xdef.json"}],
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path: a <name>.animation.xdef.json"}}, "required": ["file"]}},
     {"name": "document.sample", "description": "Every object at given moments: drawn or not, position, scale, rotation, fill, group opacity and the bounds it covers", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"document.sample","file":"studio/examples/bounce.animation.xdef.json","at":[0.6,1.2,1.8]}],
@@ -104,14 +104,14 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8624\0" "" R"lis
      "examples": [{"op":"document.vary","file":"studio/examples/bounce.animation.xdef.json","set":"/program/items/0/duration","value":[0.8,1.2,1.6],"out":"bounce-duration"}],
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}, "set": {"type": "string", "description": "the JSON pointer of the value to vary (a key the step lacks is added)"}, "value": {"description": "each value, as JSON, one --value each (15 at most)"}, "out": {"type": "string", "description": "a file or directory path: the prefix of the files written"}, "frames": {"type": "integer", "description": "evenly spaced over the longest variant (8 by default)"}, "at": {"description": "given moments instead"}}, "required": ["file", "set", "value", "out"]}},
     {"name": "document.render", "description": "The stage drawn at evenly spaced or given moments: PNG frames (and SVG), a strip of them, an optional animated WebP and a report with each frame's pixel hash and objects", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "delete the written files", "undoable": false, "cancellable": false, "result": "json",
-     "examples": [{"op":"document.render","file":"studio/examples/01-rise.animation.xdef.json","out":"rise","frames":5}],
+     "examples": [{"op":"document.render","file":"studio/examples/bounce.animation.xdef.json","out":"bounce","frames":5}],
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}, "out": {"type": "string", "description": "a file or directory path: the prefix of the files written"}, "frames": {"type": "integer", "description": "1 … 240 evenly spaced (9 by default)"}, "at": {"description": "given moments instead"}, "webp": {"type": "integer", "description": "frames a second of an animated WebP"}, "svg": {"type": "boolean", "description": "each frame as SVG too (vectors at any size; what SVG cannot say kept as pixels, counted per frame)"}}, "required": ["file", "out"]}}
   ],
   "tiers": [],
   "tasks": [
     {"name": "check-and-look", "summary": "Check a document, then look at five of its frames", "doc": "Start from an example close to the task: twenty, each composed from hanim's recipe library (`studio/examples/README.md`). Write `<name>.animation.xdef.json`: the stage, and objects each with a stable id, a shape (`rect`, `circle`, `ellipse`, `polygon`, `star`, or SVG `path` data), a fill or a stroke and where it stands. The program is steps: the recipes (entrances, exits, cues, idle loops, moves) for the common motions, `move_to`, `scale_to`, `morph` and the like with an ease or a spring for the rest, composed in `sequence`, `parallel`, `stagger` and `loop`. Put a `marker` at each moment the task names. `document.check` answers the plan, or every problem at its JSON pointer: fix them all, then check again; a composition hanim refuses (two recipes with effects on one object at once) is said there too. `document.render` with `frames` (8 is a good strip) gives the frames, a strip of them and a report with each frame's pixel hash: look at the whole course, not only its ends, as entrances appear only when they begin and later objects draw over earlier ones in the document's order. With `svg` each frame is written as SVG too: vectors at any size, to read exact positions, paths and colours rather than estimate them from pixels, and a frame's `islands` counts what had to stay pixels (none in the examples). The strip shows the motion asked for; keep the document, its samples and its strip's frame hashes as the record.", "steps": [
-      {"op":"document.check","file":"studio/examples/01-rise.animation.xdef.json"},
-      {"op":"document.render","file":"studio/examples/01-rise.animation.xdef.json","out":"rise","frames":5}
+      {"op":"document.check","file":"studio/examples/bounce.animation.xdef.json"},
+      {"op":"document.render","file":"studio/examples/bounce.animation.xdef.json","out":"bounce","frames":5}
     ]},
     {"name": "sample-the-moments", "summary": "Read every object's numbers at the moments that matter and between them", "doc": "`document.sample` at the markers and between them gives positions, scales, rotations, fills, opacity and bounds: the numbers to hold against the task (where things end, how high, when, how many times). Every object stays where the task allows: compare the bounds at many moments against the stage.", "steps": [
       {"op":"document.sample","file":"studio/examples/bounce.animation.xdef.json","at":[0.6,1.2,1.8]}

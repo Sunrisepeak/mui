@@ -44,7 +44,7 @@ inline constexpr std::array<mlibs::control::Parameter, 2> parameters_nav_target{
     {"to", "json", "[x, y, z]; none: stop where it is", true},
 }};
 inline constexpr std::array<mlibs::control::Parameter, 6> parameters_nav_obstacle{{
-    {"shape", "string", "cylinder (the default: `at` its base) or box (`at` its centre)", true},
+    {"shape", "string", "cylinder (the default: `at` its base) or box (`at` its centre)", true, "cylinder box"},
     {"at", "json", "[x, y, z]", true},
     {"radius", "number", "cylinder: m (0.5)", true},
     {"height", "number", "cylinder: m (2)", true},
@@ -181,7 +181,7 @@ inline constexpr mlibs::control::Guide guide{"Build a navigation mesh from trian
 // The listing (nav.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace meng::nav::agent::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "13418\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "13447\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "nav",
@@ -220,7 +220,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "13418\0" "" R"li
     {"name": "nav.obstacle", "description": "An obstacle placed (a cylinder or a box) or taken away (`remove`): the tiles under it are built again, and walkers whose way it crosses plan again", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "nav.obstacle with `remove`, or nav.seek to the frame before it", "undoable": false, "cancellable": false, "result": "json",
      "next": [{"why": "see whether the way is still open", "request": {"op":"nav.path","from":[-5,0,-5],"to":[5,0,-5]}}],
      "examples": [{"op":"nav.obstacle","shape":"cylinder","at":[0,0,11.5],"radius":1.2,"height":2}],
-     "inputSchema": {"type": "object", "properties": {"shape": {"type": "string", "description": "cylinder (the default: `at` its base) or box (`at` its centre)"}, "at": {"description": "[x, y, z]"}, "radius": {"type": "number", "description": "cylinder: m (0.5)"}, "height": {"type": "number", "description": "cylinder: m (2)"}, "half": {"description": "box: [x, y, z], its half extents"}, "remove": {"type": "integer", "description": "an obstacle's id: taken away"}}, "required": []}},
+     "inputSchema": {"type": "object", "properties": {"shape": {"type": "string", "enum": ["cylinder", "box"], "description": "cylinder (the default: `at` its base) or box (`at` its centre)"}, "at": {"description": "[x, y, z]"}, "radius": {"type": "number", "description": "cylinder: m (0.5)"}, "height": {"type": "number", "description": "cylinder: m (2)"}, "half": {"description": "box: [x, y, z], its half extents"}, "remove": {"type": "integer", "description": "an obstacle's id: taken away"}}, "required": []}},
     {"name": "nav.link", "description": "Two places joined that a walker could not walk between (a jump, a ladder), or a link taken away (`remove`): the tile where it starts is built again", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "nav.link with `remove`, or nav.seek to the frame before it", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"nav.link","from":[5,0,-9],"to":[7.2,1.5,-9]}],
      "inputSchema": {"type": "object", "properties": {"from": {"description": "[x, y, z]"}, "to": {"description": "[x, y, z]"}, "radius": {"type": "number", "description": "how near the mesh each end is (0.5 m)"}, "both_ways": {"type": "string", "description": "a boolean (its id): true when none is given"}, "remove": {"type": "integer", "description": "a link's id: taken away"}}, "required": []}},
@@ -265,5 +265,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "13418\0" "" R"li
 }  // namespace meng::nav::agent::carried
 
 export namespace meng::nav::agent {
-inline constexpr std::string_view listing{carried::listing + 23, 13418};
+inline constexpr std::string_view listing{carried::listing + 23, 13447};
 }  // namespace meng::nav::agent

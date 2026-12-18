@@ -213,7 +213,7 @@ static UTest cases{"oweb.reader", [] {
         with.ask(R"({"op":"docs.search","re":9,"query":"window","limit":0})");
         expect(asked->addresses.size() == 3u && shown.empty()) << asked->addresses.size();
         expect(with.record(5, "error").contains("no route `/nowhere/`") && with.record(5, "error").contains(R"("op":"routes.list")")) << with.record(5, "error");
-        expect(with.record(6, "error").contains("needs `route`") && with.record(7, "error").contains("markdown or html") && with.record(8, "error").contains("query") &&
+        expect(with.record(6, "error").contains("needs `route`") && with.record(7, "error").contains("not one of its set (markdown html)") && with.record(7, "error").contains(R"("as":"markdown")") && with.record(8, "error").contains("query") &&
                with.record(9, "error").contains("above 0"))
             << with.record(6, "error") << with.record(7, "error") << with.record(8, "error") << with.record(9, "error");
 

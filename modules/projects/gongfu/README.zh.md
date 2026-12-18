@@ -42,7 +42,7 @@ expect(rollbacks >= 9990 && mismatches == 0) << std::format("{} rollbacks, {} fr
 
 ## Agent 面
 
-命令 `gongfu-studio` 是工具内核之后的主体 `gongfu`：`fighter.bake`、`fighter.check`、`fighter.embed`、`fighter.sheet`、`roster.versus`；目录 [gongfu.ops.xdef.ts](studio/gongfu.ops.xdef.ts)，skill [skill.omui.md](studio/skill.omui.md)，`gongfu-studio mcp`；`meng` 在运行时把它找作自己的 `gongfu` 工具包。对局作为 meng 运行时的游戏由 Agent 在人的等级上玩（格斗作品）。
+命令 `gongfu-studio` 是工具内核之后的主体 `gongfu`：`fighter.bake`、`fighter.check`、`fighter.embed`、`fighter.sheet`、`roster.versus`；目录 [gongfu.ops.xdef.ts](studio/gongfu.ops.xdef.ts)，任务 [gongfu.ops.md](studio/src/catalog/gongfu.ops.md)，`gongfu-studio mcp`；`meng` 在运行时把它找作自己的 `gongfu` 工具包。对局作为 meng 运行时的游戏由 Agent 在人的等级上玩（格斗作品）。
 
 ## 包
 

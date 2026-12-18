@@ -45,7 +45,7 @@ export default defineOps({
       effect: "read",
       summary: "The first body a shape swept along a segment meets: which, how far along, where and the surface's normal there",
       params: [
-        { name: "shape", type: "string", doc: "sphere (the default), box or capsule", optional: true },
+        { name: "shape", type: "string", doc: "sphere (the default), box or capsule", optional: true, values: ["sphere", "box", "capsule"] },
         { name: "radius", type: "number", doc: "sphere, capsule: m (0.5 when none is given)", optional: true },
         { name: "half", type: "json", doc: "box: [x, y, z], its half extents", optional: true },
         { name: "half_height", type: "number", doc: "capsule: half the length of its middle, along y (0.5 when none is given)", optional: true },
@@ -69,7 +69,7 @@ export default defineOps({
       summary: "A hinge's or a slider's motor, from the next step: off, toward a speed, or toward an angle or a place",
       params: [
         { name: "joint", type: "integer", doc: "the joint's id" },
-        { name: "mode", type: "string", doc: "off, velocity (the default) or position", optional: true },
+        { name: "mode", type: "string", doc: "off, velocity (the default) or position", optional: true, values: ["off", "velocity", "position"] },
         { name: "target", type: "number", doc: "rad/s or m/s (velocity), rad or m (position)", optional: true },
       ],
       result: "json",

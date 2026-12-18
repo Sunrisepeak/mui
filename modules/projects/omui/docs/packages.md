@@ -12,7 +12,7 @@ One row a package, with its label (`maturity`, D-189). Each package's README is 
 | [omui.viewdoc](../viewdoc) | stable | View documents: checking, loading, reloading, component documents, the schema |
 | [omui.expr](../expr) | stable | Expressions: a CEL-compatible parser, printer and evaluator for bindings |
 | [omui.theme](../theme) | stable | Themes as data (`*.theme.xdef.ts`); the default, compact and style packs inside it |
-| [omui.agent](../agent) | stable | The agent endpoint: the tree over local IPC, JSON lines, envelopes; catalogs and skill |
+| [omui.agent](../agent) | stable | The agent endpoint: the tree over local IPC, JSON lines, envelopes; catalogs and their tasks |
 | [omui.accessibility](../accessibility) | stable | The tree served to the platform's assistive technology (UIA, NSAccessibility, AT-SPI through AccessKit) |
 | [omui.accessibility.bridge](../accessibility/bridge) | stable | The platform's assistive-technology service, installed by feature |
 | [omui.native](../native) | stable | The native-module registry: contract-typed C++ functions scripts call |

@@ -10,7 +10,7 @@ omui's framework packages, a directory each; the directory is the package name's
 | [viewdoc](viewdoc) | `omui.viewdoc`: view documents |
 | [expr](expr) | `omui.expr`: expressions for bindings |
 | [theme](theme) | `omui.theme`: themes as data |
-| [agent](agent) | `omui.agent`: the agent endpoint, its catalogs and skill |
+| [agent](agent) | `omui.agent`: the agent endpoint, its catalogs and their tasks |
 | [accessibility](accessibility) | `omui.accessibility` and its bridge |
 | [native](native) | `omui.native`: native modules scripts call |
 | [abi](abi) | `omui.abi`: the C ABI (`openmui.h`) |

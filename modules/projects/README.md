@@ -18,9 +18,9 @@ Mature projects: branded engines, frameworks and modules that are complex enough
 
 1. be describable in one sentence, written as the first line of its README and used as the first sentence anywhere it is introduced;
 2. have a few signature features that lead the industry or are designed for what comes next, each with its evidence: a benchmark against the best alternatives, or a real task only this design makes possible. Until the evidence exists a feature is a *candidate* and is not claimed outside the repository;
-3. meet the graduation criteria of [modules](../README.md) by milestone M5 (at least two independent consumers, a frozen v1 API, ops and skill files, a CTS, documentation, benchmarks) — or go back to meng or mlibs.
+3. meet the graduation criteria of [modules](../README.md) by milestone M5 (at least two independent consumers, a frozen v1 API, an operation catalog with its tasks, a CTS, documentation, benchmarks) — or go back to meng or mlibs.
 
-**What each project has** (plan §9.4): a README whose first line is the definition, then its signature features and their evidence, responsibilities, public entry points by level (L0–L4), its dependency closure and the state of the graduation criteria; `ops.omui.toml` and `skill.omui.md` (M4); a CTS, benchmark budgets and independent consumer tests. Projects reach each other only through declared package dependencies, never by relative source paths; inside, responsibilities are `src/<role>/` directories selected by features, and a sub-package exists only where isolation requires it (D-99).
+**What each project has** (plan §9.4): a README whose first line is the definition, then its signature features and their evidence, responsibilities, public entry points by level (L0–L4), its dependency closure and the state of the graduation criteria; an operation catalog (`<product>.ops.xdef.ts`) with its tasks (M4); a CTS, benchmark budgets and independent consumer tests. Projects reach each other only through declared package dependencies, never by relative source paths; inside, responsibilities are `src/<role>/` directories selected by features, and a sub-package exists only where isolation requires it (D-99).
 
 ## Agent surface
 
@@ -31,12 +31,12 @@ Every package here says in its manifest how an agent reaches what it holds (lint
 ```toml
 [package.metadata.openmui]
 agent = "subject"                        # it serves a subject of the agent kernel
-agent = "tool"                           # a command line an agent runs, with its catalog and skill
+agent = "tool"                           # a command line an agent runs, with its catalog (operations, tasks)
 agent = { part = "meng.cellular" }    # what it holds is reached through that package's subject
 agent = { library = "a function of the query and the candidates" }   # nothing an agent could reach, and why
 ```
 
-A **subject**'s package has a catalog of its own (`<product>.ops.xdef.ts`; `ops-gen` makes the table and the listings), a `skill.omui.md` (the procedure only), a test that runs the contract suite on it ([mlibs.agent.cts](../base/agent/cts): the eight native properties — passed, failed or unsupported, the last only from what the subject says it cannot do), and this section in its README:
+A **subject**'s package has a catalog of its own (`<product>.ops.xdef.ts`: its operations, the tasks that are its procedure, its rules; `ops-gen` makes the table, the listings and the reference page), a test that runs the contract suite on it ([mlibs.agent.cts](../base/agent/cts): the eight native properties — passed, failed or unsupported, the last only from what the subject says it cannot do), and this section in its README:
 
 ```markdown
 ## Agent surface

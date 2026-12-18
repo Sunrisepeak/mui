@@ -124,7 +124,7 @@ export default defineOps({
       effect: "reversible",
       summary: "An obstacle placed (a cylinder or a box) or taken away (`remove`): the tiles under it are built again, and walkers whose way it crosses plan again",
       params: [
-        { name: "shape", type: "string", doc: "cylinder (the default: `at` its base) or box (`at` its centre)", optional: true },
+        { name: "shape", type: "string", doc: "cylinder (the default: `at` its base) or box (`at` its centre)", optional: true, values: ["cylinder", "box"] },
         { name: "at", type: "json", doc: "[x, y, z]", optional: true },
         { name: "radius", type: "number", doc: "cylinder: m (0.5)", optional: true },
         { name: "height", type: "number", doc: "cylinder: m (2)", optional: true },

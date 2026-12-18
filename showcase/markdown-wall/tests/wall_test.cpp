@@ -164,8 +164,12 @@ Tour as_agent() {
     mcpplibs::os::process::spawn_options run;
     run.program = *py;
     run.args = {mcpplibs::os::fs::utf8(scripts() / "tour.py"), "wall-tour", mcpplibs::os::fs::utf8(dir)};
-    const auto client = std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path().parent_path().parent_path() / "modules" / "projects" /
-                        "omui" / "agent" / "clients" / "python";
+    // omui's Python client: in the system's tree (modules/projects/omui/agent) or in omui's own (modules/agent), this
+    // gallery's repository; the first directory above this file that holds one.
+    std::filesystem::path client;
+    for (auto at = std::filesystem::path(std::source_location::current().file_name()).parent_path(); client.empty() && at.has_relative_path(); at = at.parent_path())
+        for (const auto& candidate : {at / "modules/projects/omui/agent/clients/python", at / "modules/agent/clients/python"})
+            if (client.empty() && std::filesystem::is_regular_file(candidate / "openmui_agent.py")) client = candidate;
     run.env = {{"PYTHONPATH", mcpplibs::os::fs::utf8(client)}, {"PYTHONIOENCODING", "utf-8"}};
     run.out = mcpplibs::os::process::stdio::inherit;
     run.err = mcpplibs::os::process::stdio::inherit;

@@ -683,7 +683,7 @@ int self_test(const fs::path& repository, const fs::path& scratch, std::ostream&
         // the split (design 2026-12-17): a repository depends on one its identity does not declare
         {.rule = "repo-dag", .dependencies = {{"modules/ui/core", "[dependencies]\nhanim = { path = \"../../gfx/hanim\" }\n"}},
          .also_unexpected = {"project-dag", "readme"},
-         .files = {{"system.repos.xdef.ts", "import { defineRepos } from \"mlibs/define\";\nexport default defineRepos({ shared: [], external: { spec: \"https://example.org/spec\" }, "
+         .files = {{"system.repos.xdef.ts", "import { defineRepos } from \"mlibs/devtools\";\nexport default defineRepos({ shared: [], external: { spec: \"https://example.org/spec\" }, "
                     "repos: [{ name: \"system\", paths: { \"system.repos.xdef.ts\": \"system.repos.xdef.ts\" } }, { name: \"low\", paths: { \"\": \"\" } }, "
                     "{ name: \"high\", paths: { \"modules/gfx\": \"modules\", "
                     "\"modules/gfx/high.project.xdef.ts\": \"high.project.xdef.ts\" } }] });\n"},
@@ -693,7 +693,7 @@ int self_test(const fs::path& repository, const fs::path& scratch, std::ostream&
                     "layer: 1, repository: \"https://example.org/high\", dependsOn: [\"low\"] });\n"}}},
         // a repository's shape (design 2026-12-17 §4.3): a README over 100 lines, through the table
         {.rule = "readme",
-         .files = {{"system.repos.xdef.ts", "import { defineRepos } from \"mlibs/define\";\nexport default defineRepos({ shared: [], external: { spec: \"https://example.org/spec\" }, "
+         .files = {{"system.repos.xdef.ts", "import { defineRepos } from \"mlibs/devtools\";\nexport default defineRepos({ shared: [], external: { spec: \"https://example.org/spec\" }, "
                     "repos: [{ name: \"lone\", paths: { \"\": \"\" } }] });\n"},
                    {"lone.project.xdef.ts", "import { defineProject } from \"mlibs/define\";\nexport default defineProject({ name: \"lone\", tier: \"foundation\", "
                     "layer: 0, summary: \"One sentence.\", repository: \"https://example.org/lone\", dependsOn: [\"spec\"] });\n"},

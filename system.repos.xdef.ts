@@ -4,7 +4,7 @@
 // Who a repository is (its layer, its address, the repositories it depends on) is its identity's — the
 // `<name>.project.xdef.ts` that lands at its root — not this table's (D-310). Read by the lint (`repo-dag`)
 // and by the export (SP7).
-import { defineRepos } from "mlibs/define";
+import { defineRepos } from "mlibs/devtools";
 
 // `from/<name>` → `to/<name>` for each name.
 const each = (from: string, to: string, names: string[]) =>

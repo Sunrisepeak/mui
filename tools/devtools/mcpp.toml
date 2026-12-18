@@ -52,4 +52,4 @@ mcpplibs.mtest = "0.11.6"
 # version, and the define module a data module imports each from (none: only tools write it).
 [package.metadata.openmui.xdef]
 kinds = { report = 1, features = 1, ledger = 1, metrics = 1, owners = 1, events = 1, provenance = 1, claims = 1, platforms = 1, lanes = 1, repos = 1, budget = 1 }
-modules = { "mlibs/define" = ["repos"] }  # the repositories' table is written by hand (system.repos.xdef.ts)
+modules = { "mlibs/devtools" = ["repos"] }  # the repositories' table is written by hand (system.repos.xdef.ts)

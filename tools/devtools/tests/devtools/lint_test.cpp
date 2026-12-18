@@ -24,10 +24,15 @@ static UTest cases{"devtools.lint", [] {
     };
 
     "the repository keeps every rule"_test = [] {
-        const auto problems = lint::run(root());
+        std::vector<lint::Spent> spent;
+        const auto problems = lint::run(root(), {}, &spent);
         std::string listed;
         for (const auto& problem : problems) listed += problem.text() + "\n";
         expect(problems.empty()) << listed;
+        // Its parts' times, said when the whole took long (a run takes seconds where the tree is cached).
+        const double whole = std::ranges::fold_left(spent, 0.0, [](double sum, const lint::Spent& part) { return sum + part.time.count(); });
+        if (whole > 60)
+            for (const auto& [part, time] : spent) std::println("    {:14} {:8.2f} s", part, time.count());
     };
 
     "comments and literals are blanked, every line where it was"_test = [] {

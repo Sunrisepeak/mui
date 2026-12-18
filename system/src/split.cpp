@@ -26,7 +26,9 @@ std::string read(const fs::path& file) {
     return {std::istreambuf_iterator<char>(in), {}};
 }
 
-fs::path path_of(std::string_view utf8) { return mcpplibs::os::fs::from_utf8(utf8); }
+// A "/" path as the file system spells it: on Windows with `\` throughout, which a name in the long spelling (an
+// export's deepest files pass the 260 characters a name may otherwise have) takes and no other separator.
+fs::path path_of(std::string_view utf8) { return mcpplibs::os::fs::from_utf8(utf8).make_preferred(); }
 
 std::string normal(const fs::path& path) {
     std::string text = mcpplibs::os::fs::generic_utf8(path.lexically_normal());
@@ -262,7 +264,8 @@ std::expected<Plan, std::string> plan(const fs::path& root, std::string_view rep
     return out;
 }
 
-std::expected<void, std::string> write(const fs::path& root, const Plan& plan, const fs::path& out, const Reach& reach) {
+std::expected<void, std::string> write(const fs::path& root, const Plan& plan, const fs::path& given, const Reach& reach) {
+    const fs::path out = mcpplibs::os::fs::extended(given);  // the long spelling on Windows: an export is deep
     const auto read_table = repos::read(root);
     if (!read_table || !*read_table) return std::unexpected(read_table ? std::string("no repositories' table") : read_table.error());
     const repos::Table& table = **read_table;
@@ -373,7 +376,8 @@ std::expected<void, std::string> write(const fs::path& root, const Plan& plan, c
     return {};
 }
 
-std::expected<std::vector<std::string>, std::string> write_all(const fs::path& root, const fs::path& out) {
+std::expected<std::vector<std::string>, std::string> write_all(const fs::path& root, const fs::path& given) {
+    const fs::path out = mcpplibs::os::fs::extended(given);
     const auto read_table = repos::read(root);
     if (!read_table || !*read_table) return std::unexpected(read_table ? std::string("no repositories' table") : read_table.error());
     std::vector<std::string> written;

@@ -456,18 +456,37 @@ namespace {
 
 // The rules over a tree: the closures and the owed list its repositories' identities say, unless a case plants its own.
 std::vector<Problem> run_with(const fs::path& root, std::span<const std::string> only, const std::vector<Closure>* planted_closures,
-                              const std::vector<std::pair<std::string, std::string>>* planted_owed) {
+                              const std::vector<std::pair<std::string, std::string>>* planted_owed, std::vector<Spent>* spent = nullptr) {
+    auto since = std::chrono::steady_clock::now();
+    const auto lap = [&](std::string_view part) {
+        const auto now = std::chrono::steady_clock::now();
+        if (spent) spent->push_back({std::string(part), now - since});
+        since = now;
+    };
     const auto workspace = Workspace::read(root);
     const auto owners = localised(owners_of(owners_file(root)), workspace);
     const auto closures = planted_closures ? *planted_closures : repository_closures(workspace);
     const auto owed = planted_owed ? *planted_owed : repository_owed(workspace);
+    lap("the tree read");
     auto problems = check_manifests(workspace);
+    lap("manifests");
     const bool readable = std::ranges::none_of(problems, [](const Problem& problem) { return problem.rule == "toml"; });
     if (readable) {  // the other rules read the manifests
-        for (auto&& found : {check_projects(workspace), check_repos(workspace), check_layout(workspace), check_licences(workspace), check_platforms(workspace),
-                             check_pins(workspace), check_closures(workspace, closures), check_modules(workspace),
-                             check_data(workspace, owed), check_docs(workspace), check_shape(workspace)})
+        const auto checked = [&](std::string_view part, std::vector<Problem> found) {
             std::ranges::move(found, std::back_inserter(problems));
+            lap(part);
+        };
+        checked("projects", check_projects(workspace));
+        checked("repositories", check_repos(workspace));
+        checked("layout", check_layout(workspace));
+        checked("licences", check_licences(workspace));
+        checked("platforms", check_platforms(workspace));
+        checked("pins", check_pins(workspace));
+        checked("closures", check_closures(workspace, closures));
+        checked("modules", check_modules(workspace));
+        checked("data", check_data(workspace, owed));
+        checked("docs", check_docs(workspace));
+        checked("shape", check_shape(workspace));
     }
     const auto system = workspace.table ? workspace.table->place(repos::table_file) : std::nullopt;
     const auto systems_own = [&](std::string_view rel) {
@@ -475,8 +494,10 @@ std::vector<Problem> run_with(const fs::path& root, std::span<const std::string>
         return at && at->repository == system->repository;
     };
     std::ranges::move(check_sources(root, owners, deterministic_members(workspace), systems_own), std::back_inserter(problems));
+    lap("sources");
     if (fs::exists(root / ".agents/docs/evaluation/lead.features.xdef.json"))
         for (auto& [where, what] : lead::problems(root)) problems.push_back({"lead", std::move(where), std::move(what)});
+    lap("lead");
     // api: a listing committed beside a package is the surface its interface units export now — a change to one is
     // a change to the other in the same commit (the devtools' own test holds the same; this says it before a push).
     for (const Member& member : workspace.members) {
@@ -487,6 +508,7 @@ std::vector<Problem> run_with(const fs::path& root, std::span<const std::string>
         if (*committed != api::surface(directory, api::interface_globs(member.text)))
             problems.push_back({"api", member.path + "/api.omui.txt", std::format("not the package's surface now: {} api -p {} --write", run::program_name(), member.path)});
     }
+    lap("api");
     // workflows: a value written plain (not quoted, not a block) that holds a colon and a space ends there as YAML
     // reads it — the file is then no workflow, none of its jobs run, and the push says so only on the host. Found
     // before the push: a step's `name:` with a colon in its sentence is the usual one.
@@ -525,6 +547,7 @@ std::vector<Problem> run_with(const fs::path& root, std::span<const std::string>
             }
         }
     }
+    lap("workflows");
     return select(std::move(problems), only);
 }
 
@@ -535,7 +558,9 @@ std::vector<Problem> select(std::vector<Problem> problems, std::span<const std::
     return problems;
 }
 
-std::vector<Problem> run(const fs::path& root, std::span<const std::string> only) { return run_with(root, only, nullptr, nullptr); }
+std::vector<Problem> run(const fs::path& root, std::span<const std::string> only, std::vector<Spent>* spent) {
+    return run_with(root, only, nullptr, nullptr, spent);
+}
 
 namespace {
 

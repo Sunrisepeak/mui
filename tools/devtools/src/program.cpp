@@ -564,8 +564,10 @@ int lint(const cmd::ParsedArgs& options, const fs::path& root) {
         fs::remove_all(scratch, error);
         return failed ? 1 : 0;
     }
-    const auto problems = lint::run(root, options.option_or_empty("rule").values);
+    std::vector<lint::Spent> spent;
+    const auto problems = lint::run(root, options.option_or_empty("rule").values, options.is_flag_set("times") ? &spent : nullptr);
     for (const auto& problem : problems) std::cout << problem.text() << '\n';
+    for (const auto& [part, time] : spent) std::cout << std::format("  {:14} {:8.2f} s\n", part, time.count());
     std::cout << std::format("lint: {} problem(s)\n", problems.size());
     return problems.empty() ? 0 : 1;
 }
@@ -926,6 +928,7 @@ std::vector<Command> generic() {
             .option(Option("rule").takes_value().multiple().value_name("NAME").help("only these rules"))
             .option(Option("list").help("the rules and what each checks"))
             .option(Option("self-test").help("each rule's violation planted in a tree of its own: caught, and by it alone"))
+            .option(Option("times").help("how long each part of the run took (the tree read, each group of rules, the sources)"))
                        .action([](const cmd::ParsedArgs& given) { return lint(given, root()); })});
     out.push_back({.app = cmd::App("lower")
             .description("The repositories this one takes by git checked out beside it, each at its commit, and theirs in turn: what the lint reads (design 2026-12-17 §4.4)")

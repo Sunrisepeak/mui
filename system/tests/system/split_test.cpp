@@ -3,6 +3,7 @@
 // (beside it by path, or by address and commit); its packages pointed at its own address; nothing of another one.
 import std;
 import mcpplibs.mtest;
+import mcpplibs.os;
 import meng.system.split;
 
 using namespace mcpplibs::mtest;
@@ -16,6 +17,10 @@ std::filesystem::path root() {
     while (at.has_parent_path() && at != at.parent_path() && !std::filesystem::exists(at / ".xlings.json")) at = at.parent_path();
     return at;
 }
+
+// Where the exports are written: the test's directory in the long spelling (on Windows a name may otherwise have 260
+// characters, and an export's deepest files under the test's directory pass it).
+std::filesystem::path out_dir() { return mcpplibs::os::fs::extended(temp_dir()); }
 
 std::string read(const std::filesystem::path& file) {
     std::ifstream in(file, std::ios::binary);
@@ -50,7 +55,7 @@ static UTest cases{"devtools.split", [] {
         expect(planned.has_value()) << (planned ? "" : planned.error());
         if (!planned) return;
         expect(planned->members.size() == 2u && planned->members.front().second.empty() && planned->members.back().second == "tools/devtools");
-        const auto out = temp_dir() / "mpal";
+        const auto out = out_dir() / "mpal";
         const auto written = splitting::write(root(), *planned, out);
         expect(written.has_value()) << (written ? "" : written.error());
         const std::string manifest = read(out / "mcpp.toml");
@@ -64,7 +69,7 @@ static UTest cases{"devtools.split", [] {
         const auto planned = splitting::plan(root(), "mrender");
         expect(planned.has_value()) << (planned ? "" : planned.error());
         if (!planned) return;
-        const auto out = temp_dir() / "beside" / "mrender";
+        const auto out = out_dir() / "beside" / "mrender";
         expect(splitting::write(root(), *planned, out).has_value());
         const std::string manifest = read(out / "modules" / "vector" / "mcpp.toml");
         expect(manifest.contains("path = \"../../../mlibs/modules/base/")) << manifest;
@@ -76,17 +81,17 @@ static UTest cases{"devtools.split", [] {
     "by address: a lower repository at the commit the train gives, the specification at the submodule's"_test = [] {
         const auto planned = splitting::plan(root(), "mrender");
         if (!planned) return;
-        const auto out = temp_dir() / "by-address" / "mrender";
+        const auto out = out_dir() / "by-address" / "mrender";
         expect(splitting::write(root(), *planned, out, {.revisions = {{"mlibs", "0123456789abcdef0123456789abcdef01234567"}}}).has_value());
         const std::string manifest = read(out / "modules" / "vector" / "mcpp.toml");
         expect(manifest.contains("git = \"https://github.com/meng-engine/mlibs\", rev = \"0123456789abcdef0123456789abcdef01234567\"")) << manifest;
         expect(!manifest.contains("path = \"../../../mlibs")) << manifest;
-        expect(!splitting::write(root(), *planned, temp_dir() / "no-commit", {.revisions = {{"hanim", "0"}}}).has_value())
+        expect(!splitting::write(root(), *planned, out_dir() / "no-commit", {.revisions = {{"hanim", "0"}}}).has_value())
             << "a lower repository with no commit given is refused";
     };
 
     "every repository but mui, and the specification, exported beside one another"_test = [] {
-        const auto written = splitting::write_all(root(), temp_dir() / "all");
+        const auto written = splitting::write_all(root(), out_dir() / "all");
         expect(written.has_value()) << (written ? "" : written.error());
         if (!written) return;
         expect(std::ranges::contains(*written, std::string("mlibs")) && std::ranges::contains(*written, std::string("site")) &&
@@ -94,10 +99,10 @@ static UTest cases{"devtools.split", [] {
         expect(!std::ranges::contains(*written, std::string("mui")));
         // A document's links for where it lands: hanim's README names its packages where they are in hanim, a lower
         // repository by its address; generated pages are as their generator wrote them.
-        const std::string readme = read(temp_dir() / "all" / "hanim" / "README.md");
+        const std::string readme = read(out_dir() / "all" / "hanim" / "README.md");
         expect(readme.contains("](modules/core)") && readme.contains("](tools/studio)") && !readme.contains("](core)")) << readme.substr(0, 400);
         expect(readme.contains("](https://github.com/meng-engine/mlibs") || !readme.contains("mlibs")) << "a lower repository by its address";
-        expect(read(temp_dir() / "all" / "hanim" / "modules" / "hanim" / "src" / "control" / "hanim.ops.md") ==
+        expect(read(out_dir() / "all" / "hanim" / "modules" / "hanim" / "src" / "control" / "hanim.ops.md") ==
                read(root() / "modules/projects/hanim/src/control/hanim.ops.md"));
         // This tree is internal: what a repository receives names neither it, its address nor its tool. A link to what
         // stays here is taken out, its text kept.
@@ -105,7 +110,7 @@ static UTest cases{"devtools.split", [] {
         for (const auto& name : *written) {
             if (name == "spec") continue;  // the specification's own repository, as it is
             std::error_code error;
-            for (auto it = std::filesystem::recursive_directory_iterator(temp_dir() / "all" / name, error);
+            for (auto it = std::filesystem::recursive_directory_iterator(out_dir() / "all" / name, error);
                  !error && it != std::filesystem::recursive_directory_iterator(); it.increment(error)) {
                 if (!it->is_regular_file(error)) continue;
                 const std::string text = read(it->path());

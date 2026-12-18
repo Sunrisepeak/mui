@@ -185,4 +185,34 @@ export default defineOps({
       undo: "generate.draft with the same document",
     },
   ],
+  tasks: [
+    {
+      name: "see-where-generation-may-go",
+      summary: "Read the places generated interface may go, how open generation is here and the limits",
+      doc: "Where an application lets generated interface in (D-144), `generate.surfaces` comes first: the places it may go, how open generation is (off, data, limited, all) and the limits. Off is an answer. Data means a view document and no verbs. Limited lists the components and verbs that may be used. These are the application's to decide: do not try to get around them.",
+      steps: [
+        { op: "generate.surfaces" },
+      ],
+    },
+    {
+      name: "draft-preview-and-commit",
+      summary: "Draft a view document for a surface, show the person what it would make, and commit it as the surface's next version",
+      doc: "`generate.draft` takes a view document for a surface (or code, where the openness allows it). A refusal names every problem at its place: fix them all and draft again. When the person is to decide, `generate.preview` the draft and show them the pictures and the changes; nothing of it stays. `generate.commit` makes the draft the surface's next version, and `generate.versions` says who made each version. Undo takes a commit back to the version before.",
+      steps: [
+        { op: "generate.draft", surface: "extras", document: { omui: "0.1", view: { root: { type: "box" } } } },
+        { op: "generate.preview", draft: "d1" },
+        { op: "generate.commit", draft: "d1" },
+        { op: "generate.versions", surface: "extras" },
+      ],
+    },
+    {
+      name: "go-back-to-a-version",
+      summary: "Put a surface back to a version it had",
+      doc: "`generate.restore` goes to any version `generate.versions` lists (0 for none), as a new step that undo takes back.",
+      steps: [
+        { op: "generate.versions", surface: "extras" },
+        { op: "generate.restore", surface: "extras", version: 1 },
+      ],
+    },
+  ],
 });

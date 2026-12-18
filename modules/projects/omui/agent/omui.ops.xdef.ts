@@ -11,7 +11,7 @@ export default defineOps({
   product: "omui",
   module: "omui.agent",
   namespace: "omui::agent",
-  doc: "Read, find, act on, wait for, capture and inspect a running application's semantic tree.",
+  doc: "Read, find, act on, wait for, capture and inspect a running application's semantic tree. An application's own verbs and its nodes' actions are its contracts': `describe` and `snapshot` list them. Designing it live (Live Design's `design.*` verbs, D-149) is Meng Studio's designer: with Meng Studio in the project, `omui dev` starts its development player, whose catalog gives the procedure; without it, `omui dev` says how to add it.",
   generated: "src/catalog",
   operations: [
     {
@@ -36,7 +36,7 @@ export default defineOps({
       name: "ui.reload",
       keywords: ["hot", "source", "file", "edited", "saved", "code"],
       effect: "reversible",
-      summary: "Development: reloads the saved sources (or those named) at once and says what came of it — the semantic changes, where the pixels changed (that region before and after) and the motion it started, sampled over time",
+      summary: "Development: reloads the saved sources (or those named) at once and says what came of it — the semantic changes, where the pixels changed (that region before and after) and the motion it started, sampled over time, so the change is confirmed without comparing screenshots (when files are edited directly)",
       params: [
         { name: "paths", type: "json", doc: "only these files, as design.sources names them", optional: true },
         { name: "last", type: "bool", doc: "what the last reload did, an automatic one too", optional: true },
@@ -222,7 +222,7 @@ export default defineOps({
       next: [{ why: "read what changed in the tree, without reading it all again", request: { op: "ui.changes" } }],
       examples: [{ events: [{ type: "click", at: [24, 24] }] }],
       effect: "reversible",
-      summary: "A person's input as their devices give it (pointer, keys, text), delivered a frame at a time; answers what each press hit",
+      summary: "A person's input as their devices give it (pointer, keys, text), delivered a frame at a time; answers what each press hit. For a task that is about input itself — where a press lands, how a drag feels; acting on nodes (ui.act) is the default",
       params: [{ name: "events", type: "json", doc: "a list of {type: move, click, drag, wheel, key, keys, text, wait, …}" }],
       result: "json",
       cost: "heavy",
@@ -387,6 +387,7 @@ export default defineOps({
     {
       name: "see-what-is-here",
       summary: "Read what the application is and can do, then the nodes a person or an agent can act on: each one's path is what `ui.act` takes as `node`",
+      doc: "`ui.describe` answers the protocol's version, the application, its operations, the session's policy (which operations are allowed and why not) and the application's verbs with their effects. `ui.snapshot` reads the tree, or a part of it (`root`, `depth`, `interactive`). The grant comes first (D-155). In development mode (`omui dev`) an agent has every control a developer's own tools have: nothing is refused for want of the person's answer, and whether to ask first is the agent's judgement and the person's instructions, asked before what they would want to decide, not by rule. In a release the session's policy decides, and `describe` shows it: an irreversible or external action may need the person's answer, and a refusal is an answer, not something to retry around. The person sets either level (`omui.config.ts`, `--agent-mode`); every request is still admitted through `mlibs.control` under openas.",
       steps: [
         { op: "ui.describe" },
         { op: "ui.snapshot", interactive: true },
@@ -395,21 +396,64 @@ export default defineOps({
     {
       name: "find-a-node",
       summary: "Find nodes by role or name instead of reading the whole tree",
+      doc: "Find by meaning, not by position: a query of role, name, id and state, with wildcards. Interactive nodes have explicit IDs that do not depend on their text, so an id is the steadiest way to name one.",
       steps: [
         { op: "ui.find", q: { role: "button" } },
       ],
     },
     {
+      name: "act-on-a-node",
+      summary: "Say what an action would do, perform it, read what changed and wait for the tree to settle",
+      doc: "Act on a node's action (`activate`, `toggle`, `set_value`, …) with `ui.act`, or call one of the application's verbs with `ui.invoke`; `dry_run` says what would happen first. Wait for the outcome rather than sleeping: `ui.wait` answers when a node is present or absent, or when no animation or layout is pending. The tree after is the check: `ui.snapshot` or `ui.find` shows the state the task asked for (values, checked, selected, present); `ui.changes` gives what moved without reading it all again. To keep what was done, record the requests, their envelopes and the captures' hashes.",
+      steps: [
+        { op: "ui.act", node: "main/dark", action: "toggle", dry_run: true },
+        { op: "ui.act", node: "main/dark", action: "toggle" },
+        { op: "ui.changes" },
+        { op: "ui.wait", settled: true, timeout: 5 },
+      ],
+    },
+    {
+      name: "do-steps-together",
+      summary: "Show what steps would make, perform them as one that is taken back whole if it fails, and take it back",
+      doc: "Steps that belong together go in one `ui.transaction`: all done, or all taken back, with `expect` naming what must hold after (a list of {q, absent}; one that does not hold takes everything back). Before steps the person must decide on, `ui.preview` them: it shows what they would make as pictures before and after and as the semantic changes, runs unseen and takes them back, so nothing stays, no journal entry and no history; a step that asks the person is shown as such and not done. Show the person the pictures, then act on their word. `ui.undo` and `ui.redo` take back and do again the last change of a history scope, and `ui.history` says what can be undone and redone.",
+      steps: [
+        { op: "ui.preview", steps: [{ node: "main/dark", action: "toggle" }], pictures: false },
+        { op: "ui.transaction", steps: [{ node: "main/name", action: "set_value", args: { value: "Ada" } }] },
+        { op: "ui.history" },
+        { op: "ui.undo" },
+      ],
+    },
+    {
+      name: "say-what-you-are-doing",
+      summary: "Tell the person what is about to be done, and hand the task back when stopping with something left",
+      doc: "Say what is about to be done before a run of steps the person watches: `ui.intend` takes the steps or a note and the node it is about, and the person's screen shows it by the agent's presence until another is said. When stopping with something left, hand back with `hands_back`: what was done, what is left, what was unsure. If an action comes back `conflict` without `retry_after`, the person has taken over: stop, say so, and wait for them to hand back. With `retry_after`, they are operating that node: try it then, not before.",
+      steps: [
+        { op: "ui.intend", text: "filling in the form" },
+        { op: "ui.intend", text: "the form is filled in; the last field is left, as I was unsure which value it takes", hands_back: true },
+      ],
+    },
+    {
       name: "ask-what-happened",
       summary: "Read what was done here and by whom, then the steps that can be taken back",
+      doc: "`ui.timeline` lists the recent input events and what came of each (`since` a cause, `limit`), and every action with who did it and what led to it. `ui.history` says what can be undone.",
       steps: [
         { op: "ui.timeline" },
         { op: "ui.history" },
       ],
     },
     {
+      name: "explain-a-press",
+      summary: "Check a report that a press did nothing: what it hit, what stopped it, and what it led to",
+      doc: "\"I clicked and nothing happened\" is a report to check, not a fact to repeat. The recorder (D-148) knows what the person's input did: `ui.explain` with `at` (where they clicked) gives that press from press to release, what it hit, what stopped it (a disabled control, a release outside it, nothing there to press, outside a modal, refused) and the actions it led to, in one sentence and the records; `ui.timeline` lists the recent input events. Then say what was found, fix the cause and check it the same way. Development mode records everything; elsewhere the recorder keeps what did not happen (errors) unless the application says otherwise, and what a person types is counted, never kept. Their input is theirs: outside development, `ui.timeline`, `ui.explain` and `ui.record` answer `needs-answer` for it. Ask them, then send the request again with `answer: \"yes\"` (the rest of the session needs no asking). To keep a bug as a test, `ui.record` in development gives every frame's time and input and what it ended as; saved, `omui replay FILE` plays it in a fresh instance and checks that the tree and the pixels end the same.",
+      steps: [
+        { op: "ui.timeline" },
+        { op: "ui.explain", at: [24, 24] },
+      ],
+    },
+    {
       name: "read-what-changed",
       summary: "After acting, read the changes alone instead of the whole tree again",
+      doc: "`ui.changes` answers what moved in the tree since the last snapshot or changes.",
       steps: [
         { op: "ui.snapshot", depth: 1 },
         { op: "ui.changes" },
@@ -418,9 +462,34 @@ export default defineOps({
     {
       name: "see-what-it-looks-like",
       summary: "See it as drawn, by the renderer that draws it: its pixels (PNG), then its vectors with each node's drawing marked (SVG) — not a screenshot of a browser or of the screen",
+      doc: "`ui.capture` takes the window, a node or a region, by the same renderer as on screen. Look at the parts the task touched. With `format` `svg` the same picture comes as vectors: each node's drawing is a group marked `data-node` with its path, so which node drew what and its exact geometry and colours can be read; `islands` lists what is still pixels (effects) and where.",
       steps: [
         { op: "ui.capture", format: "png" },
         { op: "ui.capture", format: "svg" },
+      ],
+    },
+    {
+      name: "see-motion",
+      summary: "Hold the application's time and capture several moments of a change",
+      doc: "A change that moves is checked over its time, not only at its ends: `ui.clock` pauses, steps and seeks the application's time, and a capture at each moment shows the middle states. `release` gives the time back to the host; it ends the check.",
+      steps: [
+        { op: "ui.clock", action: "pause" },
+        { op: "ui.clock", action: "step", seconds: 0.1 },
+        { op: "ui.capture", format: "png" },
+        { op: "ui.clock", action: "step", seconds: 0.2 },
+        { op: "ui.capture", format: "png" },
+        { op: "ui.clock", action: "release" },
+      ],
+    },
+    {
+      name: "check-health",
+      summary: "Read frame times, a trace and the warnings and errors logged",
+      doc: "When performance or health matters: `ui.stats` gives frame times, `ui.profile` records a trace (stopping answers its summary), and `ui.logs` lists recent warnings and errors by level and category. The development controls (`ui.inspect`, `ui.debug`, `ui.pipeline`, `ui.clock`, `ui.profile`) change only how the application is shown and measured, never its data.",
+      steps: [
+        { op: "ui.stats" },
+        { op: "ui.logs", level: "warning" },
+        { op: "ui.profile", action: "start" },
+        { op: "ui.profile", action: "stop" },
       ],
     },
   ],

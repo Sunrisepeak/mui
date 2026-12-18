@@ -5,16 +5,22 @@
   "doc": "Put generated interface into a running application: drafts checked against what it registers and how open it is, prepared, previewed as real pixels, committed as versions of a surface that undo takes back.",
   "tools": [
     {"name": "generate.surfaces", "description": "Where generated interface may go and how far: each surface the application declares (its name, what it is for, its version now), how open generation is (off, data, limited, all), the limits a draft is held to, and in limited the components and verbs it may use", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"generate.surfaces"}],
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "generate.draft", "description": "A draft for a surface, taken through the stages it can reach at once: validated (a view document checked against the registered components, the limits and how open generation is — every problem at its JSON pointer) and prepared (built, nothing shown). Code (limited, all) is first evaluated, sandboxed, into its document", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "generate.discard", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"generate.draft","surface":"extras","document":{"omui":"0.1","view":{"root":{"type":"box"}}}}],
      "inputSchema": {"type": "object", "properties": {"surface": {"type": "string", "description": "a surface generate.surfaces names"}, "document": {"description": "a view document ({\"omui\": \"0.1\", \"view\": {…}})"}, "code": {"type": "string", "description": "code that makes the document (limited, all), with language"}, "language": {"type": "string", "description": "the code's language: ts"}, "piece": {"type": "string", "description": "a piece kept for reuse (generate.pieces), drafted again for this surface"}, "background": {"type": "boolean", "description": "run it as a job: answered at once with its handle (job.status, job.cancel); the interface runs on meanwhile"}, "commit": {"type": "boolean", "description": "with background: commit the draft as soon as it is prepared (decided as generate.commit is, then)"}}, "required": ["surface"]}},
     {"name": "generate.preview", "description": "A prepared draft shown without being kept: mounted at its surface unseen, the window's picture before and after (PNG; SVG where the host keeps no pixels to read, a page) and the semantic changes it would bring, then the surface as it was", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"generate.preview","draft":"d1"}],
      "inputSchema": {"type": "object", "properties": {"draft": {"type": "string", "description": "a draft generate.draft answered"}}, "required": ["draft"]}},
     {"name": "generate.commit", "description": "A prepared draft made the surface's next version: mounted, its version kept with who made it, and in the history so undo takes it back to the version before. A draft made on a version the surface has moved on from is refused (its read set: what it was made over) unless `over` says to replace what is there", "effect": "reversible", "person": false, "delegated": false, "cost": "frame", "undo": "ui.undo (the version before), or generate.restore", "undoable": true, "cancellable": false, "result": "json",
+     "examples": [{"op":"generate.commit","draft":"d1"}],
      "inputSchema": {"type": "object", "properties": {"draft": {"type": "string", "description": "a draft generate.draft answered"}, "over": {"type": "boolean", "description": "commit though the surface has moved on since the draft was made"}}, "required": ["draft"]}},
     {"name": "generate.restore", "description": "A surface back to a version it had (0: empty), as a new step undo takes back", "effect": "reversible", "person": false, "delegated": false, "cost": "frame", "undo": "ui.undo", "undoable": true, "cancellable": false, "result": "json",
+     "examples": [{"op":"generate.restore","surface":"extras","version":1}],
      "inputSchema": {"type": "object", "properties": {"surface": {"type": "string", "description": "a surface generate.surfaces names"}, "version": {"type": "integer", "description": "a version generate.versions lists; 0 for none"}}, "required": ["surface", "version"]}},
     {"name": "generate.versions", "description": "A surface's versions: each one's number, who made it, when, its draft and its document; and the one shown", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"generate.versions","surface":"extras"}],
      "inputSchema": {"type": "object", "properties": {"surface": {"type": "string", "description": "a surface generate.surfaces names"}}, "required": ["surface"]}},
     {"name": "generate.drafts", "description": "The drafts not yet committed or discarded: each one's surface, the stage it reached and its problems", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
@@ -37,5 +43,20 @@
     {"name": "generate.discard", "description": "A draft let go: nothing shown changes", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "generate.draft with the same document", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"draft": {"type": "string", "description": "a draft generate.draft answered"}}, "required": ["draft"]}}
   ],
-  "tiers": []
+  "tiers": [],
+  "tasks": [
+    {"name": "see-where-generation-may-go", "summary": "Read the places generated interface may go, how open generation is here and the limits", "doc": "Where an application lets generated interface in (D-144), `generate.surfaces` comes first: the places it may go, how open generation is (off, data, limited, all) and the limits. Off is an answer. Data means a view document and no verbs. Limited lists the components and verbs that may be used. These are the application's to decide: do not try to get around them.", "steps": [
+      {"op":"generate.surfaces"}
+    ]},
+    {"name": "draft-preview-and-commit", "summary": "Draft a view document for a surface, show the person what it would make, and commit it as the surface's next version", "doc": "`generate.draft` takes a view document for a surface (or code, where the openness allows it). A refusal names every problem at its place: fix them all and draft again. When the person is to decide, `generate.preview` the draft and show them the pictures and the changes; nothing of it stays. `generate.commit` makes the draft the surface's next version, and `generate.versions` says who made each version. Undo takes a commit back to the version before.", "steps": [
+      {"op":"generate.draft","surface":"extras","document":{"omui":"0.1","view":{"root":{"type":"box"}}}},
+      {"op":"generate.preview","draft":"d1"},
+      {"op":"generate.commit","draft":"d1"},
+      {"op":"generate.versions","surface":"extras"}
+    ]},
+    {"name": "go-back-to-a-version", "summary": "Put a surface back to a version it had", "doc": "`generate.restore` goes to any version `generate.versions` lists (0 for none), as a new step that undo takes back.", "steps": [
+      {"op":"generate.versions","surface":"extras"},
+      {"op":"generate.restore","surface":"extras","version":1}
+    ]}
+  ]
 }

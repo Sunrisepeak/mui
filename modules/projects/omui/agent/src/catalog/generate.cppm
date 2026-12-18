@@ -62,15 +62,33 @@ inline constexpr std::array<mlibs::control::Parameter, 7> parameters_generate_re
 inline constexpr std::array<mlibs::control::Parameter, 1> parameters_generate_discard{{
     {"draft", "string", "a draft generate.draft answered", false},
 }};
+inline constexpr std::array<std::string_view, 1> examples_generate_surfaces{{
+    "{\"op\":\"generate.surfaces\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_generate_draft{{
+    "{\"op\":\"generate.draft\",\"surface\":\"extras\",\"document\":{\"omui\":\"0.1\",\"view\":{\"root\":{\"type\":\"box\"}}}}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_generate_preview{{
+    "{\"op\":\"generate.preview\",\"draft\":\"d1\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_generate_commit{{
+    "{\"op\":\"generate.commit\",\"draft\":\"d1\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_generate_restore{{
+    "{\"op\":\"generate.restore\",\"surface\":\"extras\",\"version\":1}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_generate_versions{{
+    "{\"op\":\"generate.versions\",\"surface\":\"extras\"}",
+}};
 
 // Put generated interface into a running application: drafts checked against what it registers and how open it is, prepared, previewed as real pixels, committed as versions of a surface that undo takes back.
 inline constexpr std::array<mlibs::control::CatalogEntry, 16> catalog{{
-    {{"generate.surfaces", openas::Effect::read, false}, "Where generated interface may go and how far: each surface the application declares (its name, what it is for, its version now), how open generation is (off, data, limited, all), the limits a draft is held to, and in limited the components and verbs it may use", {}, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
-    {{"generate.draft", openas::Effect::reversible, false}, "A draft for a surface, taken through the stages it can reach at once: validated (a view document checked against the registered components, the limits and how open generation is — every problem at its JSON pointer) and prepared (built, nothing shown). Code (limited, all) is first evaluated, sandboxed, into its document", parameters_generate_draft, "json", mlibs::control::Cost::bounded, "generate.discard", false, false, false, {}},
-    {{"generate.preview", openas::Effect::read, false}, "A prepared draft shown without being kept: mounted at its surface unseen, the window's picture before and after (PNG; SVG where the host keeps no pixels to read, a page) and the semantic changes it would bring, then the surface as it was", parameters_generate_preview, "json", mlibs::control::Cost::bounded, "", false, false, false, {}},
-    {{"generate.commit", openas::Effect::reversible, false}, "A prepared draft made the surface's next version: mounted, its version kept with who made it, and in the history so undo takes it back to the version before. A draft made on a version the surface has moved on from is refused (its read set: what it was made over) unless `over` says to replace what is there", parameters_generate_commit, "json", mlibs::control::Cost::frame, "ui.undo (the version before), or generate.restore", false, true, false, {}},
-    {{"generate.restore", openas::Effect::reversible, false}, "A surface back to a version it had (0: empty), as a new step undo takes back", parameters_generate_restore, "json", mlibs::control::Cost::frame, "ui.undo", false, true, false, {}},
-    {{"generate.versions", openas::Effect::read, false}, "A surface's versions: each one's number, who made it, when, its draft and its document; and the one shown", parameters_generate_versions, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
+    {{"generate.surfaces", openas::Effect::read, false}, "Where generated interface may go and how far: each surface the application declares (its name, what it is for, its version now), how open generation is (off, data, limited, all), the limits a draft is held to, and in limited the components and verbs it may use", {}, "json", mlibs::control::Cost::instant, "", false, false, false, examples_generate_surfaces},
+    {{"generate.draft", openas::Effect::reversible, false}, "A draft for a surface, taken through the stages it can reach at once: validated (a view document checked against the registered components, the limits and how open generation is — every problem at its JSON pointer) and prepared (built, nothing shown). Code (limited, all) is first evaluated, sandboxed, into its document", parameters_generate_draft, "json", mlibs::control::Cost::bounded, "generate.discard", false, false, false, examples_generate_draft},
+    {{"generate.preview", openas::Effect::read, false}, "A prepared draft shown without being kept: mounted at its surface unseen, the window's picture before and after (PNG; SVG where the host keeps no pixels to read, a page) and the semantic changes it would bring, then the surface as it was", parameters_generate_preview, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_generate_preview},
+    {{"generate.commit", openas::Effect::reversible, false}, "A prepared draft made the surface's next version: mounted, its version kept with who made it, and in the history so undo takes it back to the version before. A draft made on a version the surface has moved on from is refused (its read set: what it was made over) unless `over` says to replace what is there", parameters_generate_commit, "json", mlibs::control::Cost::frame, "ui.undo (the version before), or generate.restore", false, true, false, examples_generate_commit},
+    {{"generate.restore", openas::Effect::reversible, false}, "A surface back to a version it had (0: empty), as a new step undo takes back", parameters_generate_restore, "json", mlibs::control::Cost::frame, "ui.undo", false, true, false, examples_generate_restore},
+    {{"generate.versions", openas::Effect::read, false}, "A surface's versions: each one's number, who made it, when, its draft and its document; and the one shown", parameters_generate_versions, "json", mlibs::control::Cost::instant, "", false, false, false, examples_generate_versions},
     {{"generate.drafts", openas::Effect::read, false}, "The drafts not yet committed or discarded: each one's surface, the stage it reached and its problems", {}, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
     {{"generate.a2ui", openas::Effect::reversible, false}, "A2UI messages (v0.8's surfaceUpdate, dataModelUpdate, beginRendering, deleteSurface; one, a list, or JSON lines of a stream): the components kept between calls, each surface that renders drafted as a view document — committed too when asked, so a stream shows as it comes; what is not read yet is named, not guessed", parameters_generate_a2ui, "json", mlibs::control::Cost::bounded, "ui.undo for what it committed; generate.discard for its drafts", false, true, false, {}},
     {{"generate.actions", openas::Effect::read, false}, "What the person did in generated interface, in order: each event a generated view emitted (an A2UI button's action: its name, surfaceId, sourceComponentId and context) with its number, the surface and the time — after `since`", parameters_generate_actions, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
@@ -83,29 +101,53 @@ inline constexpr std::array<mlibs::control::CatalogEntry, 16> catalog{{
     {{"generate.discard", openas::Effect::reversible, false}, "A draft let go: nothing shown changes", parameters_generate_discard, "json", mlibs::control::Cost::instant, "generate.draft with the same document", false, false, false, {}},
 }};
 
-inline constexpr mlibs::control::Guide guide{"Put generated interface into a running application: drafts checked against what it registers and how open it is, prepared, previewed as real pixels, committed as versions of a surface that undo takes back.", {}};
+inline constexpr std::array<std::string_view, 1> steps_see_where_generation_may_go{{
+    "{\"op\":\"generate.surfaces\"}",
+}};
+inline constexpr std::array<std::string_view, 4> steps_draft_preview_and_commit{{
+    "{\"op\":\"generate.draft\",\"surface\":\"extras\",\"document\":{\"omui\":\"0.1\",\"view\":{\"root\":{\"type\":\"box\"}}}}",
+    "{\"op\":\"generate.preview\",\"draft\":\"d1\"}",
+    "{\"op\":\"generate.commit\",\"draft\":\"d1\"}",
+    "{\"op\":\"generate.versions\",\"surface\":\"extras\"}",
+}};
+inline constexpr std::array<std::string_view, 2> steps_go_back_to_a_version{{
+    "{\"op\":\"generate.versions\",\"surface\":\"extras\"}",
+    "{\"op\":\"generate.restore\",\"surface\":\"extras\",\"version\":1}",
+}};
+inline constexpr std::array<mlibs::control::Task, 3> guide_tasks{{
+    {"see-where-generation-may-go", "Read the places generated interface may go, how open generation is here and the limits", steps_see_where_generation_may_go, "Where an application lets generated interface in (D-144), `generate.surfaces` comes first: the places it may go, how open generation is (off, data, limited, all) and the limits. Off is an answer. Data means a view document and no verbs. Limited lists the components and verbs that may be used. These are the application's to decide: do not try to get around them."},
+    {"draft-preview-and-commit", "Draft a view document for a surface, show the person what it would make, and commit it as the surface's next version", steps_draft_preview_and_commit, "`generate.draft` takes a view document for a surface (or code, where the openness allows it). A refusal names every problem at its place: fix them all and draft again. When the person is to decide, `generate.preview` the draft and show them the pictures and the changes; nothing of it stays. `generate.commit` makes the draft the surface's next version, and `generate.versions` says who made each version. Undo takes a commit back to the version before."},
+    {"go-back-to-a-version", "Put a surface back to a version it had", steps_go_back_to_a_version, "`generate.restore` goes to any version `generate.versions` lists (0 for none), as a new step that undo takes back."},
+}};
+inline constexpr mlibs::control::Guide guide{"Put generated interface into a running application: drafts checked against what it registers and how open it is, prepared, previewed as real pixels, committed as versions of a surface that undo takes back.", guide_tasks};
 }  // namespace omui::agent::generate
 
 // The listing (generate.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace omui::agent::generate::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "11208\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "13478\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "generate",
   "doc": "Put generated interface into a running application: drafts checked against what it registers and how open it is, prepared, previewed as real pixels, committed as versions of a surface that undo takes back.",
   "tools": [
     {"name": "generate.surfaces", "description": "Where generated interface may go and how far: each surface the application declares (its name, what it is for, its version now), how open generation is (off, data, limited, all), the limits a draft is held to, and in limited the components and verbs it may use", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"generate.surfaces"}],
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "generate.draft", "description": "A draft for a surface, taken through the stages it can reach at once: validated (a view document checked against the registered components, the limits and how open generation is — every problem at its JSON pointer) and prepared (built, nothing shown). Code (limited, all) is first evaluated, sandboxed, into its document", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "generate.discard", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"generate.draft","surface":"extras","document":{"omui":"0.1","view":{"root":{"type":"box"}}}}],
      "inputSchema": {"type": "object", "properties": {"surface": {"type": "string", "description": "a surface generate.surfaces names"}, "document": {"description": "a view document ({\"omui\": \"0.1\", \"view\": {…}})"}, "code": {"type": "string", "description": "code that makes the document (limited, all), with language"}, "language": {"type": "string", "description": "the code's language: ts"}, "piece": {"type": "string", "description": "a piece kept for reuse (generate.pieces), drafted again for this surface"}, "background": {"type": "boolean", "description": "run it as a job: answered at once with its handle (job.status, job.cancel); the interface runs on meanwhile"}, "commit": {"type": "boolean", "description": "with background: commit the draft as soon as it is prepared (decided as generate.commit is, then)"}}, "required": ["surface"]}},
     {"name": "generate.preview", "description": "A prepared draft shown without being kept: mounted at its surface unseen, the window's picture before and after (PNG; SVG where the host keeps no pixels to read, a page) and the semantic changes it would bring, then the surface as it was", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"generate.preview","draft":"d1"}],
      "inputSchema": {"type": "object", "properties": {"draft": {"type": "string", "description": "a draft generate.draft answered"}}, "required": ["draft"]}},
     {"name": "generate.commit", "description": "A prepared draft made the surface's next version: mounted, its version kept with who made it, and in the history so undo takes it back to the version before. A draft made on a version the surface has moved on from is refused (its read set: what it was made over) unless `over` says to replace what is there", "effect": "reversible", "person": false, "delegated": false, "cost": "frame", "undo": "ui.undo (the version before), or generate.restore", "undoable": true, "cancellable": false, "result": "json",
+     "examples": [{"op":"generate.commit","draft":"d1"}],
      "inputSchema": {"type": "object", "properties": {"draft": {"type": "string", "description": "a draft generate.draft answered"}, "over": {"type": "boolean", "description": "commit though the surface has moved on since the draft was made"}}, "required": ["draft"]}},
     {"name": "generate.restore", "description": "A surface back to a version it had (0: empty), as a new step undo takes back", "effect": "reversible", "person": false, "delegated": false, "cost": "frame", "undo": "ui.undo", "undoable": true, "cancellable": false, "result": "json",
+     "examples": [{"op":"generate.restore","surface":"extras","version":1}],
      "inputSchema": {"type": "object", "properties": {"surface": {"type": "string", "description": "a surface generate.surfaces names"}, "version": {"type": "integer", "description": "a version generate.versions lists; 0 for none"}}, "required": ["surface", "version"]}},
     {"name": "generate.versions", "description": "A surface's versions: each one's number, who made it, when, its draft and its document; and the one shown", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"generate.versions","surface":"extras"}],
      "inputSchema": {"type": "object", "properties": {"surface": {"type": "string", "description": "a surface generate.surfaces names"}}, "required": ["surface"]}},
     {"name": "generate.drafts", "description": "The drafts not yet committed or discarded: each one's surface, the stage it reached and its problems", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
@@ -128,11 +170,26 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "11208\0" "" R"li
     {"name": "generate.discard", "description": "A draft let go: nothing shown changes", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "generate.draft with the same document", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"draft": {"type": "string", "description": "a draft generate.draft answered"}}, "required": ["draft"]}}
   ],
-  "tiers": []
+  "tiers": [],
+  "tasks": [
+    {"name": "see-where-generation-may-go", "summary": "Read the places generated interface may go, how open generation is here and the limits", "doc": "Where an application lets generated interface in (D-144), `generate.surfaces` comes first: the places it may go, how open generation is (off, data, limited, all) and the limits. Off is an answer. Data means a view document and no verbs. Limited lists the components and verbs that may be used. These are the application's to decide: do not try to get around them.", "steps": [
+      {"op":"generate.surfaces"}
+    ]},
+    {"name": "draft-preview-and-commit", "summary": "Draft a view document for a surface, show the person what it would make, and commit it as the surface's next version", "doc": "`generate.draft` takes a view document for a surface (or code, where the openness allows it). A refusal names every problem at its place: fix them all and draft again. When the person is to decide, `generate.preview` the draft and show them the pictures and the changes; nothing of it stays. `generate.commit` makes the draft the surface's next version, and `generate.versions` says who made each version. Undo takes a commit back to the version before.", "steps": [
+      {"op":"generate.draft","surface":"extras","document":{"omui":"0.1","view":{"root":{"type":"box"}}}},
+      {"op":"generate.preview","draft":"d1"},
+      {"op":"generate.commit","draft":"d1"},
+      {"op":"generate.versions","surface":"extras"}
+    ]},
+    {"name": "go-back-to-a-version", "summary": "Put a surface back to a version it had", "doc": "`generate.restore` goes to any version `generate.versions` lists (0 for none), as a new step that undo takes back.", "steps": [
+      {"op":"generate.versions","surface":"extras"},
+      {"op":"generate.restore","surface":"extras","version":1}
+    ]}
+  ]
 }
 )listing";
 }  // namespace omui::agent::generate::carried
 
 export namespace omui::agent::generate {
-inline constexpr std::string_view listing{carried::listing + 23, 11208};
+inline constexpr std::string_view listing{carried::listing + 23, 13478};
 }  // namespace omui::agent::generate

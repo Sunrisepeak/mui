@@ -1,4 +1,4 @@
-// mui-system: the system's tool (design 2026-12-17 §4.4, §5.1, D-312) — every repository's commands over the whole tree
+// meng-system: the system's tool (design 2026-12-17 §4.4, §5.1, D-312) — every repository's commands over the whole tree
 // before the cut-over (mlibs.devtools', omui's, Meng Studio's, the showcase's and the site's), and mui's own: the export of each
 // repository (split), the release channel (release), the platforms' table (platforms) and CI's matrix on this machine
 // (local).
@@ -18,10 +18,10 @@ import mstudio.devtools.program;
 import showcase.devtools.program;
 import site.devtools.program;
 import omui.devtools.templates;
-import mui.system.cutover;
-import mui.system.platforms;
-import mui.system.release;
-import mui.system.split;
+import meng.system.cutover;
+import meng.system.platforms;
+import meng.system.release;
+import meng.system.split;
 
 namespace cmd = mcpplibs::cmdline;
 namespace fs = std::filesystem;
@@ -45,7 +45,7 @@ fs::path mcpp_index_of(const cmd::ParsedArgs& options) {
 
 // `release index`: the templates' closure, what blocks publishing it, and its mcpp-index descriptors.
 int release_index(const cmd::ParsedArgs& options, const fs::path& root) {
-    namespace release = mui::system::release;
+    namespace release = meng::system::release;
     const auto made = release::closure(root);
     if (!made) {
         std::cerr << run::program_name() << " release index: " << made.error() << '\n';
@@ -182,7 +182,7 @@ std::uintmax_t bytes_under(const fs::path& directory) {
 // own C library and graphics stack, red 142).
 int release_tool(const cmd::ParsedArgs& options, const fs::path& root) {
     namespace run = mlibs::devtools::run;
-    namespace release = mui::system::release;
+    namespace release = meng::system::release;
     const fs::path out = options.value("out") ? fs::absolute(mcpplibs::os::fs::from_utf8(*options.value("out"))) : root / "target/release/tool";
     struct Part {
         std::string_view program, member, features;
@@ -252,7 +252,7 @@ int release_tool(const cmd::ParsedArgs& options, const fs::path& root) {
     release::XlingsRelease described{
         .name = "omui",
         .description = "omui: the command, the player a TypeScript application of this release runs through, and Meng Studio's development player and host",
-        .about = "omui: the tool of an omui release (E2). Written by `mui-system release tool`: `omui new`, `omui dev` and\n"
+        .about = "omui: the tool of an omui release (E2). Written by `meng-system release tool`: `omui new`, `omui dev` and\n"
                  "`omui run` of a TypeScript application through the player it ships, nothing compiled.",
         .programs = {"omui", "omui-player", "mstudio-player", "mstudio-devhost"},
         .categories = {"gui", "tools"},
@@ -279,7 +279,7 @@ int release_tool(const cmd::ParsedArgs& options, const fs::path& root) {
 }
 
 int release_try(const cmd::ParsedArgs& options, const fs::path& root) {
-    namespace release = mui::system::release;
+    namespace release = meng::system::release;
     namespace run = mlibs::devtools::run;
     using clock = std::chrono::steady_clock;
     const std::string template_name(options.value("template").value_or("app-ts"));
@@ -329,8 +329,8 @@ int release_try(const cmd::ParsedArgs& options, const fs::path& root) {
     const std::string index_path = mcpplibs::os::fs::utf8(index);
     for (const std::vector<std::string>& args : {std::vector<std::string>{"-C", index_path, "init", "-q"},
                                                  std::vector<std::string>{"-C", index_path, "add", "-A"},
-                                                 std::vector<std::string>{"-C", index_path, "-c", "user.name=mui-system", "-c",
-                                                                          "user.email=mui-system@localhost", "-c", "commit.gpgsign=false",
+                                                 std::vector<std::string>{"-C", index_path, "-c", "user.name=meng-system", "-c",
+                                                                          "user.email=meng-system@localhost", "-c", "commit.gpgsign=false",
                                                                           "commit", "-q", "-m", "mcpp-index with this tree's descriptors (release try)"}})
         if (auto git = run::output(root, "git", args); !git) return failed("index", git.error());
     passed("index", since, {{"packages", closure["packages"].size()}});
@@ -501,7 +501,7 @@ int platforms(const cmd::ParsedArgs& options, const fs::path& root) {
     }
     int stale = 0;
     for (const std::string_view language : {"en", "zh"}) {
-        const auto written = mui::system::platforms::page(*table, language);
+        const auto written = meng::system::platforms::page(*table, language);
         if (!written) {
             std::cerr << run::program_name() << " platforms: " << written.error() << '\n';
             return 2;
@@ -544,7 +544,7 @@ int split_command(const cmd::ParsedArgs& asked, const fs::path& root) {
     }
     if (asked.is_flag_set("all")) {
         const fs::path out = asked.value("out") ? mcpplibs::os::fs::from_utf8(*asked.value("out")) : root / "target" / "split";
-        auto written = mui::system::split::write_all(root, out);
+        auto written = meng::system::split::write_all(root, out);
         if (!written) {
             std::cerr << run::program_name() << " split: " << written.error() << '\n';
             return 1;
@@ -555,7 +555,7 @@ int split_command(const cmd::ParsedArgs& asked, const fs::path& root) {
         std::vector<std::string> only;
         for (const auto part : std::views::split(std::string_view(asked.value("only").value_or("")), ','))
             if (!part.empty()) only.emplace_back(part.begin(), part.end());
-        const auto tested = mui::system::split::test(root, out, only, asked.value("profile").value_or("ci"));
+        const auto tested = meng::system::split::test(root, out, only, asked.value("profile").value_or("ci"));
         if (!tested) {
             std::cerr << run::program_name() << " split: " << tested.error() << '\n';
             return 2;
@@ -573,7 +573,7 @@ int split_command(const cmd::ParsedArgs& asked, const fs::path& root) {
         std::cerr << run::program_name() << " split: name a repository (mlibs, omui, …) or give --all\n";
         return 2;
     }
-    auto planned = mui::system::split::plan(root, repository);
+    auto planned = meng::system::split::plan(root, repository);
     if (!planned) {
         std::cerr << run::program_name() << " split: " << planned.error() << '\n';
         return 2;
@@ -582,7 +582,7 @@ int split_command(const cmd::ParsedArgs& asked, const fs::path& root) {
     std::println("{}: {} members, {} files", repository, planned->members.size(), planned->files.size());
     if (asked.is_flag_set("list")) return 0;
     const fs::path out = asked.value("out") ? mcpplibs::os::fs::from_utf8(*asked.value("out")) : root / "target" / "split" / mcpplibs::os::fs::from_utf8(repository);
-    if (auto written = mui::system::split::write(root, *planned, out); !written) {
+    if (auto written = meng::system::split::write(root, *planned, out); !written) {
         std::cerr << run::program_name() << " split: " << written.error() << '\n';
         return 1;
     }
@@ -596,7 +596,7 @@ int release_command(const cmd::ParsedArgs& asked, const fs::path& root) {
     if (asked.subcommand_name() == "tool") return release_tool(asked.subcommand()->get(), root);
     if (asked.subcommand_name() == "runtime") {
         const auto& given = asked.subcommand()->get();
-        return mui::system::release::runtime(root, {.out = mcpplibs::os::fs::from_utf8(given.value("out").value_or("")),
+        return meng::system::release::runtime(root, {.out = mcpplibs::os::fs::from_utf8(given.value("out").value_or("")),
                                        .version = given.value("version").value_or(""),
                                        .pack = !given.is_flag_set("no-pack"),
                                        .check = given.is_flag_set("check"),
@@ -630,13 +630,13 @@ std::vector<Command> commands() {
         .option(Option("message").takes_value().value_name("TEXT").help("what the round's commit says after `<repository>: ` (default: the design checkpoint)"))
         .option(Option("restart").help("begin each design branch again from main: its commits replaced by one (pushed with a lease)"))
                        .action([](const cmd::ParsedArgs& given) {
-                           mui::system::cutover::Asked asked{.work = mcpplibs::os::fs::from_utf8(given.value("work").value_or("")),
+                           meng::system::cutover::Asked asked{.work = mcpplibs::os::fs::from_utf8(given.value("work").value_or("")),
                                                              .message = given.value("message").value_or(""),
                                                              .push = given.is_flag_set("push"), .pull_request = given.is_flag_set("pr"),
                                                              .restart = given.is_flag_set("restart")};
                            for (const auto part : std::views::split(std::string_view(given.value("only").value_or("")), ','))
                                if (!part.empty()) asked.only.emplace_back(part.begin(), part.end());
-                           return mui::system::cutover::run(root(), asked);
+                           return meng::system::cutover::run(root(), asked);
                        })});
     out.push_back({.app = cmd::App("split")
         .description("A repository of the split exported from this tree (system.repos.xdef.ts; design 2026-12-17 SP7): its files where they land, its members' dependencies rewritten, a root manifest of its own")
@@ -696,7 +696,7 @@ int main(int argc, char** argv) {
     std::ranges::move(showcase::devtools::program::commands(), std::back_inserter(all));
     std::ranges::move(site::devtools::program::commands(), std::back_inserter(all));
     std::ranges::move(commands(), std::back_inserter(all));
-    return mlibs::devtools::program::main(argc, argv, "mui-system",
+    return mlibs::devtools::program::main(argc, argv, "meng-system",
                                           "The system's tool: every repository's commands over the whole tree, the export of each, the release channel, the platforms' table",
                                           std::move(all));
 }

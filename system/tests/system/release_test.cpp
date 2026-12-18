@@ -1,13 +1,13 @@
-// mui-system release (RC3.1): the templates' closure is omui's SDK and what it reaches, never
+// meng-system release (RC3.1): the templates' closure is omui's SDK and what it reaches, never
 // the tools or the works; a descriptor's place in the index (mcpp publish writes it); a template's published versions point at a checkout only where they name a
 // member.
 import std;
 import mcpplibs.mtest;
-import mui.system.release;
+import meng.system.release;
 import omui.devtools.templates;
 
 using namespace mcpplibs::mtest;
-namespace release = mui::system::release;
+namespace release = meng::system::release;
 
 namespace {
 

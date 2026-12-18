@@ -1,9 +1,9 @@
-module mui.system.platforms;
+module meng.system.platforms;
 
 import std;
 import nlohmann.json;
 
-namespace mui::system::platforms {
+namespace meng::system::platforms {
 
 namespace {
 
@@ -84,4 +84,4 @@ std::expected<std::string, std::string> page(std::string_view table, std::string
     return out + std::format("\n## {}\n\n{}\n{}\n", words.notes, notes, words.generated);
 }
 
-}  // namespace mui::system::platforms
+}  // namespace meng::system::platforms

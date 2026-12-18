@@ -1,4 +1,4 @@
-module mui.system.release;
+module meng.system.release;
 
 import std;
 import tomlplusplus;
@@ -7,7 +7,7 @@ import mcpplibs.os;
 import mlibs.devtools.members;
 import omui.devtools.templates;
 
-namespace mui::system::release {
+namespace meng::system::release {
 
 namespace templates = omui::devtools::templates;
 
@@ -515,4 +515,4 @@ std::expected<std::string, std::string> pinned(std::string_view manifest, std::s
     return out.str();
 }
 
-}  // namespace mui::system::release
+}  // namespace meng::system::release

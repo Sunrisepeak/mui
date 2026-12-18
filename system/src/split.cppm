@@ -1,14 +1,14 @@
-// mui-system split — a repository of the split exported from this tree (design 2026-12-17 §7, SP7; RC3.13, D-55):
+// meng-system split — a repository of the split exported from this tree (design 2026-12-17 §7, SP7; RC3.13, D-55):
 // its files from `system.repos.xdef.ts`, each where it lands; its members' manifests with every dependency rewritten
 // (one in the same repository by its new relative path, one in a lower repository beside it by path or by its address
 // and commit) and its `repo` pointed at the repository it lands in; a root manifest of its own (its members, the
 // workspace's tools and target tables). Building and
 // testing what it writes is the drill: whatever a repository needs and does not declare is missing there.
-export module mui.system.split;
+export module meng.system.split;
 
 import std;
 
-export namespace mui::system::split {
+export namespace meng::system::split {
 
 struct Plan {
     std::string repository;
@@ -46,4 +46,4 @@ struct Tested {
 [[nodiscard]] std::expected<std::vector<Tested>, std::string> test(const std::filesystem::path& root, const std::filesystem::path& out,
                                                                    const std::vector<std::string>& only, std::string_view profile);
 
-}  // namespace mui::system::split
+}  // namespace meng::system::split

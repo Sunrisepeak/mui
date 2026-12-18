@@ -1,13 +1,13 @@
-// mui-system release — the release channel (RC3.1): the packages a new project needs, read from
+// meng-system release — the release channel (RC3.1): the packages a new project needs, read from
 // the templates' manifests and followed through every member they reach by `path` (all their
 // dependency tables but the development ones, every feature and platform: what `mcpp publish` must
 // find published); `release index` has `mcpp publish --dry-run` make each one's archive and mcpp-index
 // descriptor into a directory for review. Nothing is published.
-export module mui.system.release;
+export module meng.system.release;
 
 import std;
 
-export namespace mui::system::release {
+export namespace meng::system::release {
 
 struct Package {
     std::string name;      // omui.core
@@ -151,4 +151,4 @@ struct Ink {
 };
 [[nodiscard]] std::expected<Ink, std::string> ink(const std::filesystem::path& png);
 
-}  // namespace mui::system::release
+}  // namespace meng::system::release

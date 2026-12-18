@@ -1,13 +1,13 @@
 // A release's programs through xlings (red 142): packed vendored, their runtime dependencies read from their ELF
 // files, the descriptor that installs them on xlings' C library and graphics stack, and a home to try it in.
-module mui.system.release;
+module meng.system.release;
 
 import std;
 import mcpplibs.os;
 import mlibs.devtools.run;
 import mlibs.version;
 
-namespace mui::system::release {
+namespace meng::system::release {
 
 namespace run = mlibs::devtools::run;
 
@@ -155,7 +155,7 @@ std::string xlings_descriptor(const XlingsRelease& release) {
 
     xpm = {{
         {} = {{
-            -- What its ELF files name (mui-system release reads them): the newest GLIBC_ version and the
+            -- What its ELF files name (meng-system release reads them): the newest GLIBC_ version and the
             -- libraries xlings provides; then the packages of programs it starts. xim:glibc is the one loader among
             -- them, so xlings points every ELF file's interpreter and search path at these when it installs it.
             deps = {{
@@ -258,4 +258,4 @@ std::expected<XlingsHome, std::string> xlings_home(const fs::path& root, const f
     return made;
 }
 
-}  // namespace mui::system::release
+}  // namespace meng::system::release

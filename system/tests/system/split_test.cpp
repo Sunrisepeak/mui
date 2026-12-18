@@ -1,12 +1,12 @@
-// mui-system split (design 2026-12-17 SP7): a repository's tree is the files system.repos.xdef.ts gives it, each
+// meng-system split (design 2026-12-17 SP7): a repository's tree is the files system.repos.xdef.ts gives it, each
 // where it lands, with the files every repository shares; its members' dependencies on this tree's paths rewritten
 // (beside it by path, or by address and commit); its packages pointed at its own address; nothing of another one.
 import std;
 import mcpplibs.mtest;
-import mui.system.split;
+import meng.system.split;
 
 using namespace mcpplibs::mtest;
-namespace splitting = mui::system::split;
+namespace splitting = meng::system::split;
 
 namespace {
 
@@ -101,7 +101,7 @@ static UTest cases{"devtools.split", [] {
                read(root() / "modules/projects/hanim/src/control/hanim.ops.md"));
         // This tree is internal: what a repository receives names neither it, its address nor its tool. A link to what
         // stays here is taken out, its text kept.
-        const std::array<std::string_view, 3> internal{"github.com/Sunrisepeak/mui", "mui-system", "mui.repos"};
+        const std::array<std::string_view, 3> internal{"github.com/Sunrisepeak/mui", "meng-system", "mui.repos"};
         for (const auto& name : *written) {
             if (name == "spec") continue;  // the specification's own repository, as it is
             std::error_code error;

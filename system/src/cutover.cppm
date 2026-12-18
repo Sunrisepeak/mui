@@ -1,13 +1,13 @@
-// mui.system.cutover — the cut-over (design 2026-12-17 §7, SP9): each repository of the split, lowest first, exported
+// meng.system.cutover — the cut-over (design 2026-12-17 §7, SP9): each repository of the split, lowest first, exported
 // by address (its lower repositories at the commits the train holds), committed on its `design` branch over the seed
 // (a later run adds a commit, D-298; `restart` begins the branch again from main), pushed, and its pull request #1
 // opened; each commit written into the train (`train.xdef.json`, D-296) before the repository above it is exported.
 // What a repository receives says nothing of this tree: the tree is internal, its commits and its name stay here.
-export module mui.system.cutover;
+export module meng.system.cutover;
 
 import std;
 
-export namespace mui::system::cutover {
+export namespace meng::system::cutover {
 
 inline constexpr std::string_view train_file = "train.xdef.json";
 
@@ -40,4 +40,4 @@ struct Asked {
 // What each did is said on the standard output; the first failure ends it.
 [[nodiscard]] int run(const std::filesystem::path& root, const Asked& asked);
 
-}  // namespace mui::system::cutover
+}  // namespace meng::system::cutover

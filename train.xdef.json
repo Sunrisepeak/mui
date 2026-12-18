@@ -1,6 +1,6 @@
 {
   "$format": "mui.train@1",
-  "about": "The system at one set of commits (design 2026-12-17 §4.4, D-296): each repository of the split, lowest first, at the commit of its branch that the repositories above it take (`mui-system cutover` writes it).",
+  "about": "The system at one set of commits (design 2026-12-17 §4.4, D-296): each repository of the split, lowest first, at the commit of its branch that the repositories above it take (`meng-system cutover` writes it).",
   "repositories": [
     {
       "name": "mlibs",

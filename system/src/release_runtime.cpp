@@ -1,6 +1,6 @@
-// `mui-system release runtime` (E3b, D-250): the shared runtime packed as a release ships it, its xlings
+// `meng-system release runtime` (E3b, D-250): the shared runtime packed as a release ships it, its xlings
 // descriptor, and the check that two applications start from two runtime versions installed side by side.
-module mui.system.release;
+module meng.system.release;
 
 import std;
 import omui.devtools.templates;
@@ -12,7 +12,7 @@ import tomlplusplus;
 import mlibs.devtools.run;
 import mlibs.version;
 
-namespace mui::system::release {
+namespace meng::system::release {
 
 namespace templates = omui::devtools::templates;
 
@@ -75,7 +75,7 @@ std::expected<std::string, std::string> descriptor(const fs::path& out, std::spa
     XlingsRelease release{
         .name = std::string(package_name),
         .description = "The omui runtime: starts TypeScript applications, shipped as data, that declare the openmui specification it implements",
-        .about = "omui-runtime: the shared runtime of omui applications (E3b, D-250). Written by `mui-system release runtime`:\n"
+        .about = "omui-runtime: the shared runtime of omui applications (E3b, D-250). Written by `meng-system release runtime`:\n"
                  "each version is a directory of its own, its runtime.json saying the openmui specification it implements and\n"
                  "the capabilities it carries; omui-launch starts an application with the newest installed one that satisfies\n"
                  "what its manifest declares ([package.metadata.openmui.runtime]).",
@@ -95,7 +95,7 @@ std::expected<std::string, std::string> descriptor(const fs::path& out, std::spa
 // Packs this tree's runtime as `version` into `out`; its directory.
 int pack_runtime(const fs::path& root, const fs::path& out, const std::string& version, std::string_view platform) {
     const auto fail = [](std::string_view why) {
-        std::println(std::cerr, "mui-system release runtime: {}", why);
+        std::println(std::cerr, "meng-system release runtime: {}", why);
         return 1;
     };
     std::error_code error;
@@ -160,7 +160,7 @@ std::expected<Ink, std::string> ink(const fs::path& png) {
 int runtime(const fs::path& root, const RuntimeRelease& options) {
     const std::string platform = platform_here();
     if (platform != "linux-x86_64") {
-        std::println(std::cerr, "mui-system release runtime: packs on linux-x86_64 for now (E3b's first platform), not {}", platform);
+        std::println(std::cerr, "meng-system release runtime: packs on linux-x86_64 for now (E3b's first platform), not {}", platform);
         return 1;
     }
     const fs::path out = options.out.empty() ? fs::absolute(root).lexically_normal() / "target/release/runtime" : fs::absolute(options.out);
@@ -169,7 +169,7 @@ int runtime(const fs::path& root, const RuntimeRelease& options) {
         try {
             version = toml::parse_file(utf8(root / player_member / "mcpp.toml"))["package"]["version"].value_or(std::string());
         } catch (const toml::parse_error& error) {
-            std::println(std::cerr, "mui-system release runtime: {}: {}", utf8(root / player_member / "mcpp.toml"), error.description());
+            std::println(std::cerr, "meng-system release runtime: {}: {}", utf8(root / player_member / "mcpp.toml"), error.description());
             return 1;
         }
     }
@@ -177,16 +177,16 @@ int runtime(const fs::path& root, const RuntimeRelease& options) {
         if (const int packed = pack_runtime(root, out, version, platform); packed != 0) return packed;
     const std::vector<Packed> versions = packed_in(out, platform);
     if (versions.empty()) {
-        std::println(std::cerr, "mui-system release runtime: no {}-*-{}.tar.gz in {} (pack one first)", package_name, platform, utf8(out));
+        std::println(std::cerr, "meng-system release runtime: no {}-*-{}.tar.gz in {} (pack one first)", package_name, platform, utf8(out));
         return 1;
     }
     const auto described = descriptor(out, versions, platform);
     if (!described) {
-        std::println(std::cerr, "mui-system release runtime: {}", described.error());
+        std::println(std::cerr, "meng-system release runtime: {}", described.error());
         return 1;
     }
     if (auto written = os::fs::write(out / "omui-runtime.lua", *described); !written) {
-        std::println(std::cerr, "mui-system release runtime: omui-runtime.lua: {}", written.error().message());
+        std::println(std::cerr, "meng-system release runtime: omui-runtime.lua: {}", written.error().message());
         return 1;
     }
     std::string listed;
@@ -398,4 +398,4 @@ int runtime(const fs::path& root, const RuntimeRelease& options) {
     return 0;
 }
 
-}  // namespace mui::system::release
+}  // namespace meng::system::release

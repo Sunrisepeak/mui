@@ -1,4 +1,4 @@
-module mui.system.split;
+module meng.system.split;
 
 import std;
 import tomlplusplus;
@@ -10,7 +10,7 @@ import mlibs.devtools.members;
 import mlibs.devtools.repos;
 import mlibs.devtools.run;
 
-namespace mui::system::split {
+namespace meng::system::split {
 
 namespace deps = mlibs::devtools::deps;
 namespace members = mlibs::devtools::members;
@@ -438,4 +438,4 @@ std::expected<std::vector<std::string>, std::string> exported(const fs::path& ro
     return (**read_table).exported();
 }
 
-}  // namespace mui::system::split
+}  // namespace meng::system::split

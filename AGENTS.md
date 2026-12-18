@@ -21,7 +21,7 @@
 
 - **`modules/` 分两类目录**，每个分组目录都有 README 说明定位和准入：层级分组（`base`／`gfx`／`content`，放 mlibs）；成熟项目（`projects/`，放成熟、复杂、可独立成项目／仓库级别的品牌，品牌内部再容纳尚未毕业的子系统）。**进入 `projects/` 必须能用一句话说清楚它是什么，并有几项明确的、业界领先或面向未来设计的标志性特性**；一句话定义写在项目 README 第一行，特性附对照证据或真实任务演示。判定：通用的放 mlibs，具体实现归所属品牌。
 - **毕业**：meng 子系统或 mlibs 库满足“有标志性特性、至少 2 个独立消费者、API v1 冻结、有 ops／skill、CTS、文档、基准”后，可以拥有自己的品牌，成为 `modules/projects/` 下的独立项目；拿不出有证据的标志性特性的，留在 meng 或 mlibs。
-- **包的身份就是主要模块名**（`omui.core` ↔ `import omui.core;`）；**路径就是包名**（叶子目录 = 包名最后一段，lint `layout`）；按角色命名，不按实现命名；不用裸的 `mui`（系统元仓库的工具 `mui.system` 除外，D-312）。
+- **包的身份就是主要模块名**（`omui.core` ↔ `import omui.core;`）；**路径就是包名**（叶子目录 = 包名最后一段，lint `layout`）；按角色命名，不按实现命名；不用裸的 `mui`（系统元仓库的工具 `meng.system` 除外，D-312）。
 - **不留兼容层**：内部开发阶段，改名和 API 调整一次改完，不保留转发入口和旧别名（lint `legacy-import`）。M1 已完成命名与目录迁移：omui 的包是 `omui.*`，`openmui` 只指规范（包 `openlifa.openmui`、模块 `openmui.spec`）。**公开名按层面取**：属于规范层面的（协议与格式标识、C ABI、规范 stubs 定义的脚本 API：`import openmui`、`openmui:native/*`、规范定义的数据格式 `openmui/define`）用 `openmui`；具体实现、非规范层面的（包、C++ 模块、命令行、工具、实现层的脚本导入 `omui/define`、`omui`）用 `omui`。只依赖 `openmui` 的脚本可移植；组件都从 `openmui` 导入，可移植性按组件来源由工具检查（D-157）。
 - 保持不变的外部契约：协议字段、schema、`[package.metadata.openmui]`、`spec/include/openmui.h`、C ABI 的 `omui*`／`OMUI_*`、命令行 `omui`、数据文件后缀。
 - 品牌：官网和应用用 **omui**，介绍标准用 **openmui 规范**；**标志（logo）是一个正圆内含小写 mui**；**吉祥物 Mui（喵）是同一个正圆里 Mui 的头像**，像素风、每个像素都是矢量；圆不改成椭圆、不加耳朵，两者都用框架自身的矢量代码构造（2026-11-21 定；[官网方案](.agents/docs/2026-11-19-site-live-design-design.md)）。
@@ -135,7 +135,7 @@
   - 检查点的完成以本机的证据为准（Linux x64、lavapipe 与真机 GPU、本机能构建的 Web），不以 CI 为准，也不等 CI；任何任务都不以“等一轮 CI”为前置。
   - CI 的矩阵不随推送触发：推送只跑 lint（几分钟）；矩阵只在节点和发布候选上跑，用途是本机没有的平台（macOS、Windows、arm64、Android）。
   - **跑哪些是一个功能，按车道选**（D-254）：车道（矩阵的行、`ci.yml` 的作业、独立的工作流）、分组、各自查什么与大约多少分钟，是 `.github/ci.lanes.xdef.json` 的数据。要验证什么，就在提交信息的最后一段写明（`CI: macos windows`、`CI: all -android`、`CI: pages`），lint 作业把它们作为单独的一轮发起；或用 `mlibs-devtools ci request <车道>` 按需发起；`mlibs-devtools ci plan` 在推送前说出一次提交会跑什么、要多少分钟。不写就只跑 lint。
-  - 节点前先在本机预检，本机能发现的失败不留给 CI：`mui-system local`（lint、全部成员、基准预算、验收步骤；磁盘够时加 GCC 与 wine 两行）和 `media --check`。像素基线、API 清单、README 图片、漏跑的成员都属于这一类。
+  - 节点前先在本机预检，本机能发现的失败不留给 CI：`meng-system local`（lint、全部成员、基准预算、验收步骤；磁盘够时加 GCC 与 wine 两行）和 `media --check`。像素基线、API 清单、README 图片、漏跑的成员都属于这一类。
   - 一个节点的矩阵以两轮为限：一轮发现，平台特有的红灯记入红灯清单、攒成一批按根因修（不改期望值、不降阈值），再只重跑受影响的行确认。只能在别的平台确认的修复标“待确认”，随下一次按需运行确认，不为它单独发起一轮。
 - **CI 放后台，不占工作时间**：发起一轮矩阵后挂一个后台任务取回各行的结论，它结束时自会通知；主会话接着做下一个任务，下一阶段的工作不等节点的这一轮，节点记录在结果回来时补写。不在前台 `sleep` 轮询。结果回来后对账：红的记入红灯清单，绿的在 STATUS 里确认。
 - **质感**：基础组件和动画的质感来自设计细节（时长与曲线、起点感知、打断连续、中间态、按压／悬停／焦点／拖拽、圆角与阴影）；这些细节是框架的默认值和主题令牌，不是某个作品的专属（[官网方案 §3](.agents/docs/2026-11-08-site-redesign-mui-design.md#3-质感设计细节规范)）。

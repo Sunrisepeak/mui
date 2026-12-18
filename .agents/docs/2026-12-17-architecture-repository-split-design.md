@@ -359,7 +359,7 @@ mui 根下 `tools/` 的其余按 owner 分：`tools/lint` 的规则数据（能�
 | `release`、台账、平台表 | 1,419 | mui |
 | 其余（媒体、改名、对比、GPU） | 1,135 | 随各自的 owner |
 
-每个仓库经 git 依赖取 mlibs 的工具包，自己的检查是自己仓库里的一个主体（D-312）：`mcpp run` 不运行依赖里的程序，所以每个仓库有一个薄程序 `<仓库>-devtools`（`tools/devtools`，包 `<仓库>.devtools`），它是 `mlibs.devtools` 的命令加本仓库自己的检查；`mlibs.devtools` 自己的程序是 `mlibs-devtools`，仍在 `tools/devtools`，所以 `-p tools/devtools` 的写法不变。mui 的部分在根下的 `system/`（包 `mui.system`，程序 `mui-system`；mui 的 `tools/` 落到 mlibs，所以不放在那里），切换之前它把各仓库的检查合起来跑整棵树。这是 RL7 的 T0–T2；RL7 的 review 与 RL8 成为切换的前置。
+每个仓库经 git 依赖取 mlibs 的工具包，自己的检查是自己仓库里的一个主体（D-312）：`mcpp run` 不运行依赖里的程序，所以每个仓库有一个薄程序 `<仓库>-devtools`（`tools/devtools`，包 `<仓库>.devtools`），它是 `mlibs.devtools` 的命令加本仓库自己的检查；`mlibs.devtools` 自己的程序是 `mlibs-devtools`，仍在 `tools/devtools`，所以 `-p tools/devtools` 的写法不变。mui 的部分在根下的 `system/`（包 `meng.system`，程序 `meng-system`；mui 的 `tools/` 落到 mlibs，所以不放在那里），切换之前它把各仓库的检查合起来跑整棵树。这是 RL7 的 T0–T2；RL7 的 review 与 RL8 成为切换的前置。
 
 ### 5.2 其余
 
@@ -413,10 +413,10 @@ SP0 工具链 ─► SP1 仓库表与仓库图 ─┬─► SP2 切边与改名 
 | SP1 | 仓库表 `repos.xdef.ts`：每个仓库的地址、身份文件与“mui 路径 → 仓库路径”的映射；层与依赖的仓库只记在各仓库的身份里（单一 owner）。新写 mlibs、mpal、showcase、site 的身份；xtools 的身份并入 meng；hanim 与 omui 的身份去掉从未使用的 `meng.sim`、`meng.media`。lint `repo-dag`：每个成员与每个顶层目录恰属一个仓库；每条边（含测试、构建、feature、平台块）指向本仓库或身份声明的仓库；仓库图无环，层不升 | lint 0；`--self-test` 含新规则的用例 |
 | SP2 | 改名一次改完：hanim 的子包 `sunrisepeak.hanim.<名>`（模块名不变）；`omui.showcase.*` → `showcase.*`，`omui.bench` → `showcase.bench`，`omui.site` → `site`；xtools → `meng.cli`（命令 `meng`）。切边：`meng.runtime` 的测试对 gongfu 的依赖 | lint 0（`legacy-import` 拦旧名）；所属成员与直接消费者的测试 |
 | SP3 | 依赖的来源：成员各自写（根表的写法待 mcpp，§6 第 1 条）；`omui.devtools.deps`：逐行改写来源（导出与列车用）、按构建的读法读继承条目（lint、`release index`）；lint `manifest` 拦“继承了根表没有的键”与“根表里没人继承的条目” | 改写器的用例；lint 0；全量构建与测试结果与改动前相同 |
-| SP4 | 工具按仓库分开（§5.1，RL7、RL8，D-312）：`mlibs.devtools` 是与仓库无关的部分；每个仓库一个薄程序 `<仓库>-devtools`；mui 的 `mui-system` 管发布门、台账、平台表、列车与导出。规则的数据（层级表、能力的 owner、允许清单）是各仓库的数据文件。贡献清单 `[package.metadata.<前端>]`：前端在构建时从依赖图生成登记表；层在它之上的提供者（`omui dev` 的开发播放器、`meng` 下的 gongfu 与 Meng Studio）在运行时从当前工程的依赖图发现，不在场时说出怎样加上 | `lint --self-test`；每个工具包只依赖它那一层；同一条规则在导出物里与在 mui 里结论相同；`omui` 与 `meng` 的用例不改就通过 |
+| SP4 | 工具按仓库分开（§5.1，RL7、RL8，D-312）：`mlibs.devtools` 是与仓库无关的部分；每个仓库一个薄程序 `<仓库>-devtools`；mui 的 `meng-system` 管发布门、台账、平台表、列车与导出。规则的数据（层级表、能力的 owner、允许清单）是各仓库的数据文件。贡献清单 `[package.metadata.<前端>]`：前端在构建时从依赖图生成登记表；层在它之上的提供者（`omui dev` 的开发播放器、`meng` 下的 gongfu 与 Meng Studio）在运行时从当前工程的依赖图发现，不在场时说出怎样加上 | `lint --self-test`；每个工具包只依赖它那一层；同一条规则在导出物里与在 mui 里结论相同；`omui` 与 `meng` 的用例不改就通过 |
 | SP5 | 目录归位（§4.5、§5.2）：`mcpp/`、`examples/`、`tests/`、`docs/` 进各自项目的目录，使每个仓库的映射是少数几个前缀；`spec/` 改为 git 依赖 | 全量预检（D-317：由仓库表与导出完成，mui 里不搬目录） |
 | SP6 | 每个仓库的 README（≤ 100 行，lint `readme`）、`AGENTS.md`、STATUS、车道数据与身份；声明数据按 §4.6 归到一种形式；lint `root-shape` 检查 §4.3 的根 | lint 0 |
-| SP7 | 导出：`mui-system split <仓库>` 按仓库表复制、把成员行里下层仓库的 `path` 改写成 `git` 与 `rev`、改写地址，检查导出物里没有内部资料、没有越出映射的相对路径；CI 的 `split` 车道每个仓库一行 | 每行从零构建并通过全部测试 |
+| SP7 | 导出：`meng-system split <仓库>` 按仓库表复制、把成员行里下层仓库的 `path` 改写成 `git` 与 `rev`、改写地址，检查导出物里没有内部资料、没有越出映射的相对路径；CI 的 `split` 车道每个仓库一行 | 每行从零构建并通过全部测试 |
 | SP8 | Meng Studio 立项（§3.3）：身份、README、Agent 面；槽的一致性测试进 omui；设计器、目录与命令、开发宿主、开发播放器、示例 13、工作区组合与评测归到它的目录；`omui dev` 按贡献清单找提供者 | 它的导出物构建并通过测试；没有它时 `omui dev` 仍能用并说出怎样加上；编辑到像素仍是 1 帧 |
 | SP9 | 切换（§7）：各仓库分支 `design` 上一个导出提交，开 PR #1，列车记下提交；hanim 在 `Sunrisepeak/hanim` 以 PR 替换 2024 年的树 | 每个仓库 PR #1 的 CI；mui 的工作区按列车通过系统级预检 |
 | SP10 | 合入前的整体 review（AGENTS §6 的角度）；结论写 STATUS 并改完 | mui 的 PR #1 可合入：lint 0、`--self-test`、`docs --check`、API 清单、矩阵全绿 |
@@ -493,7 +493,7 @@ SP0 工具链 ─► SP1 仓库表与仓库图 ─┬─► SP2 切边与改名 
 | D-309 | 仓库已公开（2026-12-17）；目录布局按 §4.5：成员在 `modules/`，伞包在 `modules/<项目名>/`，项目的入口在 `tools/`，单包仓库的根就是包 |
 | D-310 | 声明数据只有一种写法：人写的是 TS，程序写的是 JSON，同一份数据不提交两种；仓库的根只有一个身份文件 `<仓库>.project.xdef.ts`（§4.6） |
 | D-311 | 依赖的来源：成员各自写，导出与列车逐行把下层仓库的 `path` 改写成 `git` 与 `rev`；每个来源只写一次的根表等 mcpp 在规划工作区之外解析路径包的继承条目再用（2026-12-18 修订，§6） |
-| D-312 | 每个仓库一个薄程序 `<仓库>-devtools`，建在 `mlibs.devtools`（程序 `mlibs-devtools`）之上；mui 的发布门、台账、列车与导出是 `mui-system`（§5.1） |
+| D-312 | 每个仓库一个薄程序 `<仓库>-devtools`，建在 `mlibs.devtools`（程序 `mlibs-devtools`）之上；mui 的发布门、台账、列车与导出是 `meng-system`（§5.1） |
 | D-313 | 层在前端之上的提供者在运行时发现：包在清单里写 `[package.metadata.<前端>.contributes]`（角色与程序，或 `{name, program}`），前端从当前工程的依赖图（本包或工作区成员、所在的工作区、它们的 path 依赖，含 dev、build、feature 与平台块）找它，不加静态依赖；找不到就照常工作并说出怎样加上。T1 的 `mlibs.project`（`contributions`、`launch_of`：PATH 上的程序，否则在包目录里 `mcpp run`）；`omui dev`（`dev-player`、`dev-host`）、`omui build` 与 `omui-gen closure`（`designer`）、`meng`（`toolkit`：gongfu 的 studio、`meng studio`）都用它（SP8） |
 | D-314 | 设计器的槽的一致性测试归槽的 owner：`omui.player.cts`（契约 `omui.player.designer@1`：`design.sources`、编辑到像素 ≤ 1 帧、提交、丢弃、拒绝带 `way`）与它的替身 `provide_stand_in()`；omui 自己的测试用替身，`mstudio.designer` 在自己的测试里跑同一套（SP8） |
 | D-315 | omui 的命令行与 MCP 只带协议的目录；上层的工具把自己的动词目录交给它（`omui::cli::Verbs`：`mstudio agent`、`mstudio mcp`）；没有目录的动词由应用自述：按名字发出、应用答“没有这个操作”而它的 `describe` 列着这个动词时，改作 `invoke` 再发（`omui page design.edit` 因此不依赖 Meng Studio）（SP8） |
@@ -501,6 +501,7 @@ SP0 工具链 ─► SP1 仓库表与仓库图 ─┬─► SP2 切边与改名 
 | D-317 | 目录归位（SP5）不在 mui 里移动目录：仓库表逐个文件给出落点，导出按 §4.5 写出每个仓库的布局；mui 的布局保持到切换（D-297 之后不再改），在 mui 里搬一次只增加改动面。`spec/` 在 mui 里仍是子模块；导出里按路径（并排检出）或按地址与子模块的提交（`git` 与 `rev`）取它（2026-12-18） |
 | D-318 | 按地址取下层仓库的仓库，用 `<repo>-devtools lower` 把下层仓库按各自的提交检出到自己旁边（目录名取地址的最后一段，规范叫 `spec`），再往下逐层；lint 与数据注册表按 `git` 依赖在旁边的检出里找声明该包的成员（`mlibs::xdef::beside`），与 mcpp 在自己的克隆里找包的方式相同；仓库的 CI 在 lint 与测试之前执行它（SP9，2026-12-18） |
 | D-319 | mui 是内部的开发仓库：各仓库收到的文件、提交与 PR 都不出现 mui 的名字、地址与工具名。指向只留在 mui 的文件的链接在导出时去掉、保留文字；系统的表改名为 `system.repos.xdef.ts`（定义模块 `mlibs/define`）；lint 与文档页按“表所在的仓库”识别系统自己的文件，不按名字；`cutover --restart` 从 main 重新开始各仓库的 `design` 分支一次，提交只写本轮做了什么和所取下层仓库的提交（2026-12-18） |
+| D-320 | 组织主页（`meng-engine/.github`）的架构与分层图、完成情况图是 Meng Studio 设计的一个 omui 应用的视图：设计经设计器的动词完成并留下重放，数据（标注、收口清单）从仓库的事实生成，`meng-system org --push` 在每轮切换与每个节点之后更新（§14，2026-12-18） |
 
 ## 13. 多视角自我 review（2026-12-17，AGENTS §6 的角度）
 
@@ -521,3 +522,35 @@ SP0 工具链 ─► SP1 仓库表与仓库图 ─┬─► SP2 切边与改名 
 | 进度 | 0.1.0 的 60 个任务里 25 个在制；SP 再加 30–40 个检查点，其中 SP4 把 RL7–RL9 提前 | §8 的粗估；SP1 之后重估，并在 STATUS 里按任务号记 |
 | 没有验证的 | 继承条目在规划工作区之外被拒绝（2026-12-18 实测，D-311 修订）；mui 改私有之后的限额按 GitHub 公开的说明写，没有量过 | SP3 与 SP7 各自先做小的一步 |
 | 简洁（布局） | 成员直接放在根下时 omui 的根有 25 个以上的目录，mrender 20 个以上，README 被压到很下面 | 成员收进 `modules/`，根下不超过九个目录（§4.5）；mlibs 的路径因此一条不变 |
+
+## 14. 组织主页：架构与进度图（2026-12-18 补充）
+
+组织主页（`meng-engine/.github` 的 `profile/README.md`，GitHub 把它显示在组织首页）放两张图：系统的架构与分层，各仓库与模块的完成情况。两张图是整个项目的架构示意与工程进度，随完成情况定期更新；它们用 Meng Studio 制作，不手画。
+
+### 14.1 做法的次序（D-185）
+
+1. **原始性**：图是一个 omui 应用的视图，不是一张画。同一棵语义树出像素与 SVG，也给 Agent 读（`ui.snapshot`：每个仓库是一个带名字与数值的节点），所以“图上写的”与“Agent 读到的”是同一份事实。进度不由人填，由各仓库自己的事实读出：每个包的标注（稳定、预览、实验）、每个项目的收口清单（十项，`closure`），读法与 `docs/*/maturity.md`、`closure.md` 相同。
+2. **组合**：设计由 Meng Studio 的 Live Design 完成：Agent 用设计器的动词（`design.begin`、`design.edit`、`design.set`、`design.commit`）从 `omui new` 的模板一步步改到成稿，每一步是设计历史的一次提交，历史导出为重放（`design/architecture.replay.xdef.json`），可以回放成一段设计过程。设计与数据分开：`app/main.ts` 是设计，`app/progress.ts` 是生成的数据；数据刷新不动设计，设计改动不动数据。
+3. **业界做法**（低线）：Mermaid、Graphviz 手写的依赖图与徽章。它们画不出“同一份事实给人与 Agent”，数据也要手改。
+
+### 14.2 构成
+
+| 部分 | 位置 | 是什么 |
+|---|---|---|
+| 设计 | `system/org/design/app/main.ts` | 两块画板：`architecture`（架构与分层）与 `progress`（完成情况），一个仓库一张卡片，节点都有显式 ID |
+| 数据 | `system/org/design/app/progress.ts` | 生成：每个仓库的层、类别、一句话、主要模块、各标注的包数、收口清单的通过数与应通过数、数据的日期 |
+| 设计过程 | `design/start.ts`、`design/architecture.replay.xdef.json`、`tests/design_test.cpp` | 从模板经设计器的动词到成稿；测试把成稿与重放固定为基线（`OMUI_EXAMPLE_WRITE=1` 重写） |
+| 出图 | 程序 `org-picture` | 无头宿主载入应用，按画板的节点导出 SVG（文字为轮廓，不依赖字体）与 PNG |
+| 更新 | `meng-system org [--push]` | 读事实写 `progress.ts`，运行 `org-picture` 写 `system/org/profile/*.svg`；`--push` 把 `system/org` 推到 `meng-engine/.github` 的 `main` |
+
+### 14.3 布局与配色
+
+- **架构与分层**：自上而下是第 5 层（产品）到第 0 层（基础），左边一列是层号与类别，依赖只向下（一条贯穿的箭头）；每层一行，仓库是卡片（名字、一句话、主要模块）；右边一列是两个标准（openmui 规范、openas Agent 协议），所有层都按它们说话；最下面一条是核心思想：一棵语义树，多种渲染（像素、动画、无障碍、Agent、测试）。
+- **完成情况**：一个仓库一行，按层排列：包的标注堆叠条（稳定、预览、实验各占的比例与个数）、收口清单的十格（通过、欠、例外、不要求）、通过数与应通过数；页脚写数据的日期。
+- **配色**：底色 `#faf9f6`、正文墨色 `#1e1b4b`（与官网同一套）；类别色：基础 `#475569`、框架 `#4f46e5`、引擎 `#c2410c`、产品 `#047857`，卡片用它的浅色底与同色边；标注色：稳定 `#15803d`、预览 `#2563eb`、实验 `#d97706`；欠的格子是空心灰 `#cbd5e1`。
+
+### 14.4 更新与约束
+
+- 每轮切换推送（`cutover --push`）之后与每个节点运行一次 `meng-system org --push`；图与提交里只写数据日期与各仓库的事实，不出现开发仓库的名字与地址（D-319）。
+- 验收：`design_test`（设计历史从模板到成稿、重放与成稿固定）；`org-picture` 的 SVG 里每个仓库都有它的节点（`data-node`）；`progress.ts` 的数与 `closure.md`、`maturity.md` 一致（同一个读法）。
+- 决策 D-320：组织主页的两张图是 Meng Studio 设计的 omui 应用的视图，数据从仓库的事实生成，随切换与节点更新。

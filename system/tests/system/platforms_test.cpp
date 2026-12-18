@@ -1,11 +1,11 @@
-// mui-system platforms: the user documents' platform pages are the table's (docs/release.platforms.xdef.json), in
+// meng-system platforms: the user documents' platform pages are the table's (docs/release.platforms.xdef.json), in
 // English and Chinese; a status outside the four is refused.
 import std;
 import mcpplibs.mtest;
-import mui.system.platforms;
+import meng.system.platforms;
 
 using namespace mcpplibs::mtest;
-namespace platforms = mui::system::platforms;
+namespace platforms = meng::system::platforms;
 
 namespace {
 
@@ -30,7 +30,7 @@ static UTest cases{"devtools.platforms", [] {
             const auto written = platforms::page(table, language);
             expect(fatal(written.has_value())) << (written ? "" : written.error());
             expect(read(root() / "docs" / std::string(language) / "platforms.md") == *written)
-                << std::format("docs/{}/platforms.md is not current: run mui-system platforms", language);
+                << std::format("docs/{}/platforms.md is not current: run meng-system platforms", language);
         }
     };
 

@@ -69,7 +69,7 @@ dropped, so every dependency must be published too (mcpp `docs/12-binary-distrib
 therefore compiles every interface unit of the closure in either form; prebuilt libraries save the implementation
 units only.
 
-## 4. The templates' closure (`mui-system release index --list`)
+## 4. The templates' closure (`meng-system release index --list`)
 
 Roots (7, from `modules/projects/omui/templates/*/mcpp.toml.in` rendered as mcpp renders them): `omui.sdk`,
 `omui.build`, `omui.native`, `omui.entry.player`, `omui.player`, `omui.lang.js`, `omui.theme`. Closure over every

@@ -1,11 +1,11 @@
-// mui-system cutover (design 2026-12-17 §7, SP9): the train as train.xdef.json holds it — each repository at the commit
+// meng-system cutover (design 2026-12-17 §7, SP9): the train as train.xdef.json holds it — each repository at the commit
 // of its branch, lowest first, and the commit of mui it was exported from — read back as it was written.
 import std;
 import mcpplibs.mtest;
-import mui.system.cutover;
+import meng.system.cutover;
 
 using namespace mcpplibs::mtest;
-namespace cutover = mui::system::cutover;
+namespace cutover = meng::system::cutover;
 
 static UTest cases{"system.cutover", [] {
     "the train written and read back: its repositories in order, each at its commit"_test = [] {

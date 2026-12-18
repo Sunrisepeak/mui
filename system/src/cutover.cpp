@@ -1,16 +1,16 @@
-module mui.system.cutover;
+module meng.system.cutover;
 
 import std;
 import mcpplibs.os;
 import nlohmann.json;
 import mlibs.devtools.run;
-import mui.system.split;
+import meng.system.split;
 
-namespace mui::system::cutover {
+namespace meng::system::cutover {
 
 namespace fs = std::filesystem;
 namespace process = mlibs::devtools::run;
-namespace splitting = mui::system::split;
+namespace splitting = meng::system::split;
 using json = nlohmann::ordered_json;
 
 namespace {
@@ -73,7 +73,7 @@ std::string written(const Train& train) {
     json document;
     document["$format"] = "mui.train@1";
     document["about"] = "The system at one set of commits (design 2026-12-17 §4.4, D-296): each repository of the split, lowest first, at the "
-                        "commit of its branch that the repositories above it take (`mui-system cutover` writes it).";
+                        "commit of its branch that the repositories above it take (`meng-system cutover` writes it).";
     document["repositories"] = json::array();
     for (const auto& car : train.cars)
         document["repositories"].push_back(
@@ -184,4 +184,4 @@ int run(const fs::path& root, const Asked& asked) {
     return 0;
 }
 
-}  // namespace mui::system::cutover
+}  // namespace meng::system::cutover

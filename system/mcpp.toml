@@ -1,9 +1,9 @@
-# mui.system — the system's tool (design 2026-12-17 §4.4, §5.1, D-312): before the cut-over, every repository's
+# meng.system — the system's tool (design 2026-12-17 §4.4, §5.1, D-312): before the cut-over, every repository's
 # commands over the whole tree (mlibs.devtools' and each repository's own), and mui's: the export of each repository
 # by system.repos.xdef.ts (split, the drill), the release channel (release), the platforms' table (platforms) and CI's
-# matrix on this machine (local). Its program is mui-system.
+# matrix on this machine (local). Its program is meng-system.
 [package]
-namespace   = "mui"
+namespace   = "meng"
 name        = "system"
 version     = "0.1.0"
 description = "The system's tool: every repository's commands over the whole tree, the export of each, the release channel, the platforms' table"
@@ -16,7 +16,7 @@ separate = "product: the system's tool"
 lower = ["mlibs.xdef.tool"]  # lower-labelled parts it uses, each marked in its README
 kind = "tool"
 
-[targets.mui-system]
+[targets.meng-system]
 kind = "bin"
 main = "src/main.cpp"
 

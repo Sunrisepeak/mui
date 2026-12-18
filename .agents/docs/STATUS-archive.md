@@ -803,3 +803,10 @@ Order of the [wave-1 execution plan](2026-11-19-wave1-execution-plan.md) §6 (tw
 - Size is four of the six open reds (145, 148, 152, 166). Their levers are shared (one shader set, Wasm exceptions, i18n off nlohmann, toml++ at pack time): order them by how many reds each serves, not red by red.
 - Reuse: `check takeover`, `bench sites`, `site drive` and `check site path` each wait for a page in their own way; one `visit` in `omui.devtools.browser` when next touched. Red 164 (a long page scrolled) has no owner yet.
 - Measurement: FE3, FE4, RM1 and the sites carry "load 8–16"; one quiet session for every ledger rerun, with no other build running. At the node: confirmed reds to the archive (this file is at its limit).
+
+## Node records of the split (moved 2026-12-18)
+
+**N2 — SP1–SP3, local preflight (2026-12-18, at f05efe93); the matrix requested less `split` (N4's).**
+- Here, `ci test --profile ci` less omui.reflect and omui.entry.devhost: 174 of 175 members, 442 programs; block 12's `showcase.widget-breakout` did not plan — its test program and its executable were both `widget-breakout` after SP2's rename (mcpp's test-output-collision); its tests are `tests/game` since SP7 step 2, its 3 programs pass.
+- The drill's first findings, fixed in SP7 step 2: two library tests that swept the whole tree (catalogues: now lint `ops` in each repository; TypeScript: the repository it is in), three tests reading files across a repository's or a moved sibling's boundary.
+- Matrix 50125034789: lint green; the four test rows red at their build (clang's narrowing in `mlibs.text.subset`), Web red on `Audio` absent under node; both fixed in a232da63 (subset tests, page.test.mjs 35/35); Android cancelled. Rows rerun with N3.

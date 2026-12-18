@@ -10,7 +10,7 @@ export default defineOps({
   product: "video",
   module: "meng.video.tool",
   namespace: "meng::video::tool",
-  doc: "Films on exact frame and sample counts: render a description to WebM, Y4M, PNG or WAV, take a still, check a description, probe a file, show the timing. A view's frames are omui's, through a composition that adds them.",
+  doc: "Films on exact frame and sample counts: render a description to WebM, Y4M, PNG or WAV, take a still, check a description, probe a file, show the timing. A view's frames are omui's, through a composition that adds them. Each operation is the `video` command (`video.render` is `video render FILE --out OUT`): records out, exit 0 done, 1 failed with why, 2 a wrong command. A film of an omui view goes through meng (`meng video render x.view.xdef.json …`), which adds omui's view source.",
   generated: "src/catalog",
   operations: [
     {
@@ -74,6 +74,41 @@ export default defineOps({
       ],
       result: "json",
       cost: "instant",
+    },
+  ],
+  tasks: [
+    {
+      name: "line-up-frames-and-samples",
+      summary: "Say how frames and samples line up at the rate wanted",
+      doc: "`video.timing` first: 29.97 is 30000/1001, and five frames are exactly 8008 samples at 48 kHz.",
+      steps: [
+        { op: "video.timing", fps: "30000/1001", frames: 5 },
+      ],
+    },
+    {
+      name: "check-a-description",
+      summary: "Read what a description will make, or every problem at its line",
+      doc: "The description is `<name>.video.xdef.ts` (`defineVideo`): size, rate, length, where the frames come from (the sync card, PNG files by pattern) and the sound. `video.check` answers every problem at its line, or what it will make (size, rate, frames, samples a frame).",
+      steps: [
+        { op: "video.check", file: "site/design/main.show.video.xdef.json" },
+      ],
+    },
+    {
+      name: "look-at-a-moment",
+      summary: "Take a still at a moment that matters",
+      doc: "`video.still` at the moments that matter, and look at them.",
+      steps: [
+        { op: "video.still", file: "site/design/main.show.video.xdef.json", at: 0.5, out: "still.png" },
+      ],
+    },
+    {
+      name: "make-the-film-and-probe-it",
+      summary: "Render a description to a file and read back what it holds",
+      doc: "`video.render` to `x.webm` (or y4m, wav, shots/): the answer names each file with its size and hash, and how much faster than real time it ran. `video.probe` the result: the frame count and sample count are the description's exactly, and a WebM says VP9, Opus and BT.709. With one encoder thread (the default) the same description gives the same video bytes everywhere, so the hash a test depends on can be pinned. Keep the commands, the files and their hashes.",
+      steps: [
+        { op: "video.render", file: "site/design/main.show.video.xdef.json", out: "out/x.webm" },
+        { op: "video.probe", file: "out/x.webm" },
+      ],
     },
   ],
 });

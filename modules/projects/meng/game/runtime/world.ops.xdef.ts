@@ -11,7 +11,7 @@ export default defineOps({
   module: "meng.runtime",
   namespace: "meng::runtime",
   generated: "src",
-  doc: "Observe a game running on its own, play it as a person does, step and seek its time, and ask what would be.",
+  doc: "Observe a game running on its own, play it as a person does, step and seek its time, and ask what would be. A game's endpoint is listed by name with the interface `meng.world@0.1`; ask `subjects` first: the subject `world` says what it can do (observation, control, time, preview) and what it cannot yet (causes, history). What the game draws is its renderer's (mrender) and, in a window, omui's; why a state is what it is comes with the kernels' records of causes. A game shown in omui is played through the same actions (`meng.ui`, the bridge).",
   operations: [
     {
       name: "world.observe",
@@ -90,6 +90,7 @@ export default defineOps({
     {
       name: "look-at-the-game",
       summary: "Read what a player is shown and where the game's time is",
+      doc: "`world.state` says the frame, the state's hash, and whether the agent steps the game or its owner's clock does. `world.observe` says what a player is shown, on the tier played on: `human` is shown what a person sees and acts as a person can; `assist` is privileged and is not a fair player. Look first, and decide on that frame.",
       steps: [
         { op: "world.observe" },
         { op: "world.state" },
@@ -98,6 +99,7 @@ export default defineOps({
     {
       name: "play-a-moment",
       summary: "Hold an axis as a player does, play half a second, and look again",
+      doc: "Act with `world.act`, saying the frame decided on (`seen`). Its answer says the frame from which the state shows it (`effective`): on the `human` tier no sooner than a tenth of a second after `seen`. An action holds, like a key, until the next; a press is a change from not held to held. Where the agent steps the game, `world.step` plays it on: step past `effective` before judging what the action did. Where the owner's clock steps it, observe again instead. A refused action says why (more often than the tier allows, a frame not yet played): slow down or observe again, do not repeat it.",
       steps: [
         { op: "world.act", axis: [1] },
         { op: "world.step", steps: 30 },
@@ -115,8 +117,19 @@ export default defineOps({
     {
       name: "ask-before-acting",
       summary: "See where an action would lead some steps ahead, the game itself untouched",
+      doc: "Before an action whose outcome matters, ask `world.branch` what would be some steps ahead holding it: the future's view, the game itself untouched, and its hash is the hash of the same steps played. Compare two branches rather than trying one and seeking back.",
       steps: [
         { op: "world.branch", steps: 30, axis: [1] },
+        { op: "world.state" },
+      ],
+    },
+    {
+      name: "go-back-and-try-otherwise",
+      summary: "Play on, return to an earlier frame and play from there as a new branch",
+      doc: "To try otherwise, `world.seek` back to a frame within the history kept: what is played from there is a new branch, and what was held is let go. The same requests at the same frames give the same hash: play a sequence twice and compare `world.state`. Keep the frames, the actions and the hashes: they are the replay.",
+      steps: [
+        { op: "world.step", steps: 30 },
+        { op: "world.seek", frame: 0 },
         { op: "world.state" },
       ],
     },

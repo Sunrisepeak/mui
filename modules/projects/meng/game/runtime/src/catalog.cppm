@@ -59,7 +59,7 @@ inline constexpr std::array<mlibs::control::Way, 1> next_world_seek{{
     {"read where the game's time is", "{\"op\":\"world.state\"}"},
 }};
 
-// Observe a game running on its own, play it as a person does, step and seek its time, and ask what would be.
+// Observe a game running on its own, play it as a person does, step and seek its time, and ask what would be. A game's endpoint is listed by name with the interface `meng.world@0.1`; ask `subjects` first: the subject `world` says what it can do (observation, control, time, preview) and what it cannot yet (causes, history). What the game draws is its renderer's (mrender) and, in a window, omui's; why a state is what it is comes with the kernels' records of causes. A game shown in omui is played through the same actions (`meng.ui`, the bridge).
 inline constexpr std::array<mlibs::control::CatalogEntry, 6> catalog{{
     {{"world.observe", openas::Effect::read, false}, "What a player on this tier is shown at this frame, with the frame and the state's hash", {}, "json", mlibs::control::Cost::instant, "", false, false, false, examples_world_observe},
     {{"world.state", openas::Effect::read, false}, "The frame, the state's hash, whether the game is over, and the frames it can be sought within", {}, "json", mlibs::control::Cost::instant, "", false, false, false, examples_world_state},
@@ -86,23 +86,29 @@ inline constexpr std::array<std::string_view, 2> steps_ask_before_acting{{
     "{\"op\":\"world.branch\",\"steps\":30,\"axis\":[1]}",
     "{\"op\":\"world.state\"}",
 }};
-inline constexpr std::array<mlibs::control::Task, 4> guide_tasks{{
-    {"look-at-the-game", "Read what a player is shown and where the game's time is", steps_look_at_the_game},
-    {"play-a-moment", "Hold an axis as a player does, play half a second, and look again", steps_play_a_moment},
-    {"watch-it-change", "Hold an axis and read what the player is shown every ten steps while half a second is played: one request for the whole stretch (`watch` takes a place in the view, as \"/score\"; \"\" is all of it)", steps_watch_it_change},
-    {"ask-before-acting", "See where an action would lead some steps ahead, the game itself untouched", steps_ask_before_acting},
+inline constexpr std::array<std::string_view, 3> steps_go_back_and_try_otherwise{{
+    "{\"op\":\"world.step\",\"steps\":30}",
+    "{\"op\":\"world.seek\",\"frame\":0}",
+    "{\"op\":\"world.state\"}",
 }};
-inline constexpr mlibs::control::Guide guide{"Observe a game running on its own, play it as a person does, step and seek its time, and ask what would be.", guide_tasks};
+inline constexpr std::array<mlibs::control::Task, 5> guide_tasks{{
+    {"look-at-the-game", "Read what a player is shown and where the game's time is", steps_look_at_the_game, "`world.state` says the frame, the state's hash, and whether the agent steps the game or its owner's clock does. `world.observe` says what a player is shown, on the tier played on: `human` is shown what a person sees and acts as a person can; `assist` is privileged and is not a fair player. Look first, and decide on that frame."},
+    {"play-a-moment", "Hold an axis as a player does, play half a second, and look again", steps_play_a_moment, "Act with `world.act`, saying the frame decided on (`seen`). Its answer says the frame from which the state shows it (`effective`): on the `human` tier no sooner than a tenth of a second after `seen`. An action holds, like a key, until the next; a press is a change from not held to held. Where the agent steps the game, `world.step` plays it on: step past `effective` before judging what the action did. Where the owner's clock steps it, observe again instead. A refused action says why (more often than the tier allows, a frame not yet played): slow down or observe again, do not repeat it."},
+    {"watch-it-change", "Hold an axis and read what the player is shown every ten steps while half a second is played: one request for the whole stretch (`watch` takes a place in the view, as \"/score\"; \"\" is all of it)", steps_watch_it_change},
+    {"ask-before-acting", "See where an action would lead some steps ahead, the game itself untouched", steps_ask_before_acting, "Before an action whose outcome matters, ask `world.branch` what would be some steps ahead holding it: the future's view, the game itself untouched, and its hash is the hash of the same steps played. Compare two branches rather than trying one and seeking back."},
+    {"go-back-and-try-otherwise", "Play on, return to an earlier frame and play from there as a new branch", steps_go_back_and_try_otherwise, "To try otherwise, `world.seek` back to a frame within the history kept: what is played from there is a new branch, and what was held is let go. The same requests at the same frames give the same hash: play a sequence twice and compare `world.state`. Keep the frames, the actions and the hashes: they are the replay."},
+}};
+inline constexpr mlibs::control::Guide guide{"Observe a game running on its own, play it as a person does, step and seek its time, and ask what would be. A game's endpoint is listed by name with the interface `meng.world@0.1`; ask `subjects` first: the subject `world` says what it can do (observation, control, time, preview) and what it cannot yet (causes, history). What the game draws is its renderer's (mrender) and, in a window, omui's; why a state is what it is comes with the kernels' records of causes. A game shown in omui is played through the same actions (`meng.ui`, the bridge).", guide_tasks};
 }  // namespace meng::runtime
 
 // The listing (world.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace meng::runtime::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "6705\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8931\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "world",
-  "doc": "Observe a game running on its own, play it as a person does, step and seek its time, and ask what would be.",
+  "doc": "Observe a game running on its own, play it as a person does, step and seek its time, and ask what would be. A game's endpoint is listed by name with the interface `meng.world@0.1`; ask `subjects` first: the subject `world` says what it can do (observation, control, time, preview) and what it cannot yet (causes, history). What the game draws is its renderer's (mrender) and, in a window, omui's; why a state is what it is comes with the kernels' records of causes. A game shown in omui is played through the same actions (`meng.ui`, the bridge).",
   "tools": [
     {"name": "world.observe", "description": "What a player on this tier is shown at this frame, with the frame and the state's hash", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"world.observe"}],
@@ -132,11 +138,11 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "6705\0" "" R"lis
     {"name": "assist", "view": "full", "reaction_ms": 0, "actions_per_second": 0, "doc": "Privileged: shown everything, no reaction time, no limit.", "operations": ["world.observe", "world.state", "world.act", "world.step", "world.seek", "world.branch"]}
   ],
   "tasks": [
-    {"name": "look-at-the-game", "summary": "Read what a player is shown and where the game's time is", "steps": [
+    {"name": "look-at-the-game", "summary": "Read what a player is shown and where the game's time is", "doc": "`world.state` says the frame, the state's hash, and whether the agent steps the game or its owner's clock does. `world.observe` says what a player is shown, on the tier played on: `human` is shown what a person sees and acts as a person can; `assist` is privileged and is not a fair player. Look first, and decide on that frame.", "steps": [
       {"op":"world.observe"},
       {"op":"world.state"}
     ]},
-    {"name": "play-a-moment", "summary": "Hold an axis as a player does, play half a second, and look again", "steps": [
+    {"name": "play-a-moment", "summary": "Hold an axis as a player does, play half a second, and look again", "doc": "Act with `world.act`, saying the frame decided on (`seen`). Its answer says the frame from which the state shows it (`effective`): on the `human` tier no sooner than a tenth of a second after `seen`. An action holds, like a key, until the next; a press is a change from not held to held. Where the agent steps the game, `world.step` plays it on: step past `effective` before judging what the action did. Where the owner's clock steps it, observe again instead. A refused action says why (more often than the tier allows, a frame not yet played): slow down or observe again, do not repeat it.", "steps": [
       {"op":"world.act","axis":[1]},
       {"op":"world.step","steps":30},
       {"op":"world.observe"}
@@ -145,8 +151,13 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "6705\0" "" R"lis
       {"op":"world.act","axis":[1]},
       {"op":"world.step","steps":30,"watch":"","every":10}
     ]},
-    {"name": "ask-before-acting", "summary": "See where an action would lead some steps ahead, the game itself untouched", "steps": [
+    {"name": "ask-before-acting", "summary": "See where an action would lead some steps ahead, the game itself untouched", "doc": "Before an action whose outcome matters, ask `world.branch` what would be some steps ahead holding it: the future's view, the game itself untouched, and its hash is the hash of the same steps played. Compare two branches rather than trying one and seeking back.", "steps": [
       {"op":"world.branch","steps":30,"axis":[1]},
+      {"op":"world.state"}
+    ]},
+    {"name": "go-back-and-try-otherwise", "summary": "Play on, return to an earlier frame and play from there as a new branch", "doc": "To try otherwise, `world.seek` back to a frame within the history kept: what is played from there is a new branch, and what was held is let go. The same requests at the same frames give the same hash: play a sequence twice and compare `world.state`. Keep the frames, the actions and the hashes: they are the replay.", "steps": [
+      {"op":"world.step","steps":30},
+      {"op":"world.seek","frame":0},
       {"op":"world.state"}
     ]}
   ]
@@ -155,5 +166,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "6705\0" "" R"lis
 }  // namespace meng::runtime::carried
 
 export namespace meng::runtime {
-inline constexpr std::string_view listing{carried::listing + 22, 6705};
+inline constexpr std::string_view listing{carried::listing + 22, 8931};
 }  // namespace meng::runtime

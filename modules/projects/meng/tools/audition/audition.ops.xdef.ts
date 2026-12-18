@@ -8,7 +8,7 @@ export default defineOps({
   product: "audition",
   module: "meng.audition",
   namespace: "meng::audition",
-  doc: "A timeline's gain automation heard and seen, offline: the curve drives a real audio bus under a reference tone, and a headless omui view shows it frame by frame — a WAV, a contact sheet, an animation and a report.",
+  doc: "A timeline's gain automation heard and seen, offline: the curve drives a real audio bus under a reference tone, and a headless omui view shows it frame by frame — a WAV, a contact sheet, an animation and a report. The operation is `meng audition.automation FILE --track T --clip C --out PREFIX`: one report out; exit 0 done, 1 failed with why, 2 a wrong request.",
   generated: "src/catalog",
   operations: [
     {
@@ -27,6 +27,16 @@ export default defineOps({
       result: "json",
       cost: "heavy",
       undo: "delete the files written",
+    },
+  ],
+  tasks: [
+    {
+      name: "audition-a-gain-curve",
+      summary: "Hear and see a clip's gain automation offline and check it follows its keys",
+      doc: "Name the track and clip exactly as the timeline does; the property is `gain` unless the clip keys another. Run it with `seconds` covering the clip and `fps` at the timeline's rate. The report's `observations` give the gain at each frame's time, which follows the keys (holds where a key holds, eases where it eases). The contact sheet (`PREFIX.png`) and the animation (`PREFIX.webp`) show the playhead and the level moving as the curve does. The sound (`PREFIX.wav`, its `pcm_hash`) is the same at any `fps`: the view only reads. The timeline is the one being worked on.",
+      steps: [
+        { op: "audition.automation", file: "curve.timeline.xdef.ts", track: "music", clip: "fade", out: "out/fade", seconds: 2, fps: 60 },
+      ],
     },
   ],
 });

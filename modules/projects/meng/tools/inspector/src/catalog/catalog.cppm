@@ -62,64 +62,146 @@ inline constexpr std::array<mlibs::control::Parameter, 2> parameters_motion_set{
 inline constexpr std::array<mlibs::control::Parameter, 1> parameters_motion_save{{
     {"file", "path", "", true},
 }};
+inline constexpr std::array<std::string_view, 1> examples_cellular_describe{{
+    "{\"op\":\"cellular.describe\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_cellular_snapshot{{
+    "{\"op\":\"cellular.snapshot\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_cellular_project{{
+    "{\"op\":\"cellular.project\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_cellular_config{{
+    "{\"op\":\"cellular.config\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_cellular_inspect{{
+    "{\"op\":\"cellular.inspect\",\"x\":45,\"y\":24}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_cellular_paint{{
+    "{\"op\":\"cellular.paint\",\"x\":45,\"y\":24,\"radius\":1,\"brush\":\"spark\",\"revision\":{\"$last\":\"/revision\"}}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_cellular_advance{{
+    "{\"op\":\"cellular.advance\",\"count\":10}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_cellular_seek{{
+    "{\"op\":\"cellular.seek\",\"frame\":0}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_motion_open{{
+    "{\"op\":\"motion.open\",\"file\":\"modules/projects/hanim/studio/examples/bounce.animation.xdef.json\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_motion_seek{{
+    "{\"op\":\"motion.seek\",\"time\":0.5}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_motion_at{{
+    "{\"op\":\"motion.at\",\"time\":0.5,\"object\":\"ball\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_motion_knobs{{
+    "{\"op\":\"motion.knobs\",\"where\":\"/program/items/0\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_motion_set{{
+    "{\"op\":\"motion.set\",\"where\":\"/program/items/0/duration\",\"value\":1.6}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_motion_undo{{
+    "{\"op\":\"motion.undo\"}",
+}};
 
-// Read, edit, step and replay the Inspector's cellular material field; look at, point into and tune a hanim animation document.
+// Read, edit, step and replay the Inspector's cellular material field; look at, point into and tune a hanim animation document. The operations are the application's verbs: `{"op": "invoke", "verb": "cellular.paint", "args": {…}}` over the agent endpoint (`--cellular --headless --serve`), or a batch file (`--cellular-batch`, see docs/cellular.md). Reading the Inspector's other side, another application's tree, is the UI's operations (omui's catalog). The rules run in `meng.cellular`: this workspace is not another simulator. GPU-resident fields, sparse worlds and partial refresh are the field-presentation work (plan §6.10).
 inline constexpr std::array<mlibs::control::CatalogEntry, 22> catalog{{
-    {{"cellular.describe", openas::Effect::read, false}, "Discover the integer rule project format, budgets and editing SOP.", {}, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
-    {{"cellular.snapshot", openas::Effect::read, false}, "Read revision, simulation tick, replay frame, brushes and current state hash.", {}, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
-    {{"cellular.project", openas::Effect::read, false}, "Export the current state as a reloadable cellular project; history is not serialized.", {}, "json", mlibs::control::Cost::bounded, "", false, false, false, {}},
-    {{"cellular.config", openas::Effect::read, false}, "Read editable rules, palette, brushes, rate and boundary.", {}, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
-    {{"cellular.inspect", openas::Effect::read, false}, "Read all channels of one cell at x/y.", parameters_cellular_inspect, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
+    {{"cellular.describe", openas::Effect::read, false}, "Discover the integer rule project format, budgets and editing SOP.", {}, "json", mlibs::control::Cost::instant, "", false, false, false, examples_cellular_describe},
+    {{"cellular.snapshot", openas::Effect::read, false}, "Read revision, simulation tick, replay frame, brushes and current state hash.", {}, "json", mlibs::control::Cost::instant, "", false, false, false, examples_cellular_snapshot},
+    {{"cellular.project", openas::Effect::read, false}, "Export the current state as a reloadable cellular project; history is not serialized.", {}, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_cellular_project},
+    {{"cellular.config", openas::Effect::read, false}, "Read editable rules, palette, brushes, rate and boundary.", {}, "json", mlibs::control::Cost::instant, "", false, false, false, examples_cellular_config},
+    {{"cellular.inspect", openas::Effect::read, false}, "Read all channels of one cell at x/y.", parameters_cellular_inspect, "json", mlibs::control::Cost::instant, "", false, false, false, examples_cellular_inspect},
     {{"cellular.load", openas::Effect::reversible, false}, "Validate and load a project atomically; starts a new replay history.", parameters_cellular_load, "json", mlibs::control::Cost::bounded, "ui.undo restores the field before it", false, true, false, {}},
     {{"cellular.configure", openas::Effect::reversible, false}, "Validate an edited rule/palette configuration over the current field.", parameters_cellular_configure, "json", mlibs::control::Cost::bounded, "ui.undo restores the configuration before it", false, true, false, {}},
-    {{"cellular.paint", openas::Effect::reversible, false}, "Paint an integer-radius brush at x/y; records an input without advancing simulation time.", parameters_cellular_paint, "json", mlibs::control::Cost::instant, "ui.undo restores the cells before it", false, true, false, {}},
-    {{"cellular.advance", openas::Effect::reversible, false}, "Advance 1..120 fixed simulation steps; retained history can be sought.", parameters_cellular_advance, "json", mlibs::control::Cost::bounded, "cellular.seek to the frame cellular.snapshot read before", false, false, false, {}},
-    {{"cellular.seek", openas::Effect::reversible, false}, "Restore a retained replay frame exactly, including paint inputs.", parameters_cellular_seek, "json", mlibs::control::Cost::bounded, "cellular.seek to the frame before", false, false, false, {}},
+    {{"cellular.paint", openas::Effect::reversible, false}, "Paint an integer-radius brush at x/y; records an input without advancing simulation time.", parameters_cellular_paint, "json", mlibs::control::Cost::instant, "ui.undo restores the cells before it", false, true, false, examples_cellular_paint},
+    {{"cellular.advance", openas::Effect::reversible, false}, "Advance 1..120 fixed simulation steps; retained history can be sought.", parameters_cellular_advance, "json", mlibs::control::Cost::bounded, "cellular.seek to the frame cellular.snapshot read before", false, false, false, examples_cellular_advance},
+    {{"cellular.seek", openas::Effect::reversible, false}, "Restore a retained replay frame exactly, including paint inputs.", parameters_cellular_seek, "json", mlibs::control::Cost::bounded, "cellular.seek to the frame before", false, false, false, examples_cellular_seek},
     {{"cellular.reset", openas::Effect::reversible, false}, "Restore this project's initial state; starts a new replay history.", parameters_cellular_reset, "json", mlibs::control::Cost::instant, "ui.undo restores the field before it", false, true, false, {}},
     {{"cellular.play", openas::Effect::reversible, false}, "Start or stop live playback; continuation rechecks the initiating Agent authority.", parameters_cellular_play, "json", mlibs::control::Cost::instant, "cellular.play with the other enabled", false, false, false, {}},
     {{"motion.snapshot", openas::Effect::read, false}, "The workbench now: the document's file, its length, the moment shown, the step being tuned, how many changes can be undone and redone.", {}, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
     {{"motion.document", openas::Effect::read, false}, "The animation document as it is now (its JSON).", {}, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
-    {{"motion.open", openas::Effect::reversible, false}, "Open a hanim animation document from a file or its text; its problems refuse it (what was open stays).", parameters_motion_open, "json", mlibs::control::Cost::instant, "motion.open with the document that was open", false, false, false, {}},
-    {{"motion.seek", openas::Effect::reversible, false}, "Show the stage at a moment (seconds, clamped to the animation's length).", parameters_motion_seek, "json", mlibs::control::Cost::instant, "motion.seek to the moment shown before", false, false, false, {}},
-    {{"motion.at", openas::Effect::read, false}, "The steps that govern a moment (of an object, if given), innermost first: each one's JSON pointer, kind, start, end, how far through, the objects it moves.", parameters_motion_at, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
-    {{"motion.knobs", openas::Effect::read, false}, "A step's numbers, words and switches — what a person tunes — each with its JSON pointer and value.", parameters_motion_knobs, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
-    {{"motion.set", openas::Effect::reversible, false}, "One value at a JSON pointer; the document read again whole — refused with its problems, nothing changed, when it does not read. One step of the workbench's history.", parameters_motion_set, "json", mlibs::control::Cost::instant, "motion.undo", false, false, false, {}},
-    {{"motion.undo", openas::Effect::reversible, false}, "Take back the last change.", {}, "json", mlibs::control::Cost::instant, "motion.redo", false, false, false, {}},
+    {{"motion.open", openas::Effect::reversible, false}, "Open a hanim animation document from a file or its text; its problems refuse it (what was open stays).", parameters_motion_open, "json", mlibs::control::Cost::instant, "motion.open with the document that was open", false, false, false, examples_motion_open},
+    {{"motion.seek", openas::Effect::reversible, false}, "Show the stage at a moment (seconds, clamped to the animation's length).", parameters_motion_seek, "json", mlibs::control::Cost::instant, "motion.seek to the moment shown before", false, false, false, examples_motion_seek},
+    {{"motion.at", openas::Effect::read, false}, "The steps that govern a moment (of an object, if given), innermost first: each one's JSON pointer, kind, start, end, how far through, the objects it moves.", parameters_motion_at, "json", mlibs::control::Cost::instant, "", false, false, false, examples_motion_at},
+    {{"motion.knobs", openas::Effect::read, false}, "A step's numbers, words and switches — what a person tunes — each with its JSON pointer and value.", parameters_motion_knobs, "json", mlibs::control::Cost::instant, "", false, false, false, examples_motion_knobs},
+    {{"motion.set", openas::Effect::reversible, false}, "One value at a JSON pointer; the document read again whole — refused with its problems, nothing changed, when it does not read. One step of the workbench's history.", parameters_motion_set, "json", mlibs::control::Cost::instant, "motion.undo", false, false, false, examples_motion_set},
+    {{"motion.undo", openas::Effect::reversible, false}, "Take back the last change.", {}, "json", mlibs::control::Cost::instant, "motion.redo", false, false, false, examples_motion_undo},
     {{"motion.redo", openas::Effect::reversible, false}, "Put back the last change taken back.", {}, "json", mlibs::control::Cost::instant, "motion.undo", false, false, false, {}},
     {{"motion.save", openas::Effect::irreversible, false}, "Write the document as it is now to its file (or the file given).", parameters_motion_save, "json", mlibs::control::Cost::instant, "none: the file is written over (keep a copy, or save elsewhere)", false, false, false, {}},
 }};
 
-inline constexpr mlibs::control::Guide guide{"Read, edit, step and replay the Inspector's cellular material field; look at, point into and tune a hanim animation document.", {}};
+inline constexpr std::array<std::string_view, 2> steps_read_the_field{{
+    "{\"op\":\"cellular.describe\"}",
+    "{\"op\":\"cellular.snapshot\"}",
+}};
+inline constexpr std::array<std::string_view, 1> steps_edit_the_rules{{
+    "{\"op\":\"cellular.config\"}",
+}};
+inline constexpr std::array<std::string_view, 4> steps_paint_step_and_look{{
+    "{\"op\":\"cellular.snapshot\"}",
+    "{\"op\":\"cellular.paint\",\"x\":45,\"y\":24,\"radius\":1,\"brush\":\"spark\",\"revision\":{\"$last\":\"/revision\"}}",
+    "{\"op\":\"cellular.advance\",\"count\":10}",
+    "{\"op\":\"cellular.inspect\",\"x\":45,\"y\":24}",
+}};
+inline constexpr std::array<std::string_view, 2> steps_go_back_and_save{{
+    "{\"op\":\"cellular.seek\",\"frame\":0}",
+    "{\"op\":\"cellular.project\"}",
+}};
+inline constexpr std::array<std::string_view, 6> steps_tune_a_motion{{
+    "{\"op\":\"motion.open\",\"file\":\"modules/projects/hanim/studio/examples/bounce.animation.xdef.json\"}",
+    "{\"op\":\"motion.at\",\"time\":0.5,\"object\":\"ball\"}",
+    "{\"op\":\"motion.knobs\",\"where\":\"/program/items/0\"}",
+    "{\"op\":\"motion.set\",\"where\":\"/program/items/0/duration\",\"value\":1.6}",
+    "{\"op\":\"motion.seek\",\"time\":0.5}",
+    "{\"op\":\"motion.undo\"}",
+}};
+inline constexpr std::array<mlibs::control::Task, 5> guide_tasks{{
+    {"read-the-field", "Read the project format and limits, then the revision, tick and state hash", steps_read_the_field, "`cellular.describe` gives the project format, the limits, the operations and the SOP. `cellular.snapshot` gives the revision, the tick, the replay range, the brushes and the state hash. Pass that `revision` with every change: a stale one is refused, so two agents cannot overwrite each other unseen."},
+    {"edit-the-rules", "Read the rules, palette and brushes, to load a project or configure them over the field", steps_edit_the_rules, "`cellular.load` a `*.cellular.xdef.json` project, or `cellular.configure` its rules, palette, brushes, rate or boundary over the current field; both validate before anything is replaced. `cellular.config` reads what is editable."},
+    {"paint-step-and-look", "Paint with a named brush, step, and read a cell between the steps", steps_paint_step_and_look, "`cellular.paint` (x, y, radius 0..8, a brush) records an input at the current tick; it is not a tick. `cellular.advance` steps 1..120 ticks; `cellular.play` is only for live playback with a host attached. Look between: `cellular.inspect` a cell's channels, and the host's `capture` for the pixels, every tick when a reaction's boundary matters. The frames captured show the change meant, not only its end."},
+    {"go-back-and-save", "Return to a retained frame, then export the field as a project", steps_go_back_and_save, "`cellular.seek` goes to a retained frame, exactly, inputs included; `ui.undo` takes back a load, configure, paint or reset. `cellular.project` exports the field as a reloadable project. Loaded in a fresh session and advanced the same ticks, it gives the same `state_hash`. Keep the operations, their revisions and receipts, and the hashes of the frames."},
+    {"tune-a-motion", "Open an animation document, find the step that governs a moment, set one value and look again", steps_tune_a_motion, "`motion.open` takes a hanim animation document; its problems refuse it. When the person points at a moment (and an object), such as \"too slow here\" or \"this bounce is too high\", `motion.at` gives the steps that govern it, innermost first, and `motion.knobs` the innermost one's numbers, words and switches, each with its JSON pointer. `motion.set` sets one value; a value the document does not take is refused with its problems and nothing changes. Show the person the same moment after (`motion.seek` and the host's `capture`); `motion.undo` takes it back. A matter of taste (how high, how long) is the person's: offer a few values (`hanim document.vary`), and set the one they choose. `motion.save` writes the file over: it asks the person first."},
+}};
+inline constexpr mlibs::control::Guide guide{"Read, edit, step and replay the Inspector's cellular material field; look at, point into and tune a hanim animation document. The operations are the application's verbs: `{\"op\": \"invoke\", \"verb\": \"cellular.paint\", \"args\": {…}}` over the agent endpoint (`--cellular --headless --serve`), or a batch file (`--cellular-batch`, see docs/cellular.md). Reading the Inspector's other side, another application's tree, is the UI's operations (omui's catalog). The rules run in `meng.cellular`: this workspace is not another simulator. GPU-resident fields, sparse worlds and partial refresh are the field-presentation work (plan §6.10).", guide_tasks};
 }  // namespace meng::inspector
 
 // The listing (inspector.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace meng::inspector::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "9938\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "14931\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "inspector",
-  "doc": "Read, edit, step and replay the Inspector's cellular material field; look at, point into and tune a hanim animation document.",
+  "doc": "Read, edit, step and replay the Inspector's cellular material field; look at, point into and tune a hanim animation document. The operations are the application's verbs: `{\"op\": \"invoke\", \"verb\": \"cellular.paint\", \"args\": {…}}` over the agent endpoint (`--cellular --headless --serve`), or a batch file (`--cellular-batch`, see docs/cellular.md). Reading the Inspector's other side, another application's tree, is the UI's operations (omui's catalog). The rules run in `meng.cellular`: this workspace is not another simulator. GPU-resident fields, sparse worlds and partial refresh are the field-presentation work (plan §6.10).",
   "tools": [
     {"name": "cellular.describe", "description": "Discover the integer rule project format, budgets and editing SOP.", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"cellular.describe"}],
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "cellular.snapshot", "description": "Read revision, simulation tick, replay frame, brushes and current state hash.", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"cellular.snapshot"}],
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "cellular.project", "description": "Export the current state as a reloadable cellular project; history is not serialized.", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"cellular.project"}],
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "cellular.config", "description": "Read editable rules, palette, brushes, rate and boundary.", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"cellular.config"}],
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "cellular.inspect", "description": "Read all channels of one cell at x/y.", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"cellular.inspect","x":45,"y":24}],
      "inputSchema": {"type": "object", "properties": {"x": {"type": "integer"}, "y": {"type": "integer"}}, "required": ["x", "y"]}},
     {"name": "cellular.load", "description": "Validate and load a project atomically; starts a new replay history.", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "ui.undo restores the field before it", "undoable": true, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"project": {"description": "a *.cellular.xdef.json project"}, "revision": {"type": "integer", "description": "the revision it was read at (stale ones are refused)"}}, "required": ["project"]}},
     {"name": "cellular.configure", "description": "Validate an edited rule/palette configuration over the current field.", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "ui.undo restores the configuration before it", "undoable": true, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"config": {"description": "name, rate, boundary, rules, palette and/or brushes"}, "revision": {"type": "integer"}}, "required": ["config"]}},
     {"name": "cellular.paint", "description": "Paint an integer-radius brush at x/y; records an input without advancing simulation time.", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "ui.undo restores the cells before it", "undoable": true, "cancellable": false, "result": "json",
+     "examples": [{"op":"cellular.paint","x":45,"y":24,"radius":1,"brush":"spark","revision":{"$last":"/revision"}}],
      "inputSchema": {"type": "object", "properties": {"x": {"type": "integer"}, "y": {"type": "integer"}, "radius": {"type": "integer", "description": "0 to 8"}, "brush": {"type": "string", "description": "a brush ID cellular.config lists"}, "revision": {"type": "integer"}}, "required": ["x", "y", "radius", "brush"]}},
     {"name": "cellular.advance", "description": "Advance 1..120 fixed simulation steps; retained history can be sought.", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "cellular.seek to the frame cellular.snapshot read before", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"cellular.advance","count":10}],
      "inputSchema": {"type": "object", "properties": {"count": {"type": "integer", "description": "1 to 120"}, "revision": {"type": "integer"}}, "required": ["count"]}},
     {"name": "cellular.seek", "description": "Restore a retained replay frame exactly, including paint inputs.", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "cellular.seek to the frame before", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"cellular.seek","frame":0}],
      "inputSchema": {"type": "object", "properties": {"frame": {"type": "integer", "description": "within the retained history"}, "revision": {"type": "integer"}}, "required": ["frame"]}},
     {"name": "cellular.reset", "description": "Restore this project's initial state; starts a new replay history.", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "ui.undo restores the field before it", "undoable": true, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"revision": {"type": "integer"}}, "required": []}},
@@ -130,27 +212,60 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "9938\0" "" R"lis
     {"name": "motion.document", "description": "The animation document as it is now (its JSON).", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "motion.open", "description": "Open a hanim animation document from a file or its text; its problems refuse it (what was open stays).", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "motion.open with the document that was open", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"motion.open","file":"modules/projects/hanim/studio/examples/bounce.animation.xdef.json"}],
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}, "text": {"type": "string", "description": "the document itself, instead of a file"}}, "required": []}},
     {"name": "motion.seek", "description": "Show the stage at a moment (seconds, clamped to the animation's length).", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "motion.seek to the moment shown before", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"motion.seek","time":0.5}],
      "inputSchema": {"type": "object", "properties": {"time": {"type": "number"}}, "required": ["time"]}},
     {"name": "motion.at", "description": "The steps that govern a moment (of an object, if given), innermost first: each one's JSON pointer, kind, start, end, how far through, the objects it moves.", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"motion.at","time":0.5,"object":"ball"}],
      "inputSchema": {"type": "object", "properties": {"time": {"type": "number", "description": "seconds (default: the moment shown)"}, "object": {"type": "string"}}, "required": []}},
     {"name": "motion.knobs", "description": "A step's numbers, words and switches — what a person tunes — each with its JSON pointer and value.", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"motion.knobs","where":"/program/items/0"}],
      "inputSchema": {"type": "object", "properties": {"where": {"type": "string", "description": "the step's JSON pointer (default: the step being tuned)"}}, "required": []}},
     {"name": "motion.set", "description": "One value at a JSON pointer; the document read again whole — refused with its problems, nothing changed, when it does not read. One step of the workbench's history.", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "motion.undo", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"motion.set","where":"/program/items/0/duration","value":1.6}],
      "inputSchema": {"type": "object", "properties": {"where": {"type": "string", "description": "the value's JSON pointer, e.g. /program/items/0/duration"}, "value": {}}, "required": ["where", "value"]}},
     {"name": "motion.undo", "description": "Take back the last change.", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "motion.redo", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"motion.undo"}],
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "motion.redo", "description": "Put back the last change taken back.", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "motion.undo", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "motion.save", "description": "Write the document as it is now to its file (or the file given).", "effect": "irreversible", "person": false, "delegated": false, "cost": "instant", "undo": "none: the file is written over (keep a copy, or save elsewhere)", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}}, "required": []}}
   ],
-  "tiers": []
+  "tiers": [],
+  "tasks": [
+    {"name": "read-the-field", "summary": "Read the project format and limits, then the revision, tick and state hash", "doc": "`cellular.describe` gives the project format, the limits, the operations and the SOP. `cellular.snapshot` gives the revision, the tick, the replay range, the brushes and the state hash. Pass that `revision` with every change: a stale one is refused, so two agents cannot overwrite each other unseen.", "steps": [
+      {"op":"cellular.describe"},
+      {"op":"cellular.snapshot"}
+    ]},
+    {"name": "edit-the-rules", "summary": "Read the rules, palette and brushes, to load a project or configure them over the field", "doc": "`cellular.load` a `*.cellular.xdef.json` project, or `cellular.configure` its rules, palette, brushes, rate or boundary over the current field; both validate before anything is replaced. `cellular.config` reads what is editable.", "steps": [
+      {"op":"cellular.config"}
+    ]},
+    {"name": "paint-step-and-look", "summary": "Paint with a named brush, step, and read a cell between the steps", "doc": "`cellular.paint` (x, y, radius 0..8, a brush) records an input at the current tick; it is not a tick. `cellular.advance` steps 1..120 ticks; `cellular.play` is only for live playback with a host attached. Look between: `cellular.inspect` a cell's channels, and the host's `capture` for the pixels, every tick when a reaction's boundary matters. The frames captured show the change meant, not only its end.", "steps": [
+      {"op":"cellular.snapshot"},
+      {"op":"cellular.paint","x":45,"y":24,"radius":1,"brush":"spark","revision":{"$last":"/revision"}},
+      {"op":"cellular.advance","count":10},
+      {"op":"cellular.inspect","x":45,"y":24}
+    ]},
+    {"name": "go-back-and-save", "summary": "Return to a retained frame, then export the field as a project", "doc": "`cellular.seek` goes to a retained frame, exactly, inputs included; `ui.undo` takes back a load, configure, paint or reset. `cellular.project` exports the field as a reloadable project. Loaded in a fresh session and advanced the same ticks, it gives the same `state_hash`. Keep the operations, their revisions and receipts, and the hashes of the frames.", "steps": [
+      {"op":"cellular.seek","frame":0},
+      {"op":"cellular.project"}
+    ]},
+    {"name": "tune-a-motion", "summary": "Open an animation document, find the step that governs a moment, set one value and look again", "doc": "`motion.open` takes a hanim animation document; its problems refuse it. When the person points at a moment (and an object), such as \"too slow here\" or \"this bounce is too high\", `motion.at` gives the steps that govern it, innermost first, and `motion.knobs` the innermost one's numbers, words and switches, each with its JSON pointer. `motion.set` sets one value; a value the document does not take is refused with its problems and nothing changes. Show the person the same moment after (`motion.seek` and the host's `capture`); `motion.undo` takes it back. A matter of taste (how high, how long) is the person's: offer a few values (`hanim document.vary`), and set the one they choose. `motion.save` writes the file over: it asks the person first.", "steps": [
+      {"op":"motion.open","file":"modules/projects/hanim/studio/examples/bounce.animation.xdef.json"},
+      {"op":"motion.at","time":0.5,"object":"ball"},
+      {"op":"motion.knobs","where":"/program/items/0"},
+      {"op":"motion.set","where":"/program/items/0/duration","value":1.6},
+      {"op":"motion.seek","time":0.5},
+      {"op":"motion.undo"}
+    ]}
+  ]
 }
 )listing";
 }  // namespace meng::inspector::carried
 
 export namespace meng::inspector {
-inline constexpr std::string_view listing{carried::listing + 22, 9938};
+inline constexpr std::string_view listing{carried::listing + 23, 14931};
 }  // namespace meng::inspector

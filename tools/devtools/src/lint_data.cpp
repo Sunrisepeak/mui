@@ -367,14 +367,14 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
         const auto takes = [&](const Member& member, std::string_view other) {
             for (const auto* table : {table_at(&*member.data, "dependencies"), table_at(&*member.data, "dev-dependencies")})
                 if (table)
-                    for (const auto& [_, node] : flatten(*table))
-                        if (const auto* spec = node->as_table(); spec && spec->get("path") && resolved(member.path, spec->get("path")->value_or(std::string{})) == other)
+                    for (const auto& [name, node] : flatten(*table))
+                        if (const auto* spec = node->as_table(); spec && dependency_at(workspace, member.path, name, *spec) == other)
                             return true;
             if (const auto* features = table_at(&*member.data, "feature-deps"))
                 for (const auto& [_, table] : *features)
                     if (const auto* one = table.as_table())
-                        for (const auto& [__, node] : flatten(*one))
-                            if (const auto* spec = node->as_table(); spec && spec->get("path") && resolved(member.path, spec->get("path")->value_or(std::string{})) == other)
+                        for (const auto& [name, node] : flatten(*one))
+                            if (const auto* spec = node->as_table(); spec && dependency_at(workspace, member.path, name, *spec) == other)
                                 return true;
             return false;
         };
@@ -606,10 +606,11 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
                         if (auto one = item.value<std::string>()) lower_parts.insert(*one);
             for (const auto* table : tables) {
                 if (!table) continue;
-                for (const auto& [_, node] : flatten(*table)) {
+                for (const auto& [dependency, node] : flatten(*table)) {
                     const auto* spec = node->as_table();
-                    if (!spec || !spec->get("path")) continue;
-                    const std::string target = resolved(member.path, spec->get("path")->value_or(std::string{}));
+                    const auto at = spec ? dependency_at(workspace, member.path, dependency, *spec) : std::nullopt;
+                    if (!at) continue;
+                    const std::string& target = *at;
                     const auto theirs = label_of.find(target);
                     if (theirs == label_of.end() || !rank.contains(theirs->second) || rank.at(theirs->second) >= rank.at(label->second)) continue;
                     const Member* other = workspace.find(target);
@@ -707,10 +708,11 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             std::set<std::string> depended;  // the packages it depends on outside its tests, by name
             for (const auto* table : tables) {
                 if (!table) continue;
-                for (const auto& [_, node] : flatten(*table)) {
+                for (const auto& [dependency, node] : flatten(*table)) {
                     const auto* spec = node->as_table();
-                    if (!spec || !spec->get("path")) continue;
-                    const std::string target = resolved(member.path, spec->get("path")->value_or(std::string{}));
+                    const auto at = spec ? dependency_at(workspace, member.path, dependency, *spec) : std::nullopt;
+                    if (!at) continue;
+                    const std::string& target = *at;
                     const Member* other = workspace.find(target);
                     const std::string name = other && other->data ? package_name(*other->data) : target;
                     depended.insert(name);
@@ -821,10 +823,11 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
                 for (const auto& [_, feature] : *features) tables.push_back(feature.as_table());
             for (const auto* table : tables) {
                 if (!table) continue;
-                for (const auto& [_, node] : flatten(*table)) {
+                for (const auto& [dependency, node] : flatten(*table)) {
                     const auto* spec = node->as_table();
-                    if (!spec || !spec->get("path")) continue;
-                    const std::string target = resolved(member.path, spec->get("path")->value_or(std::string{}));
+                    const auto at = spec ? dependency_at(workspace, member.path, dependency, *spec) : std::nullopt;
+                    if (!at) continue;
+                    const std::string& target = *at;
                     if (target != member.path) used_by[target].insert(member.path);
                 }
             }
@@ -926,8 +929,9 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
                 if (!table) continue;
                 for (const auto& [name, node] : flatten(*table)) {
                     const auto* entry = node->as_table();
-                    if (!entry || !entry->get("path")) continue;
-                    const std::string target = resolved(member.path, entry->get("path")->value_or(std::string{}));
+                    const auto at = entry ? dependency_at(workspace, member.path, name, *entry) : std::nullopt;
+                    if (!at) continue;
+                    const std::string& target = *at;
                     if (tools.contains(target))
                         add("tooling", member.path + "/mcpp.toml",
                             std::format("[{}] {} is a toolkit ({}): a library or engine does not import a tool; what both need belongs in a library below", section, name, target));

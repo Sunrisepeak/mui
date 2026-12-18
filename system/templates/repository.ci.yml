@@ -2,7 +2,8 @@ name: CI
 
 # {{repository}} (design 2026-12-17 §4.3, written by `mui-system split`): a push runs the lint; the workspace's tests
 # run on main, by hand, and when a commit's last paragraph says `CI: test` (D-254). Its lower repositories are git
-# dependencies at the commits the train gives; mcpp builds them, and runs only this repository's tests (D-307).
+# dependencies at the commits the train gives; mcpp builds them, and runs only this repository's tests (D-307); `lower`
+# checks them out beside it, where the lint reads their packages.
 on:
   push:
     branches: [main]
@@ -50,6 +51,8 @@ jobs:
             push:*|workflow_dispatch:*|*:*test*|*:*all*) echo "test=true" >> "$GITHUB_OUTPUT" ;;
             *) echo "test=false" >> "$GITHUB_OUTPUT" ;;
           esac
+      - name: The repositories below, checked out beside it at the train's commits
+        run: mcpp run {{tool}} -p tools/devtools --profile ci -- lower
       - name: Repository rules
         run: mcpp run {{tool}} -p tools/devtools --profile ci -- lint
       - name: Each rule catches a planted violation
@@ -82,5 +85,7 @@ jobs:
         run: echo "SDL_VIDEO_DRIVER=offscreen" >> "$GITHUB_ENV"
       - name: A GPU for the device tests (lavapipe)
         run: mcpp run {{tool}} -p tools/devtools --profile ci -- gpu
+      - name: The repositories below, checked out beside it (a test reads a lower repository's files there)
+        run: mcpp run {{tool}} -p tools/devtools --profile ci -- lower
       - name: Every member's tests
         run: mcpp test --workspace --profile ci{{exclude}}

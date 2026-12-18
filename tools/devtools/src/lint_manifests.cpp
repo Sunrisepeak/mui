@@ -611,6 +611,23 @@ std::string resolved(std::string_view member, std::string_view relative) {
     return text;
 }
 
+std::optional<std::string> dependency_at(const Workspace& workspace, std::string_view member, std::string_view name, const toml::table& spec) {
+    if (const auto* path = spec.get("path")) {
+        const auto text = path->value<std::string>();
+        return text ? std::optional(resolved(member, *text)) : std::nullopt;
+    }
+    const auto address = spec.get("git") ? spec.get("git")->value<std::string>() : std::nullopt;
+    if (!address) return std::nullopt;
+    auto [at, fresh] = workspace.by_git.try_emplace({*address, std::string(name)});
+    if (fresh)
+        if (const auto found = mlibs::xdef::beside(workspace.root, *address, name)) {
+            fs::path from = fs::absolute(workspace.root).lexically_normal();
+            if (!from.has_filename()) from = from.parent_path();
+            at->second = resolved(".", utf8_of(found->lexically_relative(from)));
+        }
+    return at->second.empty() ? std::nullopt : std::optional(at->second);
+}
+
 std::vector<Edge> edges_of(const Workspace& workspace, const Member& member) {
     std::vector<Edge> out;
     if (!member.data) return out;
@@ -640,8 +657,8 @@ std::vector<Edge> edges_of(const Workspace& workspace, const Member& member) {
         for (const auto& [name, node] : flatten(*table)) {
             const auto* spec = node->as_table();
             if (!spec) continue;
-            if (const auto path = path_in(*spec)) {
-                out.push_back({resolved(member.path, *path), name, what});
+            if (spec->get("path") || spec->get("git")) {
+                if (auto at = dependency_at(workspace, member.path, name, *spec)) out.push_back({std::move(*at), name, what});
             } else if (spec->get("workspace") && spec->get("workspace")->value_or(false)) {
                 const auto found = inherited.find(name);
                 if (const auto root_path = found == inherited.end() ? std::nullopt : path_in(*found->second)) out.push_back({resolved(".", *root_path), name, what});
@@ -727,10 +744,9 @@ std::vector<Problem> check_manifests(const Workspace& workspace) {
             if (!table || any) continue;
             for (const auto& [name, node] : flatten(*table)) {
                 const auto* spec = node->as_table();
-                const auto path = spec && spec->get("path") ? spec->get("path")->value<std::string>() : std::nullopt;
-                if (!path) continue;
-                const std::string dependency = resolved(member.path, *path);
-                if (dependency.empty()) continue;
+                const auto at = spec ? dependency_at(workspace, member.path, name, *spec) : std::nullopt;
+                if (!at || at->empty()) continue;
+                const std::string& dependency = *at;
                 const auto layer = layer_of(workspace, dependency);
                 if (layer && std::ranges::contains(allowed->may, std::string_view(*layer))) continue;
                 const auto own = layer_of(workspace, member.path);

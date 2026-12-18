@@ -33,7 +33,8 @@ struct Registry {
     std::vector<std::string> problems;  // a kind with two owners, a registration that is not one
 
     // The registries of a workspace's members (the root manifest's `[workspace] members`, the root when it is a
-    // package) and of every package they reach by `path` outside it (a repository's lower repositories beside it).
+    // package) and of every package they reach outside it: by `path`, or by git where its checkout is beside the
+    // workspace (a repository's lower repositories, `beside`).
     [[nodiscard]] static std::expected<Registry, std::string> read(const std::filesystem::path& workspace);
     [[nodiscard]] const Kind* find(std::string_view kind) const;
     // A define module for each registered one: `define<Kind>` giving `{ kind, value }`.
@@ -42,6 +43,15 @@ struct Registry {
 
 // The workspace a path is in: the nearest directory above it whose mcpp.toml has `[workspace]`.
 [[nodiscard]] std::optional<std::filesystem::path> workspace_of(const std::filesystem::path& path);
+
+// The directory beside a workspace where the repository at `address` is checked out: its address's last segment in
+// lower case; the specification's (openlifa/openmui) `spec`, the name every tree of the system gives it.
+[[nodiscard]] std::string beside_directory(std::string_view address);
+
+// A package a workspace takes by git (`{ git = ADDRESS, rev = … }`), where its checkout beside the workspace holds it
+// (design 2026-12-17 §4.4): `beside_directory` next to the workspace's own, and in it the member whose manifest declares `package` — as mcpp finds it in its clone. Nothing
+// when the checkout is not there (`<repo>-devtools lower` makes it) or holds no such package.
+[[nodiscard]] std::optional<std::filesystem::path> beside(const std::filesystem::path& workspace, std::string_view address, std::string_view package);
 
 // ── snapshots ──────────────────────────────────────────────────────────────
 

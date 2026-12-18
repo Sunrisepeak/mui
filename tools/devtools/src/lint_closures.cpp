@@ -41,12 +41,6 @@ std::string package_name(const toml::table& data) {
 // A dependency's own table: the TOML node as a table, or null for a bare version string.
 const toml::table* spec_of(const toml::node* node) { return node ? node->as_table() : nullptr; }
 
-std::optional<std::string> path_in(const toml::node* node) {
-    const auto* spec = spec_of(node);
-    if (!spec || !spec->get("path")) return std::nullopt;
-    return spec->get("path")->value<std::string>();
-}
-
 // A dependency's value as the script printed it (a version string, or the table): compared, not shown.
 std::string spelled(const toml::node* node) {
     if (!node) return {};
@@ -78,12 +72,23 @@ std::set<std::string> index_packages(const Workspace& workspace) {
         for (const auto* table : tables_of(*data, {"dependencies", "dev-dependencies", "build-dependencies"}))
             if (table)
                 for (const auto& [name, node] : flatten(*table))
-                    if (!path_in(node)) names.insert(name);
+                    if (const auto* spec = spec_of(node); !spec || !(spec->get("path") || spec->get("git"))) names.insert(name);  // a path or a lower repository: ours
     if (const auto lock = read_text(workspace.root / "mcpp.lock")) {
         try {
             const auto data = toml::parse(*lock);
+            // The index's packages the build resolved, each by its full name (a lock may key one by its short name,
+            // `cmdline` of the namespace mcpplibs); a package from git or a path is not the index's.
             if (const auto* packages = table_at(&data, "package"))
-                for (const auto& [key, _] : *packages) names.insert(std::string(key.str()));
+                for (const auto& [key, entry] : *packages) {
+                    const auto* one = entry.as_table();
+                    const std::string source = one && one->get("source") ? one->get("source")->value_or(std::string()) : std::string();
+                    if (!source.empty() && !source.starts_with("index")) continue;
+                    std::string name(key.str());
+                    if (const auto space = one && one->get("namespace") ? one->get("namespace")->value<std::string>() : std::nullopt;
+                        space && !space->empty() && !name.starts_with(*space + "."))
+                        name = std::format("{}.{}", *space, name);
+                    names.insert(std::move(name));
+                }
         } catch (const toml::parse_error&) {
         }
     }
@@ -222,9 +227,9 @@ std::vector<Problem> check_platforms(const Workspace& workspace) {
         for (const auto* table : tables) {
             if (!table) continue;
             for (const auto& [name, node] : flatten(*table)) {
-                const auto relative = path_in(node);
-                if (!relative) continue;
-                const std::string dependency = resolved(member.path, *relative);
+                const auto at = spec_of(node) ? dependency_at(workspace, member.path, name, *spec_of(node)) : std::nullopt;
+                if (!at) continue;
+                const std::string& dependency = *at;
                 if (known.contains(dependency) && !web.contains(dependency))
                     problems.push_back({"platforms", member.path,
                                         std::format("runs on the Web (emscripten) but depends on {} ({}), which does not say it does", dependency, name)});
@@ -266,10 +271,8 @@ std::vector<Problem> check_pins(const Workspace& workspace) {
             if (!seen.insert(path).second) return false;
             for (const auto& [name, node] : dependencies_of(path)) {
                 if (name == package) return true;
-                if (const auto relative = path_in(node)) {
-                    const std::string dependency = resolved(path, *relative);
-                    if (!dependency.empty() && reaches(dependency, package, seen)) return true;
-                }
+                if (const auto at = spec_of(node) ? dependency_at(workspace, path, name, *spec_of(node)) : std::nullopt)
+                    if (!at->empty() && reaches(*at, package, seen)) return true;
             }
             return false;
         };
@@ -354,10 +357,10 @@ std::set<std::string> closure_of(const Workspace& workspace, const std::string& 
         for (const auto feature : features_on(*data, asked, defaults)) tables.push_back(table_at(table_at(data, "feature-deps"), feature));
         for (const auto* table : tables) {
             if (!table) continue;
-            for (const auto& [_, node] : flatten(*table)) {
-                const auto relative = path_in(node);
-                if (!relative) continue;
-                const std::string dependency = resolved(path, *relative);
+            for (const auto& [key, node] : flatten(*table)) {
+                const auto at = spec_of(node) ? dependency_at(workspace, path, key, *spec_of(node)) : std::nullopt;
+                if (!at) continue;
+                const std::string& dependency = *at;
                 if (dependency.empty() || !fs::is_regular_file(workspace.root / path_of(dependency) / "mcpp.toml")) continue;
                 const auto* spec = spec_of(node);
                 const auto features = strings_at(spec, "features");

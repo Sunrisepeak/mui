@@ -223,11 +223,11 @@ std::vector<Problem> check_modules(const Workspace& workspace) {
         std::set<std::string> names{package_name(data)};
         for (const auto* table : tables) {
             if (!table) continue;
-            for (const auto& [_, node] : flatten(*table)) {
+            for (const auto& [key, node] : flatten(*table)) {
                 const auto* spec = node->as_table();
-                const auto path = spec && spec->get("path") ? spec->get("path")->value<std::string>() : std::nullopt;
-                if (!path) continue;
-                const std::string dependency = resolved(member, *path);
+                const auto at = spec ? dependency_at(workspace, member, key, *spec) : std::nullopt;
+                if (!at) continue;
+                const std::string& dependency = *at;
                 if (dependency.empty() || !fs::is_regular_file(workspace.root / path_of(dependency) / "mcpp.toml")) continue;
                 std::set<std::string> asked;
                 if (const auto* list = spec->get("features") ? spec->get("features")->as_array() : nullptr)

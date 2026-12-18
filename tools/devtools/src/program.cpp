@@ -756,6 +756,21 @@ int consumer_command(const cmd::ParsedArgs& given, const fs::path& root) {
     return mlibs::devtools::consumer::probe(root, given.positional(0), options);
 }
 
+// `lower`: the repositories below this one checked out beside it, each at the commit its manifests take.
+int lower_command(const fs::path& root) {
+    const auto checked = mlibs::devtools::repos::lower(root);
+    if (!checked) {
+        std::cerr << run::program_name() << " lower: " << checked.error() << '\n';
+        return 1;
+    }
+    for (const auto& one : *checked) {
+        std::println("  {:<9} {} ../{}: {}", one.directory, one.revision.substr(0, 12), one.directory, one.state);
+        for (const auto& other : one.also) std::println("  {:<9} also taken by {} (the first commit is checked out)", "", other);
+    }
+    if (checked->empty()) std::println("no repository below this one (no dependency by git)");
+    return 0;
+}
+
 // `gpu [-- COMMAND…]`: a device for the GPU tests, its variables written or a command run with them.
 int gpu_command(const cmd::ParsedArgs& given) {
     namespace device = mlibs::devtools::gpu;
@@ -912,6 +927,9 @@ std::vector<Command> generic() {
             .option(Option("list").help("the rules and what each checks"))
             .option(Option("self-test").help("each rule's violation planted in a tree of its own: caught, and by it alone"))
                        .action([](const cmd::ParsedArgs& given) { return lint(given, root()); })});
+    out.push_back({.app = cmd::App("lower")
+            .description("The repositories this one takes by git checked out beside it, each at its commit, and theirs in turn: what the lint reads (design 2026-12-17 §4.4)")
+                       .action([](const cmd::ParsedArgs&) { return lower_command(root()); })});
     out.push_back({.app = cmd::App("gpu")
             .description("A GPU for the device tests: the variables written to $GITHUB_ENV (or printed), or a command run with them")
             .option(Option("real").help("this machine's NVIDIA GPU (Linux), not CI's software device"))

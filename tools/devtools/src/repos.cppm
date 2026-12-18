@@ -46,6 +46,19 @@ struct Table {
 // repository's tool names its paths once, in its own terms.
 [[nodiscard]] std::filesystem::path in_tree(const std::filesystem::path& root, std::string_view repository, std::string_view path);
 
+// A repository below this one, checked out beside it.
+struct Lower {
+    std::string address, revision;  // as the first manifest that takes it names them
+    std::string directory;          // beside the tree (mlibs::xdef::beside_directory)
+    std::string state;              // cloned, fetched, had it, or there and not a clone (left as it is)
+    std::vector<std::string> also;  // another manifest that takes it at another commit (the first one's is checked out)
+};
+
+// The repositories the tree's manifests take by git, and those theirs take in turn, each checked out beside the tree
+// at its commit (`<repo>-devtools lower`, CI's step before the lint): the lint and the registry read their packages
+// there (mlibs::xdef::beside). A directory there that is no clone is left as it is.
+[[nodiscard]] std::expected<std::vector<Lower>, std::string> lower(const std::filesystem::path& root);
+
 // Whether `path` is `prefix` or lies under it ("" is every path's prefix).
 [[nodiscard]] bool within(std::string_view path, std::string_view prefix);
 

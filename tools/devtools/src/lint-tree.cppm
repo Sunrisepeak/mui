@@ -71,6 +71,8 @@ struct Workspace {
     std::vector<RepositoryData> repositories;
     std::string own;                // the repository at the tree's root, when it is one of its own ("" in mui)
     std::vector<Problem> problems;  // what an identity's `lint` says that does not read
+    // A package taken by git → its path in the checkout beside the tree ("../mlibs/…"; empty: not there), found once.
+    mutable std::map<std::pair<std::string, std::string>, std::string> by_git;
 
     static Workspace read(const std::filesystem::path& root);
     [[nodiscard]] bool system() const { return table.has_value(); }
@@ -92,8 +94,13 @@ std::vector<std::pair<std::string, const toml::node*>> flatten(const toml::table
 // checkout), "." the root.
 std::string resolved(std::string_view member, std::string_view relative);
 
-// A member's dependency on another package: a `path`, or `workspace = true` resolved through the root's
-// [workspace.dependencies] (D-311). The package it names, its key, and the table it is in.
+// The package a dependency's own table names, from the root: a `path` from the member's directory, or a package of
+// a lower repository taken by git, where its checkout beside the tree holds it ("../mlibs/…", `lower`); nothing for
+// a version from the index, or a checkout that is not there.
+std::optional<std::string> dependency_at(const Workspace& workspace, std::string_view member, std::string_view name, const toml::table& spec);
+
+// A member's dependency on another package: a `path` or git (dependency_at), or `workspace = true` resolved through
+// the root's [workspace.dependencies] (D-311). The package it names, its key, and the table it is in.
 struct Edge {
     std::string dependency;  // the package's path from the root ("../…" beside it)
     std::string name;        // its key (`mlibs.math`)

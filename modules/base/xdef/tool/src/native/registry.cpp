@@ -55,24 +55,30 @@ std::filesystem::path directory_of(const std::filesystem::path& path) {
 }
 
 // The directories of the packages a manifest takes by `path` (every dependency table, a platform's too), from its
-// own directory.
-std::vector<std::filesystem::path> path_dependencies(const std::filesystem::path& directory, const toml::table& manifest) {
+// own directory, and by git where the checkout beside `workspace` holds them.
+std::vector<std::filesystem::path> path_dependencies(const std::filesystem::path& workspace, const std::filesystem::path& directory,
+                                                     const toml::table& manifest) {
     std::vector<std::filesystem::path> out;
     const auto from_table = [&](const toml::table* table) {
         if (!table) return;
         // A namespaced dependency is a dotted key: its table nests (`mlibs.json = { path = … }` is mlibs → json).
-        const auto visit = [&](const auto& self, const toml::table& level) -> void {
-            for (const auto& [_, node] : level) {
+        const auto visit = [&](const auto& self, const toml::table& level, const std::string& prefix) -> void {
+            for (const auto& [key, node] : level) {
                 const auto* spec = node.as_table();
                 if (!spec) continue;
+                const std::string name = prefix.empty() ? std::string(key.str()) : std::format("{}.{}", prefix, key.str());
                 if (const auto path = (*spec)["path"].value<std::string>()) {
                     out.push_back(directory_of(directory / mcpplibs::os::fs::from_utf8(*path)));
                     continue;
                 }
-                self(self, *spec);
+                if (const auto address = (*spec)["git"].value<std::string>()) {
+                    if (auto found = beside(workspace, *address, name)) out.push_back(std::move(*found));
+                    continue;
+                }
+                self(self, *spec, name);
             }
         };
-        visit(visit, *table);
+        visit(visit, *table, "");
     };
     for (const auto* kind : {"dependencies", "dev-dependencies", "build-dependencies"}) from_table(manifest[kind].as_table());
     if (const auto* targets = manifest["target"].as_table())
@@ -90,6 +96,30 @@ std::string package_name(const toml::table& manifest) {
 
 }  // namespace
 
+std::string beside_directory(std::string_view address) {
+    while (address.ends_with('/')) address.remove_suffix(1);
+    if (address.ends_with(".git")) address.remove_suffix(4);
+    std::string name(address.substr(address.rfind('/') == std::string_view::npos ? 0 : address.rfind('/') + 1));
+    for (auto& character : name) character = static_cast<char>(std::tolower(static_cast<unsigned char>(character)));
+    if (name == "openmui" && address.contains("/openlifa/")) return "spec";  // the specification: spec/, as every tree names it
+    return name;
+}
+
+std::optional<std::filesystem::path> beside(const std::filesystem::path& workspace, std::string_view address, std::string_view package) {
+    const std::string name = beside_directory(address);
+    if (name.empty()) return std::nullopt;
+    const auto checkout = directory_of(std::filesystem::absolute(workspace)).parent_path() / mcpplibs::os::fs::from_utf8(name);
+    std::string problem;
+    const auto root = parsed(checkout / "mcpp.toml", problem);
+    if (!root) return std::nullopt;
+    std::vector<std::filesystem::path> candidates = members(checkout, *root);
+    if ((*root)["package"].as_table()) candidates.insert(candidates.begin(), checkout);
+    for (const auto& candidate : candidates)
+        if (const auto manifest = parsed(candidate / "mcpp.toml", problem); manifest && (*manifest)["package"].as_table() && package_name(*manifest) == package)
+            return directory_of(candidate);
+    return std::nullopt;
+}
+
 std::expected<Registry, std::string> Registry::read(const std::filesystem::path& workspace) {
     std::string problem;
     const auto root = parsed(workspace / "mcpp.toml", problem);
@@ -106,7 +136,7 @@ std::expected<Registry, std::string> Registry::read(const std::filesystem::path&
         const auto member = packages[at];
         auto manifest = parsed(member / "mcpp.toml", problem);
         if (!manifest) continue;  // a member that is not TOML is the lint's (toml)
-        for (auto& reached : path_dependencies(member, *manifest))
+        for (auto& reached : path_dependencies(workspace, member, *manifest))
             if (std::error_code error; seen.insert(reached).second && std::filesystem::exists(reached / "mcpp.toml", error)) packages.push_back(std::move(reached));
         const auto* entry = manifest->at_path("package.metadata.openmui.xdef").as_table();
         if (!entry) continue;

@@ -1,8 +1,10 @@
 // mlibs.devtools.repos: a repository's path found in a tree — through the table in mui (a directory taken file by file
-// nearer than a project's repository/ above it), as it is in the repository of its own, beside it for a lower one.
+// nearer than a project's repository/ above it), as it is in the repository of its own, beside it for a lower one;
+// the lower repositories a tree takes by git, found beside it, and their packages there.
 import std;
 import mcpplibs.mtest;
 import mlibs.devtools.repos;
+import mlibs.xdef.tool;
 
 using namespace mcpplibs::mtest;
 namespace repos = mlibs::devtools::repos;
@@ -41,5 +43,34 @@ static UTest cases{"devtools.repos", [] {
         expect(repos::in_tree(root / ".", "omui", "x") == root.parent_path() / "omui" / "x") << "the root spelled with a trailing dot";
         std::error_code error;
         std::filesystem::remove_all(root, error);
+    };
+
+    "the repositories below, by git: each beside the tree where its address names, and theirs in turn; a package found there"_test = [] {
+        const auto parent = scratch("lower");
+        const auto write = [&](const std::filesystem::path& file, std::string_view text) {
+            std::filesystem::create_directories((parent / file).parent_path());
+            std::ofstream(parent / file) << text;
+        };
+        const std::string revision(40, 'a');
+        write("top/mcpp.toml", "[workspace]\nmembers = [\"tools/one\"]\n");
+        write("top/tools/one/mcpp.toml", std::format("[package]\nname = \"one\"\n\n[dependencies]\nlow.pkg = {{ git = \"https://example.org/org/Low.git\", rev = \"{}\" }}\n", revision));
+        write("low/mcpp.toml", "[workspace]\nmembers = [\"modules/*\"]\n");
+        write("low/modules/pkg/mcpp.toml", std::format("[package]\nnamespace = \"low\"\nname = \"pkg\"\n\n[dependencies]\nopenlifa.openmui = {{ git = \"https://example.org/openlifa/openmui\", rev = \"{}\" }}\n", revision));
+        write("spec/mcpp.toml", "[package]\nnamespace = \"openlifa\"\nname = \"openmui\"\n");
+
+        const auto found = repos::lower(parent / "top");
+        expect(found.has_value()) << (found ? "" : found.error());
+        if (!found) return;
+        expect(found->size() == 2U);
+        if (found->size() == 2U) {
+            expect((*found)[0].directory == "low") << "the address's last segment, in lower case";
+            expect((*found)[0].state.starts_with("there, not a clone")) << "a directory that is no clone is left as it is";
+            expect((*found)[1].directory == "spec") << "the specification as every tree names it, taken by the one below";
+        }
+        expect(mlibs::xdef::beside(parent / "top", "https://example.org/org/Low.git", "low.pkg") == std::optional(parent / "low/modules/pkg"));
+        expect(!mlibs::xdef::beside(parent / "top", "https://example.org/org/Low.git", "low.other").has_value()) << "no member declares it";
+        expect(!mlibs::xdef::beside(parent / "top", "https://example.org/org/absent", "x").has_value()) << "no checkout there";
+        std::error_code error;
+        std::filesystem::remove_all(parent, error);
     };
 }};

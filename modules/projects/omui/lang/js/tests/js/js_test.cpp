@@ -173,7 +173,12 @@ public:
         }
         host_.settle();
     }
-    void frame() override { (void)host_.step(); }
+    // A frame as the program has one: on the Web the script runs on the page's thread, which takes its turn first
+    // (an edit the designer ran is presented by it); elsewhere that is nothing.
+    void frame() override {
+        (void)lang::js::let_page_run();
+        (void)host_.step();
+    }
     std::vector<std::uint8_t> picture() override {
         const auto bytes = host_.pixels().bytes();
         return {bytes.begin(), bytes.end()};

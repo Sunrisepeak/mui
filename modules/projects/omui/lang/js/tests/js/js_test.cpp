@@ -173,10 +173,12 @@ public:
         }
         host_.settle();
     }
-    // A frame as the program has one: on the Web the script runs on the page's thread, which takes its turn first
-    // (an edit the designer ran is presented by it); elsewhere that is nothing.
+    // A frame as the program has one: on the Web the script runs on the page's thread, which takes its turns until
+    // what it was given has run (an edited module settles over a few of them; idle() collects the run), then the
+    // frame is drawn; elsewhere the script thread has run it already.
     void frame() override {
-        (void)lang::js::let_page_run();
+        for (int turn = 0; turn < 50 && !player_.idle(); ++turn)
+            if (!lang::js::let_page_run()) break;
         (void)host_.step();
     }
     std::vector<std::uint8_t> picture() override {

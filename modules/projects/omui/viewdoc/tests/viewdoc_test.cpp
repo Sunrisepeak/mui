@@ -682,7 +682,8 @@ UTest cases{"viewdoc", [] {
         }
         set_log_level(level);
         expect(loaded > 20) << std::format("{} loaded", loaded);
-        expect(eq(h.hex(), std::string("02819cb2dcd45461")));
+        // The diagnostics' codes are hashed: the rule names since A5 (`explicit-ids`, `closed-set-words`).
+        expect(eq(h.hex(), std::string("53208173b7b07ad0")));
     };
 
     "a slot no code fills is an outlet: a view mounted under its name shows there, before or after"_test = [] {

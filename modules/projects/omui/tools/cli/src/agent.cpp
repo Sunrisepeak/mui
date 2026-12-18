@@ -77,6 +77,22 @@ int agent(std::vector<std::string> words, const std::optional<std::string>& dir_
     return operate_running(std::move(words), [&](const Value& request, std::chrono::milliseconds limit) { return client->call(request, limit); }, out, err, more);
 }
 
+Reached::Reached(std::string_view program, std::span<const Verbs> more) : through_(std::format("{} agent <operation> <app>", program)) {
+    const auto add = [&](std::string_view name, std::span<const mlibs::control::CatalogEntry> operations, mlibs::control::Guide guide, std::string_view listing) {
+        subjects_.push_back(std::make_unique<mlibs::agent::CatalogSubject>(name, "openmui.tree@0.1", operations, guide, listing));
+    };
+    add("ui", agent::catalog, agent::guide, agent::listing);
+    add("generate", agent::generate::catalog, agent::generate::guide, agent::generate::listing);
+    add("job", agent::jobs::catalog, agent::jobs::guide, agent::jobs::listing);
+    for (const Verbs& verbs : more) add(verbs.name, verbs.operations, verbs.guide, verbs.listing);
+}
+
+std::vector<mlibs::agent::Carried> Reached::carried() const {
+    std::vector<mlibs::agent::Carried> out;
+    for (const auto& subject : subjects_) out.push_back({subject.get(), through_});
+    return out;
+}
+
 int serve_mcp(const mlibs::agent::Arguments& a, std::ostream& err, std::span<const Verbs> more) {
     // The protocol is this process's standard streams, whatever `out` is.
     mcp::ServerOptions o;
@@ -140,7 +156,10 @@ int run(std::span<const std::string> argv, std::ostream& out, std::ostream& err)
     Project project;
     project.live_out = &out;
     project.live_errors = &err;
-    mlibs::agent::SubjectSession session({&project}, {.command_line = true});
+    // A running application's catalogs carried: `omui find` and `omui describe` cover them, each operation's
+    // command `omui agent <operation> <app>`.
+    const Reached reached("omui");
+    mlibs::agent::SubjectSession session({&project}, {.carried = reached.carried(), .command_line = true});
     const std::vector<std::string_view> viewed(words.begin(), words.end());
     return mlibs::agent::command_line(
         session, viewed, out, err,

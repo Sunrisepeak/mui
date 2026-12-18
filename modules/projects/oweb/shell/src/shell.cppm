@@ -130,7 +130,7 @@ struct Hit {
 
 // The sections that hold every word of the query, best first: a word of Latin letters and digits matches whole or
 // as the start of a word, without case; text without spaces between words (Chinese, Japanese) matches by its
-// characters in a row; a name written with dots (`docs.search`) is one term, not its parts. A word in a title or a
+// characters in a row; a name written with dots (`site.search`) is one term, not its parts. A word in a title or a
 // trail counts more than one in the text, a line that defines the term (`name — …`) as much as the title, and a
 // word few sections hold more than one many hold; of equals, the first in the site's order (the tool kernel's
 // `find` ranks so too).
@@ -182,12 +182,12 @@ struct Table {
 // what answers is the site as built, where its two tables are, the requests to go on with (`next`: a JSON array,
 // written as the door that answers takes them) and `text` — the description, `described`.
 [[nodiscard]] std::string describe_answer(const Table& table, bool built, std::string_view next);
-// `routes.list`: each route as `entry_json` says it.
+// `site.routes`: each route as `entry_json` says it.
 [[nodiscard]] std::string routes_answer(const Table& table);
-// `docs.search`: the sections found for the words, best first — each its route, anchor, title, the headings it is
+// `site.search`: the sections found for the words, best first — each its route, anchor, title, the headings it is
 // under, the line that says so and where its page's Markdown is — and how many sections were asked.
 [[nodiscard]] std::string search_answer(std::span<const Section> sections, std::string_view query, std::size_t limit);
-// `page.read` of a route as it was written: what the table says of the route, and the text (`as`: markdown or html).
+// `site.page` of a route as it was written: what the table says of the route, and the text (`as`: markdown or html).
 [[nodiscard]] std::string page_answer(const Entry& route, std::string_view as, std::string_view text);
 // A route as the operations list it: its address, source, title, language and headings.
 [[nodiscard]] std::string entry_json(const Entry& route);

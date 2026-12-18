@@ -120,7 +120,9 @@ int run(std::span<const std::string> argv, std::istream& in, std::ostream& out, 
                               const std::vector<std::string> passed(words.begin(), words.end());
                               return run_offered(toolkit, passed, in, out, errors);
                           }});
-    mlibs::agent::SubjectSession session({&project, &documents, &timelines, &renderer, films.get(), &audition}, {.command_line = true});
+    // A running application's catalogs carried, reached through omui's command: `meng find` and `describe` cover them.
+    const omui::cli::Reached reached("meng omui");
+    mlibs::agent::SubjectSession session({&project, &documents, &timelines, &renderer, films.get(), &audition}, {.carried = reached.carried(), .command_line = true});
     mounts.push_back({.name = "mcp", .summary = "Every linked toolkit's operations to an MCP client, on standard input and output",
                       .run = [&in, &session](std::span<const std::string_view>, std::ostream& out, std::ostream&) {
                           return mlibs::agent::serve_mcp(session, in, out, {.name = "meng", .version = "0.1.0"});

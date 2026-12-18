@@ -7,6 +7,7 @@ module oweb.reader;
 import std;
 import mlibs.agent;
 import mlibs.control;
+import mlibs.hash;
 import mlibs.json;
 import openas;
 import :catalog;
@@ -62,6 +63,11 @@ public:
     [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override { return catalog; }
     [[nodiscard]] mlibs::control::Guide guide() const noexcept override { return oweb::reader::guide; }
     [[nodiscard]] std::string_view listing() const noexcept override { return oweb::reader::listing; }
+    // It changes nothing: its state is which site it reads, the address its page names (1 for a page of none).
+    [[nodiscard]] std::uint64_t state_hash() const override {
+        const auto top = top_of(site_);
+        return top ? mlibs::hash::Fnv1a{}.str(*top).value() : 1;
+    }
 
     void operate(std::string_view operation, const mlibs::agent::Request& request, Answer& reply) override {
         const auto given = [&request](std::string_view name) { return request[name].text(); };
@@ -71,28 +77,28 @@ public:
                 // The ways on, each a request this door takes as it stands.
                 const std::string first = routes.routes.empty() ? std::string("/") : routes.routes.front().path;
                 answer->data(shell::describe_answer(routes, true,
-                                                    std::format(R"([{{"op":"page.read","route":{}}},{{"op":"docs.search","query":{}}}])", mlibs::agent::json_text(first),
+                                                    std::format(R"([{{"op":"site.page","route":{}}},{{"op":"site.search","query":{}}}])", mlibs::agent::json_text(first),
                                                                 mlibs::agent::json_text(routes.title))));
                 answer->result();
             });
         }
-        if (operation == "routes.list") {
+        if (operation == "site.routes") {
             const Kept answer = std::make_shared<Answer>(reply.later());
             return with_routes(site_, answer, [answer](const shell::Table& routes, std::string_view) {
                 answer->data(shell::routes_answer(routes));
                 answer->result();
             });
         }
-        if (operation == "page.read") {
+        if (operation == "site.page") {
             const auto route = given("route");
             const std::string as(given("as").value_or("markdown"));
-            if (!route || route->empty()) return wrong(reply, "page.read takes route, a page's address in the site (/guide/start/)", asking("the site's routes", R"({"op":"routes.list"})"));
+            if (!route || route->empty()) return wrong(reply, "site.page takes route, a page's address in the site (/guide/start/)", asking("the site's routes", R"({"op":"site.routes"})"));
             if (as != "markdown" && as != "html") return wrong(reply, std::format("as is markdown or html, not `{}`", as));
             const Kept answer = std::make_shared<Answer>(reply.later());
             return with_routes(site_, answer, [site = site_, answer, route = std::string(*route), as](const shell::Table& routes, std::string_view top) {
                 const auto listed = std::ranges::find(routes.routes, route, &shell::Entry::path);
                 if (listed == routes.routes.end())
-                    return wrong(*answer, std::format("the site has no route `{}`", route), asking("the site's routes", R"({"op":"routes.list"})"));
+                    return wrong(*answer, std::format("the site has no route `{}`", route), asking("the site's routes", R"({"op":"site.routes"})"));
                 const std::string address = std::format("{}{}index.{}", top, std::string_view(route).substr(1), as == "html" ? "html" : "md");
                 site.file(address, [answer, address, entry = *listed, as](Text text) {
                     if (!text) return lost(*answer, address, text.error());
@@ -101,9 +107,9 @@ public:
                 });
             });
         }
-        if (operation == "docs.search") {
+        if (operation == "site.search") {
             const auto query = given("query");
-            if (!query || query->empty()) return wrong(reply, "docs.search takes query, the words to look for");
+            if (!query || query->empty()) return wrong(reply, "site.search takes query, the words to look for");
             std::size_t limit = 8;
             if (const auto stated = request["limit"]; stated && !stated.is_null()) {
                 const std::string text = stated.text() ? std::string(*stated.text()) : stated.dump();

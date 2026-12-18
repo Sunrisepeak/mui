@@ -186,44 +186,44 @@ static UTest cases{"oweb.reader", [] {
 
         // Two askings wait for one table: asked for once, both answered when it comes.
         with.ask(R"({"op":"site.describe","re":1})");
-        with.ask(R"({"op":"routes.list","re":2})");
+        with.ask(R"({"op":"site.routes","re":2})");
         expect(with.records.empty() && asked->addresses == std::vector<std::string>{"../../site.routes.xdef.json"}) << with.records.size() << " " << asked->addresses.size();
         asked->waiting[0](routes_text());
         const shell::Table table = *shell::table_from(routes_text());
-        expect(with.data(1) == shell::describe_answer(table, true, R"([{"op":"page.read","route":"/"},{"op":"docs.search","query":"Notes"}])")) << with.data(1);
+        expect(with.data(1) == shell::describe_answer(table, true, R"([{"op":"site.page","route":"/"},{"op":"site.search","query":"Notes"}])")) << with.data(1);
         expect(with.data(1).contains(R"("markdown":"/guide/start/index.md")") && with.data(1).contains("# Notes")) << "the routes with their Markdown, and the text a build writes as llms.txt";
         expect(with.data(2) == shell::routes_answer(table) && with.record(1, "result").contains(R"("exitCode":0)") && with.record(2, "result").contains(R"("exitCode":0)")) << with.data(2);
 
         // A page: the table is here; its Markdown is asked for where the site is from the page.
-        with.ask(R"({"op":"page.read","re":3,"route":"/guide/start/"})");
+        with.ask(R"({"op":"site.page","re":3,"route":"/guide/start/"})");
         expect(with.data(3).empty() && asked->addresses.size() == 2u && asked->addresses[1] == "../../guide/start/index.md") << asked->addresses.back();
         asked->waiting[1]("# Start\n\nInstall the tools.\n");
         expect(with.data(3) == shell::page_answer(table.routes[1], "markdown", "# Start\n\nInstall the tools.\n")) << with.data(3);
-        with.ask(R"({"op":"page.read","re":4,"route":"/guide/start/","as":"html"})");
+        with.ask(R"({"op":"site.page","re":4,"route":"/guide/start/","as":"html"})");
         expect(asked->addresses.back() == "../../guide/start/index.html");
         asked->waiting[2]("<h1>Start</h1>");
         expect(with.data(4).contains(R"("as":"html")") && with.data(4).contains("<h1>Start</h1>")) << with.data(4);
 
         // What is refused — by the session for what the catalog requires, by the site for the rest — says the way
         // on, and fetches nothing.
-        with.ask(R"({"op":"page.read","re":5,"route":"/nowhere/"})");
-        with.ask(R"({"op":"page.read","re":6})");
-        with.ask(R"({"op":"page.read","re":7,"route":"/","as":"pdf"})");
-        with.ask(R"({"op":"docs.search","re":8})");
-        with.ask(R"({"op":"docs.search","re":9,"query":"window","limit":0})");
+        with.ask(R"({"op":"site.page","re":5,"route":"/nowhere/"})");
+        with.ask(R"({"op":"site.page","re":6})");
+        with.ask(R"({"op":"site.page","re":7,"route":"/","as":"pdf"})");
+        with.ask(R"({"op":"site.search","re":8})");
+        with.ask(R"({"op":"site.search","re":9,"query":"window","limit":0})");
         expect(asked->addresses.size() == 3u && shown.empty()) << asked->addresses.size();
-        expect(with.record(5, "error").contains("no route `/nowhere/`") && with.record(5, "error").contains(R"("op":"routes.list")")) << with.record(5, "error");
+        expect(with.record(5, "error").contains("no route `/nowhere/`") && with.record(5, "error").contains(R"("op":"site.routes")")) << with.record(5, "error");
         expect(with.record(6, "error").contains("needs `route`") && with.record(7, "error").contains("not one of its set (markdown html)") && with.record(7, "error").contains(R"("as":"markdown")") && with.record(8, "error").contains("query") &&
                with.record(9, "error").contains("above 0"))
             << with.record(6, "error") << with.record(7, "error") << with.record(8, "error") << with.record(9, "error");
 
         // A search: the words shown where a reader searches, the index once, the sections the command would find.
-        with.ask(R"({"op":"docs.search","re":10,"query":"window","limit":2})");
+        with.ask(R"({"op":"site.search","re":10,"query":"window","limit":2})");
         expect(shown == std::vector<std::string>{"window"} && asked->addresses.back() == "../../site.search.xdef.json" && with.data(10).empty());
         asked->waiting[3](index_text());
         const auto sections = *shell::sections_from(index_text());
         expect(with.data(10) == shell::search_answer(sections, "window", 2) && with.data(10).contains(R"("route":"/guide/start/")")) << with.data(10);
-        with.ask(R"({"op":"docs.search","re":11,"query":"agents"})");
+        with.ask(R"({"op":"site.search","re":11,"query":"agents"})");
         expect(with.data(11) == shell::search_answer(sections, "agents", 8) && asked->addresses.size() == 4u && shown.size() == 2u) << "answered from the index it has";
     };
 
@@ -239,7 +239,7 @@ static UTest cases{"oweb.reader", [] {
         asked->waiting[1](routes_text());
         expect(with.data(2).contains(R"("title":"Notes")")) << with.data(2);
         // What came is not a table: said so, with what the site says of itself as the way on.
-        with.ask(R"({"op":"docs.search","re":3,"query":"window"})");
+        with.ask(R"({"op":"site.search","re":3,"query":"window"})");
         asked->waiting[2]("<html>not found</html>");
         expect(with.record(3, "error").contains("site.search.xdef.json did not come") && with.record(3, "error").contains(R"("op":"site.describe")")) << with.record(3, "error");
         // A page a build did not write (the program run on its own) has no site to ask.
@@ -247,7 +247,7 @@ static UTest cases{"oweb.reader", [] {
         const auto none = reader::subject(reader::keeping_tables(site_of(alone, "")));
         Conversation without(*none);
         without.ask(R"({"op":"site.describe","re":1})");
-        without.ask(R"({"op":"docs.search","re":2,"query":"window"})");
+        without.ask(R"({"op":"site.search","re":2,"query":"window"})");
         expect(without.record(1, "error").contains("names no site") && without.record(2, "error").contains("names no site") && alone->addresses.empty()) << without.record(1, "error");
     };
 
@@ -266,7 +266,7 @@ static UTest cases{"oweb.reader", [] {
         host.settle();
         const auto site = reader::subject(kept, [&](std::string_view query) { expect(reader::show_search(host.runtime(), query)); });
         Conversation with(*site);
-        with.ask(R"({"op":"docs.search","re":1,"query":"agents"})");
+        with.ask(R"({"op":"site.search","re":1,"query":"agents"})");
         host.settle();
         expect(asked->addresses == std::vector<std::string>{"../../site.search.xdef.json"}) << asked->addresses.size() << ": the box and the subject ask for one index, once";
         asked->waiting.front()(index_text());

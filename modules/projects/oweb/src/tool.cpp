@@ -1,4 +1,4 @@
-// oweb:tool — the subject `oweb`: a site built, its routes listed, one page read, each answered as data.
+// oweb:tool — the subject `site`: a site built, its routes listed, one page read, each answered as data.
 module oweb;
 
 import std;
@@ -163,8 +163,8 @@ std::optional<Reading> reading_of(Reply& reply, const mlibs::agent::Arguments& a
 }
 
 
-void routes_list(Reply& reply, const mlibs::agent::Arguments& args, const shell::View& view) {
-    if (!args.value("site")) return wrong(reply, "routes.list takes --site, the site's directory: its source (it holds pages/) or the site as built");
+void site_routes(Reply& reply, const mlibs::agent::Arguments& args, const shell::View& view) {
+    if (!args.value("site")) return wrong(reply, "site.routes takes --site, the site's directory: its source (it holds pages/) or the site as built");
     const auto reading = reading_of(reply, args, view);
     if (!reading) return;
     reply.data(shell::routes_answer(reading->table));
@@ -179,13 +179,13 @@ void site_describe(Reply& reply, const mlibs::agent::Arguments& args, const shel
     // The ways in, each a request that can be sent as it stands: read a page, ask the pages a question.
     const std::string site = args.value("site").value_or("");
     const std::string first = table.routes.empty() ? std::string("/") : table.routes.front().path;
-    const Value next(Value::List{Value{}.set("op", "page.read").set("site", site).set("route", first), Value{}.set("op", "docs.search").set("site", site).set("query", table.title)});
+    const Value next(Value::List{Value{}.set("op", "site.page").set("site", site).set("route", first), Value{}.set("op", "site.search").set("site", site).set("query", table.title)});
     reply.data(shell::describe_answer(table, reading->built, next.json()));
 }
 
-void page_read(Reply& reply, const mlibs::agent::Arguments& args, const shell::View& view) {
+void site_page(Reply& reply, const mlibs::agent::Arguments& args, const shell::View& view) {
     const auto site = args.value("site"), address = args.value("route");
-    if (!site || !address) return wrong(reply, "page.read takes --site, the site's directory, and --route, the page's address (/guide/start/)");
+    if (!site || !address) return wrong(reply, "site.page takes --site, the site's directory, and --route, the page's address (/guide/start/)");
     const std::string as = args.value("as").value_or("markdown");
     if (as != "markdown" && as != "html") return wrong(reply, std::format("--as is markdown or html, not `{}`", as));
     const auto reading = reading_of(reply, args, view);
@@ -209,9 +209,9 @@ void page_read(Reply& reply, const mlibs::agent::Arguments& args, const shell::V
     done(reply, Value{}.set("ok", true).set("route", described(page->route)).set("as", as).set("text", as == "html" ? page->html : page->markdown).set("nodes", Value(static_cast<std::int64_t>(page->nodes))));
 }
 
-void docs_search(Reply& reply, const mlibs::agent::Arguments& args, const shell::View& view) {
+void site_search(Reply& reply, const mlibs::agent::Arguments& args, const shell::View& view) {
     const auto site = args.value("site"), query = args.value("query");
-    if (!site || !query || query->empty()) return wrong(reply, "docs.search takes --site, the site's directory, and --query, the words to find");
+    if (!site || !query || query->empty()) return wrong(reply, "site.search takes --site, the site's directory, and --query, the words to find");
     std::size_t limit = 8;
     if (const auto given = args.value("limit")) {
         const auto read = std::from_chars(given->data(), given->data() + given->size(), limit);
@@ -239,10 +239,10 @@ mlibs::control::Guide Sites::guide() const noexcept {
 void Sites::operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& reply) {
     const mlibs::agent::Arguments args(request);
     if (operation == "site.build") site_build(reply, args, view_);
-    else if (operation == "routes.list") routes_list(reply, args, view_);
+    else if (operation == "site.routes") site_routes(reply, args, view_);
     else if (operation == "site.describe") site_describe(reply, args, view_);
-    else if (operation == "page.read") page_read(reply, args, view_);
-    else if (operation == "docs.search") docs_search(reply, args, view_);
+    else if (operation == "site.page") site_page(reply, args, view_);
+    else if (operation == "site.search") site_search(reply, args, view_);
 }
 
 }  // namespace oweb

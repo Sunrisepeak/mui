@@ -380,6 +380,7 @@ UTest cases{"headless", [] {
                 h.step();
                 agent::ProtocolOptions options{.app = "page", .default_actor = "agent:nobody"};
                 options.capture = h.capture();
+                options.capture_svg = h.capture_svg();  // the same picture as vectors, as the host's endpoint gives it
                 options.pixel_owner = [this](Point at) { return h.node_at_pixel(at); };
                 protocol.emplace(h.runtime(), std::move(options));
                 subject.emplace(h.runtime(), *protocol, agent::InterfaceOptions{.traces_pixels = true});

@@ -28,7 +28,7 @@ It is compiled into a site's build program on the build machine (`host-module = 
 
 ## Agent surface
 
-None of its own: a site is read and built through the subject `oweb` (the command this rule runs); an agent that builds a site's package (`mcpp build`) gets the same site.
+None of its own: a site is read and built through the subject `site` (the command this rule runs); an agent that builds a site's package (`mcpp build`) gets the same site.
 
 ## Tests
 

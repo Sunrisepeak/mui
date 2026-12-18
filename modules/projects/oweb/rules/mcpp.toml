@@ -22,7 +22,7 @@ maturity = "preview"  # release plan §2.1: stable, preview or experimental (lin
 separate = "build-stage: the build rule that writes a site"
 kind = "rules"
 reexports = ["mlibs.build"]  # its interface hands a site's build the foundation's plan (export import mlibs.build.plan)
-agent = { library = "a build rule: it runs in a site's build program; the site is read and built through the command it runs, the subject oweb" }
+agent = { library = "a build rule: it runs in a site's build program; the site is read and built through the command it runs, the subject site" }
 
 [build]
 sources = ["src/*.cppm", "src/*.cpp"]

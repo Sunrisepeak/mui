@@ -562,7 +562,7 @@ static UTest cases{"oweb.template", [] {
                                          Question{"explicit id", "/ui/", "identity", "never depends on the text"},
                                          Question{"headless", "/start/", "3-the-everyday-commands", "development mode"},
                                          Question{"第一次构建", "/zh/start/", "1-工具", "xlings"},
-                                         Question{"docs.search", "/reference/ops/", "oweb-operations", "every word"}}) {
+                                         Question{"site.search", "/reference/ops/", "oweb-operations", "every word"}}) {
             const auto found = oweb::search(*sections, question.words, 3);
             expect(!found.empty() && found[0].section.route == question.route && found[0].section.anchor == question.anchor)
                 << std::format("`{}`: {}", question.words, found.empty() ? std::string("nothing") : std::format("{}#{}", found[0].section.route, found[0].section.anchor));

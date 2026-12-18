@@ -6,10 +6,10 @@ Label: **preview** (0.1.0). A project of its own on omui, beside the game layer:
 
 ```sh
 oweb site.build --site docs --out dist --languages en,zh --url https://example.org/docs/
-oweb routes.list --site docs
+oweb site.routes --site docs
 oweb site.describe --site dist                          # what a site is: its routes, their Markdown, what to ask next — a source or a built site
-oweb page.read --site docs --route /guide/start/        # the page as Markdown: what an agent that only fetches reads
-oweb docs.search --site docs --query "first window"     # the sections that answer: route, anchor, trail, the line that says so
+oweb site.page --site docs --route /guide/start/        # the page as Markdown: what an agent that only fetches reads
+oweb site.search --site docs --query "first window"     # the sections that answer: route, anchor, trail, the line that says so
 oweb mcp                                                # the same operations to an MCP client
 ```
 
@@ -32,7 +32,7 @@ Each route is evaluated once, headless, into its semantic tree — the navigatio
 
 Nothing is written that the tree does not hold, and neither writing loses what the tree holds: a page's HTML read back, and its Markdown parsed again, are the document the page was given (omui's checks, 0.1.0 plan UI1 and UI2; held again here on each built route). A link to another page is written as each writing's own address — the route's directory in HTML, its `index.md` in Markdown; what stands beside the pages (pictures) is copied to the same place.
 
-**Search is one index, made from the tree**: a page's sections — a heading and what stands under it up to the next — each with its route, its anchor, the headings it is under and its text (`site.search.xdef.json`, `search@1`). A query answers with the sections that hold every word asked for, best first (a word in a title before one in the text; Latin words without case and by their beginning; text written without spaces by its characters in a row), each with the line that says so. A person's search box and an agent's `docs.search` read this one index with one function (`oweb.shell`'s `search`, carried by the builder and by the program a page loads), so they give the same sections for the same words. Every route's head says where the index is (`<link rel="search" type="application/json" href="…site.search.xdef.json">`); a page with a program has the box (the shell's part `search`), which fetches the index when words are first typed and answers each change from it — a link per section, to its anchor, with the headings it is under and the line that holds the words. A page without a program has no box: nothing would answer it.
+**Search is one index, made from the tree**: a page's sections — a heading and what stands under it up to the next — each with its route, its anchor, the headings it is under and its text (`site.search.xdef.json`, `search@1`). A query answers with the sections that hold every word asked for, best first (a word in a title before one in the text; Latin words without case and by their beginning; text written without spaces by its characters in a row), each with the line that says so. A person's search box and an agent's `site.search` read this one index with one function (`oweb.shell`'s `search`, carried by the builder and by the program a page loads), so they give the same sections for the same words. Every route's head says where the index is (`<link rel="search" type="application/json" href="…site.search.xdef.json">`); a page with a program has the box (the shell's part `search`), which fetches the index when words are first typed and answers each change from it — a link per section, to its anchor, with the headings it is under and the line that holds the words. A page without a program has no box: nothing would answer it.
 
 The routes are one table, and the rest is made from it: `site.routes.xdef.json` (`routes@1`: each route's address, source, title, language, headings and anchors), `llms.txt` (each title beside its Markdown's address), and `sitemap.xml` when the site's address is given.
 
@@ -92,13 +92,13 @@ Not yet here (0.1.0's tasks ST2–ST7): pages written as views (`*.ts`), an exam
 ## Entry points by level
 
 - L0: `oweb site.build --site DIR --out DIR`.
-- L1: the site's `oweb.config.ts`, and a request's options over it (`--languages`, `--title`, `--url`, `--readable`, `--engine`, `--load`); `routes.list`, `page.read`, `docs.search`.
+- L1: the site's `oweb.config.ts`, and a request's options over it (`--languages`, `--title`, `--url`, `--readable`, `--engine`, `--load`); `site.routes`, `site.page`, `site.search`.
 - L2: the library — `oweb::configured`, `oweb::collect`, `oweb::evaluate`, `oweb::build`, and the tables' writers (`routes_json`, `llms_txt`, `sitemap_xml`, `search_json`).
 - L3, L4: a route's tree before it is written, and build stages of one's own: with ST2's layouts and ST3's content pipeline.
 
 ## Agent surface
 
-The subject `oweb` (interface `oweb@1`) behind the tool kernel's entries — the command line (an operation's words, or one request whole after `--request`) and MCP (`oweb mcp`). Its operations are a catalog ([`oweb.ops.xdef.ts`](../oweb.ops.xdef.ts), listed in [`src/catalog`](../src/catalog)): `site.build` (reversible: delete what was written), `site.describe`, `routes.list`, `page.read` and `docs.search` (read). The reading ones take a site's source or the site as built — the directory a build wrote, read as it was published — and answer the same either way; `site.describe`'s text is the built site's `llms.txt`, word for word (one description at every door: the oweb design §4.10). Every answer is data; a failure says why and what the site's routes are. How an agent uses them is [`oweb.ops.md`](../src/catalog/oweb.ops.md). A page of a built site that has taken its program answers the same reading operations from inside (the subject `site` of [`oweb.reader`](../reader): the page's tools — WebMCP — and an agent connected by `omui connect`), with the command's own answers; `omui-devtools check doors` holds the four doors to one answer in a real browser. A built site is itself an agent surface: `llms.txt`, each route's `index.md`, `site.routes.xdef.json`, `site.search.xdef.json` and `site.delivery.xdef.json` need no engine and no script.
+The subject `site` (interface `oweb@1`) behind the tool kernel's entries — the command line (an operation's words, or one request whole after `--request`) and MCP (`oweb mcp`). Its operations are a catalog ([`oweb.ops.xdef.ts`](../oweb.ops.xdef.ts), listed in [`src/catalog`](../src/catalog)): `site.build` (reversible: delete what was written), `site.describe`, `site.routes`, `site.page` and `site.search` (read). The reading ones take a site's source or the site as built — the directory a build wrote, read as it was published — and answer the same either way; `site.describe`'s text is the built site's `llms.txt`, word for word (one description at every door: the oweb design §4.10). Every answer is data; a failure says why and what the site's routes are. How an agent uses them is [`oweb.ops.md`](../src/catalog/oweb.ops.md). A page of a built site that has taken its program answers the same reading operations from inside (the subject `site` of [`oweb.reader`](../reader): the page's tools — WebMCP — and an agent connected by `omui connect`), with the command's own answers; `omui-devtools check doors` holds the four doors to one answer in a real browser. A built site is itself an agent surface: `llms.txt`, each route's `index.md`, `site.routes.xdef.json`, `site.search.xdef.json` and `site.delivery.xdef.json` need no engine and no script.
 
 ## Packages
 

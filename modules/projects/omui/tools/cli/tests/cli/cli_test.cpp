@@ -82,6 +82,14 @@ static UTest cases{"cli", [] {
     omui::agent::install();
 
 
+    "omui's command tree and its agent sheets agree by cmdline's own check: every command line in a sheet parses (D-324)"_test = [] {
+        const Result checked = omui_cmd({"--agent-skill-check"});
+        expect(eq(checked.code, 0) && checked.out.empty()) << checked.out << checked.err;
+        // What it carries of a running application is found with the command that reaches it (G3).
+        const Result found = omui_cmd({"find", "see", "what", "the", "app", "looks", "like"});
+        expect(eq(found.code, 0) && found.out.contains(R"("through":"omui agent )") && found.out.contains("ui.capture")) << found.out;
+    };
+
     "requests from arguments: an operation's words are its catalog's parameters, sent as the protocol's request"_test = [] {
         std::vector<Value> sent;
         const cli::Transport recorded = [&](const Value& request, std::chrono::milliseconds) {
@@ -113,8 +121,8 @@ static UTest cases{"cli", [] {
         // make its request, and the application answers. Who is there, the same way.
         const Value described = request({"site.describe"});
         expect(eq(text(described, "op"), std::string(R"("site.describe")")) && described.map()->size() == 1u) << described.json();
-        const Value searched = request({"docs.search", "--query", "first window", "--limit", "2"});
-        expect(eq(text(searched, "op"), std::string(R"("docs.search")")) && eq(text(searched, "query"), std::string(R"("first window")")) && eq(text(searched, "limit"), std::string("2")))
+        const Value searched = request({"site.search", "--query", "first window", "--limit", "2"});
+        expect(eq(text(searched, "op"), std::string(R"("site.search")")) && eq(text(searched, "query"), std::string(R"("first window")")) && eq(text(searched, "limit"), std::string("2")))
             << searched.json();
         expect(eq(text(request({"subjects"}), "op"), std::string(R"("subjects")")));
         // A verb of the catalogs carried here is still an `invoke`.

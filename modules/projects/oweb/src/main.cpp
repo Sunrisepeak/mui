@@ -1,10 +1,10 @@
-// oweb — a site on omui without opening a page, for people, agents and CI: the subject `oweb` behind the tool
+// oweb — a site on omui without opening a page, for people, agents and CI: the subject `site` behind the tool
 // kernel's entries (mlibs.agent:host, T0). Its operations are the catalog's (oweb.ops.xdef.ts):
 //
 //   oweb site.build   --site DIR --out DIR [--title T] [--languages en,zh] [--url https://example.org/docs/]
-//   oweb routes.list  --site DIR [--languages en,zh]
-//   oweb page.read    --site DIR --route /guide/start/ [--as markdown|html]
-//   oweb docs.search  --site DIR --query "first window" [--limit N]
+//   oweb site.routes  --site DIR [--languages en,zh]
+//   oweb site.page    --site DIR --route /guide/start/ [--as markdown|html]
+//   oweb site.search  --site DIR --query "first window" [--limit N]
 //   oweb mcp          the same operations to an MCP client, on stdio
 //
 // Records out, one a line; exit 0 done, 1 failed (why, and the ways out), 2 arguments that make no request.

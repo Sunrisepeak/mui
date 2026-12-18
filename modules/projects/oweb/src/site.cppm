@@ -159,7 +159,7 @@ struct Built {
 using shell::search;
 using shell::search_json;
 
-// Every route's sections, each route evaluated: what `docs.search` asks without building the site.
+// Every route's sections, each route evaluated: what `site.search` asks without building the site.
 [[nodiscard]] std::expected<std::vector<Section>, std::string> sections_of(const std::filesystem::path& site, const SiteOptions& options = {});
 
 // The address that leads from one route to another, as a route's files say it: "../zh/", "guide/start/", "./".

@@ -104,20 +104,20 @@ static UTest cases{"oweb.reader.doors", [] {
         const auto fetched = std::make_shared<std::vector<std::string>>();
         const auto site = reader::subject(reader::keeping_tables(served(built, "/guide/start/", fetched)));
 
-        const std::string routes = page(*site, R"({"op":"routes.list"})");
-        expect(!routes.empty() && routes == command({"routes.list", "--site", built})) << routes;
+        const std::string routes = page(*site, R"({"op":"site.routes"})");
+        expect(!routes.empty() && routes == command({"site.routes", "--site", built})) << routes;
         expect(*fetched == std::vector<std::string>{"../../site.routes.xdef.json"}) << fetched->size();
 
         for (const std::string_view as : {"markdown", "html"}) {
-            const std::string read_here = page(*site, std::format(R"({{"op":"page.read","route":"/guide/start/","as":"{}"}})", as));
-            expect(!read_here.empty() && read_here == command({"page.read", "--site", built, "--route", "/guide/start/", "--as", as})) << as << read_here.substr(0, 200);
+            const std::string read_here = page(*site, std::format(R"({{"op":"site.page","route":"/guide/start/","as":"{}"}})", as));
+            expect(!read_here.empty() && read_here == command({"site.page", "--site", built, "--route", "/guide/start/", "--as", as})) << as << read_here.substr(0, 200);
         }
         // A page of another language, from this one: the address is the site's, not the page's.
-        const std::string other = page(*site, R"({"op":"page.read","route":"/zh/"})");
-        expect(!other.empty() && other == command({"page.read", "--site", built, "--route", "/zh/"})) << other.substr(0, 200);
+        const std::string other = page(*site, R"({"op":"site.page","route":"/zh/"})");
+        expect(!other.empty() && other == command({"site.page", "--site", built, "--route", "/zh/"})) << other.substr(0, 200);
 
-        const std::string found = page(*site, R"({"op":"docs.search","query":"first window"})");
-        expect(found.contains("\"found\":[{") && found == command({"docs.search", "--site", built, "--query", "first window"})) << found;
+        const std::string found = page(*site, R"({"op":"site.search","query":"first window"})");
+        expect(found.contains("\"found\":[{") && found == command({"site.search", "--site", built, "--query", "first window"})) << found;
 
         // What it says of itself: the command's answer but for the requests to go on with, which each door writes as
         // it takes them (here without `site`) — and the text is the file a build wrote.
@@ -127,7 +127,7 @@ static UTest cases{"oweb.reader.doors", [] {
         const auto parsed = mlibs::json::Document::parse(described, "the answer");
         expect(fatal(parsed.has_value()));
         expect(parsed->root()["text"].text().value_or({}) == read(std::filesystem::path(built) / "llms.txt"));
-        expect(field(described, "next").contains(R"("op":"page.read")") && !field(described, "next").contains("\"site\"")) << field(described, "next");
+        expect(field(described, "next").contains(R"("op":"site.page")") && !field(described, "next").contains("\"site\"")) << field(described, "next");
         // The requests it gives are answered as they stand.
         for (const mlibs::json::Node& next : parsed->root()["next"].items()) expect(page(*site, next.dump()).contains(R"("ok":true)")) << next.dump();
         // The routes' table once, however many askings read it.
@@ -139,13 +139,13 @@ static UTest cases{"oweb.reader.doors", [] {
         expect(fatal(command({"site.build", "--site", docs().generic_string(), "--out", built, "--languages", "en,zh"}).contains(R"("ok":true)")));
         const auto fetched = std::make_shared<std::vector<std::string>>();
         const auto site = reader::subject(reader::keeping_tables(served(built, "/", fetched)));
-        expect(page(*site, R"({"op":"page.read","route":"/guide/start/"})") == command({"page.read", "--site", built, "--route", "/guide/start/"}));
+        expect(page(*site, R"({"op":"site.page","route":"/guide/start/"})") == command({"site.page", "--site", built, "--route", "/guide/start/"}));
         expect(std::ranges::contains(*fetched, "guide/start/index.md")) << fetched->back();
 
         std::filesystem::remove(std::filesystem::path(built) / "guide/start/index.md");
         mlibs::agent::SubjectSession session({site.get()});
         std::string records;
-        session.request(R"({"op":"page.read","route":"/guide/start/"})", [&](std::string_view record) { records += std::format("{}\n", record); });
+        session.request(R"({"op":"site.page","route":"/guide/start/"})", [&](std::string_view record) { records += std::format("{}\n", record); });
         expect(records.contains("guide/start/index.md did not come: HTTP 404") && records.contains(R"("op":"site.describe")") && records.contains(R"("exitCode":1)")) << records;
     };
 }};

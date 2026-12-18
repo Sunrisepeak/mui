@@ -5,7 +5,7 @@ import mlibs.json;
 import omui.core;
 
 // The site's index and its query (0.1.0 plan ST5): one index made from every page's tree, one function that answers
-// a query over it — the builder's command (`docs.search`) and the page's own search box call the same one, so a
+// a query over it — the builder's command (`site.search`) and the page's own search box call the same one, so a
 // person and an agent asking for the same words are answered with the same sections.
 namespace oweb::shell {
 
@@ -27,7 +27,7 @@ namespace {
 struct Words {
     std::vector<std::string> latin;   // "install", "omui"
     std::vector<std::string> joined;  // "安装", "装第"
-    std::vector<std::string> dotted;  // "docs.search": a name written with dots is one term
+    std::vector<std::string> dotted;  // "site.search": a name written with dots is one term
 };
 
 Words words_of(std::string_view text) {
@@ -50,7 +50,7 @@ Words words_of(std::string_view text) {
                 run += static_cast<char>(std::tolower(byte));
                 name += static_cast<char>(std::tolower(byte));
             } else if (byte == '.' && !run.empty() && at + 1 < text.size() && std::isalnum(static_cast<unsigned char>(text[at + 1]))) {
-                end_run();  // a dot between letters joins them into a name (docs.search), its parts words still
+                end_run();  // a dot between letters joins them into a name (site.search), its parts words still
                 name += '.';
             } else {
                 end_run();
@@ -83,7 +83,7 @@ int count_of(const Words& text, std::string_view word, Kind kind) {
     return count;
 }
 
-// How many lines of a text begin with the term and say what it is (`docs.search — …`, `term: …`): the term defined
+// How many lines of a text begin with the term and say what it is (`site.search — …`, `term: …`): the term defined
 // there, as a table's row or a list of definitions has it.
 int defined_in(std::string_view text, std::string_view word) {
     int count = 0;
@@ -133,7 +133,7 @@ std::vector<Hit> search(std::span<const Section> sections, std::string_view quer
             if (count_of(each.title, word, kind) + count_of(each.over, word, kind) + count_of(each.body, word, kind) > 0) ++holders;
         return holders == 0 ? 0.0 : static_cast<double>(read.size()) / static_cast<double>(holders);
     };
-    // A name asked for with its dots (docs.search) is one term: its parts are not asked for alone.
+    // A name asked for with its dots (site.search) is one term: its parts are not asked for alone.
     std::vector<std::string> latin;
     for (const std::string& word : asked.latin)
         if (std::ranges::none_of(asked.dotted, [&](const std::string& name) {

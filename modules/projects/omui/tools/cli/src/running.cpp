@@ -179,7 +179,7 @@ int operate_running(std::vector<std::string> words, const Transport& send, std::
     const std::vector<std::string_view> viewed(words.begin(), words.end());
     // An operation of a subject the application holds beside these (a site's pages, a game's world — the runtime's
     // other subjects), or who is there: no catalog of it is carried here, so the words make its request as any
-    // command line's do (`docs.search --query install`: {"op":"docs.search","query":"install"}) and the
+    // command line's do (`site.search --query install`: {"op":"site.search","query":"install"}) and the
     // application's own session answers it — its refusal too, with the ways on.
     const auto carried = [&](std::string_view operation) {
         const auto has = [&](std::span<const mlibs::control::CatalogEntry> catalog) { return std::ranges::any_of(catalog, [&](const auto& entry) { return entry.operation.name == operation; }); };

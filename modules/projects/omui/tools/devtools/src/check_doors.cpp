@@ -176,15 +176,15 @@ int doors(const fs::path& root, const fs::path& directory, std::string_view path
 
     // 2. The command, over the directory the host serves.
     const Said described = ran(*oweb, {"site.describe", "--site", site});
-    const Said read = ran(*oweb, {"page.read", "--site", site, "--route", route});
-    const Said found = ran(*oweb, {"docs.search", "--site", site, "--query", query});
+    const Said read = ran(*oweb, {"site.page", "--site", site, "--route", route});
+    const Said found = ran(*oweb, {"site.search", "--site", site, "--query", query});
     step(described.code == 0 && text(at(described.data, "text")) == llms, "command", "oweb site.describe: its text is llms.txt, word for word", described.all);
-    step(read.code == 0 && text(at(read.data, "text")) == markdown, "command", "oweb page.read: the page's index.md", read.all);
+    step(read.code == 0 && text(at(read.data, "text")) == markdown, "command", "oweb site.page: the page's index.md", read.all);
     step(found.code == 0 && at(found.data, "found").is_array() && !at(found.data, "found").empty(), "command",
-         std::format("oweb docs.search `{}`: {} section(s)", query, at(found.data, "found").is_array() ? at(found.data, "found").size() : 0), found.all);
+         std::format("oweb site.search `{}`: {} section(s)", query, at(found.data, "found").is_array() ? at(found.data, "found").size() : 0), found.all);
 
     // 3. The page's tools: each operation of the page's subject offered as the listing says it.
-    const auto offered_late = wait("!!window.__omuiDoors && window.__omuiDoors.tools.some((t) => t.name === 'docs_search')", 150, "the site's tools");
+    const auto offered_late = wait("!!window.__omuiDoors && window.__omuiDoors.tools.some((t) => t.name === 'site_search')", 150, "the site's tools");
     const auto tools = page.value(std::format(R"js((async () => {{
       const tools = window.__omuiDoors.tools;
       const call = async (name, input) => {{
@@ -194,11 +194,11 @@ int doors(const fs::path& root, const fs::path& directory, std::string_view path
         return {{ error: !!answer.isError, text: (answer.content[0] || {{}}).text || '' }};
       }};
       const out = {{ own: window.__omuiDoors.own, names: tools.map((t) => t.name), reads: tools.filter((t) => t.annotations && t.annotations.readOnlyHint).map((t) => t.name),
-                    required: (tools.find((t) => t.name === 'docs_search') || {{ inputSchema: {{}} }}).inputSchema.required || [] }};
+                    required: (tools.find((t) => t.name === 'site_search') || {{ inputSchema: {{}} }}).inputSchema.required || [] }};
       out.described = await call('site_describe', {{}});
-      out.read = await call('page_read', {{ route: {0} }});
-      out.found = await call('docs_search', {{ query: {1} }});
-      out.listed = await call('routes_list', {{}});
+      out.read = await call('site_page', {{ route: {0} }});
+      out.found = await call('site_search', {{ query: {1} }});
+      out.listed = await call('site_routes', {{}});
       await new Promise((done) => setTimeout(done, 600));
       const nodes = ((await window.omui.snapshot({{}})).data || {{}}).nodes || [];
       const box = nodes.find((n) => (n.id || '').endsWith('/search/box'));
@@ -212,15 +212,15 @@ int doors(const fs::path& root, const fs::path& directory, std::string_view path
         const json& names = at(*tools, list);
         return names.is_array() && std::ranges::any_of(names, [&](const json& one) { return text(one) == name; });
     };
-    step(!offered_late && has("names", "site_describe") && has("names", "routes_list") && has("names", "page_read") && has("names", "docs_search") && has("names", "ui_snapshot"), "page tools",
+    step(!offered_late && has("names", "site_describe") && has("names", "site_routes") && has("names", "site_page") && has("names", "site_search") && has("names", "ui_snapshot"), "page tools",
          std::format("the site's four operations offered beside the interface's, {}", truthy(at(*tools, "own")) ? "to the browser's document.modelContext" : "to document.modelContext (the check's own: this browser has none)"),
          at(*tools, "names").dump());
-    step(has("reads", "site_describe") && has("reads", "docs_search") && at(*tools, "required") == json::array({"query"}), "page tools", "each says it only reads; docs_search requires its query, as its listing does",
+    step(has("reads", "site_describe") && has("reads", "site_search") && at(*tools, "required") == json::array({"query"}), "page tools", "each says it only reads; site_search requires its query, as its listing does",
          at(*tools, "reads").dump());
     step(!truthy(at(at(*tools, "described"), "error")) && text(at(said("described"), "text")) == llms, "page tools", "site_describe: its text is llms.txt, word for word", text(at(at(*tools, "described"), "text")));
-    step(text(at(said("read"), "text")) == markdown, "page tools", "page_read: the page's index.md", text(at(at(*tools, "read"), "text")));
-    step(at(said("found"), "found") == at(found.data, "found"), "page tools", "docs_search: the sections the command finds", text(at(at(*tools, "found"), "text")));
-    step(at(said("listed"), "routes").is_array() && at(said("listed"), "routes").size() == at(routes, "routes").size(), "page tools", "routes_list: every route of the table");
+    step(text(at(said("read"), "text")) == markdown, "page tools", "site_page: the page's index.md", text(at(at(*tools, "read"), "text")));
+    step(at(said("found"), "found") == at(found.data, "found"), "page tools", "site_search: the sections the command finds", text(at(at(*tools, "found"), "text")));
+    step(at(said("listed"), "routes").is_array() && at(said("listed"), "routes").size() == at(routes, "routes").size(), "page tools", "site_routes: every route of the table");
     step(text(at(*tools, "box")) == query && cdp::number(at(*tools, "shown")) > 0, "page tools",
          std::format("the words searched for are in the page's own search box, {} result(s) under it", cdp::number(at(*tools, "shown"))), tools->dump());
 
@@ -245,7 +245,7 @@ int doors(const fs::path& root, const fs::path& directory, std::string_view path
             }
         });
     }
-    // An operation of the page's subject as a command line: its words are its request (`omui page docs.search --query …`).
+    // An operation of the page's subject as a command line: its words are its request (`omui page site.search --query …`).
     const auto asked = [&](std::vector<std::string> words) {
         words.insert(words.begin(), "page");
         words.insert(words.end(), {"--dir", mcpplibs::os::fs::utf8(bridge_dir)});
@@ -257,12 +257,12 @@ int doors(const fs::path& root, const fs::path& directory, std::string_view path
     step(here.code == 0 && here.all.contains(R"("name":"site")") && here.all.contains(R"("name":"ui")"), "connected", "who is here: the interface and the site", here.all);
     const Said told = asked({"site.describe"});
     step(told.code == 0 && text(at(told.data, "text")) == llms, "connected", "site.describe: its text is llms.txt, word for word", told.all);
-    const Said given = asked({"page.read", "--route", route});
-    step(given.code == 0 && text(at(given.data, "text")) == markdown, "connected", "page.read: the page's index.md", given.all);
-    const Said sought = asked({"call", json({{"op", "docs.search"}, {"query", query}}).dump()});
-    const Said sought_by_words = asked({"docs.search", "--query", query});
+    const Said given = asked({"site.page", "--route", route});
+    step(given.code == 0 && text(at(given.data, "text")) == markdown, "connected", "site.page: the page's index.md", given.all);
+    const Said sought = asked({"call", json({{"op", "site.search"}, {"query", query}}).dump()});
+    const Said sought_by_words = asked({"site.search", "--query", query});
     step(sought.code == 0 && at(sought.data, "found") == at(found.data, "found") && at(sought_by_words.data, "found") == at(found.data, "found"), "connected",
-         "docs.search, as words and as a request whole: the sections the command finds", sought.all + sought_by_words.all);
+         "site.search, as words and as a request whole: the sections the command finds", sought.all + sought_by_words.all);
     (void)page.value("window.omui.unlink()");
 
     const std::string version = page.version();

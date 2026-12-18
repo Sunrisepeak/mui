@@ -299,7 +299,7 @@ static UTest cases{"oweb.site", [] {
         oweb::Sites sites;
         mlibs::agent::SubjectSession session({&sites});
         std::ostringstream found, errors;
-        expect(mlibs::agent::command_line(session, std::vector<std::string_view>{"docs.search", "--site", (data() / "docs").generic_string(), "--query", "first window", "--languages", "en,zh"}, found,
+        expect(mlibs::agent::command_line(session, std::vector<std::string_view>{"site.search", "--site", (data() / "docs").generic_string(), "--query", "first window", "--languages", "en,zh"}, found,
                                           errors) == 0)
             << errors.str();
         expect(found.str().contains("\"anchor\":\"what-is-here\"") && found.str().contains("\"markdown\":\"/index.md\"") && found.str().contains("\"excerpt\":\"the first window\""))
@@ -445,18 +445,18 @@ static UTest cases{"oweb.site", [] {
         expect(!twice.has_value() && twice.error().contains("two files of the site are `media/mark.svg`")) << (twice ? "" : twice.error());
     };
 
-    "the subject `oweb`: a site's routes, one page read as an agent fetches it, the site built; what is not a request says why"_test = [] {
+    "the subject `site`: a site's routes, one page read as an agent fetches it, the site built; what is not a request says why"_test = [] {
         oweb::Sites sites;
         mlibs::agent::SubjectSession session({&sites});
         const std::string site = (data() / "docs").generic_string();
         std::ostringstream listed, errors;
-        expect(mlibs::agent::command_line(session, std::vector<std::string_view>{"routes.list", "--site", site, "--languages", "en,zh"}, listed, errors) == 0) << errors.str();
+        expect(mlibs::agent::command_line(session, std::vector<std::string_view>{"site.routes", "--site", site, "--languages", "en,zh"}, listed, errors) == 0) << errors.str();
         expect(listed.str().contains("\"path\":\"/guide/start/\"") && listed.str().contains("\"language\":\"zh\"")) << listed.str();
         std::ostringstream page;
-        expect(mlibs::agent::command_line(session, std::vector<std::string_view>{"page.read", "--site", site, "--route", "/guide/start/", "--languages", "en,zh"}, page, errors) == 0) << errors.str();
+        expect(mlibs::agent::command_line(session, std::vector<std::string_view>{"site.page", "--site", site, "--route", "/guide/start/", "--languages", "en,zh"}, page, errors) == 0) << errors.str();
         expect(page.str().contains("# Getting started") && page.str().contains("../../zh/index.md")) << "the page as Markdown, its links the Markdown's: " << page.str();
         std::ostringstream missing;
-        expect(mlibs::agent::command_line(session, std::vector<std::string_view>{"page.read", "--site", site, "--route", "/nowhere/"}, missing, errors) == 1);
+        expect(mlibs::agent::command_line(session, std::vector<std::string_view>{"site.page", "--site", site, "--route", "/nowhere/"}, missing, errors) == 1);
         expect(missing.str().contains("no route `/nowhere/`") && missing.str().contains("/guide/start/")) << "a route that is none names the site's: " << missing.str();
         const auto out = scratch("command");
         std::ostringstream made;

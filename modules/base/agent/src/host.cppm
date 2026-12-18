@@ -55,7 +55,11 @@ struct Mount {
 // name's path, the session's own words and the mounts beside them. `--help` alone is the tree's help; `--version`;
 // `--agent-skill-doc` after a command (or alone) is an agent's sheet of it — at the root what the program is, its
 // tasks with their command lines and its commands; at an operation its parameters, examples and what follows —
-// all from the catalogs. An operation's `--help` is it described whole, as records.
+// all from the catalogs. An operation's `--help` is it described whole, as records. A carried subject's operations
+// (SessionOptions::carried) are not in the tree: the sheet gives its tasks and names under the command that reaches
+// them. `--agent-skill-check` alone checks the tree and the sheets against each other by cmdline's own check
+// (`agent_skills::check`: every command has a sheet, every command line in a sheet parses by the tree), a line a
+// problem, exit 1 when there are any — what a program's test runs.
 struct CommandLine {
     std::string product;
     std::string version;

@@ -17,6 +17,10 @@
 //   → {"op":"log","since":12}                          what was asked here, as facts: every change, every failure (:facts)
 //   → {"op":"world.observe","re":7, …}                one of them — decided first (mlibs.control, openas)
 //
+// A program may carry catalogs of subjects it reaches elsewhere (a running application's `ui`, through `omui agent`):
+// `subjects` lists them apart (`carried`), `describe` and `find` cover them with the command that reaches each
+// (`through`), and a request of theirs runs nothing and answers that command.
+//
 // The session's own four requests have no dot in their names; a subject's
 // operations are addressed under it (`world.…`), so neither can take the
 // other's name.
@@ -103,7 +107,41 @@ public:
     virtual void poll() {}
 };
 
+// A catalog alone, as a subject that runs nothing: what a program carries of a subject it reaches elsewhere — a
+// running application's interface (`ui`), reached through a command. The catalog's entries, guide and listing
+// outlive it.
+class CatalogSubject final : public Subject {
+public:
+    CatalogSubject(std::string_view name, std::string_view interface_name, std::span<const mlibs::control::CatalogEntry> operations, mlibs::control::Guide guide = {},
+                   std::string_view listing = {})
+        : name_(name), interface_(interface_name), operations_(operations), guide_(guide), listing_(listing) {}
+    [[nodiscard]] std::string_view name() const noexcept override { return name_; }
+    [[nodiscard]] std::string_view interface_name() const noexcept override { return interface_; }
+    [[nodiscard]] Capabilities capabilities() const noexcept override { return {}; }
+    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override { return operations_; }
+    [[nodiscard]] std::string_view listing() const noexcept override { return listing_; }
+    [[nodiscard]] mlibs::control::Guide guide() const noexcept override { return guide_; }
+    void operate(std::string_view operation, const Request& request, Answer& answer) override;
+
+private:
+    std::string_view                              name_, interface_;
+    std::span<const mlibs::control::CatalogEntry> operations_;
+    mlibs::control::Guide                         guide_;
+    std::string_view                              listing_;
+};
+
+// A subject a session describes and finds but does not hold (G3), and the command that reaches it, the operation
+// where `<operation>` is: "mstudio agent <operation> <app>".
+struct Carried {
+    Subject*    subject = nullptr;
+    std::string through;
+};
+
 struct SessionOptions {
+    // What the program carries beside its subjects: `subjects` lists them apart (`carried`, each with the command
+    // that reaches it); `describe` and `find` cover their catalogs as the subjects'; a request of one of their
+    // operations runs nothing and answers that command (`hint`) and the operation described (`next`).
+    std::vector<Carried> carried;
     // Who decides. None: every declared operation runs — an owner's own tools and tests.
     std::shared_ptr<const mlibs::control::Access>  access;
     std::shared_ptr<const mlibs::control::Session> session;
@@ -150,6 +188,10 @@ public:
 
 private:
     void dispatch(std::string_view line, const Reply& reply);
+    // The subjects held, then those carried that no subject held is named as.
+    [[nodiscard]] std::vector<Subject*> reachable() const;
+    // The command that reaches a carried subject's operation; empty for a subject held.
+    [[nodiscard]] std::string through(const Subject& subject, std::string_view operation) const;
     std::vector<Subject*>        subjects_;
     SessionOptions               options_;
     std::shared_ptr<std::string> last_;  // the latest data record of this conversation, as it was sent

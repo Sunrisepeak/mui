@@ -867,31 +867,31 @@ test('WebMCP: the program\'s other subjects — each operation a tool from the s
   assert.deepEqual(JSON.parse(heard.at(-1)[3]), { op: 'describe', subject: 'site', detail: 'full', re: 2 });
   answer(2, { kind: 'omui.ops', product: 'site', tools: [
     { name: 'site.describe', description: 'What the site is', effect: 'read', inputSchema: { type: 'object', properties: {}, required: [] } },
-    { name: 'docs.search', description: 'The sections that hold every word', effect: 'read',
+    { name: 'site.search', description: 'The sections that hold every word', effect: 'read',
       inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'the words' }, limit: { type: 'string' } }, required: ['query'] } },
     { name: 'notes.add', description: 'Adds a note', effect: 'reversible', inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } },
     { name: 'ui_find', description: 'a name the page already has', effect: 'read', inputSchema: { type: 'object', properties: {}, required: [] } },
   ] });
   await P.webMcpSubjects;
   const names = offered.map((t) => t.name);
-  for (const n of ['site_describe', 'docs_search', 'notes_add']) assert.ok(names.includes(n), n);
+  for (const n of ['site_describe', 'site_search', 'notes_add']) assert.ok(names.includes(n), n);
   assert.equal(names.filter((n) => n === 'ui_find').length, 1, 'a name is offered once');
   assert.deepEqual(plain(P.webMcpTools), plain(names));
-  const search = offered.find((t) => t.name === 'docs_search');
+  const search = offered.find((t) => t.name === 'site_search');
   assert.equal(search.description, 'The sections that hold every word');
   assert.deepEqual(plain(search.inputSchema), { type: 'object', properties: { query: { type: 'string', description: 'the words' }, limit: { type: 'string' } }, required: ['query'] });
   assert.equal(search.annotations.readOnlyHint, true);
   assert.equal(offered.find((t) => t.name === 'notes_add').annotations.readOnlyHint, false, 'what changes something does not say it only reads');
   // Called: the operation by its whole name with what was given, the agent named; its data the tool's words.
   const found = search.execute({ query: 'install', limit: '2' }, {});
-  assert.deepEqual(JSON.parse(heard.at(-1)[3]), { query: 'install', limit: '2', op: 'docs.search', actor: 'agent:webmcp', re: 3 });
+  assert.deepEqual(JSON.parse(heard.at(-1)[3]), { query: 'install', limit: '2', op: 'site.search', actor: 'agent:webmcp', re: 3 });
   answer(3, { ok: true, found: [{ route: '/start/' }] });
   const words = await found;
   assert.equal(words.isError, false);
   assert.equal(words.content[0].text, '{"ok":true,"found":[{"route":"/start/"}]}');
   // An answer that says why not is the tool's error, in its words.
   const none = search.execute({}, {});
-  context.omui_web_agent_reply(JSON.stringify({ kind: 'error', code: 'invalid-argument', text: '`docs.search` needs `query`', re: 4 }));
+  context.omui_web_agent_reply(JSON.stringify({ kind: 'error', code: 'invalid-argument', text: '`site.search` needs `query`', re: 4 }));
   answer(4, undefined, 1);
   const refused = await none;
   assert.equal(refused.isError, true);

@@ -54,6 +54,14 @@ std::string field(const Answered& answered, std::string_view name) {
 }  // namespace
 
 static UTest cases{"oweb.doors", [] {
+    "the command's tree and its agent sheets agree by cmdline's own check (D-324)"_test = [] {
+        oweb::Sites sites;
+        mlibs::agent::SubjectSession session({&sites});
+        std::ostringstream out, errors;
+        const std::vector<std::string_view> words{"--agent-skill-check"};
+        expect(eq(mlibs::agent::command_line(session, words, out, errors), 0) && out.str().empty()) << out.str();
+    };
+
     "the command reads a site as built as it reads its source: the same routes, the same page, the same sections found"_test = [] {
         const std::string site = (data() / "docs").generic_string(), built = scratch("doors-built").generic_string();
         const auto made = asked({"site.build", "--site", site, "--out", built, "--languages", "en,zh", "--url", "https://example.org/docs/"});
@@ -61,14 +69,14 @@ static UTest cases{"oweb.doors", [] {
         expect(oweb::is_built(built) && !oweb::is_built(site));
 
         // Its routes: one table, read back as it was written.
-        const auto listed_source = asked({"routes.list", "--site", site, "--languages", "en,zh"}), listed_built = asked({"routes.list", "--site", built});
+        const auto listed_source = asked({"site.routes", "--site", site, "--languages", "en,zh"}), listed_built = asked({"site.routes", "--site", built});
         expect(listed_source.exit == 0 && listed_built.exit == 0) << listed_source.errors << listed_built.errors;
         expect(!listed_source.data.empty() && listed_source.data == listed_built.data) << listed_source.data << "\n" << listed_built.data;
 
         // A page: the Markdown evaluated now from the source is the file the build wrote — the one a host serves.
         for (const std::string_view as : {"markdown", "html"}) {
-            const auto from_source = asked({"page.read", "--site", site, "--route", "/guide/start/", "--languages", "en,zh", "--as", as});
-            const auto from_built = asked({"page.read", "--site", built, "--route", "/guide/start/", "--as", as});
+            const auto from_source = asked({"site.page", "--site", site, "--route", "/guide/start/", "--languages", "en,zh", "--as", as});
+            const auto from_built = asked({"site.page", "--site", built, "--route", "/guide/start/", "--as", as});
             expect(from_source.exit == 0 && from_built.exit == 0) << from_source.errors << from_built.errors;
             const std::string text = field(from_built, "text");
             expect(!text.empty() && text == read(std::filesystem::path(built) / "guide/start" / (as == "html" ? "index.html" : "index.md"))) << as;
@@ -78,8 +86,8 @@ static UTest cases{"oweb.doors", [] {
         }
 
         // A question: the index the site serves answers as every page evaluated now does.
-        const auto found_source = asked({"docs.search", "--site", site, "--query", "first window", "--languages", "en,zh"});
-        const auto found_built = asked({"docs.search", "--site", built, "--query", "first window"});
+        const auto found_source = asked({"site.search", "--site", site, "--query", "first window", "--languages", "en,zh"});
+        const auto found_built = asked({"site.search", "--site", built, "--query", "first window"});
         expect(found_source.exit == 0 && found_built.exit == 0) << found_source.errors << found_built.errors;
         expect(found_source.data.contains("\"found\":[{") && found_source.data == found_built.data) << found_source.data << "\n" << found_built.data;
     };
@@ -98,23 +106,23 @@ static UTest cases{"oweb.doors", [] {
         expect(field(of_built, "url") == "https://example.org/docs/" && of_built.data.contains(R"("languages":["en","zh"])")) << of_built.data;
         expect(of_built.data.contains(R"("path":"/guide/start/")") && of_built.data.contains(R"("markdown":"/guide/start/index.md")")) << of_built.data;
         expect(of_built.data.contains(R"("built":true)") && of_source.data.contains(R"("built":false)"));
-        expect(of_built.data.contains(std::format(R"({{"op":"page.read","site":"{}","route":"/"}})", built))) << of_built.data;
+        expect(of_built.data.contains(std::format(R"({{"op":"site.page","site":"{}","route":"/"}})", built))) << of_built.data;
     };
 
     "a site as built that is not whole says what is missing and how to have it again; a route it has not, the ones it has"_test = [] {
         const std::string site = (data() / "docs").generic_string(), built = scratch("doors-partial").generic_string();
         expect(fatal(asked({"site.build", "--site", site, "--out", built, "--languages", "en,zh"}).exit == 0));
-        const auto missing = asked({"page.read", "--site", built, "--route", "/nowhere/"});
+        const auto missing = asked({"site.page", "--site", built, "--route", "/nowhere/"});
         expect(missing.exit == 1 && missing.data.contains("no route `/nowhere/`") && missing.data.contains("/guide/start/")) << missing.data;
         // A configuration is a source's: a built site is read as it was written.
-        const auto configured = asked({"routes.list", "--site", built, "--config", (data() / "stated/oweb.config.ts").generic_string()});
+        const auto configured = asked({"site.routes", "--site", built, "--config", (data() / "stated/oweb.config.ts").generic_string()});
         expect(configured.exit != 0 && configured.data.contains("--config is for a site's source")) << configured.data;
         std::error_code error;
         std::filesystem::remove(std::filesystem::path(built) / "site.search.xdef.json", error);
-        const auto no_index = asked({"docs.search", "--site", built, "--query", "window"});
+        const auto no_index = asked({"site.search", "--site", built, "--query", "window"});
         expect(no_index.exit == 1 && no_index.data.contains("site.search.xdef.json") && no_index.data.contains("oweb site.build")) << no_index.data;
         std::filesystem::remove(std::filesystem::path(built) / "guide/start/index.md", error);
-        const auto no_page = asked({"page.read", "--site", built, "--route", "/guide/start/"});
+        const auto no_page = asked({"site.page", "--site", built, "--route", "/guide/start/"});
         expect(no_page.exit == 1 && no_page.data.contains("is not there") && no_page.data.contains("oweb site.build")) << no_page.data;
     };
 }};

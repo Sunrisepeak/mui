@@ -77,7 +77,7 @@ static UTest cases{"oweb.config", [] {
         oweb::Sites sites;
         mlibs::agent::SubjectSession session({&sites});
         std::ostringstream listed, tight, errors;
-        expect(mlibs::agent::command_line(session, std::vector<std::string_view>{"routes.list", "--site", site.generic_string()}, listed, errors) == 0) << errors.str();
+        expect(mlibs::agent::command_line(session, std::vector<std::string_view>{"site.routes", "--site", site.generic_string()}, listed, errors) == 0) << errors.str();
         expect(listed.str().find("\"/start/\"") < listed.str().find("\"/about/\"") && listed.str().contains("\"title\":\"Start here\"")) << listed.str();
         expect(mlibs::agent::command_line(session, std::vector<std::string_view>{"site.build", "--site", site.generic_string(), "--out", scratch("stated-tight").generic_string(), "--readable", "100"},
                                           tight, errors) == 1);

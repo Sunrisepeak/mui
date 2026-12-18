@@ -53,6 +53,31 @@ static UTest cases{"mstudio", [] {
         expect(invoke({"mstudio", "design", "sync", "--help"}).out.contains(R"("name":"mstudio.design.sync")"));
     };
 
+    "what mstudio carries is found and described with the command that reaches it: a running application's ui.*, the designer's design.* (G3)"_test = [] {
+        const Ran found = invoke({"mstudio", "find", "see", "what", "the", "app", "looks", "like"});
+        expect(eq(found.code, 0)) << found.err;
+        const auto data = records(found.out);
+        expect(fatal(!data.empty() && data.front().get("found") && data.front().get("found")->list()));
+        const auto& listed = *data.front().get("found")->list();
+        bool capture = false;
+        for (std::size_t index = 0; index < std::min<std::size_t>(listed.size(), 3); ++index) {
+            const Value& each = listed[index];
+            const std::string requests = each.get("requests") ? each.get("requests")->json() : std::string();
+            if (each.get("subject") && each.get("subject")->as_string() == "ui" && requests.contains("ui.capture") && each.get("through") &&
+                each.get("through")->as_string().starts_with("mstudio agent "))
+                capture = true;
+        }
+        expect(capture) << "ui.capture in the first three, with its command: " << found.out;
+        const Ran described = invoke({"mstudio", "describe", "design.commit"});
+        expect(eq(described.code, 0) && described.out.contains(R"("through":"mstudio agent design.commit <app>")")) << described.out;
+        // Asked of mstudio itself, it says the command; its own `design film` stays its own.
+        const Ran asked = invoke({"mstudio", "ui.capture"});
+        expect(eq(asked.code, 1) && asked.out.contains(R"("hint":"mstudio agent ui.capture <app>")")) << asked.out;
+        expect(invoke({"mstudio", "design", "film", "--help"}).out.contains(R"("name":"mstudio.design.film")"));
+        const Ran checked = invoke({"mstudio", "--agent-skill-check"});
+        expect(eq(checked.code, 0) && checked.out.empty()) << "the tree and the sheets agree (cmdline's check): " << checked.out;
+    };
+
     "design sync: Live Design's commits become git commits on design/<branch>, the work tree and HEAD untouched; again, nothing new"_test = [] {
         const auto repository = std::filesystem::temp_directory_path() / "mstudio-cli-design-sync";
         std::error_code error;

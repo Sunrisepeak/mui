@@ -33,6 +33,9 @@ static UTest cases{"meng", [] {
         // What answers an intent, across them: compiling an effect's shader is mrender's.
         const Ran found = run({"find", "compile effect shader device formats"});
         expect(eq(found.code, 0) && found.out.contains("effect.check")) << found.out;
+        // Every linked toolkit's catalog in one tree, its sheets agreeing with it (cmdline's check, D-324).
+        const Ran checked = run({"--agent-skill-check"});
+        expect(eq(checked.code, 0) && checked.out.empty()) << checked.out << checked.err;
     };
 
     "the toolkits a project offers, found at run time and never linked: run as their own programs (D-313)"_test = [] {

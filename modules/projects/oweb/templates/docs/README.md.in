@@ -12,4 +12,4 @@ mcpp build        # or: omui build — the site, in target/site
 - `/reference/ops/` has no page of its own: it is generated at each build from a catalog (`reference:` in the configuration).
 - `build.mcpp`: the build — the site written again when a page changed.
 
-What is in `target/site`: each route's two files, `site.routes.xdef.json` (the routes), `site.search.xdef.json` (every section's text: what `oweb docs.search` and a page's search box read), `llms.txt`, `sitemap.xml`, `404.html`, and `site.delivery.xdef.json` (every file's bytes as stored and as sent; a route over its budget fails the build).
+What is in `target/site`: each route's two files, `site.routes.xdef.json` (the routes), `site.search.xdef.json` (every section's text: what `oweb site.search` and a page's search box read), `llms.txt`, `sitemap.xml`, `404.html`, and `site.delivery.xdef.json` (every file's bytes as stored and as sent; a route over its budget fails the build).

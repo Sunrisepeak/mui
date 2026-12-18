@@ -259,6 +259,36 @@ UTest cases{"agent.subject", [] {
         expect(ask(session, R"({"op":"picture.draw","format":"gif"})").error() == "invalid-argument") << "the rule's refused request is refused";
     };
 
+    "a catalog carried and reached elsewhere is listed apart, described and found with its command; asked here, it runs nothing and answers that command (G3)"_test = [] {
+        Counter counter;
+        Picture picture;
+        agent::CatalogSubject carried("picture", "example.picture@1", picture.operations(), picture.guide());
+        agent::SubjectSession session({&counter}, {.carried = {{&carried, "tool agent <operation> <app>"}}});
+        const auto who = ask(session, R"({"op":"subjects"})");
+        const auto data = who.records[0].root()["data"];
+        expect(eq(data["subjects"].size(), std::size_t{1}) && data["carried"][0]["name"].text() == "picture" &&
+               data["carried"][0]["through"].text() == "tool agent <operation> <app>")
+            << "held and carried apart: " << data.dump();
+        const auto brief = ask(session, R"({"op":"describe","subject":"picture"})");
+        expect(brief.records[0].root()["data"]["rules"][0]["name"].text() == "known-formats" && brief.records[0].root()["data"]["through"].text() == "tool agent <operation> <app>");
+        const auto whole = ask(session, R"({"op":"describe","operation":"picture.draw"})");
+        expect(whole.records[0].root()["data"]["through"].text() == "tool agent picture.draw <app>") << "an operation: its command whole";
+        const auto found = ask(session, R"({"op":"find","q":"draw the picture"})");
+        const auto best = found.records[0].root()["data"]["found"][0];
+        expect(best["name"].text() == "picture.draw" && best["through"].text() == "tool agent picture.draw <app>") << best.dump();
+        expect(!ask(session, R"({"op":"find","q":"count"})").records[0].root()["data"]["found"][0]["through"]) << "a subject held has none";
+        const auto asked = ask(session, R"({"op":"picture.draw","format":"png"})");
+        expect(asked.error() == "not-found" && eq(asked.exit_code(), std::int64_t{1}) && eq(picture.operated, 0));
+        expect(asked.records[0].root()["hint"].text() == "tool agent picture.draw <app>") << asked.records[0].root().dump();
+        expect(asked.next() == std::vector<std::string>{R"({"op":"describe","operation":"picture.draw"})"});
+        const auto log = ask(session, R"({"op":"log","failed":true})");
+        expect(log.records[0].root()["data"]["facts"][0]["subject"].text() == "picture") << "on record as any failure";
+        // A subject held is never shadowed by one carried of its name.
+        agent::CatalogSubject twin("counter", "example.counter@1", picture.operations());
+        agent::SubjectSession both({&counter}, {.carried = {{&twin, "elsewhere <operation>"}}});
+        expect(!ask(both, R"({"op":"subjects"})").records[0].root()["data"]["carried"]);
+    };
+
     "what was asked is on record as facts: a change and a failure each one, with a number its result and its log line carry (D-186, norm 11)"_test = [] {
         mlibs::log::set_log_history(64);
         mlibs::log::set_log_filter("agent.counter=info").value();

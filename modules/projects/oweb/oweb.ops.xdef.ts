@@ -1,5 +1,5 @@
 // oweb's operations (0.1.0 plan §4.4, D-275): what a person at a terminal or an Agent does with a site without
-// opening a page, through the `oweb` command — the subject `oweb` behind the tool kernel's entries
+// opening a page, through the `oweb` command — the subject `site` behind the tool kernel's entries
 // (`oweb site.build --site docs --out dist`, `oweb mcp`; records out, exit 0 done, 1 failed with why). ops-gen
 // makes the catalog (src/catalog/catalog.cppm), the listing (oweb.ops.json) and the reference (oweb.ops.md);
 // effects are openas's.
@@ -45,7 +45,7 @@ export default defineOps({
       cost: "instant",
     },
     {
-      name: "routes.list",
+      name: "site.routes",
       effect: "read",
       summary: "The routes a site's pages give: each its address, source, title, language and headings with their anchors",
       params: [
@@ -57,7 +57,7 @@ export default defineOps({
       cost: "instant",
     },
     {
-      name: "page.read",
+      name: "site.page",
       effect: "read",
       summary: "One route as it is written — evaluated now from a site's source, or read from a site as built: its Markdown (what an agent that only fetches reads) or its HTML",
       params: [
@@ -71,7 +71,7 @@ export default defineOps({
       cost: "bounded",
     },
     {
-      name: "docs.search",
+      name: "site.search",
       effect: "read",
       summary: "The sections of a site's pages that hold every word asked for, best first: each its route, its anchor, the headings it is under and the line that says so — the same index a built site serves as site.search.xdef.json",
       params: [
@@ -89,11 +89,11 @@ export default defineOps({
     {
       name: "read-a-site",
       summary: "What a site is and holds, the sections that answer a question, then the page as Markdown — its source, or the site as built",
-      doc: "Not knowing the site, `site.describe` says what it is: title, address, languages, each route with its Markdown's address, and the requests to go on with, sent as they stand; its `text` is the site's `llms.txt`, word for word. `site` is the site's source (it holds `pages/`) or the site as built (the directory `site.build` wrote, or a copy of what its host serves): a built site is read as it was published, nothing evaluated. A question comes first: `docs.search` answers with the sections that hold every word (route, anchor, the headings above, the line that says so, and where the page's Markdown is); then read that page. `page.read` gives the page as Markdown, the same text the built site serves at `/guide/start/index.md`: read this, not the HTML; `as` `html` gives the whole page as it reads with no script. `routes.list` says the routes: address, source, title, language, headings with their anchors. On a published site with only its address there is no command: fetch `llms.txt` (every page's title and its Markdown's address), then the `index.md` of the page; `site.routes.xdef.json` has the headings and anchors, and `site.search.xdef.json` every section's text. An answer is the one `oweb <operation> --site <the built site>` gives: compare `text` of `site.describe` with the site's `llms.txt`, a `page.read` with the route's `index.md`.",
+      doc: "Not knowing the site, `site.describe` says what it is: title, address, languages, each route with its Markdown's address, and the requests to go on with, sent as they stand; its `text` is the site's `llms.txt`, word for word. `site` is the site's source (it holds `pages/`) or the site as built (the directory `site.build` wrote, or a copy of what its host serves): a built site is read as it was published, nothing evaluated. A question comes first: `site.search` answers with the sections that hold every word (route, anchor, the headings above, the line that says so, and where the page's Markdown is); then read that page. `site.page` gives the page as Markdown, the same text the built site serves at `/guide/start/index.md`: read this, not the HTML; `as` `html` gives the whole page as it reads with no script. `site.routes` says the routes: address, source, title, language, headings with their anchors. On a published site with only its address there is no command: fetch `llms.txt` (every page's title and its Markdown's address), then the `index.md` of the page; `site.routes.xdef.json` has the headings and anchors, and `site.search.xdef.json` every section's text. An answer is the one `oweb <operation> --site <the built site>` gives: compare `text` of `site.describe` with the site's `llms.txt`, a `site.page` with the route's `index.md`.",
       steps: [
         { op: "site.describe", site: "docs" },
-        { op: "docs.search", site: "docs", query: "install" },
-        { op: "page.read", site: "docs", route: "/" },
+        { op: "site.search", site: "docs", query: "install" },
+        { op: "site.page", site: "docs", route: "/" },
       ],
     },
     {

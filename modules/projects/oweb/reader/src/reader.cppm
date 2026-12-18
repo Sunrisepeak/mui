@@ -40,11 +40,11 @@ struct Site {
 
 // The site a page is of, as an agent's subject, `site` (0.1.0 plan AG5; its catalog: site.ops.xdef.ts): asked from
 // inside the page — through the page's tools or a connection to it — what the `oweb` command is asked of a site
-// as built: `site.describe`, `routes.list`, `page.read`, `docs.search`, answered by the same functions
+// as built: `site.describe`, `site.routes`, `site.page`, `site.search`, answered by the same functions
 // (oweb::shell's `describe_answer`, `page_answer`, `search_answer`), so a site says the same at every door. Its
 // files come by `site.file`: an answer ends when its file has come; nothing is fetched until something is asked (a
 // reader who asks nothing pays for none), and a file that did not come is said with the way on. Given a site
-// `keeping_tables`, its two tables are fetched once. `shown`: told the words of a `docs.search`, to put them where a reader
+// `keeping_tables`, its two tables are fetched once. `shown`: told the words of a `site.search`, to put them where a reader
 // searches — who reads the page sees what an agent asked and what was found.
 [[nodiscard]] std::unique_ptr<mlibs::agent::Subject> subject(Site site, std::function<void(std::string_view query)> shown = {});
 

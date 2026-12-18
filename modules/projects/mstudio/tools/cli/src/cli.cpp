@@ -132,7 +132,9 @@ int run(std::span<const std::string> argv, std::ostream& out, std::ostream& err)
     Studio studio;
     studio.live_out = &out;
     studio.live_errors = &err;
-    mlibs::agent::SubjectSession session({&studio}, {.command_line = true});
+    // A running application's catalogs carried, the designer's among them: `mstudio find` and `describe` cover them.
+    const omui::cli::Reached reached("mstudio", carried);
+    mlibs::agent::SubjectSession session({&studio}, {.carried = reached.carried(), .command_line = true});
     const std::vector<std::string_view> viewed(words.begin(), words.end());
     return mlibs::agent::command_line(
         session, viewed, out, err,

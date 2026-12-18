@@ -102,5 +102,5 @@ What the numbers are of:
 ## What it does not say
 
 - **That a page's navigation offers the same.** From a page of oweb's a reader reaches every page beside it and every directory in one step, any page in two; a sidebar with every page (theirs, with scripts or without) reaches any page in one.
-- **That the pages offer the same.** Their default themes carry a sidebar, a search box, a theme switch and their scripts; oweb's page without a program is the document with the site's navigation, the page's contents and the page before and after — its search is the command's and an agent's (`docs.search`, the index as data) until the page takes the program (`oweb-engine`), which has the box. Both of ours are in the table for that reason.
+- **That the pages offer the same.** Their default themes carry a sidebar, a search box, a theme switch and their scripts; oweb's page without a program is the document with the site's navigation, the page's contents and the page before and after — its search is the command's and an agent's (`site.search`, the index as data) until the page takes the program (`oweb-engine`), which has the box. Both of ours are in the table for that reason.
 - **Other browsers, other connections.** Chromium only; one profile.

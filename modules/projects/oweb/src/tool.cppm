@@ -1,5 +1,5 @@
-// oweb:tool — a site without opening a page, as an agent's subject, `oweb`: its catalog's operations
-// (oweb.ops.xdef.ts) — site.build, routes.list, page.read. The `oweb` command is this subject behind the tool
+// oweb:tool — a site without opening a page, as an agent's subject, `site`: its catalog's operations
+// (oweb.ops.xdef.ts) — site.build, site.routes, site.page. The `oweb` command is this subject behind the tool
 // kernel's entries (mlibs.agent:host): `oweb site.build --site docs --out dist`, `oweb mcp`.
 export module oweb:tool;
 
@@ -16,7 +16,7 @@ public:
     // navigation is its own builds with a program of its own, this subject behind the same entries.
     Sites() = default;
     explicit Sites(shell::View view) : view_(std::move(view)) {}
-    [[nodiscard]] std::string_view name() const noexcept override { return "oweb"; }
+    [[nodiscard]] std::string_view name() const noexcept override { return "site"; }
     [[nodiscard]] std::string_view interface_name() const noexcept override { return "oweb@1"; }
     [[nodiscard]] mlibs::agent::Capabilities capabilities() const noexcept override { return {.observation = true}; }
     [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override { return catalog; }

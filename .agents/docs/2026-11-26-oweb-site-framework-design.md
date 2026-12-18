@@ -70,7 +70,7 @@ my-site/
 |---|---|
 | 构建阶段的贡献 | 搜索：由每个路由的树生成索引 |
 | 组件，以及它填外壳的哪个槽 | 导航：侧栏填 `nav` 槽 |
-| 操作目录 | 搜索：`docs.search` |
+| 操作目录 | 搜索：`site.search` |
 | 数据种类 | 路由：`routes` |
 
 内置的模块：内容、路由、导航（侧栏、面包屑、上一页与下一页）、页内目录、搜索、高亮、国际化、主题、Agent 的门、演出、Pages 适配器。预设只是选好的一组。清单同时说明模块往页面的闭包里加什么，Web 上的世界由它推导（UI6、UI7）。外壳是一份 TS 布局，槽有 `header`、`nav`、`content`、`toc`、`footer`；换掉任何一个槽里的东西就是自定义。
@@ -141,7 +141,7 @@ my-site/
 
 ### 4.5 页面上的搜索框（ST5 第 2 步，2026-11-27 实施）
 
-- **一份索引、一个查询函数**：索引的读写与查询（`search_json`、`sections_from`、`search`）归 `oweb.shell`，构建器与页面加载的程序用的是同一份代码；`oweb` 的 `docs.search` 与页面上的框因此对同一批词给出同一批小节、同一个次序，不是两份实现对齐出来的。
+- **一份索引、一个查询函数**：索引的读写与查询（`search_json`、`sections_from`、`search`）归 `oweb.shell`，构建器与页面加载的程序用的是同一份代码；`oweb` 的 `site.search` 与页面上的框因此对同一批词给出同一批小节、同一个次序，不是两份实现对齐出来的。
 - **页面说索引在哪**：每个路由的 `<head>` 有 `<link rel="search" type="application/json" href="…site.search.xdef.json">`（相对地址，站点放在子路径下也成立）。程序不知道站点的结构，只问页面“search 这个关系指向哪”，只会抓取的 Agent 读同一行。
 - **只在用到时取**：框里第一次有字时才取索引（一次，之后每次输入都在本地答复）；没有引擎的页面没有框（没有程序就没有人答复它），索引与那一行链接仍然在。
 - **宿主的两个通用能力**（不是搜索专用）：`omui::shown_link(relation)` 读页面文档里某个关系的地址；`omui::shown_file(address, done)` 经页面取本站的一个文本文件（不同源的地址不取，答复说明原因）。桌面与 Android 上没有页面，前者为空、后者答复不可用。
@@ -199,19 +199,19 @@ my-site/
 ### 4.10 四个门，同一个主体（AG5，2026-11-27 起实施）
 
 - **要解决的**：Agent 查询一个站点的文档有三级（D-265）——只会抓取、不开页面查询、接入页面——四个门：抓取（站点的静态文件）、命令（`oweb` 与它的 MCP）、页面里的工具（WebMCP）、接入（`omui connect`）。验收是四个门各一条用例，并且“从哪个门进来，第一个回答都是同一份站点自述”。
-- **事实（开始时）**：抓取的门已经写出（`llms.txt`、每个路由的 `index.md`、两张表）；命令有 `routes.list`、`page.read`、`docs.search`，但只认站点的源目录，每问一次把页面重新求值一遍；页面里 WebMCP 给的是界面的工具（`ui_*`），没有站点的操作；四处各说各的，没有同一份自述。
+- **事实（开始时）**：抓取的门已经写出（`llms.txt`、每个路由的 `index.md`、两张表）；命令有 `site.routes`、`site.page`、`site.search`，但只认站点的源目录，每问一次把页面重新求值一遍；页面里 WebMCP 给的是界面的工具（`ui_*`），没有站点的操作；四处各说各的，没有同一份自述。
 - **三级次序**：
-  - ① 从本体系出发。Agent 内核里已经有两样东西：一个进程可以有多个主体（`Runtime::add_subject`，界面之外的主体与界面在同一条连接上按整名被问到），答案可以晚到（`Answer::later`）。站点的阅读操作——`site.describe`、`docs.search`、`page.read`——因此是**一个主体**，门只决定“站点的一个文件怎么到”：磁盘上立刻到（命令），抓取之后到（页面）。同一份目录、同一个实现、同一段自述；抓取的门不是第五种东西，是这三个回答的静态写法（`llms.txt` 就是 `site.describe` 的那段文字，`index.md` 就是 `page.read`，搜索索引就是 `docs.search` 问的那一份）。这一级成立，采用。
+  - ① 从本体系出发。Agent 内核里已经有两样东西：一个进程可以有多个主体（`Runtime::add_subject`，界面之外的主体与界面在同一条连接上按整名被问到），答案可以晚到（`Answer::later`）。站点的阅读操作——`site.describe`、`site.search`、`site.page`——因此是**一个主体**，门只决定“站点的一个文件怎么到”：磁盘上立刻到（命令），抓取之后到（页面）。同一份目录、同一个实现、同一段自述；抓取的门不是第五种东西，是这三个回答的静态写法（`llms.txt` 就是 `site.describe` 的那段文字，`index.md` 就是 `site.page`，搜索索引就是 `site.search` 问的那一份）。这一级成立，采用。
   - ② 适配层（D-137）：`llms.txt`（社区约定）、MCP、WebMCP（W3C 社区组的草案）各接在同一个主体上，都不是模型。
   - ③ 对照的做法：文档平台给 Agent 的入口是托管的 MCP 服务器（要一台服务器；静态站点没有），或者只有 `llms.txt`（只有抓取一级）。不取前者；后者是我们的第一个门。
 - **做法，分三步**：
   1. *命令读“已构建的站点”，与自述*（本步）。`--site` 认两种目录：源（有 `pages/`，照旧现求值）与已构建的（有 `site.routes.xdef.json`：一次构建写出的目录，或主机上那份的拷贝）——后者什么也不求值，读写出来的表与页面，**发布出去的是什么，读到的就是什么**。`site.describe` 给出站点的标题、地址、语言、每个路由的标题与它 Markdown 的地址、接着可以原样发出的请求（读第一页、搜一次），以及 `text`——与构建写出的 `llms.txt` 逐字相同（两处调同一个函数，`oweb.shell` 的 `described`）。读表的函数（`table_from`）、`Heading` 与搜索一样归 `oweb.shell`：页面里的程序读的是同一张表。
-  2. *页面里的主体*。页面的程序把站点的主体挂在自己的运行时上，文件靠页面抓取（答案晚到）；`docs.search` 同时把词放进页面的搜索框——Agent 的查询结果人看得见。Agent 到达时才取两张表（读者不为它付字节）。
+  2. *页面里的主体*。页面的程序把站点的主体挂在自己的运行时上，文件靠页面抓取（答案晚到）；`site.search` 同时把词放进页面的搜索框——Agent 的查询结果人看得见。Agent 到达时才取两张表（读者不为它付字节）。
   3. *页面的门把主体的操作交给 WebMCP*（界面之外每个主体的每个操作一个工具，输入的形状取自目录的清单，不写应用代码）；接入的门经 `omui connect` 问同一个主体。四个门各一条用例进检查；Pages 上从主机取回核对。
 - **不做的**：命令按地址读远处的站点（`--site https://…`）——工作区没有 TLS 的客户端，为它引入一个不值；只拿到地址的 Agent 走抓取的门（它本来就会抓取），拿到目录的走命令的门。重启条件：`mcpplibs` 有了 HTTPS 的客户端。
-- **第 2 步的实现**（2026-11-27）：四个回答的形状归 `oweb.shell`（`describe_answer`、`routes_answer`、`page_answer`、`search_answer`），命令与页面调同一组函数；页面的主体是 `oweb.reader` 的 `subject(site, shown)`（主体名 `site`，接口 `oweb.site@1`，目录 `site.ops.xdef.ts`：命令的四个阅读操作去掉 `site` 参数）。文件经页面自己的抓取到（`Site::file`），回答留着（`Answer::later`）、文件到了才结束；两张表由 `keeping_tables` 只取一次，页面的搜索框与主体共用——读者搜过的索引就是回答 Agent 的那一份。`site.describe` 给的后续请求按这个门的写法（不带 `site`）。站点的地址由页面文档里搜索索引的相对地址推出（`../../site.search.xdef.json` → `../../`），不另写一份。检查（reader 的 `reader_test`、`doors_test`）：只读的页面什么也不取；同一张表两次询问只取一次、到了一起回答；对命令构建出的同一个目录，页面主体与命令的 `routes.list`、`page.read`（Markdown 与 HTML）、`docs.search` 逐字相同，`site.describe` 除后续请求外相同、`text` 就是 `llms.txt`；没到的文件说出地址、原因与出路，下一次询问重新取；`docs.search` 的词出现在页面的搜索框里、结果列在下面。
-- **第 3 步的实现**（2026-11-27）：开始时的事实——Web 宿主把页面的请求只交给界面的协议（`agent::Protocol`），运行时上的其他主体在浏览器里问不到；桌面的端点用的是进程会话（`agent::ProcessSession`）。改为 Web 宿主也用进程会话：`window.omui.request`、接入的桥、页面的工具三条路从此都能按整名问到每个主体（`subjects`、`describe` 用来发现），晚到的回答照常；程序为此多 16 B（进程会话本来就链接在内）。页面的 WebMCP 在界面的工具之外，开始时问一次 `subjects`，对界面以外的每个主体取它的清单（`describe … detail: full`），每个操作登记一个工具：名字按 MCP 服务器的写法（`site.describe` → `site_describe`），说明、输入的形状、是否只读都取自清单，应用不写一行。接入的门不需要新东西：`omui connect <页面的码>` 之后 `omui page call '{"op":"site.describe"}'`。**检查** `omui-devtools check doors`：同一个已构建的站点按静态主机发出，一页在真实浏览器里；抓取（`llms.txt`、该路由的 `index.md`、两张表）、命令（`oweb`）、页面的工具（浏览器没有 `document.modelContext` 时由检查先放一个替身，输出里写明）、接入（真实的 `omui connect` 与 `omui page call`）四个门，`site.describe` 的文字都是 `llms.txt`，`page.read` 都是 `index.md`，`docs.search` 的段落相同，搜过的词在页面的搜索框里；本机 `/start/` 与 `/zh/` 各 18 步通过，进 Pages 车道。`omui page <主体的操作>` 的命令行写法随后补上（2026-11-27）：命令行随带的四个目录之外、名字带点的操作与 `subjects`，按“词即请求”（`docs.search --query install` 即 `{"op":"docs.search","query":"install"}`）原样发给应用，由应用自己的会话回答；`omui agent` 对桌面端点同样。检查的接入一门改用这种写法。
-- **第 1 步的检查**（`doors_test`）：同一个站点，问源与问已构建的目录，`routes.list` 与 `docs.search` 的回答逐字相同，`page.read` 的 Markdown 相同、且就是主机发出的那个文件；`site.describe` 的 `text` 在源、已构建、`llms.txt` 三处相同；已构建的站点缺了索引或某一页，回答说缺什么与怎么补（重新构建）。
+- **第 2 步的实现**（2026-11-27）：四个回答的形状归 `oweb.shell`（`describe_answer`、`routes_answer`、`page_answer`、`search_answer`），命令与页面调同一组函数；页面的主体是 `oweb.reader` 的 `subject(site, shown)`（主体名 `site`，接口 `oweb.site@1`，目录 `site.ops.xdef.ts`：命令的四个阅读操作去掉 `site` 参数）。文件经页面自己的抓取到（`Site::file`），回答留着（`Answer::later`）、文件到了才结束；两张表由 `keeping_tables` 只取一次，页面的搜索框与主体共用——读者搜过的索引就是回答 Agent 的那一份。`site.describe` 给的后续请求按这个门的写法（不带 `site`）。站点的地址由页面文档里搜索索引的相对地址推出（`../../site.search.xdef.json` → `../../`），不另写一份。检查（reader 的 `reader_test`、`doors_test`）：只读的页面什么也不取；同一张表两次询问只取一次、到了一起回答；对命令构建出的同一个目录，页面主体与命令的 `site.routes`、`site.page`（Markdown 与 HTML）、`site.search` 逐字相同，`site.describe` 除后续请求外相同、`text` 就是 `llms.txt`；没到的文件说出地址、原因与出路，下一次询问重新取；`site.search` 的词出现在页面的搜索框里、结果列在下面。
+- **第 3 步的实现**（2026-11-27）：开始时的事实——Web 宿主把页面的请求只交给界面的协议（`agent::Protocol`），运行时上的其他主体在浏览器里问不到；桌面的端点用的是进程会话（`agent::ProcessSession`）。改为 Web 宿主也用进程会话：`window.omui.request`、接入的桥、页面的工具三条路从此都能按整名问到每个主体（`subjects`、`describe` 用来发现），晚到的回答照常；程序为此多 16 B（进程会话本来就链接在内）。页面的 WebMCP 在界面的工具之外，开始时问一次 `subjects`，对界面以外的每个主体取它的清单（`describe … detail: full`），每个操作登记一个工具：名字按 MCP 服务器的写法（`site.describe` → `site_describe`），说明、输入的形状、是否只读都取自清单，应用不写一行。接入的门不需要新东西：`omui connect <页面的码>` 之后 `omui page call '{"op":"site.describe"}'`。**检查** `omui-devtools check doors`：同一个已构建的站点按静态主机发出，一页在真实浏览器里；抓取（`llms.txt`、该路由的 `index.md`、两张表）、命令（`oweb`）、页面的工具（浏览器没有 `document.modelContext` 时由检查先放一个替身，输出里写明）、接入（真实的 `omui connect` 与 `omui page call`）四个门，`site.describe` 的文字都是 `llms.txt`，`site.page` 都是 `index.md`，`site.search` 的段落相同，搜过的词在页面的搜索框里；本机 `/start/` 与 `/zh/` 各 18 步通过，进 Pages 车道。`omui page <主体的操作>` 的命令行写法随后补上（2026-11-27）：命令行随带的四个目录之外、名字带点的操作与 `subjects`，按“词即请求”（`site.search --query install` 即 `{"op":"site.search","query":"install"}`）原样发给应用，由应用自己的会话回答；`omui agent` 对桌面端点同样。检查的接入一门改用这种写法。
+- **第 1 步的检查**（`doors_test`）：同一个站点，问源与问已构建的目录，`site.routes` 与 `site.search` 的回答逐字相同，`site.page` 的 Markdown 相同、且就是主机发出的那个文件；`site.describe` 的 `text` 在源、已构建、`llms.txt` 三处相同；已构建的站点缺了索引或某一页，回答说缺什么与怎么补（重新构建）。
 
 ### 4.11 导航是页面的邻域，不是整个站点（ST7 的“一千页”，2026-11-27）
 

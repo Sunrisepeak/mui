@@ -34,6 +34,7 @@ struct FlexItem {
     bool                 auto_min = false;  // min_main is the automatic minimum
     float                m_main_start = 0, m_main_end = 0, m_cross_start = 0, m_cross_end = 0;
     std::optional<float> cross_known;
+    bool                 given = false;  // its flex base size was given (a basis or a size), not its content's
     float                cross = 0;
     float                baseline = 0;
     Align                align = Align::stretch;
@@ -139,6 +140,18 @@ Size FlexAlgorithm::run(Engine& e, NodeId node, const Engine::Request& r, FlexSc
         return std::pair{row ? sz.width : sz.height, row ? sz.height : sz.width};
     };
 
+    // An item's max-content main size (§9.2.3 E): measured at its known cross size, or, stretched in a line of a
+    // definite cross size, at that size.
+    auto max_content_main = [&](const FlexItem& it) {
+        Available ac = it.cross_known || !avail_cross.is_definite()
+                           ? (it.cross_known ? Available::definite(*it.cross_known) : avail_cross)
+                           : Available::definite(std::max(0.0f, avail_cross.value - it.m_cross_start - it.m_cross_end));
+        std::optional<float> cross = it.cross_known;
+        if (!cross && it.align == Align::stretch && inner_cross && !scroll_cross)
+            cross = std::max(0.0f, *inner_cross - it.m_cross_start - it.m_cross_end);
+        return child_layout(it.id, std::nullopt, cross, Available::max_content(), ac, false).first;
+    };
+
     // ── items ──
     auto& items = scratch.items;
     items.clear();
@@ -174,18 +187,8 @@ Size FlexAlgorithm::run(Engine& e, NodeId node, const Engine::Request& r, FlexSc
         // Flex base size (§9.2.3).
         std::optional<float> basis = cs.basis.resolve(inner_main);
         if (!basis) basis = size_main;
-        if (!basis) {
-            // A content basis is the item's max-content main size (§9.2.3 E).
-            Available am = Available::max_content();
-            Available ac = it.cross_known || !avail_cross.is_definite()
-                               ? (it.cross_known ? Available::definite(*it.cross_known) : avail_cross)
-                               : Available::definite(std::max(0.0f, avail_cross.value - it.m_cross_start - it.m_cross_end));
-            // A stretched item with a definite line cross size is measured at that size (§9.2.3 E).
-            std::optional<float> cross = it.cross_known;
-            if (!cross && it.align == Align::stretch && inner_cross && !scroll_cross)
-                cross = std::max(0.0f, *inner_cross - it.m_cross_start - it.m_cross_end);
-            basis = child_layout(c, std::nullopt, cross, am, ac, false).first;
-        }
+        it.given = basis.has_value();
+        if (!basis) basis = max_content_main(it);
         it.base = *basis;
         // Automatic minimum size (§4.5): the min-content size, for items that
         // do not scroll, capped by a specified size.
@@ -240,10 +243,17 @@ Size FlexAlgorithm::run(Engine& e, NodeId node, const Engine::Request& r, FlexSc
     if (inner_main) {
         container_main = *inner_main;
     } else {
+        // An item that grows counts by its content where its given base is less (§9.9.1, as browsers size it):
+        // otherwise a row of items with `grow` and `basis: 0` measures nothing wide, and their text, wrapped to
+        // nothing, sets its height many times over.
+        auto contribution = [&](const FlexItem& it) {
+            if (!it.given || it.style->grow <= 0) return it.hypo;
+            return std::max(it.hypo, clamp_opt(max_content_main(it), it.min_main, it.max_main));
+        };
         float widest = 0;
         for (const FlexLine& l : lines) {
             float sum = 0;
-            for (std::size_t i = l.begin; i < l.end; ++i) sum += items[i].outer_main(items[i].hypo);
+            for (std::size_t i = l.begin; i < l.end; ++i) sum += items[i].outer_main(contribution(items[i]));
             if (l.end > l.begin) sum += gap_main * static_cast<float>(l.end - l.begin - 1);
             widest = std::max(widest, sum);
         }

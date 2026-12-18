@@ -58,14 +58,15 @@ private:
 struct ModuleLog {
     std::vector<std::string> changes;  // module_changed: "<file>=<text or (file)>"
     int                      runs = 0;
+    std::string              script;  // the script's code as it last ran
 };
 
 class ModuleStub final : public player::Engine {
 public:
     ModuleStub(abi::OmuiRuntime rt, std::filesystem::path part, ModuleLog& log) : rt_(rt), part_(std::move(part)), log_(log) {}
-    std::future<player::Status> run(std::string, std::string) override { return ready(mount()); }
-    std::future<player::Status> reload(std::string, std::string) override { return ready(mount()); }
-    player::Status reload_now(std::string, std::string) override { return mount(); }
+    std::future<player::Status> run(std::string code, std::string) override { return ready(mount(std::move(code))); }
+    std::future<player::Status> reload(std::string code, std::string) override { return ready(mount(std::move(code))); }
+    player::Status reload_now(std::string code, std::string) override { return mount(std::move(code)); }
     [[nodiscard]] bool idle() const override { return true; }
     void module_changed(const std::filesystem::path& file, std::optional<std::string> text) override {
         log_.changes.push_back(std::format("{}={}", file.filename().generic_string(), text ? *text : std::string("(file)")));
@@ -79,8 +80,9 @@ private:
         p.set_value(std::move(s));
         return p.get_future();
     }
-    player::Status mount() {
+    player::Status mount(std::string script) {
         ++log_.runs;
+        log_.script = std::move(script);
         std::ifstream in(part_, std::ios::binary);
         const std::string code = edit_ ? *edit_ : std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
         if (abi::omuiMount(rt_, {"side", 4}, {code.data(), code.size()}) != abi::OMUI_SUCCESS) return std::unexpected(std::string("refused"));
@@ -859,6 +861,19 @@ static UTest cases{"designer", [] {
         expect(file_text(part).contains("three"));
         const int runs = log.runs;
         expect(p.poll().empty() && log.runs == runs) << "committed text is not run twice";
+        // The script edited and not committed, then the module saved under it: the script runs again with its
+        // edit, not its file's text (red 183).
+        call.args = Value{}.set("path", "logic/main.stub").set("text", "the entry, edited");
+        const auto entry = h.runtime().verbs().invoke("design.edit", call);
+        expect(eq(entry.exit_code().value_or(-1), 0)) << entry.ndjson();
+        write(part, R"j({"omui": "0.1", "view": {"root": {"type": "text", "props": {"text": "four"}}}})j");
+        const auto saved = p.poll();
+        expect(std::ranges::find(saved, std::string("logic/part.stub")) != saved.end()) << std::format("{} reloaded", saved.size());
+        h.settle();
+        expect(eq(name_of(h, "side"), std::string("four")));
+        expect(eq(log.script, std::string("the entry, edited")));
+        call.args = Value(Value::Map{});
+        expect(h.runtime().verbs().invoke("design.sources", call).ndjson().contains("\"edited\":true"));
     };
 
     "a design edit, seen over time: what it adds is written in — a middle state, then the same end as without the presentation"_test = [] {

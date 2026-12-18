@@ -158,6 +158,31 @@ UTest cases{"layout", [] {
         check_frame(e, b, {45, 0, 15, 40});  // 15 wide: 1 word per line, 2 lines
     };
 
+    "a row of grown items with basis 0 is as wide as their content, not 0 (§9.9.1, as browsers size it)"_test = [] {
+        // The row is not stretched, so its width is its own: before, the items' bases (0) summed to it, and their
+        // words, one a line at width 0, set its height (five lines where two do).
+        layout::Engine e;
+        layout::Style cs;
+        cs.direction = layout::Direction::column;
+        cs.align_items = layout::Align::start;
+        auto root = e.create(cs);
+        auto row = e.create();
+        Words five{5}, two{2};
+        layout::Style grown;
+        grown.grow = 1;
+        grown.basis = pt(0);
+        auto a = e.create(grown), b = e.create(grown);
+        e.set_measure(a, measure_words, &five);
+        e.set_measure(b, measure_words, &two);
+        e.append(root, row);
+        e.append(row, a);
+        e.append(row, b);
+        e.compute(root, {400, 400});
+        check_frame(e, row, {0, 0, 120, 40});  // 90 + 30 wide; the shares 60 and 60 from basis 0
+        check_frame(e, a, {0, 0, 60, 40});     // 60 wide: 3 words a line, 2 lines
+        check_frame(e, b, {60, 0, 60, 40});    // one line, stretched to the row's
+    };
+
     "a max-width bounds what content measures: a long paragraph wraps within it (CSS)"_test = [] {
         layout::Engine e;
         layout::Style cs;

@@ -18,6 +18,7 @@
 //                       to choose by; with --out, each written as <name>-<n>.wav (mono, its rate)
 import std;
 import mcpplibs.cmdline;
+import mcpplibs.cmdline.agent_skills;
 import nlohmann.json;
 import meng.audio;
 import mlibs.math;
@@ -334,13 +335,15 @@ cmdline::App command_line() {
 }  // namespace
 
 int main(int argc, char** argv) {
-    const cmdline::App app = command_line();
+    cmdline::App app = command_line();
+    mcpplibs::cmdline::agent_skills::install_from_tree(app);  // each command's --agent-skill-doc, written from the tree (D-324)
     auto parsed = app.parse(argc, argv);
     if (!parsed) {
         if (!parsed.error().is_error()) return 0;
         std::println(std::cerr, "omui-music: {}", parsed.error().message);
         return usage();
     }
+    if (const auto answered = app.answer_flags(*parsed)) return *answered;
     if (!parsed->has_subcommand()) return usage();
     const std::string command(parsed->subcommand_name());
     const cmdline::ParsedArgs& args = parsed->subcommand()->get();

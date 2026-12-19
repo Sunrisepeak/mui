@@ -222,6 +222,11 @@ struct CommandLine {
     RunOptions                    options;
 };
 [[nodiscard]] std::expected<CommandLine, int> command_line(mcpplibs::cmdline::App line, int argc, char** argv);
+// A tool's command line (an inspector, a player, a development host): as command_line, and each command's
+// `--agent-skill-doc` a sheet written from its tree (mcpplibs.cmdline's agent skills) — what it does, the line
+// that calls it, its options and the values they take. In a unit of its own (tool_line.cpp): an application that
+// calls command_line does not carry the sheets (the smallest application's budget, B3).
+[[nodiscard]] std::expected<CommandLine, int> tool_command_line(mcpplibs::cmdline::App line, int argc, char** argv);
 
 // Runs the application as the options say; answers the process's exit code.
 int run(AppSpec app, const RunOptions& options);

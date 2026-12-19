@@ -3,6 +3,7 @@
 // the directory the catalog names beside it unless --out says otherwise.
 import std;
 import mcpplibs.cmdline;
+import mcpplibs.cmdline.agent_skills;
 import mcpplibs.os;
 import mlibs.control.gen;
 
@@ -17,17 +18,19 @@ std::string read(const std::filesystem::path& file) {
 
 int main(int argc, char** argv) {
     using mcpplibs::cmdline::App, mcpplibs::cmdline::Arg, mcpplibs::cmdline::Option;
-    const auto app = App("ops-gen")
+    auto app = App("ops-gen")
                          .description("An operation catalog to its C++ table, its tools' listing (JSON) and its reference (Markdown)")
                          .arg(Arg("file").required().help("<product>.ops.xdef.ts"))
                          .option(Option("out").takes_value().value_name("DIR").help("where the outputs go (default: where the catalog says, beside it)"))
                          .option(Option("check").help("write nothing; exit 1 when an output differs from what is on disk"));
+    mcpplibs::cmdline::agent_skills::install_from_tree(app);  // each command's --agent-skill-doc, written from the tree (D-324)
     auto parsed = app.parse(argc, argv);
     if (!parsed) {
         if (!parsed.error().is_error()) return 0;  // --help
         std::println(std::cerr, "ops-gen: {}", parsed.error().message);
         return 2;
     }
+    if (const auto answered = app.answer_flags(*parsed)) return *answered;
     const auto file = mcpplibs::os::fs::from_utf8(parsed->positional(0));
     const bool check = parsed->is_flag_set("check");
     auto catalog = mlibs::control::gen::read_catalog_file(file);

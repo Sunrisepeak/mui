@@ -21,6 +21,7 @@ import mlibs.agent;
 import meng.matter.lab;
 import mcpplibs.os;
 import mcpplibs.cmdline;
+import mcpplibs.cmdline.agent_skills;
 
 namespace {
 
@@ -180,9 +181,11 @@ cmdline::App command_line() {
 }  // namespace
 
 int main(int argc, char** argv) {
-    const cmdline::App app = command_line();
+    cmdline::App app = command_line();
+    mcpplibs::cmdline::agent_skills::install_from_tree(app);  // each command's --agent-skill-doc, written from the tree (D-324)
     auto parsed = app.parse(argc, argv);
     if (!parsed) return parsed.error().is_error() ? wrong(parsed.error().message) : 0;
+    if (const auto answered = app.answer_flags(*parsed)) return *answered;
     if (!parsed->has_subcommand()) return wrong("a command: new, run, serve or picture");
     const cmdline::ParsedArgs& args = parsed->subcommand()->get();
     if (args.positional_count() == 0) return wrong("the lab's directory");

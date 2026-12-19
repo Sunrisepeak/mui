@@ -6,6 +6,7 @@ module mlibs.devtools.program;
 
 import std;
 import mcpplibs.cmdline;
+import mcpplibs.cmdline.agent_skills;
 import mcpplibs.os;
 import nlohmann.json;
 import mlibs.devtools.api;
@@ -994,6 +995,8 @@ int main(int argc, char** argv, std::string_view name, std::string_view descript
                                 .description(std::string(description))
                                 .option(cmd::Option("root").takes_value().value_name("DIR").help("the workspace (default: here)"));
     for (auto& entry : entries) static_cast<void>(application.subcommand(std::move(entry.app)));
+    // Each command's --agent-skill-doc, written from the tree (D-324): a toolkit's every subcommand for an agent.
+    cmd::agent_skills::install_from_tree(application);
     cmd::Argv args(argv, argv + argc);
     auto parsed = application.parse_from(args);
     if (!parsed) {
@@ -1001,6 +1004,7 @@ int main(int argc, char** argv, std::string_view name, std::string_view descript
         std::cerr << std::format("{}: {}\n", name, parsed.error().message);
         return 2;
     }
+    if (const auto answered = application.answer_flags(*parsed)) return *answered;
     line_root() = mcpplibs::os::fs::from_utf8(parsed->value("root").value_or("."));
     return application.run(*parsed);
 }

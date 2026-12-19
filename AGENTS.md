@@ -92,7 +92,7 @@
 ## 4. 代码规范
 
 - **C++23** 是基线；C++26（反射）只在 omui 的 `reflect` 包使用。
-- **格式与命名**：格式按仓库根的 `.clang-format`（与 mcpp 仓库相同：4 空格、100 列、大括号不换行、指针靠类型）；新写和改动的代码遵守，不为格式单独大面积改动未触及的代码。变量、参数用可读的词命名，不用单字母（`s`、`p`、`d`、`r` 之类），只有约定俗成的短循环计数可以例外。命令行：有操作目录的工具（`omui`、`hanim`、`meng` 等）不手写命令表，由工具内核（`mlibs.agent` 的宿主）从目录导出命令行、MCP 与协议三个入口（D-203）；没有目录的小程序用 `mcpplibs.cmdline` 声明，`App` 写成一条链式表达式，缩进即子命令的层级（同 mcpp 的 `cli.cppm`）。
+- **格式与命名**：格式按仓库根的 `.clang-format`（与 mcpp 仓库相同：4 空格、100 列、大括号不换行、指针靠类型）；新写和改动的代码遵守，不为格式单独大面积改动未触及的代码。变量、参数用可读的词命名，不用单字母（`s`、`p`、`d`、`r` 之类），只有约定俗成的短循环计数可以例外。命令行：有操作目录的工具（`omui`、`hanim`、`meng` 等）不手写命令表，由工具内核（`mlibs.agent` 的宿主）从目录导出命令行、MCP 与协议三个入口（D-203）；没有目录的小程序用 `mcpplibs.cmdline` 声明，`App` 写成一条链式表达式，缩进即子命令的层级（同 mcpp 的 `cli.cppm`），`--agent-skill-doc` 由命令树写出（`agent_skills::install_from_tree`，D-324）。
 - **不用宏**：用模块分区、`inline constexpr`、`if constexpr`、`consteval`、`std::source_location`。全仓库唯一的头文件是生成的 `spec/include/openmui.h`；第三方头文件只出现在 `native/` 实现分区里。
 - 核心代码不用异常、不用 RTTI，错误用 `std::expected`；热路径没有虚函数，每帧零分配；动画、布局、光栅模块禁用 fast-math 和浮点收缩。
 - 契约优先：组件与 native 模块先写契约，绑定由生成器产出。契约、操作目录、主题、音乐、时间线等数据都用 TS 声明（由内嵌 QuickJS 确定地求值成 JSON 快照；D-139），容器规则是内部规范 [xdef](.agents/docs/2026-11-16-xdef-declared-data-design.md)（D-209：后缀 `.xdef.`、快照里的 `$format`、每个种类一个拥有者；早先的 `.omui.` 后缀由 `xdef migrate` 迁移，检查器会报出）；读取器只读 JSON 快照（经 `mlibs.json`，问题带 JSON 指针），不再有 `.omui.toml`（lint `typescript`）。

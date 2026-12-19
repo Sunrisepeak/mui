@@ -45,7 +45,7 @@ mlibs.control = { path = "../control" }
 openlifa.openas = "0.2.1"
 mcpplibs.os   = "0.4.14"
 # The command tree, its help and an agent's sheets (D-324): one command-line implementation.
-mcpplibs.cmdline = { version = "0.6.0", features = ["agent-skills"] }
+mcpplibs.cmdline = { version = "0.7.0", features = ["agent-skills"] }
 
 [test]
 features = ["session"]  # tests/session_test.cpp

@@ -32,7 +32,7 @@ main = "src/main.cpp"
 sources = ["src/*.cppm", "src/*.cpp", "src/cellular/*.cppm", "src/cellular/*.cpp", "src/motion/*.cppm", "src/motion/*.cpp", "src/catalog/*.cppm"]
 
 [dependencies]
-mcpplibs.cmdline = "0.6.0"
+mcpplibs.cmdline = "0.7.0"
 mlibs.utils = { path = "../../../../base/utils" }
 mlibs.control = { path = "../../../../base/control" }
 omui.sdk = { path = "../../../omui/sdk" }

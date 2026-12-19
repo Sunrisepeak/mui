@@ -30,7 +30,7 @@ omui.sdk         = { path = "../../../modules/projects/omui/sdk" }
 mrender.rhi.sdl  = { path = "../../../modules/projects/mrender/rhi/sdl" }
 mlibs.rhi        = { path = "../../../modules/gfx/rhi" }
 mlibs.image      = { path = "../../../modules/base/image" }
-mcpplibs.cmdline = "0.6.0"
+mcpplibs.cmdline = "0.7.0"
 mcpplibs.os      = "0.4.14"
 
 [dev-dependencies]

@@ -33,7 +33,7 @@ mlibs.ts    = { path = "../../ts" }  # a data module evaluated
 mlibs.json  = { path = "../../json" }  # a committed snapshot's format read
 marzer.tomlplusplus = "3.4.0"        # the manifests' registries
 mcpplibs.os = "0.4.14"
-mcpplibs.cmdline = "0.6.0"
+mcpplibs.cmdline = { version = "0.7.0", features = ["agent-skills"] }
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"

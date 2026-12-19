@@ -2,6 +2,7 @@ import std;
 import omui;
 import mcpplibs.mtest;
 import mcpplibs.os;
+import mcpplibs.cmdline;
 
 using namespace omui;
 using namespace mcpplibs::mtest;
@@ -101,6 +102,21 @@ static UTest cases{"sdk.agent_startup", [] {
         expect(policy && policy->mode == AgentMode::dual_user && policy->developer.cap.has_value());
         app.agent = "development";
         expect(!application_agent_policy(app)) << "deployment mode cannot be smuggled into the effect-cap parser";
+    };
+
+    "a tool's command line answers --agent-skill-doc from its tree and parses its own switches beside RunOptions' (D-324)"_test = [] {
+        const auto line = [] {
+            mcpplibs::cmdline::App app("probe");
+            (void)app.option(mcpplibs::cmdline::Option("rate").takes_value().value_name("N").help("pieces a second"));
+            return app;
+        };
+        std::array<char*, 2> sheet{const_cast<char*>("probe"), const_cast<char*>("--agent-skill-doc")};
+        const auto answered = tool_command_line(line(), 2, sheet.data());
+        expect(!answered && eq(answered.error(), 0)) << "the sheet said, nothing left to run";
+        std::array<char*, 4> given{const_cast<char*>("probe"), const_cast<char*>("--rate"), const_cast<char*>("3"), const_cast<char*>("--headless")};
+        const auto parsed = tool_command_line(line(), 4, given.data());
+        expect(fatal(parsed.has_value()));
+        expect(parsed->args.value("rate") == std::optional<std::string>("3") && parsed->options.headless) << "its own switch and RunOptions' alike";
     };
 
     "two SDK startups preserve isolated instances and leave the legacy fallback unchanged"_test = [] {

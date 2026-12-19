@@ -30,7 +30,7 @@ main = "src/main.cpp"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [dependencies]
-mcpplibs.cmdline = "0.6.0"
+mcpplibs.cmdline = "0.7.0"
 mrender.text = { path = "../../modules/projects/mrender/text" }
 mlibs.utils = { path = "../../modules/base/utils" }
 omui.sdk       = { path = "../../modules/projects/omui/sdk" }

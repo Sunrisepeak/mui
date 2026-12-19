@@ -427,7 +427,7 @@ int player_main(int argc, char** argv, void (*components)()) {
         .option(Option("design-verb").takes_value().value_name("VERB").help("a design verb asked of the application started headless in development mode, its answer printed, then end (design.show …; needs the designer)"))
         .option(Option("design-args").takes_value().value_name("JSON").help("design-verb: its arguments, one JSON object"))
         .option(Option("runtime").help("say what this player is as a runtime (E3b): its version, the openmui specification it implements, the capabilities it carries, where it runs from; then end"));
-    auto command = command_line(std::move(line), argc, argv);
+    auto command = tool_command_line(std::move(line), argc, argv);
     if (!command) return command.error();
     const cmdline::ParsedArgs& parsed = command->args;
     RunOptions& options = command->options;

@@ -42,7 +42,7 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
 mlibs.text.fonts = { path = "../../modules/content/text/fonts" }  # every script it shows carried with it (D-214)
-mcpplibs.cmdline = "0.6.0"
+mcpplibs.cmdline = "0.7.0"
 mrender.text = { path = "../../modules/projects/mrender/text" }
 sunrisepeak.hanim.core = { path = "../../modules/projects/hanim/core" }
 omui.sdk      = { path = "../../modules/projects/omui/sdk" }

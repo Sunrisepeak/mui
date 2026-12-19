@@ -132,7 +132,7 @@ struct Builder {
 
 int main(int argc, char** argv) {
     using mcpplibs::cmdline::App, mcpplibs::cmdline::Option;
-    auto command = command_line(App("mstudio-devhost")
+    auto command = tool_command_line(App("mstudio-devhost")
                                     .description("omui dev for a C++ application: the host owns the window, builds come and go inside it (W16)")
                                     .option(Option("project").takes_value().value_name("DIR").help("the application's project (default: here)")),
                                 argc, argv);

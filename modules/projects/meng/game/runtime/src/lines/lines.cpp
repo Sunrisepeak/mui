@@ -5,6 +5,7 @@ import openas;
 import mlibs.agent;
 import mcpplibs.os;
 import mcpplibs.cmdline;
+import mcpplibs.cmdline.agent_skills;
 
 namespace meng::runtime {
 
@@ -41,9 +42,11 @@ cmdline::App command_line(const Program& program) {
 }  // namespace
 
 int over_lines(int argc, char** argv, const Program& program, const std::function<std::expected<mlibs::agent::Conversed, std::string>(Asked&)>& play) {
-    const cmdline::App app = command_line(program);
+    cmdline::App app = command_line(program);
+    mcpplibs::cmdline::agent_skills::install_from_tree(app);  // each command's --agent-skill-doc, written from the tree (D-324)
     auto parsed = app.parse(argc, argv);
     if (!parsed) return parsed.error().is_error() ? wrong(program, parsed.error().message) : 0;
+    if (const auto answered = app.answer_flags(*parsed)) return *answered;
     if (!parsed->has_subcommand()) return wrong(program, "a command: run");
     const cmdline::ParsedArgs& args = parsed->subcommand()->get();
 

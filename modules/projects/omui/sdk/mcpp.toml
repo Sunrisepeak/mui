@@ -124,7 +124,7 @@ mrender.vector        = { path = "../../mrender/vector" }
 mrender.frame         = { path = "../../mrender/frame" }
 mrender.raster        = { path = "../../mrender/raster" }
 mrender.text          = { path = "../../mrender/text" }
-mcpplibs.cmdline      = "0.6.0"
+mcpplibs.cmdline      = { version = "0.7.0", features = ["agent-skills"] }
 
 # Where `omui::run` shows an application (D-84): a desktop window, on the
 # Web the page's canvas, on Android the NativeActivity's window (W10) — the host, and the partition (openmui:host) and unit

@@ -10,6 +10,7 @@
 import std;
 import mcpplibs.os;
 import mcpplibs.cmdline;
+import mcpplibs.cmdline.agent_skills;
 import omui.mcp;
 
 int main(int argc, char** argv) {
@@ -20,12 +21,14 @@ int main(int argc, char** argv) {
                     .option(mcpplibs::cmdline::Option("actor").takes_value().value_name("KIND:NAME").help("who acts (default: the client's name)"))
                     .option(mcpplibs::cmdline::Option("ops").takes_value().multiple().value_name("LISTING").help("an application's verbs as tools, from its listing"))
                     .option(mcpplibs::cmdline::Option("no-generate").help("leave runtime generation's verbs (generate.*) out"));
+    mcpplibs::cmdline::agent_skills::install_from_tree(line);  // each command's --agent-skill-doc, written from the tree (D-324)
     auto parsed = line.parse(argc, argv);
     if (!parsed) {
         if (!parsed.error().is_error()) return 0;
         (void)mcpplibs::os::stdio::write_error(std::format("omui-mcp: {}\n", parsed.error().message));
         return 2;
     }
+    if (const auto answered = line.answer_flags(*parsed)) return *answered;
     omui::mcp::ServerOptions options;
     if (auto app = parsed->value("app")) options.app = *app;
     if (auto directory = parsed->value("directory")) options.directory = mcpplibs::os::fs::from_utf8(*directory);

@@ -38,7 +38,7 @@ mlibs.control.gen = { path = "../../modules/base/control/gen" }  # ops: each cat
 mlibs.xdef       = { path = "../../modules/base/xdef" }  # a snapshot's format checked first (the projects' identities)
 mlibs.project    = { path = "../../modules/base/project" }  # the identities' kind and its define module: a repository's lint evaluates them
 mlibs.utils      = { path = "../../modules/base/utils" }  # mlibs.hash: a probe's files
-mcpplibs.cmdline = "0.6.0"
+mcpplibs.cmdline = { version = "0.7.0", features = ["agent-skills"] }
 mcpplibs.os      = "0.4.14"
 
 [test]

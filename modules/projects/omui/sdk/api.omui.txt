@@ -224,6 +224,7 @@ namespace omui {
     RunOptions options;
   };
   [[nodiscard]] std::expected<CommandLine, int> command_line(mcpplibs::cmdline::App line, int argc, char** argv);
+  [[nodiscard]] std::expected<CommandLine, int> tool_command_line(mcpplibs::cmdline::App line, int argc, char** argv);
   int run(AppSpec app, const RunOptions& options);
   int run(AppSpec app, int argc, char** argv);
   [[nodiscard]] std::string shown_document();

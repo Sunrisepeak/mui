@@ -56,6 +56,10 @@ Goal: the whole CI matrix green once, Pages deployed. CI does not block progress
 
 ## CI red list — closed rows
 
+**Closed 2026-12-19 (N6)**:
+
+| 192 | `mstudio.devhost`'s end to end times out at 900 s here: two orphaned `cc1plus` hang in the kernel (`vma_expand`, state D) after the disk filled, and reading their `/proc` hangs `ps`, `pkill` and the nested builds | local; 2026-12-19 | E | closed: no CI failure — green on CI (50426147313, Linux); the machine's state, kept in the local notes, clears with a restart |
+
 **Moved at AG7 (2026-11-27)**: reds retired with the C++ site (2026-11-21), as STATUS had them:
 
 | 30 | Pages: the site in a real browser hung after the reaction workspace's phone canvas | Pages; e5cc9ed4 | F | retired: the C++ site removed (2026-11-21, the page is the site; history keeps it) |

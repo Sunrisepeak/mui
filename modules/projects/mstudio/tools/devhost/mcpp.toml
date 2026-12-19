@@ -35,7 +35,7 @@ mstudio.designer = { path = "../../designer" }
 mlibs.agent   = { path = "../../../../base/agent" }
 omui.agent = { path = "../../../omui/agent" }
 mcpplibs.os = "0.4.14"
-mcpplibs.cmdline = "0.6.0"
+mcpplibs.cmdline = "0.7.0"
 
 [dev-dependencies]
 # Tests are mtest's (D-147); the end-to-end case reads the host as an agent does.

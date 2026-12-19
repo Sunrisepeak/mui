@@ -20,7 +20,7 @@ int main(int argc, char** argv) {
                     .option(mcpplibs::cmdline::Option("cellular-zh").help("the cellular workbench, in Chinese"))
                     .option(mcpplibs::cmdline::Option("cellular-batch").takes_value().value_name("FILE").help("run a batch of cellular steps, headless (JSON out)"))
                     .option(mcpplibs::cmdline::Option("out").takes_value().value_name("DIR").help("where --cellular-batch writes"));
-    auto command = omui::command_line(std::move(line), argc, argv);
+    auto command = omui::tool_command_line(std::move(line), argc, argv);
     if (!command) return command.error();
     const auto& args = command->args;
     std::string argument_error;

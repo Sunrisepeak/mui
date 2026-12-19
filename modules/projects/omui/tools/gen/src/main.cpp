@@ -53,6 +53,7 @@
 // diagnostics as JSON for tools and agents.
 import std;
 import mcpplibs.cmdline;
+import mcpplibs.cmdline.agent_skills;
 import omui.gen.model;
 import omui.gen.read;
 import omui.gen.emit;
@@ -676,13 +677,15 @@ mcpplibs::cmdline::App command_line() {
 }  // namespace
 
 int main(int argc, char** argv) {
-    const auto app = command_line();
+    auto app = command_line();
+    mcpplibs::cmdline::agent_skills::install_from_tree(app);  // each command's --agent-skill-doc, written from the tree (D-324)
     auto parsed = app.parse(argc, argv);
     if (!parsed) {
         if (!parsed.error().is_error()) return 0;  // --help
         std::println(std::cerr, "omui-gen: {}", parsed.error().message);
         return 2;
     }
+    if (const auto answered = app.answer_flags(*parsed)) return *answered;
     if (!parsed->has_subcommand()) return usage();
     const std::string command(parsed->subcommand_name());
     const mcpplibs::cmdline::ParsedArgs& args = parsed->subcommand()->get();

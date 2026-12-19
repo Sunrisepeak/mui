@@ -32,7 +32,7 @@ mlibs.devtools   = { path = "../../../tools/devtools" }  # the common commands; 
 omui.devtools    = { path = "../../../modules/projects/omui/tools/devtools" }  # a real page (browser, cdp, pages) and the steps' support
 mlibs.delivery   = { path = "../../../modules/base/delivery" }  # the page served as Pages serves it
 nlohmann.json    = "3.12.0"
-mcpplibs.cmdline = "0.6.0"
+mcpplibs.cmdline = "0.7.0"
 mcpplibs.os      = "0.4.14"
 
 [dev-dependencies]

@@ -40,7 +40,7 @@ mlibs.json       = { path = "../modules/base/json" }  # a repository's identity 
 mlibs.xdef       = { path = "../modules/base/xdef" }
 mlibs.utils      = { path = "../modules/base/utils" }  # mlibs.hash: a package's sum; mlibs.version: a runtime's
 mlibs.image      = { path = "../modules/base/image" }  # release try's first window, read back
-mcpplibs.cmdline = "0.6.0"
+mcpplibs.cmdline = "0.7.0"
 mcpplibs.os      = "0.4.14"
 
 [test]

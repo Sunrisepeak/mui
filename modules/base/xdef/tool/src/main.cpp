@@ -2,6 +2,7 @@
 // register, a data module's canonical snapshot, and the container's rules over a tree.
 import std;
 import mcpplibs.cmdline;
+import mcpplibs.cmdline.agent_skills;
 import mcpplibs.os;
 import mlibs.xdef.tool;
 
@@ -157,7 +158,7 @@ int embed_index(const mcpplibs::cmdline::ParsedArgs& args) {
 
 int main(int argc, char** argv) {
     const auto root = Option("root").takes_value().value_name("DIR").help("the workspace (default: the one the path is in)");
-    const auto app = App("xdef")
+    auto app = App("xdef")
                          .description("Declared data's reference evaluator and checker (D-209)")
                          .subcommand(App("kinds").description("the kinds the workspace's owners register: kind@major, owner, define module").option(root))
                          .subcommand(App("snapshot")
@@ -191,12 +192,14 @@ int main(int argc, char** argv) {
                                          .description("the container's rules: every data file's kind registered, every committed snapshot current")
                                          .arg(Arg("dir").help("the tree (default: here)"))
                                          .option(root));
+    mcpplibs::cmdline::agent_skills::install_from_tree(app);  // each command's --agent-skill-doc, written from the tree (D-324)
     auto parsed = app.parse(argc, argv);
     if (!parsed) {
         if (!parsed.error().is_error()) return 0;  // --help
         std::println(std::cerr, "xdef: {}", parsed.error().message);
         return 2;
     }
+    if (const auto answered = app.answer_flags(*parsed)) return *answered;
     if (!parsed->has_subcommand()) {
         std::println(std::cerr, "xdef: a command: kinds, snapshot, migrate, check, embed or embed-index (xdef --help)");
         return 2;

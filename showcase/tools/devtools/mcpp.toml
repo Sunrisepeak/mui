@@ -34,7 +34,7 @@ omui.devtools    = { path = "../../../modules/projects/omui/tools/devtools" }  #
 mlibs.image      = { path = "../../../modules/base/image" }  # the pictures compared
 mlibs.delivery   = { path = "../../../modules/base/delivery" }  # what a static host sends: a site's bytes as stored and as sent
 nlohmann.json    = "3.12.0"
-mcpplibs.cmdline = "0.6.0"
+mcpplibs.cmdline = "0.7.0"
 mcpplibs.os      = "0.4.14"
 
 [dev-dependencies]

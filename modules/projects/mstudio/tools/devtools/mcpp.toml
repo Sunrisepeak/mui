@@ -31,7 +31,7 @@ sources = ["src/*.cppm", "src/*.cpp"]
 mlibs.devtools   = { path = "../../../../../tools/devtools" }  # the common commands; run, repos (a path of this repository in the tree)
 mlibs.image      = { path = "../../../../base/image" }  # eval compare's sheets
 nlohmann.json    = "3.12.0"
-mcpplibs.cmdline = "0.6.0"
+mcpplibs.cmdline = "0.7.0"
 mcpplibs.os      = "0.4.14"
 
 [dev-dependencies]

@@ -34,7 +34,7 @@ meng.input    = { path = "../../../modules/projects/meng/game/input" }
 meng.audio.device = { path = "../../../modules/projects/meng/kernel/audio/device" }
 mrender.raster   = { path = "../../../modules/projects/mrender/raster" }
 mlibs.rhi        = { path = "../../../modules/gfx/rhi" }
-mcpplibs.cmdline = "0.6.0"
+mcpplibs.cmdline = "0.7.0"
 mcpplibs.os      = "0.4.14"
 
 [build-dependencies]

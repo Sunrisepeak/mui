@@ -4,7 +4,7 @@
 // what would be — the same requests, the same bits.
 //
 //     meng::nav::agent::Scene scene(std::move(*world));
-//     mlibs::agent::SubjectSession session({&scene});
+//     meng::agent::SubjectSession session({&scene});
 //     // → {"op":"nav.add","at":[-5,0,-6]}   → {"op":"nav.target","walker":1,"to":[5,0,-5]}   → {"op":"nav.step","steps":60}
 //
 // Time: the world's history is a checkpoint (its image) every `every` steps and the inputs given since (a build,
@@ -18,8 +18,8 @@ export module meng.nav.agent;
 
 import std;
 import openas;
-import mlibs.agent;
-import mlibs.control;
+import meng.agent;
+import meng.agent.control;
 import mlibs.json;
 import meng.nav;
 export import :catalog;
@@ -32,7 +32,7 @@ struct Options {
     std::int64_t most_steps = 3600;  // a request's most
 };
 
-class Scene final : public mlibs::agent::Subject {
+class Scene final : public meng::agent::Subject {
 public:
     // The world as it is: its step count is the first frame, the history's first checkpoint.
     explicit Scene(World world, Options options = {});
@@ -46,14 +46,14 @@ public:
     // ── the world as a subject ────────────────────────────────────────
     [[nodiscard]] std::string_view name() const noexcept override { return "nav"; }
     [[nodiscard]] std::string_view interface_name() const noexcept override { return "meng.nav@0.1"; }
-    [[nodiscard]] mlibs::agent::Capabilities capabilities() const noexcept override {
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override {
         return {.observation = true, .budget = true, .control = true, .time = true, .causes = false, .provenance = false, .preview = true, .history = false};
     }
-    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override { return catalog; }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return catalog; }
     [[nodiscard]] std::string_view listing() const noexcept override { return meng::nav::agent::listing; }
-    [[nodiscard]] mlibs::control::Guide guide() const noexcept override { return meng::nav::agent::guide; }
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override { return meng::nav::agent::guide; }
     [[nodiscard]] std::uint64_t state_hash() const override { return world_.state_hash(); }
-    void operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
 
     // What an agent gives the world at a frame, before the step from it: given at once, and again when the frame
     // is played again.

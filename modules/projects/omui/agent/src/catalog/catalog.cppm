@@ -3,21 +3,21 @@
 export module omui.agent:catalog;
 
 import std;
-import mlibs.control;
+import meng.agent.control;
 
 export namespace omui::agent {
 
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_ui_describe{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_describe{{
     {"api", "bool", "also what writing for it takes: every builder (properties, events, actions; whether the spec's), the native modules, the theme's tokens", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 5> parameters_ui_reload{{
+inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_ui_reload{{
     {"paths", "json", "only these files, as design.sources names them", true},
     {"last", "bool", "what the last reload did, an automatic one too", true},
     {"samples", "integer", "motion samples, 1 … 120 (default 12)", true},
     {"every", "number", "seconds between samples (default 1/30)", true},
     {"pictures", "bool", "false: the semantic changes alone", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 6> parameters_ui_snapshot{{
+inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_ui_snapshot{{
     {"root", "node", "the subtree's root (the window when absent)", true},
     {"depth", "integer", "levels below the root (all when absent)", true},
     {"interactive", "bool", "only nodes a person or an agent can act on", true},
@@ -25,10 +25,10 @@ inline constexpr std::array<mlibs::control::Parameter, 6> parameters_ui_snapshot
     {"limit", "integer", "the nodes of a page", true},
     {"children_limit", "integer", "children listed under one node", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_ui_find{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_find{{
     {"q", "json", "a query: {\"role\": \"button\", \"name\": \"Save*\"}", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 7> parameters_ui_act{{
+inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_ui_act{{
     {"node", "node", "", true},
     {"action", "string", "one of the node's actions (activate, toggle, set_value, …)", true},
     {"steps", "json", "instead of node and action: several in order, a list of {node, action, args, answer}, each as if alone; the first that fails ends them, those before it stay done", true},
@@ -37,94 +37,94 @@ inline constexpr std::array<mlibs::control::Parameter, 7> parameters_ui_act{{
     {"answer", "string", "the person's answer, when the action asks", true},
     {"dry_run", "bool", "only say what would happen", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 4> parameters_ui_invoke{{
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_ui_invoke{{
     {"verb", "string", "a verb ui.describe lists", false},
     {"args", "json", "its arguments", true},
     {"answer", "string", "the person's answer, when the verb asks", true},
     {"dry_run", "bool", "only say what would happen", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_ui_undo{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_undo{{
     {"scope", "node", "a node's undo scope (the window's when absent)", true},
     {"dry_run", "bool", "only say what it would do", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_ui_redo{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_redo{{
     {"scope", "node", "", true},
     {"dry_run", "bool", "only say what it would do", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 4> parameters_ui_transaction{{
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_ui_transaction{{
     {"steps", "json", "a list of {node, action, args, answer}", false},
     {"expect", "json", "what must hold after the steps, a list of {q, absent} (q as ui.find's); one that does not takes all back", true},
     {"label", "string", "what the history calls it", true},
     {"dry_run", "bool", "only say what each step would do", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_ui_preview{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_preview{{
     {"steps", "json", "a list of {node, action, args}", false},
     {"pictures", "bool", "with the pictures (default: when the host renders)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_ui_history{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_history{{
     {"scope", "node", "", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_ui_restore{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_restore{{
     {"state", "json", "what ui.state answered", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 4> parameters_ui_wait{{
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_ui_wait{{
     {"q", "json", "a query that must match", true},
     {"absent", "json", "a query that must not match", true},
     {"settled", "bool", "no animation or layout pending", true},
     {"timeout", "seconds", "", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 3> parameters_ui_capture{{
+inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_ui_capture{{
     {"node", "node", "", true},
     {"region", "json", "[x, y, width, height] from the node's corner, in logical pixels", true},
     {"format", "string", "png (pixels, the default) or svg (vectors at any size; each node's drawing a group marked data-node with its path; what SVG cannot say kept as pixels, listed in `islands`)", true, "png svg"},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_ui_input{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_input{{
     {"events", "json", "a list of {type: move, click, drag, wheel, key, keys, text, wait, …}", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 3> parameters_ui_intend{{
+inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_ui_intend{{
     {"text", "string", "the intent or the handoff's summary (\"\" withdraws it)", false},
     {"node", "string", "the node it is about", true},
     {"hands_back", "bool", "a handoff to the person, not an intent", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 5> parameters_ui_claim{{
+inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_ui_claim{{
     {"node", "string", "the node's path", false},
     {"property", "string", "only this property of it", true},
     {"subtree", "bool", "and everything inside it", true},
     {"intent", "string", "what you are doing there (others are told it)", true},
     {"seconds", "seconds", "the lease (30; 1 to 600): claim again before it ends", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_ui_release{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_release{{
     {"node", "string", "the node's path, as claimed", false},
     {"property", "string", "the property, as claimed", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 3> parameters_ui_timeline{{
+inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_ui_timeline{{
     {"since", "integer", "only after this cause (an input event's number)", true},
     {"after", "integer", "only actions after this one (an action's id)", true},
     {"limit", "integer", "the last this many records, and actions (200)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_ui_explain{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_explain{{
     {"at", "json", "[x, y]: the last press within a few pixels of it", true},
     {"cause", "integer", "or the press by its number (timeline)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_ui_drew{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_drew{{
     {"at", "json", "[x, y] in logical pixels", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_ui_inspect{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_inspect{{
     {"node", "node", "", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_ui_stats{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_stats{{
     {"history", "integer", "the last frames, oldest first (up to 240)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_ui_profile{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_profile{{
     {"action", "string", "start or stop", false, "start stop"},
     {"chrome", "bool", "", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 3> parameters_ui_logs{{
+inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_ui_logs{{
     {"level", "string", "trace, debug, info, warning or error", true, "trace debug info warning error"},
     {"category", "string", "", true},
     {"limit", "integer", "", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 6> parameters_ui_debug{{
+inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_ui_debug{{
     {"bounds", "bool", "", true},
     {"repaints", "bool", "", true},
     {"inspector", "bool", "", true},
@@ -132,14 +132,14 @@ inline constexpr std::array<mlibs::control::Parameter, 6> parameters_ui_debug{{
     {"slow_frame_ms", "number", "", true},
     {"log", "string", "a filter: layout=debug,*=info", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 5> parameters_ui_pipeline{{
+inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_ui_pipeline{{
     {"action", "string", "show (the default), replace, insert or remove", true, "show replace insert remove"},
     {"stage", "string", "", true},
     {"plugin", "string", "", true},
     {"after", "json", "the stages it follows (insert)", true},
     {"config", "json", "", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 3> parameters_ui_clock{{
+inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_ui_clock{{
     {"action", "string", "show (the default), pause, resume, rate, step, seek or release", true, "show pause resume rate step seek release"},
     {"rate", "number", "", true},
     {"seconds", "seconds", "step by, or seek to", true},
@@ -218,59 +218,59 @@ inline constexpr std::array<std::string_view, 1> examples_ui_logs{{
 inline constexpr std::array<std::string_view, 1> examples_ui_clock{{
     "{\"op\":\"ui.clock\",\"action\":\"pause\"}",
 }};
-inline constexpr std::array<mlibs::control::Way, 1> next_ui_act{{
+inline constexpr std::array<meng::agent::control::Way, 1> next_ui_act{{
     {"read what changed in the tree, without reading it all again", "{\"op\":\"ui.changes\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> next_ui_invoke{{
+inline constexpr std::array<meng::agent::control::Way, 1> next_ui_invoke{{
     {"read what changed in the tree, without reading it all again", "{\"op\":\"ui.changes\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> next_ui_undo{{
+inline constexpr std::array<meng::agent::control::Way, 1> next_ui_undo{{
     {"read what changed in the tree, without reading it all again", "{\"op\":\"ui.changes\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> next_ui_redo{{
+inline constexpr std::array<meng::agent::control::Way, 1> next_ui_redo{{
     {"read what changed in the tree, without reading it all again", "{\"op\":\"ui.changes\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> next_ui_transaction{{
+inline constexpr std::array<meng::agent::control::Way, 1> next_ui_transaction{{
     {"read what changed in the tree, without reading it all again", "{\"op\":\"ui.changes\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> next_ui_input{{
+inline constexpr std::array<meng::agent::control::Way, 1> next_ui_input{{
     {"read what changed in the tree, without reading it all again", "{\"op\":\"ui.changes\"}"},
 }};
 
 // Read, find, act on, wait for, capture and inspect a running application's semantic tree. An application's own verbs and its nodes' actions are its contracts': `describe` and `snapshot` list them. Designing it live (Live Design's `design.*` verbs, D-149) is Meng Studio's designer: with Meng Studio in the project, `omui dev` starts its development player, whose catalog gives the procedure; without it, `omui dev` says how to add it.
-inline constexpr std::array<mlibs::control::CatalogEntry, 32> catalog{{
-    {{"ui.describe", openas::Effect::read, false}, "What this endpoint is: the protocol, the application, its operations, the session's policy and the application's verbs", parameters_ui_describe, "json", mlibs::control::Cost::instant, "", false, false, false, examples_ui_describe, "verbs operations help capabilities policy"},
-    {{"ui.record", openas::Effect::read, false}, "Development: every frame since the recorder kept everything — its time and input — and what it ended as (the tree's hash, the pixels'), as a scenario a fresh instance replays to the same bytes (`--replay`, `omui replay`); the person's input, outside development, once they say yes (answer)", {}, "json", mlibs::control::Cost::bounded, "", false, false, false, {}, "replay scenario reproduce bug test"},
-    {{"ui.reload", openas::Effect::reversible, false}, "Development: reloads the saved sources (or those named) at once and says what came of it — the semantic changes, where the pixels changed (that region before and after) and the motion it started, sampled over time, so the change is confirmed without comparing screenshots (when files are edited directly)", parameters_ui_reload, "json", mlibs::control::Cost::bounded, "edit the file back and reload; design.discard drops edits not saved", false, false, false, {}, "hot source file edited saved code"},
-    {{"ui.snapshot", openas::Effect::read, false}, "The semantic tree, or a part of it", parameters_ui_snapshot, "tree", mlibs::control::Cost::bounded, "", false, false, false, examples_ui_snapshot},
-    {{"ui.changes", openas::Effect::read, false}, "What changed in the tree since the last snapshot or changes", {}, "json", mlibs::control::Cost::instant, "", false, false, false, examples_ui_changes},
-    {{"ui.find", openas::Effect::read, false}, "Nodes matching a query (role, name, id, state; wildcards)", parameters_ui_find, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_ui_find},
-    {{"ui.act", openas::Effect::irreversible, false}, "Perform a node's action, or several in order (`steps`), each under its own effect (an irreversible one asks the person)", parameters_ui_act, "json", mlibs::control::Cost::frame, "the action's own: ui.undo for a reversible one; an irreversible one cannot be taken back", false, false, true, examples_ui_act, "", next_ui_act},
-    {{"ui.invoke", openas::Effect::irreversible, false}, "Call one of the application's verbs, under its declared effect", parameters_ui_invoke, "json", mlibs::control::Cost::bounded, "the verb's own (an undoable verb: ui.undo)", false, false, true, examples_ui_invoke, "", next_ui_invoke},
-    {{"ui.undo", openas::Effect::reversible, false}, "Take back the last change in a history scope", parameters_ui_undo, "json", mlibs::control::Cost::instant, "ui.redo", false, false, false, examples_ui_undo, "", next_ui_undo},
-    {{"ui.redo", openas::Effect::reversible, false}, "Do again what ui.undo took back", parameters_ui_redo, "json", mlibs::control::Cost::instant, "ui.undo", false, false, false, {}, "again undone back", next_ui_redo},
-    {{"ui.transaction", openas::Effect::reversible, false}, "Steps performed as one, checked by what must hold after: all done, or all taken back", parameters_ui_transaction, "json", mlibs::control::Cost::bounded, "ui.undo takes the whole transaction back", false, false, false, examples_ui_transaction, "", next_ui_transaction},
-    {{"ui.preview", openas::Effect::read, false}, "What steps would make, shown before it is allowed: pictures before and after, the semantic changes; nothing stays", parameters_ui_preview, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_ui_preview, "try simulate look before picture what if"},
-    {{"ui.history", openas::Effect::read, false}, "A history scope's changes, what can be undone and redone", parameters_ui_history, "json", mlibs::control::Cost::instant, "", false, false, false, examples_ui_history},
-    {{"ui.state", openas::Effect::read, false}, "What a person has set in the interface, by semantic id: the values of what takes one, what is checked, where the focus is (not a password) — for another instance to take back (ui.restore)", {}, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
-    {{"ui.restore", openas::Effect::reversible, false}, "ui.state's values put back where the same id with the same role takes them (a new build, a restart): what was restored, what is not there any more, what could not be; not a step of the history", parameters_ui_restore, "json", mlibs::control::Cost::instant, "ui.restore with the state before", false, false, false, examples_ui_restore},
-    {{"ui.wait", openas::Effect::read, false}, "Answer when a condition holds: a node present or absent, the tree settled", parameters_ui_wait, "json", mlibs::control::Cost::heavy, "", false, false, false, examples_ui_wait},
-    {{"ui.capture", openas::Effect::read, false}, "The picture as drawn: the window, a node, or a region of it, as PNG pixels or as SVG with every node's drawing marked", parameters_ui_capture, "image", mlibs::control::Cost::frame, "", false, false, false, examples_ui_capture, "see look picture pixels screenshot image render drawn review vector"},
-    {{"ui.input", openas::Effect::reversible, false}, "A person's input as their devices give it (pointer, keys, text), delivered a frame at a time; answers what each press hit. For a task that is about input itself — where a press lands, how a drag feels; acting on nodes (ui.act) is the default", parameters_ui_input, "json", mlibs::control::Cost::heavy, "what the input performed is the actions' own (ui.undo for reversible ones)", false, false, false, examples_ui_input, "click type key drag scroll pointer mouse keyboard press person", next_ui_input},
-    {{"ui.intend", openas::Effect::read, false}, "Say to the person what you are about to do (the steps, or a note) — or, handing the task back, what you did, what is left, what you were unsure of: shown by your presence until you say another; nothing in the application changes", parameters_ui_intend, "json", mlibs::control::Cost::instant, "", false, false, false, examples_ui_intend, "tell say plan announce person hand over"},
-    {{"ui.claim", openas::Effect::reversible, false}, "Hold a part of the interface while you design it (D-160), so another agent's change there is refused (conflict: who holds it, what for, retry_after) — a node itself, one of its properties, or the node and everything inside it; as small as the work. Shown with your presence; claiming it again renews it; the person is never held, and taking over releases every claim", parameters_ui_claim, "json", mlibs::control::Cost::instant, "ui.release", false, false, false, examples_ui_claim},
-    {{"ui.release", openas::Effect::reversible, false}, "Let go of a part you hold (ui.claim): another may claim and change it", parameters_ui_release, "json", mlibs::control::Cost::instant, "ui.claim", false, false, false, examples_ui_release},
-    {{"ui.claims", openas::Effect::read, false}, "Every part held now (D-160): the node, the property, whether inside it too, who holds it, what for, and for how long", {}, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
-    {{"ui.timeline", openas::Effect::read, false}, "What input did, oldest first: each input event's records — what it hit, what stopped it (disabled, outside, nothing to press, refused), what it activated — at the recorder's level; and what was done (`actions`): every action with who did it, whatever led to it — a press, or an agent's request — kept at every level. The person's own input and actions, outside development, once they say yes (answer)", parameters_ui_timeline, "json", mlibs::control::Cost::instant, "", false, false, false, examples_ui_timeline, "history log events happened cause who"},
-    {{"ui.explain", openas::Effect::read, false}, "Why a press did what it did, or nothing: from press to release, what it hit, what stopped it, the actions it led to, and a sentence saying what happened. A press of the person's, outside development, once they say yes (answer)", parameters_ui_explain, "json", mlibs::control::Cost::instant, "", false, false, false, examples_ui_explain, "why cause reason happened pressed nothing"},
-    {{"ui.drew", openas::Effect::read, false}, "What drew a pixel: the node its colour came from, the nodes it sits in, and where in the program each was built; where the node shows something drawn elsewhere (a world in a viewport), `shows`: its subject, the place in its picture and what is there", parameters_ui_drew, "json", mlibs::control::Cost::instant, "", false, false, false, examples_ui_drew, "pixel drawn source which node code where"},
-    {{"ui.inspect", openas::Effect::read, false}, "A node's layout, style, state, bindings and motion, for development", parameters_ui_inspect, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
-    {{"ui.stats", openas::Effect::read, false}, "Frame times (mean, percentiles, phases) and the last frame's counts", parameters_ui_stats, "json", mlibs::control::Cost::instant, "", false, false, false, examples_ui_stats},
-    {{"ui.profile", openas::Effect::reversible, false}, "Start or stop recording a trace; stopping answers its summary (and Chrome's format)", parameters_ui_profile, "json", mlibs::control::Cost::instant, "the other action", false, false, false, examples_ui_profile},
-    {{"ui.logs", openas::Effect::read, false}, "Recent log records, by level and category", parameters_ui_logs, "json", mlibs::control::Cost::instant, "", false, false, false, examples_ui_logs},
-    {{"ui.debug", openas::Effect::reversible, false}, "Debug overlays (bounds, repaints, inspector, HUD), the slow-frame threshold and the log filter", parameters_ui_debug, "json", mlibs::control::Cost::instant, "ui.debug with the values it answered before", false, false, false, {}},
-    {{"ui.pipeline", openas::Effect::reversible, false}, "The frame's pipeline: show it (a read), or replace, insert or remove one stage between frames", parameters_ui_pipeline, "json", mlibs::control::Cost::instant, "the opposite change: the stage as show read it", false, false, false, {}},
-    {{"ui.clock", openas::Effect::reversible, false}, "The application's time: show it (a read), or pause, resume, rate, step, seek and release", parameters_ui_clock, "json", mlibs::control::Cost::instant, "release gives the time back to the host", false, false, false, examples_ui_clock, "time pause step advance frame animation seek"},
+inline constexpr std::array<meng::agent::control::CatalogEntry, 32> catalog{{
+    {{"ui.describe", openas::Effect::read, false}, "What this endpoint is: the protocol, the application, its operations, the session's policy and the application's verbs", parameters_ui_describe, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_ui_describe, "verbs operations help capabilities policy"},
+    {{"ui.record", openas::Effect::read, false}, "Development: every frame since the recorder kept everything — its time and input — and what it ended as (the tree's hash, the pixels'), as a scenario a fresh instance replays to the same bytes (`--replay`, `omui replay`); the person's input, outside development, once they say yes (answer)", {}, "json", meng::agent::control::Cost::bounded, "", false, false, false, {}, "replay scenario reproduce bug test"},
+    {{"ui.reload", openas::Effect::reversible, false}, "Development: reloads the saved sources (or those named) at once and says what came of it — the semantic changes, where the pixels changed (that region before and after) and the motion it started, sampled over time, so the change is confirmed without comparing screenshots (when files are edited directly)", parameters_ui_reload, "json", meng::agent::control::Cost::bounded, "edit the file back and reload; design.discard drops edits not saved", false, false, false, {}, "hot source file edited saved code"},
+    {{"ui.snapshot", openas::Effect::read, false}, "The semantic tree, or a part of it", parameters_ui_snapshot, "tree", meng::agent::control::Cost::bounded, "", false, false, false, examples_ui_snapshot},
+    {{"ui.changes", openas::Effect::read, false}, "What changed in the tree since the last snapshot or changes", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_ui_changes},
+    {{"ui.find", openas::Effect::read, false}, "Nodes matching a query (role, name, id, state; wildcards)", parameters_ui_find, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_ui_find},
+    {{"ui.act", openas::Effect::irreversible, false}, "Perform a node's action, or several in order (`steps`), each under its own effect (an irreversible one asks the person)", parameters_ui_act, "json", meng::agent::control::Cost::frame, "the action's own: ui.undo for a reversible one; an irreversible one cannot be taken back", false, false, true, examples_ui_act, "", next_ui_act},
+    {{"ui.invoke", openas::Effect::irreversible, false}, "Call one of the application's verbs, under its declared effect", parameters_ui_invoke, "json", meng::agent::control::Cost::bounded, "the verb's own (an undoable verb: ui.undo)", false, false, true, examples_ui_invoke, "", next_ui_invoke},
+    {{"ui.undo", openas::Effect::reversible, false}, "Take back the last change in a history scope", parameters_ui_undo, "json", meng::agent::control::Cost::instant, "ui.redo", false, false, false, examples_ui_undo, "", next_ui_undo},
+    {{"ui.redo", openas::Effect::reversible, false}, "Do again what ui.undo took back", parameters_ui_redo, "json", meng::agent::control::Cost::instant, "ui.undo", false, false, false, {}, "again undone back", next_ui_redo},
+    {{"ui.transaction", openas::Effect::reversible, false}, "Steps performed as one, checked by what must hold after: all done, or all taken back", parameters_ui_transaction, "json", meng::agent::control::Cost::bounded, "ui.undo takes the whole transaction back", false, false, false, examples_ui_transaction, "", next_ui_transaction},
+    {{"ui.preview", openas::Effect::read, false}, "What steps would make, shown before it is allowed: pictures before and after, the semantic changes; nothing stays", parameters_ui_preview, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_ui_preview, "try simulate look before picture what if"},
+    {{"ui.history", openas::Effect::read, false}, "A history scope's changes, what can be undone and redone", parameters_ui_history, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_ui_history},
+    {{"ui.state", openas::Effect::read, false}, "What a person has set in the interface, by semantic id: the values of what takes one, what is checked, where the focus is (not a password) — for another instance to take back (ui.restore)", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
+    {{"ui.restore", openas::Effect::reversible, false}, "ui.state's values put back where the same id with the same role takes them (a new build, a restart): what was restored, what is not there any more, what could not be; not a step of the history", parameters_ui_restore, "json", meng::agent::control::Cost::instant, "ui.restore with the state before", false, false, false, examples_ui_restore},
+    {{"ui.wait", openas::Effect::read, false}, "Answer when a condition holds: a node present or absent, the tree settled", parameters_ui_wait, "json", meng::agent::control::Cost::heavy, "", false, false, false, examples_ui_wait},
+    {{"ui.capture", openas::Effect::read, false}, "The picture as drawn: the window, a node, or a region of it, as PNG pixels or as SVG with every node's drawing marked", parameters_ui_capture, "image", meng::agent::control::Cost::frame, "", false, false, false, examples_ui_capture, "see look picture pixels screenshot image render drawn review vector"},
+    {{"ui.input", openas::Effect::reversible, false}, "A person's input as their devices give it (pointer, keys, text), delivered a frame at a time; answers what each press hit. For a task that is about input itself — where a press lands, how a drag feels; acting on nodes (ui.act) is the default", parameters_ui_input, "json", meng::agent::control::Cost::heavy, "what the input performed is the actions' own (ui.undo for reversible ones)", false, false, false, examples_ui_input, "click type key drag scroll pointer mouse keyboard press person", next_ui_input},
+    {{"ui.intend", openas::Effect::read, false}, "Say to the person what you are about to do (the steps, or a note) — or, handing the task back, what you did, what is left, what you were unsure of: shown by your presence until you say another; nothing in the application changes", parameters_ui_intend, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_ui_intend, "tell say plan announce person hand over"},
+    {{"ui.claim", openas::Effect::reversible, false}, "Hold a part of the interface while you design it (D-160), so another agent's change there is refused (conflict: who holds it, what for, retry_after) — a node itself, one of its properties, or the node and everything inside it; as small as the work. Shown with your presence; claiming it again renews it; the person is never held, and taking over releases every claim", parameters_ui_claim, "json", meng::agent::control::Cost::instant, "ui.release", false, false, false, examples_ui_claim},
+    {{"ui.release", openas::Effect::reversible, false}, "Let go of a part you hold (ui.claim): another may claim and change it", parameters_ui_release, "json", meng::agent::control::Cost::instant, "ui.claim", false, false, false, examples_ui_release},
+    {{"ui.claims", openas::Effect::read, false}, "Every part held now (D-160): the node, the property, whether inside it too, who holds it, what for, and for how long", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
+    {{"ui.timeline", openas::Effect::read, false}, "What input did, oldest first: each input event's records — what it hit, what stopped it (disabled, outside, nothing to press, refused), what it activated — at the recorder's level; and what was done (`actions`): every action with who did it, whatever led to it — a press, or an agent's request — kept at every level. The person's own input and actions, outside development, once they say yes (answer)", parameters_ui_timeline, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_ui_timeline, "history log events happened cause who"},
+    {{"ui.explain", openas::Effect::read, false}, "Why a press did what it did, or nothing: from press to release, what it hit, what stopped it, the actions it led to, and a sentence saying what happened. A press of the person's, outside development, once they say yes (answer)", parameters_ui_explain, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_ui_explain, "why cause reason happened pressed nothing"},
+    {{"ui.drew", openas::Effect::read, false}, "What drew a pixel: the node its colour came from, the nodes it sits in, and where in the program each was built; where the node shows something drawn elsewhere (a world in a viewport), `shows`: its subject, the place in its picture and what is there", parameters_ui_drew, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_ui_drew, "pixel drawn source which node code where"},
+    {{"ui.inspect", openas::Effect::read, false}, "A node's layout, style, state, bindings and motion, for development", parameters_ui_inspect, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
+    {{"ui.stats", openas::Effect::read, false}, "Frame times (mean, percentiles, phases) and the last frame's counts", parameters_ui_stats, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_ui_stats},
+    {{"ui.profile", openas::Effect::reversible, false}, "Start or stop recording a trace; stopping answers its summary (and Chrome's format)", parameters_ui_profile, "json", meng::agent::control::Cost::instant, "the other action", false, false, false, examples_ui_profile},
+    {{"ui.logs", openas::Effect::read, false}, "Recent log records, by level and category", parameters_ui_logs, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_ui_logs},
+    {{"ui.debug", openas::Effect::reversible, false}, "Debug overlays (bounds, repaints, inspector, HUD), the slow-frame threshold and the log filter", parameters_ui_debug, "json", meng::agent::control::Cost::instant, "ui.debug with the values it answered before", false, false, false, {}},
+    {{"ui.pipeline", openas::Effect::reversible, false}, "The frame's pipeline: show it (a read), or replace, insert or remove one stage between frames", parameters_ui_pipeline, "json", meng::agent::control::Cost::instant, "the opposite change: the stage as show read it", false, false, false, {}},
+    {{"ui.clock", openas::Effect::reversible, false}, "The application's time: show it (a read), or pause, resume, rate, step, seek and release", parameters_ui_clock, "json", meng::agent::control::Cost::instant, "release gives the time back to the host", false, false, false, examples_ui_clock, "time pause step advance frame animation seek"},
 }};
 
 inline constexpr std::array<std::string_view, 2> steps_see_what_is_here{{
@@ -330,8 +330,8 @@ inline constexpr std::array<std::string_view, 4> steps_check_health{{
     "{\"op\":\"ui.profile\",\"action\":\"start\"}",
     "{\"op\":\"ui.profile\",\"action\":\"stop\"}",
 }};
-inline constexpr std::array<mlibs::control::Task, 11> guide_tasks{{
-    {"see-what-is-here", "Read what the application is and can do, then the nodes a person or an agent can act on: each one's path is what `ui.act` takes as `node`", steps_see_what_is_here, "`ui.describe` answers the protocol's version, the application, its operations, the session's policy (which operations are allowed and why not) and the application's verbs with their effects. `ui.snapshot` reads the tree, or a part of it (`root`, `depth`, `interactive`). The grant comes first (D-155). In development mode (`omui dev`) an agent has every control a developer's own tools have: nothing is refused for want of the person's answer, and whether to ask first is the agent's judgement and the person's instructions, asked before what they would want to decide, not by rule. In a release the session's policy decides, and `describe` shows it: an irreversible or external action may need the person's answer, and a refusal is an answer, not something to retry around. The person sets either level (`omui.config.ts`, `--agent-mode`); every request is still admitted through `mlibs.control` under openas."},
+inline constexpr std::array<meng::agent::control::Task, 11> guide_tasks{{
+    {"see-what-is-here", "Read what the application is and can do, then the nodes a person or an agent can act on: each one's path is what `ui.act` takes as `node`", steps_see_what_is_here, "`ui.describe` answers the protocol's version, the application, its operations, the session's policy (which operations are allowed and why not) and the application's verbs with their effects. `ui.snapshot` reads the tree, or a part of it (`root`, `depth`, `interactive`). The grant comes first (D-155). In development mode (`omui dev`) an agent has every control a developer's own tools have: nothing is refused for want of the person's answer, and whether to ask first is the agent's judgement and the person's instructions, asked before what they would want to decide, not by rule. In a release the session's policy decides, and `describe` shows it: an irreversible or external action may need the person's answer, and a refusal is an answer, not something to retry around. The person sets either level (`omui.config.ts`, `--agent-mode`); every request is still admitted through `meng.agent.control` under openas."},
     {"find-a-node", "Find nodes by role or name instead of reading the whole tree", steps_find_a_node, "Find by meaning, not by position: a query of role, name, id and state, with wildcards. Interactive nodes have explicit IDs that do not depend on their text, so an id is the steadiest way to name one."},
     {"act-on-a-node", "Say what an action would do, perform it, read what changed and wait for the tree to settle", steps_act_on_a_node, "Act on a node's action (`activate`, `toggle`, `set_value`, …) with `ui.act`, or call one of the application's verbs with `ui.invoke`; `dry_run` says what would happen first. Wait for the outcome rather than sleeping: `ui.wait` answers when a node is present or absent, or when no animation or layout is pending. The tree after is the check: `ui.snapshot` or `ui.find` shows the state the task asked for (values, checked, selected, present); `ui.changes` gives what moved without reading it all again. To keep what was done, record the requests, their envelopes and the captures' hashes."},
     {"do-steps-together", "Show what steps would make, perform them as one that is taken back whole if it fails, and take it back", steps_do_steps_together, "Steps that belong together go in one `ui.transaction`: all done, or all taken back, with `expect` naming what must hold after (a list of {q, absent}; one that does not hold takes everything back). Before steps the person must decide on, `ui.preview` them: it shows what they would make as pictures before and after and as the semantic changes, runs unseen and takes them back, so nothing stays, no journal entry and no history; a step that asks the person is shown as such and not done. Show the person the pictures, then act on their word. `ui.undo` and `ui.redo` take back and do again the last change of a history scope, and `ui.history` says what can be undone and redone."},
@@ -343,13 +343,13 @@ inline constexpr std::array<mlibs::control::Task, 11> guide_tasks{{
     {"see-motion", "Hold the application's time and capture several moments of a change", steps_see_motion, "A change that moves is checked over its time, not only at its ends: `ui.clock` pauses, steps and seeks the application's time, and a capture at each moment shows the middle states. `release` gives the time back to the host; it ends the check."},
     {"check-health", "Read frame times, a trace and the warnings and errors logged", steps_check_health, "When performance or health matters: `ui.stats` gives frame times, `ui.profile` records a trace (stopping answers its summary), and `ui.logs` lists recent warnings and errors by level and category. The development controls (`ui.inspect`, `ui.debug`, `ui.pipeline`, `ui.clock`, `ui.profile`) change only how the application is shown and measured, never its data."},
 }};
-inline constexpr mlibs::control::Guide guide{"Read, find, act on, wait for, capture and inspect a running application's semantic tree. An application's own verbs and its nodes' actions are its contracts': `describe` and `snapshot` list them. Designing it live (Live Design's `design.*` verbs, D-149) is Meng Studio's designer: with Meng Studio in the project, `omui dev` starts its development player, whose catalog gives the procedure; without it, `omui dev` says how to add it.", guide_tasks};
+inline constexpr meng::agent::control::Guide guide{"Read, find, act on, wait for, capture and inspect a running application's semantic tree. An application's own verbs and its nodes' actions are its contracts': `describe` and `snapshot` list them. Designing it live (Live Design's `design.*` verbs, D-149) is Meng Studio's designer: with Meng Studio in the project, `omui dev` starts its development player, whose catalog gives the procedure; without it, `omui dev` says how to add it.", guide_tasks};
 }  // namespace omui::agent
 
 // The listing (omui.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace omui::agent::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "32931\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "32936\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "omui",
@@ -464,7 +464,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "32931\0" "" R"li
   ],
   "tiers": [],
   "tasks": [
-    {"name": "see-what-is-here", "summary": "Read what the application is and can do, then the nodes a person or an agent can act on: each one's path is what `ui.act` takes as `node`", "doc": "`ui.describe` answers the protocol's version, the application, its operations, the session's policy (which operations are allowed and why not) and the application's verbs with their effects. `ui.snapshot` reads the tree, or a part of it (`root`, `depth`, `interactive`). The grant comes first (D-155). In development mode (`omui dev`) an agent has every control a developer's own tools have: nothing is refused for want of the person's answer, and whether to ask first is the agent's judgement and the person's instructions, asked before what they would want to decide, not by rule. In a release the session's policy decides, and `describe` shows it: an irreversible or external action may need the person's answer, and a refusal is an answer, not something to retry around. The person sets either level (`omui.config.ts`, `--agent-mode`); every request is still admitted through `mlibs.control` under openas.", "steps": [
+    {"name": "see-what-is-here", "summary": "Read what the application is and can do, then the nodes a person or an agent can act on: each one's path is what `ui.act` takes as `node`", "doc": "`ui.describe` answers the protocol's version, the application, its operations, the session's policy (which operations are allowed and why not) and the application's verbs with their effects. `ui.snapshot` reads the tree, or a part of it (`root`, `depth`, `interactive`). The grant comes first (D-155). In development mode (`omui dev`) an agent has every control a developer's own tools have: nothing is refused for want of the person's answer, and whether to ask first is the agent's judgement and the person's instructions, asked before what they would want to decide, not by rule. In a release the session's policy decides, and `describe` shows it: an irreversible or external action may need the person's answer, and a refusal is an answer, not something to retry around. The person sets either level (`omui.config.ts`, `--agent-mode`); every request is still admitted through `meng.agent.control` under openas.", "steps": [
       {"op":"ui.describe"},
       {"op":"ui.snapshot","interactive":true}
     ]},
@@ -527,5 +527,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "32931\0" "" R"li
 }  // namespace omui::agent::carried
 
 export namespace omui::agent {
-inline constexpr std::string_view listing{carried::listing + 23, 32931};
+inline constexpr std::string_view listing{carried::listing + 23, 32936};
 }  // namespace omui::agent

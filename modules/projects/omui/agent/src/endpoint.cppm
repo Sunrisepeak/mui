@@ -1,6 +1,6 @@
 // omui.agent:endpoint — where agents find an application, and talk to it.
 //
-// The endpoint itself is the agent kernel's (mlibs.agent, D-173): a local
+// The endpoint itself is the agent kernel's (meng.agent, D-173): a local
 // connection named after the application, a descriptor beside it
 // (`<name>.endpoint.xdef.json`) so `omui agent ls` can list what runs, lines
 // read on background threads and served by `pump`. This is the interface's

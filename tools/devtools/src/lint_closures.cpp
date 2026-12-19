@@ -386,10 +386,24 @@ std::vector<Problem> check_closures(const Workspace& workspace, std::span<const 
         }
         auto reached = closure_of(workspace, found->second, {}, true);
         reached.erase(rule.package);
+        // A bare repository's name among `never` is that repository's packages: `meng` is the engine's, and magent's
+        // `meng.agent*` share the system's namespace without being the engine's (D-326).
+        const auto repository_of = [&](const std::string& name) -> std::string {
+            const auto member = by_name.find(name);
+            if (member == by_name.end()) return {};
+            const Place place = workspace.place(member->second);
+            return place.repository ? place.repository->name : std::string{};
+        };
+        const auto is_repository = [&](std::string_view prefix) {
+            return std::ranges::any_of(workspace.repositories, [&](const RepositoryData& data) { return data.name == prefix; });
+        };
         for (const auto& name : reached) {
             const bool extra = !rule.only.empty() ? !std::ranges::contains(rule.only, name)
                                                   : std::ranges::any_of(rule.never, [&](std::string_view prefix) {
-                                                        return name == prefix || (name.starts_with(prefix) && name.substr(prefix.size()).starts_with('.'));
+                                                        const bool under = name == prefix || (name.starts_with(prefix) && name.substr(prefix.size()).starts_with('.'));
+                                                        if (!under || prefix.contains('.') || !is_repository(prefix)) return under;
+                                                        const std::string landed = repository_of(name);
+                                                        return landed.empty() || landed == prefix;
                                                     });
             if (extra)
                 problems.push_back({"closure", found->second, std::format("reaches {}, which its closure must not (the lint's closures)", name)});

@@ -1,6 +1,6 @@
 # hanim's agent surface
 
-The stage is a `Subject` of the agent kernel ([mlibs.agent](../../../base/agent)): `hanim::agent::Stage`, module `hanim.agent` — the feature `agent`, asked for like `control` (what a consumer of the engine alone links stays what it was); every operation is decided there first (openas). Its operations are hanim.control's catalog, [hanim.ops.xdef.ts](../hanim.ops.xdef.ts) (the table and the listings in `src/control/` are `ops-gen`'s); how to use them, in order, is [hanim.ops.md](../src/control/hanim.ops.md). The typed entrance for a native host is `hanim::control::Controller`, with the same catalog.
+The stage is a `Subject` of the agent kernel ([meng.agent](../../magent)): `hanim::agent::Stage`, module `hanim.agent` — the feature `agent`, asked for like `control` (what a consumer of the engine alone links stays what it was); every operation is decided there first (openas). Its operations are hanim.control's catalog, [hanim.ops.xdef.ts](../hanim.ops.xdef.ts) (the table and the listings in `src/control/` are `ops-gen`'s); how to use them, in order, is [hanim.ops.md](../src/control/hanim.ops.md). The typed entrance for a native host is `hanim::control::Controller`, with the same catalog.
 
 | | |
 |---|---|

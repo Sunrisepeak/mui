@@ -6,7 +6,7 @@ The material lab: matter designed live by people and Agents — a material a fil
 
 *Wood (left) lit at 900 K and far along, its ash behind the flame; coal (right) — a 13th material, one row of data, no law added — would not light at 650 K, lit at 1100 K, and burns slower. `matter-lab picture` plays [the scene](media/coal-beside-wood.jsonl) again from its directory to these bytes.*
 
-A definition of matter ([meng.matter](..)) is rows of properties and laws that read them; what happens when two things meet is nobody's rule. So designing matter is changing a number and watching a world. The lab is the tool for that, and it is Live Design (D-149) outside an interface: the sources are the single truth, an edit is live at once, every step is a commit, alternatives are branches, and several can work at one lab without stepping on each other. Its history and its claims are the agent kernel's ([mlibs.agent](../../../../../base/agent)) — the same an interface's designer uses; the lab is the first adapter that is not an interface.
+A definition of matter ([meng.matter](..)) is rows of properties and laws that read them; what happens when two things meet is nobody's rule. So designing matter is changing a number and watching a world. The lab is the tool for that, and it is Live Design (D-149) outside an interface: the sources are the single truth, an edit is live at once, every step is a commit, alternatives are branches, and several can work at one lab without stepping on each other. Its history and its claims are the agent kernel's ([meng.agent](../../../../magent)) — the same an interface's designer uses; the lab is the first adapter that is not an interface.
 
 ## What a lab is
 
@@ -136,12 +136,12 @@ In a program:
 
 ```cpp
 auto lab = meng::matter::lab::Lab::create("my-lab", {.shape = {64, 32}});   // or Lab::open
-mlibs::agent::SubjectSession session((*lab)->subjects());                      // lab, field, matter, frame
+meng::agent::SubjectSession session((*lab)->subjects());                      // lab, field, matter, frame
 ```
 
 ## Agent surface
 
-The lab is a `Subject` of the agent kernel and `mlibs::agent::Sources` to the kernel's history; every operation is decided there first (openas). Its operations are a catalog, [lab.ops.xdef.ts](lab.ops.xdef.ts) (the table `src/catalog.cppm` and the listings `src/lab.ops.json`, `.md` are `ops-gen`'s); the order to use them in is [lab.ops.md](src/lab.ops.md).
+The lab is a `Subject` of the agent kernel and `meng::agent::Sources` to the kernel's history; every operation is decided there first (openas). Its operations are a catalog, [lab.ops.xdef.ts](lab.ops.xdef.ts) (the table `src/catalog.cppm` and the listings `src/lab.ops.json`, `.md` are `ops-gen`'s); the order to use them in is [lab.ops.md](src/lab.ops.md).
 
 | | |
 |---|---|

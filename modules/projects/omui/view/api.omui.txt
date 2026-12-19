@@ -255,8 +255,8 @@ namespace omui {
     [[nodiscard]] virtual bool reduce_transparency() const;
     [[nodiscard]] virtual bool motion_reduced() const;
     [[nodiscard]] virtual bool agent_players() const;
-    virtual void add_subject(mlibs::agent::Subject&);
-    virtual void remove_subject(mlibs::agent::Subject&);
+    virtual void add_subject(meng::agent::Subject&);
+    virtual void remove_subject(meng::agent::Subject&);
     virtual std::uint64_t add_picture(std::function<std::optional<mrender::raster::ImageView>()>);
     virtual std::uint64_t add_device_picture(std::function<std::optional<mlibs::rhi::Texture>()>);
     virtual void remove_picture(std::uint64_t);
@@ -321,7 +321,7 @@ namespace omui {
     virtual void unlink_agent();
     [[nodiscard]] virtual bool taken_over() const;
     [[nodiscard]] virtual std::span<const AgentNote> agent_notes() const noexcept;
-    [[nodiscard]] virtual std::vector<mlibs::agent::Claim> claims() const;
+    [[nodiscard]] virtual std::vector<meng::agent::Claim> claims() const;
     virtual void follow_actions(NodeId node, bool follow);
     virtual void point_out(NodeId by, std::string_view path);
     virtual hanim::Engine& engine() = 0;
@@ -1173,10 +1173,10 @@ namespace omui {
     [[nodiscard]] bool taken_over() const override;
     void note(AgentNote note);
     [[nodiscard]] std::span<const AgentNote> agent_notes() const noexcept override;
-    std::expected<mlibs::agent::Claim, mlibs::agent::Claim> claim(const mlibs::agent::ClaimRequest& request, const Actor& by);
+    std::expected<meng::agent::Claim, meng::agent::Claim> claim(const meng::agent::ClaimRequest& request, const Actor& by);
     bool release_claim(std::string_view node, std::string_view property, const Actor& by);
-    [[nodiscard]] std::vector<mlibs::agent::Claim> claims() const override;
-    [[nodiscard]] std::optional<mlibs::agent::Claim> claim_over(NodeId node, std::string_view actor) const;
+    [[nodiscard]] std::vector<meng::agent::Claim> claims() const override;
+    [[nodiscard]] std::optional<meng::agent::Claim> claim_over(NodeId node, std::string_view actor) const;
     [[nodiscard]] std::optional<Actor> acting() const;
     [[nodiscard]] std::optional<Invocation> current_invocation() const;
     [[nodiscard]] std::optional<std::uint64_t> pointer_gesture() const;
@@ -1251,9 +1251,9 @@ namespace omui {
     void want_gamepads() noexcept;
     void set_agent_players(bool allowed);
     [[nodiscard]] bool agent_players() const override;
-    void add_subject(mlibs::agent::Subject& subject) override;
-    void remove_subject(mlibs::agent::Subject& subject) override;
-    [[nodiscard]] std::span<mlibs::agent::Subject* const> subjects() const noexcept;
+    void add_subject(meng::agent::Subject& subject) override;
+    void remove_subject(meng::agent::Subject& subject) override;
+    [[nodiscard]] std::span<meng::agent::Subject* const> subjects() const noexcept;
     std::uint64_t add_picture(std::function<std::optional<mrender::raster::ImageView>()> pixels) override;
     std::uint64_t add_device_picture(std::function<std::optional<mlibs::rhi::Texture>()> texture) override;
     void remove_picture(std::uint64_t number) override;

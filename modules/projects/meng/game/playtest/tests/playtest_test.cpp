@@ -2,7 +2,7 @@
 // burns out, and — in the flawed corridor — a second door and still one key. The game gives the player a table
 // and is played through the agent kernel's requests only.
 import std;
-import mlibs.agent;
+import meng.agent;
 import mlibs.json;
 import meng.input;
 import meng.runtime;
@@ -10,7 +10,7 @@ import meng.playtest;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace agent = mlibs::agent;
+namespace agent = meng::agent;
 namespace playtest = meng::playtest;
 
 namespace {

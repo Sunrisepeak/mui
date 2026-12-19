@@ -5,7 +5,7 @@ module omui.view:impl;
 import std;
 import :error;
 import omui.core;
-import mlibs.agent;
+import meng.agent;
 import mlibs.layout;
 import mlibs.rhi;
 import hanim.core;
@@ -468,7 +468,7 @@ struct Runtime::Impl {
     std::function<Theme(bool)>            theme_by_preference;  // the theme follows the preference by it
     bool                                  reduce_transparency = false;
     bool                                  agent_players = false;
-    std::vector<mlibs::agent::Subject*>   subjects;  // beside the interface, for agents (Services::add_subject)
+    std::vector<meng::agent::Subject*>   subjects;  // beside the interface, for agents (Services::add_subject)
     struct ShownPicture {
         std::uint32_t                                                 handle = 0;
         std::function<std::optional<mrender::raster::ImageView>()>    pixels;   // or
@@ -486,7 +486,7 @@ struct Runtime::Impl {
     // hold with the pointer, and the one they last typed into and when.
     bool                 taken_over = false;  // the person has taken over from every agent (S-14)
     std::vector<AgentNote> agent_notes;      // one an actor (Runtime::note), oldest first
-    mlibs::agent::Claims   held_claims;      // D-160: who holds which part while designing it — the agent kernel's book, on this runtime's clock
+    meng::agent::Claims   held_claims;      // D-160: who holds which part while designing it — the agent kernel's book, on this runtime's clock
     // The web pages open (D-141), by the host's number: whom to tell of a change (gone once closed).
     std::map<std::uint64_t, std::function<void(const WebPage&)>> web_pages;
     NodeId               person_holds;

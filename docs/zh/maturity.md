@@ -19,8 +19,9 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | mrender | 12 | 9 | 0 |
 | meng | 2 | 21 | 4 |
 | gongfu | 0 | 0 | 6 |
-| mlibs | 34 | 6 | 0 |
+| mlibs | 31 | 6 | 0 |
 | 例子 | 11 | 0 | 0 |
+| magent | 4 | 0 | 0 |
 | 构建插件（mcpp） | 1 | 0 | 0 |
 | mstudio | 2 | 4 | 1 |
 | oweb | 0 | 5 | 0 |
@@ -157,10 +158,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 
 | 包 | 目录 | 标注 |
 |---|---|---|
-| `mlibs.control` | [modules/base/control](../../modules/base/control) | 稳定 |
-| `mlibs.control.gen` | [modules/base/control/gen](../../modules/base/control/gen) | 稳定 |
-| `mlibs.agent` | [modules/base/agent](../../modules/base/agent) | 稳定 |
-| `mlibs.agent.cts` | [modules/base/agent/cts](../../modules/base/agent/cts) | 稳定 |
+| `mlibs.ops` | [modules/base/ops](../../modules/base/ops) | 稳定 |
 | `mlibs.build` | [modules/base/build](../../modules/base/build) | 稳定 |
 | `mlibs.compose` | [modules/base/compose](../../modules/base/compose) | 预览 |
 | `mlibs.cts` | [modules/base/cts](../../modules/base/cts) | 稳定 |
@@ -213,6 +211,15 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | `omui.example.markdown-stream` | [examples/09-markdown-stream](../../examples/09-markdown-stream) | 稳定 |
 | `omui.example.canvas-basics` | [examples/10-canvas-basics](../../examples/10-canvas-basics) | 稳定 |
 | `omui.example.notes` | [examples/12-notes](../../examples/12-notes) | 稳定 |
+
+### magent
+
+| 包 | 目录 | 标注 |
+|---|---|---|
+| `meng.agent.control` | [modules/projects/magent/modules/control](../../modules/projects/magent/modules/control) | 稳定 |
+| `meng.agent` | [modules/projects/magent](../../modules/projects/magent) | 稳定 |
+| `meng.agent.cts` | [modules/projects/magent/modules/cts](../../modules/projects/magent/modules/cts) | 稳定 |
+| `meng.agent.devtools` | [modules/projects/magent/tools/devtools](../../modules/projects/magent/tools/devtools) | 稳定 |
 
 ### 构建插件（mcpp）
 

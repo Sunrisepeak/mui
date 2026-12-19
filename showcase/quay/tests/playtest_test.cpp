@@ -9,14 +9,14 @@
 // that ends nearest the beacon (and least hurt). Given the harbour, it lights the beacon; given the harbour with a
 // container dropped across the breakwater, it stops and says where and why.
 import std;
-import mlibs.agent;
+import meng.agent;
 import mlibs.json;
 import meng.playtest;
 import showcase.quay;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace agent = mlibs::agent;
+namespace agent = meng::agent;
 namespace playtest = meng::playtest;
 
 namespace {

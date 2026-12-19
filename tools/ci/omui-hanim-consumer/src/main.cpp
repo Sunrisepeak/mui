@@ -33,7 +33,7 @@ PointerEvent pointer(PointerKind kind,Point at) {
 std::string pixel_hash(const raster::Surface& pixels) {return mlibs::hash::Fnv1a{}.bytes(std::as_bytes(pixels.pixels())).hex();}
 
 void bridge_checks(mlibs::text::FontCollection& fonts,const std::filesystem::path& output) {
-    auto authority=std::make_shared<mlibs::control::Access>(mlibs::control::policy_for_profile("dev"));
+    auto authority=std::make_shared<meng::agent::control::Access>(meng::agent::control::policy_for_profile("dev"));
     auto ui=std::make_shared<AgentAccess>(authority);
     RuntimeOptions options;options.fonts=&fonts;options.size={400,220};options.stages=Stages::paint;options.access=ui;
     Runtime runtime(options);mrender::text::GlyphCache glyphs(fonts);mrender::CpuRenderer renderer;raster::Surface pixels(400,220);
@@ -55,8 +55,8 @@ void bridge_checks(mlibs::text::FontCollection& fonts,const std::filesystem::pat
     if(!check(bool(binding),"bridge_binds_real_ui_content"))return;
     auto playback=engine->play(hanim::anim::move_to(binding->object(),{60,0}));
     if(!check(bool(playback),"bridge_program_started_by_the_host"))return;
-    mlibs::control::InvocationContext context;hanim::control::Controller controller(*engine,authority,context);
-    int callbacks=0;bool revoke_inside=false;std::optional<mlibs::control::Invocation> carried;
+    meng::agent::control::InvocationContext context;hanim::control::Controller controller(*engine,authority,context);
+    int callbacks=0;bool revoke_inside=false;std::optional<meng::agent::control::Invocation> carried;
     std::optional<hanim::control::Failure> rejected;
     const auto added=runtime.verbs().add({.name="animation.sample"},[&](const Value& args)->VerbResult {
         ++callbacks;const auto call=runtime.current_invocation();

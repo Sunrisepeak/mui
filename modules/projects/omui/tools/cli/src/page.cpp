@@ -369,7 +369,7 @@ std::expected<std::uint16_t, std::string> run_bridge(const BridgeStart& start, s
     return port;
 }
 
-int connect(const mlibs::agent::Arguments& a, std::ostream& out, std::ostream& err) {
+int connect(const meng::agent::Arguments& a, std::ostream& out, std::ostream& err) {
     BridgeStart start{.code = a.value("code").value_or(""), .name = a.value("name").value_or(""), .origin = a.value("origin").value_or("")};
     if (auto directory = a.value("dir")) start.dir = mcpplibs::os::fs::from_utf8(*directory);
     if (auto given = a.value("port")) std::from_chars(given->data(), given->data() + given->size(), start.port);

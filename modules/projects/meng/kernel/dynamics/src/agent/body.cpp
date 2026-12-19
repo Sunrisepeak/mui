@@ -2,7 +2,7 @@ module meng.dynamics.agent;
 
 import std;
 import openas;
-import mlibs.agent;
+import meng.agent;
 import mlibs.hash;
 import mlibs.json;
 import mlibs.dynamics.inspect;
@@ -35,7 +35,7 @@ std::uint64_t Body::hash_of(const SoftBody& body) noexcept {
     return hash.value();
 }
 
-std::expected<Body::Push, std::string> Body::push_of(const mlibs::agent::Request& request, Push held) {
+std::expected<Body::Push, std::string> Body::push_of(const meng::agent::Request& request, Push held) {
     const auto pair = [&](std::string_view name, double& x, double& y) -> std::expected<void, std::string> {
         const auto node = request[name];
         if (!node) return {};
@@ -79,7 +79,7 @@ std::string Body::observed(const SoftBody& body, std::int64_t frame, std::option
     return out + std::format("],\"more\":{}}}", report.contacts.size() - shown);
 }
 
-void Body::operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) {
+void Body::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
     const auto invalid = [&](std::string_view why) { answer.fail(openas::error_code::invalid_argument, why); };
     const auto steps_of = [&]() -> std::optional<std::int64_t> {
         const std::int64_t steps = request["steps"].integer().value_or(1);
@@ -102,7 +102,7 @@ void Body::operate(std::string_view operation, const mlibs::agent::Request& requ
             out += std::format("{}{{\"at\":[{},{}],\"velocity\":[{},{}]}}", index ? "," : "", body.x[index], body.y[index], body.velocity_x[index], body.velocity_y[index]);
         return answer.data(out + "]}");
     }
-    if (operation == "body.contacts") return answer.data(mlibs::agent::json_text(mlibs::dynamics::explain(body)));
+    if (operation == "body.contacts") return answer.data(meng::agent::json_text(mlibs::dynamics::explain(body)));
     if (operation == "body.push") {
         const auto push = push_of(request, {held_.force_x, held_.force_y, held_.walk, 0, 0});
         if (!push) return invalid(push.error());

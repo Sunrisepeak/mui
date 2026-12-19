@@ -3,14 +3,14 @@
 // landed, thrown by pressure, where stone had shattered by a law, under pressure the player applied. The game with the record beside it is the same game; going
 // back in the game's time takes the record back; a person's tier has no such subject.
 import std;
-import mlibs.agent;
+import meng.agent;
 import mlibs.json;
 import openas;
 import showcase.kiln;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace agent = mlibs::agent;
+namespace agent = meng::agent;
 
 namespace {
 

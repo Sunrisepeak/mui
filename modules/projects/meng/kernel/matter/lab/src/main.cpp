@@ -8,7 +8,7 @@
 //                                    its field, its matter and its frame — each answered in records on
 //                                    standard output: a batch, a test, an agent with a pipe
 //   matter-lab serve DIR [--name NAME]
-//                                    the lab as an endpoint agents connect to (mlibs.agent), a session each
+//                                    the lab as an endpoint agents connect to (meng.agent), a session each
 //                                    with an identity of its own (agent:session-1, -2, …), until it is
 //                                    stopped: several at one lab, each holding its part
 //   matter-lab picture DIR --out PNG [--steps N] [--scale N]
@@ -17,7 +17,7 @@
 // One JSON answer on standard output (run: the records); exit 0 done, 1 failed (said why), 2 a wrong command.
 import std;
 import openas;
-import mlibs.agent;
+import meng.agent;
 import meng.matter.lab;
 import mcpplibs.os;
 import mcpplibs.cmdline;
@@ -27,7 +27,7 @@ namespace {
 
 namespace cmdline = mcpplibs::cmdline;
 namespace lab = meng::matter::lab;
-using mlibs::agent::json_text;
+using meng::agent::json_text;
 
 constexpr std::string_view usage =
     "usage: matter-lab new DIR [--matter FILE] [--look FILE] [--shape WxH] [--filled NAME] | matter-lab run DIR [--script FILE] [--actor ACTOR] | "
@@ -92,14 +92,14 @@ int begin(const cmdline::ParsedArgs& args) {
 int run(const cmdline::ParsedArgs& args) {
     auto opened = lab::Lab::open(path_of(args.positional(0)));
     if (!opened) return failed(opened.error());
-    mlibs::agent::SessionOptions options;
+    meng::agent::SessionOptions options;
     if (const auto actor = args.value("actor")) {
         auto said = openas::parse(*actor);
         if (!said) return wrong("--actor is an actor as openas writes one: agent:name, person:name");
         options.actor = std::move(*said);
     }
     options.facts = (*opened)->facts();  // the lab's own book: what an earlier run asked is on record for this one
-    mlibs::agent::SubjectSession session((*opened)->subjects(), std::move(options));
+    meng::agent::SubjectSession session((*opened)->subjects(), std::move(options));
     std::ifstream file;
     if (const auto script = args.value("script")) {
         file.open(path_of(*script), std::ios::binary);
@@ -107,7 +107,7 @@ int run(const cmdline::ParsedArgs& args) {
     }
     std::istream& in = file.is_open() ? static_cast<std::istream&>(file) : std::cin;
     // The lab keeps itself (its directory): nothing of the conversation is kept beside it.
-    const auto conversed = mlibs::agent::converse(session, in, std::cout);
+    const auto conversed = meng::agent::converse(session, in, std::cout);
     return conversed && conversed->done ? 0 : 1;
 }
 
@@ -115,7 +115,7 @@ int serve(const cmdline::ParsedArgs& args) {
     auto opened = lab::Lab::open(path_of(args.positional(0)));
     if (!opened) return failed(opened.error());
     lab::Lab& here = **opened;
-    mlibs::agent::Endpoint endpoint({.name = std::string(args.value("name").value_or("matter-lab")),
+    meng::agent::Endpoint endpoint({.name = std::string(args.value("name").value_or("matter-lab")),
                                      .app = "meng.matter.lab",
                                      .interface_name = std::string(here.interface_name()),
                                      .spec = std::string(openas::version),

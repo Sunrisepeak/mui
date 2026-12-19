@@ -5,7 +5,7 @@ module mstudio.designer;
 import std;
 import omui.core;
 import omui.view;
-import mlibs.agent;
+import meng.agent;
 import mlibs.json;
 
 namespace mstudio::designer {
@@ -25,7 +25,7 @@ Value design_commit(const Value& answered) {
 
 }  // namespace
 
-Value commit_value(const mlibs::agent::Commit& commit) {
+Value commit_value(const meng::agent::Commit& commit) {
     Value::List parents;
     for (const auto& parent : commit.parents) parents.push_back(Value(parent));
     Value::List paths;
@@ -42,7 +42,7 @@ Value commit_value(const mlibs::agent::Commit& commit) {
 }
 
 Value changed_lines(std::string_view before, std::string_view after) {
-    const mlibs::agent::LineChange change = mlibs::agent::changed_lines(before, after);
+    const meng::agent::LineChange change = meng::agent::changed_lines(before, after);
     return Value{}.set("line", static_cast<double>(change.line)).set("before", change.before).set("after", change.after);
 }
 

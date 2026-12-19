@@ -17,7 +17,7 @@ import omui.entry.player;
 import mstudio.designer;
 import omui.lang.js;
 import omui.lang.ts;
-import mlibs.agent;
+import meng.agent;
 import mcpplibs.os;
 
 using namespace mcpplibs::mtest;
@@ -232,7 +232,7 @@ UTest cases{"example.live-design", [] {
         expect(exported.get("steps")->as_int() >= 9) << exported.json();
         const std::string replay_text = file_text(dir / "main.replay.xdef.json");
         expect(replay_text.contains("\"5/9 · the renewal's details, opening while it is on\"")) << "each step in its maker's words";
-        const auto replay = mlibs::agent::read_replay(replay_text, "main.replay.xdef.json");
+        const auto replay = meng::agent::read_replay(replay_text, "main.replay.xdef.json");
         expect(fatal(replay.has_value())) << (replay ? "" : replay.error());
         expect(replay->steps.front().texts.at("app/main.ts") == start && replay->steps.back().texts.at("app/main.ts") == final_text)
             << "from the page omui new leaves to the page as it ships";

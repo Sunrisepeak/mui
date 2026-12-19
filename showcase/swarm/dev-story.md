@@ -17,7 +17,7 @@ How Swarm was made: by one agent session from one prompt, with no person in betw
 > Requirements:
 > 1. The game is a `Playable` of meng.runtime: deterministic (the same inputs give the same checksum), with what a player is shown as JSON (and a legend for anything that is not self-evident), and it says its own `controls` and `tasks` (see how showcase/kiln/headless does).
 > 2. A program that plays it over lines, like showcase/kiln/play (`<name>-play run --session FILE`).
-> 3. Tests in the member: the same inputs give the same checksum on two runs; a seek back and replay gives the same bits; an enemy is shot and the score rises; the game can be lost; each of the game's own tasks, sent as written through a session, does what it says; the agent contract suite (mlibs.agent.cts) passes on the game as the runtime's own test runs it.
+> 3. Tests in the member: the same inputs give the same checksum on two runs; a seek back and replay gives the same bits; an enemy is shot and the score rises; the game can be lost; each of the game's own tasks, sent as written through a session, does what it says; the agent contract suite (meng.agent.cts) passes on the game as the runtime's own test runs it.
 > 4. A short README for the member (its first line says what it is), listed where the repository's lint expects it. Run `mcpp run mlibs-devtools -p tools/devtools -- lint` and fix what it reports about your member.
 >
 > Rules: build and test only your member, always through `tools/dev/capped.sh mcpp test -p <your package>` (or `mcpp build -p`). Do not run the whole workspace. Do not commit, do not touch git, do not modify any other member except to list yours in the root mcpp.toml and the showcase README. If the engine lacks something you need, do not copy or work around it silently: note it, and use the smallest honest substitute inside your member.
@@ -39,11 +39,11 @@ The files of this directory at the commit that adds it are as that session left 
 
 | Layer | Package | What it is |
 |---|---|---|
-| Time and the agent | `meng.runtime`, `mlibs.simulation`, `mlibs.agent` | the game as a `Playable` on a timeline; the subject `world` (observe, act, step, seek, branch); the game's own `controls` (six) and `tasks` (three) |
+| Time and the agent | `meng.runtime`, `mlibs.simulation`, `meng.agent` | the game as a `Playable` on a timeline; the subject `world` (observe, act, step, seek, branch); the game's own `controls` (six) and `tasks` (three) |
 | What is in the arena | `meng.world` | enemies and bullets as entities in one block of plain data: a copy is a branch |
 | Input | `meng.input` | a player's actions (axes, a button, the pointer), a person's or an agent's |
 | Numbers | `mlibs.math`, `mlibs.hash` | vectors, the random stream (SplitMix64), the checksum |
-| The program | `mlibs.agent`'s `converse`, `mcpplibs.cmdline`, `mcpplibs.os` | `swarm-play run --session FILE`: the session's file is the game |
+| The program | `meng.agent`'s `converse`, `mcpplibs.cmdline`, `mcpplibs.os` | `swarm-play run --session FILE`: the session's file is the game |
 
 What it read to learn this, by its own account: `AGENTS.md`, the showcase README, the lint's rules, the runtime's README, interface and test, the input and world interfaces, `mlibs.math`, `mlibs.hash`, the contract suite's interface, and all of Kiln's `headless` and `play` as the example the prompt pointed at.
 
@@ -57,7 +57,7 @@ By its report; each is a finding about what is below the game.
 
 | Where | What got it past | What it says |
 |---|---|---|
-| The lint ended in a traceback: a child dependency key (`mlibs.agent.cts`) beside its parent (`mlibs.agent`), unquoted, is not TOML | the rule in `AGENTS.md` §5 (quote the child key) | the lint should report the manifest and the line as a problem, not end |
+| The lint ended in a traceback: a child dependency key (`meng.agent.cts`) beside its parent (`meng.agent`), unquoted, is not TOML | the rule in `AGENTS.md` §5 (quote the child key) | the lint should report the manifest and the line as a problem, not end |
 | mcpp warned of a quoted dependency key in `play/mcpp.toml` | unquoted | the key was copied from Kiln's manifest, which has the same needless quotes |
 | A raw string ended early (`)"` inside the legend's text) | a delimiter on the raw string | the language's; nothing of the framework's |
 | `neq` is not a matcher of mtest | `!=` | mtest's matchers are found by trying |

@@ -4,7 +4,7 @@
 // stepped, observed, branched ahead and sought back — with no omui, hanim or renderer in its graph. One JSON line
 // says what held; the probe compares it across profiles.
 import std;
-import mlibs.agent;
+import meng.agent;
 import mlibs.json;
 import mlibs.hash;
 import meng.input;
@@ -13,7 +13,7 @@ import meng.cellular;
 
 namespace {
 
-namespace agent = mlibs::agent;
+namespace agent = meng::agent;
 namespace ca = meng::cellular;
 
 constexpr std::uint32_t side = 24;

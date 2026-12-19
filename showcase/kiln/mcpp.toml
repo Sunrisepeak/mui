@@ -49,7 +49,7 @@ mrender.vector   = { path = "../../modules/projects/mrender/vector" }
 mrender.raster   = { path = "../../modules/projects/mrender/raster" }
 mlibs.pipeline   = { path = "../../modules/base/pipeline" }
 mlibs.geom       = { path = "../../modules/base/geom" }
-mlibs.agent      = { path = "../../modules/base/agent" }
+meng.agent      = { path = "../../modules/projects/magent" }
 mlibs.utils      = { path = "../../modules/base/utils" }
 mlibs.json       = { path = "../../modules/base/json" }
 mlibs.xdef = { path = "../../modules/base/xdef" }  # a snapshot's format checked first (D-209)

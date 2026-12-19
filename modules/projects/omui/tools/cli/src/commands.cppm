@@ -11,7 +11,7 @@ export import :catalog;
 import std;
 import mlibs.project;
 export import :omui_profile;  // omui's profiles as data (omui.profile.xdef.ts)
-export import mlibs.agent;
+export import meng.agent;
 import omui.core;
 import omui.viewdoc;
 
@@ -38,8 +38,8 @@ using Transport = std::function<std::vector<Value>(const Value& request, std::ch
 // carries only the protocol's catalogs.
 struct Verbs {
     std::string_view                              name;  // the subject's: "design"
-    std::span<const mlibs::control::CatalogEntry> operations;
-    mlibs::control::Guide                         guide;
+    std::span<const meng::agent::control::CatalogEntry> operations;
+    meng::agent::control::Guide                         guide;
     std::string_view                              listing;  // its <product>.ops.json
 };
 // `omui agent <op> <app> …` (the app taken out) and `omui page <op> …` (running.cpp): the operation's words through the
@@ -60,15 +60,15 @@ int agent(std::vector<std::string> words, const std::optional<std::string>& dir,
 class Reached {
 public:
     explicit Reached(std::string_view program, std::span<const Verbs> more = {});
-    [[nodiscard]] std::vector<mlibs::agent::Carried> carried() const;
+    [[nodiscard]] std::vector<meng::agent::Carried> carried() const;
 
 private:
-    std::vector<std::unique_ptr<mlibs::agent::CatalogSubject>> subjects_;
+    std::vector<std::unique_ptr<meng::agent::CatalogSubject>> subjects_;
     std::string                                                through_;
 };
 // `omui mcp` (agent.cpp): the MCP server on this process's standard streams, until they end, with the verbs `more`
 // carries listed as tools beside the protocol's — what `mstudio mcp` runs with its designer's.
-int serve_mcp(const mlibs::agent::Arguments& a, std::ostream& err, std::span<const Verbs> more = {});
+int serve_mcp(const meng::agent::Arguments& a, std::ostream& err, std::span<const Verbs> more = {});
 // `call`: one request of the protocol's as it is (the first word, a JSON object), or why the words make none.
 [[nodiscard]] std::expected<Value, std::string> raw_request(std::span<const std::string> words);
 // The records an application answered, a line each as it sent them (without `re`); the result's exit code.
@@ -113,13 +113,13 @@ int check_project(bool json, bool portable, std::ostream& out, std::ostream& err
 // omui.api: the project's API (typecheck.cpp), also written as llms.txt to `llms` when given.
 int api(const std::optional<std::string>& llms, std::ostream& out, std::ostream& err);
 // omui.fmt and omui.schema: view documents in the canonical format; their JSON Schema.
-int fmt(const mlibs::agent::Arguments& a, std::ostream& out, std::ostream& err);
-int schema(const mlibs::agent::Arguments& a, std::ostream& out, std::ostream& err);
+int fmt(const meng::agent::Arguments& a, std::ostream& out, std::ostream& err);
+int schema(const meng::agent::Arguments& a, std::ostream& out, std::ostream& err);
 // The official components, registered once (documents and views use them).
 void register_components();
 
 // omui connect and omui page (page.cpp, agent connect §4): the bridge a page pairs with, and the paired page operated.
-int connect(const mlibs::agent::Arguments& a, std::ostream& out, std::ostream& err);
+int connect(const meng::agent::Arguments& a, std::ostream& out, std::ostream& err);
 int page(std::vector<std::string> words, std::optional<std::filesystem::path> dir, std::ostream& out, std::ostream& err);
 
 // omui agent sweep and omui page sweep (sweep.cpp): every action of every
@@ -136,19 +136,19 @@ int sweep(const std::function<std::vector<Value>(const Value&)>& call, const Swe
 // are the subject `omui` — `omui build --release` is omui.build through the tool kernel's command line, and `omui mcp`
 // serves them as tools; dev, run, connect and mcp hold a window or the terminal (`terminal`): a person's command line runs them.
 // One of the catalog's operations (omui.build …), its records to `out` and what went wrong to `err`; the exit code.
-int operation(std::string_view op, const mlibs::agent::Arguments& a, std::ostream& out, std::ostream& err);
+int operation(std::string_view op, const meng::agent::Arguments& a, std::ostream& out, std::ostream& err);
 // omui's profiles over the tool kernel's project model (profiles.cpp): general, workspace, app, extension.
 std::vector<mlibs::project::Profile> profiles();
-export class Project final : public mlibs::agent::Subject {
+export class Project final : public meng::agent::Subject {
 public:
     [[nodiscard]] std::string_view name() const noexcept override { return "omui"; }
     [[nodiscard]] std::string_view interface_name() const noexcept override { return "omui.cli@1"; }
-    [[nodiscard]] mlibs::agent::Capabilities capabilities() const noexcept override { return {.observation = true, .control = true}; }
-    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override { return ops::catalog; }
-    [[nodiscard]] mlibs::control::Guide guide() const noexcept override;
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override { return {.observation = true, .control = true}; }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return ops::catalog; }
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
     [[nodiscard]] std::string_view listing() const noexcept override { return ops::listing; }
     [[nodiscard]] std::uint64_t state_hash() const override { return 0; }  // its state is the project's files
-    void operate(std::string_view op, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) override;
+    void operate(std::string_view op, const meng::agent::Request& request, meng::agent::Answer& answer) override;
     // The command line's own streams: what holds the terminal writes there as it goes (none: this process's).
     std::ostream* live_out = nullptr;
     std::ostream* live_errors = nullptr;

@@ -6,7 +6,7 @@ export module showcase.kiln;
 
 import std;
 import openas;
-import mlibs.agent;
+import meng.agent;
 import meng.input;
 import meng.cellular.matter.agent;
 import meng.cellular.rigid.agent;
@@ -56,7 +56,7 @@ using Standalone = meng::runtime::Runtime<Play>;
 // to the world is on record as the player's.
 //
 //   kiln::Causes causes(game);
-//   mlibs::agent::SubjectSession session(kiln::subjects(game, &causes));
+//   meng::agent::SubjectSession session(kiln::subjects(game, &causes));
 //
 // Made after the game and gone before it; it takes the game's one place to be told of its time (Runtime::tell).
 class Causes {
@@ -75,6 +75,6 @@ private:
 
 // The subjects a session of `game` has: the game, and — where its tier is shown everything (`assist`) — the
 // matter of its world. A person's tier is shown what a person is: it cannot ask why of a cell it does not see.
-[[nodiscard]] std::vector<mlibs::agent::Subject*> subjects(Standalone& game, Causes* causes);
+[[nodiscard]] std::vector<meng::agent::Subject*> subjects(Standalone& game, Causes* causes);
 
 }  // namespace kiln

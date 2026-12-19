@@ -2,7 +2,7 @@ module showcase.kiln;
 
 import std;
 import openas;
-import mlibs.agent;
+import meng.agent;
 import meng.cellular.matter.agent;
 import meng.cellular.rigid.agent;
 
@@ -21,8 +21,8 @@ Causes::Causes(Standalone& game, openas::Actor player)
 
 Causes::~Causes() { game_->tell({}, {}); }
 
-std::vector<mlibs::agent::Subject*> subjects(Standalone& game, Causes* causes) {
-    std::vector<mlibs::agent::Subject*> out{&game};
+std::vector<meng::agent::Subject*> subjects(Standalone& game, Causes* causes) {
+    std::vector<meng::agent::Subject*> out{&game};
     if (causes && game.tier().full_view) out.push_back(&causes->matter());
     return out;
 }

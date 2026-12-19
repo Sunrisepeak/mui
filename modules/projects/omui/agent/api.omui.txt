@@ -14,7 +14,7 @@ export import :api;
 == omui.agent:api
 namespace omui::agent {
   [[nodiscard]] Value api_of(Runtime& runtime);
-  [[nodiscard]] VerbDesc verb_of(const mlibs::control::CatalogEntry& entry);
+  [[nodiscard]] VerbDesc verb_of(const meng::agent::control::CatalogEntry& entry);
 }
 == omui.agent:broker
 namespace omui::agent {
@@ -43,34 +43,34 @@ namespace omui::agent {
 }
 == omui.agent:catalog
 namespace omui::agent {
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_ui_describe{…};
-  inline constexpr std::array<mlibs::control::Parameter, 5> parameters_ui_reload{…};
-  inline constexpr std::array<mlibs::control::Parameter, 6> parameters_ui_snapshot{…};
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_ui_find{…};
-  inline constexpr std::array<mlibs::control::Parameter, 7> parameters_ui_act{…};
-  inline constexpr std::array<mlibs::control::Parameter, 4> parameters_ui_invoke{…};
-  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_ui_undo{…};
-  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_ui_redo{…};
-  inline constexpr std::array<mlibs::control::Parameter, 4> parameters_ui_transaction{…};
-  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_ui_preview{…};
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_ui_history{…};
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_ui_restore{…};
-  inline constexpr std::array<mlibs::control::Parameter, 4> parameters_ui_wait{…};
-  inline constexpr std::array<mlibs::control::Parameter, 3> parameters_ui_capture{…};
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_ui_input{…};
-  inline constexpr std::array<mlibs::control::Parameter, 3> parameters_ui_intend{…};
-  inline constexpr std::array<mlibs::control::Parameter, 5> parameters_ui_claim{…};
-  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_ui_release{…};
-  inline constexpr std::array<mlibs::control::Parameter, 3> parameters_ui_timeline{…};
-  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_ui_explain{…};
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_ui_drew{…};
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_ui_inspect{…};
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_ui_stats{…};
-  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_ui_profile{…};
-  inline constexpr std::array<mlibs::control::Parameter, 3> parameters_ui_logs{…};
-  inline constexpr std::array<mlibs::control::Parameter, 6> parameters_ui_debug{…};
-  inline constexpr std::array<mlibs::control::Parameter, 5> parameters_ui_pipeline{…};
-  inline constexpr std::array<mlibs::control::Parameter, 3> parameters_ui_clock{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_describe{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_ui_reload{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_ui_snapshot{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_find{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_ui_act{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_ui_invoke{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_undo{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_redo{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_ui_transaction{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_preview{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_history{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_restore{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_ui_wait{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_ui_capture{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_input{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_ui_intend{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_ui_claim{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_release{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_ui_timeline{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_explain{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_drew{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_inspect{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_stats{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_profile{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_ui_logs{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_ui_debug{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_ui_pipeline{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_ui_clock{…};
   inline constexpr std::array<std::string_view, 1> examples_ui_describe{…};
   inline constexpr std::array<std::string_view, 1> examples_ui_snapshot{…};
   inline constexpr std::array<std::string_view, 1> examples_ui_changes{…};
@@ -95,13 +95,13 @@ namespace omui::agent {
   inline constexpr std::array<std::string_view, 1> examples_ui_profile{…};
   inline constexpr std::array<std::string_view, 1> examples_ui_logs{…};
   inline constexpr std::array<std::string_view, 1> examples_ui_clock{…};
-  inline constexpr std::array<mlibs::control::Way, 1> next_ui_act{…};
-  inline constexpr std::array<mlibs::control::Way, 1> next_ui_invoke{…};
-  inline constexpr std::array<mlibs::control::Way, 1> next_ui_undo{…};
-  inline constexpr std::array<mlibs::control::Way, 1> next_ui_redo{…};
-  inline constexpr std::array<mlibs::control::Way, 1> next_ui_transaction{…};
-  inline constexpr std::array<mlibs::control::Way, 1> next_ui_input{…};
-  inline constexpr std::array<mlibs::control::CatalogEntry, 32> catalog{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_ui_act{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_ui_invoke{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_ui_undo{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_ui_redo{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_ui_transaction{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_ui_input{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 32> catalog{…};
   inline constexpr std::array<std::string_view, 2> steps_see_what_is_here{…};
   inline constexpr std::array<std::string_view, 1> steps_find_a_node{…};
   inline constexpr std::array<std::string_view, 6> steps_act_on_a_node{…};
@@ -113,8 +113,8 @@ namespace omui::agent {
   inline constexpr std::array<std::string_view, 2> steps_see_what_it_looks_like{…};
   inline constexpr std::array<std::string_view, 6> steps_see_motion{…};
   inline constexpr std::array<std::string_view, 4> steps_check_health{…};
-  inline constexpr std::array<mlibs::control::Task, 11> guide_tasks{…};
-  inline constexpr mlibs::control::Guide guide{…};
+  inline constexpr std::array<meng::agent::control::Task, 11> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
 }
 namespace omui::agent {
   inline constexpr std::string_view listing{…};
@@ -165,44 +165,44 @@ namespace omui::agent {
 }
 == omui.agent:generate
 namespace omui::agent::generate {
-  inline constexpr std::array<mlibs::control::Parameter, 7> parameters_generate_draft{…};
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_generate_preview{…};
-  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_generate_commit{…};
-  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_generate_restore{…};
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_generate_versions{…};
-  inline constexpr std::array<mlibs::control::Parameter, 3> parameters_generate_a2ui{…};
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_generate_actions{…};
-  inline constexpr std::array<mlibs::control::Parameter, 4> parameters_generate_keep{…};
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_generate_forget{…};
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_generate_import{…};
-  inline constexpr std::array<mlibs::control::Parameter, 7> parameters_generate_replay{…};
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_generate_discard{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_generate_draft{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_generate_preview{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_generate_commit{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_generate_restore{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_generate_versions{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_generate_a2ui{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_generate_actions{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_generate_keep{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_generate_forget{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_generate_import{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_generate_replay{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_generate_discard{…};
   inline constexpr std::array<std::string_view, 1> examples_generate_surfaces{…};
   inline constexpr std::array<std::string_view, 1> examples_generate_draft{…};
   inline constexpr std::array<std::string_view, 1> examples_generate_preview{…};
   inline constexpr std::array<std::string_view, 1> examples_generate_commit{…};
   inline constexpr std::array<std::string_view, 1> examples_generate_restore{…};
   inline constexpr std::array<std::string_view, 1> examples_generate_versions{…};
-  inline constexpr std::array<mlibs::control::CatalogEntry, 16> catalog{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 16> catalog{…};
   inline constexpr std::array<std::string_view, 1> steps_see_where_generation_may_go{…};
   inline constexpr std::array<std::string_view, 4> steps_draft_preview_and_commit{…};
   inline constexpr std::array<std::string_view, 2> steps_go_back_to_a_version{…};
-  inline constexpr std::array<mlibs::control::Task, 3> guide_tasks{…};
+  inline constexpr std::array<meng::agent::control::Task, 3> guide_tasks{…};
   inline constexpr std::array<std::string_view, 2> applies_explicit_ids{…};
   inline constexpr std::array<std::string_view, 2> applies_closed_set_words{…};
-  inline constexpr std::array<mlibs::control::Rule, 2> guide_rules{…};
-  inline constexpr mlibs::control::Guide guide{…};
+  inline constexpr std::array<meng::agent::control::Rule, 2> guide_rules{…};
+  inline constexpr meng::agent::control::Guide guide{…};
 }
 namespace omui::agent::generate {
   inline constexpr std::string_view listing{…};
 }
 == omui.agent:jobs
 namespace omui::agent::jobs {
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_job_list{…};
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_job_status{…};
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_job_cancel{…};
-  inline constexpr std::array<mlibs::control::CatalogEntry, 3> catalog{…};
-  inline constexpr mlibs::control::Guide guide{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_job_list{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_job_status{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_job_cancel{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 3> catalog{…};
+  inline constexpr meng::agent::control::Guide guide{…};
 }
 namespace omui::agent::jobs {
   inline constexpr std::string_view listing{…};
@@ -303,26 +303,26 @@ namespace omui::agent {
   struct InterfaceOptions {
     bool traces_pixels = false;
   };
-  class InterfaceSubject : public mlibs::agent::Subject {
+  class InterfaceSubject : public meng::agent::Subject {
     InterfaceSubject(Runtime& runtime, Protocol& protocol, InterfaceOptions options = {…});
     ~InterfaceSubject() override;
     [[nodiscard]] std::string_view name() const noexcept override;
     [[nodiscard]] std::string_view interface_name() const noexcept override;
-    [[nodiscard]] mlibs::agent::Capabilities capabilities() const noexcept override;
-    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
     [[nodiscard]] std::string_view listing() const noexcept override;
-    [[nodiscard]] mlibs::control::Guide guide() const noexcept override;
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
     [[nodiscard]] std::uint64_t state_hash() const override;
-    [[nodiscard]] std::vector<mlibs::agent::Term> terms() const override;
+    [[nodiscard]] std::vector<meng::agent::Term> terms() const override;
     [[nodiscard]] std::string recorded_at() const override;
-    void operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
   };
-  class ProcessSession final : public mlibs::agent::Session {
+  class ProcessSession final : public meng::agent::Session {
     ProcessSession(Runtime& runtime, ProtocolOptions options);
     ~ProcessSession() override;
-    void request(std::string_view line, const mlibs::agent::Reply& reply) override;
+    void request(std::string_view line, const meng::agent::Reply& reply) override;
     void poll() override;
     [[nodiscard]] Protocol& protocol() noexcept;
-    void keep_facts_in(std::shared_ptr<mlibs::agent::Facts> facts);
+    void keep_facts_in(std::shared_ptr<meng::agent::Facts> facts);
   };
 }

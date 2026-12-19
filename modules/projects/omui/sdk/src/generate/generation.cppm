@@ -97,7 +97,7 @@ struct GenerationOptions {
     // {background}): the application's job broker. None: drafts are made at once.
     JobBroker* jobs = nullptr;
     // The design shown in place (G8, D-253; generate.replay): how the application was designed — a replay
-    // (mlibs.agent's replay@1, which design.history.export writes) the developer ships — played in it, each
+    // (meng.agent's replay@1, which design.history.export writes) the developer ships — played in it, each
     // step's texts run by `show` in place of its scripts', `restore` its own again. It is the application's own,
     // shown whatever generation's openness. Empty: generate.replay says it ships none, and how to.
     std::string           replay;       // the replay's text

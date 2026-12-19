@@ -13,7 +13,7 @@ import omui.abi;
 import omui.semantic;
 import omui.agent;
 import omui.player;
-import mlibs.agent;
+import meng.agent;
 import mrender.raster;
 import hanim.timeline;
 import :views;
@@ -52,7 +52,7 @@ private:
     Runtime&                 rt;
     std::vector<std::string> added;  // the verbs it added
     // Live Design's history (D-151): states of the design on branches, beside the application.
-    mlibs::agent::History history;
+    meng::agent::History history;
     HistoryVerbs  held{rt, history, *this};  // the history's verbs, over the player's sources (DesignSources below)
     std::string   intent;  // what the design session is doing (design.begin): each step's commit says it
     // What the person expects of the design, in their words and as a query
@@ -384,13 +384,13 @@ private:
     double                   pace = 1;  // the design steps' presentation: its time scaled (design.pace)
 
     // Every commit the branches reach, oldest first.
-    std::vector<mlibs::agent::Commit> commits_in_time() const {
-        std::map<std::string, mlibs::agent::Commit> all;
+    std::vector<meng::agent::Commit> commits_in_time() const {
+        std::map<std::string, meng::agent::Commit> all;
         for (const auto& [branch, head] : history.branches())
-            for (mlibs::agent::Commit& commit : history.log(branch, 500)) all.try_emplace(commit.id, std::move(commit));
-        std::vector<mlibs::agent::Commit> out;
+            for (meng::agent::Commit& commit : history.log(branch, 500)) all.try_emplace(commit.id, std::move(commit));
+        std::vector<meng::agent::Commit> out;
         for (auto& [id, commit] : all) out.push_back(std::move(commit));
-        std::ranges::sort(out, [](const mlibs::agent::Commit& left, const mlibs::agent::Commit& right) {
+        std::ranges::sort(out, [](const meng::agent::Commit& left, const meng::agent::Commit& right) {
             return left.time != right.time ? left.time < right.time : left.id < right.id;
         });
         return out;
@@ -407,7 +407,7 @@ private:
         const std::string head = history.head_branch(), shown = shown_now();
         std::map<std::string, TimelineLane> lanes;
         for (std::size_t column = 0; column < in_time.size(); ++column) {
-            const mlibs::agent::Commit& commit = in_time[column];
+            const meng::agent::Commit& commit = in_time[column];
             TimelineLane& lane = lanes[commit.branch];
             lane.branch = commit.branch;
             lane.head = commit.branch == head;
@@ -459,7 +459,7 @@ private:
         if (kind == Scrub::release) scrubbing = false;
         const auto in_time = commits_in_time();
         if (in_time.empty()) return;
-        const mlibs::agent::Commit& reached = in_time[std::min(column, in_time.size() - 1)];
+        const meng::agent::Commit& reached = in_time[std::min(column, in_time.size() - 1)];
         if (reached.id != shown_now()) (void)see_commit(reached.id);
     }
 
@@ -488,7 +488,7 @@ private:
         const auto in_time = commits_in_time();
         if (in_time.empty()) return std::unexpected(std::string("the design has no commits yet"));
         const std::string shown = shown_now();
-        const auto at = std::ranges::find(in_time, shown, &mlibs::agent::Commit::id);
+        const auto at = std::ranges::find(in_time, shown, &meng::agent::Commit::id);
         const auto index = at == in_time.end() ? static_cast<std::ptrdiff_t>(in_time.size()) - 1 : at - in_time.begin();
         const auto next = std::clamp<std::ptrdiff_t>(index + by, 0, static_cast<std::ptrdiff_t>(in_time.size()) - 1);
         return see_commit(in_time[static_cast<std::size_t>(next)].id);
@@ -550,7 +550,7 @@ private:
     };
     struct Script {
         std::string                       branch;
-        std::vector<mlibs::agent::Commit> commits;  // oldest first, one a shot
+        std::vector<meng::agent::Commit> commits;  // oldest first, one a shot
         std::vector<Shot>                 shots;
         int                               fps = 30;
         std::filesystem::path             file;
@@ -624,13 +624,13 @@ private:
         return made;
     }
 
-    // The design's history as the replay a release ships (G8, D-253; mlibs.agent's replay@1): the steps the film's
+    // The design's history as the replay a release ships (G8, D-253; meng.agent's replay@1): the steps the film's
     // script keeps, each with every source's text then, its caption, who made it and its time on screen — what
     // generate.replay plays in place, in the application as it ships.
     std::expected<Value, std::string> export_replay(const Value& args) {
         auto script = script_of(args);
         if (!script) return std::unexpected(script.error());
-        mlibs::agent::Replay replay{.doc = std::format("How {} was designed, step by step, on {}.", player.manifest().title.empty() ? player.manifest().id : player.manifest().title,
+        meng::agent::Replay replay{.doc = std::format("How {} was designed, step by step, on {}.", player.manifest().title.empty() ? player.manifest().id : player.manifest().title,
                                                        script->branch),
                                     .subject = player.manifest().id,
                                     .branch = script->branch};
@@ -652,7 +652,7 @@ private:
         if (replay.steps.empty()) return std::unexpected(std::format("the film's script keeps no step of `{}` ({})", script->branch, generic_utf8(script->file)));
         const std::string out_text(args.get("out") ? args.get("out")->as_string() : std::string());
         const std::filesystem::path out = out_text.empty() ? history.directory() / std::format("{}.replay.xdef.json", script->branch) : path_of(out_text);
-        const std::string text = mlibs::agent::write_replay(replay);
+        const std::string text = meng::agent::write_replay(replay);
         std::error_code error;
         if (out.has_parent_path()) std::filesystem::create_directories(out.parent_path(), error);
         std::ofstream(out, std::ios::binary) << text;
@@ -773,7 +773,7 @@ private:
             bool                               keep = true;
         };
         std::vector<Step> steps;
-        std::optional<mlibs::agent::Replay> replay_read;  // the replay measured, when it is one (paced back into it)
+        std::optional<meng::agent::Replay> replay_read;  // the replay measured, when it is one (paced back into it)
         std::filesystem::path replay_file;
         std::string branch;
         std::filesystem::path beside;  // where the rules and the timeline go by default
@@ -783,7 +783,7 @@ private:
             std::ifstream in{file, std::ios::binary};
             if (!in) return std::unexpected(std::format("{}: no such file (a replay@1 file: design.history.export writes one)", named->as_string()));
             const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-            auto replay = mlibs::agent::read_replay(text, generic_utf8(file));
+            auto replay = meng::agent::read_replay(text, generic_utf8(file));
             if (!replay) return std::unexpected(replay.error());
             branch = replay->branch.empty() ? std::string("main") : replay->branch;
             beside = file.parent_path();
@@ -903,7 +903,7 @@ private:
             const auto& clips = timeline.tracks.front().clips;
             for (std::size_t index = 0; index < replay_read->steps.size() && index < clips.size(); ++index)
                 replay_read->steps[index].seconds = std::round(mlibs::time::to_seconds(clips[index].length) * 1000) / 1000;
-            std::ofstream(replay_file, std::ios::binary) << mlibs::agent::write_replay(*replay_read);
+            std::ofstream(replay_file, std::ios::binary) << meng::agent::write_replay(*replay_read);
         }
         // What the show is: its beats, how long, how much of it shows a change, how often the camera moves.
         std::size_t still = 0;
@@ -1294,7 +1294,7 @@ private:
             Value::List answered;
             for (const Value& variant : *list->list()) {
                 const std::string name(variant.get("name") ? variant.get("name")->as_string() : "");
-                if (!mlibs::agent::valid_ref_name(name) || name.contains('/')) return std::unexpected(std::format("`{}` cannot name a variant (letters, digits, - _ .)", name));
+                if (!meng::agent::valid_ref_name(name) || name.contains('/')) return std::unexpected(std::format("`{}` cannot name a variant (letters, digits, - _ .)", name));
                 auto texts = with_edits(variant);
                 if (!texts) return std::unexpected(std::format("{}: {}", name, texts.error()));
                 auto shown = stand_in(*texts);

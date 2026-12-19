@@ -26,7 +26,7 @@ UTest cases{"lang.ts registry", [] {
         expect(registered("openmui/define") == written(omui::lang::ts::spec_kinds));
         // omui's define module: what its owners register (omui.lang.ts; mrender.effect the effect, the kind it reads).
         expect(registered("omui/define", true) == written(omui::lang::ts::omui_kinds));
-        // The foundation's, which omui's tools read: what its owners register (mlibs.control.gen, mlibs.project).
+        // The foundation's, which omui's tools read: what its owners register (mlibs.ops, mlibs.project).
         expect(registered("mlibs/define", true) == written(omui::lang::ts::foundation_kinds));
     };
 }};

@@ -41,8 +41,6 @@ export default defineProject({
             // the solver core (D-133, D-231): the small tools alone — no UI, game, renderer, GPU, agent kernel or table;
             // what hanim's engine links (hanim's consumer probes hold hanim to that)
             { package: "mlibs.dynamics", only: ["mlibs.dynamics", "mlibs.utils"] },
-            // the agent kernel: below every engine, knowing none of them (D-173)
-            { package: "mlibs.agent", never: ["omui", "meng", "hanim", "sunrisepeak.hanim", "mrender", "gongfu"] },
         ],
     },
 });

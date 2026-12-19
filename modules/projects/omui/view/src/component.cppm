@@ -11,7 +11,7 @@ export module omui.view:component;
 
 import std;
 import omui.core;
-import mlibs.agent;
+import meng.agent;
 import hanim.engine;
 import mlibs.layout;
 import mrender.vector;
@@ -280,8 +280,8 @@ public:
     // What else this process holds for agents, shown here (D-162): a game in a viewport, a field. Found beside
     // the interface at the application's endpoint — `subjects`, then its own operations — for as long as it
     // is added; whoever adds it removes it before it goes.
-    virtual void add_subject(mlibs::agent::Subject&) {}
-    virtual void remove_subject(mlibs::agent::Subject&) {}
+    virtual void add_subject(meng::agent::Subject&) {}
+    virtual void remove_subject(meng::agent::Subject&) {}
     // A picture drawn elsewhere and shown in the interface (D-162: a world in a viewport): whoever draws it gives
     // its pixels (premultiplied; none while it has nothing), and is given the number a node's display list
     // names it by — `external_texture(number, where)`. The number says what is shown: when the picture's
@@ -465,7 +465,7 @@ public:
     // What each agent last said it intends, or handed back with (Runtime::note), oldest first.
     [[nodiscard]] virtual std::span<const AgentNote> agent_notes() const noexcept { return {}; }
     // The claims held now (D-160), oldest first.
-    [[nodiscard]] virtual std::vector<mlibs::agent::Claim> claims() const { return {}; }
+    [[nodiscard]] virtual std::vector<meng::agent::Claim> claims() const { return {}; }
     // While followed, the node is laid out, painted and stated again when an
     // action is journaled or the agent link changes.
     virtual void follow_actions(NodeId node, bool follow) { (void)node, (void)follow; }

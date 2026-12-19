@@ -3,7 +3,7 @@
 // a player is shown, play as a person plays, step and seek the game's time,
 // ask what would be. ops-gen makes the runtime's table
 // (src/catalog.cppm) and the listings (src/world.ops.json, world.ops.md);
-// effects are openas's, admission is mlibs.control's.
+// effects are openas's, admission is meng.agent.control's.
 import { defineOps } from "mlibs/define";
 
 export default defineOps({

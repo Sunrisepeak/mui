@@ -14,8 +14,7 @@ What belongs here: general-purpose libraries with no domain semantics. Small too
 | [cts](cts) | `mlibs.cts`: what a conformance suite is written with, on mtest's conformance kind — cases with stable ids and levels S/A/B declared against a subject, passed/failed/unsupported (from capabilities only), comparisons with evidence, the preparation contract; suites live with their contract's owner, the runner and reports are mtest's |
 | [dynamics](dynamics) | `mlibs.dynamics`: the generic solver core — swept collision, half-planes and one-way ledges, XPBD soft bodies, what a body is doing; deterministic, stepped on `mlibs.simulation` (hanim's engine and the engine's `meng.dynamics` build on it; D-133, D-231) |
 | [simulation](simulation) | `mlibs.simulation`: the stepping substrate — fixed-step clocks, timelines of checkpoints and inputs (seek, replay, rollback), simulation tiers; no solver (D-133) |
-| [control](control) | Independent openas policy, trusted sessions and invocation authority; shared by UI and standalone engines |
-| [agent](agent) | `mlibs.agent`: the agent kernel (D-173) — where agents find a program and talk to it (a named local endpoint, lines in and out, sessions served at the owner's safe point), for any subject: an interface, a world, a renderer's frame. Authority is `control`'s; recorded sessions (`*.session.xdef.jsonl`, feature `session`) |
+| [ops](ops) | `mlibs.ops`: an operation catalog (`<product>.ops.xdef.ts`, the kind `ops`) to its C++ table, its tools' listing and its reference; its program is `ops-gen` (stage 0, D-205). The kernel that serves the catalogs is [magent](https://github.com/meng-engine/magent)'s `meng.agent` |
 | [geom](geom) | 2D geometry: points, rectangles, colours, affine transforms, pixel snapping |
 | [memory](memory) | Frame arena, generational handles, slot maps, `FunctionRef` |
 | [unicode](unicode) | Line breaking (UAX #14) and segmentation (UAX #29) without ICU |
@@ -31,11 +30,10 @@ What belongs here: general-purpose libraries with no domain semantics. Small too
 
 Start with [utils](utils/README.md) and [math](math/README.md).
 
-The current canonical packages are `mlibs.control`, `mlibs.utils` (modules
+The current canonical packages are `mlibs.utils` (modules
 `mlibs.hash`, `mlibs.log`, `mlibs.trace`, `mlibs.testing`), `mlibs.math`,
 `mlibs.geom`, `mlibs.memory`, `mlibs.unicode`,
-`mlibs.pipeline` and `mlibs.image`. Except control, these retain their old
-`openmui.*` import within the same package until milestone M1 removes them. Other foundations are still being
+`mlibs.pipeline` and `mlibs.image`. Other foundations are still being
 migrated; use their manifest identity. `mlibs` is a grouping, not an umbrella
 dependency. See the [migration plan](../../.agents/docs/2026-11-05-product-namespace-migration-design.md).
 
@@ -45,7 +43,6 @@ mlibs is this layer with [gfx](../gfx) and [content](../content); each package's
 
 | Capability | Label | Packages | Evidence |
 |---|---|---|---|
-| The agent kernel: endpoints, sessions, subjects, history; openas policy | stable | `mlibs.agent`, `mlibs.control` | [session_test](agent/tests/session_test.cpp), [the contract's suite](agent/cts) |
 | Data: JSON with pointers, xdef snapshots, TypeScript evaluated to data | stable; the xdef command-line tool is preview | `mlibs.json`, `mlibs.xdef`, `mlibs.ts`, `mlibs.xdef.tool` | [json_test](json/tests/json_test.cpp), [xdef_test](xdef/tests/xdef_test.cpp) |
 | Mathematics, geometry, memory, hashing, logs and traces, stepping | stable | `mlibs.math`, `mlibs.geom`, `mlibs.memory`, `mlibs.utils`, `mlibs.simulation`, `mlibs.pipeline` | [math_test](math/tests/math_test.cpp), [simulation_test](simulation/tests/simulation_test.cpp) |
 | The device interface and shaders | stable | `mlibs.rhi`, `mlibs.shader` | [rhi_test](../gfx/rhi/tests/rhi_test.cpp), [the device suite](../gfx/rhi/cts) |
@@ -61,4 +58,4 @@ Each names the level it is solved at (D-179: foundation, part, specialised, appl
 
 ## Closure exceptions
 
-- **5**: mlibs is libraries without operations of their own: the agent kernel (`mlibs.agent`) hosts the other projects' catalogs, and its one program, `xdef`, is a small command declared with `mcpplibs.cmdline` (AGENTS §4: no catalog, no generated command line).
+- **5**: mlibs is libraries without operations of their own: the projects' catalogs are served by magent's kernel (`meng.agent`), and mlibs' one program, `xdef`, is a small command declared with `mcpplibs.cmdline` (AGENTS §4: no catalog, no generated command line).

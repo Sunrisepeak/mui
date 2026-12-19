@@ -13,7 +13,7 @@ import mrender.vector;
 
 namespace {
 
-using mlibs::agent::Arguments;
+using meng::agent::Arguments;
 
 // A number given as a parameter (as written: `--gap 8`), when it reads as one.
 template <class T>
@@ -466,11 +466,11 @@ int bake_or_check(bool bake, const std::filesystem::path& dir, std::ostream& rec
 
 namespace gongfu::studio {
 
-mlibs::control::Guide Studio::guide() const noexcept {
+meng::agent::control::Guide Studio::guide() const noexcept {
     return ::gongfu::studio::ops::guide;  // the catalog's: its doc and its tasks
 }
 
-void Studio::operate(std::string_view op, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) {
+void Studio::operate(std::string_view op, const meng::agent::Request& request, meng::agent::Answer& answer) {
     std::ostringstream records, err;
     const Arguments args(request);
     const std::filesystem::path dir = path_of(args.value("dir").value_or(""));

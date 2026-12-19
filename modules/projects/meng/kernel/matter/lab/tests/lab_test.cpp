@@ -4,8 +4,8 @@
 // sources with a problem that change nothing and say where; two agents at one lab, each holding its part; their
 // branches merged by line; the scene's edits as a source played again from disk to the same bits; the picture.
 import std;
-import mlibs.agent;
-import mlibs.agent.cts;
+import meng.agent;
+import meng.agent.cts;
 import mlibs.base64;
 import mlibs.image;
 import mlibs.json;
@@ -16,8 +16,8 @@ import meng.matter.lab;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace agent = mlibs::agent;
-namespace contract = mlibs::agent::cts;
+namespace agent = meng::agent;
+namespace contract = meng::agent::cts;
 namespace matter = meng::matter;
 namespace lab = meng::matter::lab;
 namespace lattice = meng::cellular;

@@ -21,7 +21,7 @@
 export module meng.playtest;
 
 import std;
-export import mlibs.agent;
+export import meng.agent;
 export import mlibs.json;
 
 export namespace meng::playtest {
@@ -66,7 +66,7 @@ struct Report {
 // The player's hands and eyes: requests to the game's `world`, as a person's tier allows.
 class Hands {
 public:
-    explicit Hands(mlibs::agent::SubjectSession& session) : session_(&session) {}
+    explicit Hands(meng::agent::SubjectSession& session) : session_(&session) {}
     // `what`: an action's members, as JSON (`"axis":[1]`). The record's `data`: from which frame it holds (`effective`).
     mlibs::json::Document act(std::string_view what);
     void step(int steps);
@@ -82,7 +82,7 @@ public:
 
 private:
     [[nodiscard]] mlibs::json::Document ask(std::string_view line);
-    mlibs::agent::SubjectSession* session_;
+    meng::agent::SubjectSession* session_;
     bool                          ok_ = true;
     std::string                   problem_;
 };

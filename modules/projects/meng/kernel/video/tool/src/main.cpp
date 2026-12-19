@@ -1,5 +1,5 @@
 // video — films without a GUI, for people, agents and CI: meng.video.tool's subject `video` behind the tool
-// kernel's entries (mlibs.agent:host, T0). Its operations are the catalog's (video.ops.xdef.ts):
+// kernel's entries (meng.agent:host, T0). Its operations are the catalog's (video.ops.xdef.ts):
 //
 //   video render FILE --out OUT [--format webm|y4m|png|wav] [--size WxH] [--fps R] [--seconds S | --frames N] …
 //   video still  FILE (--frame N | --at SECONDS) --out x.png
@@ -16,9 +16,9 @@ import meng.video.tool;
 
 int main(int argc, char** argv) {
     meng::video::tool::Video video;
-    mlibs::agent::SubjectSession session({&video});
+    meng::agent::SubjectSession session({&video});
     const std::vector<std::string_view> arguments(argv + 1, argv + argc);
     if (!arguments.empty() && arguments.front() == "mcp")
-        return mlibs::agent::serve_mcp(session, std::cin, std::cout, {.name = "video", .version = "0.1.0"});
-    return mlibs::agent::command_line(session, arguments, std::cout, std::cerr, {.product = "video"});
+        return meng::agent::serve_mcp(session, std::cin, std::cout, {.name = "video", .version = "0.1.0"});
+    return meng::agent::command_line(session, arguments, std::cout, std::cerr, {.product = "video"});
 }

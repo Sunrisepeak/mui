@@ -15,7 +15,7 @@ repo        = "https://github.com/Sunrisepeak/mui"
 [package.metadata.openmui]
 maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "library: semantic queries, actions and their records for agents and hosts"
-reexports = ["mlibs.agent", "omui.core", "omui.view"]  # what its interface re-exports (lint module-closure)
+reexports = ["meng.agent", "omui.core", "omui.view"]  # what its interface re-exports (lint module-closure)
 kind = "runtime"
 agent = { part = "omui.agent" }
 
@@ -28,7 +28,7 @@ sources = ["src/*.cppm", "src/*.cpp"]
 [dependencies]
 omui.core    = { path = "../core" }
 omui.view    = { path = "../view" }
-mlibs.agent   = { path = "../../../base/agent", features = ["session"] }  # mlibs.session
+meng.agent   = { path = "../../magent", features = ["session"] }  # meng.agent.session
 mlibs.utils    = { path = "../../../base/utils" }
 mlibs.unicode  = { path = "../../../base/unicode" }  # the characters a look's faces drew (their order)
 

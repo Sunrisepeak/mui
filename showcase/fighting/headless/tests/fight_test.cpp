@@ -3,14 +3,14 @@
 // they say when sent as written; an agent on a person's tier plays a whole round against the computer through
 // requests alone; and the agent contract holds.
 import std;
-import mlibs.agent;
-import mlibs.agent.cts;
+import meng.agent;
+import meng.agent.cts;
 import mlibs.json;
 import showcase.fighting.headless;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace agent = mlibs::agent;
+namespace agent = meng::agent;
 namespace runtime = meng::runtime;
 
 namespace {
@@ -151,7 +151,7 @@ UTest cases{"fighting.headless", [] {
     };
 
     "the agent contract on the game: what it has passes, what it says it has not is unsupported"_test = [] {
-        namespace contract = mlibs::agent::cts;
+        namespace contract = meng::agent::cts;
         const contract::Probe probe{
             .make = []() -> std::unique_ptr<agent::Subject> { return std::make_unique<fighting::Standalone>(*fighting::start("ni", "mo"), runtime::Options{.tier = assist}); },
             .read = R"({"op":"world.observe"})",

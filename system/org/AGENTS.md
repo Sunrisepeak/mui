@@ -14,7 +14,7 @@ The rules that hold in every repository of the meng system (`meng-engine/*` and 
 
 ## 2. Agent-native architecture
 
-- Every engine offers six primitives from its data model up: state, observation, control, time, causality, and identity with authorisation. The agent core (`mlibs.agent`) lies below every engine; a new engine or module writes its README's "Agent surface" before its implementation.
+- Every engine offers six primitives from its data model up: state, observation, control, time, causality, and identity with authorisation. The agent core (`meng.agent`) lies below every engine; a new engine or module writes its README's "Agent surface" before its implementation.
 - An agent finishes a whole task without a GUI and reviews real offscreen pixels from the same renderer. Observation is semantic first, any region as an image when needed, exact data as SVG; there is no computer use.
 - The system teaches itself (D-186): without any installed skill, an agent finds, learns and uses a tool from its endpoint; `describe` gives an introduction and typical tasks, every refusal and failure carries a way out, logs and diagnostics are queryable facts, capabilities are searchable by intent. These texts are catalogue data under the contract's conformance suite. Skills hold only procedures.
 - Interaction models belong to openas; MCP, WebMCP and A2UI are adapters. Authority is the person's: development mode gives a trusted session every declared capability; release scope is what the developer allows, intersected with the user's configuration; delegation never widens authority and records identity, chain and result.

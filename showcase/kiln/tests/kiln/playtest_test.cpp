@@ -5,14 +5,14 @@
 // three spells and where to aim them, what stands in the way. It finishes the first cavern; given the same
 // cavern with a mistake planted (a second wall of stone, still one bomb), it stops and says where and why.
 import std;
-import mlibs.agent;
+import meng.agent;
 import mlibs.json;
 import meng.playtest;
 import showcase.kiln;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace agent = mlibs::agent;
+namespace agent = meng::agent;
 namespace playtest = meng::playtest;
 
 namespace {

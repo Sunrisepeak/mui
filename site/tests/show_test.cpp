@@ -17,7 +17,7 @@ import omui;
 import omui.player;
 import omui.entry.player;
 import omui.lang.js;
-import mlibs.agent;
+import meng.agent;
 import mlibs.hash;
 
 using namespace mcpplibs::mtest;
@@ -188,7 +188,7 @@ static UTest cases{"site.show", [] {
 
     "the design played in the page as a show: each step for its beat, presented over it — still at most 30% of the time"_test = [] {
         const Site site = read_site();
-        const auto steps = mlibs::agent::read_replay(site.replay, "main.replay.xdef.json");
+        const auto steps = meng::agent::read_replay(site.replay, "main.replay.xdef.json");
         expect(fatal(steps.has_value()));
 
         // One way of playing it, from the page as it ships: its frames stepped and compared, the card left out.

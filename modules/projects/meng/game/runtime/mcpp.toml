@@ -38,8 +38,8 @@ mcpplibs.os      = "0.4.14"
 mcpplibs.cmdline = { version = "0.7.0", features = ["agent-skills"] }
 
 [dependencies]
-mlibs.agent      = { path = "../../../../base/agent" }
-mlibs.control    = { path = "../../../../base/control" }
+meng.agent      = { path = "../../../magent" }
+"meng.agent.control"    = { path = "../../../magent/modules/control" }
 mlibs.simulation = { path = "../../../../base/simulation" }
 mlibs.json       = { path = "../../../../base/json" }
 meng.input    = { path = "../input" }
@@ -51,4 +51,4 @@ features = ["net"]  # tests/net_test.cpp
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"
 mlibs.utils    = { path = "../../../../base/utils" }
-mlibs.agent.cts = { path = "../../../../base/agent/cts" }
+meng.agent.cts = { path = "../../../magent/modules/cts" }

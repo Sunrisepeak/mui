@@ -4,7 +4,7 @@
 // goals; shown everything, it adds why each changed thing is what it became (glade::explain).
 //
 //   glade::Standalone game(glade::begin(), {.tier = …});
-//   mlibs::agent::SubjectSession session({&game});
+//   meng::agent::SubjectSession session({&game});
 //   → {"op":"world.branch","steps":600,"buttons":[0],"pointer":[0.32,0.13]}   a torch held at the campfire, what would be
 export module showcase.glade.headless;
 

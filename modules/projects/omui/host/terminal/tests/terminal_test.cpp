@@ -2,7 +2,7 @@
 // text baseline; keys and the mouse operate it as a person would; an agent reads the picture and goes from a cell
 // back to the node that drew it; the agent contract's suite on its subject.
 import std;
-import mlibs.agent.cts;
+import meng.agent.cts;
 import mlibs.image;
 import mlibs.json;
 import mlibs.testing;
@@ -14,8 +14,8 @@ import mcpplibs.mtest;
 using namespace mcpplibs::mtest;
 using namespace mlibs::testing;
 using namespace omui;
-namespace kernel = mlibs::agent;
-namespace contract = mlibs::agent::cts;
+namespace kernel = meng::agent;
+namespace contract = meng::agent::cts;
 
 namespace {
 
@@ -65,9 +65,9 @@ public:
     [[nodiscard]] std::string_view name() const noexcept override { return subject_.name(); }
     [[nodiscard]] std::string_view interface_name() const noexcept override { return subject_.interface_name(); }
     [[nodiscard]] kernel::Capabilities capabilities() const noexcept override { return subject_.capabilities(); }
-    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override { return subject_.operations(); }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return subject_.operations(); }
     [[nodiscard]] std::string_view listing() const noexcept override { return subject_.listing(); }
-    [[nodiscard]] mlibs::control::Guide guide() const noexcept override { return subject_.guide(); }
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override { return subject_.guide(); }
     [[nodiscard]] std::uint64_t state_hash() const override { return subject_.state_hash(); }
     void operate(std::string_view operation, const kernel::Request& request, kernel::Answer& answer) override { subject_.operate(operation, request, answer); }
 

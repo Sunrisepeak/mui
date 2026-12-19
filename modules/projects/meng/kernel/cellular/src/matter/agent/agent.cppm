@@ -4,7 +4,7 @@
 // held, what it read, which neighbours gave what it needed and why they could.
 //
 //     auto world = cellular::matter_agent::World::make(*matter::standard(), {64, 48}, "air");
-//     mlibs::agent::SubjectSession session({world->field.get(), world->matter.get()});
+//     meng::agent::SubjectSession session({world->field.get(), world->matter.get()});
 //     // → {"op":"matter.place","material":"wood","region":[10,40,12,4]}
 //     // → {"op":"matter.apply","channel":"temperature","set":900,"region":[10,43,1,1]}
 //     // → {"op":"field.step","steps":300}          (time is the field's)
@@ -20,8 +20,8 @@ export module meng.cellular.matter.agent;
 
 import std;
 import openas;
-import mlibs.agent;
-import mlibs.control;
+import meng.agent;
+import meng.agent.control;
 import mlibs.json;
 export import meng.cellular.agent;
 export import meng.cellular.matter;
@@ -90,7 +90,7 @@ struct Options {
     std::int64_t   most_steps = 4096;     // matter.branch's most
 };
 
-class Matter final : public mlibs::agent::Subject, public agent::Witness {
+class Matter final : public meng::agent::Subject, public agent::Witness {
 public:
     // The matter subject of `field` — a field of its own, or a world's lattice — which `program` lowered with
     // `lowering` steps. It asks the lattice to tell it each frame (among whoever else watches); the lattice
@@ -123,18 +123,18 @@ public:
     // ── as a subject ────────────────────────────────────────────────────────
     [[nodiscard]] std::string_view name() const noexcept override { return "matter"; }
     [[nodiscard]] std::string_view interface_name() const noexcept override { return "meng.matter.lattice@0.1"; }
-    [[nodiscard]] mlibs::agent::Capabilities capabilities() const noexcept override {
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override {
         // Time is the field's (field.step, field.seek): one clock, said once.
         return {.observation = true, .budget = true, .control = true, .time = false, .causes = true, .provenance = true, .preview = true, .history = false};
     }
-    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override { return catalog; }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return catalog; }
     [[nodiscard]] std::string_view listing() const noexcept override { return meng::cellular::matter_agent::listing; }
-    [[nodiscard]] mlibs::control::Guide guide() const noexcept override { return meng::cellular::matter_agent::guide; }
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override { return meng::cellular::matter_agent::guide; }
     // What this world names, for `find`: its materials, channels and laws, each with the request that describes it.
-    [[nodiscard]] std::vector<mlibs::agent::Term> terms() const override;
+    [[nodiscard]] std::vector<meng::agent::Term> terms() const override;
     [[nodiscard]] std::uint64_t state_hash() const override { return field_->lattice_hash(); }
     [[nodiscard]] std::string recorded_at() const override { return std::format("{{\"frame\":{}}}", field_->lattice_frame()); }
-    void operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
 
     // ── as the field's witness ──────────────────────────────────────────────
     void stepped(const agent::FieldState& now, std::span<const std::uint32_t> before, std::span<const std::uint8_t> activity_before, std::int64_t frame) override;

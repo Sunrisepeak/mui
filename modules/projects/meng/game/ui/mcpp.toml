@@ -27,7 +27,7 @@ omui.core = { path = "../../../omui/core" }
 omui.view = { path = "../../../omui/view" }
 meng.input = { path = "../input" }
 mlibs.simulation = { path = "../../../../base/simulation" }
-mlibs.agent = { path = "../../../../base/agent" }
+meng.agent = { path = "../../../magent" }
 mlibs.layout = { path = "../../../../content/layout" }
 mrender.raster = { path = "../../../mrender/raster" }
 mrender.vector = { path = "../../../mrender/vector" }
@@ -45,4 +45,4 @@ mrender.text = { path = "../../../mrender/text" }
 mlibs.text = { path = "../../../../content/text" }
 mlibs.geom = { path = "../../../../base/geom" }
 mlibs.math = { path = "../../../../base/math" }
-mlibs.control = { path = "../../../../base/control" }
+meng.agent.control = { path = "../../../magent/modules/control" }

@@ -3,43 +3,43 @@
 export module omui.cli:catalog;
 
 import std;
-import mlibs.control;
+import meng.agent.control;
 
 export namespace omui::cli::ops {
 
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_omui_doctor{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_omui_doctor{{
     {"dir", "path", "the project (default: here)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_omui_new{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_omui_new{{
     {"name", "string", "the project's name and directory", false},
     {"template", "string", "app-ts, app-cpp, component, native or theme; or <package>:<name>, a template another package carries (oweb:docs: a site of documents)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 5> parameters_omui_build{{
+inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_omui_build{{
     {"release", "bool", "the release profile (no designer linked)", true},
     {"web", "bool", "the page on the Web instead (D-236): the program run natively writes its first screen as static HTML (target/web/<program>.static.html), then mcpp pack --target wasm32-emscripten --release --pkg-format dist-toy packs it with the page", true},
     {"lang", "string", "with web: the language of the first screen and the page (en, zh-CN)", true},
     {"look", "bool", "with web: the static HTML carries the look of the frame it was read from — each element its node's layout, faces and colours — so the page before the program is set as the program will draw it (UI5)", true},
     {"rest", "json", "words passed on to mcpp build as they are (after --)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_omui_test{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_omui_test{{
     {"rest", "json", "words passed on to mcpp test as they are (after --: which cases)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_omui_dev{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_omui_dev{{
     {"headless", "bool", "no window: an agent designs through the protocol (the same operations, the same pixels)", true},
     {"rest", "json", "words passed on to the application as they are (after --)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_omui_run{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_omui_run{{
     {"release", "bool", "an optimised build", true},
     {"rest", "json", "words passed on to the application as they are (after --)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 5> parameters_omui_connect{{
+inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_omui_connect{{
     {"code", "string", "the pairing code the page shows (in the prompt it gave you)", false},
     {"port", "integer", "the port on 127.0.0.1 (default: the first free of 47110–47113)", true},
     {"name", "string", "who you are, as the page shows it (Claude Code, Codex …)", true},
     {"origin", "string", "serve only a page of this origin (https://example.org)", true},
     {"dir", "path", "where the bridge says where it is (default: the per-user directory)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 6> parameters_omui_mcp{{
+inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_omui_mcp{{
     {"app", "string", "the application a call names none of (default: the one running)", true},
     {"actor", "string", "who acts (default: the client's name, agent:claude-code)", true},
     {"way", "string", "semantic (default); a11y-tree or screenshot: what a browser agent's accessibility tree or computer use offers, on the same application (D-142)", true, "semantic a11y-tree screenshot"},
@@ -47,30 +47,30 @@ inline constexpr std::array<mlibs::control::Parameter, 6> parameters_omui_mcp{{
     {"ops", "json", "an application's verbs as tools, from its <product>.ops.json listing (ops-gen); given again for more", true},
     {"dir", "path", "where the running applications' endpoints are (default: the per-user directory)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_omui_replay{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_omui_replay{{
     {"file", "path", "the recording (JSON)", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_omui_check{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_omui_check{{
     {"files", "json", "*.view.xdef.json documents to check instead of the project", true},
     {"portable", "bool", "also what only this implementation offers (D-157)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_omui_api{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_omui_api{{
     {"llms", "path", "also write it as llms.txt, for a model's context", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_omui_fmt{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_omui_fmt{{
     {"files", "json", "the *.view.xdef.json files", false},
     {"check", "bool", "change nothing: each file not in the canonical format said, exit 1", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_omui_schema{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_omui_schema{{
     {"out", "path", "write it to this file", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_omui_add{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_omui_add{{
     {"package", "string", "a package of mcpp-index, as name or name@version", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_omui_remove{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_omui_remove{{
     {"package", "string", "a dependency the project has", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_omui_package{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_omui_package{{
     {"format", "string", "a format mcpp pack makes (dist-toy: a Bilibili Toy page)", true},
 }};
 inline constexpr std::array<std::string_view, 1> examples_omui_doctor{{
@@ -93,28 +93,28 @@ inline constexpr std::array<std::string_view, 1> examples_omui_package{{
 }};
 
 // The project's commands: create, build, test, check, describe, package; dependencies and tools. In MCP they are the `omui_*` tools of `omui mcp`, in a shell `omui <command>`: a record a line each, its data, an error with its ways out, and the result with the exit code (0 done, 1 failed, 2 arguments that make no request). A command that writes something to keep (`new`, `package`, `design sync`, `design film`) needs the person's answer: with MCP the client asks them, and without one the tool refuses until it is called again with `answer: "yes"`, which only the person's own word allows. Live Design's history (`.omui/design/`) is Meng Studio's to carry: `mstudio design sync` into git, `mstudio design film` as a film.
-inline constexpr std::array<mlibs::control::CatalogEntry, 21> catalog{{
-    {{"omui.doctor", openas::Effect::read, false}, "Which tools are there and which are missing, and the project's health: the general rules, the workspace's and omui's profiles (an app, an extension), each finding with its fix", parameters_omui_doctor, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_omui_doctor, "health rules profile conventions"},
-    {{"omui.templates", openas::Effect::read, false}, "The templates a project is made from, and what each makes", {}, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
-    {{"omui.new", openas::Effect::irreversible, false}, "A new project from a template (app-ts by default): a directory of files, written beside the one the server runs in", parameters_omui_new, "json", mlibs::control::Cost::heavy, "none: delete the directory it made", false, false, false, examples_omui_new},
-    {{"omui.build", openas::Effect::reversible, false}, "Builds the project (mcpp build): its outputs under target/, nothing else changed", parameters_omui_build, "json", mlibs::control::Cost::heavy, "none needed: target/ is the build's own", false, false, false, examples_omui_build},
-    {{"omui.test", openas::Effect::reversible, false}, "Runs the project's tests (mtest): which passed, which failed and where", parameters_omui_test, "json", mlibs::control::Cost::heavy, "none needed: tests change nothing they keep", false, false, false, examples_omui_test},
-    {{"omui.dev", openas::Effect::reversible, false}, "Runs the application in development mode: hot reload and the agent endpoint, from which the work goes through the application's own tools (`ui_*`), not through files; with Meng Studio in the project, its development player — the application its own designer, a person and an agent design it live (D-149) — or, for an application in C++, its development host, rebuilt as its sources change (W16); without it, says how to add it", parameters_omui_dev, "json", mlibs::control::Cost::heavy, "none needed: it ends when stopped", false, false, false, {}, "", {}, true},
-    {{"omui.run", openas::Effect::reversible, false}, "Runs the application as it ships (mcpp run); after --, its own switches: --headless, --png FILE, --serve …", parameters_omui_run, "json", mlibs::control::Cost::heavy, "none needed: it ends when stopped", false, false, false, {}, "", {}, true},
-    {{"omui.connect", openas::Effect::reversible, false}, "Starts the bridge a page in your browser pairs with, so an agent operates it with `omui page …` (it runs until stopped)", parameters_omui_connect, "json", mlibs::control::Cost::heavy, "none needed: it ends when stopped", false, false, false, {}, "", {}, true},
-    {{"omui.mcp", openas::Effect::reversible, false}, "An MCP server on standard input and output: agents operate running applications with ui_* tools, and the project's commands", parameters_omui_mcp, "json", mlibs::control::Cost::heavy, "none needed: it ends when its input does", false, false, false, {}, "", {}, true},
-    {{"omui.replay", openas::Effect::reversible, false}, "Plays a recording (the protocol's `record`, development mode) in a fresh instance, headless, and checks it ends as it did: the semantic tree's hash and the pixels' (W12)", parameters_omui_replay, "json", mlibs::control::Cost::heavy, "none needed: a replay keeps nothing", false, false, false, {}},
-    {{"omui.check", openas::Effect::read, false}, "Type-checks the project's TypeScript against the API it registers (tsc), or view documents: each problem at its line", parameters_omui_check, "json", mlibs::control::Cost::heavy, "", false, false, false, examples_omui_check},
-    {{"omui.api", openas::Effect::read, false}, "What writing for the project takes: every builder, native module, theme token and verb, as JSON", parameters_omui_api, "json", mlibs::control::Cost::heavy, "", false, false, false, {}},
-    {{"omui.fmt", openas::Effect::reversible, false}, "View documents written in the canonical format; with check, only which are not", parameters_omui_fmt, "json", mlibs::control::Cost::bounded, "the files as they were (version control)", false, false, false, {}},
-    {{"omui.schema", openas::Effect::reversible, false}, "The JSON Schema of view documents over the official components (written to out when given)", parameters_omui_schema, "json", mlibs::control::Cost::bounded, "delete the file written", false, false, false, {}},
-    {{"omui.deps", openas::Effect::read, false}, "The project's dependencies as its mcpp.toml declares them", {}, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
-    {{"omui.tools", openas::Effect::read, false}, "The tools the project names for xlings, and whether each is installed", {}, "json", mlibs::control::Cost::bounded, "", false, false, false, {}},
-    {{"omui.tools.install", openas::Effect::irreversible, false}, "Installs the tools the project names (xlings install)", {}, "json", mlibs::control::Cost::heavy, "none: xlings remove what it installed", false, false, false, {}},
-    {{"omui.config", openas::Effect::read, false}, "The project's omui.config.ts over the defaults: how far agents may go, what the recorder keeps, whether the designer is linked", {}, "json", mlibs::control::Cost::bounded, "", false, false, false, {}},
-    {{"omui.add", openas::Effect::reversible, false}, "Adds a dependency to mcpp.toml (mcpp add)", parameters_omui_add, "json", mlibs::control::Cost::bounded, "omui.remove", false, false, false, {}},
-    {{"omui.remove", openas::Effect::reversible, false}, "Removes a dependency from mcpp.toml (mcpp remove)", parameters_omui_remove, "json", mlibs::control::Cost::bounded, "omui.add", false, false, false, {}},
-    {{"omui.package", openas::Effect::irreversible, false}, "Packages the application for people to install (mcpp pack): an artifact written to keep and hand out", parameters_omui_package, "json", mlibs::control::Cost::heavy, "none: delete the package it wrote", false, false, false, examples_omui_package},
+inline constexpr std::array<meng::agent::control::CatalogEntry, 21> catalog{{
+    {{"omui.doctor", openas::Effect::read, false}, "Which tools are there and which are missing, and the project's health: the general rules, the workspace's and omui's profiles (an app, an extension), each finding with its fix", parameters_omui_doctor, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_omui_doctor, "health rules profile conventions"},
+    {{"omui.templates", openas::Effect::read, false}, "The templates a project is made from, and what each makes", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
+    {{"omui.new", openas::Effect::irreversible, false}, "A new project from a template (app-ts by default): a directory of files, written beside the one the server runs in", parameters_omui_new, "json", meng::agent::control::Cost::heavy, "none: delete the directory it made", false, false, false, examples_omui_new},
+    {{"omui.build", openas::Effect::reversible, false}, "Builds the project (mcpp build): its outputs under target/, nothing else changed", parameters_omui_build, "json", meng::agent::control::Cost::heavy, "none needed: target/ is the build's own", false, false, false, examples_omui_build},
+    {{"omui.test", openas::Effect::reversible, false}, "Runs the project's tests (mtest): which passed, which failed and where", parameters_omui_test, "json", meng::agent::control::Cost::heavy, "none needed: tests change nothing they keep", false, false, false, examples_omui_test},
+    {{"omui.dev", openas::Effect::reversible, false}, "Runs the application in development mode: hot reload and the agent endpoint, from which the work goes through the application's own tools (`ui_*`), not through files; with Meng Studio in the project, its development player — the application its own designer, a person and an agent design it live (D-149) — or, for an application in C++, its development host, rebuilt as its sources change (W16); without it, says how to add it", parameters_omui_dev, "json", meng::agent::control::Cost::heavy, "none needed: it ends when stopped", false, false, false, {}, "", {}, true},
+    {{"omui.run", openas::Effect::reversible, false}, "Runs the application as it ships (mcpp run); after --, its own switches: --headless, --png FILE, --serve …", parameters_omui_run, "json", meng::agent::control::Cost::heavy, "none needed: it ends when stopped", false, false, false, {}, "", {}, true},
+    {{"omui.connect", openas::Effect::reversible, false}, "Starts the bridge a page in your browser pairs with, so an agent operates it with `omui page …` (it runs until stopped)", parameters_omui_connect, "json", meng::agent::control::Cost::heavy, "none needed: it ends when stopped", false, false, false, {}, "", {}, true},
+    {{"omui.mcp", openas::Effect::reversible, false}, "An MCP server on standard input and output: agents operate running applications with ui_* tools, and the project's commands", parameters_omui_mcp, "json", meng::agent::control::Cost::heavy, "none needed: it ends when its input does", false, false, false, {}, "", {}, true},
+    {{"omui.replay", openas::Effect::reversible, false}, "Plays a recording (the protocol's `record`, development mode) in a fresh instance, headless, and checks it ends as it did: the semantic tree's hash and the pixels' (W12)", parameters_omui_replay, "json", meng::agent::control::Cost::heavy, "none needed: a replay keeps nothing", false, false, false, {}},
+    {{"omui.check", openas::Effect::read, false}, "Type-checks the project's TypeScript against the API it registers (tsc), or view documents: each problem at its line", parameters_omui_check, "json", meng::agent::control::Cost::heavy, "", false, false, false, examples_omui_check},
+    {{"omui.api", openas::Effect::read, false}, "What writing for the project takes: every builder, native module, theme token and verb, as JSON", parameters_omui_api, "json", meng::agent::control::Cost::heavy, "", false, false, false, {}},
+    {{"omui.fmt", openas::Effect::reversible, false}, "View documents written in the canonical format; with check, only which are not", parameters_omui_fmt, "json", meng::agent::control::Cost::bounded, "the files as they were (version control)", false, false, false, {}},
+    {{"omui.schema", openas::Effect::reversible, false}, "The JSON Schema of view documents over the official components (written to out when given)", parameters_omui_schema, "json", meng::agent::control::Cost::bounded, "delete the file written", false, false, false, {}},
+    {{"omui.deps", openas::Effect::read, false}, "The project's dependencies as its mcpp.toml declares them", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
+    {{"omui.tools", openas::Effect::read, false}, "The tools the project names for xlings, and whether each is installed", {}, "json", meng::agent::control::Cost::bounded, "", false, false, false, {}},
+    {{"omui.tools.install", openas::Effect::irreversible, false}, "Installs the tools the project names (xlings install)", {}, "json", meng::agent::control::Cost::heavy, "none: xlings remove what it installed", false, false, false, {}},
+    {{"omui.config", openas::Effect::read, false}, "The project's omui.config.ts over the defaults: how far agents may go, what the recorder keeps, whether the designer is linked", {}, "json", meng::agent::control::Cost::bounded, "", false, false, false, {}},
+    {{"omui.add", openas::Effect::reversible, false}, "Adds a dependency to mcpp.toml (mcpp add)", parameters_omui_add, "json", meng::agent::control::Cost::bounded, "omui.remove", false, false, false, {}},
+    {{"omui.remove", openas::Effect::reversible, false}, "Removes a dependency from mcpp.toml (mcpp remove)", parameters_omui_remove, "json", meng::agent::control::Cost::bounded, "omui.add", false, false, false, {}},
+    {{"omui.package", openas::Effect::irreversible, false}, "Packages the application for people to install (mcpp pack): an artifact written to keep and hand out", parameters_omui_package, "json", meng::agent::control::Cost::heavy, "none: delete the package it wrote", false, false, false, examples_omui_package},
 }};
 
 inline constexpr std::array<std::string_view, 3> steps_a_first_project{{
@@ -130,12 +130,12 @@ inline constexpr std::array<std::string_view, 2> steps_build_and_package{{
     "{\"op\":\"omui.build\",\"release\":true}",
     "{\"op\":\"omui.package\"}",
 }};
-inline constexpr std::array<mlibs::control::Task, 3> guide_tasks{{
+inline constexpr std::array<meng::agent::control::Task, 3> guide_tasks{{
     {"a-first-project", "What is installed, a project from a template, then built", steps_a_first_project, "`omui.doctor` says what is installed: a required tool missing (`mcpp`, `xlings`) is the person's to install, so say which, and stop. `omui.new` makes a project from a template (`app-ts` unless asked); it writes a directory to keep, so the person is asked first, and their answer is never given for them. `omui.build` then builds it."},
     {"check-and-test", "Type-check the TypeScript against the API the application registers, then run the tests", steps_check_and_test, "`omui.check` type-checks the TypeScript against the API the application registers: every problem it lists is fixed before the tests run. `portable` also reports what ties the scripts to omui. `omui.test` runs the project's tests: a failure is a fact to read (its records), not to retry blindly."},
     {"build-and-package", "Build what people get, with no designer linked, and package it to hand out", steps_build_and_package, "`omui.build` with `release` builds what people get, with no designer linked. `omui.package` makes an artifact to hand out; it writes something to keep, so the person is asked first."},
 }};
-inline constexpr mlibs::control::Guide guide{"The project's commands: create, build, test, check, describe, package; dependencies and tools. In MCP they are the `omui_*` tools of `omui mcp`, in a shell `omui <command>`: a record a line each, its data, an error with its ways out, and the result with the exit code (0 done, 1 failed, 2 arguments that make no request). A command that writes something to keep (`new`, `package`, `design sync`, `design film`) needs the person's answer: with MCP the client asks them, and without one the tool refuses until it is called again with `answer: \"yes\"`, which only the person's own word allows. Live Design's history (`.omui/design/`) is Meng Studio's to carry: `mstudio design sync` into git, `mstudio design film` as a film.", guide_tasks};
+inline constexpr meng::agent::control::Guide guide{"The project's commands: create, build, test, check, describe, package; dependencies and tools. In MCP they are the `omui_*` tools of `omui mcp`, in a shell `omui <command>`: a record a line each, its data, an error with its ways out, and the result with the exit code (0 done, 1 failed, 2 arguments that make no request). A command that writes something to keep (`new`, `package`, `design sync`, `design film`) needs the person's answer: with MCP the client asks them, and without one the tool refuses until it is called again with `answer: \"yes\"`, which only the person's own word allows. Live Design's history (`.omui/design/`) is Meng Studio's to carry: `mstudio design sync` into git, `mstudio design film` as a film.", guide_tasks};
 }  // namespace omui::cli::ops
 
 // The listing (omui-cli.ops.json), as written beside this file, after its mark (mlibs.apart: data a page

@@ -3,7 +3,7 @@
 module omui.cli;
 
 import std;
-import mlibs.agent;
+import meng.agent;
 import mcpplibs.os;
 import omui.core;
 import omui.viewdoc;
@@ -80,7 +80,7 @@ int report(const std::vector<Found>& found, std::size_t files, bool json, std::o
     return errors ? 1 : 0;
 }
 
-int fmt(const mlibs::agent::Arguments& a, std::ostream& out, std::ostream& err) {
+int fmt(const meng::agent::Arguments& a, std::ostream& out, std::ostream& err) {
     const bool check_only = a.flag("check");
     int code = 0;
     for (const std::string& f : a.values("files")) {
@@ -106,7 +106,7 @@ int fmt(const mlibs::agent::Arguments& a, std::ostream& out, std::ostream& err) 
     return code;
 }
 
-int schema(const mlibs::agent::Arguments& a, std::ostream& out, std::ostream& err) {
+int schema(const meng::agent::Arguments& a, std::ostream& out, std::ostream& err) {
     register_components();
     const Value schema = vd::view_schema(false);
     if (auto file = a.value("out")) {

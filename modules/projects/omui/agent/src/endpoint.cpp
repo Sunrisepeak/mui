@@ -3,11 +3,11 @@ module omui.agent;
 import std;
 import omui.core;
 import omui.view;
-import mlibs.agent;
+import meng.agent;
 
 namespace omui::agent {
 
-namespace kernel = mlibs::agent;
+namespace kernel = meng::agent;
 
 std::filesystem::path default_directory() { return kernel::default_directory(); }
 

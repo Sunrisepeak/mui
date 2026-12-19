@@ -2,17 +2,17 @@
 // domains', each through its own design adapter, mounted side by side in the agent kernel's Workspace under one
 // history — an interface's view documents (mstudio.designer's ViewSources) beside an animation's documents
 // (hanim.studio's DocumentSources). An edit to both is one change; a refusal in one leaves the other's files as they
-// were. Its contract is the adapters' (mlibs.agent.sources@1), kept by the composition itself.
+// were. Its contract is the adapters' (meng.agent.sources@1), kept by the composition itself.
 export module mstudio.workspace;
 
 import std;
-export import mlibs.agent;
+export import meng.agent;
 
 export namespace mstudio::workspace {
 
 // A design of an interface and its animation on disk: `<root>/ui/` (view documents) and `<root>/animation/`
 // (animation documents), mounted as `ui` and `animation`.
-class Design final : public mlibs::agent::Sources {
+class Design final : public meng::agent::Sources {
 public:
     explicit Design(const std::filesystem::path& root);
     ~Design() override;

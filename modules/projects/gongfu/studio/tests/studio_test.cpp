@@ -108,10 +108,10 @@ UTest cases{"gongfu.studio", [] {
 
     "the command's tree and its agent sheets agree by cmdline's own check (D-324)"_test = [] {
         gongfu::studio::Studio studio;
-        mlibs::agent::SubjectSession session({&studio}, {.command_line = true});
+        meng::agent::SubjectSession session({&studio}, {.command_line = true});
         std::ostringstream out, errors;
         const std::vector<std::string_view> words{"--agent-skill-check"};
-        expect(eq(mlibs::agent::command_line(session, words, out, errors), 0) && out.str().empty()) << out.str();
+        expect(eq(meng::agent::command_line(session, words, out, errors), 0) && out.str().empty()) << out.str();
     };
 
     "check finds a stale boxes file; bake writes it again; the command line says so as JSON with an exit code"_test = [] {

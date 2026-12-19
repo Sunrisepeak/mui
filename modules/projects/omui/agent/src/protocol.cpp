@@ -5,10 +5,10 @@ import mlibs.error;
 import omui.core;
 import omui.view;
 import omui.semantic;
-import mlibs.agent;
+import meng.agent;
 import mlibs.trace;
 import mlibs.pipeline;
-import mlibs.control;
+import meng.agent.control;
 import mlibs.base64;
 import mlibs.image;
 import mlibs.hash;
@@ -34,10 +34,10 @@ constexpr Log protocol_log{"agent"};
 // The protocol's operations are its catalog's (omui.ops.xdef.ts), named on the
 // wire without their `ui.` domain.
 constexpr std::string_view wire_domain = "ui.";
-constexpr std::string_view wire_name(const mlibs::control::CatalogEntry& entry) { return entry.operation.name.substr(wire_domain.size()); }
+constexpr std::string_view wire_name(const meng::agent::control::CatalogEntry& entry) { return entry.operation.name.substr(wire_domain.size()); }
 static_assert(std::ranges::all_of(catalog, [](const auto& entry) { return entry.operation.name.starts_with(wire_domain); }),
               "every operation of the protocol is in the ui domain");
-const mlibs::control::CatalogEntry* entry_of(std::string_view op) {
+const meng::agent::control::CatalogEntry* entry_of(std::string_view op) {
     const auto it = std::ranges::find(catalog, op, wire_name);
     return it == catalog.end() ? nullptr : &*it;
 }
@@ -47,7 +47,7 @@ const mlibs::control::CatalogEntry* entry_of(std::string_view op) {
 // against the action's or verb's declared effect; showing the clock or the
 // pipeline reads. No caller-supplied mode, cap, grant or presence field
 // participates in authorization.
-Effect operation_effect(const mlibs::control::CatalogEntry& entry, const Value& req) {
+Effect operation_effect(const meng::agent::control::CatalogEntry& entry, const Value& req) {
     if (entry.delegated) return Effect::read;
     const auto op = wire_name(entry);
     const auto* action = req.get("action");
@@ -500,7 +500,7 @@ Envelope Protocol::handle(const Value& req, const Value& re, const Reply& reply,
         // guide: an agent that knows nothing of it reads where to start here, not only the operations' names.
         d.set("about", std::string(guide.about));
         Value::List tasks;
-        for (const mlibs::control::Task& task : guide.tasks) {
+        for (const meng::agent::control::Task& task : guide.tasks) {
             Value::List steps;
             for (const std::string_view step : task.steps) steps.push_back(parse_json(step).value_or(Value{}));
             tasks.push_back(Value{}.set("name", std::string(task.name)).set("summary", std::string(task.summary)).set("steps", Value(std::move(steps))));
@@ -870,7 +870,7 @@ Envelope Protocol::handle(const Value& req, const Value& re, const Reply& reply,
     }
     if (op == "claim" || op == "release" || op == "claims") {
         // Claims (D-160): a part held while an actor designs it.
-        const auto claim_value = [&](const mlibs::agent::Claim& held) {
+        const auto claim_value = [&](const meng::agent::Claim& held) {
             return Value{}
                 .set("node", held.part)
                 .set("property", held.property)
@@ -881,7 +881,7 @@ Envelope Protocol::handle(const Value& req, const Value& re, const Reply& reply,
         };
         if (op == "claims") {
             Value::List held;
-            for (const mlibs::agent::Claim& one : runtime_.claims()) held.push_back(claim_value(one));
+            for (const meng::agent::Claim& one : runtime_.claims()) held.push_back(claim_value(one));
             return e.data(Value{}.set("claims", Value(std::move(held)))).result(spec::exit_code::success);
         }
         const std::string_view node = text_of(req, "node");
@@ -896,7 +896,7 @@ Envelope Protocol::handle(const Value& req, const Value& re, const Reply& reply,
             e.error(spec::error_code::not_found, std::format("no node '{}' to claim", node)).result(spec::exit_code::failure);
             return e;
         }
-        mlibs::agent::ClaimRequest request{.part = std::string(node), .property = std::string(text_of(req, "property")),
+        meng::agent::ClaimRequest request{.part = std::string(node), .property = std::string(text_of(req, "property")),
                              .subtree = req.get("subtree") && req.get("subtree")->as_bool(), .intent = std::string(text_of(req, "intent"))};
         if (const Value* seconds = req.get("seconds"); seconds && seconds->is_number()) request.seconds = seconds->as_double();
         auto made = runtime_.claim(request, current->actor);

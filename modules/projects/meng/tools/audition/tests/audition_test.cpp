@@ -33,9 +33,9 @@ struct Result {int code;std::string out,err;};
 // As the command line gives it: `meng audition automation FILE …`, the subject alone.
 Result invoke(std::vector<std::string> args) {
     meng::audition::Audition audition;
-    mlibs::agent::SubjectSession session({&audition}, {.command_line = true});
+    meng::agent::SubjectSession session({&audition}, {.command_line = true});
     const std::vector<std::string_view> words(args.begin(), args.end());
-    std::ostringstream out,err;const auto code=mlibs::agent::command_line(session,words,out,err,{.product="audition"});
+    std::ostringstream out,err;const auto code=meng::agent::command_line(session,words,out,err,{.product="audition"});
     std::string data,said;
     std::istringstream lines(out.str());
     for(std::string line;std::getline(lines,line);)

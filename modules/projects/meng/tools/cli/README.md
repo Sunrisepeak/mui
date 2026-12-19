@@ -13,7 +13,7 @@ It is a thin composition (convergence plan §4.5, D-203, D-204). Each project ke
 - a thin program;
 - the tasks in its catalog.
 
-This project only wires those toolkits into one session of the tool kernel (mlibs.agent, T0). Everything it can do can be found in some project's toolkit. It writes no domain logic.
+This project only wires those toolkits into one session of the tool kernel (meng.agent, T0). Everything it can do can be found in some project's toolkit. It writes no domain logic.
 
 | Toolkit | Its own command | Its subject | Its project |
 |---|---|---|---|

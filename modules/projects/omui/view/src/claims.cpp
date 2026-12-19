@@ -1,13 +1,13 @@
 // Claims (D-160): an actor holding a part of the interface while it designs
 // it — a node, one of its properties, or a subtree — so that another agent's
-// change there waits. The book is the agent kernel's (mlibs::agent::Claims);
+// change there waits. The book is the agent kernel's (meng::agent::Claims);
 // here: the runtime's clock, the record of what was asked, and the refusal of
 // an agent's change to a part another holds. A person is never held.
 module omui.view;
 
 import std;
 import omui.core;
-import mlibs.agent;
+import meng.agent;
 import :impl;
 
 namespace omui {
@@ -18,13 +18,13 @@ bool person(const Actor& actor) { return actor.kind == "person"; }
 
 }  // namespace
 
-std::expected<mlibs::agent::Claim, mlibs::agent::Claim> Runtime::claim(const mlibs::agent::ClaimRequest& request, const Actor& by) {
+std::expected<meng::agent::Claim, meng::agent::Claim> Runtime::claim(const meng::agent::ClaimRequest& request, const Actor& by) {
     Impl& d = *impl_;
     const std::string holder = by.text();
     const double now = d.now().count();
     auto made = d.held_claims.claim(request, holder, now);
     if (!made) {
-        const mlibs::agent::Claim& held = made.error();
+        const meng::agent::Claim& held = made.error();
         d.record(RecordLevel::interactions, "claim", find(request.part),
                  std::format("{} asked for {}{}: {} holds it ({})", holder, request.part, request.property.empty() ? "" : "." + request.property, held.actor, held.intent));
         return made;
@@ -47,9 +47,9 @@ bool Runtime::release_claim(std::string_view node, std::string_view property, co
     return true;
 }
 
-std::vector<mlibs::agent::Claim> Runtime::claims() const { return impl_->held_claims.held(impl_->now().count()); }
+std::vector<meng::agent::Claim> Runtime::claims() const { return impl_->held_claims.held(impl_->now().count()); }
 
-std::optional<mlibs::agent::Claim> Runtime::claim_over(NodeId node, std::string_view actor) const {
+std::optional<meng::agent::Claim> Runtime::claim_over(NodeId node, std::string_view actor) const {
     if (!valid(node)) return std::nullopt;
     return impl_->held_claims.over(path(node), actor, impl_->now().count());
 }

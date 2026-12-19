@@ -5,8 +5,8 @@ module meng.matter.lab;
 import std;
 import openas;
 import nlohmann.json;
-import mlibs.agent;
-import mlibs.control;
+import meng.agent;
+import meng.agent.control;
 import mlibs.hash;
 import mlibs.json;
 import meng.cellular.matter.agent;
@@ -42,7 +42,7 @@ std::expected<void, std::string> set_material(Texts& texts, std::string_view nam
     return {};
 }
 
-[[nodiscard]] std::string claim_text(const mlibs::agent::Claim& claim, double now) {
+[[nodiscard]] std::string claim_text(const meng::agent::Claim& claim, double now) {
     return std::format("{{\"part\":{},\"subtree\":{},\"by\":{},\"intent\":{},\"seconds\":{:.0f}}}", json_text(claim.part), claim.subtree, json_text(claim.actor), json_text(claim.intent),
                        std::max(0.0, claim.until - now));
 }
@@ -64,7 +64,7 @@ std::expected<void, std::string> set_material(Texts& texts, std::string_view nam
 
 }  // namespace
 
-void Lab::operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) {
+void Lab::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
     // Whose request this is, while it is answered; what it placed and stepped written when it is.
     struct Acting {
         Lab&                 lab;
@@ -108,7 +108,7 @@ void Lab::operate(std::string_view operation, const mlibs::agent::Request& reque
                                   static_cast<std::uint32_t>(mlibs::hash::Fnv1a().text(text).value()));
         listed += "]";
         std::string claimed = "[";
-        for (const mlibs::agent::Claim& claim : claims_.held(at)) claimed += std::format("{}{}", claimed.size() > 1 ? "," : "", claim_text(claim, at));
+        for (const meng::agent::Claim& claim : claims_.held(at)) claimed += std::format("{}{}", claimed.size() > 1 ? "," : "", claim_text(claim, at));
         claimed += "]";
         const auto whole = [&](std::string_view sources_said) {
             return std::format("{{\"lab\":{},\"sources\":{},\"world\":{{\"shape\":[{},{}],\"filled\":{},\"steps\":{},\"frame\":{},\"materials\":{},\"laws\":{}}},"
@@ -284,15 +284,15 @@ void Lab::operate(std::string_view operation, const mlibs::agent::Request& reque
         if (!shown.empty() && text_at(shown) != current) out += ",\"uncommitted\":true";
         out += ",\"changes\":[";
         std::int64_t answered = 0;
-        for (const mlibs::agent::Commit& commit : history_.log(shown.empty() ? std::string("HEAD") : shown, 200)) {
+        for (const meng::agent::Commit& commit : history_.log(shown.empty() ? std::string("HEAD") : shown, 200)) {
             if (answered >= limit) break;
-            const auto parent = commit.parents.empty() ? std::optional<mlibs::agent::Commit>() : [&]() -> std::optional<mlibs::agent::Commit> {
+            const auto parent = commit.parents.empty() ? std::optional<meng::agent::Commit>() : [&]() -> std::optional<meng::agent::Commit> {
                 auto found = history_.commit_of(commit.parents.front());
                 return found ? std::optional(std::move(*found)) : std::nullopt;
             }();
-            const auto object_in = [&](const mlibs::agent::Commit& of) { return of.files.contains(path) ? of.files.at(path) : std::string(); };
+            const auto object_in = [&](const meng::agent::Commit& of) { return of.files.contains(path) ? of.files.at(path) : std::string(); };
             if (object_in(commit) == (parent ? object_in(*parent) : std::string())) continue;
-            const mlibs::agent::LineChange lines = mlibs::agent::changed_lines(parent ? text_at(parent->id) : std::string(), text_at(commit.id));
+            const meng::agent::LineChange lines = meng::agent::changed_lines(parent ? text_at(parent->id) : std::string(), text_at(commit.id));
             if (!needle.empty() && !lines.before.contains(needle) && !lines.after.contains(needle)) continue;
             out += std::format("{}{{\"commit\":{},\"by\":{},\"message\":{},\"line\":{},\"before\":{},\"after\":{}}}", answered ? "," : "", json_text(commit.id), json_text(commit.actor),
                                json_text(commit.message), lines.line, json_text(lines.before), json_text(lines.after));
@@ -339,7 +339,7 @@ void Lab::operate(std::string_view operation, const mlibs::agent::Request& reque
     if (operation == "lab.claims") {
         std::string out = "{\"claims\":[";
         bool first = true;
-        for (const mlibs::agent::Claim& claim : claims_.held(at)) {
+        for (const meng::agent::Claim& claim : claims_.held(at)) {
             out += std::format("{}{}", first ? "" : ",", claim_text(claim, at));
             first = false;
         }

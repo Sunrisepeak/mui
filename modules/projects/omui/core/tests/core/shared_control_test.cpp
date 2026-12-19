@@ -1,6 +1,6 @@
 import std;
 import omui.core;
-import mlibs.control;
+import meng.agent.control;
 import mcpplibs.mtest;
 
 using namespace omui;
@@ -8,7 +8,7 @@ using namespace mcpplibs::mtest;
 
 static UTest cases{"core.shared_control", [] {
     "UI and independent consumers share the actual policy and session issuer"_test = [] {
-        auto access = std::make_shared<mlibs::control::Access>(mlibs::control::policy_for_profile("dev"));
+        auto access = std::make_shared<meng::agent::control::Access>(meng::agent::control::policy_for_profile("dev"));
         auto ui = std::make_shared<AgentAccess>(access);
         auto session = ui->open_session();
         expect(ui->control_binding() == access && access->owns(*session->control_session()));
@@ -31,7 +31,7 @@ static UTest cases{"core.shared_control", [] {
         expect(!ui->effective(session.get()).session_valid && !ui->revoke_session(*session));
     };
     "native invocation conversion retains the bound issuer session and preview"_test = [] {
-        auto native=std::make_shared<mlibs::control::Access>(mlibs::control::policy_for_profile("dev"));
+        auto native=std::make_shared<meng::agent::control::Access>(meng::agent::control::policy_for_profile("dev"));
         auto ui=std::make_shared<AgentAccess>(native);auto session=ui->open_session();
         Invocation call{.args=Value{}.set("ignored_domain_payload",1),.answer="yes",
             .actor={"agent","reviewer",{session->owner()}},.remote=true,.dry_run=true,.access=ui,.session=session,.operation="invoke"};
@@ -39,14 +39,14 @@ static UTest cases{"core.shared_control", [] {
         expect(converted->access==native && converted->session==session->control_session());
         expect(converted->actor==to_openas(call.actor) && converted->remote && converted->dry_run &&
               converted->answer=="yes" && converted->operation=="invoke");
-        mlibs::control::InvocationContext context;
+        meng::agent::control::InvocationContext context;
         {
-            mlibs::control::OperationScope scoped(context,native,*converted,{"animation.seek",openas::Effect::reversible});
+            meng::agent::control::OperationScope scoped(context,native,*converted,{"animation.seek",openas::Effect::reversible});
             expect(scoped.decision()==openas::Decision::run && !scoped.execute());
         }
         expect(ui->revoke_session(*session));
         auto revoked=to_control_invocation(call);expect(revoked.has_value());if(!revoked)return;
-        mlibs::control::OperationScope scoped(context,native,*revoked,{"animation.seek",openas::Effect::reversible});
+        meng::agent::control::OperationScope scoped(context,native,*revoked,{"animation.seek",openas::Effect::reversible});
         expect(scoped.decision()==openas::Decision::refuse && !scoped.execute()) << "conversion does not renew a revoked session";
     };
     "unbound remote conversion refuses while local calls retain ordinary host semantics"_test = [] {

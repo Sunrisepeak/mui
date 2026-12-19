@@ -38,12 +38,12 @@ omui.semantic = { path = "../../omui/semantic" }
 omui.player   = { path = "../../omui/player" }
 # A catalog's operation as the application's verb (omui::agent::verb_of).
 omui.agent    = { path = "../../omui/agent" }
-# The catalog's table (src/catalog): mlibs.control's entries, openas's effects.
-mlibs.control = { path = "../../../base/control" }
+# The catalog's table (src/catalog): meng.agent.control's entries, openas's effects.
+"meng.agent.control" = { path = "../../magent/modules/control" }
 openlifa.openas = "0.2.1"
 # The design's history — the store and its operations — is the agent kernel's (D-173: one for every domain);
 # the verbs' arguments go to it as JSON.
-mlibs.agent   = { path = "../../../base/agent" }
+meng.agent   = { path = "../../magent" }
 # View documents as a design's sources (:view_sources): read and put in canonical form by their owner.
 omui.viewdoc  = { path = "../../omui/viewdoc" }
 mcpplibs.os   = "0.4.14"
@@ -60,7 +60,7 @@ programs = "directory"  # tests/designer/: one program, each file run and filter
 # Tests are mtest's (D-147).
 mcpplibs.mtest     = "0.11.6"
 # view_sources_test: the design adapter's contract on the view documents' sources.
-mlibs.agent.cts    = { path = "../../../base/agent/cts" }
+meng.agent.cts    = { path = "../../magent/modules/cts" }
 mlibs.image        = { path = "../../../base/image" }
 omui.ui.base       = { path = "../../omui/components/base" }
 # Twins of the application, as the entry makes them, for the tests.

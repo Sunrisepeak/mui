@@ -4,7 +4,7 @@ module meng.cellular.matter.agent;
 
 import std;
 import openas;
-import mlibs.agent;
+import meng.agent;
 import mlibs.json;
 import meng.cellular.verbs;
 
@@ -12,7 +12,7 @@ namespace meng::cellular::matter_agent {
 namespace {
 
 namespace matter = meng::matter;
-using mlibs::agent::json_text;
+using meng::agent::json_text;
 
 [[nodiscard]] std::string number(double value) { return std::format("{:.6g}", value); }
 [[nodiscard]] double in_units(std::uint32_t value, std::uint32_t fraction) { return std::ldexp(static_cast<double>(value), -static_cast<int>(fraction)); }
@@ -577,9 +577,9 @@ std::string Matter::said(const Record& record, std::span<const Record> among, in
     return out + "}";
 }
 
-std::vector<mlibs::agent::Term> Matter::terms() const {
+std::vector<meng::agent::Term> Matter::terms() const {
     const matter::Program& program = *program_;
-    std::vector<mlibs::agent::Term> out;
+    std::vector<meng::agent::Term> out;
     for (std::uint32_t material = 0; material < program.materials().size(); ++material) {
         const std::string& name = program.materials()[material].name;
         out.push_back({"material", name, std::format("A material of this world, a {}", matter::phase_names[static_cast<std::size_t>(program.phase(material))]),
@@ -596,7 +596,7 @@ std::vector<mlibs::agent::Term> Matter::terms() const {
     return out;
 }
 
-void Matter::operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) {
+void Matter::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
     const auto invalid = [&](std::string_view why) { answer.fail(openas::error_code::invalid_argument, why); };
     const matter::Program& program = *program_;
     const agent::FieldState& state = field_->lattice_state();

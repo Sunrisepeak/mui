@@ -1,6 +1,6 @@
 // A running application's operations behind the tool kernel (RC3.9): `omui agent <op> <app> …` and `omui page <op> …`
 // are the protocol's catalogs (omui.agent: ui.*, and the verbs generate.*, task.*; a tool above adds its own, D-294) through
-// mlibs.agent's command line — each operation's parameters its catalog's, in its order, with no table of their own.
+// meng.agent's command line — each operation's parameters its catalog's, in its order, with no table of their own.
 // A ui.* operation goes out as the protocol's request ({"op":"snapshot",…}); a verb as `invoke`. The application
 // decides what it admits; its records come back as they are.
 module omui.cli;
@@ -18,28 +18,28 @@ namespace {
 // Who a command line acts as when it says no one.
 constexpr std::string_view default_actor = "agent:omui-cli";
 
-class Running final : public mlibs::agent::Subject {
+class Running final : public meng::agent::Subject {
 public:
-    Running(std::string_view name, std::span<const mlibs::control::CatalogEntry> operations, mlibs::control::Guide guide, std::string_view listing,
+    Running(std::string_view name, std::span<const meng::agent::control::CatalogEntry> operations, meng::agent::control::Guide guide, std::string_view listing,
             const Transport& send)
         : name_(name), operations_(operations), guide_(guide), listing_(listing), send_(send) {}
     [[nodiscard]] std::string_view name() const noexcept override { return name_; }
     [[nodiscard]] std::string_view interface_name() const noexcept override { return "openmui.tree@0.1"; }
-    [[nodiscard]] mlibs::agent::Capabilities capabilities() const noexcept override { return {.observation = true, .control = true}; }
-    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override { return operations_; }
-    [[nodiscard]] mlibs::control::Guide guide() const noexcept override { return guide_; }
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override { return {.observation = true, .control = true}; }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return operations_; }
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override { return guide_; }
     [[nodiscard]] std::string_view listing() const noexcept override { return listing_; }
-    void operate(std::string_view op, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) override;
+    void operate(std::string_view op, const meng::agent::Request& request, meng::agent::Answer& answer) override;
 
 private:
     std::string_view                              name_;
-    std::span<const mlibs::control::CatalogEntry> operations_;
-    mlibs::control::Guide                         guide_;
+    std::span<const meng::agent::control::CatalogEntry> operations_;
+    meng::agent::control::Guide                         guide_;
     std::string_view                              listing_;
     const Transport&                              send_;
 };
 
-void Running::operate(std::string_view op, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) {
+void Running::operate(std::string_view op, const meng::agent::Request& request, meng::agent::Answer& answer) {
     auto asked = parse_json(request.document->root().dump());
     if (!asked || !asked->map()) return answer.fail("invalid-argument", "a request is a JSON object");
     std::erase_if(*asked->map(), [](const auto& member) { return member.first == "op" || member.first == "re"; });
@@ -171,9 +171,9 @@ int operate_running(std::vector<std::string> words, const Transport& send, std::
     Running job("job", agent::jobs::catalog, agent::jobs::guide, agent::jobs::listing, send);
     // The catalogs a tool above carries (Meng Studio's design.*), each a subject beside the protocol's.
     std::vector<std::unique_ptr<Running>> carried_here;
-    std::vector<mlibs::agent::Subject*> subjects{&ui, &generate, &job};
+    std::vector<meng::agent::Subject*> subjects{&ui, &generate, &job};
     for (const Verbs& verbs : more) subjects.push_back(carried_here.emplace_back(std::make_unique<Running>(verbs.name, verbs.operations, verbs.guide, verbs.listing, send)).get());
-    mlibs::agent::SubjectSession session(subjects);
+    meng::agent::SubjectSession session(subjects);
     // `describe` and `find` are the protocol's here (ui.describe, ui.find), as every name the ui catalog has.
     if (!words.empty() && std::ranges::any_of(agent::catalog, [&](const auto& e) { return e.operation.name == "ui." + words.front(); })) words.front() = "ui." + words.front();
     const std::vector<std::string_view> viewed(words.begin(), words.end());
@@ -182,12 +182,12 @@ int operate_running(std::vector<std::string> words, const Transport& send, std::
     // command line's do (`site.search --query install`: {"op":"site.search","query":"install"}) and the
     // application's own session answers it — its refusal too, with the ways on.
     const auto carried = [&](std::string_view operation) {
-        const auto has = [&](std::span<const mlibs::control::CatalogEntry> catalog) { return std::ranges::any_of(catalog, [&](const auto& entry) { return entry.operation.name == operation; }); };
+        const auto has = [&](std::span<const meng::agent::control::CatalogEntry> catalog) { return std::ranges::any_of(catalog, [&](const auto& entry) { return entry.operation.name == operation; }); };
         return has(agent::catalog) || has(agent::generate::catalog) || has(agent::jobs::catalog) ||
                std::ranges::any_of(more, [&](const Verbs& verbs) { return has(verbs.operations); });
     };
     if (!words.empty() && (words.front() == "subjects" || (words.front().contains('.') && !carried(words.front())))) {
-        const auto made = mlibs::agent::request_from(viewed);
+        const auto made = meng::agent::request_from(viewed);
         if (!made) {
             err << "omui: " << made.error() << '\n';
             return 2;
@@ -205,9 +205,9 @@ int operate_running(std::vector<std::string> words, const Transport& send, std::
             records = send(as_invoke(*request), std::chrono::seconds(30));
         return print_records(std::move(records), out);
     }
-    if (!out_file) return mlibs::agent::command_line(session, viewed, out, err, {.product = "ui"});
+    if (!out_file) return meng::agent::command_line(session, viewed, out, err, {.product = "ui"});
     std::ostringstream answered;
-    const int code = mlibs::agent::command_line(session, viewed, answered, err, {.product = "ui"});
+    const int code = meng::agent::command_line(session, viewed, answered, err, {.product = "ui"});
     bool failed = false;
     for (const auto line : std::views::split(answered.str(), '\n'))
         if (!line.empty()) out << kept(std::string_view(line.begin(), line.end()), *out_file, err, failed) << '\n';

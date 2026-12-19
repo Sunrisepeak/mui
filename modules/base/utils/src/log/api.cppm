@@ -31,7 +31,7 @@ struct LogRecord {
     std::string_view     message;
     std::source_location where;
     std::string_view     category = "omui";  // the part of openmui (or of the app) it is about: layout, text, agent …
-    std::uint64_t        fact = 0;           // the record it is a reading of (mlibs.agent's facts), by its number; 0: none
+    std::uint64_t        fact = 0;           // the record it is a reading of (meng.agent's facts), by its number; 0: none
 };
 
 // Where log records go. The default sink writes warnings and errors to

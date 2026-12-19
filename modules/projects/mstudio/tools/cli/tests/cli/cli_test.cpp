@@ -4,7 +4,7 @@
 import std;
 import mcpplibs.mtest;
 import mcpplibs.os;
-import mlibs.agent;
+import meng.agent;
 import omui.core;
 import omui.cli;
 import omui.mcp;
@@ -99,7 +99,7 @@ static UTest cases{"mstudio", [] {
         std::ofstream(repository / "app" / "app.ts", std::ios::binary) << "mount(\"main\", text({ text: \"one\" }));\n";
         expect(git({"init", "-q", "-b", "work"}).first && git({"add", "."}).first && git({"commit", "-q", "-m", "start"}).first);
         const std::string start = git({"rev-parse", "HEAD"}).second;
-        mlibs::agent::History history(repository / "app" / ".omui" / "design");
+        meng::agent::History history(repository / "app" / ".omui" / "design");
         expect(history.commit({{"app.ts", "mount(\"main\", text({ text: \"two\" }));\n"}}, "says two", "agent:designer", "t2").has_value());
         expect(history.branch("loud").has_value() && history.switch_to("loud").has_value());
         expect(history.commit({{"app.ts", "mount(\"main\", text({ text: \"THREE\" }));\n"}}, "shouts three", "agent:designer", "t3").has_value());

@@ -63,10 +63,10 @@ static UTest cases{"meng", [] {
     "a toolkit's command is its own under meng: the same request, the same answer"_test = [] {
         // As `hanim document.check --help` answers it: hanim.studio's subject alone, asked the same way.
         hanim::studio::Documents documents;
-        mlibs::agent::SubjectSession alone({&documents}, {.command_line = true});
+        meng::agent::SubjectSession alone({&documents}, {.command_line = true});
         std::ostringstream own, own_errors;
         const std::array asked{std::string_view("document.check"), std::string_view("--help")};
-        const int own_code = mlibs::agent::command_line(alone, asked, own, own_errors);
+        const int own_code = meng::agent::command_line(alone, asked, own, own_errors);
         const Ran composed = run({"hanim", "document.check", "--help"});
         expect(eq(composed.code, own_code) && eq(composed.out, own.str())) << composed.out;
         // omui's command line is omui's: its words, its answer.

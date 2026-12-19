@@ -12,7 +12,7 @@ import std;
 import omui;
 import mstudio.designer;
 import omui.agent;
-import mlibs.agent;
+import meng.agent;
 import mcpplibs.os;
 import mcpplibs.cmdline;
 
@@ -141,7 +141,7 @@ int main(int argc, char** argv) {
     auto builder = std::make_shared<Builder>();
     builder->project = project;
     // The design's history beside the application, held here: it goes on as builds come and go.
-    mlibs::agent::History history(project / ".omui" / "design");
+    meng::agent::History history(project / ".omui" / "design");
     ProjectSources sources;
     sources.project = project;
     std::unique_ptr<mstudio::designer::HistoryVerbs> held;

@@ -10,7 +10,7 @@ export module omui.agent:api;
 import std;
 import omui.core;
 import omui.view;
-import mlibs.control;
+import meng.agent.control;
 
 export namespace omui::agent {
 
@@ -19,6 +19,6 @@ export namespace omui::agent {
 // A catalog's operation as the application's verb that implements it (its
 // name, summary, effect, arguments): a designer registers its verbs so, from
 // its catalog (Meng Studio's design.ops.xdef.ts).
-[[nodiscard]] VerbDesc verb_of(const mlibs::control::CatalogEntry& entry);
+[[nodiscard]] VerbDesc verb_of(const meng::agent::control::CatalogEntry& entry);
 
 }  // namespace omui::agent

@@ -35,7 +35,7 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 mlibs.text.fonts = { path = "../../../modules/content/text/fonts" }  # every script it shows carried with it (D-214)
 showcase.kiln = { path = ".." }
 meng.runtime  = { path = "../../../modules/projects/meng/game/runtime", features = ["lines"] }  # kiln-play's
-mlibs.agent      = { path = "../../../modules/base/agent" }
+meng.agent      = { path = "../../../modules/projects/magent" }
 omui.sdk         = { path = "../../../modules/projects/omui/sdk" }
 meng.ui       = { path = "../../../modules/projects/meng/game/ui" }
 meng.input    = { path = "../../../modules/projects/meng/game/input" }

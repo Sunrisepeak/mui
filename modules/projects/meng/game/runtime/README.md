@@ -16,15 +16,15 @@ struct Play {                                    // what a game gives (Playable)
 };
 
 meng::runtime::Runtime<Play> game(initial);   // human tier, stepped by the agent that plays it
-mlibs::agent::Endpoint endpoint({.name = "breakout", .interface_name = "meng.world@0.1", .session = [&] {
-    return std::make_unique<mlibs::agent::SubjectSession>(std::vector<mlibs::agent::Subject*>{&game}); }});
+meng::agent::Endpoint endpoint({.name = "breakout", .interface_name = "meng.world@0.1", .session = [&] {
+    return std::make_unique<meng::agent::SubjectSession>(std::vector<meng::agent::Subject*>{&game}); }});
 endpoint.start();
 while (!game.over()) endpoint.pump();            // or: game.step(input); endpoint.pump(); with Stepping::owner
 ```
 
 ## Agent surface
 
-The game is a `Subject` of the agent kernel ([mlibs.agent](../../../../base/agent)); every operation is decided there first (openas). Its operations are a catalog, [world.ops.xdef.ts](world.ops.xdef.ts) (the table `src/catalog.cppm` and the listings `src/world.ops.json`, `.md` are `ops-gen`'s); how to use them, in order, is [world.ops.md](src/world.ops.md).
+The game is a `Subject` of the agent kernel ([meng.agent](../../../magent)); every operation is decided there first (openas). Its operations are a catalog, [world.ops.xdef.ts](world.ops.xdef.ts) (the table `src/catalog.cppm` and the listings `src/world.ops.json`, `.md` are `ops-gen`'s); how to use them, in order, is [world.ops.md](src/world.ops.md).
 
 | | |
 |---|---|
@@ -37,10 +37,10 @@ The game is a `Subject` of the agent kernel ([mlibs.agent](../../../../base/agen
 | Causes | Not the game's own: `capabilities.causes` is false. Why a cell of its world is what it is, is a kernel's subject put beside the game in the same session (a world of matter: `meng.cellular`'s `matter` on the world's lattice), which follows the game's time through `Runtime::tell` — told after each step and after each seek back; a branch run ahead tells no one |
 | History | Not here: `capabilities.history` is false (commits and branches are the kernel's, when a design adapter needs them) |
 | What the game says of itself | Beside `Playable`, as static data: `controls` (a name and a summary each: a button, an axis pushed one way, or the pointer) and `tasks` (moves: controls held for so many steps). `world.state` lists the controls, each with the members of the `world.act` that holds it; `find` finds one by what is wanted; `describe` lists the game's tasks before the runtime's, as requests to send as they are. What does not hold together does not compile (`told_well`). A game that says nothing is played by numbers: `buttons: [0]` |
-| A program over lines | The `lines` feature (module `meng.runtime.lines`): `play_over_lines<Game>(argc, argv, {.program = {.name, .about}, .begin = …})` is a game's whole program — `<name> run [--session FILE] [--tier human\|assist] [--actor ACTOR] [--seed N]`, a JSON request a line on standard input, the records on standard output; the session's file is the game (`mlibs.agent`'s `converse`). Kiln's and Swarm's programs are this call. A feature because a command line and standard input are the native systems', and the runtime also builds for the Web |
+| A program over lines | The `lines` feature (module `meng.runtime.lines`): `play_over_lines<Game>(argc, argv, {.program = {.name, .about}, .begin = …})` is a game's whole program — `<name> run [--session FILE] [--tier human\|assist] [--actor ACTOR] [--seed N]`, a JSON request a line on standard input, the records on standard output; the session's file is the game (`meng.agent`'s `converse`). Kiln's and Swarm's programs are this call. A feature because a command line and standard input are the native systems', and the runtime also builds for the Web |
 | Budgets and tiers | `Options::tier` (reaction, actions a second, full view), `most_steps` a request, `keep` steps of history |
 
-The same requests at the same frames give the same bits: an agent's actions are recorded in the timeline as a person's are. The agent contract's suite ([mlibs.agent.cts](../../../../base/agent/cts)) runs on it in `tests/runtime_test.cpp`: what it has passes; causes, the source of what it puts out and a budget are reported unsupported.
+The same requests at the same frames give the same bits: an agent's actions are recorded in the timeline as a person's are. The agent contract's suite ([meng.agent.cts](../../../magent/modules/cts)) runs on it in `tests/runtime_test.cpp`: what it has passes; causes, the source of what it puts out and a budget are reported unsupported.
 
 ```sh
 mcpp test -p meng.runtime      # a small chase of its own: tiers, branch, seek, the same bits, an endpoint

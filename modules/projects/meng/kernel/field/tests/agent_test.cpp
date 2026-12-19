@@ -3,8 +3,8 @@
 // agent has: held hot, stepped, an updraft read over it, why the cell above is warm (heat flowed in from the
 // fire's cell, by `heat flows`), a branch that leaves the air untouched, a frame returned to exactly.
 import std;
-import mlibs.agent;
-import mlibs.agent.cts;
+import meng.agent;
+import meng.agent.cts;
 import mlibs.json;
 import meng.field;
 import meng.field.agent;
@@ -12,8 +12,8 @@ import meng.matter.json;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace agent = mlibs::agent;
-namespace contract = mlibs::agent::cts;
+namespace agent = meng::agent;
+namespace contract = meng::agent::cts;
 namespace field = meng::field;
 namespace matter = meng::matter;
 

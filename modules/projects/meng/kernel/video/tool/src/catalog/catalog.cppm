@@ -3,11 +3,11 @@
 export module meng.video.tool:catalog;
 
 import std;
-import mlibs.control;
+import meng.agent.control;
 
 export namespace meng::video::tool {
 
-inline constexpr std::array<mlibs::control::Parameter, 14> parameters_video_render{{
+inline constexpr std::array<meng::agent::control::Parameter, 14> parameters_video_render{{
     {"file", "path", "a video description (*.video.xdef.ts, or its .json) (or, where a composition adds omui's view source, a view document *.view.xdef.json)", false},
     {"out", "path", "x.webm, x.weba (the sound alone), x.y4m, x.wav, shots/{:05}.png or shots/", false},
     {"size", "string", "WxH (a view's default: 1280x720)", true},
@@ -23,7 +23,7 @@ inline constexpr std::array<mlibs::control::Parameter, 14> parameters_video_rend
     {"threads", "integer", "WebM: encoder threads (1, the default, gives the same bytes everywhere)", true},
     {"audio-bitrate", "integer", "WebM: Opus kbps (default 128)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 8> parameters_video_still{{
+inline constexpr std::array<meng::agent::control::Parameter, 8> parameters_video_still{{
     {"file", "path", "a video description (*.video.xdef.ts, or its .json) (or, where a composition adds omui's view source, a view document *.view.xdef.json)", false},
     {"out", "path", "the PNG", false},
     {"frame", "integer", "the frame", true},
@@ -33,17 +33,17 @@ inline constexpr std::array<mlibs::control::Parameter, 8> parameters_video_still
     {"seconds", "number", "how long (a view's default: 3)", true},
     {"frames", "integer", "how many frames", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 5> parameters_video_check{{
+inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_video_check{{
     {"file", "path", "a video description (*.video.xdef.ts, or its .json) (or, where a composition adds omui's view source, a view document *.view.xdef.json)", false},
     {"size", "string", "WxH (a view's default: 1280x720)", true},
     {"fps", "string", "frames a second: 30, 30000/1001, 29.97 (a view's default: 30)", true},
     {"seconds", "number", "how long (a view's default: 3)", true},
     {"frames", "integer", "how many frames", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_video_probe{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_video_probe{{
     {"file", "path", "a .webm, .y4m or .wav file", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 3> parameters_video_timing{{
+inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_video_timing{{
     {"fps", "string", "30, 30000/1001, 29.97", true},
     {"rate", "integer", "samples a second (48000)", true},
     {"frames", "integer", "how many (default: a second's)", true},
@@ -65,12 +65,12 @@ inline constexpr std::array<std::string_view, 1> examples_video_timing{{
 }};
 
 // Films on exact frame and sample counts: render a description to WebM, Y4M, PNG or WAV, take a still, check a description, probe a file, show the timing. A view's frames are omui's, through a composition that adds them. Each operation is the `video` command (`video.render` is `video render FILE --out OUT`): records out, exit 0 done, 1 failed with why, 2 a wrong command. A film of an omui view goes through meng (`meng video render x.view.xdef.json …`), which adds omui's view source.
-inline constexpr std::array<mlibs::control::CatalogEntry, 5> catalog{{
-    {{"video.render", openas::Effect::reversible, false}, "A video rendered to files on exact frame and sample counts: WebM (VP9 and Opus), its sound alone (WebM with Opus: .weba), Y4M (and a WAV beside it), a PNG sequence, or a WAV", parameters_video_render, "json", mlibs::control::Cost::heavy, "delete the files written", false, false, false, examples_video_render},
-    {{"video.still", openas::Effect::reversible, false}, "One frame of a video as a PNG", parameters_video_still, "json", mlibs::control::Cost::bounded, "delete the PNG", false, false, false, examples_video_still},
-    {{"video.check", openas::Effect::read, false}, "Whether a video description reads: its problems, or its size, rate, frames and samples", parameters_video_check, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_video_check},
-    {{"video.probe", openas::Effect::read, false}, "What a WebM, Y4M or WAV file holds (a WebM decoded: its frames and samples counted)", parameters_video_probe, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_video_probe},
-    {{"video.timing", openas::Effect::read, false}, "Each frame's first sample and length, and its start in nanoseconds", parameters_video_timing, "json", mlibs::control::Cost::instant, "", false, false, false, examples_video_timing},
+inline constexpr std::array<meng::agent::control::CatalogEntry, 5> catalog{{
+    {{"video.render", openas::Effect::reversible, false}, "A video rendered to files on exact frame and sample counts: WebM (VP9 and Opus), its sound alone (WebM with Opus: .weba), Y4M (and a WAV beside it), a PNG sequence, or a WAV", parameters_video_render, "json", meng::agent::control::Cost::heavy, "delete the files written", false, false, false, examples_video_render},
+    {{"video.still", openas::Effect::reversible, false}, "One frame of a video as a PNG", parameters_video_still, "json", meng::agent::control::Cost::bounded, "delete the PNG", false, false, false, examples_video_still},
+    {{"video.check", openas::Effect::read, false}, "Whether a video description reads: its problems, or its size, rate, frames and samples", parameters_video_check, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_video_check},
+    {{"video.probe", openas::Effect::read, false}, "What a WebM, Y4M or WAV file holds (a WebM decoded: its frames and samples counted)", parameters_video_probe, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_video_probe},
+    {{"video.timing", openas::Effect::read, false}, "Each frame's first sample and length, and its start in nanoseconds", parameters_video_timing, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_video_timing},
 }};
 
 inline constexpr std::array<std::string_view, 1> steps_line_up_frames_and_samples{{
@@ -86,13 +86,13 @@ inline constexpr std::array<std::string_view, 2> steps_make_the_film_and_probe_i
     "{\"op\":\"video.render\",\"file\":\"site/design/main.show.video.xdef.json\",\"out\":\"out/x.webm\"}",
     "{\"op\":\"video.probe\",\"file\":\"out/x.webm\"}",
 }};
-inline constexpr std::array<mlibs::control::Task, 4> guide_tasks{{
+inline constexpr std::array<meng::agent::control::Task, 4> guide_tasks{{
     {"line-up-frames-and-samples", "Say how frames and samples line up at the rate wanted", steps_line_up_frames_and_samples, "`video.timing` first: 29.97 is 30000/1001, and five frames are exactly 8008 samples at 48 kHz."},
     {"check-a-description", "Read what a description will make, or every problem at its line", steps_check_a_description, "The description is `<name>.video.xdef.ts` (`defineVideo`): size, rate, length, where the frames come from (the sync card, PNG files by pattern) and the sound. `video.check` answers every problem at its line, or what it will make (size, rate, frames, samples a frame)."},
     {"look-at-a-moment", "Take a still at a moment that matters", steps_look_at_a_moment, "`video.still` at the moments that matter, and look at them."},
     {"make-the-film-and-probe-it", "Render a description to a file and read back what it holds", steps_make_the_film_and_probe_it, "`video.render` to `x.webm` (or y4m, wav, shots/): the answer names each file with its size and hash, and how much faster than real time it ran. `video.probe` the result: the frame count and sample count are the description's exactly, and a WebM says VP9, Opus and BT.709. With one encoder thread (the default) the same description gives the same video bytes everywhere, so the hash a test depends on can be pinned. Keep the commands, the files and their hashes."},
 }};
-inline constexpr mlibs::control::Guide guide{"Films on exact frame and sample counts: render a description to WebM, Y4M, PNG or WAV, take a still, check a description, probe a file, show the timing. A view's frames are omui's, through a composition that adds them. Each operation is the `video` command (`video.render` is `video render FILE --out OUT`): records out, exit 0 done, 1 failed with why, 2 a wrong command. A film of an omui view goes through meng (`meng video render x.view.xdef.json …`), which adds omui's view source.", guide_tasks};
+inline constexpr meng::agent::control::Guide guide{"Films on exact frame and sample counts: render a description to WebM, Y4M, PNG or WAV, take a still, check a description, probe a file, show the timing. A view's frames are omui's, through a composition that adds them. Each operation is the `video` command (`video.render` is `video render FILE --out OUT`): records out, exit 0 done, 1 failed with why, 2 a wrong command. A film of an omui view goes through meng (`meng video render x.view.xdef.json …`), which adds omui's view source.", guide_tasks};
 }  // namespace meng::video::tool
 
 // The listing (video.ops.json), as written beside this file, after its mark (mlibs.apart: data a page

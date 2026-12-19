@@ -4,7 +4,7 @@
 // to a frame, and asks what would be — the same requests, the same bits.
 //
 //     auto field = cellular::agent::Field::make(std::move(program), {256, 256});
-//     mlibs::agent::SubjectSession session({&*field});
+//     meng::agent::SubjectSession session({&*field});
 //     // → {"op":"field.place","channel":0,"value":1,"region":[100,0,8,8]}
 //     // → {"op":"field.step","steps":60}   → {"op":"field.observe","region":[0,200,256,56]}
 //
@@ -25,8 +25,8 @@ export module meng.cellular.agent;
 
 import std;
 import openas;
-import mlibs.agent;
-import mlibs.control;
+import meng.agent;
+import meng.agent.control;
 import mlibs.simulation;
 import mlibs.json;
 import meng.cellular.api;
@@ -153,7 +153,7 @@ public:
     [[nodiscard]] std::expected<Tile, std::string> region_of(mlibs::json::Node node, std::string_view name, bool required) const;
 };
 
-class Field final : public mlibs::agent::Subject, public Lattice {
+class Field final : public meng::agent::Subject, public Lattice {
 public:
     // A field of `shape` run by `program`; its cells channel-major, all zero when none are given.
     [[nodiscard]] static std::expected<Field, std::string> make(Program program, Shape shape, std::vector<std::uint32_t> cells = {}, Options options = {});
@@ -183,15 +183,15 @@ public:
     // ── the field as a subject ────────────────────────────────────────────
     [[nodiscard]] std::string_view name() const noexcept override { return "field"; }
     [[nodiscard]] std::string_view interface_name() const noexcept override { return "meng.cellular.field@0.1"; }
-    [[nodiscard]] mlibs::agent::Capabilities capabilities() const noexcept override {
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override {
         return {.observation = true, .budget = true, .control = true, .time = true, .causes = true, .provenance = false, .preview = true, .history = false};
     }
-    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override { return catalog; }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return catalog; }
     [[nodiscard]] std::string_view listing() const noexcept override { return meng::cellular::agent::listing; }
-    [[nodiscard]] mlibs::control::Guide guide() const noexcept override { return meng::cellular::agent::guide; }
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override { return meng::cellular::agent::guide; }
     [[nodiscard]] std::uint64_t state_hash() const override { return hash_of(timeline_.state()); }
     [[nodiscard]] std::string recorded_at() const override { return std::format("{{\"frame\":{}}}", timeline_.frame()); }
-    void operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
 
     [[nodiscard]] static std::uint64_t hash_of(const FieldState& state) noexcept;
 

@@ -137,7 +137,7 @@ namespace omui {
     bool asking = false;
     bool taken_over = false;
     std::optional<AgentNote> note;
-    std::vector<mlibs::agent::Claim> claims;
+    std::vector<meng::agent::Claim> claims;
     std::size_t hue = 0;
   };
   [[nodiscard]] AgentPresenceState agent_presence_state(const Services& services, std::string_view actors, std::size_t trail = 3, std::string_view except = {…});

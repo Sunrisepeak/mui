@@ -3,7 +3,7 @@
 // see which layers it is made of, take its pixels, and go from a pixel back to
 // the layer and the object that drew it. ops-gen makes the table
 // (src/catalog.cppm) and the listings (src/frame.ops.json, frame.ops.md);
-// effects are openas's, admission is mlibs.control's.
+// effects are openas's, admission is meng.agent.control's.
 import { defineOps } from "mlibs/define";
 
 export default defineOps({

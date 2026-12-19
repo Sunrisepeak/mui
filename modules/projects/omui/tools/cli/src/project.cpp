@@ -8,7 +8,7 @@ module omui.cli;
 
 import std;
 import mlibs.project;
-import mlibs.agent;
+import meng.agent;
 import openas;
 import mcpplibs.os;
 import tomlplusplus;
@@ -495,7 +495,7 @@ int build_web(const std::string& lang, bool look, std::vector<std::string> rest,
 
 }  // namespace
 
-int operation(std::string_view op, const mlibs::agent::Arguments& a, std::ostream& out, std::ostream& err) {
+int operation(std::string_view op, const meng::agent::Arguments& a, std::ostream& out, std::ostream& err) {
     const std::string_view name = op.substr(op.starts_with("omui.") ? 5 : 0);
     if (name == "doctor") {
         int missing = 0;
@@ -635,18 +635,18 @@ int operation(std::string_view op, const mlibs::agent::Arguments& a, std::ostrea
     return ran.code;
 }
 
-void Project::operate(std::string_view op, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) {
+void Project::operate(std::string_view op, const meng::agent::Request& request, meng::agent::Answer& answer) {
     // What holds the terminal (only a person's command line runs it) writes to it as it goes — a bridge's address,
     // a server's lines, the application's own output — and answers its exit code.
     if (const auto entry = std::ranges::find(ops::catalog, op, [](const auto& e) { return e.operation.name; }); entry != ops::catalog.end() && entry->terminal) {
-        const int code = operation(op, mlibs::agent::Arguments(request), live_out ? *live_out : std::cout, live_errors ? *live_errors : std::cerr);
+        const int code = operation(op, meng::agent::Arguments(request), live_out ? *live_out : std::cout, live_errors ? *live_errors : std::cerr);
         if (code != 0) return answer.fail("failed", std::format("{} ended with {}", op, code), code);
         return answer.result(0);
     }
     std::ostringstream out, err;
     // The tools it starts write to what it writes, not to this process's terminal (the protocol may be it).
     tools_caught() = true;
-    const int code = operation(op, mlibs::agent::Arguments(request, op == "omui.check" || op == "omui.fmt" ? "files" : ""), out, err);
+    const int code = operation(op, meng::agent::Arguments(request, op == "omui.check" || op == "omui.fmt" ? "files" : ""), out, err);
     tools_caught() = false;
     // Each record it wrote is a data record of the answer; anything else, its text.
     std::istringstream lines(out.str());
@@ -663,7 +663,7 @@ void Project::operate(std::string_view op, const mlibs::agent::Request& request,
     }
 }
 
-mlibs::control::Guide Project::guide() const noexcept {
+meng::agent::control::Guide Project::guide() const noexcept {
     return ::omui::cli::ops::guide;  // the catalog's: its doc and its tasks
 }
 

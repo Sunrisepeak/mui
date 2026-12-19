@@ -47,7 +47,7 @@ agent = { sources = ["src/agent/*.cppm", "src/agent/*.cpp"] }
 mrender.asset = { path = "../../mrender/asset" }
 
 [feature-deps.agent]
-mlibs.agent     = { path = "../../../base/agent" }
-mlibs.control   = { path = "../../../base/control" }
+meng.agent     = { path = "../../magent" }
+"meng.agent.control"   = { path = "../../magent/modules/control" }
 mlibs.json      = { path = "../../../base/json" }
 openlifa.openas = "0.2.1"

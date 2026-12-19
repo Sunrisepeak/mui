@@ -7,7 +7,7 @@
 // numbers), so a copy is a branch and a timeline rewinds and replays it bit for bit.
 //
 //   swarm::Standalone game(swarm::start(), {.keep = 600});
-//   mlibs::agent::SubjectSession session({&game});      // world.observe, world.act, world.step, world.branch …
+//   meng::agent::SubjectSession session({&game});      // world.observe, world.act, world.step, world.branch …
 export module showcase.swarm.headless;
 
 import std;

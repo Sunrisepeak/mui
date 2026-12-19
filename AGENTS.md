@@ -12,6 +12,7 @@
 | `omui` | 用一棵语义树同时驱动像素、强动画、无障碍、Agent 和测试的 UI 框架（动画由 hanim 提供） | `modules/projects/omui`（含 `components/`、`lang/`、`sdk/`、`templates/`） |
 | `hanim` | 可组合、Agent 原生的高级动画引擎，同一套能力支撑 UI 动画、视频和游戏动画；**唯一的通用动画能力归属** | `modules/projects/hanim` |
 | `mrender` | CPU 与 GPU 同源、支持 Web 的通用渲染引擎，像素可供 Agent 审查（D-276；原内部代号 xrender，0.1.0 的 FE0 一次改完） | `modules/projects/mrender` |
+| `magent`（D-326） | 系统中每个程序都以主体接入的 Agent 内核：一份操作目录同时作为命令行、MCP 与协议提供，由 openas 判定；包用系统的命名空间（`meng.agent`、`meng.agent.control`、`meng.agent.cts`） | `modules/projects/magent` |
 | `meng`（D-234） | 人和 Agent 地位对等地开发与游玩的 Agent 原生游戏引擎系统（对外叫 meng／meng engine，原内部代号 xengine，实施方案 A8 一次改完）；omui 是它的 UI 框架并可独立使用；也容纳暂时不好分类、还不够独立的领域能力 | `modules/projects/meng`：`kernel/`（UI 之下的引擎内核：模拟、媒体）与 `game/`（UI 之上的游戏层） |
 | `oweb`（D-275） | 基于 omui 的静态站点框架：一页与多页、文档、官网；人看到的页面与 Agent 读到的文档出自同一棵语义树（0.1.0 的 ST8 立项） | `modules/projects/oweb`（目标） |
 | `gongfu` | 确定性、可回滚、角色即数据的格斗游戏框架 | `modules/projects/gongfu` |
@@ -56,7 +57,7 @@
 8. **体系分五层，每个引擎不输本领域最好的**（D-161–D-177，[底层架构综合方案](.agents/docs/2026-11-12-foundation-omui-xengine-emergent-world-design.md)；按 M6.0–M6.5 落地）。
    - **五层，项目之间也无环**：mlibs（含 Agent 内核）← 引擎内核（mrender、hanim、`meng/kernel`）← omui ← `meng/game` ← 类型框架与作品（lint `project-dag`）。omui 只是其中一层，可以独立成项目；meng 复用它做 UI。
    - **各有其主**：游戏归引擎，不依赖 omui，可以无头运行；全部渲染（含图层合成、呈现、离屏与截图）归 mrender，引擎和 omui 都只描述内容；窗口、输入与 UI 归 omui；同时认识引擎和 omui 的只有桥 `meng.ui`。
-   - **Agent 原生是底层架构**：每个引擎从数据模型起提供状态、观察、控制、时间、因果、身份与授权六个原语；Agent 内核 `mlibs.agent` 在所有引擎之下；八个原生性质由契约 CTS 在每个主体上检查；新的引擎和模块先写 README 的“Agent 面”，再写实现（lint `agent-surface`）。
+   - **Agent 原生是底层架构**：每个引擎从数据模型起提供状态、观察、控制、时间、因果、身份与授权六个原语；Agent 内核 `meng.agent` 在所有引擎之下；八个原生性质由契约 CTS 在每个主体上检查；新的引擎和模块先写 README 的“Agent 面”，再写实现（lint `agent-surface`）。
    - **物理管运动，化学管状态**：`meng.matter` 的规律只引用性质，不点名材料（lint `matter`）；同一份规则跑在格点、物体、粒子、环境场上；物体只声明材料与状态，表现由配方决定。
    - **世界法则可以发明**（D-180–D-183）：规则系统就是 `meng.matter`，不另起引擎；新法则是数据（性质、通道、规律，含“运动”规律与场），定义可以叠加成包；作品只放置与施加量，不直接把一种材料换成另一种；每个引擎（含 audio）随带自己的标准库，声音与外观一样由事件与性质自然发生。
    - **CPU 与 GPU 是同一份契约的两条路径**（D-184）：CPU 是确定的参考，GPU 是同一份内核的另一个目标；权威状态只有逐位一致时才上 GPU；射线查询归 `mlibs.geom`、批量追踪归 `mlibs.compute`、光线追踪的渲染归 mrender，不另起引擎；有 GPU 时每个可加速特性的阶梯有明确的最高一级，给出更高的细节与质量，玩法不变。
@@ -92,7 +93,7 @@
 ## 4. 代码规范
 
 - **C++23** 是基线；C++26（反射）只在 omui 的 `reflect` 包使用。
-- **格式与命名**：格式按仓库根的 `.clang-format`（与 mcpp 仓库相同：4 空格、100 列、大括号不换行、指针靠类型）；新写和改动的代码遵守，不为格式单独大面积改动未触及的代码。变量、参数用可读的词命名，不用单字母（`s`、`p`、`d`、`r` 之类），只有约定俗成的短循环计数可以例外。命令行：有操作目录的工具（`omui`、`hanim`、`meng` 等）不手写命令表，由工具内核（`mlibs.agent` 的宿主）从目录导出命令行、MCP 与协议三个入口（D-203）；没有目录的小程序用 `mcpplibs.cmdline` 声明，`App` 写成一条链式表达式，缩进即子命令的层级（同 mcpp 的 `cli.cppm`），`--agent-skill-doc` 由命令树写出（`agent_skills::install_from_tree`，D-324）。
+- **格式与命名**：格式按仓库根的 `.clang-format`（与 mcpp 仓库相同：4 空格、100 列、大括号不换行、指针靠类型）；新写和改动的代码遵守，不为格式单独大面积改动未触及的代码。变量、参数用可读的词命名，不用单字母（`s`、`p`、`d`、`r` 之类），只有约定俗成的短循环计数可以例外。命令行：有操作目录的工具（`omui`、`hanim`、`meng` 等）不手写命令表，由工具内核（`meng.agent` 的宿主）从目录导出命令行、MCP 与协议三个入口（D-203）；没有目录的小程序用 `mcpplibs.cmdline` 声明，`App` 写成一条链式表达式，缩进即子命令的层级（同 mcpp 的 `cli.cppm`），`--agent-skill-doc` 由命令树写出（`agent_skills::install_from_tree`，D-324）。
 - **不用宏**：用模块分区、`inline constexpr`、`if constexpr`、`consteval`、`std::source_location`。全仓库唯一的头文件是生成的 `spec/include/openmui.h`；第三方头文件只出现在 `native/` 实现分区里。
 - 核心代码不用异常、不用 RTTI，错误用 `std::expected`；热路径没有虚函数，每帧零分配；动画、布局、光栅模块禁用 fast-math 和浮点收缩。
 - 契约优先：组件与 native 模块先写契约，绑定由生成器产出。契约、操作目录、主题、音乐、时间线等数据都用 TS 声明（由内嵌 QuickJS 确定地求值成 JSON 快照；D-139），容器规则是内部规范 [xdef](.agents/docs/2026-11-16-xdef-declared-data-design.md)（D-209：后缀 `.xdef.`、快照里的 `$format`、每个种类一个拥有者；早先的 `.omui.` 后缀由 `xdef migrate` 迁移，检查器会报出）；读取器只读 JSON 快照（经 `mlibs.json`，问题带 JSON 指针），不再有 `.omui.toml`（lint `typescript`）。
@@ -121,7 +122,7 @@
   - 标准不降，调整的只是什么时候跑。
 - **测试归 mtest**：过程中的测试、对照、基准、像素比对都写成 mtest 的用例或 CTS，不另起脚本式的测试；mtest 缺的通用能力先向上游补。
 - **工具链按子项目与总体两个视角组织**（D-203–D-207，[收敛方案 §4.5](.agents/docs/2026-11-15-convergence-first-release-design.md)）：
-  - 项目的工具包放在项目的 `tools/` 下，随项目走；跨项目的工具放进只做组合的汇总工具链项目；根下 `tools/` 只留仓库维护工具。
+  - 项目面向用户的程序放在项目的 `apps/`，本仓库自己的开发工具放在 `tools/`，核心在仓库根的 `src/`，具体模块在 `modules/`（D-327，各仓库按此收敛）；跨项目的工具放进只做组合的汇总工具链项目；根下 `tools/` 只留仓库维护工具。
   - 工具包是“库 + 薄程序 + 操作目录 + 贡献清单”，共用 mlibs 一级的工具内核；跨项目的工具分底座、各引擎的适配器、omui 外壳、组合四个角色。
   - 带界面的工具一律用 omui 自举。
   - 开发与辅助工具（探针、比对、转换、测量、CI 步骤）一律用 mcpp 管理的 C++，能归入已有工具的作为子命令；脚本只留允许清单的四类（lint `scripts`），不在 `/tmp` 或包里留一次性脚本。

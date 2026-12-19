@@ -5,7 +5,7 @@ import omui.core;
 import omui.view;
 import meng.input;
 import mlibs.simulation;
-import mlibs.agent;
+import meng.agent;
 import mlibs.layout;
 import mrender.raster;
 import mrender.vector;

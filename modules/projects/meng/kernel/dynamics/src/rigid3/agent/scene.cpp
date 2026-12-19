@@ -2,7 +2,7 @@ module meng.dynamics.rigid3.agent;
 
 import std;
 import openas;
-import mlibs.agent;
+import meng.agent;
 import mlibs.json;
 
 namespace meng::dynamics::rigid3::agent {
@@ -11,7 +11,7 @@ namespace {
 std::string triple(Vec value) { return std::format("[{},{},{}]", value.x, value.y, value.z); }
 
 // `[x, y, z]`, three finite numbers.
-std::expected<std::optional<Vec>, std::string> vector_of(const mlibs::agent::Request& request, std::string_view name) {
+std::expected<std::optional<Vec>, std::string> vector_of(const meng::agent::Request& request, std::string_view name) {
     const auto node = request[name];
     if (!node) return std::nullopt;
     const auto parts = node.items();
@@ -109,7 +109,7 @@ std::string Scene::observed(const World& world, std::optional<std::int64_t> budg
     return out + std::format("],\"more\":{}}}", contacts.size() - shown);
 }
 
-void Scene::operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) {
+void Scene::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
     const auto invalid = [&](std::string_view why) { answer.fail(openas::error_code::invalid_argument, why); };
     const auto steps_of = [&]() -> std::optional<std::int64_t> {
         const std::int64_t steps = request["steps"].integer().value_or(1);

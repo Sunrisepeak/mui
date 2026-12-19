@@ -21,7 +21,7 @@ import omui.entry.player;
 import mstudio.designer;
 import omui.lang.js;
 import omui.lang.ts;
-import mlibs.agent;
+import meng.agent;
 
 using namespace mcpplibs::mtest;
 using namespace omui;
@@ -234,7 +234,7 @@ static UTest cases{"site.design", [] {
         // The design the page ships, from what omui new wrote to the page it is.
         const Value exported = done("design.history.export", Value{}.set("out", (dir / "main.replay.xdef.json").generic_string()));
         const std::string replay_text = file_text(dir / "main.replay.xdef.json");
-        const auto replay = mlibs::agent::read_replay(replay_text, "main.replay.xdef.json");
+        const auto replay = meng::agent::read_replay(replay_text, "main.replay.xdef.json");
         expect(fatal(replay.has_value())) << (replay ? "" : replay.error());
         expect(replay->steps.front().texts.at("app/main.ts") == start && replay->steps.back().texts.at("app/main.ts") == page)
             << "from the page omui new leaves to the page as it ships";

@@ -66,8 +66,8 @@ world-agent = { implies = ["matter-agent", "rigid"], sources = ["src/rigid/agent
 
 [feature-deps.agent]
 mlibs.simulation = { path = "../../../../base/simulation" }
-mlibs.agent      = { path = "../../../../base/agent" }
-mlibs.control    = { path = "../../../../base/control" }
+meng.agent      = { path = "../../../magent" }
+"meng.agent.control"    = { path = "../../../magent/modules/control" }
 mlibs.json       = { path = "../../../../base/json" }
 openlifa.openas  = "0.2.1"
 

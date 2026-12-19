@@ -5,8 +5,8 @@ module meng.matter.lab;
 import std;
 import openas;
 import nlohmann.json;
-import mlibs.agent;
-import mlibs.control;
+import meng.agent;
+import meng.agent.control;
 import mlibs.geom;
 import mlibs.hash;
 import mlibs.image;
@@ -262,26 +262,26 @@ struct Lab::Screen {
 
 // ── `field` and `matter` to a session ─────────────────────────────────────────────
 
-class Lab::Stand final : public mlibs::agent::Subject {
+class Lab::Stand final : public meng::agent::Subject {
 public:
     enum class Of : std::uint8_t { field, matter };
     Stand(Lab& lab, Of of) noexcept : lab_(lab), of_(of) {}
 
     [[nodiscard]] std::string_view name() const noexcept override { return target().name(); }
     [[nodiscard]] std::string_view interface_name() const noexcept override { return target().interface_name(); }
-    [[nodiscard]] mlibs::agent::Capabilities capabilities() const noexcept override { return target().capabilities(); }
-    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override { return target().operations(); }
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override { return target().capabilities(); }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return target().operations(); }
     [[nodiscard]] std::string_view listing() const noexcept override { return target().listing(); }
-    [[nodiscard]] mlibs::control::Guide guide() const noexcept override { return target().guide(); }
-    [[nodiscard]] std::vector<mlibs::agent::Term> terms() const override { return target().terms(); }
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override { return target().guide(); }
+    [[nodiscard]] std::vector<meng::agent::Term> terms() const override { return target().terms(); }
     [[nodiscard]] std::uint64_t state_hash() const override { return target().state_hash(); }
     [[nodiscard]] std::string recorded_at() const override { return target().recorded_at(); }
     void poll() override { target().poll(); }
     // What changes the field changes the scene: held while another has claimed it.
-    void operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) override {
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override {
         const openas::Actor* const before = std::exchange(lab_.acting_, &request.actor);
         const auto entries = target().operations();
-        const auto entry = std::ranges::find(entries, operation, [](const mlibs::control::CatalogEntry& listed) { return listed.operation.name; });
+        const auto entry = std::ranges::find(entries, operation, [](const meng::agent::control::CatalogEntry& listed) { return listed.operation.name; });
         static const std::array<std::string, 1> scene{"scene"};
         const auto claim = entry != entries.end() && entry->operation.effect != openas::Effect::read ? lab_.held(scene) : std::nullopt;
         if (claim) answer.fail("conflict", lab_.held_text(*claim));
@@ -291,7 +291,7 @@ public:
     }
 
 private:
-    [[nodiscard]] mlibs::agent::Subject& target() const noexcept {
+    [[nodiscard]] meng::agent::Subject& target() const noexcept {
         if (of_ == Of::field) return *lab_.world_.field;
         return *lab_.world_.matter;
     }
@@ -363,16 +363,16 @@ std::expected<std::unique_ptr<Lab>, std::string> Lab::open(std::filesystem::path
     return lab;
 }
 
-std::vector<mlibs::agent::Subject*> Lab::subjects() { return {this, field_stand_.get(), matter_stand_.get(), &picture_}; }
+std::vector<meng::agent::Subject*> Lab::subjects() { return {this, field_stand_.get(), matter_stand_.get(), &picture_}; }
 
-std::shared_ptr<mlibs::agent::Facts> Lab::facts() {
-    if (!facts_) facts_ = mlibs::agent::Facts::kept_in(directory_ / ".lab" / "facts.jsonl");
+std::shared_ptr<meng::agent::Facts> Lab::facts() {
+    if (!facts_) facts_ = meng::agent::Facts::kept_in(directory_ / ".lab" / "facts.jsonl");
     return facts_;
 }
 
-std::unique_ptr<mlibs::agent::Session> Lab::session() {
-    return std::make_unique<mlibs::agent::SubjectSession>(
-        subjects(), mlibs::agent::SessionOptions{.actor = {openas::Kind::agent, std::format("session-{}", ++sessions_), {}}, .facts = facts()});
+std::unique_ptr<meng::agent::Session> Lab::session() {
+    return std::make_unique<meng::agent::SubjectSession>(
+        subjects(), meng::agent::SessionOptions{.actor = {openas::Kind::agent, std::format("session-{}", ++sessions_), {}}, .facts = facts()});
 }
 
 // ── sources into a world ──────────────────────────────────────────────────────
@@ -488,7 +488,7 @@ std::string Lab::state() { return std::format("{:016x}", state_hash()); }
 
 std::string Lab::recorded_at() const {
     const auto head = history_.resolve("HEAD");
-    return head ? std::format("{{\"commit\":{}}}", mlibs::agent::json_text(*head)) : std::string();
+    return head ? std::format("{{\"commit\":{}}}", meng::agent::json_text(*head)) : std::string();
 }
 
 std::uint64_t Lab::state_hash() const {
@@ -540,7 +540,7 @@ double Lab::now() const {
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-std::optional<mlibs::agent::Claim> Lab::held(std::span<const std::string> parts) const {
+std::optional<meng::agent::Claim> Lab::held(std::span<const std::string> parts) const {
     if (!acting_ || acting_->kind == openas::Kind::person || claims_.empty()) return std::nullopt;
     const std::string actor = openas::format(*acting_);
     const double at = now();
@@ -549,7 +549,7 @@ std::optional<mlibs::agent::Claim> Lab::held(std::span<const std::string> parts)
     return std::nullopt;
 }
 
-std::string Lab::held_text(const mlibs::agent::Claim& claim) const {
+std::string Lab::held_text(const meng::agent::Claim& claim) const {
     return std::format("`{}` is held by {}{} for {:.0f} s more: wait, ask it, or work on another part (lab.claims says who holds what)", claim.part, claim.actor,
                        claim.intent.empty() ? std::string() : std::format(" — \"{}\" —", claim.intent), std::max(0.0, claim.until - now()));
 }

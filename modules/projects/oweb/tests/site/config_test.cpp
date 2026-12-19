@@ -75,11 +75,11 @@ static UTest cases{"oweb.config", [] {
 
         // The command reads the same configuration; what the request states stands over it.
         oweb::Sites sites;
-        mlibs::agent::SubjectSession session({&sites});
+        meng::agent::SubjectSession session({&sites});
         std::ostringstream listed, tight, errors;
-        expect(mlibs::agent::command_line(session, std::vector<std::string_view>{"site.routes", "--site", site.generic_string()}, listed, errors) == 0) << errors.str();
+        expect(meng::agent::command_line(session, std::vector<std::string_view>{"site.routes", "--site", site.generic_string()}, listed, errors) == 0) << errors.str();
         expect(listed.str().find("\"/start/\"") < listed.str().find("\"/about/\"") && listed.str().contains("\"title\":\"Start here\"")) << listed.str();
-        expect(mlibs::agent::command_line(session, std::vector<std::string_view>{"site.build", "--site", site.generic_string(), "--out", scratch("stated-tight").generic_string(), "--readable", "100"},
+        expect(meng::agent::command_line(session, std::vector<std::string_view>{"site.build", "--site", site.generic_string(), "--out", scratch("stated-tight").generic_string(), "--readable", "100"},
                                           tight, errors) == 1);
         expect(tight.str().contains("over the budget of 100")) << tight.str();
     };
@@ -159,10 +159,10 @@ static UTest cases{"oweb.config", [] {
               "import { defineSite } from \"oweb/define\";\nexport default defineSite({ routes: [\n"
               "  { path: \"/\", page: \"web\" }, { path: \"/notes/\", source: \"pages/index.md\" }, { path: \"/start/\", source: \"pages/start.md\" }] });\n");
         oweb::Sites sites;
-        mlibs::agent::SubjectSession session({&sites});
+        meng::agent::SubjectSession session({&sites});
         const auto out = scratch("config-elsewhere-out");
         std::ostringstream made, errors;
-        expect(mlibs::agent::command_line(session,
+        expect(meng::agent::command_line(session,
                                           std::vector<std::string_view>{"site.build", "--site", site.generic_string(), "--config", (product / "oweb.config.ts").generic_string(), "--out",
                                                                         out.generic_string()},
                                           made, errors) == 0)

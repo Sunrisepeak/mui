@@ -33,9 +33,9 @@ struct Answered {
 };
 Answered asked(std::vector<std::string_view> words) {
     oweb::Sites sites;
-    mlibs::agent::SubjectSession session({&sites});
+    meng::agent::SubjectSession session({&sites});
     std::ostringstream out, errors;
-    Answered answered{mlibs::agent::command_line(session, words, out, errors), {}, errors.str()};
+    Answered answered{meng::agent::command_line(session, words, out, errors), {}, errors.str()};
     std::istringstream lines(out.str());
     for (std::string line; std::getline(lines, line);) {
         constexpr std::string_view head = R"({"kind":"data","data":)";
@@ -56,10 +56,10 @@ std::string field(const Answered& answered, std::string_view name) {
 static UTest cases{"oweb.doors", [] {
     "the command's tree and its agent sheets agree by cmdline's own check (D-324)"_test = [] {
         oweb::Sites sites;
-        mlibs::agent::SubjectSession session({&sites});
+        meng::agent::SubjectSession session({&sites});
         std::ostringstream out, errors;
         const std::vector<std::string_view> words{"--agent-skill-check"};
-        expect(eq(mlibs::agent::command_line(session, words, out, errors), 0) && out.str().empty()) << out.str();
+        expect(eq(meng::agent::command_line(session, words, out, errors), 0) && out.str().empty()) << out.str();
     };
 
     "the command reads a site as built as it reads its source: the same routes, the same page, the same sections found"_test = [] {

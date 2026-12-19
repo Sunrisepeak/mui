@@ -2,7 +2,7 @@
 // mesh and the crowd meng.nav (Recast & Detour under this package's contract) holds — build the mesh from
 // triangles, ask a path, a ray or the nearest place on it, add walkers and send them, place obstacles and links,
 // step, return to a frame, ask what would be. ops-gen makes the table (src/agent/catalog.cppm) and the
-// listings (src/agent/nav.ops.json, nav.ops.md); effects are openas's, admission is mlibs.control's. A walker, an
+// listings (src/agent/nav.ops.json, nav.ops.md); effects are openas's, admission is meng.agent.control's. A walker, an
 // obstacle and a link are each named by its id (a number); places are the world's metres, [x, y, z] with y up.
 import { defineOps } from "mlibs/define";
 

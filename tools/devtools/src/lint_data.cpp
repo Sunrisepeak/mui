@@ -4,7 +4,7 @@ module mlibs.devtools.lint;
 
 import std;
 import tomlplusplus;
-import mlibs.control.gen;
+import mlibs.ops;
 import mlibs.json;
 import mlibs.xdef.tool;
 import mlibs.devtools.repos;
@@ -276,7 +276,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             if (catalog.ends_with(".ts")) {
                 for (auto& name : all_matches(text, operation_in_catalog())) listed.insert(std::move(name));
                 // Its outputs, where the catalog says beside it, are what ops-gen makes of it now.
-                const auto read = mlibs::control::gen::read_catalog_file(root / path_of(catalog));
+                const auto read = mlibs::ops::read_catalog_file(root / path_of(catalog));
                 if (!read) {
                     add("ops", catalog, read.error().empty() ? std::string("does not read") : read.error().front());
                     continue;
@@ -290,9 +290,9 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
                         add("ops", utf8_of(file.lexically_relative(root)),
                             std::format("not what {} makes now: ops-gen {} --out {}", file_name(catalog), catalog, utf8_of(out.lexically_relative(root))));
                 };
-                if (!read->module.empty()) current(out / path_of(read->partition + ".cppm"), mlibs::control::gen::emit_catalog_cpp(*read, file_name(catalog)));
-                current(out / path_of(read->product + ".ops.json"), mlibs::control::gen::emit_catalog_json(*read));
-                current(out / path_of(read->product + ".ops.md"), mlibs::control::gen::emit_catalog_markdown(*read));
+                if (!read->module.empty()) current(out / path_of(read->partition + ".cppm"), mlibs::ops::emit_catalog_cpp(*read, file_name(catalog)));
+                current(out / path_of(read->product + ".ops.json"), mlibs::ops::emit_catalog_json(*read));
+                current(out / path_of(read->product + ".ops.md"), mlibs::ops::emit_catalog_markdown(*read));
                 continue;
             }
             try {
@@ -371,7 +371,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             return false;
         };
         static const std::regex heading(R"((^|\n)#{2,3} Agent surface\b)");
-        static const std::regex suite(R"((^|\n)\s*import\s+mlibs\.agent\.cts\s*;)");
+        static const std::regex suite(R"((^|\n)\s*import\s+meng\.agent\.cts\s*;)");
         std::vector<std::pair<std::string, Declared>> ordered(declared.begin(), declared.end());
         std::ranges::sort(ordered, {}, [](const auto& entry) { return entry.second.member; });
         for (const auto& [name, one] : ordered) {
@@ -413,7 +413,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
                 });
                 if (!run)
                     add("agent-surface", where,
-                        "is a subject no test runs the contract suite on (import mlibs.agent.cts; contract::run(probe)): in its own tests, or in those of a member that takes it");
+                        "is a subject no test runs the contract suite on (import meng.agent.cts; contract::run(probe)): in its own tests, or in those of a member that takes it");
             } else if (text == "tool") {
                 if (!catalogs()) add("agent-surface", where, "is a tool without a catalog (<product>.ops.xdef.ts)");
             } else if (table && table->size() == 1 && table->get("part") && table->get("part")->value<std::string>()) {

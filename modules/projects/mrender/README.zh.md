@@ -39,7 +39,7 @@ expect(eq(cpu.object_at(100, 56, 200), std::uint32_t{2}), std::source_location::
 
 ## Agent 面
 
-Agent 内核（`mlibs.agent`）的两个主体：帧（`frame.layers`、`frame.capture`、`frame.at`：一个像素回到它的层与对象的链；[目录](frame/frame.ops.xdef.ts)）与命令 `mrender`（`device.describe`、`effect.check`、`effect.preview`、`conformance.run`、`model.look`、`fidelity.run`；[目录](tool/mrender.ops.xdef.ts)，`mrender mcp`）。两者都回答 `describe`；完整的表：[frame](frame/README.md#agent-surface)、[tool](tool/README.md)。
+Agent 内核（`meng.agent`）的两个主体：帧（`frame.layers`、`frame.capture`、`frame.at`：一个像素回到它的层与对象的链；[目录](frame/frame.ops.xdef.ts)）与命令 `mrender`（`device.describe`、`effect.check`、`effect.preview`、`conformance.run`、`model.look`、`fidelity.run`；[目录](tool/mrender.ops.xdef.ts)，`mrender mcp`）。两者都回答 `describe`；完整的表：[frame](frame/README.md#agent-surface)、[tool](tool/README.md)。
 
 ## 包
 

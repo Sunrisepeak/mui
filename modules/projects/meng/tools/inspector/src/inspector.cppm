@@ -30,7 +30,7 @@ using namespace omui;  // the framework it is written in
 
 struct Options {
     std::string           app;          // the application to inspect; empty: the first other one that listens
-    std::filesystem::path directory = agent::default_directory();
+    std::filesystem::path directory = omui::agent::default_directory();
     seconds               poll{0.25};   // how often frames, clock and pipeline are read
     std::string           self = "org.openmui.inspector";  // never inspects itself
 };

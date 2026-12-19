@@ -1,0 +1,17 @@
+# STATUS — magent
+
+This repository's open tasks and reds, at most 200 lines; a row a task (at most 600 characters, with its evidence). Dated facts; what is done is in the commits. Started 2026-12-20, when the kernel left mlibs.
+
+## Tasks
+
+| Task | State | Evidence and what is left |
+|---|---|---|
+| The repository (design 2026-12-20) | done | `mlibs.agent`, `mlibs.control` and `mlibs.agent.cts` became `meng.agent`, `meng.agent.control` and `meng.agent.cts`, with their history; every consumer moved in the same commit, no alias kept (lint `legacy-import`); the operation catalogs' generator stays mlibs' as `mlibs.ops` |
+| The standard | to do | the operation catalog's format (`ops`), the subject contract and the six primitives proposed to openas as additions, one pull request each; the kernel then cites their sections |
+| An example of its own | to do | `examples/`: a program with one subject and its catalog, served as a command line and MCP, run by CI |
+| A benchmark | to do | a request's round trip, MCP's calls a second, and what the `agent` feature adds to a program's size |
+| Version 1 | to do | the conditions for freezing the API: the standard's sections cited, a consumer outside the system, the benchmark in place |
+
+## Reds
+
+None open.

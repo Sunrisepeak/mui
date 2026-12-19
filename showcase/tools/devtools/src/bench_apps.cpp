@@ -1035,7 +1035,7 @@ private:
     std::optional<x11::Display::Pointer> from_;
 };
 
-// An omui side's agent endpoint (mlibs.agent's local connection, openmui.tree@0.1's lines): a notch of the wheel
+// An omui side's agent endpoint (meng.agent's local connection, openmui.tree@0.1's lines): a notch of the wheel
 // sent as the person's input (`input`, a 40 px wheel event where the window's middle is), answered after the frame
 // that took it. Requests are not waited for: one a frame, their answers read as they come.
 class Endpoint {

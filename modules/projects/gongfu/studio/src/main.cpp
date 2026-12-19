@@ -1,5 +1,5 @@
 // gongfu-studio — making fighters from the command line, for people, agents and CI (D-61): gongfu.studio's subject
-// `gongfu` behind the tool kernel's entries (mlibs.agent:host, T0). Its operations are the catalog's
+// `gongfu` behind the tool kernel's entries (meng.agent:host, T0). Its operations are the catalog's
 // (gongfu.ops.xdef.ts); words without names are a request's parameters in the catalog's order:
 //
 //   gongfu-studio fighter.bake  <dir>      writes each <name>.boxes.gongfu.toml in <dir>
@@ -19,9 +19,9 @@ import gongfu.studio;
 
 int main(int argc, char** argv) {
     gongfu::studio::Studio studio;
-    mlibs::agent::SubjectSession session({&studio}, {.command_line = true});
+    meng::agent::SubjectSession session({&studio}, {.command_line = true});
     const std::vector<std::string_view> arguments(argv + 1, argv + argc);
     if (!arguments.empty() && arguments.front() == "mcp")
-        return mlibs::agent::serve_mcp(session, std::cin, std::cout, {.name = "gongfu-studio", .version = "0.1.0"});
-    return mlibs::agent::command_line(session, arguments, std::cout, std::cerr);
+        return meng::agent::serve_mcp(session, std::cin, std::cout, {.name = "gongfu-studio", .version = "0.1.0"});
+    return meng::agent::command_line(session, arguments, std::cout, std::cerr);
 }

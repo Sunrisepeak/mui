@@ -620,7 +620,7 @@ export declare function defineWorld(world: World): Defined<"world">;
 
 std::string_view foundation_define_types() {
     return R"ts(// mlibs/define — the foundation's data formats written as TypeScript data
-// modules (D-139, D-209): an operation catalog (mlibs.control.gen), a project's
+// modules (D-139, D-209): an operation catalog (mlibs.ops), a project's
 // identity (mlibs.project). A module's default export is one define call.
 
 /** What a define call makes: the document of one kind, evaluated to JSON. */

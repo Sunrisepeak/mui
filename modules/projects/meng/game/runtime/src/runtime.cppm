@@ -2,7 +2,7 @@
 //
 // A game is the engine's: its state, its fixed steps, its rules. It runs
 // without omui — a server, a thousand playtests, CI — and is a subject of the
-// agent kernel (mlibs.agent) from its own data: its state is explicit and
+// agent kernel (meng.agent) from its own data: its state is explicit and
 // hashed, what a player is shown is a projection the game writes, an agent
 // plays through the same actions a person does, held to a tier (how soon
 // after what it saw, how often), and time is the game's steps: stepped,
@@ -23,16 +23,16 @@
 //       static constexpr std::array<Task, 1>    tasks{{{"jump-once", "Jump and land", jump_once}}};
 //   };
 //   meng::runtime::Runtime<Play> game(initial);
-//   mlibs::agent::Endpoint endpoint({.name = "breakout", .session = [&] {
-//       return std::make_unique<mlibs::agent::SubjectSession>(std::vector<mlibs::agent::Subject*>{&game}); }});
+//   meng::agent::Endpoint endpoint({.name = "breakout", .session = [&] {
+//       return std::make_unique<meng::agent::SubjectSession>(std::vector<meng::agent::Subject*>{&game}); }});
 //   → {"op":"world.observe"}  → {"op":"world.act","seen":120,"buttons":[0],"axis":[1]}  → {"op":"world.step","steps":12}
 //   → {"op":"world.branch","steps":240,"axis":[-1]}     what would be, the game untouched
 export module meng.runtime;
 
 import std;
 import openas;
-import mlibs.control;
-import mlibs.agent;
+import meng.agent.control;
+import meng.agent;
 import mlibs.json;
 import mlibs.simulation;
 import meng.input;
@@ -174,7 +174,7 @@ struct Options {
 };
 
 template <Playable G>
-class Runtime final : public mlibs::agent::Subject {
+class Runtime final : public meng::agent::Subject {
 public:
     using State = typename G::State;
     using Input = typename G::Input;
@@ -227,14 +227,14 @@ public:
     // ── the game as a subject ─────────────────────────────────────────────
     [[nodiscard]] std::string_view name() const noexcept override { return "world"; }
     [[nodiscard]] std::string_view interface_name() const noexcept override { return "meng.world@0.1"; }
-    [[nodiscard]] mlibs::agent::Capabilities capabilities() const noexcept override {
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override {
         return {.observation = true, .control = true, .time = true, .causes = false, .preview = true, .history = false};
     }
-    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override { return catalog; }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return catalog; }
     [[nodiscard]] std::string_view listing() const noexcept override { return meng::runtime::listing; }
     // What a game hosted here is, and the tasks to begin with: the game's own first (G::tasks, each move
     // written as the requests that play it), then the runtime's. What is returned stays valid while the game does.
-    [[nodiscard]] mlibs::control::Guide guide() const noexcept override {
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override {
         const std::span<const Task> own = said_tasks();
         const std::string_view rules = said_about();
         if (own.empty() && rules.empty()) return meng::runtime::guide;
@@ -265,8 +265,8 @@ public:
         return {about_, tasks_};
     }
     // What the game names, for `find`: its controls, each with the request that holds it.
-    [[nodiscard]] std::vector<mlibs::agent::Term> terms() const override {
-        std::vector<mlibs::agent::Term> out;
+    [[nodiscard]] std::vector<meng::agent::Term> terms() const override {
+        std::vector<meng::agent::Term> out;
         for (const Control& control : said_controls()) {
             // And what it is — a button, an axis, the pointer — for one who asks what the buttons mean.
             const std::string what = control.button >= 0 ? std::format("button {}", control.button)
@@ -279,7 +279,7 @@ public:
     }
     [[nodiscard]] std::uint64_t state_hash() const override { return G::checksum(timeline_.state()); }
 
-    void operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) override {
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override {
         if (operation == "world.observe") return answer.data(view(timeline_.state(), timeline_.frame()));
         if (operation == "world.state") return answer.data(status());
         if (operation == "world.act") return act(request, answer);
@@ -291,7 +291,7 @@ public:
 private:
     [[nodiscard]] std::string view(const State& state, std::int64_t frame) const {
         return std::format("{{\"frame\":{},\"hash\":\"{:016x}\",\"over\":{},\"tier\":{},\"view\":{}}}", frame, G::checksum(state), G::over(state),
-                           mlibs::agent::json_text(lane_.tier().name), G::observe(state, lane_.tier().full_view));
+                           meng::agent::json_text(lane_.tier().name), G::observe(state, lane_.tier().full_view));
     }
     [[nodiscard]] static constexpr std::string_view said_about() noexcept {
         if constexpr (SaysAbout<G>) return G::about;
@@ -321,14 +321,14 @@ private:
         if (const std::span<const Control> controls = said_controls(); !controls.empty()) {
             out += ",\"controls\":[";
             for (std::size_t index = 0; index < controls.size(); ++index)
-                out += std::format("{}{{\"name\":{},\"summary\":{},\"act\":{{{}}}}}", index ? "," : "", mlibs::agent::json_text(controls[index].name),
-                                   mlibs::agent::json_text(controls[index].summary), held_alone(controls[index]));
+                out += std::format("{}{{\"name\":{},\"summary\":{},\"act\":{{{}}}}}", index ? "," : "", meng::agent::json_text(controls[index].name),
+                                   meng::agent::json_text(controls[index].summary), held_alone(controls[index]));
             out += ']';
         }
         return out + "}";
     }
     // A player's actions as a request writes them: `buttons` held (their indices), `axis` (−1 … 1 each), `pointer` ([x, y], 0 … 1).
-    [[nodiscard]] static std::expected<meng::Actions, std::string> actions_of(const mlibs::agent::Request& request) { return actions_of(request.document->root()); }
+    [[nodiscard]] static std::expected<meng::Actions, std::string> actions_of(const meng::agent::Request& request) { return actions_of(request.document->root()); }
     [[nodiscard]] static std::expected<meng::Actions, std::string> actions_of(const mlibs::json::Node& request) {
         meng::Actions actions;
         for (const auto& button : request["buttons"].items()) {
@@ -354,7 +354,7 @@ private:
         return actions;
     }
 
-    void act(const mlibs::agent::Request& request, mlibs::agent::Answer& answer) {
+    void act(const meng::agent::Request& request, meng::agent::Answer& answer) {
         auto actions = actions_of(request);
         if (!actions) return answer.fail(openas::error_code::invalid_argument, actions.error());
         // The lane counts steps as they are played (the step that makes frame f + 1 is step f). A request arrives
@@ -371,7 +371,7 @@ private:
         answer.data(std::format("{{\"effective\":{},\"frame\":{}}}", *due + 1, timeline_.frame()));
     }
 
-    void play(const mlibs::agent::Request& request, mlibs::agent::Answer& answer) {
+    void play(const meng::agent::Request& request, meng::agent::Answer& answer) {
         if (options_.stepping != Stepping::agent)
             return answer.fail(openas::error_code::refused, "this game is stepped by its owner's clock, not by requests");
         const std::int64_t steps = request["steps"].integer().value_or(1);
@@ -420,7 +420,7 @@ private:
         return std::nullopt;
     }
 
-    void seek(const mlibs::agent::Request& request, mlibs::agent::Answer& answer) {
+    void seek(const meng::agent::Request& request, meng::agent::Answer& answer) {
         const auto frame = request["frame"].integer();
         if (!frame) return answer.fail(openas::error_code::invalid_argument, "`frame`: the step to return to");
         if (!seek(*frame))
@@ -431,7 +431,7 @@ private:
         answer.data(status());
     }
 
-    void branch(const mlibs::agent::Request& request, mlibs::agent::Answer& answer) const {
+    void branch(const meng::agent::Request& request, meng::agent::Answer& answer) const {
         auto actions = actions_of(request);
         if (!actions) return answer.fail(openas::error_code::invalid_argument, actions.error());
         const std::int64_t steps = request["steps"].integer().value_or(1);
@@ -503,7 +503,7 @@ private:
     mutable std::string                       about_;
     mutable std::vector<std::string>          step_texts_;
     mutable std::vector<std::string_view>     steps_;
-    mutable std::vector<mlibs::control::Task> tasks_;
+    mutable std::vector<meng::agent::control::Task> tasks_;
 };
 
 }  // namespace meng::runtime

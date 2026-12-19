@@ -2,7 +2,7 @@ module oweb;
 
 import std;
 import mcpplibs.os;
-import mlibs.control.gen;
+import mlibs.ops;
 import mlibs.delivery;
 import mlibs.image;
 import mlibs.markdown;
@@ -798,13 +798,13 @@ std::expected<std::string, std::string> source_text(const std::filesystem::path&
     // catalog is carried with it (what the generator wrote of oweb.ops.xdef.ts when the command was built).
     if (route.reference == own_catalog) return std::string(oweb_reference);
     const std::filesystem::path file = site / mcpplibs::os::fs::from_utf8(route.reference);
-    const auto catalog = mlibs::control::gen::read_catalog_file(file);
+    const auto catalog = mlibs::ops::read_catalog_file(file);
     if (!catalog) {
         std::string problems;
         for (const std::string& problem : catalog.error()) problems += std::format("\n  {}", problem);
         return std::unexpected(std::format("the route `{}`: {} is no operation catalog:{}", route.path, utf8(file), problems));
     }
-    return mlibs::control::gen::emit_catalog_markdown(*catalog);
+    return mlibs::ops::emit_catalog_markdown(*catalog);
 }
 
 namespace {

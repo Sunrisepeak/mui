@@ -1,10 +1,10 @@
 // RC3.10's bar (plan §4.5, D-204): one workspace designs an interface and an animation together, headless. The
 // interface's adapter (mstudio.designer's view documents) and hanim's (animation documents) are mounted side by side in
-// mlibs.agent's Workspace under one history (mstudio.workspace's Design): the workspace keeps the adapter's contract
+// meng.agent's Workspace under one history (mstudio.workspace's Design): the workspace keeps the adapter's contract
 // itself; an agent's edit to both is one commit; a branch and a switch move both; a revert puts both back; a refusal
 // in one domain leaves the other's files as they were.
 import std;
-import mlibs.agent.cts;
+import meng.agent.cts;
 import mlibs.json;
 import mstudio.workspace;
 import omui.ui.base;
@@ -12,8 +12,8 @@ import mcpplibs.mtest;
 import mcpplibs.os;
 
 using namespace mcpplibs::mtest;
-namespace agent = mlibs::agent;
-namespace contract = mlibs::agent::cts;
+namespace agent = meng::agent;
+namespace contract = meng::agent::cts;
 
 namespace {
 

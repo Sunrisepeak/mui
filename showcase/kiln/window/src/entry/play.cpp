@@ -8,7 +8,7 @@
 // Exit 0 done, 1 a request failed (said why), 2 a wrong command. The program is the runtime's
 // (meng.runtime.lines); what is Kiln's is the cavern it begins and what stands beside the game.
 import std;
-import mlibs.agent;
+import meng.agent;
 import meng.runtime.lines;
 import showcase.kiln;
 

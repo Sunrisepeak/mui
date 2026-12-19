@@ -3,62 +3,62 @@
 export module mstudio.designer:catalog;
 
 import std;
-import mlibs.control;
+import meng.agent.control;
 
 export namespace mstudio::designer::ops {
 
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_design_begin{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_design_begin{{
     {"intent", "string", "what the session is doing: \"a subscription settings page\"", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_design_pace{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_design_pace{{
     {"pace", "number", "1 as made; 0.25 to 4", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 3> parameters_design_locate{{
+inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_design_locate{{
     {"node", "node", "a node's id: where it was built", true},
     {"path", "string", "a script or module, as design.sources names it", true},
     {"line", "integer", "a line of it, from 1: the nodes built there", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 3> parameters_design_edit{{
+inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_design_edit{{
     {"path", "string", "a script or a module it imports, as design.sources names it", false},
     {"text", "string", "its whole new text", false},
     {"say", "string", "what the step does, in words: its commit's message, its caption in the film and the replay (what it did, mechanically, when absent)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 3> parameters_design_set{{
+inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_design_set{{
     {"node", "node", "a node a script built", false},
     {"props", "json", "{name: value} as its contract names them (snapshot, design.api); null takes one out", false},
     {"say", "string", "what the step does, in words: its commit's message, its caption in the film and the replay (what it did, mechanically, when absent)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 4> parameters_design_insert{{
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_design_insert{{
     {"parent", "node", "the node whose builder call gets the child", false},
     {"code", "string", "the element: text({ id: \"help\", text: \"Help\" })", false},
     {"index", "integer", "before the child at this index (last when absent)", true},
     {"say", "string", "what the step does, in words: its commit's message, its caption in the film and the replay (what it did, mechanically, when absent)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_design_remove{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_design_remove{{
     {"node", "node", "a node a script built", false},
     {"say", "string", "what the step does, in words: its commit's message, its caption in the film and the replay (what it did, mechanically, when absent)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 4> parameters_design_preview{{
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_design_preview{{
     {"edits", "json", "[{path, text}]: sources and their whole new texts", true},
     {"path", "string", "one source (with text)", true},
     {"text", "string", "its whole new text", true},
     {"split", "bool", "the design now beside the preview, each half the window, rather than the preview half seen over it", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_design_variants{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_design_variants{{
     {"brief", "string", "what the variants answer: \"how the plan cards look\"", false},
     {"variants", "json", "2 to 6 of {name, edits: [{path, text}]}", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_design_variants_pick{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_design_variants_pick{{
     {"name", "string", "a variant on the board", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 5> parameters_design_film{{
+inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_design_film{{
     {"branch", "string", "whose commits (the one designed on when absent)", true},
     {"out", "path", "where the frames and the description go (.omui/design/film/<branch>)", true},
     {"fps", "integer", "frames a second, 1 … 60 (30; the script's when it says)", true},
     {"seconds", "number", "a step's time on screen where the script does not say, 0.2 … 10 (1.5)", true},
     {"script", "path", "the film's script, edited (.omui/design/film/<branch>.film.xdef.json)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 6> parameters_design_show{{
+inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_design_show{{
     {"branch", "string", "whose commits (the one designed on when absent)", true},
     {"out", "path", "the timeline (.omui/design/film/<branch>.show.timeline.xdef.json)", true},
     {"direction", "path", "the director's rules, direction@1 (<branch>.direction.xdef.json beside the steps when there is one)", true},
@@ -66,60 +66,60 @@ inline constexpr std::array<mlibs::control::Parameter, 6> parameters_design_show
     {"replay", "path", "measure a replay's steps instead (replay@1, as a release ships it); the timeline is written beside it", true},
     {"pace", "bool", "with `replay`: each step's time on screen made its beat's length, written back into the replay (what a page playing it goes by)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 4> parameters_design_timeline{{
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_design_timeline{{
     {"show", "bool", "false puts it away (shown by default)", true},
     {"at", "string", "see this commit (an id, a tag, a branch, name~n)", true},
     {"step", "integer", "go this many commits back (negative) or forward in time", true},
     {"pictures", "bool", "make pictures for the latest twelve commits without one", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_design_history{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_design_history{{
     {"branch", "string", "whose commits (the one designed on when absent)", true},
     {"limit", "integer", "at most this many (50)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_design_history_commit{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_design_history_commit{{
     {"message", "string", "what this state of the design is", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_design_history_branch{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_design_history_branch{{
     {"name", "string", "letters, digits, - _ . /", false},
     {"at", "string", "a branch, a tag, a commit (an id, or a name~n)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_design_history_switch{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_design_history_switch{{
     {"to", "string", "a branch, a tag or a commit (an id, or name~n)", false},
     {"force", "bool", "drop changes not committed", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_design_history_revert{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_design_history_revert{{
     {"to", "string", "a commit: an id, a tag, a branch, or name~n (HEAD~2: two commits back)", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_design_history_diff{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_design_history_diff{{
     {"from", "string", "a commit (HEAD when absent)", true},
     {"to", "string", "a commit (what runs now when absent)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_design_history_merge{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_design_history_merge{{
     {"from", "string", "a branch (or a commit)", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_design_history_tag{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_design_history_tag{{
     {"name", "string", "letters, digits, - _ . /", false},
     {"at", "string", "a commit", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 4> parameters_design_history_export{{
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_design_history_export{{
     {"branch", "string", "whose commits (the one designed on when absent)", true},
     {"out", "path", "the file (.omui/design/<branch>.replay.xdef.json)", true},
     {"seconds", "number", "a step's time on screen where the script does not say, 0.2 … 10 (1.5)", true},
     {"script", "path", "the film's script, edited (.omui/design/film/<branch>.film.xdef.json)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 4> parameters_design_expect{{
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_design_expect{{
     {"say", "string", "the expectation in the person's words", true},
     {"query", "json", "the nodes it means: {\"id\": \"save\", \"state\": \"disabled\"}", true},
     {"absent", "bool", "they must not be there", true},
     {"motion", "json", "{act: {node, action, args?}, node, measure: height|width|x|y, within_ms: [least, most], overshoot: 0.1}", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_design_feedback{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_design_feedback{{
     {"on", "bool", "on (true) or off (false)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_design_save_scenario{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_design_save_scenario{{
     {"name", "string", "the scenario's name, no path", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_design_replay{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_design_replay{{
     {"name", "string", "a scenario design.save_scenario saved", false},
 }};
 inline constexpr std::array<std::string_view, 1> examples_design_begin{{
@@ -172,42 +172,42 @@ inline constexpr std::array<std::string_view, 1> examples_design_commit{{
 }};
 
 // Design a running application live: its sources and API, edits run at once with their state kept, expectations checked, the person's turn kept as a test, edits written back to the TypeScript sources. With Meng Studio in the project, `omui dev` starts its development player and the application is its own designer (D-149): over MCP each operation is a `design_*` tool of `mstudio mcp`, over the protocol `invoke` with the verb, and `mstudio agent <verb> <app>` from a command line.
-inline constexpr std::array<mlibs::control::CatalogEntry, 35> catalog{{
-    {{"design.begin", openas::Effect::reversible, false}, "Begins a design session with what it is for: the intent shown by your presence, the state it begins from kept as a commit, and every step after (each edit, set, insert, remove is a commit of its own) saying it", parameters_design_begin, "json", mlibs::control::Cost::bounded, "none: it only names what follows; design.history.revert takes the steps back", false, false, false, examples_design_begin},
-    {{"design.pace", openas::Effect::reversible, false}, "How fast the design steps are seen: their presentation's time scaled (0.25 … 4; 2 is twice as fast, 0.5 slower for a person to follow); the person's own motion level still holds", parameters_design_pace, "json", mlibs::control::Cost::instant, "design.pace with the pace it answered before", false, false, false, {}},
-    {{"design.sources", openas::Effect::read, false}, "The scripts the application is made of: each one's path, language and the text it runs now (edited, or its file's), and the modules they import", {}, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_design_sources},
-    {{"design.api", openas::Effect::read, false}, "How the scripts are written here: each language's API over this application's components — every builder with its properties (types, choices), handlers and actions, and the functions of the module — read before writing an edit", {}, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_design_api},
-    {{"design.locate", openas::Effect::read, false}, "Between a node and its source, either way: given `node`, the line of the script that built it (its path as design.sources names it, line, column, the line's text); given `path` and `line`, the nodes built on that line", parameters_design_locate, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_design_locate},
-    {{"design.edit", openas::Effect::reversible, false}, "Runs new text as a script, at once, its state kept: the semantic changes it made and how long it took — or its problems, with their lines, and nothing changed. The edit stays until design.commit writes it to the file or design.discard drops it", parameters_design_edit, "json", mlibs::control::Cost::bounded, "design.edit with the text before, or design.discard", false, false, false, {}},
-    {{"design.set", openas::Effect::reversible, false}, "Sets properties of a node by editing the builder call that built it (design.locate): each value written where the property is, or added to its object — the rest of the source as it was — then run as design.edit runs an edit: the semantic changes, and the lines it changed", parameters_design_set, "json", mlibs::control::Cost::bounded, "design.set with the values before, or design.discard", false, false, false, examples_design_set},
-    {{"design.insert", openas::Effect::reversible, false}, "Adds an element, written as the script's language writes it, among the children of a node's builder call (at an index, or last), laid out as its siblings are; run as design.edit runs an edit", parameters_design_insert, "json", mlibs::control::Cost::bounded, "design.remove the node it added, or design.discard", false, false, false, examples_design_insert},
-    {{"design.remove", openas::Effect::reversible, false}, "Takes a node's builder call out of the list of children it is in (with its comma, and its line when it had one); run as design.edit runs an edit. A node built outside a list (a function's result, a condition) is refused: edit the code around it", parameters_design_remove, "json", mlibs::control::Cost::bounded, "design.insert its code again, or design.discard", false, false, false, examples_design_remove},
-    {{"design.preview", openas::Effect::reversible, false}, "Shows what edits would make, without making them: the application again in an unseen stand-in running the new texts, its picture laid half seen over what the person sees, with the semantic changes it would bring; design.preview.accept makes it a step, design.preview.reject lets it go. For one structural change that is the person's to decide (`split` puts it side by side); the person accepts or rejects", parameters_design_preview, "json", mlibs::control::Cost::heavy, "design.preview.reject", false, false, false, {}},
-    {{"design.preview.accept", openas::Effect::reversible, false}, "The preview shown made real: its texts run at once, as a step of the design (a commit)", {}, "json", mlibs::control::Cost::bounded, "design.history.revert to HEAD~1", false, false, false, {}},
-    {{"design.preview.reject", openas::Effect::reversible, false}, "The preview shown let go: nothing changed", {}, "json", mlibs::control::Cost::instant, "design.preview again", false, false, false, {}},
-    {{"design.variants", openas::Effect::reversible, false}, "Several ways for a choice of taste (style, layout): each variant run in a stand-in, kept as a branch of the design's history (variant/<name>) with its picture, and laid out side by side on a board for the person to pick; nothing the person sees changes until one is picked. 2 to 6 stand-ins for a matter of taste: the person picks, and the choice is not made for them", parameters_design_variants, "json", mlibs::control::Cost::heavy, "design.variants.close", false, false, false, {}},
-    {{"design.variants.pick", openas::Effect::reversible, false}, "The variant chosen from the board: its texts run at once as a step of the design, and the board goes", parameters_design_variants_pick, "json", mlibs::control::Cost::bounded, "design.history.revert to HEAD~1", false, false, false, {}},
-    {{"design.variants.close", openas::Effect::reversible, false}, "The board put away, nothing picked (the variants stay as branches)", {}, "json", mlibs::control::Cost::instant, "design.variants again, or design.history.switch to a variant's branch", false, false, false, {}},
-    {{"design.film", openas::Effect::reversible, false}, "The design's history as a film: a branch's commits from its first, each run in an unseen twin of the application as a design edit runs (its presentation) under a caption saying what the step was, drawn frame by frame — the frames (PNG) and a video description beside them, which `video render` (or `mstudio design film`) makes a WebM of. It follows the film's script (<branch>.film.xdef.json, written beside the film when it is first made): each step's caption, time on screen, whether it is kept, and a camera on a node or a region, eased from the last", parameters_design_film, "json", mlibs::control::Cost::heavy, "delete the directory it names", false, false, false, {}},
-    {{"design.show", openas::Effect::reversible, false}, "The design's history as a show (FE4, D-282): each step the film's script keeps run in an unseen twin of the application, its beat measured — the regions of the picture it changed, its nodes by what happened to them (added, removed, words, place, the rest), how long it is seen to move presented at pace 1 (the page paces its beat by it), its caption — and hanim's director makes the show's timeline of them: how long each beat lasts (a beat with no visible change 0.3 s, its words joined to the next), where the camera looks (pushed in on a small change, kept for a place close by), the transition into each step. Written as a timeline (<branch>.show.timeline.xdef.json) that the film and the page play; the rules are <branch>.direction.xdef.json beside the script, or every default", parameters_design_show, "json", mlibs::control::Cost::heavy, "delete the file it names; a paced replay: export it again (design.history.export)", false, false, false, {}},
-    {{"design.timeline", openas::Effect::reversible, false}, "The design's history and its time in one picture, shown over the application (D-151): a lane for each branch, its commits by when they were made with their pictures; a commit pressed is seen, ◀ ▶ go through time, two compared. Answers the same as data; `at` sees a commit, `step` goes back or forward, `pictures` makes the latest commits' pictures in stand-ins", parameters_design_timeline, "json", mlibs::control::Cost::bounded, "design.timeline at the commit seen before", false, false, false, examples_design_timeline},
-    {{"design.history", openas::Effect::read, false}, "The design's history (D-151): the branch designed on, every branch and tag at its commit, a branch's commits newest first (message, who, when, the semantic tree's hash), and whether what runs now has changes not committed", parameters_design_history, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_design_history},
-    {{"design.history.commit", openas::Effect::reversible, false}, "Keeps the design as it runs now — every source's text — as a commit on the branch designed on, under .omui/design/ beside the application (not git's: mstudio design sync carries it there)", parameters_design_history_commit, "json", mlibs::control::Cost::bounded, "design.history.revert to the commit before", false, false, false, {}},
-    {{"design.history.branch", openas::Effect::reversible, false}, "A new branch at a commit (the one designed on when absent), to try another way without losing this one; the design stays on its branch until design.history.switch", parameters_design_history_branch, "json", mlibs::control::Cost::instant, "none: a branch is a name for a commit; it changes no design", false, false, false, {}},
-    {{"design.history.switch", openas::Effect::reversible, false}, "Designs on another branch — or shows any commit — its texts running at once, each changed source shown changing as a design edit; changes not committed are refused unless `force` drops them. A commit seen leaves the branch where it was (`detached`)", parameters_design_history_switch, "json", mlibs::control::Cost::bounded, "design.history.switch back", false, false, false, {}},
-    {{"design.history.revert", openas::Effect::reversible, false}, "The design back as it was at a commit: its texts run at once, and kept as a new commit on the branch (nothing in the history is lost)", parameters_design_history_revert, "json", mlibs::control::Cost::bounded, "design.history.revert to the commit it made the step from", false, false, false, {}},
-    {{"design.history.diff", openas::Effect::read, false}, "What changed between two states of the design, source by source: the first line that differs, the lines before and after; from a commit (HEAD) to another, or to what runs now", parameters_design_history_diff, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_design_history_diff},
-    {{"design.history.merge", openas::Effect::reversible, false}, "Another branch's changes brought into this one, line by line from their common commit: each side's own changes taken, the same change once; if both changed the same lines nothing is merged and the sources are named. Merged, it runs at once and is a commit of both", parameters_design_history_merge, "json", mlibs::control::Cost::bounded, "design.history.revert to HEAD~1", false, false, false, {}},
-    {{"design.history.tag", openas::Effect::reversible, false}, "A name for a commit (the last on the branch designed on when absent): a state to come back to or to show", parameters_design_history_tag, "json", mlibs::control::Cost::instant, "none: a tag is a name for a commit; it changes no design", false, false, false, {}},
-    {{"design.history.export", openas::Effect::reversible, false}, "The design's history as the replay a release ships (replay@1, D-253): a branch's steps the film's script keeps, each with every source's text then, its caption, who made it and its time on screen — what generate.replay plays in place in the application as it ships (omui.config.ts's generation.replay names the file)", parameters_design_history_export, "json", mlibs::control::Cost::bounded, "delete the file it names", false, false, false, {}},
-    {{"design.expect", openas::Effect::read, false}, "What the person expects, kept to check against: `say` in their words, and either `query` — the nodes it means (id, role, name, state, value …), `absent` when they must not be there — or `motion`: after an action, how a node moves (\"opens in 300–400 ms, springs at most 10%\"), measured in a twin. With neither, lists what is expected", parameters_design_expect, "json", mlibs::control::Cost::instant, "", false, false, false, examples_design_expect},
-    {{"design.check", openas::Effect::read, false}, "Each expectation read against the interface as it is now: holds or not, the nodes found with their name, value and states, and for a node that did not do what was expected, what the last press on it came to (the recorder)", {}, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_design_check},
-    {{"design.feedback", openas::Effect::reversible, false}, "Whether a committed edit is marked where it changed (work presentation, D-283): a ring for a moment around each node it added or changed, and an agent's mark moved to the first — over the application, never delaying the edit's own frame; edits coming fast and less motion keep only the mark. On by default; asked with no `on`, says whether it is", parameters_design_feedback, "json", mlibs::control::Cost::instant, "design.feedback with `on` as it was (its answer says it)", false, false, false, {}},
-    {{"design.handover", openas::Effect::read, false}, "Hands the floor to the person: they try the design; what they do from now, done, can be saved as a scenario (design.save_scenario)", {}, "json", mlibs::control::Cost::instant, "", false, false, false, examples_design_handover},
-    {{"design.save_scenario", openas::Effect::reversible, false}, "What the person did since design.handover — their actions that were done, as semantic steps (node, action, arguments) — and what is expected, written as tests/<name>.scenario.xdef.json beside the application: a demonstration as a test", parameters_design_save_scenario, "json", mlibs::control::Cost::bounded, "delete the file it names", false, false, false, examples_design_save_scenario},
-    {{"design.replay", openas::Effect::reversible, false}, "A saved scenario played again: each step done as it was, then what is expected checked — the demonstration as a test", parameters_design_replay, "json", mlibs::control::Cost::bounded, "the steps' own (ui.undo for reversible ones)", false, false, false, examples_design_replay},
-    {{"design.discard", openas::Effect::reversible, false}, "Drops every edit not committed: each edited script runs its file's text again; the dropped texts are answered", {}, "json", mlibs::control::Cost::bounded, "design.edit with each text it answered", false, false, false, {}},
-    {{"design.commit", openas::Effect::reversible, false}, "Writes every edit to its script's file (TypeScript stays the one source); each file's text before is answered", {}, "json", mlibs::control::Cost::bounded, "design.edit with each text before, then design.commit", false, false, false, examples_design_commit},
+inline constexpr std::array<meng::agent::control::CatalogEntry, 35> catalog{{
+    {{"design.begin", openas::Effect::reversible, false}, "Begins a design session with what it is for: the intent shown by your presence, the state it begins from kept as a commit, and every step after (each edit, set, insert, remove is a commit of its own) saying it", parameters_design_begin, "json", meng::agent::control::Cost::bounded, "none: it only names what follows; design.history.revert takes the steps back", false, false, false, examples_design_begin},
+    {{"design.pace", openas::Effect::reversible, false}, "How fast the design steps are seen: their presentation's time scaled (0.25 … 4; 2 is twice as fast, 0.5 slower for a person to follow); the person's own motion level still holds", parameters_design_pace, "json", meng::agent::control::Cost::instant, "design.pace with the pace it answered before", false, false, false, {}},
+    {{"design.sources", openas::Effect::read, false}, "The scripts the application is made of: each one's path, language and the text it runs now (edited, or its file's), and the modules they import", {}, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_design_sources},
+    {{"design.api", openas::Effect::read, false}, "How the scripts are written here: each language's API over this application's components — every builder with its properties (types, choices), handlers and actions, and the functions of the module — read before writing an edit", {}, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_design_api},
+    {{"design.locate", openas::Effect::read, false}, "Between a node and its source, either way: given `node`, the line of the script that built it (its path as design.sources names it, line, column, the line's text); given `path` and `line`, the nodes built on that line", parameters_design_locate, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_design_locate},
+    {{"design.edit", openas::Effect::reversible, false}, "Runs new text as a script, at once, its state kept: the semantic changes it made and how long it took — or its problems, with their lines, and nothing changed. The edit stays until design.commit writes it to the file or design.discard drops it", parameters_design_edit, "json", meng::agent::control::Cost::bounded, "design.edit with the text before, or design.discard", false, false, false, {}},
+    {{"design.set", openas::Effect::reversible, false}, "Sets properties of a node by editing the builder call that built it (design.locate): each value written where the property is, or added to its object — the rest of the source as it was — then run as design.edit runs an edit: the semantic changes, and the lines it changed", parameters_design_set, "json", meng::agent::control::Cost::bounded, "design.set with the values before, or design.discard", false, false, false, examples_design_set},
+    {{"design.insert", openas::Effect::reversible, false}, "Adds an element, written as the script's language writes it, among the children of a node's builder call (at an index, or last), laid out as its siblings are; run as design.edit runs an edit", parameters_design_insert, "json", meng::agent::control::Cost::bounded, "design.remove the node it added, or design.discard", false, false, false, examples_design_insert},
+    {{"design.remove", openas::Effect::reversible, false}, "Takes a node's builder call out of the list of children it is in (with its comma, and its line when it had one); run as design.edit runs an edit. A node built outside a list (a function's result, a condition) is refused: edit the code around it", parameters_design_remove, "json", meng::agent::control::Cost::bounded, "design.insert its code again, or design.discard", false, false, false, examples_design_remove},
+    {{"design.preview", openas::Effect::reversible, false}, "Shows what edits would make, without making them: the application again in an unseen stand-in running the new texts, its picture laid half seen over what the person sees, with the semantic changes it would bring; design.preview.accept makes it a step, design.preview.reject lets it go. For one structural change that is the person's to decide (`split` puts it side by side); the person accepts or rejects", parameters_design_preview, "json", meng::agent::control::Cost::heavy, "design.preview.reject", false, false, false, {}},
+    {{"design.preview.accept", openas::Effect::reversible, false}, "The preview shown made real: its texts run at once, as a step of the design (a commit)", {}, "json", meng::agent::control::Cost::bounded, "design.history.revert to HEAD~1", false, false, false, {}},
+    {{"design.preview.reject", openas::Effect::reversible, false}, "The preview shown let go: nothing changed", {}, "json", meng::agent::control::Cost::instant, "design.preview again", false, false, false, {}},
+    {{"design.variants", openas::Effect::reversible, false}, "Several ways for a choice of taste (style, layout): each variant run in a stand-in, kept as a branch of the design's history (variant/<name>) with its picture, and laid out side by side on a board for the person to pick; nothing the person sees changes until one is picked. 2 to 6 stand-ins for a matter of taste: the person picks, and the choice is not made for them", parameters_design_variants, "json", meng::agent::control::Cost::heavy, "design.variants.close", false, false, false, {}},
+    {{"design.variants.pick", openas::Effect::reversible, false}, "The variant chosen from the board: its texts run at once as a step of the design, and the board goes", parameters_design_variants_pick, "json", meng::agent::control::Cost::bounded, "design.history.revert to HEAD~1", false, false, false, {}},
+    {{"design.variants.close", openas::Effect::reversible, false}, "The board put away, nothing picked (the variants stay as branches)", {}, "json", meng::agent::control::Cost::instant, "design.variants again, or design.history.switch to a variant's branch", false, false, false, {}},
+    {{"design.film", openas::Effect::reversible, false}, "The design's history as a film: a branch's commits from its first, each run in an unseen twin of the application as a design edit runs (its presentation) under a caption saying what the step was, drawn frame by frame — the frames (PNG) and a video description beside them, which `video render` (or `mstudio design film`) makes a WebM of. It follows the film's script (<branch>.film.xdef.json, written beside the film when it is first made): each step's caption, time on screen, whether it is kept, and a camera on a node or a region, eased from the last", parameters_design_film, "json", meng::agent::control::Cost::heavy, "delete the directory it names", false, false, false, {}},
+    {{"design.show", openas::Effect::reversible, false}, "The design's history as a show (FE4, D-282): each step the film's script keeps run in an unseen twin of the application, its beat measured — the regions of the picture it changed, its nodes by what happened to them (added, removed, words, place, the rest), how long it is seen to move presented at pace 1 (the page paces its beat by it), its caption — and hanim's director makes the show's timeline of them: how long each beat lasts (a beat with no visible change 0.3 s, its words joined to the next), where the camera looks (pushed in on a small change, kept for a place close by), the transition into each step. Written as a timeline (<branch>.show.timeline.xdef.json) that the film and the page play; the rules are <branch>.direction.xdef.json beside the script, or every default", parameters_design_show, "json", meng::agent::control::Cost::heavy, "delete the file it names; a paced replay: export it again (design.history.export)", false, false, false, {}},
+    {{"design.timeline", openas::Effect::reversible, false}, "The design's history and its time in one picture, shown over the application (D-151): a lane for each branch, its commits by when they were made with their pictures; a commit pressed is seen, ◀ ▶ go through time, two compared. Answers the same as data; `at` sees a commit, `step` goes back or forward, `pictures` makes the latest commits' pictures in stand-ins", parameters_design_timeline, "json", meng::agent::control::Cost::bounded, "design.timeline at the commit seen before", false, false, false, examples_design_timeline},
+    {{"design.history", openas::Effect::read, false}, "The design's history (D-151): the branch designed on, every branch and tag at its commit, a branch's commits newest first (message, who, when, the semantic tree's hash), and whether what runs now has changes not committed", parameters_design_history, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_design_history},
+    {{"design.history.commit", openas::Effect::reversible, false}, "Keeps the design as it runs now — every source's text — as a commit on the branch designed on, under .omui/design/ beside the application (not git's: mstudio design sync carries it there)", parameters_design_history_commit, "json", meng::agent::control::Cost::bounded, "design.history.revert to the commit before", false, false, false, {}},
+    {{"design.history.branch", openas::Effect::reversible, false}, "A new branch at a commit (the one designed on when absent), to try another way without losing this one; the design stays on its branch until design.history.switch", parameters_design_history_branch, "json", meng::agent::control::Cost::instant, "none: a branch is a name for a commit; it changes no design", false, false, false, {}},
+    {{"design.history.switch", openas::Effect::reversible, false}, "Designs on another branch — or shows any commit — its texts running at once, each changed source shown changing as a design edit; changes not committed are refused unless `force` drops them. A commit seen leaves the branch where it was (`detached`)", parameters_design_history_switch, "json", meng::agent::control::Cost::bounded, "design.history.switch back", false, false, false, {}},
+    {{"design.history.revert", openas::Effect::reversible, false}, "The design back as it was at a commit: its texts run at once, and kept as a new commit on the branch (nothing in the history is lost)", parameters_design_history_revert, "json", meng::agent::control::Cost::bounded, "design.history.revert to the commit it made the step from", false, false, false, {}},
+    {{"design.history.diff", openas::Effect::read, false}, "What changed between two states of the design, source by source: the first line that differs, the lines before and after; from a commit (HEAD) to another, or to what runs now", parameters_design_history_diff, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_design_history_diff},
+    {{"design.history.merge", openas::Effect::reversible, false}, "Another branch's changes brought into this one, line by line from their common commit: each side's own changes taken, the same change once; if both changed the same lines nothing is merged and the sources are named. Merged, it runs at once and is a commit of both", parameters_design_history_merge, "json", meng::agent::control::Cost::bounded, "design.history.revert to HEAD~1", false, false, false, {}},
+    {{"design.history.tag", openas::Effect::reversible, false}, "A name for a commit (the last on the branch designed on when absent): a state to come back to or to show", parameters_design_history_tag, "json", meng::agent::control::Cost::instant, "none: a tag is a name for a commit; it changes no design", false, false, false, {}},
+    {{"design.history.export", openas::Effect::reversible, false}, "The design's history as the replay a release ships (replay@1, D-253): a branch's steps the film's script keeps, each with every source's text then, its caption, who made it and its time on screen — what generate.replay plays in place in the application as it ships (omui.config.ts's generation.replay names the file)", parameters_design_history_export, "json", meng::agent::control::Cost::bounded, "delete the file it names", false, false, false, {}},
+    {{"design.expect", openas::Effect::read, false}, "What the person expects, kept to check against: `say` in their words, and either `query` — the nodes it means (id, role, name, state, value …), `absent` when they must not be there — or `motion`: after an action, how a node moves (\"opens in 300–400 ms, springs at most 10%\"), measured in a twin. With neither, lists what is expected", parameters_design_expect, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_design_expect},
+    {{"design.check", openas::Effect::read, false}, "Each expectation read against the interface as it is now: holds or not, the nodes found with their name, value and states, and for a node that did not do what was expected, what the last press on it came to (the recorder)", {}, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_design_check},
+    {{"design.feedback", openas::Effect::reversible, false}, "Whether a committed edit is marked where it changed (work presentation, D-283): a ring for a moment around each node it added or changed, and an agent's mark moved to the first — over the application, never delaying the edit's own frame; edits coming fast and less motion keep only the mark. On by default; asked with no `on`, says whether it is", parameters_design_feedback, "json", meng::agent::control::Cost::instant, "design.feedback with `on` as it was (its answer says it)", false, false, false, {}},
+    {{"design.handover", openas::Effect::read, false}, "Hands the floor to the person: they try the design; what they do from now, done, can be saved as a scenario (design.save_scenario)", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_design_handover},
+    {{"design.save_scenario", openas::Effect::reversible, false}, "What the person did since design.handover — their actions that were done, as semantic steps (node, action, arguments) — and what is expected, written as tests/<name>.scenario.xdef.json beside the application: a demonstration as a test", parameters_design_save_scenario, "json", meng::agent::control::Cost::bounded, "delete the file it names", false, false, false, examples_design_save_scenario},
+    {{"design.replay", openas::Effect::reversible, false}, "A saved scenario played again: each step done as it was, then what is expected checked — the demonstration as a test", parameters_design_replay, "json", meng::agent::control::Cost::bounded, "the steps' own (ui.undo for reversible ones)", false, false, false, examples_design_replay},
+    {{"design.discard", openas::Effect::reversible, false}, "Drops every edit not committed: each edited script runs its file's text again; the dropped texts are answered", {}, "json", meng::agent::control::Cost::bounded, "design.edit with each text it answered", false, false, false, {}},
+    {{"design.commit", openas::Effect::reversible, false}, "Writes every edit to its script's file (TypeScript stays the one source); each file's text before is answered", {}, "json", meng::agent::control::Cost::bounded, "design.edit with each text before, then design.commit", false, false, false, examples_design_commit},
 }};
 
 inline constexpr std::array<std::string_view, 1> steps_begin_a_design{{
@@ -241,7 +241,7 @@ inline constexpr std::array<std::string_view, 3> steps_use_the_history{{
 inline constexpr std::array<std::string_view, 1> steps_finish_the_design{{
     "{\"op\":\"design.commit\"}",
 }};
-inline constexpr std::array<mlibs::control::Task, 7> guide_tasks{{
+inline constexpr std::array<meng::agent::control::Task, 7> guide_tasks{{
     {"begin-a-design", "Begin a session, saying what it is for", steps_begin_a_design, "Begin with `design.begin`, saying what the session is for: from then every step is a commit of the design's history that says it, and the person sees the agent's presence."},
     {"read-before-writing", "Read what runs now and what there is to write with, then find the line that built a node", steps_read_before_writing, "`design.sources` says what runs now, and `design.api` (or `describe` with `api: true`, the same as `omui api`; `omui check` type-checks against it) what there is to write with. What to change is found from what was seen: `design.locate` maps a node to the line that built it, and a line to its nodes."},
     {"change-in-the-smallest-form", "Set a property, insert a part, remove it: each a step the person can follow", steps_change_in_the_smallest_form, "Change in the smallest form that says it: `design.set`, `design.insert` and `design.remove` act on one node and edit the TypeScript where the node was built, laid out like the code around it; `design.edit` with a whole text is for a change that is structural or a node that was not built in a list of children. A text that does not run is refused with its way out, and nothing changes. Each step is presented (written in, grown, dissolved) so the person can follow; `design.pace` sets how fast. What each verb did is in its answer: the semantic changes, the time and the lines it changed. The pixels after are `ui.capture`'s, by the same renderer as on screen, and an edit is on screen the frame after its answer (omui's designer slot suite, omui.player.cts, case designer.edit.frame)."},
@@ -251,10 +251,10 @@ inline constexpr std::array<mlibs::control::Task, 7> guide_tasks{{
     {"finish-the-design", "Write the edits to the files", steps_finish_the_design, "`design.commit` writes the edits to the files, the TypeScript being the one source; `design.discard` drops them instead."},
 }};
 inline constexpr std::array<std::string_view, 2> applies_components_draw_states{{"design.edit", "design.insert", }};
-inline constexpr std::array<mlibs::control::Rule, 1> guide_rules{{
+inline constexpr std::array<meng::agent::control::Rule, 1> guide_rules{{
     {"components-draw-states", "A component draws states, never motion: how a change moves is the node's motion slot and the style pack's recipe.", "One owner of motion (hanim, D-93): a component that animates itself cannot be interrupted, reversed, slowed for less motion or played back as the others are.", applies_components_draw_states, "lint motion", "", ""},
 }};
-inline constexpr mlibs::control::Guide guide{"Design a running application live: its sources and API, edits run at once with their state kept, expectations checked, the person's turn kept as a test, edits written back to the TypeScript sources. With Meng Studio in the project, `omui dev` starts its development player and the application is its own designer (D-149): over MCP each operation is a `design_*` tool of `mstudio mcp`, over the protocol `invoke` with the verb, and `mstudio agent <verb> <app>` from a command line.", guide_tasks, guide_rules};
+inline constexpr meng::agent::control::Guide guide{"Design a running application live: its sources and API, edits run at once with their state kept, expectations checked, the person's turn kept as a test, edits written back to the TypeScript sources. With Meng Studio in the project, `omui dev` starts its development player and the application is its own designer (D-149): over MCP each operation is a `design_*` tool of `mstudio mcp`, over the protocol `invoke` with the verb, and `mstudio agent <verb> <app>` from a command line.", guide_tasks, guide_rules};
 }  // namespace mstudio::designer::ops
 
 // The listing (design.ops.json), as written beside this file, after its mark (mlibs.apart: data a page

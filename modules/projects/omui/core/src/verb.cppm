@@ -9,7 +9,7 @@ export module omui.core:verb;
 
 import std;
 import :base;
-import mlibs.control;
+import meng.agent.control;
 import mlibs.error;
 
 export namespace omui {
@@ -76,8 +76,8 @@ struct Invocation {
 // An instance-owned dynamic call context. A Runtime and its Verbs share
 // this stack, so callbacks cannot shed remote authority by changing entry
 // points. It is used only on their owning thread, never process-global.
-using InvocationContext = mlibs::control::Context<Invocation>;
-using InvocationScope = mlibs::control::Scope<Invocation>;
+using InvocationContext = meng::agent::control::Context<Invocation>;
+using InvocationScope = meng::agent::control::Scope<Invocation>;
 
 // The data of a dry run's answer (S-13): what performing it would do.
 //   outcome  run | needs-answer | refused | fails
@@ -143,7 +143,7 @@ using VerbRegistrationFailure = mlibs::error::Error<VerbError>;
 // convergence plan §10.3): its name, summary, effect, arguments (an optional
 // one's type ends in `?`; a json one is an object) and whether it is undoable.
 // An irreversible or external one names the answer that confirms it.
-[[nodiscard]] VerbDesc verb_of(const mlibs::control::CatalogEntry& entry, std::string answer = {});
+[[nodiscard]] VerbDesc verb_of(const meng::agent::control::CatalogEntry& entry, std::string answer = {});
 
 class Verbs {
 public:

@@ -37,7 +37,7 @@ expect(eq(cpu.object_at(100, 56, 200), std::uint32_t{2}), std::source_location::
 
 ## Agent surface
 
-Two subjects of the agent kernel (`mlibs.agent`): the frame (`frame.layers`, `frame.capture`, `frame.at`: a pixel's chain back to its layer and object; [catalog](frame/frame.ops.xdef.ts)) and the command `mrender` (`device.describe`, `effect.check`, `effect.preview`, `conformance.run`, `model.look`, `fidelity.run`; [catalog](tool/mrender.ops.xdef.ts), `mrender mcp`). Each answers `describe`; their tables: [frame](frame/README.md#agent-surface), [tool](tool/README.md).
+Two subjects of the agent kernel (`meng.agent`): the frame (`frame.layers`, `frame.capture`, `frame.at`: a pixel's chain back to its layer and object; [catalog](frame/frame.ops.xdef.ts)) and the command `mrender` (`device.describe`, `effect.check`, `effect.preview`, `conformance.run`, `model.look`, `fidelity.run`; [catalog](tool/mrender.ops.xdef.ts), `mrender mcp`). Each answers `describe`; their tables: [frame](frame/README.md#agent-surface), [tool](tool/README.md).
 
 ## Packages
 

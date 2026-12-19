@@ -4,7 +4,7 @@ module meng.matter.lab;
 import std;
 import nlohmann.json;
 import mcpplibs.os;
-import mlibs.agent;
+import meng.agent;
 import mlibs.json;
 import meng.matter.json;
 import meng.matter.appearance;

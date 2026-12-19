@@ -33,7 +33,7 @@ cxxflags = ["-O2"]
 nlohmann.json    = "3.12.0"
 marzer.tomlplusplus = "3.4.0"  # the lint reads every manifest
 mlibs.json       = { path = "../../modules/base/json" }  # the lint holds documents to their schemas
-mlibs.control.gen = { path = "../../modules/base/control/gen" }  # ops: each catalog's committed outputs current
+mlibs.ops = { path = "../../modules/base/ops" }  # ops: each catalog's committed outputs current
 "mlibs.xdef.tool" = { path = "../../modules/base/xdef/tool" }  # data-format: the container's checker
 mlibs.xdef       = { path = "../../modules/base/xdef" }  # a snapshot's format checked first (the projects' identities)
 mlibs.project    = { path = "../../modules/base/project" }  # the identities' kind and its define module: a repository's lint evaluates them

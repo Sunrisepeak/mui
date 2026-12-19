@@ -4,8 +4,8 @@
 // branched ahead, and the same requests giving the same bits.
 import std;
 import openas;
-import mlibs.agent;
-import mlibs.agent.cts;
+import meng.agent;
+import meng.agent.cts;
 import mlibs.json;
 import mlibs.testing;
 import mlibs.hash;
@@ -15,7 +15,7 @@ import mcpplibs.mtest;
 
 using namespace mlibs::testing;
 using namespace mcpplibs::mtest;
-namespace agent = mlibs::agent;
+namespace agent = meng::agent;
 namespace runtime = meng::runtime;
 
 namespace {
@@ -120,7 +120,7 @@ std::string play_out(agent::SubjectSession& session, int turns, int stride) {
 
 UTest cases{"runtime", [] {
     "the agent contract on a game: what it has passes, what it says it has not is unsupported"_test = [] {
-        namespace contract = mlibs::agent::cts;
+        namespace contract = meng::agent::cts;
         const contract::Probe probe{
             .make = []() -> std::unique_ptr<agent::Subject> { return std::make_unique<Game>(Chase::State{}, runtime::Options{.tier = assist}); },
             .read = R"({"op":"world.observe"})",

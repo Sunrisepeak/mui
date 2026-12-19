@@ -31,6 +31,6 @@ mlibs.utils     = { path = "../../../modules/base/utils" }
 
 [dev-dependencies]
 mcpplibs.mtest  = "0.11.6"
-mlibs.agent     = { path = "../../../modules/base/agent" }
-"mlibs.agent.cts" = { path = "../../../modules/base/agent/cts" }
+meng.agent     = { path = "../../../modules/projects/magent" }
+"meng.agent.cts" = { path = "../../../modules/projects/magent/modules/cts" }
 mlibs.json      = { path = "../../../modules/base/json" }

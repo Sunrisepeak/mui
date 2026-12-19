@@ -3,63 +3,63 @@
 export module meng.cellular.matter.agent:catalog;
 
 import std;
-import mlibs.control;
+import meng.agent.control;
 
 export namespace meng::cellular::matter_agent {
 
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_matter_describe{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_matter_describe{{
     {"material", "string", "this material's properties: what differs from the columns' defaults", true},
     {"law", "string", "this law in full: its condition as written, what it changes", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_matter_observe{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_matter_observe{{
     {"region", "json", "[x, y, width, height] in cells (the whole field when none is given)", true},
     {"budget", "integer", "the most bytes of answer: channels, then materials, are left out from the last, and `more` says how many", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_matter_at{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_matter_at{{
     {"cell", "json", "[x, y]", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_matter_place{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_matter_place{{
     {"material", "string", "its name", false},
     {"region", "json", "[x, y, width, height] in cells", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 5> parameters_matter_apply{{
+inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_matter_apply{{
     {"channel", "string", "its name: temperature, wetness, charge, pressure …", false},
     {"set", "number", "to this, in the channel's unit", true},
     {"add", "number", "raised by this", true},
     {"take", "number", "lowered by this", true},
     {"region", "json", "[x, y, width, height] in cells", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 5> parameters_matter_explode{{
+inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_matter_explode{{
     {"cell", "json", "[x, y]", false},
     {"radius", "integer", "of the disc of pressure, in cells (1 … 64)", false},
     {"pressure", "number", "over the disc, in the channel's unit", true},
     {"heat", "number", "the temperature at its middle, in kelvin", true},
     {"heat_radius", "integer", "of the square of heat, in cells (default: half the radius)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 3> parameters_matter_heat{{
+inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_matter_heat{{
     {"cell", "json", "[x, y]", false},
     {"radius", "integer", "of the square, in cells (0 … 64)", false},
     {"kelvin", "number", "the temperature", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 4> parameters_matter_pour{{
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_matter_pour{{
     {"material", "string", "its name", false},
     {"cell", "json", "[x, y]", false},
     {"radius", "integer", "of the square, in cells (0 … 64)", false},
     {"reach", "integer", "no further than this many steps (across plus down) from the middle; 0 or absent: the whole square", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 4> parameters_matter_explain{{
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_matter_explain{{
     {"cell", "json", "[x, y]", false},
     {"law", "string", "judge this law for the cell as it is now: held, or what fails", true},
     {"depth", "integer", "how far back along the givers' own causes (2 when none is given; 0 … 6)", true},
     {"budget", "integer", "the most bytes of answer: older records are left out, and `more` says how many", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 4> parameters_matter_events{{
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_matter_events{{
     {"since", "integer", "records of frames after this one (all kept when none is given)", true},
     {"name", "string", "only events of this name: ignite, boil, melt, placed …", true},
     {"region", "json", "only what happened here", true},
     {"budget", "integer", "the most bytes of answer: the latest are kept, and `more` says how many older are left out", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 4> parameters_matter_branch{{
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_matter_branch{{
     {"steps", "integer", "how far ahead (1 when none is given)", true},
     {"place", "json", "{material, region}: placed before the steps", true},
     {"apply", "json", "{channel, set | add | take, region}: applied before the steps", true},
@@ -98,40 +98,40 @@ inline constexpr std::array<std::string_view, 1> examples_matter_events{{
 inline constexpr std::array<std::string_view, 1> examples_matter_branch{{
     "{\"op\":\"matter.branch\",\"steps\":60,\"place\":{\"material\":\"water\",\"region\":[2,0,8,2]}}",
 }};
-inline constexpr std::array<mlibs::control::Way, 2> next_matter_place{{
+inline constexpr std::array<meng::agent::control::Way, 2> next_matter_place{{
     {"read what the field holds now", "{\"op\":\"matter.observe\"}"},
     {"read what happened because of it", "{\"op\":\"matter.events\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 2> next_matter_apply{{
+inline constexpr std::array<meng::agent::control::Way, 2> next_matter_apply{{
     {"read what the field holds now", "{\"op\":\"matter.observe\"}"},
     {"read what happened because of it", "{\"op\":\"matter.events\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 2> next_matter_explode{{
+inline constexpr std::array<meng::agent::control::Way, 2> next_matter_explode{{
     {"read what the field holds now", "{\"op\":\"matter.observe\"}"},
     {"read what happened because of it", "{\"op\":\"matter.events\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 2> next_matter_heat{{
+inline constexpr std::array<meng::agent::control::Way, 2> next_matter_heat{{
     {"read what the field holds now", "{\"op\":\"matter.observe\"}"},
     {"read what happened because of it", "{\"op\":\"matter.events\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 2> next_matter_pour{{
+inline constexpr std::array<meng::agent::control::Way, 2> next_matter_pour{{
     {"read what the field holds now", "{\"op\":\"matter.observe\"}"},
     {"read what happened because of it", "{\"op\":\"matter.events\"}"},
 }};
 
 // Read a field of matter by material and in units, place a material, apply a quantity, ask why a cell is what it is, what happened, and what would. Speak of the field as matter: materials by name, channels in their units, laws by name. Time stays the field's catalog's (`field.step`, `field.seek`), and every `matter` answer says the frame it is of. Do not guess a property: a law's condition is given as it is written.
-inline constexpr std::array<mlibs::control::CatalogEntry, 11> catalog{{
-    {{"matter.describe", openas::Effect::read, false}, "What the world is made of: its materials, its channels with their units, its laws by name, kind and place in the definition; one material's properties or one law in full when named", parameters_matter_describe, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_matter_describe},
-    {{"matter.observe", openas::Effect::read, false}, "A region as matter: how many cells of each material, each channel in its unit (least, most, mean), how many cells are in each named state (burning)", parameters_matter_observe, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_matter_observe},
-    {{"matter.at", openas::Effect::read, false}, "One cell: its material and phase, its channels in their units, and its properties where its state leaves them other than written (wet: a higher ignition)", parameters_matter_at, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_matter_at},
-    {{"matter.place", openas::Effect::reversible, false}, "Makes a region of a material anew — every channel as a new instance of it has — in one frame, recorded with who placed it", parameters_matter_place, "json", mlibs::control::Cost::bounded, "field.seek to the frame before it", false, false, false, examples_matter_place, "put add build draw create wall remove erase", next_matter_place},
-    {{"matter.apply", openas::Effect::reversible, false}, "A quantity applied to a region — a channel set to, raised by or lowered by an amount in its unit (heat: temperature add 400) — in one frame, recorded with who applied it", parameters_matter_apply, "json", mlibs::control::Cost::bounded, "field.seek to the frame before it", false, false, false, examples_matter_apply, "fire burn heat cool freeze wet dry charge change", next_matter_apply},
-    {{"matter.explode", openas::Effect::reversible, false}, "An explosion at a cell: a pressure over a disc and a heat at its middle — each row of it an edit of the field's, recorded with who made it. What follows is the laws' — what is brittle shatters, what is loose is thrown, what burns is lit; nothing is turned into anything by the operation", parameters_matter_explode, "json", mlibs::control::Cost::bounded, "field.seek to the frame before it", false, false, false, examples_matter_explode, "blast bomb blow break destroy shatter", next_matter_explode},
-    {{"matter.heat", openas::Effect::reversible, false}, "A temperature set over the square about a cell, recorded with who set it", parameters_matter_heat, "json", mlibs::control::Cost::bounded, "field.seek to the frame before it", false, false, false, examples_matter_heat, "fire burn ignite light hot warm melt boil", next_matter_heat},
-    {{"matter.pour", openas::Effect::reversible, false}, "A material placed about a cell wherever there is only gas — nothing that is there is replaced — each cell an edit of the field's, recorded with who poured it; says how many cells it filled", parameters_matter_pour, "json", mlibs::control::Cost::bounded, "field.seek to the frame before it", false, false, false, examples_matter_pour, "fill flood spill liquid add", next_matter_pour},
-    {{"matter.explain", openas::Effect::read, false}, "Why a cell is what it is: what is on record of it, the latest first — the law that held (its name, its condition, its place in the definition), what the law read, and the neighbours' parts: who gave what it needed, who took it away, what was beside it when something ran short, each followed to its own cause and to who placed or applied what — and, for a law named, whether it holds now and which comparison fails", parameters_matter_explain, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_matter_explain, "why cause reason who blame"},
-    {{"matter.events", openas::Effect::read, false}, "What happened, oldest first: cells that became another material (by which law), named states begun and ended (ignite, go_out), edits and their actors — since a frame, of a name, in a region", parameters_matter_events, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_matter_events, "log history happened timeline"},
-    {{"matter.branch", openas::Effect::read, false}, "What would be: the field some steps ahead — a material placed or a quantity applied first when given — as the materials of a region with their change, and the events that would happen, counted by name; the field itself untouched", parameters_matter_branch, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_matter_branch, "predict preview future simulate try whatif"},
+inline constexpr std::array<meng::agent::control::CatalogEntry, 11> catalog{{
+    {{"matter.describe", openas::Effect::read, false}, "What the world is made of: its materials, its channels with their units, its laws by name, kind and place in the definition; one material's properties or one law in full when named", parameters_matter_describe, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_matter_describe},
+    {{"matter.observe", openas::Effect::read, false}, "A region as matter: how many cells of each material, each channel in its unit (least, most, mean), how many cells are in each named state (burning)", parameters_matter_observe, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_matter_observe},
+    {{"matter.at", openas::Effect::read, false}, "One cell: its material and phase, its channels in their units, and its properties where its state leaves them other than written (wet: a higher ignition)", parameters_matter_at, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_matter_at},
+    {{"matter.place", openas::Effect::reversible, false}, "Makes a region of a material anew — every channel as a new instance of it has — in one frame, recorded with who placed it", parameters_matter_place, "json", meng::agent::control::Cost::bounded, "field.seek to the frame before it", false, false, false, examples_matter_place, "put add build draw create wall remove erase", next_matter_place},
+    {{"matter.apply", openas::Effect::reversible, false}, "A quantity applied to a region — a channel set to, raised by or lowered by an amount in its unit (heat: temperature add 400) — in one frame, recorded with who applied it", parameters_matter_apply, "json", meng::agent::control::Cost::bounded, "field.seek to the frame before it", false, false, false, examples_matter_apply, "fire burn heat cool freeze wet dry charge change", next_matter_apply},
+    {{"matter.explode", openas::Effect::reversible, false}, "An explosion at a cell: a pressure over a disc and a heat at its middle — each row of it an edit of the field's, recorded with who made it. What follows is the laws' — what is brittle shatters, what is loose is thrown, what burns is lit; nothing is turned into anything by the operation", parameters_matter_explode, "json", meng::agent::control::Cost::bounded, "field.seek to the frame before it", false, false, false, examples_matter_explode, "blast bomb blow break destroy shatter", next_matter_explode},
+    {{"matter.heat", openas::Effect::reversible, false}, "A temperature set over the square about a cell, recorded with who set it", parameters_matter_heat, "json", meng::agent::control::Cost::bounded, "field.seek to the frame before it", false, false, false, examples_matter_heat, "fire burn ignite light hot warm melt boil", next_matter_heat},
+    {{"matter.pour", openas::Effect::reversible, false}, "A material placed about a cell wherever there is only gas — nothing that is there is replaced — each cell an edit of the field's, recorded with who poured it; says how many cells it filled", parameters_matter_pour, "json", meng::agent::control::Cost::bounded, "field.seek to the frame before it", false, false, false, examples_matter_pour, "fill flood spill liquid add", next_matter_pour},
+    {{"matter.explain", openas::Effect::read, false}, "Why a cell is what it is: what is on record of it, the latest first — the law that held (its name, its condition, its place in the definition), what the law read, and the neighbours' parts: who gave what it needed, who took it away, what was beside it when something ran short, each followed to its own cause and to who placed or applied what — and, for a law named, whether it holds now and which comparison fails", parameters_matter_explain, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_matter_explain, "why cause reason who blame"},
+    {{"matter.events", openas::Effect::read, false}, "What happened, oldest first: cells that became another material (by which law), named states begun and ended (ignite, go_out), edits and their actors — since a frame, of a name, in a region", parameters_matter_events, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_matter_events, "log history happened timeline"},
+    {{"matter.branch", openas::Effect::read, false}, "What would be: the field some steps ahead — a material placed or a quantity applied first when given — as the materials of a region with their change, and the events that would happen, counted by name; the field itself untouched", parameters_matter_branch, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_matter_branch, "predict preview future simulate try whatif"},
 }};
 
 inline constexpr std::array<std::string_view, 2> steps_learn_what_there_is{{
@@ -153,14 +153,14 @@ inline constexpr std::array<std::string_view, 1> steps_ask_what_would_happen{{
 inline constexpr std::array<std::string_view, 1> steps_see_what_happened_meanwhile{{
     "{\"op\":\"matter.events\",\"since\":1}",
 }};
-inline constexpr std::array<mlibs::control::Task, 5> guide_tasks{{
+inline constexpr std::array<meng::agent::control::Task, 5> guide_tasks{{
     {"learn-what-there-is", "Read the materials, channels and laws of this world, then the field as it is", steps_learn_what_there_is, "`matter.describe` first: the materials, the channels with their units, the laws; then one material (`material`) or one law (`law`) in full, when it matters. Then look: `matter.observe` over a region gives the cells of each material, each channel's least, most and mean in its unit, and how many cells are in each named state (burning)."},
     {"place-and-ask-why", "Place a material, read the cell, and ask why it is what it is", steps_place_and_ask_why, "`matter.at` reads one cell, and also gives the properties its state has changed (`adjusted`: wet wood's ignition point). `matter.explain` on the cell says why it is what it is: read `records` from the first (the latest): `what` happened, by which `law`, what the law `read`, and the neighbours' parts (who `gave` what it needed, who `took` it away, what was `beside` it when something ran short), each with its own `because`, back to an `applied` or `placed` with its `by`. `depth` says how far back (2 unless said). For something that did not happen, name the law: `judged` says whether it holds now, the comparison that `fails`, and the values read. What `explain` says a law read is what `describe` says the law compares, and a record names an actor the session knows, never one a request claims."},
     {"heat-a-spot", "Raise the temperature of a region and read what happened", steps_heat_a_spot, "Change with `matter.place` (a region of a material, new) and `matter.apply` (a channel `set`, raised by `add` or lowered by `take`, in its unit). Each is a frame, recorded with who did it; `field.seek` to the frame before takes it back."},
     {"ask-what-would-happen", "See the field some steps ahead with a material placed first, the world itself untouched", steps_ask_what_would_happen, "Before changing anything, `matter.branch` runs some steps ahead on a copy, a material placed or a quantity applied first, and answers the materials of a region now and then, and what would happen, counted by name (`ignite`, `boil`, `freeze`). Compare two branches. A branch's `events` are the events of the same frames when they are stepped."},
     {"see-what-happened-meanwhile", "Read what happened since the frame last known", steps_see_what_happened_meanwhile, "`matter.events` since the frame last known, of a `name`, in a `region`; with a `budget` the latest are kept and `more` says how many were left out."},
 }};
-inline constexpr mlibs::control::Guide guide{"Read a field of matter by material and in units, place a material, apply a quantity, ask why a cell is what it is, what happened, and what would. Speak of the field as matter: materials by name, channels in their units, laws by name. Time stays the field's catalog's (`field.step`, `field.seek`), and every `matter` answer says the frame it is of. Do not guess a property: a law's condition is given as it is written.", guide_tasks};
+inline constexpr meng::agent::control::Guide guide{"Read a field of matter by material and in units, place a material, apply a quantity, ask why a cell is what it is, what happened, and what would. Speak of the field as matter: materials by name, channels in their units, laws by name. Time stays the field's catalog's (`field.step`, `field.seek`), and every `matter` answer says the frame it is of. Do not guess a property: a law's condition is given as it is written.", guide_tasks};
 }  // namespace meng::cellular::matter_agent
 
 // The listing (matter.ops.json), as written beside this file, after its mark (mlibs.apart: data a page

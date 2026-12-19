@@ -4,7 +4,7 @@
 // same agent reads the picture — its layers, a pixel traced back, the pixels
 // as a PNG. Two subjects in one session: `field` and `frame`.
 import std;
-import mlibs.agent;
+import meng.agent;
 import mlibs.base64;
 import mlibs.image;
 import mlibs.json;
@@ -17,7 +17,7 @@ import mcpplibs.mtest;
 
 using namespace mlibs::testing;
 using namespace mcpplibs::mtest;
-namespace agent = mlibs::agent;
+namespace agent = meng::agent;
 namespace ca = meng::cellular;
 namespace geom = mlibs::geom;
 namespace raster = mrender::raster;

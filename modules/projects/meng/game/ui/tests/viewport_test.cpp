@@ -11,8 +11,8 @@ import meng.ui;
 import mrender.mesh;
 import mrender.raster;
 import mrender.text;
-import mlibs.agent;
-import mlibs.control;
+import meng.agent;
+import meng.agent.control;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
@@ -34,12 +34,12 @@ mlibs::text::FontCollection& fonts() {
 }
 
 // A world that only says its name: what the node names.
-struct World final : mlibs::agent::Subject {
+struct World final : meng::agent::Subject {
     [[nodiscard]] std::string_view name() const noexcept override { return "world"; }
     [[nodiscard]] std::string_view interface_name() const noexcept override { return "test.world@0.1"; }
-    [[nodiscard]] mlibs::agent::Capabilities capabilities() const noexcept override { return {}; }
-    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override { return {}; }
-    void operate(std::string_view, const mlibs::agent::Request&, mlibs::agent::Answer&) override {}
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override { return {}; }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return {}; }
+    void operate(std::string_view, const meng::agent::Request&, meng::agent::Answer&) override {}
 };
 
 // A ball on a floor under a sun, drawn by the reference; the ball's colour is the material's.
@@ -121,7 +121,7 @@ static UTest viewport_cases{"meng.ui.viewport", [] {
         for (const auto& one : host.tree().snapshot().nodes)
             if (one.name == "the yard") found = true, expect(one.value.json() == "\"world\"") << one.value.json();
         expect(found) << "in the semantic tree by its label";
-        expect(eq(host.runtime().subjects().size(), beside + 1) && std::ranges::contains(host.runtime().subjects(), static_cast<mlibs::agent::Subject*>(&world)));
+        expect(eq(host.runtime().subjects().size(), beside + 1) && std::ranges::contains(host.runtime().subjects(), static_cast<meng::agent::Subject*>(&world)));
         // What drew a pixel of the interface, asked on through the node to the world: its subject, the place in
         // its picture, and what the world says is there — here the instance the reference's id buffer names.
         shown->show({.label = "the yard", .subject = &world, .pixels = [&]() -> std::optional<mrender::raster::ImageView> { return yard.picture.view(); }, .width = 320, .height = 180,

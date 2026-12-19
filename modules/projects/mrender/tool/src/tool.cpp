@@ -17,7 +17,7 @@ import mrender.cts;
 import mrender.rhi.sdl;
 import mrender.asset;
 import mcpplibs.os;
-import mlibs.agent;
+import meng.agent;
 import openas;
 import mlibs.json;
 import nlohmann.json;
@@ -32,7 +32,7 @@ namespace raster = mrender::raster;
 namespace rhi = mlibs::rhi;
 using Json = nlohmann::json;
 
-using Reply = mlibs::agent::Answer;
+using Reply = meng::agent::Answer;
 
 int answer(Reply& reply, const Json& json, int code) {
     reply.data(json.dump());
@@ -70,7 +70,7 @@ Json describe(const mrender::EffectInfo& info) {
     return {{"doc", std::string(info.doc)}, {"params", std::move(params)}};
 }
 
-int effect_check(Reply& reply, const mlibs::agent::Arguments& args) {
+int effect_check(Reply& reply, const meng::agent::Arguments& args) {
     if (args.positionals().size() == 0) return wrong(reply, "effect check takes one file or more");
     fx::Library library({.formats = mrender::gpu_shader_formats()});
     Json effects = Json::array();
@@ -115,7 +115,7 @@ void test_card(mrender::DisplayList& list, float width, float height) {
         list.fill_rect({width * 0.08f, height * 0.5f + height * 0.4f * k / 12, width * 0.36f, 1}, geom::Color{1, 1, 1, 0.5f});
 }
 
-int effect_preview(Reply& reply, const mlibs::agent::Arguments& args) {
+int effect_preview(Reply& reply, const meng::agent::Arguments& args) {
     const auto file = path_of(args.positional(0));
     std::optional<std::filesystem::path> out, image_file;
     if (auto value = args.value("out")) out = path_of(*value);
@@ -208,7 +208,7 @@ int effect_preview(Reply& reply, const mlibs::agent::Arguments& args) {
                   0);
 }
 
-int cts(Reply& reply, const mlibs::agent::Arguments& args) {
+int cts(Reply& reply, const meng::agent::Arguments& args) {
     std::optional<std::filesystem::path> report_file;
     if (auto value = args.value("report")) report_file = path_of(*value);
     auto device = open_device();
@@ -283,7 +283,7 @@ std::optional<std::vector<float>> numbers(std::string_view text, std::size_t cou
 }
 
 // A model looked at: drawn by the CPU reference, written, and stood beside what it is asked to stand beside.
-int look(Reply& reply, const mlibs::agent::Arguments& args) {
+int look(Reply& reply, const meng::agent::Arguments& args) {
     namespace asset = mrender::asset;
     namespace mesh = mrender::mesh;
     namespace image = mlibs::image;
@@ -520,7 +520,7 @@ std::expected<std::filesystem::path, std::string> model_fetched(std::string_view
     return model;
 }
 
-int fidelity(Reply& reply, const mlibs::agent::Arguments& args, const std::filesystem::path& self) {
+int fidelity(Reply& reply, const meng::agent::Arguments& args, const std::filesystem::path& self) {
     const std::filesystem::path cache = args.value("cache") ? path_of(*args.value("cache")) : path_of(mcpplibs::os::env::get("HOME").value_or(".")) / ".cache" / "omui" / "fidelity";
     const std::filesystem::path out = args.value("out") ? path_of(*args.value("out")) : cache / "drawn";
     int follow = 0;
@@ -642,19 +642,19 @@ int fidelity(Reply& reply, const mlibs::agent::Arguments& args, const std::files
 
 }  // namespace
 
-mlibs::control::Guide Renderer::guide() const noexcept {
+meng::agent::control::Guide Renderer::guide() const noexcept {
     static constexpr std::array<std::string_view, 2> look{R"({"op":"device.describe"})", R"({"op":"conformance.run","report":"render.cts.xdef.json"})"};
-    static constexpr std::array<mlibs::control::Task, 1> tasks{{{"know-the-device", "What the device is, then the render contract's suite on it", look}}};
+    static constexpr std::array<meng::agent::control::Task, 1> tasks{{{"know-the-device", "What the device is, then the render contract's suite on it", look}}};
     return {"The renderer without a GUI: effects checked and previewed on the GPU, the render contract's suite on this device, a glTF model looked at.", tasks};
 }
 
-void Renderer::operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& reply) {
-    if (operation == "effect.check") effect_check(reply, mlibs::agent::Arguments(request, "files"));
-    else if (operation == "effect.preview") effect_preview(reply, mlibs::agent::Arguments(request, "file"));
-    else if (operation == "conformance.run") cts(reply, mlibs::agent::Arguments(request));
+void Renderer::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& reply) {
+    if (operation == "effect.check") effect_check(reply, meng::agent::Arguments(request, "files"));
+    else if (operation == "effect.preview") effect_preview(reply, meng::agent::Arguments(request, "file"));
+    else if (operation == "conformance.run") cts(reply, meng::agent::Arguments(request));
     else if (operation == "device.describe") device_info(reply);
-    else if (operation == "model.look") look(reply, mlibs::agent::Arguments(request, "model"));
-    else if (operation == "fidelity.run") fidelity(reply, mlibs::agent::Arguments(request, "names"), self_);
+    else if (operation == "model.look") look(reply, meng::agent::Arguments(request, "model"));
+    else if (operation == "fidelity.run") fidelity(reply, meng::agent::Arguments(request, "names"), self_);
 }
 
 }  // namespace mrender::tool

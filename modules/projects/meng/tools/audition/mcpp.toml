@@ -16,7 +16,7 @@ platforms   = ["linux", "macos", "windows"]
 maturity = "experimental"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "dependency: it joins hanim.timeline, meng.audio and omui's view, which no one of them may depend on all of (D-204)"
 kind = "tool"
-reexports = ["mlibs.agent"]  # what its interface re-exports (lint module-closure)
+reexports = ["meng.agent"]  # what its interface re-exports (lint module-closure)
 agent = "tool"
 
 # It makes its own headless host (a composition root: the host brings its text measure, terminal design §9); it has
@@ -31,7 +31,7 @@ kind = "lib"
 sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
 
 [dependencies]
-mlibs.agent             = { path = "../../../../base/agent" }
+meng.agent             = { path = "../../../magent" }
 mlibs.image             = { path = "../../../../base/image" }
 openlifa.openas         = "0.2.1"
 sunrisepeak.hanim.timeline          = { path = "../../../hanim/timeline" }

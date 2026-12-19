@@ -2,7 +2,7 @@ module meng.field.agent;
 
 import std;
 import openas;
-import mlibs.agent;
+import meng.agent;
 import mlibs.json;
 import meng.field;
 
@@ -88,7 +88,7 @@ std::string Air::changes_for(std::uint32_t cell) const {
     std::size_t said = 0;
     for (auto change = changes_.rbegin(); change != changes_.rend() && said < 8; ++change) {
         if (change->applied && change->applied->cell != cell) continue;
-        out += std::format("{}{{\"op\":{},\"actor\":{},\"from\":{},\"to\":{}{}}}", said ? "," : "", mlibs::agent::json_text(change->op), mlibs::agent::json_text(change->actor),
+        out += std::format("{}{{\"op\":{},\"actor\":{},\"from\":{},\"to\":{}{}}}", said ? "," : "", meng::agent::json_text(change->op), meng::agent::json_text(change->actor),
                            change->from, change->to,
                            change->applied ? std::format(",\"channel\":{},\"value\":{},\"hold\":{}", change->applied->channel, change->applied->value, change->hold) : std::string());
         ++said;
@@ -99,7 +99,7 @@ std::string Air::changes_for(std::uint32_t cell) const {
 std::string Air::status() const {
     const auto& state = timeline_.state();
     return std::format("{{\"frame\":{},\"hash\":\"{:016x}\",\"earliest\":{},\"latest\":{}{}}}", timeline_.frame(), state.field.state_hash(), timeline_.earliest(),
-                       timeline_.latest(), state.failed.empty() ? std::string() : std::format(",\"failed\":{}", mlibs::agent::json_text(state.failed)));
+                       timeline_.latest(), state.failed.empty() ? std::string() : std::format(",\"failed\":{}", meng::agent::json_text(state.failed)));
 }
 
 std::string Air::observed(const Field& field, std::int64_t frame, std::optional<std::int64_t> budget) const {
@@ -126,8 +126,8 @@ std::string Air::observed(const Field& field, std::int64_t frame, std::optional<
         }
         if (field.cells() == 0) least = 0;
         const std::string next =
-            std::format("{}{{\"name\":{},\"unit\":{},\"least\":{},\"most\":{},\"most_at\":{},\"total\":{}}}", shown ? "," : "", mlibs::agent::json_text(channels[channel].name),
-                        mlibs::agent::json_text(channels[channel].unit), in_unit(channels[channel], least), in_unit(channels[channel], most), vector_text(most_at),
+            std::format("{}{{\"name\":{},\"unit\":{},\"least\":{},\"most\":{},\"most_at\":{},\"total\":{}}}", shown ? "," : "", meng::agent::json_text(channels[channel].name),
+                        meng::agent::json_text(channels[channel].unit), in_unit(channels[channel], least), in_unit(channels[channel], most), vector_text(most_at),
                         std::ldexp(static_cast<double>(field.total(channel)), -static_cast<int>(channels[channel].fraction)));
         // What closes the answer (`],"more":N}`) still has to fit.
         if (budget && out.size() + next.size() + 22 > static_cast<std::size_t>(std::max<std::int64_t>(0, *budget))) break;
@@ -137,7 +137,7 @@ std::string Air::observed(const Field& field, std::int64_t frame, std::optional<
     return out + std::format("],\"more\":{}}}", total - shown);
 }
 
-void Air::operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) {
+void Air::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
     const auto invalid = [&](std::string_view why) { answer.fail(openas::error_code::invalid_argument, why); };
     const auto steps_of = [&]() -> std::optional<std::int64_t> {
         const std::int64_t steps = request["steps"].integer().value_or(1);
@@ -163,7 +163,7 @@ void Air::operate(std::string_view operation, const mlibs::agent::Request& reque
         std::string out = std::format("{{\"at\":{},\"cell\":{},\"kelvin\":{},\"wind\":{},\"channels\":{{", vector_text(*at), cell ? std::to_string(*cell) : std::string("null"),
                                       field.kelvin_at(*at), vector_text(field.wind_at(*at)));
         for (std::uint32_t channel = 1; channel < channels.size(); ++channel)
-            out += std::format("{}{}:{}", channel > 1 ? "," : "", mlibs::agent::json_text(channels[channel].name), field.value_at(*at, channel));
+            out += std::format("{}{}:{}", channel > 1 ? "," : "", meng::agent::json_text(channels[channel].name), field.value_at(*at, channel));
         return answer.data(out + "}}");
     }
     if (operation == "air.set") {
@@ -229,7 +229,7 @@ void Air::operate(std::string_view operation, const mlibs::agent::Request& reque
         bool first = true;
         for (const matter::Judged& judged : why->laws)
             if (judged.holds) {
-                out += std::format("{}{}", first ? "" : ",", mlibs::agent::json_text(laws[judged.law].name));
+                out += std::format("{}{}", first ? "" : ",", meng::agent::json_text(laws[judged.law].name));
                 first = false;
             }
         out += "],\"flows\":[";
@@ -237,15 +237,15 @@ void Air::operate(std::string_view operation, const mlibs::agent::Request& reque
         for (const matter::Flowed& flow : why->flows) {
             // A neighbour is a cell of the field (guests come after the cells).
             const std::string from = flow.beside < field.cells() ? vector_text(field.centre(flow.beside)) : std::string("null");
-            out += std::format("{}{{\"law\":{},\"direction\":\"{}\",\"beside\":{},\"beside_at\":{},\"amount\":{}}}", first ? "" : ",", mlibs::agent::json_text(laws[flow.law].name),
+            out += std::format("{}{{\"law\":{},\"direction\":\"{}\",\"beside\":{},\"beside_at\":{},\"amount\":{}}}", first ? "" : ",", meng::agent::json_text(laws[flow.law].name),
                                flow.in ? "in" : "out", flow.beside, from, flow.amount);
             first = false;
         }
         out += "],\"after\":{";
         for (std::uint32_t channel = 1; channel < channels.size() && channel < why->after.size(); ++channel)
-            out += std::format("{}{}:{}", channel > 1 ? "," : "", mlibs::agent::json_text(channels[channel].name), in_unit(channels[channel], why->after[channel]));
+            out += std::format("{}{}:{}", channel > 1 ? "," : "", meng::agent::json_text(channels[channel].name), in_unit(channels[channel], why->after[channel]));
         out += "}";
-        if (why->became_by) out += std::format(",\"became_by\":{}", mlibs::agent::json_text(laws[*why->became_by].name));
+        if (why->became_by) out += std::format(",\"became_by\":{}", meng::agent::json_text(laws[*why->became_by].name));
         return answer.data(out + ",\"by\":" + changes_for(*cell) + "}");
     }
 }

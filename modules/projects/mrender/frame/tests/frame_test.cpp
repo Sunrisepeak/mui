@@ -3,7 +3,7 @@
 // drew it; and the frame as a subject of the agent kernel — the agent
 // contract's suite on it, its layers, its pixels as a PNG, what drew a pixel.
 import std;
-import mlibs.agent.cts;
+import meng.agent.cts;
 import mlibs.base64;
 import mlibs.geom;
 import mlibs.image;
@@ -13,8 +13,8 @@ import mrender.mesh;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace agent = mlibs::agent;
-namespace contract = mlibs::agent::cts;
+namespace agent = meng::agent;
+namespace contract = meng::agent::cts;
 namespace geom = mlibs::geom;
 namespace raster = mrender::raster;
 

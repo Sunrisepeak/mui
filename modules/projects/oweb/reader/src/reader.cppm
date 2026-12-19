@@ -12,7 +12,7 @@ import std;
 import omui.core;
 import omui.view;
 export import oweb.shell;
-export import mlibs.agent;
+export import meng.agent;
 
 export namespace oweb::reader {
 
@@ -46,7 +46,7 @@ struct Site {
 // reader who asks nothing pays for none), and a file that did not come is said with the way on. Given a site
 // `keeping_tables`, its two tables are fetched once. `shown`: told the words of a `site.search`, to put them where a reader
 // searches — who reads the page sees what an agent asked and what was found.
-[[nodiscard]] std::unique_ptr<mlibs::agent::Subject> subject(Site site, std::function<void(std::string_view query)> shown = {});
+[[nodiscard]] std::unique_ptr<meng::agent::Subject> subject(Site site, std::function<void(std::string_view query)> shown = {});
 
 // Words put in the page's search box, as if a reader had typed them: the box asks its finder and shows what was
 // found. What the program gives `subject` as `shown`. False where the page has no box (a page that names no search).

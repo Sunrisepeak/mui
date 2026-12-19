@@ -16,7 +16,7 @@ repo        = "https://github.com/Sunrisepeak/mui"
 [package.metadata.openmui]
 maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "library: games played by branching ahead, for every game's tests"
-reexports = ["mlibs.agent", "mlibs.json"]  # what its interface re-exports (lint module-closure)
+reexports = ["meng.agent", "mlibs.json"]  # what its interface re-exports (lint module-closure)
 kind  = "module"
 agent = { part = "meng.runtime" }
 
@@ -27,7 +27,7 @@ kind = "lib"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [dependencies]
-mlibs.agent = { path = "../../../../base/agent" }
+meng.agent = { path = "../../../magent" }
 mlibs.json  = { path = "../../../../base/json" }
 
 [dev-dependencies]

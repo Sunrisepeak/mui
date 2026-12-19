@@ -3,90 +3,90 @@
 export module meng.matter.lab:catalog;
 
 import std;
-import mlibs.control;
+import meng.agent.control;
 
 export namespace meng::matter::lab {
 
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_lab_describe{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_lab_describe{{
     {"budget", "integer", "the most bytes of answer: the sources are then counted, not listed", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_lab_read{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_lab_read{{
     {"path", "string", "as lab.describe lists it: materials/<name>.json, laws.json, look.json, scene.json", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 4> parameters_lab_edit{{
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_lab_edit{{
     {"path", "string", "a source's path", false},
     {"text", "string", "its whole text, JSON (kept a row a line)", true},
     {"remove", "boolean", "the source taken away (a material's row)", true},
     {"intent", "string", "what the change is for: its commit's message", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 4> parameters_lab_material{{
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_lab_material{{
     {"name", "string", "the material", false},
     {"properties", "json", "{property: value} — numbers, a phase's name, another material's name, tags as a list; null removes one", true},
     {"remove", "boolean", "the row taken away (refused while a material or the scene names it)", true},
     {"intent", "string", "what the change is for: its commit's message", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 4> parameters_lab_law{{
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_lab_law{{
     {"name", "string", "the law's name", false},
     {"law", "json", "the law without its name: {when, add | take | set | raise | become, event?, flag?} or {transfer, by | shift}", true},
     {"remove", "boolean", "the law taken away", true},
     {"intent", "string", "what the change is for: its commit's message", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 5> parameters_lab_try{{
+inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_lab_try{{
     {"material", "string", "a material whose row is changed, with `properties` as lab.material takes them", true},
     {"properties", "json", "{property: value}; null removes one", true},
     {"path", "string", "or a source's path, with `text` as lab.edit takes it", true},
     {"text", "string", "the source's whole text", true},
     {"steps", "integer", "steps run on after the scene's own, in both (0 when none is given)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 3> parameters_lab_reset{{
+inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_lab_reset{{
     {"shape", "json", "[width, height] in cells (as it is when none is given)", true},
     {"filled", "string", "the material every cell is (as it is when none is given)", true},
     {"intent", "string", "what the change is for: its commit's message", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 3> parameters_lab_explain{{
+inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_lab_explain{{
     {"part", "string", "materials/<name>, laws, look or scene", false},
     {"property", "string", "a property of a material's row, or any member's key in the source", true},
     {"limit", "integer", "the most commits answered (10 when none is given)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_lab_picture{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_lab_picture{{
     {"scale", "integer", "pixels a cell (the lab's own when none is given; 1 … 16)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_lab_history{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_lab_history{{
     {"branch", "string", "this branch's commits (the one worked on when none is given)", true},
     {"limit", "integer", "the most commits (50 when none is given)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_lab_commit{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_lab_commit{{
     {"message", "string", "what it is", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_lab_branch{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_lab_branch{{
     {"name", "string", "letters, digits, - _ . and / between words", false},
     {"at", "string", "a branch, a tag or a commit", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_lab_switch{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_lab_switch{{
     {"to", "string", "a branch, a tag or a commit", false},
     {"force", "boolean", "drop what is not committed", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_lab_revert{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_lab_revert{{
     {"to", "string", "a branch, a tag or a commit (`HEAD~1`: the one before the last)", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_lab_diff{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_lab_diff{{
     {"from", "string", "a branch, a tag or a commit (the last commit when none is given)", true},
     {"to", "string", "another; what runs now when none is given", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_lab_merge{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_lab_merge{{
     {"from", "string", "a branch, a tag or a commit", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_lab_tag{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_lab_tag{{
     {"name", "string", "letters, digits, - _ . and / between words", false},
     {"at", "string", "a branch, a tag or a commit", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 4> parameters_lab_claim{{
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_lab_claim{{
     {"part", "string", "materials/<name>, laws/<name>, look, scene — or `materials`, `laws` with `subtree` for all of them", false},
     {"intent", "string", "what you are doing there", true},
     {"subtree", "boolean", "the part and everything inside it", true},
     {"seconds", "number", "how long (30 when none is given; 1 … 600)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_lab_release{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_lab_release{{
     {"part", "string", "as it was claimed", false},
 }};
 inline constexpr std::array<std::string_view, 1> examples_lab_describe{{
@@ -146,41 +146,41 @@ inline constexpr std::array<std::string_view, 1> examples_lab_release{{
 inline constexpr std::array<std::string_view, 1> examples_lab_claims{{
     "{\"op\":\"lab.claims\"}",
 }};
-inline constexpr std::array<mlibs::control::Way, 2> next_lab_edit{{
+inline constexpr std::array<meng::agent::control::Way, 2> next_lab_edit{{
     {"read what the change was, against the commit before", "{\"op\":\"lab.diff\",\"from\":\"HEAD~1\"}"},
     {"see the commit it made", "{\"op\":\"lab.history\",\"limit\":1}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 2> next_lab_material{{
+inline constexpr std::array<meng::agent::control::Way, 2> next_lab_material{{
     {"read what the change was, against the commit before", "{\"op\":\"lab.diff\",\"from\":\"HEAD~1\"}"},
     {"see the commit it made", "{\"op\":\"lab.history\",\"limit\":1}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 2> next_lab_law{{
+inline constexpr std::array<meng::agent::control::Way, 2> next_lab_law{{
     {"read what the change was, against the commit before", "{\"op\":\"lab.diff\",\"from\":\"HEAD~1\"}"},
     {"see the commit it made", "{\"op\":\"lab.history\",\"limit\":1}"},
 }};
 
 // Design matter: change a material's row or a law and see the same scene under the new definition, try a change before making it, keep every step as a commit, and hold the part you are working on. The scene is its edits — what was placed and applied, each at its step: a change of the definition plays it again to its last edit, and steps run on after that are the running world's, not the scene's. A lab's session has four subjects: `lab` (the design, this catalog), `matter` (what is there, why, what would be), `field` (time) and `frame` (the picture); each, asked to describe itself, lists its operations.
-inline constexpr std::array<mlibs::control::CatalogEntry, 20> catalog{{
-    {{"lab.describe", openas::Effect::read, false}, "What is being designed: each source with its lines and hash — a material a file (materials/wood.json), the laws (laws.json), the look (look.json), the scene (scene.json) — the world's shape and steps, the commit shown, whether there are changes not committed, and the claims held", parameters_lab_describe, "json", mlibs::control::Cost::instant, "", false, false, false, examples_lab_describe},
-    {{"lab.read", openas::Effect::read, false}, "One source's text as it is now", parameters_lab_read, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_lab_read},
-    {{"lab.edit", openas::Effect::reversible, false}, "One source's text replaced, made or removed: the definition is prepared, the look checked and the scene played again under them, to the same step, before anything is replaced — a text with a problem changes nothing and says where. Answers what changed in the world (cells that differ, materials then and now) and its commit", parameters_lab_edit, "json", mlibs::control::Cost::bounded, "lab.revert to the commit before it (`HEAD~1`)", false, false, false, examples_lab_edit, "", next_lab_edit},
-    {{"lab.material", openas::Effect::reversible, false}, "One material's row: made when it is not there, properties set (null takes one away) or the row removed — its own source changed and nothing else, the scene played again. Answers as lab.edit", parameters_lab_material, "json", mlibs::control::Cost::bounded, "lab.revert to the commit before it (`HEAD~1`)", false, false, false, examples_lab_material, "", next_lab_material},
-    {{"lab.law", openas::Effect::reversible, false}, "One law by its name: replaced where it stands, added after the last when it is new, or removed. A law reads properties and never a material's name (refused otherwise). Answers as lab.edit", parameters_lab_law, "json", mlibs::control::Cost::bounded, "lab.revert to the commit before it (`HEAD~1`)", false, false, false, examples_lab_law, "", next_lab_law},
-    {{"lab.try", openas::Effect::read, false}, "What a change would do, nothing changed: the same scene played under the changed sources and under these, some steps on — cells that differ, materials in each, what happened in each counted by name", parameters_lab_try, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_lab_try},
-    {{"lab.reset", openas::Effect::reversible, false}, "The scene begun anew: a field of a shape filled with one material, nothing placed, no step run. Answers as lab.edit", parameters_lab_reset, "json", mlibs::control::Cost::bounded, "lab.revert to the commit before it (`HEAD~1`)", false, false, false, {}},
-    {{"lab.explain", openas::Effect::read, false}, "Why a part of the design is what it is: the commits that changed its source, newest first — who, what for, the lines before and after — and who holds it now. With a property: the line that says it and the commit that last wrote that line", parameters_lab_explain, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_lab_explain},
-    {{"lab.picture", openas::Effect::read, false}, "The field as it looks now — every cell by the look, its light as a glow — as a PNG kept beside the lab by its content: its path, size and hash", parameters_lab_picture, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_lab_picture},
-    {{"lab.history", openas::Effect::read, false}, "The design's history: the branch worked on, branches and tags, a branch's commits newest first — each with who made it — and whether what runs has changes not committed", parameters_lab_history, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_lab_history},
-    {{"lab.commit", openas::Effect::reversible, false}, "What runs now kept as a commit on the branch worked on, with its picture (a change of the definition keeps itself; this keeps what was placed in the scene since)", parameters_lab_commit, "json", mlibs::control::Cost::bounded, "lab.revert to the commit before it (`HEAD~1`)", false, false, false, examples_lab_commit},
-    {{"lab.branch", openas::Effect::reversible, false}, "A branch made at a commit (the one worked on when none is given); work stays where it is", parameters_lab_branch, "json", mlibs::control::Cost::instant, "a branch is left behind by switching away; nothing is lost", false, false, false, examples_lab_branch},
-    {{"lab.switch", openas::Effect::reversible, false}, "Another branch's, tag's or commit's sources put into what runs: its definition prepared, its scene played; refused while there are changes not committed, unless forced", parameters_lab_switch, "json", mlibs::control::Cost::bounded, "lab.switch back", false, false, false, examples_lab_switch},
-    {{"lab.revert", openas::Effect::reversible, false}, "A commit's sources put back as a new commit: nothing of the history is lost", parameters_lab_revert, "json", mlibs::control::Cost::bounded, "lab.revert to the commit before it (`HEAD~1`)", false, false, false, examples_lab_revert},
-    {{"lab.diff", openas::Effect::read, false}, "Where two states differ, by source and line: a commit against another, or against what runs now", parameters_lab_diff, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_lab_diff},
-    {{"lab.merge", openas::Effect::reversible, false}, "Another branch's changes brought into this one, by source and by line: two materials added on two branches are both there, two properties of one material both set; the same line changed on both merges nothing and says which sources. The merged definition is prepared and played before it is kept", parameters_lab_merge, "json", mlibs::control::Cost::bounded, "lab.revert to the commit before it (`HEAD~1`)", false, false, false, examples_lab_merge},
-    {{"lab.tag", openas::Effect::reversible, false}, "A name given to a commit (the one worked on when none is given)", parameters_lab_tag, "json", mlibs::control::Cost::instant, "a tag stays; give another name", false, false, false, examples_lab_tag},
-    {{"lab.claim", openas::Effect::reversible, false}, "A part held while working on it: others' changes to it wait and are told who holds it and what for (a person is never held). A lease: asked again, it is renewed", parameters_lab_claim, "json", mlibs::control::Cost::instant, "lab.release", false, false, false, examples_lab_claim},
-    {{"lab.release", openas::Effect::reversible, false}, "A part let go (a person lets go of anyone's)", parameters_lab_release, "json", mlibs::control::Cost::instant, "lab.claim again", false, false, false, examples_lab_release},
-    {{"lab.claims", openas::Effect::read, false}, "The parts held now: who, what for, how long yet", {}, "json", mlibs::control::Cost::instant, "", false, false, false, examples_lab_claims},
+inline constexpr std::array<meng::agent::control::CatalogEntry, 20> catalog{{
+    {{"lab.describe", openas::Effect::read, false}, "What is being designed: each source with its lines and hash — a material a file (materials/wood.json), the laws (laws.json), the look (look.json), the scene (scene.json) — the world's shape and steps, the commit shown, whether there are changes not committed, and the claims held", parameters_lab_describe, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_lab_describe},
+    {{"lab.read", openas::Effect::read, false}, "One source's text as it is now", parameters_lab_read, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_lab_read},
+    {{"lab.edit", openas::Effect::reversible, false}, "One source's text replaced, made or removed: the definition is prepared, the look checked and the scene played again under them, to the same step, before anything is replaced — a text with a problem changes nothing and says where. Answers what changed in the world (cells that differ, materials then and now) and its commit", parameters_lab_edit, "json", meng::agent::control::Cost::bounded, "lab.revert to the commit before it (`HEAD~1`)", false, false, false, examples_lab_edit, "", next_lab_edit},
+    {{"lab.material", openas::Effect::reversible, false}, "One material's row: made when it is not there, properties set (null takes one away) or the row removed — its own source changed and nothing else, the scene played again. Answers as lab.edit", parameters_lab_material, "json", meng::agent::control::Cost::bounded, "lab.revert to the commit before it (`HEAD~1`)", false, false, false, examples_lab_material, "", next_lab_material},
+    {{"lab.law", openas::Effect::reversible, false}, "One law by its name: replaced where it stands, added after the last when it is new, or removed. A law reads properties and never a material's name (refused otherwise). Answers as lab.edit", parameters_lab_law, "json", meng::agent::control::Cost::bounded, "lab.revert to the commit before it (`HEAD~1`)", false, false, false, examples_lab_law, "", next_lab_law},
+    {{"lab.try", openas::Effect::read, false}, "What a change would do, nothing changed: the same scene played under the changed sources and under these, some steps on — cells that differ, materials in each, what happened in each counted by name", parameters_lab_try, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_lab_try},
+    {{"lab.reset", openas::Effect::reversible, false}, "The scene begun anew: a field of a shape filled with one material, nothing placed, no step run. Answers as lab.edit", parameters_lab_reset, "json", meng::agent::control::Cost::bounded, "lab.revert to the commit before it (`HEAD~1`)", false, false, false, {}},
+    {{"lab.explain", openas::Effect::read, false}, "Why a part of the design is what it is: the commits that changed its source, newest first — who, what for, the lines before and after — and who holds it now. With a property: the line that says it and the commit that last wrote that line", parameters_lab_explain, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_lab_explain},
+    {{"lab.picture", openas::Effect::read, false}, "The field as it looks now — every cell by the look, its light as a glow — as a PNG kept beside the lab by its content: its path, size and hash", parameters_lab_picture, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_lab_picture},
+    {{"lab.history", openas::Effect::read, false}, "The design's history: the branch worked on, branches and tags, a branch's commits newest first — each with who made it — and whether what runs has changes not committed", parameters_lab_history, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_lab_history},
+    {{"lab.commit", openas::Effect::reversible, false}, "What runs now kept as a commit on the branch worked on, with its picture (a change of the definition keeps itself; this keeps what was placed in the scene since)", parameters_lab_commit, "json", meng::agent::control::Cost::bounded, "lab.revert to the commit before it (`HEAD~1`)", false, false, false, examples_lab_commit},
+    {{"lab.branch", openas::Effect::reversible, false}, "A branch made at a commit (the one worked on when none is given); work stays where it is", parameters_lab_branch, "json", meng::agent::control::Cost::instant, "a branch is left behind by switching away; nothing is lost", false, false, false, examples_lab_branch},
+    {{"lab.switch", openas::Effect::reversible, false}, "Another branch's, tag's or commit's sources put into what runs: its definition prepared, its scene played; refused while there are changes not committed, unless forced", parameters_lab_switch, "json", meng::agent::control::Cost::bounded, "lab.switch back", false, false, false, examples_lab_switch},
+    {{"lab.revert", openas::Effect::reversible, false}, "A commit's sources put back as a new commit: nothing of the history is lost", parameters_lab_revert, "json", meng::agent::control::Cost::bounded, "lab.revert to the commit before it (`HEAD~1`)", false, false, false, examples_lab_revert},
+    {{"lab.diff", openas::Effect::read, false}, "Where two states differ, by source and line: a commit against another, or against what runs now", parameters_lab_diff, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_lab_diff},
+    {{"lab.merge", openas::Effect::reversible, false}, "Another branch's changes brought into this one, by source and by line: two materials added on two branches are both there, two properties of one material both set; the same line changed on both merges nothing and says which sources. The merged definition is prepared and played before it is kept", parameters_lab_merge, "json", meng::agent::control::Cost::bounded, "lab.revert to the commit before it (`HEAD~1`)", false, false, false, examples_lab_merge},
+    {{"lab.tag", openas::Effect::reversible, false}, "A name given to a commit (the one worked on when none is given)", parameters_lab_tag, "json", meng::agent::control::Cost::instant, "a tag stays; give another name", false, false, false, examples_lab_tag},
+    {{"lab.claim", openas::Effect::reversible, false}, "A part held while working on it: others' changes to it wait and are told who holds it and what for (a person is never held). A lease: asked again, it is renewed", parameters_lab_claim, "json", meng::agent::control::Cost::instant, "lab.release", false, false, false, examples_lab_claim},
+    {{"lab.release", openas::Effect::reversible, false}, "A part let go (a person lets go of anyone's)", parameters_lab_release, "json", meng::agent::control::Cost::instant, "lab.claim again", false, false, false, examples_lab_release},
+    {{"lab.claims", openas::Effect::read, false}, "The parts held now: who, what for, how long yet", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_lab_claims},
 }};
 
 inline constexpr std::array<std::string_view, 2> steps_read_the_definition{{
@@ -220,7 +220,7 @@ inline constexpr std::array<std::string_view, 4> steps_work_on_a_branch{{
     "{\"op\":\"lab.switch\",\"to\":\"main\"}",
     "{\"op\":\"lab.merge\",\"from\":\"resins\"}",
 }};
-inline constexpr std::array<mlibs::control::Task, 8> guide_tasks{{
+inline constexpr std::array<meng::agent::control::Task, 8> guide_tasks{{
     {"read-the-definition", "Read what the definition is made of, then one material's row", steps_read_the_definition, "`lab.describe` gives the sources (a material a file, `laws.json`, `look.json`, `scene.json`), the world's shape and steps, the branch and commit shown, whether there are changes not committed, and the claims held; with others at the lab, read `claims` first. `matter.describe` says what the definition holds (materials, channels with their units, laws as written). A property that is not certain is read from the material's row (`lab.read`), not guessed. The same sources and the same steps are the same bits: `lab.describe`'s world hash on another machine, or after the directory is opened again, says so."},
     {"try-before-changing", "See the same scene under a changed row, beside the scene as it is, nothing changed", steps_try_before_changing, "Before changing a row, `lab.try` plays the scene under the change and under what runs, some `steps` on: `differ` (cells whose material is another), `materials` and `happened`, each `[as it is, as it would be]`. Try two values rather than making one and reverting. What `lab.try` says is what the change does: the same `materials`, the same `differ`."},
     {"change-a-material-and-ask-why", "Change a property of a material, see the commit it made, and ask who set the property and why", steps_change_a_material_and_ask_why, "Change one thing at a time: `lab.material` (a row's properties; `null` takes one away; `look` is the row's colour), `lab.law` (one law by name), `lab.edit` (a source's whole text). The answer says what the change did to the world at the same step; `intent` becomes the commit's message, so it says what the change is for. A new material is a row: its properties, what it becomes (`burnt`, `melted`, `boiled`, `frozen`: other materials' names) and a `look`. It needs no law, as the laws read properties: a law that would name the material means a property is missing, and the property is added. A change that is refused changed nothing, and says where: the source and the place in it (`materials/coal.json /burnt`, `laws.json /4/when`, `scene.json /edits/2`). `lab.explain` on a part gives the commits that changed it (who, what for, the lines); with `property`, the line that says it now and who wrote it."},
@@ -230,7 +230,7 @@ inline constexpr std::array<mlibs::control::Task, 8> guide_tasks{{
     {"look-at-the-lab", "Take the field as it looks now as a picture kept by content", steps_look_at_the_lab, "`lab.picture` writes a file kept by content, at any scale; `frame.capture` gives the PNG and `frame.at` a pixel and the layer that drew it, and `matter.explain` on a cell says why it is what it is."},
     {"work-on-a-branch", "Keep an alternative on a branch and bring it back, by source and by line", steps_work_on_a_branch, "Alternatives live on branches: `lab.branch`, `lab.switch` (commit first), `lab.merge`, by source and by line, so two materials added on two branches are both there. A merge that says both changed the same lines names the sources: agree on one side (`lab.diff` shows the lines), commit, merge again."},
 }};
-inline constexpr mlibs::control::Guide guide{"Design matter: change a material's row or a law and see the same scene under the new definition, try a change before making it, keep every step as a commit, and hold the part you are working on. The scene is its edits — what was placed and applied, each at its step: a change of the definition plays it again to its last edit, and steps run on after that are the running world's, not the scene's. A lab's session has four subjects: `lab` (the design, this catalog), `matter` (what is there, why, what would be), `field` (time) and `frame` (the picture); each, asked to describe itself, lists its operations.", guide_tasks};
+inline constexpr meng::agent::control::Guide guide{"Design matter: change a material's row or a law and see the same scene under the new definition, try a change before making it, keep every step as a commit, and hold the part you are working on. The scene is its edits — what was placed and applied, each at its step: a change of the definition plays it again to its last edit, and steps run on after that are the running world's, not the scene's. A lab's session has four subjects: `lab` (the design, this catalog), `matter` (what is there, why, what would be), `field` (time) and `frame` (the picture); each, asked to describe itself, lists its operations.", guide_tasks};
 }  // namespace meng::matter::lab
 
 // The listing (lab.ops.json), as written beside this file, after its mark (mlibs.apart: data a page

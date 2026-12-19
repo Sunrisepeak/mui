@@ -122,6 +122,7 @@
 |---|---|---|---|
 | `meng-engine/mlibs` | `modules/base`（除 `mpal`）、`modules/gfx`、`modules/content`；devtools 的通用部分；`tests/features` | 38 + 工具包 | — |
 | `meng-engine/mpal` | `modules/base/mpal` | `mcpplibs.mpal` | — |
+| `meng-engine/magent` | `modules/projects/magent`（2026-12-20 由 mlibs 的 `agent`、`control`、`agent/cts` 移出，D-326） | `meng.agent`、`meng.agent.control`、`meng.agent.cts`、工具包 | mlibs |
 | `meng-engine/mrender` | `modules/projects/mrender`、`tests/size/yard` | 20 | mlibs |
 | `Sunrisepeak/hanim` | `modules/projects/hanim` | 9（`sunrisepeak.hanim`、`sunrisepeak.hanim.*`） | mlibs、mrender |
 | `meng-engine/omui` | `modules/projects/omui`（除 `designer`、`entry/devhost`）、`mcpp/`、`examples/`（除示例 13）、`tests/size`（除 `yard`）、`tests/plugins`、两个组件作品（`showcase/markdown-wall`、`style-gallery`）、omui 的文档 | 约 50 | mlibs、mpal、mrender、hanim、规范 |
@@ -141,6 +142,7 @@
 - 包名是品牌名，与组织无关：`mlibs.*`、`mrender.*`、`omui.*`、`oweb.*`、`meng.*`、`gongfu.*`、`xtools.*` 不改。
 - hanim 的九个包统一成 `sunrisepeak.hanim` 与 `sunrisepeak.hanim.<名>`，模块名仍是 `hanim`、`hanim.<名>`（清单的 `primary-module` 写明，现在的伞包已是这样）。“包的身份就是主要模块名”这条规则对它是写明的例外。
 - mpal 的包名保持 `mcpplibs.mpal`。
+- magent 的包采用系统的命名空间 `meng`：主模块 `meng.agent`（命名空间 `meng::agent`）、`meng.agent.control`（`meng::agent::control`）、`meng.agent.cts`；仓库名是 magent（D-326）。项目的根包按身份命名，目录按项目命名，lint `layout` 认项目根。
 - 清单里的 `repo`、文档里的地址（170 个文件提到 `Sunrisepeak/mui`）、官网的 Pages 地址（现在是 `sunrisepeak.github.io/mui/`，站点的基路径与预算检查依赖它）在导出时改写。
 
 ### 4.3 每个仓库的形状
@@ -177,6 +179,23 @@
 | 许可 | 一行 | 2 |
 
 没有徽章堆、没有更新日志、没有设计过程；这些在 `docs/` 与 mui。
+
+**布局规范（D-327，2026-12-20 起）**：项目的核心在仓库根，具体模块在 `modules/`，用户程序在 `apps/`，`tools/` 只放本仓库的开发工具。magent 按它建立；hanim、mrender 与其余仓库按它收敛（各为一项任务）。
+
+```
+<仓库>/
+  mcpp.toml                 [workspace]；核心包在根时也是它的 [package]（mpal、magent）
+  <仓库>.project.xdef.ts     身份；<产品>.ops.xdef.ts 是核心的操作目录（有的才有）
+  src/                      核心：根包，主模块即项目的模块名；内部职责为 src/<职责>/，用 feature 选择
+  modules/<名>/             具体模块：每个是一个包并写明理由（依赖、平台、许可、构建阶段、闭包或单独发布的隔离）；可带自己的 cts/、tests/、目录
+  apps/<名>/                面向用户的程序：库（命令树）加薄的程序，命令行与 MCP 由目录导出；只有总入口与 Meng Studio 依赖它的库
+  tools/devtools/           本仓库自己的开发工具（检查、CI），不发给用户，也不被仓库外依赖
+  examples/  tests/  docs/  media/
+```
+
+- 核心只依赖下层仓库的核心级包；默认的闭包里没有设备、窗口或大型第三方库。
+- Agent 原生的能力（状态、观察、控制、时间）属于核心的数据模型，始终存在；接到 Agent 协议的那一层是名为 `agent` 的 feature，目录文件在它所暴露的包的清单旁边。
+- 跨项目的桥归上层项目，放在它的 `modules/`（hanim 的 `modules/visual` 通向 mrender）。
 
 **单 PR，到发布水平才合入**：`main` 上只有一个种子提交（许可与一行 README）。导出物是分支 `design` 的第一个提交，开成该仓库的 PR #1；之后的工作都是这个 PR 上的检查点。各仓库的 PR 经列车交叉验证：一个仓库的提交要它自己的门通过，并且用到它的每个仓库在这个提交上通过。一个仓库到了可以发布的质量与级别才合入 `main` 并发布，次序自下而上（下层没合入，上层不合入）。下层的提交被上层钉住，所以 PR 分支不改写历史（不 rebase、不强推），合入用合并提交、不压缩（压缩之后被钉住的提交不在 `main` 上）。仓库现在是私有的；公开时若还没合入，默认分支设为 `design`，来访者看到的不是空仓库。
 
@@ -503,6 +522,8 @@ SP0 工具链 ─► SP1 仓库表与仓库图 ─┬─► SP2 切边与改名 
 | D-318 | 按地址取下层仓库的仓库，用 `<repo>-devtools lower` 把下层仓库按各自的提交检出到自己旁边（目录名取地址的最后一段，规范叫 `spec`），再往下逐层；lint 与数据注册表按 `git` 依赖在旁边的检出里找声明该包的成员（`mlibs::xdef::beside`），与 mcpp 在自己的克隆里找包的方式相同；仓库的 CI 在 lint 与测试之前执行它（SP9，2026-12-18） |
 | D-319 | mui 是内部的开发仓库：各仓库收到的文件、提交与 PR 都不出现 mui 的名字、地址与工具名。指向只留在 mui 的文件的链接在导出时去掉、保留文字；系统的表改名为 `system.repos.xdef.ts`（定义模块 `mlibs/devtools`，它的拥有者 mlibs.devtools 的）；lint 与文档页按“表所在的仓库”识别系统自己的文件，不按名字；`cutover --restart` 从 main 重新开始各仓库的 `design` 分支一次，提交只写本轮做了什么和所取下层仓库的提交（2026-12-18） |
 | D-320 | 组织主页（`meng-engine/.github`）的架构与分层图、完成情况图是 Meng Studio 设计的一个 omui 应用的视图：设计经设计器的动词完成并留下重放，数据（标注、收口清单）从仓库的事实生成，`meng-system org --push` 在每轮切换与每个节点之后更新（§14，2026-12-18） |
+| D-326 | Agent 内核离开 mlibs，成为仓库 `meng-engine/magent`：包与模块采用系统的命名空间 `meng`（`meng.agent`、`meng.agent.control`、`meng.agent.cts`），第 0 层，依赖 mlibs；操作目录的生成器留在 mlibs，改名 `mlibs.ops`（`mlibs.devtools` 的 lint 读它，否则成环）；所有使用者在同一个提交里改完，不留别名（lint `legacy-import`）。目录格式、主体契约与六个原语作为增补提交给 openas（2026-12-20） |
+| D-327 | 仓库的布局规范（§4.3）：核心在根（`src/`），具体模块在 `modules/`（每个写明理由），用户程序在 `apps/`，`tools/` 只放本仓库的开发工具；Agent 协议的接入是名为 `agent` 的 feature（2026-12-20） |
 
 ## 13. 多视角自我 review（2026-12-17，AGENTS §6 的角度）
 

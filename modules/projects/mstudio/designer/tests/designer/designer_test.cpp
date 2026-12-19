@@ -13,7 +13,7 @@ import omui.ui.base;
 import omui.host.headless;
 import mlibs.image;
 import hanim.timeline;
-import mlibs.agent;
+import meng.agent;
 import mlibs.testing;
 import mcpplibs.mtest;
 import mcpplibs.mtest;
@@ -667,7 +667,7 @@ static UTest cases{"designer", [] {
         // The same script as the replay a release ships (G8): the steps it keeps, their words, times and texts.
         const auto [exported, replay_answer] = invoke("design.history.export", Value{}.set("seconds", 0.3));
         expect(eq(exported, 0) && replay_answer.get("steps")->as_int() == 2) << replay_answer.json();
-        const auto replay = mlibs::agent::read_replay(file_text(dir / ".omui" / "design" / "main.replay.xdef.json"), "main.replay.xdef.json");
+        const auto replay = meng::agent::read_replay(file_text(dir / ".omui" / "design" / "main.replay.xdef.json"), "main.replay.xdef.json");
         expect(fatal(replay.has_value())) << (replay ? "" : replay.error());
         expect(eq(replay->subject, std::string("org.openmui.designer-film")) && eq(replay->steps.size(), std::size_t{2}));
         expect(replay->steps[0].caption.starts_with("1/3 · a film") && eq(replay->steps[0].seconds, 0.3) && eq(replay->steps[0].actor, std::string("agent:designer")))
@@ -749,11 +749,11 @@ static UTest cases{"designer", [] {
         expect(eq(replayed, 0) && from_replay.get("beats")->as_int() == 3 && from_replay.get("rules")->as_string() == "defaults") << from_replay.json();
         expect(std::filesystem::exists(dir / ".omui" / "design" / "main.show.timeline.xdef.json")) << "beside the replay";
         // Paced: each step's time on screen its beat's length, written into the replay a page plays.
-        const auto unpaced_replay = mlibs::agent::read_replay(file_text(replay_file), "main.replay.xdef.json");
+        const auto unpaced_replay = meng::agent::read_replay(file_text(replay_file), "main.replay.xdef.json");
         expect(fatal(unpaced_replay.has_value()));
         const auto [paced, paced_answer] = invoke("design.show", Value{}.set("replay", generic_utf8(replay_file)).set("pace", true));
         expect(eq(paced, 0) && paced_answer.get("paced")->as_bool(false)) << paced_answer.json();
-        const auto paced_replay = mlibs::agent::read_replay(file_text(replay_file), "main.replay.xdef.json");
+        const auto paced_replay = meng::agent::read_replay(file_text(replay_file), "main.replay.xdef.json");
         expect(fatal(paced_replay.has_value() && paced_replay->steps.size() == 3));
         const Value::List& lengths = *paced_answer.get("lengths")->list();
         for (std::size_t index = 0; index < 3; ++index)

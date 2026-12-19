@@ -22,7 +22,7 @@ const Site& shown_site() {
 }
 
 // The site as a subject of the page's runtime: asked beside the interface, on the same connection.
-std::unique_ptr<mlibs::agent::Subject> site;
+std::unique_ptr<meng::agent::Subject> site;
 
 }  // namespace
 

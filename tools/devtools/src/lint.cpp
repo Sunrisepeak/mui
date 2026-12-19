@@ -347,6 +347,8 @@ struct Patterns {
     std::regex renamed_toolchain{R"((^|[^\w])(xtools(::|\.[a-z])|(import|module) xtools;))"};
     // The designer, its catalog and the development host were omui's: Meng Studio's since the split (D-294).
     std::regex moved_designer{R"((^|[^\w])omui(\.designer\b|::designer::|\.entry\.devhost\b|::agent::design::))"};
+    // The agent kernel and its control were mlibs': magent's since 2026-12-20 (`meng.agent`, `meng.agent.control`).
+    std::regex moved_agent{R"((^|[^\w])mlibs(\.(agent|control|session)\b|::(agent|control|session)::))"};
     std::regex testing_import{R"((export\s+)?import\s+(mlibs|openmui)\.testing\b)"};
     std::regex hand_parsed{R"(==\s*"--[A-Za-z]|starts_with\("--[A-Za-z]|\bargv\[[a-z_]\w*\])"};
     std::regex bare_mui{R"(\bmui(::|_[a-z])|\bMUI_|\bnamespace\s+mui\b|\bmodule\s+mui\b|import\s+mui\b)"};
@@ -416,6 +418,8 @@ void check_source(std::string_view rel, std::string_view text, const Patterns& r
             add("legacy-import", at(no), "xengine is meng now (D-234): `meng.*` modules, `meng::` (the rename command did the rest)");
         if (stripped.contains("xrender") && search(stripped, re.renamed_renderer))
             add("legacy-import", at(no), "xrender is mrender now (D-276): `mrender.*` modules, `mrender::` (the rename command did the rest)");
+        if (stripped.contains("mlibs") && search(stripped, re.moved_agent))
+            add("legacy-import", at(no), "the agent kernel is magent's now: `meng.agent`, `meng.agent.control`, `meng::agent::`");
         if (stripped.contains("xtools") && search(stripped, re.renamed_toolchain))
             add("legacy-import", at(no), "xtools is meng.cli now (D-305): the module `meng.cli`, `meng::cli`, the command `meng`");
         if (stripped.contains("omui") && search(stripped, re.moved_designer))
@@ -920,7 +924,7 @@ int self_test(const fs::path& repository, const fs::path& scratch, std::ostream&
         {.rule = "agent-surface", .project = true},
         {"data-format", "modules/ui/core/x.stray.xdef.json", "{}\n"},
         {"typescript", "modules/ui/core/contract/x.contract.omui.toml", "[contract.x]\nrole = \"button\"\n"},
-        {"ops", "modules/ui/core/src/o.cpp", "module x;\nconstexpr auto op = mlibs::control::Operation{\"ui.wipe\", openas::Effect::irreversible};\n"},
+        {"ops", "modules/ui/core/src/o.cpp", "module x;\nconstexpr auto op = meng::agent::control::Operation{\"ui.wipe\", openas::Effect::irreversible};\n"},
         {.rule = "documents", .path = "examples/x/ui/bad.view.xdef.json", .text = R"({"omui": "0.1", "view": {"root": {"typ": "text"}}})", .view_schema = true},
         {"matter", "modules/ui/core/x.matter.xdef.json",
          R"({"$format": "matter@1", "matter": {"materials": {"wood": {}, "ash": {}}, "laws": [{"when": "material == wood && temperature >= 500", "become": "burnt"}]}})"},

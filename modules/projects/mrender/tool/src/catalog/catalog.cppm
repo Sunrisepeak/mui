@@ -3,24 +3,24 @@
 export module mrender.tool:catalog;
 
 import std;
-import mlibs.control;
+import meng.agent.control;
 
 export namespace mrender::tool {
 
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_effect_check{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_effect_check{{
     {"files", "json", "the <name>.effect.xdef.json files (what a .effect.xdef.ts evaluates to)", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 5> parameters_effect_preview{{
+inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_effect_preview{{
     {"file", "path", "the effect file", false},
     {"out", "path", "the PNG written", false},
     {"image", "path", "a PNG to apply it to", true},
     {"size", "string", "WxH of the test card", true},
     {"param", "json", "NAME=VALUE overrides, clamped to each parameter's range", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_conformance_run{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_conformance_run{{
     {"report", "path", "write the full *.cts.xdef.json report here", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 11> parameters_model_look{{
+inline constexpr std::array<meng::agent::control::Parameter, 11> parameters_model_look{{
     {"model", "path", "a .gltf or .glb", false},
     {"out", "path", "the PNG written: nothing where the model is not", false},
     {"light", "path", "a Radiance .hdr of the surroundings", true},
@@ -33,7 +33,7 @@ inline constexpr std::array<mlibs::control::Parameter, 11> parameters_model_look
     {"golden", "path", "another renderer's PNG of the same size to stand beside: the answer gives the distance in the render-fidelity suite's measure and how many of the golden's pixels were not drawn — more than a rim's worth says the camera is not the same, not that the shading differs — or that the golden shows the surroundings behind the model (a skybox): then add `behind`", true},
     {"follow", "string", "rays a pixel for the light followed way by way, a quarter as large each way. Where the distance is over the suite's bound (−22 dB), add it: 64 rays a pixel is a first look, more for a verdict; the drawn picture and the golden each stand beside the light followed, and the one nearer it is the better approximation — the distance between the two alone does not say which", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 4> parameters_fidelity_run{{
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_fidelity_run{{
     {"names", "json", "scenarios (khronos-Duck) or models (Duck); none: every one that can be drawn", true},
     {"cache", "path", "what is fetched (default ~/.cache/omui/fidelity)", true},
     {"out", "path", "the pictures drawn (default the cache's drawn)", true},
@@ -53,13 +53,13 @@ inline constexpr std::array<std::string_view, 1> examples_device_describe{{
 }};
 
 // Check and preview pixel effects through the real GPU renderer, run the render contract's conformance suite on this machine's device, describe the device, look at a glTF model beside another renderer's picture of it. Each operation is the `mrender` command (`effect.check` is `mrender effect.check --files FILE …`, `conformance.run` is `mrender conformance.run`): one JSON answer, exit 0 done, 1 failed with why, 2 a wrong command. Drawing an application is its host's (its `capture`); the renderer's API is the library's, and effects are compiled by mlibs.shader.
-inline constexpr std::array<mlibs::control::CatalogEntry, 6> catalog{{
-    {{"effect.check", openas::Effect::read, false}, "Read each effect file, compile its shader for the device formats and register it: its parameters, or every problem at file, line and column", parameters_effect_check, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_effect_check},
-    {{"effect.preview", openas::Effect::reversible, false}, "Draw an effect with the GPU renderer over a picture (a test card when none), before | after side by side, as PNG", parameters_effect_preview, "json", mlibs::control::Cost::bounded, "delete the written picture", false, false, false, examples_effect_preview},
-    {{"conformance.run", openas::Effect::read, false}, "The render contract's conformance suite on this machine's device: each case against the CPU reference within its tolerance; failing pictures kept", parameters_conformance_run, "json", mlibs::control::Cost::heavy, "", false, false, false, examples_conformance_run},
-    {{"model.look", openas::Effect::reversible, false}, "Draw a glTF model with the CPU reference as a viewer of products frames it, lit by an HDR picture of the surroundings, as PNG; say how far it is from another renderer's picture of the same (the render-fidelity suite's measure) and from the light followed way by way. Look at the PNG written, and read the answer's `left_out` (under `model`) before judging the picture: it lists what the model says that was not drawn as it says — where in the document, what, and what was done instead. The other picture's camera is given by `orbit`, `target`, `upright` and `size`; `light` is an HDR picture of the surroundings", parameters_model_look, "json", mlibs::control::Cost::heavy, "delete the written pictures", false, false, false, {}},
-    {{"device.describe", openas::Effect::read, false}, "The GPU device: backend, name, whether it is software, shader formats, limits", {}, "json", mlibs::control::Cost::instant, "", false, false, false, examples_device_describe},
-    {{"fidelity.run", openas::Effect::reversible, false}, "model-viewer's render-fidelity scenarios drawn by model.look, each against its golden in the suite's measure: a Markdown table (what it reads fetched once into a cache: the suite's list, goldens, surroundings, Khronos' sample models)", parameters_fidelity_run, "json", mlibs::control::Cost::heavy, "delete the cache and the pictures drawn", false, false, false, {}},
+inline constexpr std::array<meng::agent::control::CatalogEntry, 6> catalog{{
+    {{"effect.check", openas::Effect::read, false}, "Read each effect file, compile its shader for the device formats and register it: its parameters, or every problem at file, line and column", parameters_effect_check, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_effect_check},
+    {{"effect.preview", openas::Effect::reversible, false}, "Draw an effect with the GPU renderer over a picture (a test card when none), before | after side by side, as PNG", parameters_effect_preview, "json", meng::agent::control::Cost::bounded, "delete the written picture", false, false, false, examples_effect_preview},
+    {{"conformance.run", openas::Effect::read, false}, "The render contract's conformance suite on this machine's device: each case against the CPU reference within its tolerance; failing pictures kept", parameters_conformance_run, "json", meng::agent::control::Cost::heavy, "", false, false, false, examples_conformance_run},
+    {{"model.look", openas::Effect::reversible, false}, "Draw a glTF model with the CPU reference as a viewer of products frames it, lit by an HDR picture of the surroundings, as PNG; say how far it is from another renderer's picture of the same (the render-fidelity suite's measure) and from the light followed way by way. Look at the PNG written, and read the answer's `left_out` (under `model`) before judging the picture: it lists what the model says that was not drawn as it says — where in the document, what, and what was done instead. The other picture's camera is given by `orbit`, `target`, `upright` and `size`; `light` is an HDR picture of the surroundings", parameters_model_look, "json", meng::agent::control::Cost::heavy, "delete the written pictures", false, false, false, {}},
+    {{"device.describe", openas::Effect::read, false}, "The GPU device: backend, name, whether it is software, shader formats, limits", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_device_describe},
+    {{"fidelity.run", openas::Effect::reversible, false}, "model-viewer's render-fidelity scenarios drawn by model.look, each against its golden in the suite's measure: a Markdown table (what it reads fetched once into a cache: the suite's list, goldens, surroundings, Khronos' sample models)", parameters_fidelity_run, "json", meng::agent::control::Cost::heavy, "delete the cache and the pictures drawn", false, false, false, {}},
 }};
 
 inline constexpr std::array<std::string_view, 1> steps_know_the_device{{
@@ -75,13 +75,13 @@ inline constexpr std::array<std::string_view, 2> steps_look_at_an_effect{{
 inline constexpr std::array<std::string_view, 1> steps_check_the_device_against_the_cpu{{
     "{\"op\":\"conformance.run\"}",
 }};
-inline constexpr std::array<mlibs::control::Task, 4> guide_tasks{{
+inline constexpr std::array<meng::agent::control::Task, 4> guide_tasks{{
     {"know-the-device", "Say which device draws", steps_know_the_device, "A software device is slower, never less exact. Headless machines use a software device (lavapipe: `OMUI_VULKAN_LIBRARY`, `OMUI_GPU_VIDEO_DRIVER=offscreen`, as the tests do)."},
     {"check-an-effect", "Compile an effect and read its parameters, or every problem at file, line and column", steps_check_an_effect, "An effect is two files: `<name>.effect.xdef.ts` (its name, parameters with ranges and reach; the tool reads its JSON, `xdef snapshot`) and its Slang fragment shader written against the effect template (mrender.effect). Read an existing one first, then write or change the two files. `effect.check` comes with every problem at its file, line and column, slangc's included; a shader that binds more than the template offers is refused."},
     {"look-at-an-effect", "Draw an effect at the ends of a parameter's range, before and after side by side", steps_look_at_an_effect, "`effect.preview` with `param` values across each parameter's range, on the test card and on a picture that matters (`image`): look at the before | after strip, at edges, flats, gradients and fine lines. The strip shows the change asked for at the parameter's ends, not only at its default. Record the commands and the pictures' paths."},
     {"check-the-device-against-the-cpu", "Run the render contract's conformance suite on this machine's device", steps_check_the_device_against_the_cpu, "After a renderer change, `conformance.run` passes on this device: every case is within its tolerance of the CPU reference, and failing cases leave both pictures to look at."},
 }};
-inline constexpr mlibs::control::Guide guide{"Check and preview pixel effects through the real GPU renderer, run the render contract's conformance suite on this machine's device, describe the device, look at a glTF model beside another renderer's picture of it. Each operation is the `mrender` command (`effect.check` is `mrender effect.check --files FILE …`, `conformance.run` is `mrender conformance.run`): one JSON answer, exit 0 done, 1 failed with why, 2 a wrong command. Drawing an application is its host's (its `capture`); the renderer's API is the library's, and effects are compiled by mlibs.shader.", guide_tasks};
+inline constexpr meng::agent::control::Guide guide{"Check and preview pixel effects through the real GPU renderer, run the render contract's conformance suite on this machine's device, describe the device, look at a glTF model beside another renderer's picture of it. Each operation is the `mrender` command (`effect.check` is `mrender effect.check --files FILE …`, `conformance.run` is `mrender conformance.run`): one JSON answer, exit 0 done, 1 failed with why, 2 a wrong command. Drawing an application is its host's (its `capture`); the renderer's API is the library's, and effects are compiled by mlibs.shader.", guide_tasks};
 }  // namespace mrender::tool
 
 // The listing (mrender.ops.json), as written beside this file, after its mark (mlibs.apart: data a page

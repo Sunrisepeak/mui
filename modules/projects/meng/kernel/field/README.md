@@ -23,7 +23,7 @@ air.wind_at({0, 3, 0});                                     // what a body or a 
 
 ## Agent surface
 
-The air is a `Subject` of the agent kernel ([mlibs.agent](../../../../base/agent)), module `meng.field.agent` — the package's feature `agent` (`meng.field = { path = …, features = ["agent"] }`), so that the carrier taken alone stays the small tool it is. Its operations are a catalog, [air.ops.xdef.ts](air.ops.xdef.ts) (the table `src/agent/catalog.cppm` and the listings `src/agent/air.ops.json`, `.md` are `ops-gen`'s); how to use them, in order, is [air.ops.md](src/agent/air.ops.md). Every operation is decided by openas first.
+The air is a `Subject` of the agent kernel ([meng.agent](../../../magent)), module `meng.field.agent` — the package's feature `agent` (`meng.field = { path = …, features = ["agent"] }`), so that the carrier taken alone stays the small tool it is. Its operations are a catalog, [air.ops.xdef.ts](air.ops.xdef.ts) (the table `src/agent/catalog.cppm` and the listings `src/agent/air.ops.json`, `.md` are `ops-gen`'s); how to use them, in order, is [air.ops.md](src/agent/air.ops.md). Every operation is decided by openas first.
 
 | | |
 |---|---|
@@ -36,7 +36,7 @@ The air is a `Subject` of the agent kernel ([mlibs.agent](../../../../base/agent
 | Causes | `air.explain`: for a place's cell after the last step, each law that held, each flow in and out by its law and the neighbour's place, the channels after |
 | Not yet | the source of what it puts out back to what made it, across carriers (`world.explain`, with the world's subject); undo apart from a frame returned to |
 
-[agent_test](tests/agent_test.cpp) holds it to the agent contract (`mlibs.agent.cts`) and lights a fire through the session.
+[agent_test](tests/agent_test.cpp) holds it to the agent contract (`meng.agent.cts`) and lights a fire through the session.
 
 ## Against the strongest
 

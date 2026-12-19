@@ -297,9 +297,9 @@ static UTest cases{"oweb.site", [] {
         expect(index.starts_with("{\"$format\":\"search@1\"") && index.contains("\"anchor\":\"what-is-here\"") && index.contains("\"trail\":[\"Field notes\"]")) << index;
 
         oweb::Sites sites;
-        mlibs::agent::SubjectSession session({&sites});
+        meng::agent::SubjectSession session({&sites});
         std::ostringstream found, errors;
-        expect(mlibs::agent::command_line(session, std::vector<std::string_view>{"site.search", "--site", (data() / "docs").generic_string(), "--query", "first window", "--languages", "en,zh"}, found,
+        expect(meng::agent::command_line(session, std::vector<std::string_view>{"site.search", "--site", (data() / "docs").generic_string(), "--query", "first window", "--languages", "en,zh"}, found,
                                           errors) == 0)
             << errors.str();
         expect(found.str().contains("\"anchor\":\"what-is-here\"") && found.str().contains("\"markdown\":\"/index.md\"") && found.str().contains("\"excerpt\":\"the first window\""))
@@ -342,17 +342,17 @@ static UTest cases{"oweb.site", [] {
 
         // The command: a site over its budget is a build that failed, saying where and what to do.
         oweb::Sites sites;
-        mlibs::agent::SubjectSession session({&sites});
+        meng::agent::SubjectSession session({&sites});
         const std::string site = (data() / "docs").generic_string(), to = scratch("delivery-command").generic_string();
         std::ostringstream over, within, not_a_number, errors;
-        expect(mlibs::agent::command_line(session, std::vector<std::string_view>{"site.build", "--site", site, "--out", to, "--languages", "en,zh", "--readable", "300"}, over, errors) == 1);
+        expect(meng::agent::command_line(session, std::vector<std::string_view>{"site.build", "--site", site, "--out", to, "--languages", "en,zh", "--readable", "300"}, over, errors) == 1);
         expect(over.str().contains("\"ok\":false") && over.str().contains("over the budget of 300") && over.str().contains(readable.where) && over.str().contains("--readable") &&
                over.str().contains("\"within\":false"))
             << over.str();
         expect(std::filesystem::exists(std::filesystem::path(to) / "site.delivery.xdef.json")) << "written all the same: the manifest says where";
-        expect(mlibs::agent::command_line(session, std::vector<std::string_view>{"site.build", "--site", site, "--out", to, "--languages", "en,zh"}, within, errors) == 0) << errors.str();
+        expect(meng::agent::command_line(session, std::vector<std::string_view>{"site.build", "--site", site, "--out", to, "--languages", "en,zh"}, within, errors) == 0) << errors.str();
         expect(within.str().contains("\"ok\":true") && within.str().contains("\"sent\":") && within.str().contains("\"most\":100000") && within.str().contains("\"within\":true")) << within.str();
-        expect(mlibs::agent::command_line(session, std::vector<std::string_view>{"site.build", "--site", site, "--out", to, "--readable", "small"}, not_a_number, errors) != 0);
+        expect(meng::agent::command_line(session, std::vector<std::string_view>{"site.build", "--site", site, "--out", to, "--readable", "small"}, not_a_number, errors) != 0);
         expect(not_a_number.str().contains("--readable is a number of bytes")) << not_a_number.str();
     };
 
@@ -447,22 +447,22 @@ static UTest cases{"oweb.site", [] {
 
     "the subject `site`: a site's routes, one page read as an agent fetches it, the site built; what is not a request says why"_test = [] {
         oweb::Sites sites;
-        mlibs::agent::SubjectSession session({&sites});
+        meng::agent::SubjectSession session({&sites});
         const std::string site = (data() / "docs").generic_string();
         std::ostringstream listed, errors;
-        expect(mlibs::agent::command_line(session, std::vector<std::string_view>{"site.routes", "--site", site, "--languages", "en,zh"}, listed, errors) == 0) << errors.str();
+        expect(meng::agent::command_line(session, std::vector<std::string_view>{"site.routes", "--site", site, "--languages", "en,zh"}, listed, errors) == 0) << errors.str();
         expect(listed.str().contains("\"path\":\"/guide/start/\"") && listed.str().contains("\"language\":\"zh\"")) << listed.str();
         std::ostringstream page;
-        expect(mlibs::agent::command_line(session, std::vector<std::string_view>{"site.page", "--site", site, "--route", "/guide/start/", "--languages", "en,zh"}, page, errors) == 0) << errors.str();
+        expect(meng::agent::command_line(session, std::vector<std::string_view>{"site.page", "--site", site, "--route", "/guide/start/", "--languages", "en,zh"}, page, errors) == 0) << errors.str();
         expect(page.str().contains("# Getting started") && page.str().contains("../../zh/index.md")) << "the page as Markdown, its links the Markdown's: " << page.str();
         std::ostringstream missing;
-        expect(mlibs::agent::command_line(session, std::vector<std::string_view>{"site.page", "--site", site, "--route", "/nowhere/"}, missing, errors) == 1);
+        expect(meng::agent::command_line(session, std::vector<std::string_view>{"site.page", "--site", site, "--route", "/nowhere/"}, missing, errors) == 1);
         expect(missing.str().contains("no route `/nowhere/`") && missing.str().contains("/guide/start/")) << "a route that is none names the site's: " << missing.str();
         const auto out = scratch("command");
         std::ostringstream made;
-        expect(mlibs::agent::command_line(session, std::vector<std::string_view>{"site.build", "--site", site, "--out", out.generic_string(), "--languages", "en,zh"}, made, errors) == 0) << errors.str();
+        expect(meng::agent::command_line(session, std::vector<std::string_view>{"site.build", "--site", site, "--out", out.generic_string(), "--languages", "en,zh"}, made, errors) == 0) << errors.str();
         expect(made.str().contains("\"path\":\"guide/start/index.md\"") && std::filesystem::exists(out / "zh" / "index.html")) << made.str();
         std::ostringstream wrong;
-        expect(mlibs::agent::command_line(session, std::vector<std::string_view>{"site.build", "--site", site}, wrong, errors) != 0) << "a build with nowhere to write is no request";
+        expect(meng::agent::command_line(session, std::vector<std::string_view>{"site.build", "--site", site}, wrong, errors) != 0) << "a build with nowhere to write is no request";
     };
 }};

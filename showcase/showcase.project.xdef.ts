@@ -10,7 +10,7 @@ export default defineProject({
     tier: "product",
     layer: 5,
     repository: "https://github.com/meng-engine/showcase",
-    dependsOn: ["mlibs", "mpal", "mrender", "hanim", "omui", "gongfu", "oweb", "meng", "spec"],
+    dependsOn: ["mlibs", "mpal", "magent", "mrender", "hanim", "omui", "gongfu", "oweb", "meng", "spec"],
     // What the lint keeps of its paths (design 2026-12-17 §5.1), each a path of this repository.
     lint: {
         layers: { tools: "tools" },

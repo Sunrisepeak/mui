@@ -3,25 +3,25 @@
 export module meng.runtime:catalog;
 
 import std;
-import mlibs.control;
+import meng.agent.control;
 
 export namespace meng::runtime {
 
-inline constexpr std::array<mlibs::control::Parameter, 4> parameters_world_act{{
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_world_act{{
     {"seen", "integer", "the frame they were decided on (the latest played when none is given)", true},
     {"buttons", "json", "the buttons held, by index: [0] (what each is, where the game says: `controls` in the answer of world.state)", true},
     {"axis", "json", "up to four axes, each -1 to 1: [1] (what each is, where the game says: `controls` in the answer of world.state)", true},
     {"pointer", "json", "[x, y], each 0 to 1 of the game's area", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 3> parameters_world_step{{
+inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_world_step{{
     {"steps", "integer", "how many (1 when none is given)", true},
     {"watch", "string", "a place in what the player is shown, read as the steps go by: a JSON pointer into the view (\"/score\"; \"\" is the whole view). The answer's `watched` is [{frame, value}]", true},
     {"every", "integer", "with `watch`: read every this many steps (1 when none is given), and after the last; at most 600 readings", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_world_seek{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_world_seek{{
     {"frame", "integer", "the frame to return to", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 7> parameters_world_branch{{
+inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_world_branch{{
     {"steps", "integer", "how far ahead (1 when none is given)", true},
     {"buttons", "json", "held from when the action takes effect, pressed as it does", true},
     {"axis", "json", "", true},
@@ -48,25 +48,25 @@ inline constexpr std::array<std::string_view, 1> examples_world_seek{{
 inline constexpr std::array<std::string_view, 1> examples_world_branch{{
     "{\"op\":\"world.branch\",\"steps\":30,\"axis\":[1]}",
 }};
-inline constexpr std::array<mlibs::control::Way, 2> next_world_act{{
+inline constexpr std::array<meng::agent::control::Way, 2> next_world_act{{
     {"play steps on: the action shows from `effective`", "{\"op\":\"world.step\"}"},
     {"read what a player is shown now", "{\"op\":\"world.observe\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> next_world_step{{
+inline constexpr std::array<meng::agent::control::Way, 1> next_world_step{{
     {"read what a player is shown now", "{\"op\":\"world.observe\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> next_world_seek{{
+inline constexpr std::array<meng::agent::control::Way, 1> next_world_seek{{
     {"read where the game's time is", "{\"op\":\"world.state\"}"},
 }};
 
 // Observe a game running on its own, play it as a person does, step and seek its time, and ask what would be. A game's endpoint is listed by name with the interface `meng.world@0.1`; ask `subjects` first: the subject `world` says what it can do (observation, control, time, preview) and what it cannot yet (causes, history). What the game draws is its renderer's (mrender) and, in a window, omui's; why a state is what it is comes with the kernels' records of causes. A game shown in omui is played through the same actions (`meng.ui`, the bridge).
-inline constexpr std::array<mlibs::control::CatalogEntry, 6> catalog{{
-    {{"world.observe", openas::Effect::read, false}, "What a player on this tier is shown at this frame, with the frame and the state's hash", {}, "json", mlibs::control::Cost::instant, "", false, false, false, examples_world_observe},
-    {{"world.state", openas::Effect::read, false}, "The frame, the state's hash, whether the game is over, and the frames it can be sought within", {}, "json", mlibs::control::Cost::instant, "", false, false, false, examples_world_state},
-    {{"world.act", openas::Effect::reversible, false}, "A player's actions, as a person's: the state shows them from `effective`, no sooner than the tier's reaction after `seen`, and they hold until the next", parameters_world_act, "json", mlibs::control::Cost::instant, "world.seek to the frame before it took effect", false, false, false, examples_world_act, "", next_world_act},
-    {{"world.step", openas::Effect::reversible, false}, "Plays steps; only where the agent steps the game (an owner's clock refuses it)", parameters_world_step, "json", mlibs::control::Cost::bounded, "world.seek to the frame it began at", false, false, false, examples_world_step, "trace sample follow changes rises falls during while", next_world_step},
-    {{"world.seek", openas::Effect::reversible, false}, "Returns to a frame within the history kept; what is played from there is a new branch", parameters_world_seek, "json", mlibs::control::Cost::bounded, "none within the runtime: what came after the frame is another branch's", false, false, false, examples_world_seek, "", next_world_seek},
-    {{"world.branch", openas::Effect::read, false}, "What would be if given actions were given now: the future's view and hash some steps ahead — the actions taking effect as the tier's reaction allows, as `world.act` would have them; the game itself untouched", parameters_world_branch, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_world_branch},
+inline constexpr std::array<meng::agent::control::CatalogEntry, 6> catalog{{
+    {{"world.observe", openas::Effect::read, false}, "What a player on this tier is shown at this frame, with the frame and the state's hash", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_world_observe},
+    {{"world.state", openas::Effect::read, false}, "The frame, the state's hash, whether the game is over, and the frames it can be sought within", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_world_state},
+    {{"world.act", openas::Effect::reversible, false}, "A player's actions, as a person's: the state shows them from `effective`, no sooner than the tier's reaction after `seen`, and they hold until the next", parameters_world_act, "json", meng::agent::control::Cost::instant, "world.seek to the frame before it took effect", false, false, false, examples_world_act, "", next_world_act},
+    {{"world.step", openas::Effect::reversible, false}, "Plays steps; only where the agent steps the game (an owner's clock refuses it)", parameters_world_step, "json", meng::agent::control::Cost::bounded, "world.seek to the frame it began at", false, false, false, examples_world_step, "trace sample follow changes rises falls during while", next_world_step},
+    {{"world.seek", openas::Effect::reversible, false}, "Returns to a frame within the history kept; what is played from there is a new branch", parameters_world_seek, "json", meng::agent::control::Cost::bounded, "none within the runtime: what came after the frame is another branch's", false, false, false, examples_world_seek, "", next_world_seek},
+    {{"world.branch", openas::Effect::read, false}, "What would be if given actions were given now: the future's view and hash some steps ahead — the actions taking effect as the tier's reaction allows, as `world.act` would have them; the game itself untouched", parameters_world_branch, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_world_branch},
 }};
 
 inline constexpr std::array<std::string_view, 2> steps_look_at_the_game{{
@@ -91,14 +91,14 @@ inline constexpr std::array<std::string_view, 3> steps_go_back_and_try_otherwise
     "{\"op\":\"world.seek\",\"frame\":0}",
     "{\"op\":\"world.state\"}",
 }};
-inline constexpr std::array<mlibs::control::Task, 5> guide_tasks{{
+inline constexpr std::array<meng::agent::control::Task, 5> guide_tasks{{
     {"look-at-the-game", "Read what a player is shown and where the game's time is", steps_look_at_the_game, "`world.state` says the frame, the state's hash, and whether the agent steps the game or its owner's clock does. `world.observe` says what a player is shown, on the tier played on: `human` is shown what a person sees and acts as a person can; `assist` is privileged and is not a fair player. Look first, and decide on that frame."},
     {"play-a-moment", "Hold an axis as a player does, play half a second, and look again", steps_play_a_moment, "Act with `world.act`, saying the frame decided on (`seen`). Its answer says the frame from which the state shows it (`effective`): on the `human` tier no sooner than a tenth of a second after `seen`. An action holds, like a key, until the next; a press is a change from not held to held. Where the agent steps the game, `world.step` plays it on: step past `effective` before judging what the action did. Where the owner's clock steps it, observe again instead. A refused action says why (more often than the tier allows, a frame not yet played): slow down or observe again, do not repeat it."},
     {"watch-it-change", "Hold an axis and read what the player is shown every ten steps while half a second is played: one request for the whole stretch (`watch` takes a place in the view, as \"/score\"; \"\" is all of it)", steps_watch_it_change},
     {"ask-before-acting", "See where an action would lead some steps ahead, the game itself untouched", steps_ask_before_acting, "Before an action whose outcome matters, ask `world.branch` what would be some steps ahead holding it: the future's view, the game itself untouched, and its hash is the hash of the same steps played. Compare two branches rather than trying one and seeking back."},
     {"go-back-and-try-otherwise", "Play on, return to an earlier frame and play from there as a new branch", steps_go_back_and_try_otherwise, "To try otherwise, `world.seek` back to a frame within the history kept: what is played from there is a new branch, and what was held is let go. The same requests at the same frames give the same hash: play a sequence twice and compare `world.state`. Keep the frames, the actions and the hashes: they are the replay."},
 }};
-inline constexpr mlibs::control::Guide guide{"Observe a game running on its own, play it as a person does, step and seek its time, and ask what would be. A game's endpoint is listed by name with the interface `meng.world@0.1`; ask `subjects` first: the subject `world` says what it can do (observation, control, time, preview) and what it cannot yet (causes, history). What the game draws is its renderer's (mrender) and, in a window, omui's; why a state is what it is comes with the kernels' records of causes. A game shown in omui is played through the same actions (`meng.ui`, the bridge).", guide_tasks};
+inline constexpr meng::agent::control::Guide guide{"Observe a game running on its own, play it as a person does, step and seek its time, and ask what would be. A game's endpoint is listed by name with the interface `meng.world@0.1`; ask `subjects` first: the subject `world` says what it can do (observation, control, time, preview) and what it cannot yet (causes, history). What the game draws is its renderer's (mrender) and, in a window, omui's; why a state is what it is comes with the kernels' records of causes. A game shown in omui is played through the same actions (`meng.ui`, the bridge).", guide_tasks};
 }  // namespace meng::runtime
 
 // The listing (world.ops.json), as written beside this file, after its mark (mlibs.apart: data a page

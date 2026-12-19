@@ -4,7 +4,7 @@ module oweb;
 import std;
 import mcpplibs.os;
 import mlibs.delivery;
-import mlibs.agent;
+import meng.agent;
 import openas;
 import omui.core;
 import :site;
@@ -15,7 +15,7 @@ namespace oweb {
 
 namespace {
 
-using Reply = mlibs::agent::Answer;
+using Reply = meng::agent::Answer;
 using omui::Value;
 
 void done(Reply& reply, const Value& data) { reply.data(data.json()); }
@@ -32,7 +32,7 @@ inline constexpr std::uintmax_t not_a_number = std::numeric_limits<std::uintmax_
 
 // A site's options: its configuration's (oweb.config.ts, or the one the request names), and what the request states over them ("en,zh": its
 // languages, the default first). Nothing where the configuration cannot be read: the reply says why.
-std::optional<SiteOptions> options_of(Reply& reply, const mlibs::agent::Arguments& args, const shell::View& view) {
+std::optional<SiteOptions> options_of(Reply& reply, const meng::agent::Arguments& args, const shell::View& view) {
     auto stated = configured(mcpplibs::os::fs::from_utf8(args.value("site").value_or("")), mcpplibs::os::fs::from_utf8(args.value("config").value_or("")));
     if (!stated) {
         failed(reply, stated.error());
@@ -66,7 +66,7 @@ Value described(const Route& route) {
     return Value{}.set("path", route.path).set("source", route.source).set("title", route.title).set("language", route.language).set("headings", Value(std::move(headings)));
 }
 
-void site_build(Reply& reply, const mlibs::agent::Arguments& args, const shell::View& view) {
+void site_build(Reply& reply, const meng::agent::Arguments& args, const shell::View& view) {
     const auto site = args.value("site"), out = args.value("out");
     if (!site || !out) return wrong(reply, "site.build takes --site, the site's directory, and --out, the directory written");
     const auto stated = options_of(reply, args, view);
@@ -129,7 +129,7 @@ std::optional<std::string> file_of(const std::filesystem::path& file) {
     return std::move(*text);
 }
 
-std::optional<Reading> reading_of(Reply& reply, const mlibs::agent::Arguments& args, const shell::View& view) {
+std::optional<Reading> reading_of(Reply& reply, const meng::agent::Arguments& args, const shell::View& view) {
     Reading reading{.site = mcpplibs::os::fs::from_utf8(args.value("site").value_or(""))};
     if (is_built(reading.site)) {
         // A built site states itself: there is no configuration to read and nothing to state over it.
@@ -163,7 +163,7 @@ std::optional<Reading> reading_of(Reply& reply, const mlibs::agent::Arguments& a
 }
 
 
-void site_routes(Reply& reply, const mlibs::agent::Arguments& args, const shell::View& view) {
+void site_routes(Reply& reply, const meng::agent::Arguments& args, const shell::View& view) {
     if (!args.value("site")) return wrong(reply, "site.routes takes --site, the site's directory: its source (it holds pages/) or the site as built");
     const auto reading = reading_of(reply, args, view);
     if (!reading) return;
@@ -171,7 +171,7 @@ void site_routes(Reply& reply, const mlibs::agent::Arguments& args, const shell:
 }
 
 // What a site is, as it says it at every door: the table's facts, and the text a build writes as llms.txt.
-void site_describe(Reply& reply, const mlibs::agent::Arguments& args, const shell::View& view) {
+void site_describe(Reply& reply, const meng::agent::Arguments& args, const shell::View& view) {
     if (!args.value("site")) return wrong(reply, "site.describe takes --site, the site's directory: its source (it holds pages/) or the site as built");
     const auto reading = reading_of(reply, args, view);
     if (!reading) return;
@@ -183,7 +183,7 @@ void site_describe(Reply& reply, const mlibs::agent::Arguments& args, const shel
     reply.data(shell::describe_answer(table, reading->built, next.json()));
 }
 
-void site_page(Reply& reply, const mlibs::agent::Arguments& args, const shell::View& view) {
+void site_page(Reply& reply, const meng::agent::Arguments& args, const shell::View& view) {
     const auto site = args.value("site"), address = args.value("route");
     if (!site || !address) return wrong(reply, "site.page takes --site, the site's directory, and --route, the page's address (/guide/start/)");
     const std::string as = args.value("as").value_or("markdown");
@@ -209,7 +209,7 @@ void site_page(Reply& reply, const mlibs::agent::Arguments& args, const shell::V
     done(reply, Value{}.set("ok", true).set("route", described(page->route)).set("as", as).set("text", as == "html" ? page->html : page->markdown).set("nodes", Value(static_cast<std::int64_t>(page->nodes))));
 }
 
-void site_search(Reply& reply, const mlibs::agent::Arguments& args, const shell::View& view) {
+void site_search(Reply& reply, const meng::agent::Arguments& args, const shell::View& view) {
     const auto site = args.value("site"), query = args.value("query");
     if (!site || !query || query->empty()) return wrong(reply, "site.search takes --site, the site's directory, and --query, the words to find");
     std::size_t limit = 8;
@@ -232,12 +232,12 @@ void site_search(Reply& reply, const mlibs::agent::Arguments& args, const shell:
 
 }  // namespace
 
-mlibs::control::Guide Sites::guide() const noexcept {
+meng::agent::control::Guide Sites::guide() const noexcept {
     return ::oweb::guide;  // the catalog's: its doc and its tasks
 }
 
-void Sites::operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& reply) {
-    const mlibs::agent::Arguments args(request);
+void Sites::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& reply) {
+    const meng::agent::Arguments args(request);
     if (operation == "site.build") site_build(reply, args, view_);
     else if (operation == "site.routes") site_routes(reply, args, view_);
     else if (operation == "site.describe") site_describe(reply, args, view_);

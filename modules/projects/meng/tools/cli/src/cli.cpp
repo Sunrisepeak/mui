@@ -81,13 +81,13 @@ int run(std::span<const std::string> argv, std::istream& in, std::ostream& out, 
     hanim::timeline::tool::Timelines timelines;
     mrender::tool::Renderer renderer(argv.empty() ? std::filesystem::path{} : mcpplibs::os::fs::from_utf8(argv.front()));
     // Films are meng.video's toolkit, with omui's sources (a view's frames, its data kinds), composed here (films.cpp).
-    const std::unique_ptr<mlibs::agent::Subject> films = meng::cli::films();
+    const std::unique_ptr<meng::agent::Subject> films = meng::cli::films();
     meng::audition::Audition audition;  // a timeline's gain heard and seen: hanim, meng.audio and omui together
-    const std::vector<std::pair<std::string_view, mlibs::agent::Subject*>> toolkits{
+    const std::vector<std::pair<std::string_view, meng::agent::Subject*>> toolkits{
         {"hanim", &documents}, {"hanim-timeline", &timelines}, {"mrender", &renderer}, {"video", films.get()}, {"audition", &audition}};
     // Each linked toolkit's own command line, the project's offered ones, `toolkits` and `mcp`: the program's
     // commands beside the linked catalogs, in the tool kernel's one tree (D-324).
-    std::vector<mlibs::agent::Mount> mounts;
+    std::vector<meng::agent::Mount> mounts;
     // omui's command line is a function of its words (agent, page, the project's catalog): called as `omui` calls it.
     mounts.push_back({.name = "omui", .summary = "omui's command line: a project's commands, its documents, running applications",
                       .run = [](std::span<const std::string_view> rest, std::ostream& out, std::ostream& errors) {
@@ -99,11 +99,11 @@ int run(std::span<const std::string> argv, std::istream& in, std::ostream& out, 
         mounts.push_back({.name = std::string(name),
                           .summary = std::format("{}'s toolkit: its own command line (`meng {} --help`)", name, name),
                           .run = [&in, name, subject](std::span<const std::string_view> words, std::ostream& out, std::ostream& errors) {
-                              mlibs::agent::SubjectSession session({subject}, {.command_line = true});
+                              meng::agent::SubjectSession session({subject}, {.command_line = true});
                               if (!words.empty() && words.front() == "mcp")
-                                  return mlibs::agent::serve_mcp(session, in, out, {.name = std::string(name), .version = "0.1.0"});
+                                  return meng::agent::serve_mcp(session, in, out, {.name = std::string(name), .version = "0.1.0"});
                               // `meng video render …` as `video render …`: its words name video.render.
-                              return mlibs::agent::command_line(session, words, out, errors,
+                              return meng::agent::command_line(session, words, out, errors,
                                                                 {.product = name == "video" || name == "audition" ? std::string(name) : std::string(), .version = "0.1.0"});
                           }});
     // The toolkits the project offers: found by name, run as their own programs (the dependency graph read once).
@@ -122,13 +122,13 @@ int run(std::span<const std::string> argv, std::istream& in, std::ostream& out, 
                           }});
     // A running application's catalogs carried, reached through omui's command: `meng find` and `describe` cover them.
     const omui::cli::Reached reached("meng omui");
-    mlibs::agent::SubjectSession session({&project, &documents, &timelines, &renderer, films.get(), &audition}, {.carried = reached.carried(), .command_line = true});
+    meng::agent::SubjectSession session({&project, &documents, &timelines, &renderer, films.get(), &audition}, {.carried = reached.carried(), .command_line = true});
     mounts.push_back({.name = "mcp", .summary = "Every linked toolkit's operations to an MCP client, on standard input and output",
                       .run = [&in, &session](std::span<const std::string_view>, std::ostream& out, std::ostream&) {
-                          return mlibs::agent::serve_mcp(session, in, out, {.name = "meng", .version = "0.1.0"});
+                          return meng::agent::serve_mcp(session, in, out, {.name = "meng", .version = "0.1.0"});
                       }});
     const std::vector<std::string_view> words(given.begin(), given.end());
-    const int code = mlibs::agent::command_line(
+    const int code = meng::agent::command_line(
         session, words, out, errors,
         {.version = "0.1.0", .about = "meng — the toolchain whole: every project's toolkit behind one tool kernel; an operation by its whole name runs in "
                                       "whichever linked toolkit has it.",

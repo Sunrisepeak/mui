@@ -10,7 +10,7 @@ struct Design::Impl {
     std::filesystem::path          ui_dir, animation_dir;
     designer::ViewSources          ui;
     hanim::studio::DocumentSources animation;
-    mlibs::agent::Workspace        workspace;
+    meng::agent::Workspace        workspace;
     explicit Impl(const std::filesystem::path& root) : ui_dir(root / "ui"), animation_dir(root / "animation"), ui(ui_dir), animation(animation_dir) {
         std::error_code error;
         std::filesystem::create_directories(ui_dir, error);

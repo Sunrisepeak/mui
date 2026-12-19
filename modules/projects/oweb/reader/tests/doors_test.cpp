@@ -4,8 +4,8 @@
 import std;
 import oweb;
 import oweb.reader;
-import mlibs.agent;
-import mlibs.agent.cts;
+import meng.agent;
+import meng.agent.cts;
 import mlibs.json;
 import mcpplibs.mtest;
 
@@ -49,9 +49,9 @@ std::string data_of(std::string_view records) {
 // What the command answers.
 std::string command(std::vector<std::string_view> words) {
     oweb::Sites sites;
-    mlibs::agent::SubjectSession session({&sites});
+    meng::agent::SubjectSession session({&sites});
     std::ostringstream out, errors;
-    (void)mlibs::agent::command_line(session, words, out, errors);
+    (void)meng::agent::command_line(session, words, out, errors);
     return data_of(out.str());
 }
 
@@ -71,8 +71,8 @@ reader::Site served(std::filesystem::path built, std::string route, std::shared_
 }
 
 // What the page's subject answers.
-std::string page(mlibs::agent::Subject& site, std::string_view request) {
-    mlibs::agent::SubjectSession session({&site});
+std::string page(meng::agent::Subject& site, std::string_view request) {
+    meng::agent::SubjectSession session({&site});
     std::string records;
     session.request(request, [&](std::string_view record) { records += std::format("{}\n", record); });
     return data_of(records);
@@ -85,7 +85,7 @@ std::string field(std::string_view data, std::string_view name) {
 
 }  // namespace
 
-namespace contract = mlibs::agent::cts;
+namespace contract = meng::agent::cts;
 
 static UTest cases{"oweb.reader.doors", [] {
     "the page's subject keeps the agent contract: it says what it is, its tasks run as written on a site as built (D-186)"_test = [] {
@@ -143,7 +143,7 @@ static UTest cases{"oweb.reader.doors", [] {
         expect(std::ranges::contains(*fetched, "guide/start/index.md")) << fetched->back();
 
         std::filesystem::remove(std::filesystem::path(built) / "guide/start/index.md");
-        mlibs::agent::SubjectSession session({site.get()});
+        meng::agent::SubjectSession session({site.get()});
         std::string records;
         session.request(R"({"op":"site.page","route":"/guide/start/"})", [&](std::string_view record) { records += std::format("{}\n", record); });
         expect(records.contains("guide/start/index.md did not come: HTTP 404") && records.contains(R"("op":"site.describe")") && records.contains(R"("exitCode":1)")) << records;

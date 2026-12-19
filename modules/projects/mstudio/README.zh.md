@@ -69,7 +69,7 @@ mount("main", App());
 
 ## 在系统里的位置
 
-第 4 层，与 oweb 并列：既是产品，也是 omui 上每个应用的设计器。依赖 [mlibs](https://github.com/meng-engine/mlibs)（`mlibs.agent` 的历史、源与回放格式）、[hanim](https://github.com/Sunrisepeak/hanim)（演出的导演）与 [omui](https://github.com/meng-engine/omui)（设计器槽、播放器、Agent 端点）；为引擎写的适配将依赖 [meng](https://github.com/meng-engine/meng)。使用它的是 [site](https://github.com/meng-engine/site)，它的页面带着设计器。
+第 4 层，与 oweb 并列：既是产品，也是 omui 上每个应用的设计器。依赖 [mlibs](https://github.com/meng-engine/mlibs)（`meng.agent` 的历史、源与回放格式）、[hanim](https://github.com/Sunrisepeak/hanim)（演出的导演）与 [omui](https://github.com/meng-engine/omui)（设计器槽、播放器、Agent 端点）；为引擎写的适配将依赖 [meng](https://github.com/meng-engine/meng)。使用它的是 [site](https://github.com/meng-engine/site)，它的页面带着设计器。
 
 ## 许可
 

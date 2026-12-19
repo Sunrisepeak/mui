@@ -207,7 +207,7 @@ painter on a device have one rule to keep. What matter looks like is a look
 
 ## Agent surface
 
-A field is a `Subject` of the agent kernel ([mlibs.agent](../../../../base/agent)), module `meng.cellular.agent` (the package's feature `agent`: `meng.cellular = { path = …, features = ["agent"] }`); every operation is decided there first (openas). Its operations are a catalog, [field.ops.xdef.ts](field.ops.xdef.ts) (the table `src/agent/catalog.cppm` and the listings `src/agent/field.ops.json`, `.md` are `ops-gen`'s); how to use them, in order, is [field.ops.md](src/agent/field.ops.md).
+A field is a `Subject` of the agent kernel ([meng.agent](../../../magent)), module `meng.cellular.agent` (the package's feature `agent`: `meng.cellular = { path = …, features = ["agent"] }`); every operation is decided there first (openas). Its operations are a catalog, [field.ops.xdef.ts](field.ops.xdef.ts) (the table `src/agent/catalog.cppm` and the listings `src/agent/field.ops.json`, `.md` are `ops-gen`'s); how to use them, in order, is [field.ops.md](src/agent/field.ops.md).
 
 | | |
 |---|---|
@@ -219,7 +219,7 @@ A field is a `Subject` of the agent kernel ([mlibs.agent](../../../../base/agent
 | Preview | `field.branch`: the field some steps ahead, a value placed first when one is given — observed as `field.observe` does, the field itself untouched (a copy is run) |
 | Budgets and tiers | `field.observe` within a `budget` of bytes (channels left out from the last, `more` says how many; a budget below the least answer is refused with that size); `Options`: `most_steps` and `most_cells` a request, `keep` frames of history |
 | Causes | `field.explain`: a cell's values, the edits on record that cover it — what was written, at which frame, by whom (the actor the session knows, never what a request claims), the latest first — and what the program changed of it in the last step, from what to what. Edits are kept beside the history (the last 256) and dropped with the branch a seek leaves. Whoever watches (`Field::watch`; several may: a `Witness` each) is told every frame at its commit (a step with its cells of a step ago, an edit with its actor, a seek): where a record of causes is made — a field of matter's is `meng.cellular.matter.agent`'s — and nothing is recorded in a step's path |
-| Not here | **Source** (which rule wrote a cell) for plain rules: `capabilities` says so, and the contract suite reports it unsupported — a field of matter says which law through its matter subject. **History** as commits and branches is the kernel's (`mlibs.agent:history`), where a design has one: a field of matter in [the material lab](../matter/lab) is played from sources that are committed, branched and merged |
+| Not here | **Source** (which rule wrote a cell) for plain rules: `capabilities` says so, and the contract suite reports it unsupported — a field of matter says which law through its matter subject. **History** as commits and branches is the kernel's (`meng.agent:history`), where a design has one: a field of matter in [the material lab](../matter/lab) is played from sources that are committed, branched and merged |
 
 ```sh
 mcpp test -p meng.cellular.present     # agent_test: the agent contract's suite on a field of falling sand, then regions, seeks and branches
@@ -233,7 +233,7 @@ Where the cells are matter, a second subject stands beside `field` in the same s
 
 ```cpp
 auto world = cellular::matter_agent::World::make(*matter::standard(), {64, 48}, "air");   // a field and its matter subject
-mlibs::agent::SubjectSession session({world->field.get(), world->matter.get()});
+meng::agent::SubjectSession session({world->field.get(), world->matter.get()});
 world->matter->place(*program.material("wood"), {10, 40, 12, 1}, game);                   // the same edits from code, on record under the host's name
 ```
 

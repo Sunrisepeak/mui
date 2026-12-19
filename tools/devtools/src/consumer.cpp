@@ -345,7 +345,7 @@ Outcome meng_consumer(Probe& probe) {
     for (const auto& [key, path] : {std::pair{"runtime_path", probe.repo / "modules/projects/meng/game/runtime"},
                                     std::pair{"input_path", probe.repo / "modules/projects/meng/game/input"},
                                     std::pair{"cellular_path", probe.repo / "modules/projects/meng/kernel/cellular"},
-                                    std::pair{"agent_path", probe.repo / "modules/base/agent"}, std::pair{"json_path", probe.repo / "modules/base/json"},
+                                    std::pair{"agent_path", probe.repo / "modules/projects/magent"}, std::pair{"json_path", probe.repo / "modules/base/json"},
                                     std::pair{"utils_path", probe.repo / "modules/base/utils"}}) {
         const std::string mark = std::format("{{{{{}}}}}", key), value = json(mcpplibs::os::fs::generic_utf8(path)).dump();
         for (std::size_t at = manifest.find(mark); at != std::string::npos; at = manifest.find(mark, at + value.size())) manifest.replace(at, mark.size(), value);
@@ -490,7 +490,7 @@ std::expected<json, std::string> play_audit(Probe& probe, const std::string& pro
     auto metadata = newest_metadata(probe.project);
     if (!metadata) return std::unexpected(metadata.error());
     const std::set<std::string> forbidden{"omui.core", "omui.sdk", "openmui.testing", "mlibs.testing", "openlifa.openmui", "openmui.spec"};
-    const std::set<std::string> required{"sunrisepeak.hanim", "sunrisepeak.hanim.core", "mrender.vector", "mrender.raster", "mlibs.image", "mlibs.control", "openlifa.openas"};
+    const std::set<std::string> required{"sunrisepeak.hanim", "sunrisepeak.hanim.core", "mrender.vector", "mrender.raster", "mlibs.image", "meng.agent.control", "openlifa.openas"};
     std::vector<std::string> names;
     for (const auto& package : metadata->data["graph"]["packages"]) {
         const json& item = package["package"];
@@ -657,7 +657,7 @@ Outcome hanim_play(Probe& probe, const fs::path& openas) {
                 return std::unexpected("the channel review did not use independent compiled property tracks");
             json review = (*result)["agent_review"];
             if (review["discovered_operations"] != 13 || review["typed_receipts"] != true) return std::unexpected("public control discovery and receipts were not exercised");
-            if (review["authorization"] != "mlibs.control/openas" || review["reverse_replayed"] != 61) return std::unexpected("shared authority or the process replay is missing");
+            if (review["authorization"] != "meng.agent.control/openas" || review["reverse_replayed"] != 61) return std::unexpected("shared authority or the process replay is missing");
             for (const std::string_view key : {"read_only_preserved_state", "dry_run_preserved_state", "foreign_session_refused", "revoked_continuation_refused",
                                                "claimed_provenance_replaced", "nested_operation_filter_preserved"})
                 if (review[std::string(key)] != true) return std::unexpected(std::format("the Agent control contract failed: {}", key));
@@ -972,10 +972,10 @@ constexpr std::string_view vector_body = R"(
     require(renderer.requirements().world_transforms == morph.requirements().parts);
 )";
 constexpr std::string_view control_body = R"(
-    auto access=std::make_shared<mlibs::control::Access>(mlibs::control::policy_for_profile("dev"));
-    mlibs::control::InvocationContext context;
+    auto access=std::make_shared<meng::agent::control::Access>(meng::agent::control::policy_for_profile("dev"));
+    meng::agent::control::InvocationContext context;
     hanim::control::Controller controller(engine,access,context);
-    mlibs::control::Invocation request{.remote=true,.access=access,.session=access->open_session()};
+    meng::agent::control::Invocation request{.remote=true,.access=access,.session=access->open_session()};
     const auto reply=controller.list(request);
     require(reply && reply->executed && reply->value && reply->value->empty());
     require(hanim::control::operations().size()==13);
@@ -1067,7 +1067,7 @@ Outcome hanim_features(Probe& probe) {
             return std::unexpected("a UI or test dependency in the public product");
         if (item.name != "render-vector" && has_prefix({"openmui.render", "mrender", "mlibs.rhi", "mrender.raster", "mlibs.shader"}))
             return std::unexpected("the renderer enabled without opting in");
-        if ((item.name == "control") != packages.contains("mlibs.control")) return std::unexpected("the control dependency did not follow the selected feature");
+        if ((item.name == "control") != packages.contains("meng.agent.control")) return std::unexpected("the control dependency did not follow the selected feature");
         // hanim.core measures its contours with mlibs.geom; the engine's solver is mlibs.dynamics (D-131, D-133, D-231).
         if (item.name == "core" &&
             packages != std::set<std::string>{"hanim.validation.feature_consumer", "sunrisepeak.hanim", "sunrisepeak.hanim.core", "mlibs.math", "mlibs.utils", "mlibs.memory", "mlibs.geom"})

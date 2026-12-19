@@ -3,14 +3,14 @@
 export module omui.host.terminal:catalog;
 
 import std;
-import mlibs.control;
+import meng.agent.control;
 
 export namespace omui::terminal {
 
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_terminal_frame{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_terminal_frame{{
     {"cells", "bool", "each cell too, row by row (the text alone when not given)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_terminal_at{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_terminal_at{{
     {"at", "json", "[column, row], from 0 at the top left", false},
 }};
 inline constexpr std::array<std::string_view, 1> examples_terminal_frame{{
@@ -21,9 +21,9 @@ inline constexpr std::array<std::string_view, 1> examples_terminal_at{{
 }};
 
 // Read an application's picture in a terminal: its cells as text, their colours and style, and what drew one. Beside the interface (`ui`) the subject `terminal` is the picture in cells: it observes and traces and changes nothing, as control is the interface's. Pixels and vectors are not here: `ui.capture` is refused in a terminal, so the text is read; images and effects are not drawn in cells.
-inline constexpr std::array<mlibs::control::CatalogEntry, 2> catalog{{
-    {{"terminal.frame", openas::Effect::read, false}, "The frame as the terminal shows it: its size in cells, the grid in the interface's pixels, its text a row a line; with `cells`, each cell's grapheme, colours (#rrggbb), style and the node that drew it", parameters_terminal_frame, "json", mlibs::control::Cost::instant, "", false, false, false, examples_terminal_frame},
-    {{"terminal.at", openas::Effect::read, false}, "What drew a cell: its grapheme, colours and style, and the node that drew it last — its id and path in the interface — with the point in the interface's pixels a pointer there would hit", parameters_terminal_at, "json", mlibs::control::Cost::instant, "", false, false, false, examples_terminal_at},
+inline constexpr std::array<meng::agent::control::CatalogEntry, 2> catalog{{
+    {{"terminal.frame", openas::Effect::read, false}, "The frame as the terminal shows it: its size in cells, the grid in the interface's pixels, its text a row a line; with `cells`, each cell's grapheme, colours (#rrggbb), style and the node that drew it", parameters_terminal_frame, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_terminal_frame},
+    {{"terminal.at", openas::Effect::read, false}, "What drew a cell: its grapheme, colours and style, and the node that drew it last — its id and path in the interface — with the point in the interface's pixels a pointer there would hit", parameters_terminal_at, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_terminal_at},
 }};
 
 inline constexpr std::array<std::string_view, 1> steps_read_the_screen{{
@@ -32,11 +32,11 @@ inline constexpr std::array<std::string_view, 1> steps_read_the_screen{{
 inline constexpr std::array<std::string_view, 1> steps_ask_what_drew_a_cell{{
     "{\"op\":\"terminal.at\",\"at\":[2,1]}",
 }};
-inline constexpr std::array<mlibs::control::Task, 2> guide_tasks{{
+inline constexpr std::array<meng::agent::control::Task, 2> guide_tasks{{
     {"read-the-screen", "Read what the terminal shows, a row a line", steps_read_the_screen, "`terminal.frame` gives the size in cells, the grid (a cell in the interface's pixels) and the text a row a line: read it as a person reads the screen. Colours and style are in the frame with `cells`: ask only when they are in question, as it costs about 60 bytes a cell. After a change, read `terminal.frame` again: the text is what a person now sees, and the subject's state hash changes only if a cell did."},
     {"ask-what-drew-a-cell", "Go from a cell back to the node that drew it", steps_ask_what_drew_a_cell, "To act where something is shown, take the cell to its node: `terminal.at` with `[column, row]` gives the node's path and the point a pointer there would hit. The interface is operated as in a window, `ui.*` by id (actions, focus, values), or by input as a person's devices give it where the application allows agent input; nothing about the interface is terminal-specific. Its facts (`ui.timeline`, `ui.explain`) say why it shows what it does; the picture only shows it."},
 }};
-inline constexpr mlibs::control::Guide guide{"Read an application's picture in a terminal: its cells as text, their colours and style, and what drew one. Beside the interface (`ui`) the subject `terminal` is the picture in cells: it observes and traces and changes nothing, as control is the interface's. Pixels and vectors are not here: `ui.capture` is refused in a terminal, so the text is read; images and effects are not drawn in cells.", guide_tasks};
+inline constexpr meng::agent::control::Guide guide{"Read an application's picture in a terminal: its cells as text, their colours and style, and what drew one. Beside the interface (`ui`) the subject `terminal` is the picture in cells: it observes and traces and changes nothing, as control is the interface's. Pixels and vectors are not here: `ui.capture` is refused in a terminal, so the text is read; images and effects are not drawn in cells.", guide_tasks};
 }  // namespace omui::terminal
 
 // The listing (terminal.ops.json), as written beside this file, after its mark (mlibs.apart: data a page

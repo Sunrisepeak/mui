@@ -14,7 +14,7 @@ repo        = "https://github.com/Sunrisepeak/mui"
 [package.metadata.openmui]
 maturity = "experimental"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "product: the gongfu-studio command"
-reexports = ["gongfu.data", "gongfu.present2d", "mlibs.agent"]  # what its interface re-exports (lint module-closure)
+reexports = ["gongfu.data", "gongfu.present2d", "meng.agent"]  # what its interface re-exports (lint module-closure)
 agent = "tool"
 
 # What it offers meng above it (D-305, D-313): `meng gongfu-studio …` runs this program; meng does not link it.
@@ -33,7 +33,7 @@ sources  = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-mlibs.agent      = { path = "../../../base/agent" }  # the command is the subject `gongfu` behind the tool kernel (T0)
+meng.agent      = { path = "../../magent" }  # the command is the subject `gongfu` behind the tool kernel (T0)
 gongfu           = { path = ".." }  # with its computer opponent (gongfu.ai)
 "gongfu.data"      = { path = "../data" }
 "gongfu.present2d" = { path = "../present2d" }

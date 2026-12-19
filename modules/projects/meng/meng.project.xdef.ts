@@ -3,7 +3,7 @@
 // the toolchain's entry above all of them. Every path is the repository's own (it lands at its root).
 import { defineProject } from "mlibs/define";
 
-const kernels = ["mlibs", "mrender", "meng.sim", "hanim", "meng.media"];
+const kernels = ["mlibs", "magent", "mrender", "meng.sim", "hanim", "meng.media"];
 const simulation = ["dynamics", "cellular", "matter", "particles", "field"];
 
 export default defineProject({
@@ -17,8 +17,8 @@ export default defineProject({
     repository: "https://github.com/meng-engine/meng",
     dependsOn: [],
     parts: [
-        ...simulation.map((kernel) => ({ path: `modules/kernel/${kernel}`, name: "meng.sim", dependsOn: ["mlibs", "mrender"] })),
-        ...["audio", "video"].map((kernel) => ({ path: `modules/kernel/${kernel}`, name: "meng.media", dependsOn: ["mlibs", "mrender", "meng.sim", "hanim"] })),
+        ...simulation.map((kernel) => ({ path: `modules/kernel/${kernel}`, name: "meng.sim", dependsOn: ["mlibs", "magent", "mrender"] })),
+        ...["audio", "video"].map((kernel) => ({ path: `modules/kernel/${kernel}`, name: "meng.media", dependsOn: ["mlibs", "magent", "mrender", "meng.sim", "hanim"] })),
         // Above the interface; in it only the bridge knows omui (D-162).
         { path: "modules/game", name: "meng.game", dependsOn: [...kernels, "spec", "omui"], through: { omui: "modules/game/ui" } },
         // The toolchain's total entry (`meng`, meng.cli; D-305) and its tools: a composition of the toolkits below it; the
@@ -51,13 +51,13 @@ export default defineProject({
             // table) is a feature too
             {
                 package: "meng.dynamics",
-                never: ["omui", "meng.world", "meng.input", "meng.net", "meng.ui", "mrender", "mlibs.rhi", "mlibs.shader", "meng.cellular", "mlibs.agent",
-                        "mlibs.json", "mlibs.control", "meng.matter"],
+                never: ["omui", "meng.world", "meng.input", "meng.net", "meng.ui", "mrender", "mlibs.rhi", "mlibs.shader", "meng.cellular", "meng.agent",
+                        "mlibs.json", "meng.agent.control", "meng.matter"],
             },
             {
                 package: "meng.cellular",
-                never: ["omui", "meng.world", "meng.input", "meng.net", "meng.ui", "mrender", "mlibs.rhi", "mlibs.shader", "mlibs.agent", "mlibs.json",
-                        "mlibs.control", "meng.matter"],
+                never: ["omui", "meng.world", "meng.input", "meng.net", "meng.ui", "mrender", "mlibs.rhi", "mlibs.shader", "meng.agent", "mlibs.json",
+                        "meng.agent.control", "meng.matter"],
             },
             { package: "meng.cellular.rhi", never: ["omui", "meng.world", "meng.input", "meng.net", "meng.ui", "mrender"] },
             // the field on screen: the renderer's resources (and what they reach), no UI, game, animation, effect loader or shader compiler

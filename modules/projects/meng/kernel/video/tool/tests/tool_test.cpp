@@ -11,7 +11,7 @@ import meng.video.tool;
 
 using namespace mcpplibs::mtest;
 using namespace mlibs::testing;
-namespace agent = mlibs::agent;
+namespace agent = meng::agent;
 
 namespace {
 

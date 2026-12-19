@@ -22,9 +22,9 @@ export import omui.view;
 export import omui.semantic;
 export import mrender.cells;
 export import :input;
-import mlibs.agent;
+import meng.agent;
 import mlibs.compose;
-import mlibs.control;
+import meng.agent.control;
 import omui.agent;
 
 export namespace omui {
@@ -125,19 +125,19 @@ void install();
 // The terminal's picture as a subject of the agent kernel (D-173; its catalog: terminal.ops.xdef.ts): the frame as
 // text and cells (`terminal.frame`), a cell back to the node that drew it (`terminal.at`). The host serves one at
 // its endpoint; a test or a tool may make its own over a terminal.
-class Subject final : public mlibs::agent::Subject {
+class Subject final : public meng::agent::Subject {
 public:
     explicit Subject(Terminal& host) noexcept : host_(host) {}
 
     [[nodiscard]] std::string_view name() const noexcept override { return "terminal"; }
     [[nodiscard]] std::string_view interface_name() const noexcept override { return "omui.host.terminal@0.1"; }
-    [[nodiscard]] mlibs::agent::Capabilities capabilities() const noexcept override { return {.observation = true, .provenance = true}; }
-    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override { return {.observation = true, .provenance = true}; }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
     [[nodiscard]] std::string_view listing() const noexcept override;
-    [[nodiscard]] mlibs::control::Guide guide() const noexcept override;
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
     // The cells' hash: the same picture, the same hash.
     [[nodiscard]] std::uint64_t state_hash() const override;
-    void operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
 
 private:
     Terminal& host_;

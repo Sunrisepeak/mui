@@ -1013,7 +1013,10 @@ std::vector<Problem> check_layout(const Workspace& workspace) {
         std::string leaf = directory;
         std::ranges::replace(leaf, '-', '_');
         const std::string last = full.substr(full.rfind('.') == std::string::npos ? 0 : full.rfind('.') + 1);
-        if (leaf != last)
+        // A project's root package is named by its identity, its directory by the project (its repository's name):
+        // magent's root package is meng.agent (design 2026-12-20).
+        const bool project_root = fs::exists(workspace.root / path_of(member.path) / path_of(directory + ".project.xdef.ts"));
+        if (leaf != last && !project_root)
             problems.push_back({"layout", member.path, std::format("the directory is `{}` but the package is {}: a library's path is its name (D-80)", directory, full)});
         const std::string parent = slash == std::string::npos ? std::string(".") : member.path.substr(0, slash);
         // Compared by family: a package published under its maintainer's namespace (sunrisepeak.hanim.core) is in

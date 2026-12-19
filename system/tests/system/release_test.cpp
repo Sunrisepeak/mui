@@ -108,7 +108,7 @@ static UTest cases{
         };
 
         "release try pins what publish leaves as paths (mcpp#962): feature-deps, a key with the package's own name"_test = [] {
-            const std::map<std::string, std::string> versions{{"modules/projects/hanim/core", "0.1.0"}, {"modules/base/agent", "0.2.0"},
+            const std::map<std::string, std::string> versions{{"modules/projects/hanim/core", "0.1.0"}, {"modules/projects/magent", "0.2.0"},
                                                               {"modules/projects/hanim", "0.1.0"}};
             const auto pinned = release::pinned("[package]\nname = \"hanim\"\n\n[dependencies]\nhanim = { core = { path = \"core\" } }\n\n"
                                                 "[dev-dependencies]\nmlibs = { json = { path = \"../../base/json\" } }\n\n"

@@ -1,6 +1,6 @@
 # An independent consumer of meng
 
-This fixture is materialized in a fresh temporary directory outside the repository workspace by `mlibs-devtools consumer meng` (the closure checklist's item 9 for meng). Its only dependencies are meng's public packages and the foundation libraries they need, by path: `meng.runtime` and `meng.input` (the game layer), `meng.cellular` (the engine's kernel), `mlibs.agent`, `mlibs.json` and `mlibs.utils`. No dev dependencies, no omui.
+This fixture is materialized in a fresh temporary directory outside the repository workspace by `mlibs-devtools consumer meng` (the closure checklist's item 9 for meng). Its only dependencies are meng's public packages and the foundation libraries they need, by path: `meng.runtime` and `meng.input` (the game layer), `meng.cellular` (the engine's kernel), `meng.agent`, `mlibs.json` and `mlibs.utils`. No dev dependencies, no omui.
 
 The program is a small game: a 24 × 24 field of cells under one `meng.cellular` rule (a cell catches from a burning neighbour, every fourth step), the state of a `meng.runtime` game whose player walks the middle row and sets a spark down. It is played through the agent kernel as an agent plays it: `world.act`, `world.step`, `world.observe`, `world.branch` and `world.seek`. One JSON line says what held:
 

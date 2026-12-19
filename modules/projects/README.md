@@ -8,6 +8,7 @@ Mature projects: branded engines, frameworks and modules that are complex enough
 | [hanim](hanim) | A composable, agent-native animation engine: one set of capabilities for UI animation, video and game animation | `hanim.core` (base), `hanim` (gfx) |
 | [meng](meng) | An agent-native game engine system in which people and agents develop and play as equals | `meng.dynamics` (base), `meng.cellular*` (base, gfx), `meng.{audio,video,timeline}*` (media), `meng.{world,input,physics,net,ui}` (game), `meng.cli` (the total entry `meng`, D-305), `meng.inspector`, `meng.audition` (tools) |
 | [gongfu](gongfu) | A deterministic, rollback-ready fighting-game framework whose characters are data | `gongfu` (the standard library only), `gongfu.{data,ai,training}`, `gongfu.{present2d,studio,rules}` |
+| [magent](magent) | The agent kernel every program of the system is a subject of: one operation catalog served as a command line, MCP and a protocol, decided by openas | `meng.agent`, `meng.agent.control`, `meng.agent.cts` (base) |
 | [mrender](mrender) | A general-purpose renderer whose CPU and GPU paths share one source, the Web among its targets, its pixels reviewable by agents | `mrender.graph`, `mrender.vector`, `mrender.effect`, `mrender.raster`, `mrender.rhi.*`, `mrender.cts` (gfx) |
 | [oweb](oweb) | A site framework on omui: one semantic tree published as a site that people, search engines and agents each read in their own way (0.1.0, preview; D-275) | `oweb` (site) |
 | [mstudio](mstudio) | Meng Studio, Live Design's product: the application is its own designer, people and several agents work on one design, and its course replays as a work (founded by the split, D-294; the designer, its catalog and commands, the development player and host and the Live Design example moved here in SP8) | `mstudio.*` (product) |
@@ -24,7 +25,7 @@ Mature projects: branded engines, frameworks and modules that are complex enough
 
 ## Agent surface
 
-Agent-native is the architecture, not an adapter (D-173, D-174): every engine gives an agent, from its data model on, state, observation, control, time, causes, and identity and authority — through the agent kernel ([mlibs.agent](../base/agent)), the same way whatever the subject is. **A new engine, kernel package or design adapter writes this first, then its code.**
+Agent-native is the architecture, not an adapter (D-173, D-174): every engine gives an agent, from its data model on, state, observation, control, time, causes, and identity and authority — through the agent kernel ([meng.agent](magent)), the same way whatever the subject is. **A new engine, kernel package or design adapter writes this first, then its code.**
 
 Every package here says in its manifest how an agent reaches what it holds (lint `agent-surface`):
 
@@ -36,7 +37,7 @@ agent = { part = "meng.cellular" }    # what it holds is reached through that pa
 agent = { library = "a function of the query and the candidates" }   # nothing an agent could reach, and why
 ```
 
-A **subject**'s package has a catalog of its own (`<product>.ops.xdef.ts`: its operations, the tasks that are its procedure, its rules; `ops-gen` makes the table, the listings and the reference page), a test that runs the contract suite on it ([mlibs.agent.cts](../base/agent/cts): the eight native properties — passed, failed or unsupported, the last only from what the subject says it cannot do), and this section in its README:
+A **subject**'s package has a catalog of its own (`<product>.ops.xdef.ts`: its operations, the tasks that are its procedure, its rules; `ops-gen` makes the table, the listings and the reference page), a test that runs the contract suite on it ([meng.agent.cts](magent/modules/cts): the eight native properties — passed, failed or unsupported, the last only from what the subject says it cannot do), and this section in its README:
 
 ```markdown
 ## Agent surface

@@ -26,7 +26,7 @@ echo '{"op":"world.state"}' | swarm-play run --session game.jsonl
 
 ## Agent surface
 
-Each game is a subject of the agent kernel (`mlibs.agent`): `world.state` (its controls, each with the `world.act` that holds it, and the tasks to begin with), `world.observe`, `world.act`, `world.step`. Over lines: `swarm-play run --session FILE`, `kiln-play run --session FILE`, `quay-play`; the session's file is the game, so its requests played again are the same bits. The breakout's catalog is [breakout.ops.xdef.ts](widget-breakout/breakout.ops.xdef.ts).
+Each game is a subject of the agent kernel (`meng.agent`): `world.state` (its controls, each with the `world.act` that holds it, and the tasks to begin with), `world.observe`, `world.act`, `world.step`. Over lines: `swarm-play run --session FILE`, `kiln-play run --session FILE`, `quay-play`; the session's file is the game, so its requests played again are the same bits. The breakout's catalog is [breakout.ops.xdef.ts](widget-breakout/breakout.ops.xdef.ts).
 
 ## Works
 

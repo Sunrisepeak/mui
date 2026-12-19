@@ -3,20 +3,20 @@
 export module mstudio.cli:catalog;
 
 import std;
-import mlibs.control;
+import meng.agent.control;
 
 export namespace mstudio::cli::ops {
 
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_mstudio_design_sync{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_mstudio_design_sync{{
     {"dir", "path", "the application's directory (here when absent)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 4> parameters_mstudio_design_film{{
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_mstudio_design_film{{
     {"out", "path", "the film (design.webm)", true},
     {"branch", "string", "whose commits", true},
     {"fps", "integer", "frames a second (30)", true},
     {"seconds", "number", "each step's time on screen (1.5)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 6> parameters_mstudio_mcp{{
+inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_mstudio_mcp{{
     {"app", "string", "the application a call names none of (default: the one running)", true},
     {"actor", "string", "who acts (default: the client's name, agent:claude-code)", true},
     {"way", "string", "semantic (default); a11y-tree or screenshot (D-142)", true, "semantic a11y-tree screenshot"},
@@ -32,20 +32,20 @@ inline constexpr std::array<std::string_view, 1> examples_mstudio_design_film{{
 }};
 
 // Meng Studio's commands for Live Design: the design's history carried into git or made a film, and the designer's verbs to a running application and over MCP. To design a running application, start it with Meng Studio in the project (`omui dev`), then drive the designer's verbs (`mstudio agent design.sources <app>`, `mstudio agent design.edit <app> app.ts "<text>"`) or connect an MCP client to `mstudio mcp` (the `design_*` tools beside omui's `ui_*`); the procedure is the designer's catalog, design.ops.xdef.ts. `mstudio describe` and `mstudio find WORDS` reach this catalog.
-inline constexpr std::array<mlibs::control::CatalogEntry, 3> catalog{{
-    {{"mstudio.design.sync", openas::Effect::irreversible, false}, "Carries Live Design's history into git: each design commit a commit on design/<branch>, tags as design/<tag> (the work tree untouched); it asks the person first, as it writes references to keep. It answers a record per branch ({branch, design, git, ref}), and `git log design/<branch>` shows the design commits by their actors", parameters_mstudio_design_sync, "json", mlibs::control::Cost::bounded, "none: delete the design/* references", false, false, false, examples_mstudio_design_sync},
-    {{"mstudio.design.film", openas::Effect::irreversible, false}, "The design's history as a film (WebM): each step as it was presented, captioned — the frames made by the development player, encoded by the engine's video toolkit (`meng video render`; without meng the frames stay where they were made, and it says the command). It answers a record per step it ran ({step, command, exit}): `frames`, then `film`", parameters_mstudio_design_film, "json", mlibs::control::Cost::heavy, "none: delete the film", false, false, false, examples_mstudio_design_film},
-    {{"mstudio.mcp", openas::Effect::reversible, false}, "An MCP server on standard input and output: omui's (the ui_* tools, the project's commands) with Live Design's verbs as design_* tools", parameters_mstudio_mcp, "json", mlibs::control::Cost::heavy, "none needed: it ends when its input does", false, false, false, {}, "", {}, true},
+inline constexpr std::array<meng::agent::control::CatalogEntry, 3> catalog{{
+    {{"mstudio.design.sync", openas::Effect::irreversible, false}, "Carries Live Design's history into git: each design commit a commit on design/<branch>, tags as design/<tag> (the work tree untouched); it asks the person first, as it writes references to keep. It answers a record per branch ({branch, design, git, ref}), and `git log design/<branch>` shows the design commits by their actors", parameters_mstudio_design_sync, "json", meng::agent::control::Cost::bounded, "none: delete the design/* references", false, false, false, examples_mstudio_design_sync},
+    {{"mstudio.design.film", openas::Effect::irreversible, false}, "The design's history as a film (WebM): each step as it was presented, captioned — the frames made by the development player, encoded by the engine's video toolkit (`meng video render`; without meng the frames stay where they were made, and it says the command). It answers a record per step it ran ({step, command, exit}): `frames`, then `film`", parameters_mstudio_design_film, "json", meng::agent::control::Cost::heavy, "none: delete the film", false, false, false, examples_mstudio_design_film},
+    {{"mstudio.mcp", openas::Effect::reversible, false}, "An MCP server on standard input and output: omui's (the ui_* tools, the project's commands) with Live Design's verbs as design_* tools", parameters_mstudio_mcp, "json", meng::agent::control::Cost::heavy, "none needed: it ends when its input does", false, false, false, {}, "", {}, true},
 }};
 
 inline constexpr std::array<std::string_view, 2> steps_keep_the_design{{
     "{\"op\":\"mstudio.design.sync\"}",
     "{\"op\":\"mstudio.design.film\"}",
 }};
-inline constexpr std::array<mlibs::control::Task, 1> guide_tasks{{
+inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{{
     {"keep-the-design", "A design's history kept beside its code: carried into git, then made a film", steps_keep_the_design, "Keep the design beside the code: `mstudio design sync` carries the history into git as `design/<branch>`, the work tree untouched. Show how it was made: `mstudio design film --out design.webm` makes the history a captioned film."},
 }};
-inline constexpr mlibs::control::Guide guide{"Meng Studio's commands for Live Design: the design's history carried into git or made a film, and the designer's verbs to a running application and over MCP. To design a running application, start it with Meng Studio in the project (`omui dev`), then drive the designer's verbs (`mstudio agent design.sources <app>`, `mstudio agent design.edit <app> app.ts \"<text>\"`) or connect an MCP client to `mstudio mcp` (the `design_*` tools beside omui's `ui_*`); the procedure is the designer's catalog, design.ops.xdef.ts. `mstudio describe` and `mstudio find WORDS` reach this catalog.", guide_tasks};
+inline constexpr meng::agent::control::Guide guide{"Meng Studio's commands for Live Design: the design's history carried into git or made a film, and the designer's verbs to a running application and over MCP. To design a running application, start it with Meng Studio in the project (`omui dev`), then drive the designer's verbs (`mstudio agent design.sources <app>`, `mstudio agent design.edit <app> app.ts \"<text>\"`) or connect an MCP client to `mstudio mcp` (the `design_*` tools beside omui's `ui_*`); the procedure is the designer's catalog, design.ops.xdef.ts. `mstudio describe` and `mstudio find WORDS` reach this catalog.", guide_tasks};
 }  // namespace mstudio::cli::ops
 
 // The listing (mstudio.ops.json), as written beside this file, after its mark (mlibs.apart: data a page

@@ -17,7 +17,7 @@ How Kiln was made, and what making it changed below it. Kiln is the vertical sli
 |---|---|---|
 | The laws | `meng.matter` | the standard definition (17 materials, 22 laws, none naming a material) with the engine's convection pack laid over it (one law: a warm gas is lighter) |
 | The world | `meng.cellular` (`rigid`, `particles`, `decor`) | `MatterWorld`: the lattice, bodies made of its cells (Box2D under `meng.dynamics`), cells in flight — one deterministic value, saved, restored and branched as one |
-| Time and the agent | `meng.runtime`, `mlibs.simulation`, `mlibs.agent` | the game as a `Playable` on a timeline; the subject `world` (observe, act, step, seek, branch) |
+| Time and the agent | `meng.runtime`, `mlibs.simulation`, `meng.agent` | the game as a `Playable` on a timeline; the subject `world` (observe, act, step, seek, branch) |
 | The picture | `meng.cellular.present` (`world`), `mlibs.pipeline` | `WorldPicture`: the world shown by two ladders a governor moves — the light, the scenery |
 | The sound | `meng.audio` (`matter`) | each material's sound of an event, made from what the material is |
 | The player | `meng.playtest` | a turn of trying ahead by branching; Kiln gives it a table |

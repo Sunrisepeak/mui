@@ -4,7 +4,7 @@
 module meng.audition;
 
 import std;
-import mlibs.agent;
+import meng.agent;
 import mcpplibs.os;
 import openas;
 import omui.core;
@@ -27,7 +27,7 @@ namespace au = meng::audio;
 
 }  // namespace
 
-int automation(const mlibs::agent::Arguments& a, std::ostream& out, std::ostream& err) {
+int automation(const meng::agent::Arguments& a, std::ostream& out, std::ostream& err) {
     Value report=Value{}.set("kind","audio.automation").set("ok",false);
     const auto fail=[&](std::string message,int code=1) {err<<message<<'\n';report.set("ok",false).set("error",std::move(message));out<<report.json()<<'\n';return code;};
     const auto track=a.value("track"), clip=a.value("clip"), prefix=a.value("out");
@@ -134,9 +134,9 @@ int automation(const mlibs::agent::Arguments& a, std::ostream& out, std::ostream
 }
 
 
-void Audition::operate(std::string_view, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) {
+void Audition::operate(std::string_view, const meng::agent::Request& request, meng::agent::Answer& answer) {
     std::ostringstream out, err;
-    const int code = automation(mlibs::agent::Arguments(request, "file"), out, err);
+    const int code = automation(meng::agent::Arguments(request, "file"), out, err);
     std::istringstream lines(out.str());
     for (std::string line; std::getline(lines, line);)
         if (line.starts_with('{')) answer.data(line);

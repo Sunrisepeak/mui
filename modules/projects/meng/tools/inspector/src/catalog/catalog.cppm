@@ -3,63 +3,63 @@
 export module meng.inspector:catalog;
 
 import std;
-import mlibs.control;
+import meng.agent.control;
 
 export namespace meng::inspector {
 
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_cellular_inspect{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_cellular_inspect{{
     {"x", "integer", "", false},
     {"y", "integer", "", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_cellular_load{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_cellular_load{{
     {"project", "json", "a *.cellular.xdef.json project", false},
     {"revision", "integer", "the revision it was read at (stale ones are refused)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_cellular_configure{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_cellular_configure{{
     {"config", "json", "name, rate, boundary, rules, palette and/or brushes", false},
     {"revision", "integer", "", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 5> parameters_cellular_paint{{
+inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_cellular_paint{{
     {"x", "integer", "", false},
     {"y", "integer", "", false},
     {"radius", "integer", "0 to 8", false},
     {"brush", "string", "a brush ID cellular.config lists", false},
     {"revision", "integer", "", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_cellular_advance{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_cellular_advance{{
     {"count", "integer", "1 to 120", false},
     {"revision", "integer", "", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_cellular_seek{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_cellular_seek{{
     {"frame", "integer", "within the retained history", false},
     {"revision", "integer", "", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_cellular_reset{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_cellular_reset{{
     {"revision", "integer", "", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_cellular_play{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_cellular_play{{
     {"enabled", "bool", "", false},
     {"revision", "integer", "", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_motion_open{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_motion_open{{
     {"file", "path", "", true},
     {"text", "string", "the document itself, instead of a file", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_motion_seek{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_motion_seek{{
     {"time", "number", "", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_motion_at{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_motion_at{{
     {"time", "number", "seconds (default: the moment shown)", true},
     {"object", "string", "", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_motion_knobs{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_motion_knobs{{
     {"where", "string", "the step's JSON pointer (default: the step being tuned)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_motion_set{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_motion_set{{
     {"where", "string", "the value's JSON pointer, e.g. /program/items/0/duration", false},
     {"value", "json", "", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_motion_save{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_motion_save{{
     {"file", "path", "", true},
 }};
 inline constexpr std::array<std::string_view, 1> examples_cellular_describe{{
@@ -106,29 +106,29 @@ inline constexpr std::array<std::string_view, 1> examples_motion_undo{{
 }};
 
 // Read, edit, step and replay the Inspector's cellular material field; look at, point into and tune a hanim animation document. The operations are the application's verbs: `{"op": "invoke", "verb": "cellular.paint", "args": {…}}` over the agent endpoint (`--cellular --headless --serve`), or a batch file (`--cellular-batch`, see docs/cellular.md). Reading the Inspector's other side, another application's tree, is the UI's operations (omui's catalog). The rules run in `meng.cellular`: this workspace is not another simulator. GPU-resident fields, sparse worlds and partial refresh are the field-presentation work (plan §6.10).
-inline constexpr std::array<mlibs::control::CatalogEntry, 22> catalog{{
-    {{"cellular.describe", openas::Effect::read, false}, "Discover the integer rule project format, budgets and editing SOP.", {}, "json", mlibs::control::Cost::instant, "", false, false, false, examples_cellular_describe},
-    {{"cellular.snapshot", openas::Effect::read, false}, "Read revision, simulation tick, replay frame, brushes and current state hash.", {}, "json", mlibs::control::Cost::instant, "", false, false, false, examples_cellular_snapshot},
-    {{"cellular.project", openas::Effect::read, false}, "Export the current state as a reloadable cellular project; history is not serialized.", {}, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_cellular_project},
-    {{"cellular.config", openas::Effect::read, false}, "Read editable rules, palette, brushes, rate and boundary.", {}, "json", mlibs::control::Cost::instant, "", false, false, false, examples_cellular_config},
-    {{"cellular.inspect", openas::Effect::read, false}, "Read all channels of one cell at x/y.", parameters_cellular_inspect, "json", mlibs::control::Cost::instant, "", false, false, false, examples_cellular_inspect},
-    {{"cellular.load", openas::Effect::reversible, false}, "Validate and load a project atomically; starts a new replay history.", parameters_cellular_load, "json", mlibs::control::Cost::bounded, "ui.undo restores the field before it", false, true, false, {}},
-    {{"cellular.configure", openas::Effect::reversible, false}, "Validate an edited rule/palette configuration over the current field.", parameters_cellular_configure, "json", mlibs::control::Cost::bounded, "ui.undo restores the configuration before it", false, true, false, {}},
-    {{"cellular.paint", openas::Effect::reversible, false}, "Paint an integer-radius brush at x/y; records an input without advancing simulation time.", parameters_cellular_paint, "json", mlibs::control::Cost::instant, "ui.undo restores the cells before it", false, true, false, examples_cellular_paint},
-    {{"cellular.advance", openas::Effect::reversible, false}, "Advance 1..120 fixed simulation steps; retained history can be sought.", parameters_cellular_advance, "json", mlibs::control::Cost::bounded, "cellular.seek to the frame cellular.snapshot read before", false, false, false, examples_cellular_advance},
-    {{"cellular.seek", openas::Effect::reversible, false}, "Restore a retained replay frame exactly, including paint inputs.", parameters_cellular_seek, "json", mlibs::control::Cost::bounded, "cellular.seek to the frame before", false, false, false, examples_cellular_seek},
-    {{"cellular.reset", openas::Effect::reversible, false}, "Restore this project's initial state; starts a new replay history.", parameters_cellular_reset, "json", mlibs::control::Cost::instant, "ui.undo restores the field before it", false, true, false, {}},
-    {{"cellular.play", openas::Effect::reversible, false}, "Start or stop live playback; continuation rechecks the initiating Agent authority.", parameters_cellular_play, "json", mlibs::control::Cost::instant, "cellular.play with the other enabled", false, false, false, {}},
-    {{"motion.snapshot", openas::Effect::read, false}, "The workbench now: the document's file, its length, the moment shown, the step being tuned, how many changes can be undone and redone.", {}, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
-    {{"motion.document", openas::Effect::read, false}, "The animation document as it is now (its JSON).", {}, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
-    {{"motion.open", openas::Effect::reversible, false}, "Open a hanim animation document from a file or its text; its problems refuse it (what was open stays).", parameters_motion_open, "json", mlibs::control::Cost::instant, "motion.open with the document that was open", false, false, false, examples_motion_open},
-    {{"motion.seek", openas::Effect::reversible, false}, "Show the stage at a moment (seconds, clamped to the animation's length).", parameters_motion_seek, "json", mlibs::control::Cost::instant, "motion.seek to the moment shown before", false, false, false, examples_motion_seek},
-    {{"motion.at", openas::Effect::read, false}, "The steps that govern a moment (of an object, if given), innermost first: each one's JSON pointer, kind, start, end, how far through, the objects it moves.", parameters_motion_at, "json", mlibs::control::Cost::instant, "", false, false, false, examples_motion_at},
-    {{"motion.knobs", openas::Effect::read, false}, "A step's numbers, words and switches — what a person tunes — each with its JSON pointer and value.", parameters_motion_knobs, "json", mlibs::control::Cost::instant, "", false, false, false, examples_motion_knobs},
-    {{"motion.set", openas::Effect::reversible, false}, "One value at a JSON pointer; the document read again whole — refused with its problems, nothing changed, when it does not read. One step of the workbench's history.", parameters_motion_set, "json", mlibs::control::Cost::instant, "motion.undo", false, false, false, examples_motion_set},
-    {{"motion.undo", openas::Effect::reversible, false}, "Take back the last change.", {}, "json", mlibs::control::Cost::instant, "motion.redo", false, false, false, examples_motion_undo},
-    {{"motion.redo", openas::Effect::reversible, false}, "Put back the last change taken back.", {}, "json", mlibs::control::Cost::instant, "motion.undo", false, false, false, {}},
-    {{"motion.save", openas::Effect::irreversible, false}, "Write the document as it is now to its file (or the file given).", parameters_motion_save, "json", mlibs::control::Cost::instant, "none: the file is written over (keep a copy, or save elsewhere)", false, false, false, {}},
+inline constexpr std::array<meng::agent::control::CatalogEntry, 22> catalog{{
+    {{"cellular.describe", openas::Effect::read, false}, "Discover the integer rule project format, budgets and editing SOP.", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_cellular_describe},
+    {{"cellular.snapshot", openas::Effect::read, false}, "Read revision, simulation tick, replay frame, brushes and current state hash.", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_cellular_snapshot},
+    {{"cellular.project", openas::Effect::read, false}, "Export the current state as a reloadable cellular project; history is not serialized.", {}, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_cellular_project},
+    {{"cellular.config", openas::Effect::read, false}, "Read editable rules, palette, brushes, rate and boundary.", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_cellular_config},
+    {{"cellular.inspect", openas::Effect::read, false}, "Read all channels of one cell at x/y.", parameters_cellular_inspect, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_cellular_inspect},
+    {{"cellular.load", openas::Effect::reversible, false}, "Validate and load a project atomically; starts a new replay history.", parameters_cellular_load, "json", meng::agent::control::Cost::bounded, "ui.undo restores the field before it", false, true, false, {}},
+    {{"cellular.configure", openas::Effect::reversible, false}, "Validate an edited rule/palette configuration over the current field.", parameters_cellular_configure, "json", meng::agent::control::Cost::bounded, "ui.undo restores the configuration before it", false, true, false, {}},
+    {{"cellular.paint", openas::Effect::reversible, false}, "Paint an integer-radius brush at x/y; records an input without advancing simulation time.", parameters_cellular_paint, "json", meng::agent::control::Cost::instant, "ui.undo restores the cells before it", false, true, false, examples_cellular_paint},
+    {{"cellular.advance", openas::Effect::reversible, false}, "Advance 1..120 fixed simulation steps; retained history can be sought.", parameters_cellular_advance, "json", meng::agent::control::Cost::bounded, "cellular.seek to the frame cellular.snapshot read before", false, false, false, examples_cellular_advance},
+    {{"cellular.seek", openas::Effect::reversible, false}, "Restore a retained replay frame exactly, including paint inputs.", parameters_cellular_seek, "json", meng::agent::control::Cost::bounded, "cellular.seek to the frame before", false, false, false, examples_cellular_seek},
+    {{"cellular.reset", openas::Effect::reversible, false}, "Restore this project's initial state; starts a new replay history.", parameters_cellular_reset, "json", meng::agent::control::Cost::instant, "ui.undo restores the field before it", false, true, false, {}},
+    {{"cellular.play", openas::Effect::reversible, false}, "Start or stop live playback; continuation rechecks the initiating Agent authority.", parameters_cellular_play, "json", meng::agent::control::Cost::instant, "cellular.play with the other enabled", false, false, false, {}},
+    {{"motion.snapshot", openas::Effect::read, false}, "The workbench now: the document's file, its length, the moment shown, the step being tuned, how many changes can be undone and redone.", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
+    {{"motion.document", openas::Effect::read, false}, "The animation document as it is now (its JSON).", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
+    {{"motion.open", openas::Effect::reversible, false}, "Open a hanim animation document from a file or its text; its problems refuse it (what was open stays).", parameters_motion_open, "json", meng::agent::control::Cost::instant, "motion.open with the document that was open", false, false, false, examples_motion_open},
+    {{"motion.seek", openas::Effect::reversible, false}, "Show the stage at a moment (seconds, clamped to the animation's length).", parameters_motion_seek, "json", meng::agent::control::Cost::instant, "motion.seek to the moment shown before", false, false, false, examples_motion_seek},
+    {{"motion.at", openas::Effect::read, false}, "The steps that govern a moment (of an object, if given), innermost first: each one's JSON pointer, kind, start, end, how far through, the objects it moves.", parameters_motion_at, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_motion_at},
+    {{"motion.knobs", openas::Effect::read, false}, "A step's numbers, words and switches — what a person tunes — each with its JSON pointer and value.", parameters_motion_knobs, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_motion_knobs},
+    {{"motion.set", openas::Effect::reversible, false}, "One value at a JSON pointer; the document read again whole — refused with its problems, nothing changed, when it does not read. One step of the workbench's history.", parameters_motion_set, "json", meng::agent::control::Cost::instant, "motion.undo", false, false, false, examples_motion_set},
+    {{"motion.undo", openas::Effect::reversible, false}, "Take back the last change.", {}, "json", meng::agent::control::Cost::instant, "motion.redo", false, false, false, examples_motion_undo},
+    {{"motion.redo", openas::Effect::reversible, false}, "Put back the last change taken back.", {}, "json", meng::agent::control::Cost::instant, "motion.undo", false, false, false, {}},
+    {{"motion.save", openas::Effect::irreversible, false}, "Write the document as it is now to its file (or the file given).", parameters_motion_save, "json", meng::agent::control::Cost::instant, "none: the file is written over (keep a copy, or save elsewhere)", false, false, false, {}},
 }};
 
 inline constexpr std::array<std::string_view, 2> steps_read_the_field{{
@@ -156,14 +156,14 @@ inline constexpr std::array<std::string_view, 6> steps_tune_a_motion{{
     "{\"op\":\"motion.seek\",\"time\":0.5}",
     "{\"op\":\"motion.undo\"}",
 }};
-inline constexpr std::array<mlibs::control::Task, 5> guide_tasks{{
+inline constexpr std::array<meng::agent::control::Task, 5> guide_tasks{{
     {"read-the-field", "Read the project format and limits, then the revision, tick and state hash", steps_read_the_field, "`cellular.describe` gives the project format, the limits, the operations and the SOP. `cellular.snapshot` gives the revision, the tick, the replay range, the brushes and the state hash. Pass that `revision` with every change: a stale one is refused, so two agents cannot overwrite each other unseen."},
     {"edit-the-rules", "Read the rules, palette and brushes, to load a project or configure them over the field", steps_edit_the_rules, "`cellular.load` a `*.cellular.xdef.json` project, or `cellular.configure` its rules, palette, brushes, rate or boundary over the current field; both validate before anything is replaced. `cellular.config` reads what is editable."},
     {"paint-step-and-look", "Paint with a named brush, step, and read a cell between the steps", steps_paint_step_and_look, "`cellular.paint` (x, y, radius 0..8, a brush) records an input at the current tick; it is not a tick. `cellular.advance` steps 1..120 ticks; `cellular.play` is only for live playback with a host attached. Look between: `cellular.inspect` a cell's channels, and the host's `capture` for the pixels, every tick when a reaction's boundary matters. The frames captured show the change meant, not only its end."},
     {"go-back-and-save", "Return to a retained frame, then export the field as a project", steps_go_back_and_save, "`cellular.seek` goes to a retained frame, exactly, inputs included; `ui.undo` takes back a load, configure, paint or reset. `cellular.project` exports the field as a reloadable project. Loaded in a fresh session and advanced the same ticks, it gives the same `state_hash`. Keep the operations, their revisions and receipts, and the hashes of the frames."},
     {"tune-a-motion", "Open an animation document, find the step that governs a moment, set one value and look again", steps_tune_a_motion, "`motion.open` takes a hanim animation document; its problems refuse it. When the person points at a moment (and an object), such as \"too slow here\" or \"this bounce is too high\", `motion.at` gives the steps that govern it, innermost first, and `motion.knobs` the innermost one's numbers, words and switches, each with its JSON pointer. `motion.set` sets one value; a value the document does not take is refused with its problems and nothing changes. Show the person the same moment after (`motion.seek` and the host's `capture`); `motion.undo` takes it back. A matter of taste (how high, how long) is the person's: offer a few values (`hanim document.vary`), and set the one they choose. `motion.save` writes the file over: it asks the person first."},
 }};
-inline constexpr mlibs::control::Guide guide{"Read, edit, step and replay the Inspector's cellular material field; look at, point into and tune a hanim animation document. The operations are the application's verbs: `{\"op\": \"invoke\", \"verb\": \"cellular.paint\", \"args\": {…}}` over the agent endpoint (`--cellular --headless --serve`), or a batch file (`--cellular-batch`, see docs/cellular.md). Reading the Inspector's other side, another application's tree, is the UI's operations (omui's catalog). The rules run in `meng.cellular`: this workspace is not another simulator. GPU-resident fields, sparse worlds and partial refresh are the field-presentation work (plan §6.10).", guide_tasks};
+inline constexpr meng::agent::control::Guide guide{"Read, edit, step and replay the Inspector's cellular material field; look at, point into and tune a hanim animation document. The operations are the application's verbs: `{\"op\": \"invoke\", \"verb\": \"cellular.paint\", \"args\": {…}}` over the agent endpoint (`--cellular --headless --serve`), or a batch file (`--cellular-batch`, see docs/cellular.md). Reading the Inspector's other side, another application's tree, is the UI's operations (omui's catalog). The rules run in `meng.cellular`: this workspace is not another simulator. GPU-resident fields, sparse worlds and partial refresh are the field-presentation work (plan §6.10).", guide_tasks};
 }  // namespace meng::inspector
 
 // The listing (inspector.ops.json), as written beside this file, after its mark (mlibs.apart: data a page

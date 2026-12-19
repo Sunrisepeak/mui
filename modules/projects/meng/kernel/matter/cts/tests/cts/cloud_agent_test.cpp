@@ -2,15 +2,15 @@
 // do yet reported so, never passed — and sparks emitted, stepped onto a floor, listed, found near a place, sought
 // back to bit for bit and asked about ahead, through the same session an agent has.
 import std;
-import mlibs.agent.cts;
+import meng.agent.cts;
 import mlibs.json;
 import meng.particles.agent;
 import meng.matter.json;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace agent = mlibs::agent;
-namespace contract = mlibs::agent::cts;
+namespace agent = meng::agent;
+namespace contract = meng::agent::cts;
 namespace particles = meng::particles;
 namespace matter = meng::matter;
 namespace geom = mlibs::geom;

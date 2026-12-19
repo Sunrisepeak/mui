@@ -5,7 +5,7 @@ import std;
 import mlibs.text.harfbuzz;
 import omui.agent;
 import omui.host.headless;
-import mlibs.agent.cts;
+import meng.agent.cts;
 import omui.ui.base;
 import mlibs.testing;
 import mcpplibs.mtest;
@@ -365,9 +365,9 @@ UTest cases{"headless", [] {
     };
 
     "the agent contract on the interface where a host draws: a pixel's source too"_test = [] {
-        namespace contract = mlibs::agent::cts;
+        namespace contract = meng::agent::cts;
         // A counter in a headless window, the protocol the host's endpoint would serve, the interface as a subject over it.
-        struct Shown final : mlibs::agent::Subject {
+        struct Shown final : meng::agent::Subject {
             Headless                               h{at(HeadlessLevel::pixels)};
             std::optional<agent::Protocol>         protocol;
             std::optional<agent::InterfaceSubject> subject;
@@ -387,14 +387,14 @@ UTest cases{"headless", [] {
             }
             std::string_view name() const noexcept override { return subject->name(); }
             std::string_view interface_name() const noexcept override { return subject->interface_name(); }
-            mlibs::agent::Capabilities capabilities() const noexcept override { return subject->capabilities(); }
-            std::span<const mlibs::control::CatalogEntry> operations() const noexcept override { return subject->operations(); }
+            meng::agent::Capabilities capabilities() const noexcept override { return subject->capabilities(); }
+            std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return subject->operations(); }
             std::string_view listing() const noexcept override { return subject->listing(); }
-            mlibs::control::Guide guide() const noexcept override { return subject->guide(); }
-            std::vector<mlibs::agent::Term> terms() const override { return subject->terms(); }
+            meng::agent::control::Guide guide() const noexcept override { return subject->guide(); }
+            std::vector<meng::agent::Term> terms() const override { return subject->terms(); }
             std::uint64_t state_hash() const override { return subject->state_hash(); }
             std::string recorded_at() const override { return subject->recorded_at(); }
-            void operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) override {
+            void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override {
                 subject->operate(operation, request, answer);
             }
         };
@@ -405,7 +405,7 @@ UTest cases{"headless", [] {
             button = first.h.runtime().bounds(first.h.runtime().find("main/inc")).center();
         }
         const contract::Probe probe{
-            .make = []() -> std::unique_ptr<mlibs::agent::Subject> { return std::make_unique<Shown>(); },
+            .make = []() -> std::unique_ptr<meng::agent::Subject> { return std::make_unique<Shown>(); },
             .read = R"({"op":"ui.snapshot"})",
             .change = R"({"op":"ui.act","node":"main/name","action":"set_value","args":{"value":"Ada"}})",
             .undo = R"({"op":"ui.undo"})",

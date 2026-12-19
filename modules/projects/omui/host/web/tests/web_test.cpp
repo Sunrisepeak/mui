@@ -8,8 +8,8 @@
 // (src/js/omui_web.js) is tested under node with a fake DOM: tests/js.
 import std;
 import omui.host.web;
-import mlibs.agent;
-import mlibs.control;
+import meng.agent;
+import meng.agent.control;
 import openas;
 import mcpplibs.mtest;
 
@@ -87,28 +87,28 @@ int exit_of(const std::vector<Value>& r) {
 }
 
 // A subject beside the interface (a site's pages, a game shown in a viewport): one operation that reads.
-struct Shelf final : mlibs::agent::Subject {
-    static constexpr std::array<mlibs::control::Parameter, 1> parameters{{{"title", "string", "the book's title", false}}};
-    static constexpr std::array<mlibs::control::CatalogEntry, 1> entries{
-        {{{"shelf.find", openas::Effect::read, false}, "Where a book stands", parameters, "json", mlibs::control::Cost::bounded, "", false, false, false, {}}}};
+struct Shelf final : meng::agent::Subject {
+    static constexpr std::array<meng::agent::control::Parameter, 1> parameters{{{"title", "string", "the book's title", false}}};
+    static constexpr std::array<meng::agent::control::CatalogEntry, 1> entries{
+        {{{"shelf.find", openas::Effect::read, false}, "Where a book stands", parameters, "json", meng::agent::control::Cost::bounded, "", false, false, false, {}}}};
     [[nodiscard]] std::string_view name() const noexcept override { return "shelf"; }
     [[nodiscard]] std::string_view interface_name() const noexcept override { return "shelf@1"; }
-    [[nodiscard]] mlibs::agent::Capabilities capabilities() const noexcept override { return {.observation = true}; }
-    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override { return entries; }
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override { return {.observation = true}; }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return entries; }
     [[nodiscard]] std::string_view listing() const noexcept override {
         return R"({"kind":"omui.ops","version":1,"product":"shelf","tools":[{"name":"shelf.find","description":"Where a book stands","effect":"read","inputSchema":{"type":"object","properties":{"title":{"type":"string"}},"required":["title"]}}],"tiers":[]})";
     }
-    void operate(std::string_view, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) override {
+    void operate(std::string_view, const meng::agent::Request& request, meng::agent::Answer& answer) override {
         // The answer comes when the shelf has been looked through: kept, and ended then.
         waiting.emplace_back(answer.later(), request["title"].text().value_or(""));
     }
     void found() {
         for (auto& [answer, title] : std::exchange(waiting, {})) {
-            answer.data(std::format(R"({{"title":{},"row":3}})", mlibs::agent::json_text(title)));
+            answer.data(std::format(R"({{"title":{},"row":3}})", meng::agent::json_text(title)));
             answer.result();
         }
     }
-    std::vector<std::pair<mlibs::agent::Answer, std::string>> waiting;
+    std::vector<std::pair<meng::agent::Answer, std::string>> waiting;
 };
 
 }  // namespace

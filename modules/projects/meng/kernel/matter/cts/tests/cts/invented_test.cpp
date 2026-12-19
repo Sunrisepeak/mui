@@ -4,7 +4,7 @@
 // crate of wood beside it stays, filings fly to the stone and sand does not; and asked why a filing is where it
 // is, the world names the law.
 import std;
-import mlibs.agent;
+import meng.agent;
 import mlibs.json;
 import openas;
 import meng.matter.json;
@@ -13,7 +13,7 @@ import meng.cellular.rigid.agent;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace agent = mlibs::agent;
+namespace agent = meng::agent;
 namespace matter = meng::matter;
 namespace ca = meng::cellular;
 namespace bodies = meng::cellular::rigid;

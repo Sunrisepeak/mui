@@ -4,7 +4,7 @@ module omui.agent;
 import std;
 import omui.core;
 import omui.view;
-import mlibs.control;
+import meng.agent.control;
 
 namespace omui::agent {
 

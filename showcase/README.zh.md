@@ -28,7 +28,7 @@ echo '{"op":"world.state"}' | swarm-play run --session game.jsonl
 
 ## Agent 面
 
-每个游戏都是 Agent 内核（`mlibs.agent`）的一个主体：`world.state`（它的操控，每个都带按住它的 `world.act`，以及开始的任务）、`world.observe`、`world.act`、`world.step`。经由行：`swarm-play run --session FILE`、`kiln-play run --session FILE`、`quay-play`；会话文件就是游戏，把其中的请求再播一遍得到同样的位。打砖块的目录是 [breakout.ops.xdef.ts](widget-breakout/breakout.ops.xdef.ts)。
+每个游戏都是 Agent 内核（`meng.agent`）的一个主体：`world.state`（它的操控，每个都带按住它的 `world.act`，以及开始的任务）、`world.observe`、`world.act`、`world.step`。经由行：`swarm-play run --session FILE`、`kiln-play run --session FILE`、`quay-play`；会话文件就是游戏，把其中的请求再播一遍得到同样的位。打砖块的目录是 [breakout.ops.xdef.ts](widget-breakout/breakout.ops.xdef.ts)。
 
 ## 作品
 

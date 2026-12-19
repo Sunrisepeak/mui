@@ -2,14 +2,14 @@
 // the same, an enemy is shot and the score rises, the game can be lost, the game's own tasks do what they say
 // when sent as written, a player that aims and backs away gets through waves, and the agent contract holds.
 import std;
-import mlibs.agent;
-import mlibs.agent.cts;
+import meng.agent;
+import meng.agent.cts;
 import mlibs.json;
 import showcase.swarm.headless;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace agent = mlibs::agent;
+namespace agent = meng::agent;
 namespace runtime = meng::runtime;
 
 namespace {
@@ -262,7 +262,7 @@ UTest cases{"swarm", [] {
     };
 
     "the agent contract on the game: what it has passes, what it says it has not is unsupported"_test = [] {
-        namespace contract = mlibs::agent::cts;
+        namespace contract = meng::agent::cts;
         const contract::Probe probe{
             .make = []() -> std::unique_ptr<agent::Subject> { return std::make_unique<swarm::Standalone>(swarm::start(), runtime::Options{.tier = assist}); },
             .read = R"({"op":"world.observe"})",

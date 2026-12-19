@@ -3,11 +3,11 @@
 export module omui.agent:generate;
 
 import std;
-import mlibs.control;
+import meng.agent.control;
 
 export namespace omui::agent::generate {
 
-inline constexpr std::array<mlibs::control::Parameter, 7> parameters_generate_draft{{
+inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_generate_draft{{
     {"surface", "string", "a surface generate.surfaces names", false},
     {"document", "json", "a view document ({\"omui\": \"0.1\", \"view\": {…}})", true},
     {"code", "string", "code that makes the document (limited, all), with language", true},
@@ -16,41 +16,41 @@ inline constexpr std::array<mlibs::control::Parameter, 7> parameters_generate_dr
     {"background", "bool", "run it as a job: answered at once with its handle (job.status, job.cancel); the interface runs on meanwhile", true},
     {"commit", "bool", "with background: commit the draft as soon as it is prepared (decided as generate.commit is, then)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_generate_preview{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_generate_preview{{
     {"draft", "string", "a draft generate.draft answered", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_generate_commit{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_generate_commit{{
     {"draft", "string", "a draft generate.draft answered", false},
     {"over", "bool", "commit though the surface has moved on since the draft was made", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_generate_restore{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_generate_restore{{
     {"surface", "string", "a surface generate.surfaces names", false},
     {"version", "integer", "a version generate.versions lists; 0 for none", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_generate_versions{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_generate_versions{{
     {"surface", "string", "a surface generate.surfaces names", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 3> parameters_generate_a2ui{{
+inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_generate_a2ui{{
     {"messages", "json", "A2UI messages: one, a list, or a string of JSON lines", false},
     {"surface", "string", "the surface every A2UI surface goes into (default: the one named as its surfaceId)", true},
     {"commit", "bool", "commit each draft at once (a stream shown as it comes)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_generate_actions{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_generate_actions{{
     {"since", "integer", "the last number already read (0: from the first kept)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 4> parameters_generate_keep{{
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_generate_keep{{
     {"surface", "string", "a surface generate.surfaces names", false},
     {"name", "string", "the piece's name: lower-case words joined by _", false},
     {"version", "integer", "which version (default: the one shown)", true},
     {"doc", "string", "what it is for", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_generate_forget{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_generate_forget{{
     {"name", "string", "a piece generate.pieces lists", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_generate_import{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_generate_import{{
     {"document", "json", "a customization@1 document: {\"$format\": \"customization@1\", \"customization\": {\"surfaces\": {…}}}", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 7> parameters_generate_replay{{
+inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_generate_replay{{
     {"play", "bool", "play on from the step shown (the first when none)", true},
     {"from", "integer", "play from this step (1 …)", true},
     {"speed", "number", "each step's time divided by this, ¼ to 4 (default 1)", true},
@@ -59,7 +59,7 @@ inline constexpr std::array<mlibs::control::Parameter, 7> parameters_generate_re
     {"stop", "bool", "the application as it ships again", true},
     {"sound", "bool", "its show's sound on or off (off until turned on; where the application names one and its host plays it)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_generate_discard{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_generate_discard{{
     {"draft", "string", "a draft generate.draft answered", false},
 }};
 inline constexpr std::array<std::string_view, 1> examples_generate_surfaces{{
@@ -82,23 +82,23 @@ inline constexpr std::array<std::string_view, 1> examples_generate_versions{{
 }};
 
 // Put generated interface into a running application: drafts checked against what it registers and how open it is, prepared, previewed as real pixels, committed as versions of a surface that undo takes back.
-inline constexpr std::array<mlibs::control::CatalogEntry, 16> catalog{{
-    {{"generate.surfaces", openas::Effect::read, false}, "Where generated interface may go and how far: each surface the application declares (its name, what it is for, its version now), how open generation is (off, data, limited, all), the limits a draft is held to, and in limited the components and verbs it may use", {}, "json", mlibs::control::Cost::instant, "", false, false, false, examples_generate_surfaces},
-    {{"generate.draft", openas::Effect::reversible, false}, "A draft for a surface, taken through the stages it can reach at once: validated (a view document checked against the registered components, the limits and how open generation is — every problem at its JSON pointer) and prepared (built, nothing shown). Code (limited, all) is first evaluated, sandboxed, into its document", parameters_generate_draft, "json", mlibs::control::Cost::bounded, "generate.discard", false, false, false, examples_generate_draft},
-    {{"generate.preview", openas::Effect::read, false}, "A prepared draft shown without being kept: mounted at its surface unseen, the window's picture before and after (PNG; SVG where the host keeps no pixels to read, a page) and the semantic changes it would bring, then the surface as it was", parameters_generate_preview, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_generate_preview},
-    {{"generate.commit", openas::Effect::reversible, false}, "A prepared draft made the surface's next version: mounted, its version kept with who made it, and in the history so undo takes it back to the version before. A draft made on a version the surface has moved on from is refused (its read set: what it was made over) unless `over` says to replace what is there", parameters_generate_commit, "json", mlibs::control::Cost::frame, "ui.undo (the version before), or generate.restore", false, true, false, examples_generate_commit},
-    {{"generate.restore", openas::Effect::reversible, false}, "A surface back to a version it had (0: empty), as a new step undo takes back", parameters_generate_restore, "json", mlibs::control::Cost::frame, "ui.undo", false, true, false, examples_generate_restore},
-    {{"generate.versions", openas::Effect::read, false}, "A surface's versions: each one's number, who made it, when, its draft and its document; and the one shown", parameters_generate_versions, "json", mlibs::control::Cost::instant, "", false, false, false, examples_generate_versions},
-    {{"generate.drafts", openas::Effect::read, false}, "The drafts not yet committed or discarded: each one's surface, the stage it reached and its problems", {}, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
-    {{"generate.a2ui", openas::Effect::reversible, false}, "A2UI messages (v0.8's surfaceUpdate, dataModelUpdate, beginRendering, deleteSurface; one, a list, or JSON lines of a stream): the components kept between calls, each surface that renders drafted as a view document — committed too when asked, so a stream shows as it comes; what is not read yet is named, not guessed", parameters_generate_a2ui, "json", mlibs::control::Cost::bounded, "ui.undo for what it committed; generate.discard for its drafts", false, true, false, {}},
-    {{"generate.actions", openas::Effect::read, false}, "What the person did in generated interface, in order: each event a generated view emitted (an A2UI button's action: its name, surfaceId, sourceComponentId and context) with its number, the surface and the time — after `since`", parameters_generate_actions, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
-    {{"generate.keep", openas::Effect::reversible, false}, "A version kept as a piece to reuse: by name, its document (checked again whenever it is drafted), what it is for, who kept it", parameters_generate_keep, "json", mlibs::control::Cost::instant, "generate.forget", false, false, false, {}},
-    {{"generate.pieces", openas::Effect::read, false}, "The pieces kept for reuse: each one's name, what it is for, who kept it and from where", {}, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
-    {{"generate.forget", openas::Effect::reversible, false}, "A piece no longer kept: what is shown does not change", parameters_generate_forget, "json", mlibs::control::Cost::instant, "generate.keep from the version it came from", false, false, false, {}},
-    {{"generate.export", openas::Effect::read, false}, "The customization as one layer of data (customization@1): each surface's version shown — a theme's overlay, a slot's view document — to keep, to share, or to put over the application again (generate.import)", {}, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
-    {{"generate.import", openas::Effect::reversible, false}, "A customization layer (what generate.export answered) put over the application: every surface it names drafted as a draft is, and — all of them valid — each committed over what is there; nothing changes when one does not pass (each problem at its surface and JSON pointer)", parameters_generate_import, "json", mlibs::control::Cost::bounded, "ui.undo, a surface at a time (the version each showed before)", false, false, false, {}},
-    {{"generate.replay", openas::Effect::reversible, false}, "The design shown in place (D-253): how the application was designed, as the replay it ships (replay@1, from the design's history), played in it — each step the scripts as they were then, run as an edit runs, under the step's caption and who made it; at the end the application as it ships again. Without arguments: the steps and where it is (`at` 0: as it ships)", parameters_generate_replay, "json", mlibs::control::Cost::instant, "generate.replay {stop: true}", false, false, false, {}},
-    {{"generate.discard", openas::Effect::reversible, false}, "A draft let go: nothing shown changes", parameters_generate_discard, "json", mlibs::control::Cost::instant, "generate.draft with the same document", false, false, false, {}},
+inline constexpr std::array<meng::agent::control::CatalogEntry, 16> catalog{{
+    {{"generate.surfaces", openas::Effect::read, false}, "Where generated interface may go and how far: each surface the application declares (its name, what it is for, its version now), how open generation is (off, data, limited, all), the limits a draft is held to, and in limited the components and verbs it may use", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_generate_surfaces},
+    {{"generate.draft", openas::Effect::reversible, false}, "A draft for a surface, taken through the stages it can reach at once: validated (a view document checked against the registered components, the limits and how open generation is — every problem at its JSON pointer) and prepared (built, nothing shown). Code (limited, all) is first evaluated, sandboxed, into its document", parameters_generate_draft, "json", meng::agent::control::Cost::bounded, "generate.discard", false, false, false, examples_generate_draft},
+    {{"generate.preview", openas::Effect::read, false}, "A prepared draft shown without being kept: mounted at its surface unseen, the window's picture before and after (PNG; SVG where the host keeps no pixels to read, a page) and the semantic changes it would bring, then the surface as it was", parameters_generate_preview, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_generate_preview},
+    {{"generate.commit", openas::Effect::reversible, false}, "A prepared draft made the surface's next version: mounted, its version kept with who made it, and in the history so undo takes it back to the version before. A draft made on a version the surface has moved on from is refused (its read set: what it was made over) unless `over` says to replace what is there", parameters_generate_commit, "json", meng::agent::control::Cost::frame, "ui.undo (the version before), or generate.restore", false, true, false, examples_generate_commit},
+    {{"generate.restore", openas::Effect::reversible, false}, "A surface back to a version it had (0: empty), as a new step undo takes back", parameters_generate_restore, "json", meng::agent::control::Cost::frame, "ui.undo", false, true, false, examples_generate_restore},
+    {{"generate.versions", openas::Effect::read, false}, "A surface's versions: each one's number, who made it, when, its draft and its document; and the one shown", parameters_generate_versions, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_generate_versions},
+    {{"generate.drafts", openas::Effect::read, false}, "The drafts not yet committed or discarded: each one's surface, the stage it reached and its problems", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
+    {{"generate.a2ui", openas::Effect::reversible, false}, "A2UI messages (v0.8's surfaceUpdate, dataModelUpdate, beginRendering, deleteSurface; one, a list, or JSON lines of a stream): the components kept between calls, each surface that renders drafted as a view document — committed too when asked, so a stream shows as it comes; what is not read yet is named, not guessed", parameters_generate_a2ui, "json", meng::agent::control::Cost::bounded, "ui.undo for what it committed; generate.discard for its drafts", false, true, false, {}},
+    {{"generate.actions", openas::Effect::read, false}, "What the person did in generated interface, in order: each event a generated view emitted (an A2UI button's action: its name, surfaceId, sourceComponentId and context) with its number, the surface and the time — after `since`", parameters_generate_actions, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
+    {{"generate.keep", openas::Effect::reversible, false}, "A version kept as a piece to reuse: by name, its document (checked again whenever it is drafted), what it is for, who kept it", parameters_generate_keep, "json", meng::agent::control::Cost::instant, "generate.forget", false, false, false, {}},
+    {{"generate.pieces", openas::Effect::read, false}, "The pieces kept for reuse: each one's name, what it is for, who kept it and from where", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
+    {{"generate.forget", openas::Effect::reversible, false}, "A piece no longer kept: what is shown does not change", parameters_generate_forget, "json", meng::agent::control::Cost::instant, "generate.keep from the version it came from", false, false, false, {}},
+    {{"generate.export", openas::Effect::read, false}, "The customization as one layer of data (customization@1): each surface's version shown — a theme's overlay, a slot's view document — to keep, to share, or to put over the application again (generate.import)", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
+    {{"generate.import", openas::Effect::reversible, false}, "A customization layer (what generate.export answered) put over the application: every surface it names drafted as a draft is, and — all of them valid — each committed over what is there; nothing changes when one does not pass (each problem at its surface and JSON pointer)", parameters_generate_import, "json", meng::agent::control::Cost::bounded, "ui.undo, a surface at a time (the version each showed before)", false, false, false, {}},
+    {{"generate.replay", openas::Effect::reversible, false}, "The design shown in place (D-253): how the application was designed, as the replay it ships (replay@1, from the design's history), played in it — each step the scripts as they were then, run as an edit runs, under the step's caption and who made it; at the end the application as it ships again. Without arguments: the steps and where it is (`at` 0: as it ships)", parameters_generate_replay, "json", meng::agent::control::Cost::instant, "generate.replay {stop: true}", false, false, false, {}},
+    {{"generate.discard", openas::Effect::reversible, false}, "A draft let go: nothing shown changes", parameters_generate_discard, "json", meng::agent::control::Cost::instant, "generate.draft with the same document", false, false, false, {}},
 }};
 
 inline constexpr std::array<std::string_view, 1> steps_see_where_generation_may_go{{
@@ -114,18 +114,18 @@ inline constexpr std::array<std::string_view, 2> steps_go_back_to_a_version{{
     "{\"op\":\"generate.versions\",\"surface\":\"extras\"}",
     "{\"op\":\"generate.restore\",\"surface\":\"extras\",\"version\":1}",
 }};
-inline constexpr std::array<mlibs::control::Task, 3> guide_tasks{{
+inline constexpr std::array<meng::agent::control::Task, 3> guide_tasks{{
     {"see-where-generation-may-go", "Read the places generated interface may go, how open generation is here and the limits", steps_see_where_generation_may_go, "Where an application lets generated interface in (D-144), `generate.surfaces` comes first: the places it may go, how open generation is (off, data, limited, all) and the limits. Off is an answer. Data means a view document and no verbs. Limited lists the components and verbs that may be used. These are the application's to decide: do not try to get around them."},
     {"draft-preview-and-commit", "Draft a view document for a surface, show the person what it would make, and commit it as the surface's next version", steps_draft_preview_and_commit, "`generate.draft` takes a view document for a surface (or code, where the openness allows it). A refusal names every problem at its place: fix them all and draft again. When the person is to decide, `generate.preview` the draft and show them the pictures and the changes; nothing of it stays. `generate.commit` makes the draft the surface's next version, and `generate.versions` says who made each version. Undo takes a commit back to the version before."},
     {"go-back-to-a-version", "Put a surface back to a version it had", steps_go_back_to_a_version, "`generate.restore` goes to any version `generate.versions` lists (0 for none), as a new step that undo takes back."},
 }};
 inline constexpr std::array<std::string_view, 2> applies_explicit_ids{{"generate.draft", "generate.commit", }};
 inline constexpr std::array<std::string_view, 2> applies_closed_set_words{{"generate.draft", "generate.commit", }};
-inline constexpr std::array<mlibs::control::Rule, 2> guide_rules{{
+inline constexpr std::array<meng::agent::control::Rule, 2> guide_rules{{
     {"explicit-ids", "Every node a person or an agent operates has an explicit id.", "A node's id is how an agent, a test and the next edit name it (spec S-8); one taken from its text or place names another node, or none, once they change.", applies_explicit_ids, "generate.draft", "{\"op\":\"generate.draft\",\"surface\":\"extras\",\"document\":{\"omui\":\"0.1\",\"view\":{\"root\":{\"type\":\"button\",\"props\":{\"text\":\"Go\"}}}}}", "{\"op\":\"generate.draft\",\"surface\":\"extras\",\"document\":{\"omui\":\"0.1\",\"view\":{\"root\":{\"type\":\"button\",\"id\":\"go\",\"props\":{\"text\":\"Go\"}}}}}"},
     {"closed-set-words", "A runtime property with a closed set takes its words only (spec V-5).", "A word outside the set is the default at run time: `justify: \"space-between\"` (CSS's spelling) lays a column out at its start.", applies_closed_set_words, "generate.draft", "{\"op\":\"generate.draft\",\"surface\":\"extras\",\"document\":{\"omui\":\"0.1\",\"view\":{\"root\":{\"type\":\"column\",\"props\":{\"justify\":\"space-between\"}}}}}", "{\"op\":\"generate.draft\",\"surface\":\"extras\",\"document\":{\"omui\":\"0.1\",\"view\":{\"root\":{\"type\":\"column\",\"props\":{\"justify\":\"space_between\"}}}}}"},
 }};
-inline constexpr mlibs::control::Guide guide{"Put generated interface into a running application: drafts checked against what it registers and how open it is, prepared, previewed as real pixels, committed as versions of a surface that undo takes back.", guide_tasks, guide_rules};
+inline constexpr meng::agent::control::Guide guide{"Put generated interface into a running application: drafts checked against what it registers and how open it is, prepared, previewed as real pixels, committed as versions of a surface that undo takes back.", guide_tasks, guide_rules};
 }  // namespace omui::agent::generate
 
 // The listing (generate.ops.json), as written beside this file, after its mark (mlibs.apart: data a page

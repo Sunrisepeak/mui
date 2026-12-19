@@ -8,7 +8,7 @@ import mcpplibs.mtest;
 import mcpplibs.os;
 import omui.cli;
 import omui.core;
-import mlibs.agent;
+import meng.agent;
 import omui.mcp;
 
 using namespace mcpplibs::mtest;

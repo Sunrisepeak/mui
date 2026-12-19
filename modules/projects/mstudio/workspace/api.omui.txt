@@ -1,7 +1,7 @@
 == mstudio.workspace
-export import mlibs.agent;
+export import meng.agent;
 namespace mstudio::workspace {
-  class Design final : public mlibs::agent::Sources {
+  class Design final : public meng::agent::Sources {
     explicit Design(const std::filesystem::path& root);
     ~Design() override;
     Design(const Design&) = delete;

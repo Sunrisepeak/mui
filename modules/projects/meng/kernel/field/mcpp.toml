@@ -39,8 +39,8 @@ agent = { sources = ["src/agent/*.cppm", "src/agent/*.cpp"] }
 
 [feature-deps.agent]
 mlibs.simulation = { path = "../../../../base/simulation" }
-mlibs.agent      = { path = "../../../../base/agent" }
-mlibs.control    = { path = "../../../../base/control" }
+meng.agent      = { path = "../../../magent" }
+"meng.agent.control"    = { path = "../../../magent/modules/control" }
 mlibs.json       = { path = "../../../../base/json" }
 openlifa.openas  = "0.2.1"
 
@@ -51,4 +51,4 @@ features = ["agent"]
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"
 meng.matter = { path = "../matter" }  # with its default features: the standard definition (json)
-mlibs.agent.cts = { path = "../../../../base/agent/cts" }
+meng.agent.cts = { path = "../../../magent/modules/cts" }

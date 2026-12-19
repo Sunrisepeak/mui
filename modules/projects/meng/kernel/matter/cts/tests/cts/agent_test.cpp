@@ -5,9 +5,9 @@
 // would. And the record held to the kernel: a cell's slice steps to the same bits as the field, and what is on
 // record of a step is what the reference step says happened in it, cells moving or not.
 import std;
-import mlibs.agent;
-import mlibs.agent.cts;
-import mlibs.control;
+import meng.agent;
+import meng.agent.cts;
+import meng.agent.control;
 import mlibs.json;
 import openas;
 import meng.matter.json;
@@ -15,8 +15,8 @@ import meng.cellular.matter.agent;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace agent = mlibs::agent;
-namespace contract = mlibs::agent::cts;
+namespace agent = meng::agent;
+namespace contract = meng::agent::cts;
 namespace matter = meng::matter;
 namespace lattice = meng::cellular;
 namespace subject = meng::cellular::matter_agent;
@@ -70,10 +70,10 @@ public:
     [[nodiscard]] std::string_view name() const noexcept override { return world_.matter->name(); }
     [[nodiscard]] std::string_view interface_name() const noexcept override { return world_.matter->interface_name(); }
     [[nodiscard]] agent::Capabilities capabilities() const noexcept override { return world_.matter->capabilities(); }
-    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override { return world_.matter->operations(); }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return world_.matter->operations(); }
     [[nodiscard]] std::string_view listing() const noexcept override { return world_.matter->listing(); }
-    [[nodiscard]] mlibs::control::Guide guide() const noexcept override { return world_.matter->guide(); }
-    [[nodiscard]] std::vector<mlibs::agent::Term> terms() const override { return world_.matter->terms(); }
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override { return world_.matter->guide(); }
+    [[nodiscard]] std::vector<meng::agent::Term> terms() const override { return world_.matter->terms(); }
     [[nodiscard]] std::uint64_t state_hash() const override { return world_.matter->state_hash(); }
     [[nodiscard]] std::string recorded_at() const override { return world_.matter->recorded_at(); }
     void operate(std::string_view operation, const agent::Request& request, agent::Answer& answer) override { world_.matter->operate(operation, request, answer); }

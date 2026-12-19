@@ -3,7 +3,7 @@
 // operations, one request each (`{"op": "<name without ui.>", …}`). ops-gen
 // makes the protocol's table (src/catalog/catalog.cppm) and the listings
 // (src/catalog/omui.ops.json for CLI and MCP, omui.ops.md) from it; effects are
-// openas's, admission is mlibs.control's. An application's own verbs and its
+// openas's, admission is meng.agent.control's. An application's own verbs and its
 // nodes' actions are its contracts' (`describe` lists them), not this catalog's.
 import { defineOps } from "mlibs/define";
 
@@ -388,7 +388,7 @@ export default defineOps({
     {
       name: "see-what-is-here",
       summary: "Read what the application is and can do, then the nodes a person or an agent can act on: each one's path is what `ui.act` takes as `node`",
-      doc: "`ui.describe` answers the protocol's version, the application, its operations, the session's policy (which operations are allowed and why not) and the application's verbs with their effects. `ui.snapshot` reads the tree, or a part of it (`root`, `depth`, `interactive`). The grant comes first (D-155). In development mode (`omui dev`) an agent has every control a developer's own tools have: nothing is refused for want of the person's answer, and whether to ask first is the agent's judgement and the person's instructions, asked before what they would want to decide, not by rule. In a release the session's policy decides, and `describe` shows it: an irreversible or external action may need the person's answer, and a refusal is an answer, not something to retry around. The person sets either level (`omui.config.ts`, `--agent-mode`); every request is still admitted through `mlibs.control` under openas.",
+      doc: "`ui.describe` answers the protocol's version, the application, its operations, the session's policy (which operations are allowed and why not) and the application's verbs with their effects. `ui.snapshot` reads the tree, or a part of it (`root`, `depth`, `interactive`). The grant comes first (D-155). In development mode (`omui dev`) an agent has every control a developer's own tools have: nothing is refused for want of the person's answer, and whether to ask first is the agent's judgement and the person's instructions, asked before what they would want to decide, not by rule. In a release the session's policy decides, and `describe` shows it: an irreversible or external action may need the person's answer, and a refusal is an answer, not something to retry around. The person sets either level (`omui.config.ts`, `--agent-mode`); every request is still admitted through `meng.agent.control` under openas.",
       steps: [
         { op: "ui.describe" },
         { op: "ui.snapshot", interactive: true },

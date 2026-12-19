@@ -3,7 +3,7 @@
 export module meng.cli;
 
 import std;
-export import mlibs.agent;
+export import meng.agent;
 
 export namespace meng::cli {
 
@@ -17,6 +17,6 @@ namespace meng::cli {
 
 // Films (films.cpp): meng.video's toolkit with omui's sources — a view's frames drawn on a headless host's clock,
 // data modules evaluated with omui's kinds.
-[[nodiscard]] std::unique_ptr<mlibs::agent::Subject> films();
+[[nodiscard]] std::unique_ptr<meng::agent::Subject> films();
 
 }  // namespace meng::cli

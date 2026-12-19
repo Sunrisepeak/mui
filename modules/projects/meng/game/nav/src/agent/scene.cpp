@@ -2,7 +2,7 @@ module meng.nav.agent;
 
 import std;
 import openas;
-import mlibs.agent;
+import meng.agent;
 import mlibs.json;
 
 namespace meng::nav::agent {
@@ -22,7 +22,7 @@ std::expected<std::optional<Vec>, std::string> vector_of(const mlibs::json::Node
     }
     return Vec{static_cast<float>(values[0]), static_cast<float>(values[1]), static_cast<float>(values[2])};
 }
-std::expected<Vec, std::string> needed(const mlibs::agent::Request& request, std::string_view name) {
+std::expected<Vec, std::string> needed(const meng::agent::Request& request, std::string_view name) {
     const auto value = vector_of(request[name], name);
     if (!value) return std::unexpected(value.error());
     if (!*value) return std::unexpected(std::format("`{}` ([x, y, z]) is needed", name));
@@ -120,7 +120,7 @@ std::string Scene::observed(const World& world) const {
                        world.state_hash(), world.tiles(), world.polygons(), world.walkers().size(), by_going, world.obstacles().size(), world.links().size());
 }
 
-void Scene::operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) {
+void Scene::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
     const auto invalid = [&](std::string_view why) { answer.fail(openas::error_code::invalid_argument, why); };
     const auto steps_of = [&]() -> std::optional<std::int64_t> {
         const std::int64_t steps = request["steps"].integer().value_or(1);

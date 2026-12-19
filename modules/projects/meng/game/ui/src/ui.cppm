@@ -17,7 +17,7 @@ import omui.core;
 import omui.view;
 import meng.input;
 import mlibs.simulation;
-import mlibs.agent;
+import meng.agent;
 import mlibs.layout;
 import mrender.raster;
 import mrender.vector;
@@ -81,7 +81,7 @@ struct Viewport {
 
     struct Shown {
         std::string            label;               // what a person is told it is
-        mlibs::agent::Subject* subject = nullptr;   // the world's own subject: found beside the interface while this is mounted
+        meng::agent::Subject* subject = nullptr;   // the world's own subject: found beside the interface while this is mounted
         std::function<std::optional<mrender::raster::ImageView>()> pixels;  // its picture (premultiplied); none: nothing yet
         // Or its picture drawn on the host's device (`omui::Services::device`): the texture, shown as it is. Taken
         // where the host draws on a device; elsewhere `pixels` is.

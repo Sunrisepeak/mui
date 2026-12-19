@@ -3,23 +3,23 @@
 export module gongfu.studio:catalog;
 
 import std;
-import mlibs.control;
+import meng.agent.control;
 
 export namespace gongfu::studio::ops {
 
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_fighter_check{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_fighter_check{{
     {"dir", "path", "a directory of fighters", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_fighter_bake{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_fighter_bake{{
     {"dir", "path", "a directory of fighters", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 4> parameters_fighter_embed{{
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_fighter_embed{{
     {"dir", "path", "", false},
     {"module", "string", "the program's module", false},
     {"namespace", "string", "", false},
     {"out", "path", "the .cppm written", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 9> parameters_fighter_sheet{{
+inline constexpr std::array<meng::agent::control::Parameter, 9> parameters_fighter_sheet{{
     {"dir", "path", "", false},
     {"name", "string", "the fighter", false},
     {"out", "path", "the PNG written", false},
@@ -30,7 +30,7 @@ inline constexpr std::array<mlibs::control::Parameter, 9> parameters_fighter_she
     {"boxes", "bool", "draw the boxes (default true)", true},
     {"palette", "integer", "the fighter's colour variant", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 8> parameters_stage_picture{{
+inline constexpr std::array<meng::agent::control::Parameter, 8> parameters_stage_picture{{
     {"dir", "path", "the stages' directory", false},
     {"name", "string", "<name>.stage.gongfu.toml", false},
     {"out", "path", "", false},
@@ -40,7 +40,7 @@ inline constexpr std::array<mlibs::control::Parameter, 8> parameters_stage_pictu
     {"apart", "number", "units between the fighters", true},
     {"frame", "integer", "", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 8> parameters_art_cut{{
+inline constexpr std::array<meng::agent::control::Parameter, 8> parameters_art_cut{{
     {"sheet", "path", "the sheet PNG", false},
     {"out", "path", "the directory written", false},
     {"key", "string", "the background, r,g,b", true},
@@ -50,7 +50,7 @@ inline constexpr std::array<mlibs::control::Parameter, 8> parameters_art_cut{{
     {"scale", "number", "", true},
     {"webp", "number", "the atlas as lossy WebP at this quality (else PNG)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 6> parameters_art_picture{{
+inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_art_picture{{
     {"file", "path", "", false},
     {"out", "path", "", false},
     {"key", "string", "", true},
@@ -58,7 +58,7 @@ inline constexpr std::array<mlibs::control::Parameter, 6> parameters_art_picture
     {"width", "integer", "", true},
     {"quality", "number", "", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 4> parameters_roster_versus{{
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_roster_versus{{
     {"dir", "path", "", false},
     {"rounds", "integer", "per pair (200)", true},
     {"seed", "integer", "", true},
@@ -81,15 +81,15 @@ inline constexpr std::array<std::string_view, 1> examples_roster_versus{{
 }};
 
 // Make and check fighters: hurtboxes baked from the animation, contact sheets, stage pictures, art cut from sheets, the roster's balance. Each operation is `gongfu-studio <verb> …` (`fighter.bake` is `gongfu-studio bake`, `roster.versus` is `gongfu-studio versus`): JSON on standard output, exit 0 done, 1 failed with its problems, 2 a wrong command.
-inline constexpr std::array<mlibs::control::CatalogEntry, 8> catalog{{
-    {{"fighter.check", openas::Effect::read, false}, "Whether each fighter's baked hurtboxes are what its look and moves make now (stale ones name the command that fixes them)", parameters_fighter_check, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_fighter_check},
-    {{"fighter.bake", openas::Effect::reversible, false}, "Bake each fighter's hurtboxes from its look's animation into <name>.boxes.gongfu.toml", parameters_fighter_bake, "json", mlibs::control::Cost::bounded, "the files are derived: restore the previous ones from version control (or bake again from the sources)", false, false, false, examples_fighter_bake},
-    {{"fighter.embed", openas::Effect::reversible, false}, "Write the fighters as a module partition for a program; refused while a bake is stale", parameters_fighter_embed, "json", mlibs::control::Cost::bounded, "delete or restore the written file", false, false, false, {}},
-    {{"fighter.sheet", openas::Effect::reversible, false}, "A contact sheet of a fighter's clips with their boxes, frame by frame, as PNG", parameters_fighter_sheet, "json", mlibs::control::Cost::bounded, "delete the written picture", false, false, false, examples_fighter_sheet},
-    {{"stage.picture", openas::Effect::reversible, false}, "A stage as a frame of the game: its layers, two fighters for scale, the camera framing them as the game does", parameters_stage_picture, "json", mlibs::control::Cost::bounded, "delete the written picture", false, false, false, examples_stage_picture},
-    {{"art.cut", openas::Effect::reversible, false}, "Cut a sheet of drawn parts on a flat background into pieces: each keyed out and written as a PNG, listed with its region", parameters_art_cut, "json", mlibs::control::Cost::bounded, "delete the written pieces", false, false, false, {}},
-    {{"art.picture", openas::Effect::reversible, false}, "A picture made ready for a look: keyed out, trimmed to what it shows, scaled to a width, written as PNG or WebP", parameters_art_picture, "json", mlibs::control::Cost::bounded, "delete the written picture", false, false, false, {}},
-    {{"roster.versus", openas::Effect::read, false}, "Bots play every pair of the directory's fighters, sides swapped: wins, damage, supers and round length per pair; each fighter's win rate and where its damage comes from", parameters_roster_versus, "json", mlibs::control::Cost::heavy, "", false, false, false, examples_roster_versus},
+inline constexpr std::array<meng::agent::control::CatalogEntry, 8> catalog{{
+    {{"fighter.check", openas::Effect::read, false}, "Whether each fighter's baked hurtboxes are what its look and moves make now (stale ones name the command that fixes them)", parameters_fighter_check, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_fighter_check},
+    {{"fighter.bake", openas::Effect::reversible, false}, "Bake each fighter's hurtboxes from its look's animation into <name>.boxes.gongfu.toml", parameters_fighter_bake, "json", meng::agent::control::Cost::bounded, "the files are derived: restore the previous ones from version control (or bake again from the sources)", false, false, false, examples_fighter_bake},
+    {{"fighter.embed", openas::Effect::reversible, false}, "Write the fighters as a module partition for a program; refused while a bake is stale", parameters_fighter_embed, "json", meng::agent::control::Cost::bounded, "delete or restore the written file", false, false, false, {}},
+    {{"fighter.sheet", openas::Effect::reversible, false}, "A contact sheet of a fighter's clips with their boxes, frame by frame, as PNG", parameters_fighter_sheet, "json", meng::agent::control::Cost::bounded, "delete the written picture", false, false, false, examples_fighter_sheet},
+    {{"stage.picture", openas::Effect::reversible, false}, "A stage as a frame of the game: its layers, two fighters for scale, the camera framing them as the game does", parameters_stage_picture, "json", meng::agent::control::Cost::bounded, "delete the written picture", false, false, false, examples_stage_picture},
+    {{"art.cut", openas::Effect::reversible, false}, "Cut a sheet of drawn parts on a flat background into pieces: each keyed out and written as a PNG, listed with its region", parameters_art_cut, "json", meng::agent::control::Cost::bounded, "delete the written pieces", false, false, false, {}},
+    {{"art.picture", openas::Effect::reversible, false}, "A picture made ready for a look: keyed out, trimmed to what it shows, scaled to a width, written as PNG or WebP", parameters_art_picture, "json", meng::agent::control::Cost::bounded, "delete the written picture", false, false, false, {}},
+    {{"roster.versus", openas::Effect::read, false}, "Bots play every pair of the directory's fighters, sides swapped: wins, damage, supers and round length per pair; each fighter's win rate and where its damage comes from", parameters_roster_versus, "json", meng::agent::control::Cost::heavy, "", false, false, false, examples_roster_versus},
 }};
 
 inline constexpr std::array<std::string_view, 2> steps_keep_the_bakes_current{{
@@ -103,12 +103,12 @@ inline constexpr std::array<std::string_view, 2> steps_look_at_what_you_changed{
 inline constexpr std::array<std::string_view, 1> steps_check_the_balance{{
     "{\"op\":\"roster.versus\",\"dir\":\"showcase/fighting/fighters\",\"rounds\":50,\"seed\":1}",
 }};
-inline constexpr std::array<mlibs::control::Task, 3> guide_tasks{{
+inline constexpr std::array<meng::agent::control::Task, 3> guide_tasks{{
     {"keep-the-bakes-current", "Whether the baked hurtboxes are current, then bake them again", steps_keep_the_bakes_current, "A fighter is data: `<name>.fighter.gongfu.toml` (its moves, frame data, boxes), its look (`.look.gongfu.toml`: the drawn parts, bones and clips) and its pictures beside them; a problem is reported with the move and the field, at line and column, so an existing fighter is read before one is written. `fighter.check` says whether the baked hurtboxes are current; a stale one names the command that fixes it. The fighter's files (moves, look) are edited with any editor, then `fighter.bake` the directory: the hurtboxes follow the animation, so a limb reaching out past the stance gets its box. A `.boxes.gongfu.toml` is never edited by hand. `fighter.check` reports every fighter `current` when done, and a program's build (`gongfu.rules` runs `fighter.embed`) refuses stale boxes."},
     {"look-at-what-you-changed", "Look at a fighter's clips with their boxes, then at a stage with two fighters for scale", steps_look_at_what_you_changed, "`fighter.sheet` draws every clip with its boxes, frame by frame: the active frames' boxes are where the limb is, not on the first frame. `stage.picture` shows a stage with two fighters for scale."},
     {"check-the-balance", "Let bots play every pair and read each fighter's win rate and where its damage comes from", steps_check_the_balance, "`roster.versus` has bots play every pair of the directory's fighters, sides swapped: read each fighter's win rate and where its damage comes from. A balance claim cites the report (its rounds and seed), never one game. Playing a match is a host's: the fighting showcase's stage (`press`, `turn`, `inputs`, its catalog of actions in its contract), and a match replays: the stage's `inputs` (both pads, frame by frame, and the checksum) played again give the same checksum. The rules of play (fixed-point simulation, rollback) are gongfu's library API."},
 }};
-inline constexpr mlibs::control::Guide guide{"Make and check fighters: hurtboxes baked from the animation, contact sheets, stage pictures, art cut from sheets, the roster's balance. Each operation is `gongfu-studio <verb> …` (`fighter.bake` is `gongfu-studio bake`, `roster.versus` is `gongfu-studio versus`): JSON on standard output, exit 0 done, 1 failed with its problems, 2 a wrong command.", guide_tasks};
+inline constexpr meng::agent::control::Guide guide{"Make and check fighters: hurtboxes baked from the animation, contact sheets, stage pictures, art cut from sheets, the roster's balance. Each operation is `gongfu-studio <verb> …` (`fighter.bake` is `gongfu-studio bake`, `roster.versus` is `gongfu-studio versus`): JSON on standard output, exit 0 done, 1 failed with its problems, 2 a wrong command.", guide_tasks};
 }  // namespace gongfu::studio::ops
 
 // The listing (gongfu.ops.json), as written beside this file, after its mark (mlibs.apart: data a page

@@ -4,7 +4,7 @@
 // once, or a C++ application's files under the development host (W16), which
 // a build runs. The history goes on in whoever holds it, whatever restarts.
 //
-// The store and the operations are the agent kernel's (mlibs.agent:history,
+// The store and the operations are the agent kernel's (meng.agent:history,
 // D-173: one implementation for every domain); what is here is the interface
 // domain's adapter — its sources with how a change is presented, and the
 // verbs as the designer's catalog names them.
@@ -13,7 +13,7 @@ export module mstudio.designer:history_verbs;
 import std;
 import omui.core;
 import omui.view;
-import mlibs.agent;
+import meng.agent;
 
 namespace mstudio::designer {
 using namespace omui;  // the framework it designs with, by its names
@@ -34,13 +34,13 @@ public:
 };
 
 // A commit as the verbs answer it (its state is the semantic tree's hash: `tree`).
-[[nodiscard]] Value commit_value(const mlibs::agent::Commit& commit);
+[[nodiscard]] Value commit_value(const meng::agent::Commit& commit);
 // Where two texts differ, by whole lines: the first line and the lines before and after.
 [[nodiscard]] Value changed_lines(std::string_view before, std::string_view after);
 
 class HistoryVerbs {
 public:
-    HistoryVerbs(Runtime& runtime, mlibs::agent::History& history, DesignSources& sources)
+    HistoryVerbs(Runtime& runtime, meng::agent::History& history, DesignSources& sources)
         : rt(runtime), bridge(sources), operations(history, bridge, {.list = "design.history", .commit = "design.history.commit", .edit = "design.edit"}) {}
     // Each verb given to `add` (which declares it as the catalog does).
     void add_to(const std::function<void(std::string_view, VerbFn)>& add);
@@ -51,7 +51,7 @@ public:
 
 private:
     // The design's sources as the kernel's operations take them: what changed as JSON, a reason as a presentation.
-    class Bridge final : public mlibs::agent::Sources {
+    class Bridge final : public meng::agent::Sources {
     public:
         explicit Bridge(DesignSources& of) : sources(of) {}
         [[nodiscard]] std::map<std::string, std::string> texts() override { return sources.texts(); }
@@ -64,7 +64,7 @@ private:
     [[nodiscard]] std::string actor() const;  // who asked: the invocation's actor, else the person
     Runtime&                       rt;
     Bridge                         bridge;
-    mlibs::agent::HistoryOperations operations;
+    meng::agent::HistoryOperations operations;
 };
 
 }  // namespace mstudio::designer

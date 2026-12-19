@@ -11,7 +11,7 @@ using namespace omui;  // the framework it is written in
 
 // One connection to one application: requests take turns on its client.
 struct Session {
-    agent::Client client;
+    omui::agent::Client client;
     std::string   app;
     std::mutex    call;  // one request at a time on the client
 };
@@ -40,11 +40,11 @@ Connection::~Connection() {
     impl_->idle.wait(g, [&] { return impl_->in_flight.load() == 0; });
 }
 
-std::vector<agent::EndpointInfo> Connection::applications() const { return agent::list(impl_->directory); }
+std::vector<omui::agent::EndpointInfo> Connection::applications() const { return omui::agent::list(impl_->directory); }
 const std::filesystem::path& Connection::directory() const noexcept { return impl_->directory; }
 
 std::expected<void, std::string> Connection::open(std::string_view app) {
-    auto client = agent::Client::connect(app, impl_->directory);
+    auto client = omui::agent::Client::connect(app, impl_->directory);
     if (!client) return std::unexpected(client.error().text());
     auto s = std::make_shared<Session>(std::move(*client), std::string(app));
     std::scoped_lock g(impl_->state);

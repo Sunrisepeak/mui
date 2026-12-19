@@ -3,7 +3,7 @@ module omui.semantic;
 import std;
 import omui.core;
 import omui.view;
-import mlibs.session;
+import meng.agent.session;
 
 namespace omui::semantic {
 
@@ -50,9 +50,9 @@ std::optional<Adaptation> adaptation_from(const Value& v) {
 
 }  // namespace
 
-Recorder::Recorder(Tree& tree, mlibs::session::Session& session) : tree_(tree), session_(session) {
+Recorder::Recorder(Tree& tree, meng::agent::session::Session& session) : tree_(tree), session_(session) {
     Runtime& rt = tree.runtime();
-    mlibs::session::Header& h = session_.header;
+    meng::agent::session::Header& h = session_.header;
     h.spec = std::string(spec::version);
     h.width = rt.size().width;
     h.height = rt.size().height;
@@ -107,7 +107,7 @@ void Recorder::note(std::string_view text) {
     (void)session_.add(tree_.runtime().now().count(), "note", Value{}.set("text", text).json());
 }
 
-Player::Player(Tree& tree, const mlibs::session::Session& session) : tree_(tree), session_(session) {}
+Player::Player(Tree& tree, const meng::agent::session::Session& session) : tree_(tree), session_(session) {}
 
 bool Player::done() const noexcept { return next_ >= session_.size(); }
 
@@ -119,7 +119,7 @@ const ReplayReport& Player::advance_to(double time) {
     return report_;
 }
 
-void Player::run(const mlibs::session::Entry& entry) {
+void Player::run(const meng::agent::session::Entry& entry) {
     ReplayReport& r = report_;
     Runtime& rt = tree_.runtime();
     Tree& tree = tree_;
@@ -172,7 +172,7 @@ void Player::run(const mlibs::session::Entry& entry) {
     // Other kinds (notes, a host's own) are not this runtime's to replay.
 }
 
-ReplayReport replay(Tree& tree, const mlibs::session::Session& session, double until) {
+ReplayReport replay(Tree& tree, const meng::agent::session::Session& session, double until) {
     Player p(tree, session);
     return p.advance_to(until);
 }

@@ -3,33 +3,33 @@
 export module meng.field.agent:catalog;
 
 import std;
-import mlibs.control;
+import meng.agent.control;
 
 export namespace meng::field::agent {
 
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_air_observe{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_air_observe{{
     {"budget", "integer", "the most bytes of answer: channels are left out from the last, and `more` says how many", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_air_at{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_air_at{{
     {"at", "json", "[x, y, z] in metres", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 4> parameters_air_set{{
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_air_set{{
     {"at", "json", "[x, y, z] in metres: a cell must be there", false},
     {"channel", "string", "a channel of the program (temperature, wetness, charge …)", false},
     {"value", "number", "in the channel's unit (temperature: kelvin)", false},
     {"hold", "boolean", "applied every step, not once (false lets a held one go)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_air_step{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_air_step{{
     {"steps", "integer", "how many (1 when none is given)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_air_seek{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_air_seek{{
     {"frame", "integer", "the frame to return to", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_air_branch{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_air_branch{{
     {"steps", "integer", "how far ahead (1 when none is given)", true},
     {"set", "json", "{at, channel, value, hold?}: as air.set, in the branch alone", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_air_explain{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_air_explain{{
     {"at", "json", "[x, y, z] in metres", false},
 }};
 inline constexpr std::array<std::string_view, 1> examples_air_observe{{
@@ -53,25 +53,25 @@ inline constexpr std::array<std::string_view, 1> examples_air_branch{{
 inline constexpr std::array<std::string_view, 1> examples_air_explain{{
     "{\"op\":\"air.explain\",\"at\":[0.5,1.5,0.5]}",
 }};
-inline constexpr std::array<mlibs::control::Way, 1> next_air_set{{
+inline constexpr std::array<meng::agent::control::Way, 1> next_air_set{{
     {"step the air: what is applied acts from the next step", "{\"op\":\"air.step\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> next_air_step{{
+inline constexpr std::array<meng::agent::control::Way, 1> next_air_step{{
     {"read the air now", "{\"op\":\"air.observe\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> next_air_seek{{
+inline constexpr std::array<meng::agent::control::Way, 1> next_air_seek{{
     {"read the air at the frame returned to", "{\"op\":\"air.observe\"}"},
 }};
 
 // Read the air's cells and wind, apply a quantity at a place, step it, return to a frame, ask what would be, and why a cell is what it is. A place is `[x, y, z]` in metres, y up. What a body or a particle in the air does with the wind and the heat is theirs (they join a step as guests); why something elsewhere is as it is, across carriers, comes with the world's subject.
-inline constexpr std::array<mlibs::control::CatalogEntry, 7> catalog{{
-    {{"air.observe", openas::Effect::read, false}, "The frame, the state's hash, the cells and parked blocks, the strongest wind, and each channel over the field: its unit, least, most and total, and where its most is", parameters_air_observe, "json", mlibs::control::Cost::instant, "", false, false, false, examples_air_observe},
-    {{"air.at", openas::Effect::read, false}, "The air at a place: the cell there (none outside the cells), each channel in its unit, how warm in kelvin, and the wind", parameters_air_at, "json", mlibs::control::Cost::instant, "", false, false, false, examples_air_at},
-    {{"air.set", openas::Effect::reversible, false}, "A quantity applied to the cell at a place at the start of the next step — once, or held there every step until the next air.set of that cell and channel (a fire that keeps burning)", parameters_air_set, "json", mlibs::control::Cost::instant, "air.seek to the frame before it took effect", false, false, false, examples_air_set, "", next_air_set},
-    {{"air.step", openas::Effect::reversible, false}, "Steps the air: what is applied, then the laws across the cells, then the wind moved and the heat carried", parameters_air_step, "json", mlibs::control::Cost::bounded, "air.seek to the frame it began at", false, false, false, examples_air_step, "", next_air_step},
-    {{"air.seek", openas::Effect::reversible, false}, "Returns to a frame within the history kept; what is stepped from there is a new branch, and what was held is let go", parameters_air_seek, "json", mlibs::control::Cost::bounded, "none within the air: what came after the frame is another branch's", false, false, false, examples_air_seek, "", next_air_seek},
-    {{"air.branch", openas::Effect::read, false}, "What would be: the air some steps ahead with what is held and, if given, one more quantity applied, observed as air.observe does; the air itself untouched", parameters_air_branch, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_air_branch},
-    {{"air.explain", openas::Effect::read, false}, "Why the cell at a place is what it is after the last step: each law that held, what flowed in and out by which law from which neighbour (its place), what it read, and the material it became by, if it did", parameters_air_explain, "json", mlibs::control::Cost::instant, "", false, false, false, examples_air_explain, "why cause reason source"},
+inline constexpr std::array<meng::agent::control::CatalogEntry, 7> catalog{{
+    {{"air.observe", openas::Effect::read, false}, "The frame, the state's hash, the cells and parked blocks, the strongest wind, and each channel over the field: its unit, least, most and total, and where its most is", parameters_air_observe, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_air_observe},
+    {{"air.at", openas::Effect::read, false}, "The air at a place: the cell there (none outside the cells), each channel in its unit, how warm in kelvin, and the wind", parameters_air_at, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_air_at},
+    {{"air.set", openas::Effect::reversible, false}, "A quantity applied to the cell at a place at the start of the next step — once, or held there every step until the next air.set of that cell and channel (a fire that keeps burning)", parameters_air_set, "json", meng::agent::control::Cost::instant, "air.seek to the frame before it took effect", false, false, false, examples_air_set, "", next_air_set},
+    {{"air.step", openas::Effect::reversible, false}, "Steps the air: what is applied, then the laws across the cells, then the wind moved and the heat carried", parameters_air_step, "json", meng::agent::control::Cost::bounded, "air.seek to the frame it began at", false, false, false, examples_air_step, "", next_air_step},
+    {{"air.seek", openas::Effect::reversible, false}, "Returns to a frame within the history kept; what is stepped from there is a new branch, and what was held is let go", parameters_air_seek, "json", meng::agent::control::Cost::bounded, "none within the air: what came after the frame is another branch's", false, false, false, examples_air_seek, "", next_air_seek},
+    {{"air.branch", openas::Effect::read, false}, "What would be: the air some steps ahead with what is held and, if given, one more quantity applied, observed as air.observe does; the air itself untouched", parameters_air_branch, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_air_branch},
+    {{"air.explain", openas::Effect::read, false}, "Why the cell at a place is what it is after the last step: each law that held, what flowed in and out by which law from which neighbour (its place), what it read, and the material it became by, if it did", parameters_air_explain, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_air_explain, "why cause reason source"},
 }};
 
 inline constexpr std::array<std::string_view, 2> steps_see_the_air{{
@@ -93,13 +93,13 @@ inline constexpr std::array<std::string_view, 3> steps_go_back_and_try_otherwise
     "{\"op\":\"air.seek\",\"frame\":20}",
     "{\"op\":\"air.observe\"}",
 }};
-inline constexpr std::array<mlibs::control::Task, 4> guide_tasks{{
+inline constexpr std::array<meng::agent::control::Task, 4> guide_tasks{{
     {"see-the-air", "Read the field as a whole and the air at one place", steps_see_the_air, "Ask `subjects` first: the subject `air` says what it can do (observation within a budget, control, time, preview, causes) and what it cannot yet (the source of what it puts out, history). `air.observe` gives the frame, the cells and parked blocks, the strongest wind and each channel over the field: least, most and where, total. `air.at` reads one place: its cell (none where the air has no cells), each channel in its unit, how warm in kelvin, and the wind."},
     {"light-a-fire", "Hold a cell hot, step, and read the updraft and why the cell above is warm", steps_light_a_fire, "`air.set` applies a quantity to a place's cell from the next step: once, or with `hold` every step (a fire that keeps burning) until the next `air.set` of that cell and channel. Its answer says the frame from which the state shows it (`effective`). `air.step` plays it on; warm air takes some steps to rise. `air.explain` says why a place's cell is what it is after the last step: which laws held, what flowed in and out, by which law, from which neighbour's place. Heat that arrived is said by its flows (`heat flows`, in, from the neighbour's place), not guessed from two readings. The same requests give the same hash, on every platform: run a sequence twice and compare. A refusal says why (no cell at a place, a channel not the program's, steps out of range, a frame outside the history kept): do not repeat it."},
     {"ask-before-heating", "See what a fire would do some steps ahead, the air itself untouched", steps_ask_before_heating, "Before applying anything, ask `air.branch` what would be some steps ahead with it applied (`set`): the future as `air.observe` gives it, the air itself untouched; its frame is the frame now plus its steps. Compare two branches rather than trying one and seeking back."},
     {"go-back-and-try-otherwise", "Step on, return to an earlier frame and run from there as a new branch", steps_go_back_and_try_otherwise, "To try otherwise, `air.seek` back to a frame within the history kept: what is stepped from there is a new branch, and what was held is let go."},
 }};
-inline constexpr mlibs::control::Guide guide{"Read the air's cells and wind, apply a quantity at a place, step it, return to a frame, ask what would be, and why a cell is what it is. A place is `[x, y, z]` in metres, y up. What a body or a particle in the air does with the wind and the heat is theirs (they join a step as guests); why something elsewhere is as it is, across carriers, comes with the world's subject.", guide_tasks};
+inline constexpr meng::agent::control::Guide guide{"Read the air's cells and wind, apply a quantity at a place, step it, return to a frame, ask what would be, and why a cell is what it is. A place is `[x, y, z]` in metres, y up. What a body or a particle in the air does with the wind and the heat is theirs (they join a step as guests); why something elsewhere is as it is, across carriers, comes with the world's subject.", guide_tasks};
 }  // namespace meng::field::agent
 
 // The listing (air.ops.json), as written beside this file, after its mark (mlibs.apart: data a page

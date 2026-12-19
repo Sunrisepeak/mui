@@ -3,28 +3,28 @@
 export module omui.agent:jobs;
 
 import std;
-import mlibs.control;
+import meng.agent.control;
 
 export namespace omui::agent::jobs {
 
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_job_list{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_job_list{{
     {"all", "bool", "the ended ones too (default: running and the last ten ended)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_job_status{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_job_status{{
     {"job", "string", "a job's id", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_job_cancel{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_job_cancel{{
     {"job", "string", "a job's id", false},
 }};
 
 // Background jobs: started with a handle at once, their progress and end readable, cancelled without waiting, the interface running all along.
-inline constexpr std::array<mlibs::control::CatalogEntry, 3> catalog{{
-    {{"job.list", openas::Effect::read, false}, "The background jobs, newest first: each one's id, what it is, who started it, its state (running, done, failed, cancelled), its progress and how long it has run", parameters_job_list, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
-    {{"job.status", openas::Effect::read, false}, "One job: its state, progress (0…1, and what it is doing), and once ended its result or why it failed", parameters_job_status, "json", mlibs::control::Cost::instant, "", false, false, false, {}},
-    {{"job.cancel", openas::Effect::reversible, false}, "Cancels a job: taken at once (it answers without waiting for the work to stop), nothing the job would have committed is, and the work is asked to stop", parameters_job_cancel, "json", mlibs::control::Cost::instant, "none needed: nothing it would have made was kept; start it again", false, false, false, {}},
+inline constexpr std::array<meng::agent::control::CatalogEntry, 3> catalog{{
+    {{"job.list", openas::Effect::read, false}, "The background jobs, newest first: each one's id, what it is, who started it, its state (running, done, failed, cancelled), its progress and how long it has run", parameters_job_list, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
+    {{"job.status", openas::Effect::read, false}, "One job: its state, progress (0…1, and what it is doing), and once ended its result or why it failed", parameters_job_status, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
+    {{"job.cancel", openas::Effect::reversible, false}, "Cancels a job: taken at once (it answers without waiting for the work to stop), nothing the job would have committed is, and the work is asked to stop", parameters_job_cancel, "json", meng::agent::control::Cost::instant, "none needed: nothing it would have made was kept; start it again", false, false, false, {}},
 }};
 
-inline constexpr mlibs::control::Guide guide{"Background jobs: started with a handle at once, their progress and end readable, cancelled without waiting, the interface running all along.", {}};
+inline constexpr meng::agent::control::Guide guide{"Background jobs: started with a handle at once, their progress and end readable, cancelled without waiting, the interface running all along.", {}};
 }  // namespace omui::agent::jobs
 
 // The listing (job.ops.json), as written beside this file, after its mark (mlibs.apart: data a page

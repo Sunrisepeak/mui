@@ -61,31 +61,31 @@ namespace mrender {
     [[nodiscard]] const FrameReport& report() const noexcept;
     [[nodiscard]] mlibs::rhi::Device& device() const noexcept;
   };
-  class FrameSubject : public mlibs::agent::Subject {
+  class FrameSubject : public meng::agent::Subject {
     void show(const CpuFrame& frame, const raster::Surface& target, std::function<void()> before = {…});
     [[nodiscard]] std::string_view name() const noexcept override;
     [[nodiscard]] std::string_view interface_name() const noexcept override;
-    [[nodiscard]] mlibs::agent::Capabilities capabilities() const noexcept override;
-    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
     [[nodiscard]] std::string_view listing() const noexcept override;
-    [[nodiscard]] mlibs::control::Guide guide() const noexcept override;
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
     [[nodiscard]] std::uint64_t state_hash() const override;
-    void operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
   };
 }
 == mrender.frame:catalog
 namespace mrender {
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_frame_capture{…};
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_frame_at{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_frame_capture{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_frame_at{…};
   inline constexpr std::array<std::string_view, 1> examples_frame_layers{…};
   inline constexpr std::array<std::string_view, 1> examples_frame_capture{…};
   inline constexpr std::array<std::string_view, 1> examples_frame_at{…};
-  inline constexpr std::array<mlibs::control::CatalogEntry, 3> catalog{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 3> catalog{…};
   inline constexpr std::array<std::string_view, 1> steps_see_what_the_frame_is_made_of{…};
   inline constexpr std::array<std::string_view, 2> steps_look_at_the_pixels{…};
   inline constexpr std::array<std::string_view, 1> steps_ask_what_drew_a_pixel{…};
-  inline constexpr std::array<mlibs::control::Task, 3> guide_tasks{…};
-  inline constexpr mlibs::control::Guide guide{…};
+  inline constexpr std::array<meng::agent::control::Task, 3> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
 }
 namespace mrender {
   inline constexpr std::string_view listing{…};

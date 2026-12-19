@@ -6,7 +6,7 @@ import omui.core;
 import omui.view;
 import omui.semantic;
 import omui.host.headless;
-import mlibs.agent;
+import meng.agent;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
@@ -68,7 +68,7 @@ reader::Site site_of(std::shared_ptr<Asked> asked, std::string address) {
 
 // A conversation with a page's subject: what each request was answered with, as its records came.
 struct Conversation {
-    explicit Conversation(mlibs::agent::Subject& subject) : session({&subject}) {}
+    explicit Conversation(meng::agent::Subject& subject) : session({&subject}) {}
     void ask(std::string_view line) {
         session.request(line, [this](std::string_view record) { records.emplace_back(record); });
     }
@@ -85,7 +85,7 @@ struct Conversation {
             if (one.starts_with(head)) return one;
         return {};
     }
-    mlibs::agent::SubjectSession session;
+    meng::agent::SubjectSession session;
     std::vector<std::string>     records;
 };
 

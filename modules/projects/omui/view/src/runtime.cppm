@@ -15,7 +15,7 @@ export module omui.view:runtime;
 
 import std;
 import omui.core;
-import mlibs.agent;
+import meng.agent;
 import mlibs.layout;
 import mrender.vector;
 import mrender.raster;
@@ -569,14 +569,14 @@ public:
     // Claims (D-160): an actor holding a part of the interface while it designs it — a node by its
     // path ("main/settings/notifications"), one of its properties, or the node and everything
     // inside it — so another agent's change there is refused (`conflict`: who holds it, what for,
-    // for how long). The book is the agent kernel's (mlibs::agent::Claims: what meets, leases,
+    // for how long). The book is the agent kernel's (meng::agent::Claims: what meets, leases,
     // renewal); here it is kept on the runtime's clock and recorded. A person is never held; `by`
     // a person releases any claim, and taking over releases them all.
-    std::expected<mlibs::agent::Claim, mlibs::agent::Claim> claim(const mlibs::agent::ClaimRequest& request, const Actor& by);  // error: the claim in the way
+    std::expected<meng::agent::Claim, meng::agent::Claim> claim(const meng::agent::ClaimRequest& request, const Actor& by);  // error: the claim in the way
     bool release_claim(std::string_view node, std::string_view property, const Actor& by);
-    [[nodiscard]] std::vector<mlibs::agent::Claim> claims() const override;
+    [[nodiscard]] std::vector<meng::agent::Claim> claims() const override;
     // The claim another than `actor` holds over this node (itself, a property of it, or a subtree around it), if one.
-    [[nodiscard]] std::optional<mlibs::agent::Claim> claim_over(NodeId node, std::string_view actor) const;
+    [[nodiscard]] std::optional<meng::agent::Claim> claim_over(NodeId node, std::string_view actor) const;
     // Who performs the action under way (its handlers run inside it): what
     // an action the program performs in turn carries on as its actor
     // (openas: an agent's click that takes a card takes it as the agent).
@@ -741,9 +741,9 @@ public:
     [[nodiscard]] bool agent_players() const override;
     // The subjects this process holds beside the interface (a world shown in it, the host's frame): what the
     // application's endpoint answers `subjects` with, after `ui`.
-    void add_subject(mlibs::agent::Subject& subject) override;
-    void remove_subject(mlibs::agent::Subject& subject) override;
-    [[nodiscard]] std::span<mlibs::agent::Subject* const> subjects() const noexcept;
+    void add_subject(meng::agent::Subject& subject) override;
+    void remove_subject(meng::agent::Subject& subject) override;
+    [[nodiscard]] std::span<meng::agent::Subject* const> subjects() const noexcept;
     // The pictures components show from elsewhere (Services::add_picture): what a host that draws on the CPU
     // gives its renderer for external_texture() commands (`CpuOptions::external`). Whatever its content's count.
     std::uint64_t add_picture(std::function<std::optional<mrender::raster::ImageView>()> pixels) override;

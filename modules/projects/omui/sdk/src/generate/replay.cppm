@@ -1,5 +1,5 @@
 // omui.generate:replay — the design shown in place (G8, D-253): how an
-// application was designed — a replay (mlibs.agent's replay@1, which
+// application was designed — a replay (meng.agent's replay@1, which
 // design.history.export writes from the design's history) — played in the
 // running application, not as a film: each step's script texts run in place
 // of its scripts' (as an edit runs, its changes presented as an edit's are),
@@ -20,7 +20,7 @@
 // player (Runtime::NativeSurfaces::play_recording), on the show's clock: paused, sent on or back, faster or slower
 // with it; the program mixes nothing.
 //
-//     omui::generate::Replayer replayer(runtime, *mlibs::agent::read_replay(text),
+//     omui::generate::Replayer replayer(runtime, *meng::agent::read_replay(text),
 //         [&](const auto& texts) { return player.show(texts); }, [&] { player.discard_edits(); });
 //     replayer.play(1);
 export module omui.generate:replay;
@@ -28,7 +28,7 @@ export module omui.generate:replay;
 import std;
 import omui.core;
 import omui.view;
-import mlibs.agent;
+import meng.agent;
 import hanim.timeline;
 
 export namespace omui::generate {
@@ -42,7 +42,7 @@ public:
     // course lies on where a step's interface has one (omui.config.ts's generation.replay.course), else the card's.
     // `show`: the replay's show (its `states` track a clip a step, in order), else each step's own seconds.
     // `sound`: where its show's sound is (omui.config.ts's generation.replay.sound; empty: none), off until turned on.
-    Replayer(Runtime& runtime, mlibs::agent::Replay replay, ShowTextsFn show, std::function<void()> restore, std::string course = {},
+    Replayer(Runtime& runtime, meng::agent::Replay replay, ShowTextsFn show, std::function<void()> restore, std::string course = {},
              std::optional<hanim::timeline::Timeline> show_timeline = std::nullopt, std::string sound = {});
     ~Replayer();
     Replayer(const Replayer&) = delete;
@@ -67,7 +67,7 @@ public:
     [[nodiscard]] std::size_t step() const noexcept { return at_; }
     // Playing: its next step due, or held while the window is unseen (it goes on when seen again).
     [[nodiscard]] bool playing() const noexcept { return timer_ != 0 || held_ >= 0; }
-    [[nodiscard]] const mlibs::agent::Replay& replay() const noexcept { return replay_; }
+    [[nodiscard]] const meng::agent::Replay& replay() const noexcept { return replay_; }
 
     // A step's time on screen at speed 1: its beat in the show, else its own seconds.
     [[nodiscard]] double seconds_of(std::size_t step) const noexcept;
@@ -84,7 +84,7 @@ private:
     void place_course();  // on the course's node where the step's interface has it
 
     Runtime&                 runtime_;
-    mlibs::agent::Replay     replay_;
+    meng::agent::Replay     replay_;
     ShowTextsFn              show_;
     std::function<void()>    restore_;
     std::vector<double>      beats_;        // a step's beat in the show, in seconds (empty: the steps' own)

@@ -3,7 +3,7 @@
 // what, cast a ray or a shape, push a body, drive a joint's motor, walk and jump a character, step, return to a
 // frame, ask what would be. ops-gen makes the table
 // (src/rigid3/agent/catalog.cppm) and the listings (src/rigid3/agent/rigid3.ops.json, rigid3.ops.md);
-// effects are openas's, admission is mlibs.control's. A body, a joint and a character are each named by its id
+// effects are openas's, admission is meng.agent.control's. A body, a joint and a character are each named by its id
 // (a number); places are the world's metres, [x, y, z] with y up.
 import { defineOps } from "mlibs/define";
 

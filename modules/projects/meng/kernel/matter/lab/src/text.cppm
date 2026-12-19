@@ -3,12 +3,12 @@ module meng.matter.lab:text;
 
 import std;
 import nlohmann.json;
-import mlibs.agent;
+import meng.agent;
 
 namespace meng::matter::lab {
 
 using Json = nlohmann::ordered_json;
-using mlibs::agent::json_text;  // a string as JSON
+using meng::agent::json_text;  // a string as JSON
 
 // A text as a value; nothing when it is no JSON.
 [[nodiscard]] std::optional<Json> parsed(std::string_view text);

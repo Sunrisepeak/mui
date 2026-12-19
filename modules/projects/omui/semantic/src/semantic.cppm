@@ -5,7 +5,7 @@ export module omui.semantic;
 
 export import omui.core;
 export import omui.view;
-export import mlibs.session;
+export import meng.agent.session;
 export import :query;
 export import :tree;
 export import :session;

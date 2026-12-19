@@ -4,9 +4,9 @@
 // thrown out of, by a blast, which someone made; what would be, by a branch of the whole world; and that being
 // asked changes nothing of the world.
 import std;
-import mlibs.agent;
-import mlibs.agent.cts;
-import mlibs.control;
+import meng.agent;
+import meng.agent.cts;
+import meng.agent.control;
 import mlibs.json;
 import openas;
 import meng.matter.json;
@@ -15,8 +15,8 @@ import meng.cellular.rigid.agent;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace agent = mlibs::agent;
-namespace contract = mlibs::agent::cts;
+namespace agent = meng::agent;
+namespace contract = meng::agent::cts;
 namespace matter = meng::matter;
 namespace ca = meng::cellular;
 namespace bodies = meng::cellular::rigid;
@@ -86,10 +86,10 @@ public:
     [[nodiscard]] std::string_view name() const noexcept override { return game_->matter.name(); }
     [[nodiscard]] std::string_view interface_name() const noexcept override { return game_->matter.interface_name(); }
     [[nodiscard]] agent::Capabilities capabilities() const noexcept override { return game_->matter.capabilities(); }
-    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override { return game_->matter.operations(); }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return game_->matter.operations(); }
     [[nodiscard]] std::string_view listing() const noexcept override { return game_->matter.listing(); }
-    [[nodiscard]] mlibs::control::Guide guide() const noexcept override { return game_->matter.guide(); }
-    [[nodiscard]] std::vector<mlibs::agent::Term> terms() const override { return game_->matter.terms(); }
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override { return game_->matter.guide(); }
+    [[nodiscard]] std::vector<meng::agent::Term> terms() const override { return game_->matter.terms(); }
     [[nodiscard]] std::uint64_t state_hash() const override { return game_->matter.state_hash(); }
     [[nodiscard]] std::string recorded_at() const override { return game_->matter.recorded_at(); }
     void operate(std::string_view operation, const agent::Request& request, agent::Answer& answer) override { game_->matter.operate(operation, request, answer); }

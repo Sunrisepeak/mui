@@ -4,7 +4,7 @@ module omui.view;
 
 import std;
 import omui.core;
-import mlibs.agent;
+import meng.agent;
 import mlibs.layout;
 import mrender.vector;
 import mlibs.text;
@@ -772,11 +772,11 @@ void Runtime::set_agent_players(bool allowed) {
     impl_->agent_players = allowed;  // read by components when agents ask (Services::agent_players)
 }
 bool Runtime::agent_players() const { return impl_->agent_players; }
-void Runtime::add_subject(mlibs::agent::Subject& subject) {
+void Runtime::add_subject(meng::agent::Subject& subject) {
     if (std::ranges::find(impl_->subjects, &subject) == impl_->subjects.end()) impl_->subjects.push_back(&subject);
 }
-void Runtime::remove_subject(mlibs::agent::Subject& subject) { std::erase(impl_->subjects, &subject); }
-std::span<mlibs::agent::Subject* const> Runtime::subjects() const noexcept { return impl_->subjects; }
+void Runtime::remove_subject(meng::agent::Subject& subject) { std::erase(impl_->subjects, &subject); }
+std::span<meng::agent::Subject* const> Runtime::subjects() const noexcept { return impl_->subjects; }
 std::uint64_t Runtime::add_picture(std::function<std::optional<mrender::raster::ImageView>()> pixels) {
     if (!pixels) return 0;
     const std::uint32_t handle = impl_->next_picture++;

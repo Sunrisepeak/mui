@@ -8,10 +8,10 @@ import omui.view;
 import omui.semantic;
 import omui.viewdoc;
 import omui.agent;
-import mlibs.agent;
+import meng.agent;
 import hanim.timeline;
 import mlibs.base64;
-import mlibs.control;
+import meng.agent.control;
 import mcpplibs.os;
 
 namespace omui::generate {
@@ -322,7 +322,7 @@ struct Generation::Impl {
         // documents (omui.viewdoc, the same `omui check` reports) — what is a warning in a document is a refusal here.
         std::string broken;
         for (const viewdoc::Diagnostic& problem : read.diagnostics)
-            for (const mlibs::control::Rule& rule : agent::generate::guide.rules)
+            for (const meng::agent::control::Rule& rule : agent::generate::guide.rules)
                 if (rule.check == "generate.draft" && problem.code == rule.name)
                     broken += std::format("\n  rule `{}` ({}): {} (at {})", rule.name, rule.summary, problem.text(file), problem.pointer);
         if (!broken.empty()) return std::unexpected(std::format("the draft breaks what a draft must hold:{}", broken));
@@ -758,7 +758,7 @@ struct Generation::Impl {
     // ── the design shown in place (generate.replay) ──
     void read_replay() {
         if (options.replay.empty()) return;
-        auto read = mlibs::agent::read_replay(options.replay, options.replay_file.empty() ? "replay" : options.replay_file);
+        auto read = meng::agent::read_replay(options.replay, options.replay_file.empty() ? "replay" : options.replay_file);
         if (!read) {
             replay_problem = std::format("the replay this application ships does not read: {}", read.error());
             return;

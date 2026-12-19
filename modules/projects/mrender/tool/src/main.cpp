@@ -1,5 +1,5 @@
 // mrender — the renderer without a GUI, for people, agents and CI: mrender.tool's subject `mrender` behind the tool
-// kernel's entries (mlibs.agent:host, T0). Its operations are the catalog's (mrender.ops.xdef.ts):
+// kernel's entries (meng.agent:host, T0). Its operations are the catalog's (mrender.ops.xdef.ts):
 //
 //   mrender effect.check     --files a.effect.xdef.json [--files b.effect.xdef.json]
 //   mrender effect.preview   --file a.effect.xdef.json --out a.png [--image PNG] [--size WxH] [--param NAME=VALUE …]
@@ -17,9 +17,9 @@ import mrender.tool;
 
 int main(int argc, char** argv) {
     mrender::tool::Renderer renderer(argc > 0 ? mcpplibs::os::fs::from_utf8(argv[0]) : std::filesystem::path{});
-    mlibs::agent::SubjectSession session({&renderer});
+    meng::agent::SubjectSession session({&renderer});
     const std::vector<std::string_view> arguments(argv + 1, argv + argc);
     if (!arguments.empty() && arguments.front() == "mcp")
-        return mlibs::agent::serve_mcp(session, std::cin, std::cout, {.name = "mrender", .version = "0.1.0"});
-    return mlibs::agent::command_line(session, arguments, std::cout, std::cerr);
+        return meng::agent::serve_mcp(session, std::cin, std::cout, {.name = "mrender", .version = "0.1.0"});
+    return meng::agent::command_line(session, arguments, std::cout, std::cerr);
 }

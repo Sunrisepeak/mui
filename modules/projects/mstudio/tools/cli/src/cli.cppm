@@ -8,7 +8,7 @@ export module mstudio.cli;
 export import :catalog;  // its commands (mstudio.ops.xdef.ts)
 import omui.cli;
 import std;
-export import mlibs.agent;
+export import meng.agent;
 
 export namespace mstudio::cli {
 
@@ -19,15 +19,15 @@ int run(std::span<const std::string> argv, std::ostream& out, std::ostream& err)
 [[nodiscard]] std::span<const omui::cli::Verbs> designer_verbs() noexcept;
 
 // The project's Live Design commands (design sync, design film, mcp) as the subject `mstudio`.
-class Studio final : public mlibs::agent::Subject {
+class Studio final : public meng::agent::Subject {
 public:
     [[nodiscard]] std::string_view name() const noexcept override { return "mstudio"; }
     [[nodiscard]] std::string_view interface_name() const noexcept override { return "mstudio.cli@1"; }
-    [[nodiscard]] mlibs::agent::Capabilities capabilities() const noexcept override { return {.observation = true, .control = true}; }
-    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override { return ops::catalog; }
-    [[nodiscard]] mlibs::control::Guide guide() const noexcept override { return ops::guide; }
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override { return {.observation = true, .control = true}; }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return ops::catalog; }
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override { return ops::guide; }
     [[nodiscard]] std::string_view listing() const noexcept override { return ops::listing; }
-    void operate(std::string_view op, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) override;
+    void operate(std::string_view op, const meng::agent::Request& request, meng::agent::Answer& answer) override;
     // The command line's own streams: what holds the terminal writes there as it goes (none: this process's).
     std::ostream* live_out = nullptr;
     std::ostream* live_errors = nullptr;

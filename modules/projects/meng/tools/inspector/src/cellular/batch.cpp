@@ -47,7 +47,7 @@ int batch(const std::filesystem::path& input,const std::filesystem::path& prefix
         const auto added=host.runtime().verbs().add(v.desc,v.fn);
         if (!added) return fail(added.error().text());
     }
-    agent::Protocol protocol(host.runtime(),{.default_actor="agent:cellular-cli",.capture=[&](Rect r){return host.png(r);}});
+    omui::agent::Protocol protocol(host.runtime(),{.default_actor="agent:cellular-cli",.capture=[&](Rect r){return host.png(r);}});
     Value::List receipts;
     const auto invoke=[&](std::string_view op,Value args)->std::expected<Value,std::string> {
         const auto request=Value{}.set("op","invoke").set("verb","cellular."+std::string(op)).set("args",std::move(args));

@@ -3,27 +3,27 @@
 export module meng.nav.agent:catalog;
 
 import std;
-import mlibs.control;
+import meng.agent.control;
 
 export namespace meng::nav::agent {
 
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_nav_where{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_nav_where{{
     {"walker", "integer", "the walker's id (every one when none is given)", true},
     {"budget", "integer", "every walker: the most bytes of answer; walkers are left out from the last, and `more` says how many", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_nav_path{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_nav_path{{
     {"from", "json", "[x, y, z]", false},
     {"to", "json", "[x, y, z]", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_nav_nearest{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_nav_nearest{{
     {"at", "json", "[x, y, z]", false},
     {"reach", "json", "[x, y, z], how far to look each way (2, 4, 2 when none is given)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_nav_ray{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_nav_ray{{
     {"from", "json", "[x, y, z]", false},
     {"to", "json", "[x, y, z]", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 6> parameters_nav_build{{
+inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_nav_build{{
     {"points", "json", "[[x, y, z], …]", false},
     {"corners", "json", "[i, j, k, …], three indices of points a triangle", false},
     {"radius", "number", "the walker's radius (0.4 m when none is given)", true},
@@ -31,19 +31,19 @@ inline constexpr std::array<mlibs::control::Parameter, 6> parameters_nav_build{{
     {"climb", "number", "the highest step it climbs (0.4 m)", true},
     {"slope", "number", "the steepest slope it walks, radians (0.785: 45°)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 3> parameters_nav_add{{
+inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_nav_add{{
     {"at", "json", "[x, y, z]", false},
     {"radius", "number", "m (0.4 when none is given)", true},
     {"speed", "number", "m/s (3.5 when none is given)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_nav_remove{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_nav_remove{{
     {"walker", "integer", "the walker's id", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_nav_target{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_nav_target{{
     {"walker", "integer", "the walker's id", false},
     {"to", "json", "[x, y, z]; none: stop where it is", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 6> parameters_nav_obstacle{{
+inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_nav_obstacle{{
     {"shape", "string", "cylinder (the default: `at` its base) or box (`at` its centre)", true, "cylinder box"},
     {"at", "json", "[x, y, z]", true},
     {"radius", "number", "cylinder: m (0.5)", true},
@@ -51,20 +51,20 @@ inline constexpr std::array<mlibs::control::Parameter, 6> parameters_nav_obstacl
     {"half", "json", "box: [x, y, z], its half extents", true},
     {"remove", "integer", "an obstacle's id: taken away", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 5> parameters_nav_link{{
+inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_nav_link{{
     {"from", "json", "[x, y, z]", true},
     {"to", "json", "[x, y, z]", true},
     {"radius", "number", "how near the mesh each end is (0.5 m)", true},
     {"both_ways", "boolean", "true when none is given", true},
     {"remove", "integer", "a link's id: taken away", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_nav_step{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_nav_step{{
     {"steps", "integer", "how many (1 when none is given)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_nav_seek{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_nav_seek{{
     {"frame", "integer", "the frame to return to", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 3> parameters_nav_branch{{
+inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_nav_branch{{
     {"steps", "integer", "how far ahead (1 when none is given)", true},
     {"walker", "integer", "", true},
     {"to", "json", "", true},
@@ -111,41 +111,41 @@ inline constexpr std::array<std::string_view, 1> examples_nav_seek{{
 inline constexpr std::array<std::string_view, 1> examples_nav_branch{{
     "{\"op\":\"nav.branch\",\"steps\":120,\"walker\":1,\"to\":[5,0,-5]}",
 }};
-inline constexpr std::array<mlibs::control::Way, 1> next_nav_build{{
+inline constexpr std::array<meng::agent::control::Way, 1> next_nav_build{{
     {"see what was built", "{\"op\":\"nav.observe\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> next_nav_add{{
+inline constexpr std::array<meng::agent::control::Way, 1> next_nav_add{{
     {"send it somewhere", "{\"op\":\"nav.target\",\"walker\":1,\"to\":[5,0,-5]}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> next_nav_target{{
+inline constexpr std::array<meng::agent::control::Way, 1> next_nav_target{{
     {"step the crowd: it walks from the next step", "{\"op\":\"nav.step\",\"steps\":60}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> next_nav_obstacle{{
+inline constexpr std::array<meng::agent::control::Way, 1> next_nav_obstacle{{
     {"see whether the way is still open", "{\"op\":\"nav.path\",\"from\":[-5,0,-5],\"to\":[5,0,-5]}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> next_nav_step{{
+inline constexpr std::array<meng::agent::control::Way, 1> next_nav_step{{
     {"read where the walkers are", "{\"op\":\"nav.where\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> next_nav_seek{{
+inline constexpr std::array<meng::agent::control::Way, 1> next_nav_seek{{
     {"read the world at the frame returned to", "{\"op\":\"nav.observe\"}"},
 }};
 
 // Build a navigation mesh from triangles, ask paths, rays and the nearest place on it, add walkers and send them, place obstacles and links, step the crowd, return to a frame, and ask what would be. A place is metres, `[x, y, z]` with y up. Why a walker went where it went as a record (who sent it, which walker made it step aside, why its path was planned again) comes with the kernels' record of causes. Bodies of a 3D rigid world are not seen by the crowd unless placed here as obstacles.
-inline constexpr std::array<mlibs::control::CatalogEntry, 14> catalog{{
-    {{"nav.observe", openas::Effect::read, false}, "The frame, the state's hash, the mesh's tiles and polygons, how many walkers (by how they are going: idle, walking, arrived, unreachable, crossing a link, off the mesh), obstacles and links", {}, "json", mlibs::control::Cost::instant, "", false, false, false, examples_nav_observe},
-    {{"nav.where", openas::Effect::read, false}, "Where a walker is (or every one): its place, velocity, how it is going, its target and the corners it steers for next", parameters_nav_where, "json", mlibs::control::Cost::instant, "", false, false, false, examples_nav_where},
-    {{"nav.path", openas::Effect::read, false}, "The way between two places: its corners (those where a link begins marked), its length, whether it reaches the place asked or ends as near as it can, and how many polygons it crosses", parameters_nav_path, "json", mlibs::control::Cost::instant, "", false, false, false, examples_nav_path},
-    {{"nav.nearest", openas::Effect::read, false}, "The nearest place on the mesh to a place, within a reach", parameters_nav_nearest, "json", mlibs::control::Cost::instant, "", false, false, false, examples_nav_nearest},
-    {{"nav.ray", openas::Effect::read, false}, "A straight walk along the mesh: whether it gets there, how far it goes and the wall's normal where it stops", parameters_nav_ray, "json", mlibs::control::Cost::instant, "", false, false, false, examples_nav_ray},
-    {{"nav.build", openas::Effect::reversible, false}, "The mesh built anew from triangles for one size of walker; the obstacles, links and walkers of the old one go", parameters_nav_build, "json", mlibs::control::Cost::bounded, "nav.seek to the frame before it", false, false, false, examples_nav_build, "", next_nav_build},
-    {{"nav.add", openas::Effect::reversible, false}, "A walker of the crowd, at the nearest place on the mesh to `at`", parameters_nav_add, "json", mlibs::control::Cost::instant, "nav.remove, or nav.seek to the frame before it", false, false, false, examples_nav_add, "", next_nav_add},
-    {{"nav.remove", openas::Effect::reversible, false}, "A walker taken out of the crowd", parameters_nav_remove, "json", mlibs::control::Cost::instant, "nav.seek to the frame before it", false, false, false, examples_nav_remove},
-    {{"nav.target", openas::Effect::reversible, false}, "A walker sent to the nearest place on the mesh to `to`, its path planned whole now (or stopped, with no `to`)", parameters_nav_target, "json", mlibs::control::Cost::instant, "nav.seek to the frame before it", false, false, false, examples_nav_target, "", next_nav_target},
-    {{"nav.obstacle", openas::Effect::reversible, false}, "An obstacle placed (a cylinder or a box) or taken away (`remove`): the tiles under it are built again, and walkers whose way it crosses plan again", parameters_nav_obstacle, "json", mlibs::control::Cost::bounded, "nav.obstacle with `remove`, or nav.seek to the frame before it", false, false, false, examples_nav_obstacle, "", next_nav_obstacle},
-    {{"nav.link", openas::Effect::reversible, false}, "Two places joined that a walker could not walk between (a jump, a ladder), or a link taken away (`remove`): the tile where it starts is built again", parameters_nav_link, "json", mlibs::control::Cost::bounded, "nav.link with `remove`, or nav.seek to the frame before it", false, false, false, examples_nav_link},
-    {{"nav.step", openas::Effect::reversible, false}, "Steps the crowd: every walker steered along its corridor, kept apart, moved on the mesh, carried across a link", parameters_nav_step, "json", mlibs::control::Cost::bounded, "nav.seek to the frame it began at", false, false, false, examples_nav_step, "", next_nav_step},
-    {{"nav.seek", openas::Effect::reversible, false}, "Returns to a frame within the history kept, bit for bit (a checkpoint and the inputs since, given again); what is stepped from there is a new branch", parameters_nav_seek, "json", mlibs::control::Cost::bounded, "none within the world: what came after the frame is another branch's", false, false, false, examples_nav_seek, "", next_nav_seek},
-    {{"nav.branch", openas::Effect::read, false}, "What would be: the world some steps ahead, a walker sent somewhere first if one is given, observed as nav.observe does; the world itself untouched", parameters_nav_branch, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_nav_branch},
+inline constexpr std::array<meng::agent::control::CatalogEntry, 14> catalog{{
+    {{"nav.observe", openas::Effect::read, false}, "The frame, the state's hash, the mesh's tiles and polygons, how many walkers (by how they are going: idle, walking, arrived, unreachable, crossing a link, off the mesh), obstacles and links", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_nav_observe},
+    {{"nav.where", openas::Effect::read, false}, "Where a walker is (or every one): its place, velocity, how it is going, its target and the corners it steers for next", parameters_nav_where, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_nav_where},
+    {{"nav.path", openas::Effect::read, false}, "The way between two places: its corners (those where a link begins marked), its length, whether it reaches the place asked or ends as near as it can, and how many polygons it crosses", parameters_nav_path, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_nav_path},
+    {{"nav.nearest", openas::Effect::read, false}, "The nearest place on the mesh to a place, within a reach", parameters_nav_nearest, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_nav_nearest},
+    {{"nav.ray", openas::Effect::read, false}, "A straight walk along the mesh: whether it gets there, how far it goes and the wall's normal where it stops", parameters_nav_ray, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_nav_ray},
+    {{"nav.build", openas::Effect::reversible, false}, "The mesh built anew from triangles for one size of walker; the obstacles, links and walkers of the old one go", parameters_nav_build, "json", meng::agent::control::Cost::bounded, "nav.seek to the frame before it", false, false, false, examples_nav_build, "", next_nav_build},
+    {{"nav.add", openas::Effect::reversible, false}, "A walker of the crowd, at the nearest place on the mesh to `at`", parameters_nav_add, "json", meng::agent::control::Cost::instant, "nav.remove, or nav.seek to the frame before it", false, false, false, examples_nav_add, "", next_nav_add},
+    {{"nav.remove", openas::Effect::reversible, false}, "A walker taken out of the crowd", parameters_nav_remove, "json", meng::agent::control::Cost::instant, "nav.seek to the frame before it", false, false, false, examples_nav_remove},
+    {{"nav.target", openas::Effect::reversible, false}, "A walker sent to the nearest place on the mesh to `to`, its path planned whole now (or stopped, with no `to`)", parameters_nav_target, "json", meng::agent::control::Cost::instant, "nav.seek to the frame before it", false, false, false, examples_nav_target, "", next_nav_target},
+    {{"nav.obstacle", openas::Effect::reversible, false}, "An obstacle placed (a cylinder or a box) or taken away (`remove`): the tiles under it are built again, and walkers whose way it crosses plan again", parameters_nav_obstacle, "json", meng::agent::control::Cost::bounded, "nav.obstacle with `remove`, or nav.seek to the frame before it", false, false, false, examples_nav_obstacle, "", next_nav_obstacle},
+    {{"nav.link", openas::Effect::reversible, false}, "Two places joined that a walker could not walk between (a jump, a ladder), or a link taken away (`remove`): the tile where it starts is built again", parameters_nav_link, "json", meng::agent::control::Cost::bounded, "nav.link with `remove`, or nav.seek to the frame before it", false, false, false, examples_nav_link},
+    {{"nav.step", openas::Effect::reversible, false}, "Steps the crowd: every walker steered along its corridor, kept apart, moved on the mesh, carried across a link", parameters_nav_step, "json", meng::agent::control::Cost::bounded, "nav.seek to the frame it began at", false, false, false, examples_nav_step, "", next_nav_step},
+    {{"nav.seek", openas::Effect::reversible, false}, "Returns to a frame within the history kept, bit for bit (a checkpoint and the inputs since, given again); what is stepped from there is a new branch", parameters_nav_seek, "json", meng::agent::control::Cost::bounded, "none within the world: what came after the frame is another branch's", false, false, false, examples_nav_seek, "", next_nav_seek},
+    {{"nav.branch", openas::Effect::read, false}, "What would be: the world some steps ahead, a walker sent somewhere first if one is given, observed as nav.observe does; the world itself untouched", parameters_nav_branch, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_nav_branch},
 }};
 
 inline constexpr std::array<std::string_view, 3> steps_find_the_way{{
@@ -169,13 +169,13 @@ inline constexpr std::array<std::string_view, 3> steps_go_back_and_try_otherwise
     "{\"op\":\"nav.seek\",\"frame\":30}",
     "{\"op\":\"nav.observe\"}",
 }};
-inline constexpr std::array<mlibs::control::Task, 4> guide_tasks{{
+inline constexpr std::array<meng::agent::control::Task, 4> guide_tasks{{
     {"find-the-way", "Read the mesh, then the way between two places and how far a straight walk gets", steps_find_the_way, "Ask `subjects` first: the subject `nav` says what it can do (observation within a budget, control, time, preview) and what it cannot yet (causes, the source of what it puts out, history). `nav.observe` gives the frame, the mesh's tiles and polygons, how many walkers are going which way, and how many obstacles and links there are. Ask the way before sending anyone: `nav.path` says whether it reaches (or ends as near as it can), its corners and its length; `nav.ray` whether a straight walk gets there and where it stops. A place off the mesh is refused, and `nav.nearest` finds the mesh near it. A refusal says why and what to ask instead (a walker or obstacle that is not there, a place off the mesh, steps out of range): do not repeat it."},
     {"send-a-walker", "Add a walker, send it, step the crowd and read where it got to", steps_send_a_walker, "`nav.add` a walker, then `nav.target` it: its path is planned whole at once, and the answer says how it is going (`walking`, or `unreachable` when it can only get near). `nav.step` plays the crowd on; `nav.where` reads each walker's place, how it is going and the corners it steers for next (within a `budget` for many walkers). `arrived` is within its radius of the target. A walker across a link reads `crossing`; one whose ground was built away reads `off_mesh` and waits. The same requests give the same hash: run a sequence twice and compare."},
     {"block-and-see", "Ask what an obstacle would do before placing it: a branch ahead, then the obstacle and the path again", steps_block_and_see, "To change the ground, `nav.obstacle` (a cylinder or a box; `remove` takes one away) or `nav.link` (a jump or a ladder between two places; `remove` too): only the tiles they touch are built again, and walkers whose way they cross plan again in the next step. Ask `nav.path` again to see the effect. Before changing anything, `nav.branch` says what would be some steps ahead (a walker sent first if one is given), the world itself untouched, and its hash is the hash of the same steps played."},
     {"go-back-and-try-otherwise", "Step on, return to an earlier frame and run from there as a new branch", steps_go_back_and_try_otherwise, "To try otherwise after the fact, `nav.seek` back to a frame within the history kept."},
 }};
-inline constexpr mlibs::control::Guide guide{"Build a navigation mesh from triangles, ask paths, rays and the nearest place on it, add walkers and send them, place obstacles and links, step the crowd, return to a frame, and ask what would be. A place is metres, `[x, y, z]` with y up. Why a walker went where it went as a record (who sent it, which walker made it step aside, why its path was planned again) comes with the kernels' record of causes. Bodies of a 3D rigid world are not seen by the crowd unless placed here as obstacles.", guide_tasks};
+inline constexpr meng::agent::control::Guide guide{"Build a navigation mesh from triangles, ask paths, rays and the nearest place on it, add walkers and send them, place obstacles and links, step the crowd, return to a frame, and ask what would be. A place is metres, `[x, y, z]` with y up. Why a walker went where it went as a record (who sent it, which walker made it step aside, why its path was planned again) comes with the kernels' record of causes. Bodies of a 3D rigid world are not seen by the crowd unless placed here as obstacles.", guide_tasks};
 }  // namespace meng::nav::agent
 
 // The listing (nav.ops.json), as written beside this file, after its mark (mlibs.apart: data a page

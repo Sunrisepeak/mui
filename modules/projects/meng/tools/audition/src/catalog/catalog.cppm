@@ -3,11 +3,11 @@
 export module meng.audition:catalog;
 
 import std;
-import mlibs.control;
+import meng.agent.control;
 
 export namespace meng::audition {
 
-inline constexpr std::array<mlibs::control::Parameter, 7> parameters_audition_automation{{
+inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_audition_automation{{
     {"file", "path", "a timeline: a .timeline.xdef.ts module, or its .timeline.xdef.json", false},
     {"track", "string", "the exact track name", false},
     {"clip", "string", "the exact clip name", false},
@@ -21,17 +21,17 @@ inline constexpr std::array<std::string_view, 1> examples_audition_automation{{
 }};
 
 // A timeline's gain automation heard and seen, offline: the curve drives a real audio bus under a reference tone, and a headless omui view shows it frame by frame — a WAV, a contact sheet, an animation and a report. The operation is `meng audition.automation FILE --track T --clip C --out PREFIX`: one report out; exit 0 done, 1 failed with why, 2 a wrong request.
-inline constexpr std::array<mlibs::control::CatalogEntry, 1> catalog{{
-    {{"audition.automation", openas::Effect::reversible, false}, "One timeline gain curve auditioned on a 220 Hz reference tone, offline (no window or device): a WAV, a PNG sheet, a WebP and a report", parameters_audition_automation, "json", mlibs::control::Cost::heavy, "delete the files written", false, false, false, examples_audition_automation},
+inline constexpr std::array<meng::agent::control::CatalogEntry, 1> catalog{{
+    {{"audition.automation", openas::Effect::reversible, false}, "One timeline gain curve auditioned on a 220 Hz reference tone, offline (no window or device): a WAV, a PNG sheet, a WebP and a report", parameters_audition_automation, "json", meng::agent::control::Cost::heavy, "delete the files written", false, false, false, examples_audition_automation},
 }};
 
 inline constexpr std::array<std::string_view, 1> steps_audition_a_gain_curve{{
     "{\"op\":\"audition.automation\",\"file\":\"curve.timeline.xdef.ts\",\"track\":\"music\",\"clip\":\"fade\",\"out\":\"out/fade\",\"seconds\":2,\"fps\":60}",
 }};
-inline constexpr std::array<mlibs::control::Task, 1> guide_tasks{{
+inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{{
     {"audition-a-gain-curve", "Hear and see a clip's gain automation offline and check it follows its keys", steps_audition_a_gain_curve, "Name the track and clip exactly as the timeline does; the property is `gain` unless the clip keys another. Run it with `seconds` covering the clip and `fps` at the timeline's rate. The report's `observations` give the gain at each frame's time, which follows the keys (holds where a key holds, eases where it eases). The contact sheet (`PREFIX.png`) and the animation (`PREFIX.webp`) show the playhead and the level moving as the curve does. The sound (`PREFIX.wav`, its `pcm_hash`) is the same at any `fps`: the view only reads. The timeline is the one being worked on."},
 }};
-inline constexpr mlibs::control::Guide guide{"A timeline's gain automation heard and seen, offline: the curve drives a real audio bus under a reference tone, and a headless omui view shows it frame by frame — a WAV, a contact sheet, an animation and a report. The operation is `meng audition.automation FILE --track T --clip C --out PREFIX`: one report out; exit 0 done, 1 failed with why, 2 a wrong request.", guide_tasks};
+inline constexpr meng::agent::control::Guide guide{"A timeline's gain automation heard and seen, offline: the curve drives a real audio bus under a reference tone, and a headless omui view shows it frame by frame — a WAV, a contact sheet, an animation and a report. The operation is `meng audition.automation FILE --track T --clip C --out PREFIX`: one report out; exit 0 done, 1 failed with why, 2 a wrong request.", guide_tasks};
 }  // namespace meng::audition
 
 // The listing (audition.ops.json), as written beside this file, after its mark (mlibs.apart: data a page

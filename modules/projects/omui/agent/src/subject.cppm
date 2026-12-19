@@ -5,17 +5,17 @@
 // `snapshot` (openmui.tree@0.1), decided by the runtime's own access as ever,
 // answered in the same records. What is new is where it is found: in a
 // kernel session (`subjects`, `describe`, then `ui.…`), under the contract
-// every subject is held to (mlibs.agent.cts).
+// every subject is held to (meng.agent.cts).
 //
 //     agent::Protocol protocol(runtime, options);
 //     agent::InterfaceSubject interface(runtime, protocol);
-//     mlibs::agent::SubjectSession session({&interface, &world});
+//     meng::agent::SubjectSession session({&interface, &world});
 //     // → {"op":"subjects"}  → {"op":"ui.snapshot","interactive":true}  → {"op":"world.observe"}
 export module omui.agent:subject;
 
 import std;
-import mlibs.agent;
-import mlibs.control;
+import meng.agent;
+import meng.agent.control;
 import omui.core;
 import omui.semantic;
 import :catalog;
@@ -28,7 +28,7 @@ struct InterfaceOptions {
     bool traces_pixels = false;
 };
 
-class InterfaceSubject : public mlibs::agent::Subject {
+class InterfaceSubject : public meng::agent::Subject {
 public:
     // Both outlive the subject. The protocol is the one the application's endpoint serves, or one of the
     // subject's own session.
@@ -41,23 +41,23 @@ public:
     // the source of a pixel where the host draws. Not here: an answer within a budget of bytes (a snapshot
     // is paged by nodes: `limit`, `depth`), and time as replayed steps (the clock is held and stepped by
     // `ui.clock`; a recorded session is replayed by `ui.record`'s scenario, outside a session).
-    [[nodiscard]] mlibs::agent::Capabilities capabilities() const noexcept override {
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override {
         return {.observation = true, .control = true, .causes = true, .provenance = options_.traces_pixels, .preview = true, .history = true};
     }
-    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override { return catalog; }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return catalog; }
     [[nodiscard]] std::string_view listing() const noexcept override { return omui::agent::listing; }
     // What the interface is, and the tasks to begin with: the application's own first (Verbs::add_task — its
     // verbs and its nodes' actions, written here as the requests that do them), then the interface's (the
     // catalog's). What is returned stays valid until the application's tasks change.
-    [[nodiscard]] mlibs::control::Guide guide() const noexcept override;
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
     // What `ui.state` answers, hashed: what was set in the interface — text, switches, values, scroll, focus.
     [[nodiscard]] std::uint64_t state_hash() const override;
     // What the application names, for `find`: its verbs (each with the request that tries it, a dry run), and
     // every node a person or an agent can act on — its role, its name and its actions — each with the request
     // that reads it (its path is what `ui.act` takes as `node`).
-    [[nodiscard]] std::vector<mlibs::agent::Term> terms() const override;
+    [[nodiscard]] std::vector<meng::agent::Term> terms() const override;
     [[nodiscard]] std::string recorded_at() const override;  // the action journal's last entry (`ui.timeline`'s `actions`)
-    void operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
 
 private:
     Runtime&               runtime_;
@@ -67,7 +67,7 @@ private:
     // The guide as written: each of the application's tasks as its name, its summary and its requests, and what views them.
     mutable std::vector<std::string>                   step_texts_;
     mutable std::vector<std::string_view>              steps_;
-    mutable std::vector<mlibs::control::Task>          tasks_;
+    mutable std::vector<meng::agent::control::Task>          tasks_;
 };
 
 // A connection's conversation with an application: openmui.tree@0.1 as ever ({"op":"snapshot"}), and — on the
@@ -79,21 +79,21 @@ private:
 //
 // The interface is the first subject; the rest are the runtime's (Runtime::subjects: a game shown in a
 // viewport, the host's frame). Each is decided by the application's own access, in this connection's session.
-class ProcessSession final : public mlibs::agent::Session {
+class ProcessSession final : public meng::agent::Session {
 public:
     ProcessSession(Runtime& runtime, ProtocolOptions options);
     ~ProcessSession() override;
-    void request(std::string_view line, const mlibs::agent::Reply& reply) override;
+    void request(std::string_view line, const meng::agent::Reply& reply) override;
     void poll() override { protocol_.poll(); }
     [[nodiscard]] Protocol& protocol() noexcept { return protocol_; }
     // Where what is asked goes on record (`log`): the connection's own book, or the one its host gives every
     // connection, so that a request a connection (`omui agent call`) reads what the ones before it did.
-    void keep_facts_in(std::shared_ptr<mlibs::agent::Facts> facts) { facts_ = std::move(facts); }
+    void keep_facts_in(std::shared_ptr<meng::agent::Facts> facts) { facts_ = std::move(facts); }
 
 private:
     Runtime&         runtime_;
     std::string      default_actor_;
-    std::shared_ptr<mlibs::agent::Facts> facts_ = std::make_shared<mlibs::agent::Facts>();
+    std::shared_ptr<meng::agent::Facts> facts_ = std::make_shared<meng::agent::Facts>();
     // The connection's latest answer from the kernel's side, kept across its requests (a kernel session is made
     // for each): what `{"$last": pointer}` reads.
     std::shared_ptr<std::string> last_ = std::make_shared<std::string>();

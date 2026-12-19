@@ -8,7 +8,7 @@
 // kernel's, the same an interface's designer uses.
 //
 //     auto lab = matter::lab::Lab::create("my-lab");                      // the standard definition, 64×48 of air
-//     mlibs::agent::SubjectSession session((*lab)->subjects());           // lab, field, matter, frame
+//     meng::agent::SubjectSession session((*lab)->subjects());           // lab, field, matter, frame
 //     // → {"op":"matter.place","material":"wood","region":[20,40,24,4]}
 //     // → {"op":"lab.material","name":"coal","properties":{"density":1400,"ignition":700,"fuel":900,"heat":120,"burnt":"ash"}}
 //     //      a 13th material, a row of data: it lies, lights and burns out by the laws every material has
@@ -29,8 +29,8 @@ export module meng.matter.lab;
 
 import std;
 import openas;
-import mlibs.agent;
-import mlibs.control;
+import meng.agent;
+import meng.agent.control;
 import mlibs.json;
 export import meng.cellular.matter.agent;
 export import meng.matter.appearance;
@@ -67,7 +67,7 @@ struct Begin {
 // The part of the design a source is, as a claim names it ("materials/wood.json" → "materials/wood").
 [[nodiscard]] std::string part_of(std::string_view path);
 
-class Lab final : public mlibs::agent::Subject, public mlibs::agent::Sources, private cellular::agent::Witness {
+class Lab final : public meng::agent::Subject, public meng::agent::Sources, private cellular::agent::Witness {
 public:
     // A new lab in `directory` (made; refused when a lab is there), its first state kept as a commit.
     [[nodiscard]] static std::expected<std::unique_ptr<Lab>, std::string> create(std::filesystem::path directory, const Begin& begin = {}, Options options = {});
@@ -80,19 +80,19 @@ public:
 
     // A session's subjects: `lab`, `field` (time), `matter` (what is there, why, what would be), `frame` (the
     // picture). They stay the same subjects as the world is made again.
-    [[nodiscard]] std::vector<mlibs::agent::Subject*> subjects();
+    [[nodiscard]] std::vector<meng::agent::Subject*> subjects();
     // A session for one who connects (an endpoint's): the same subjects, and an identity of its own —
     // `agent:session-<n>`, in the order they came — so that claims and commits tell those at the lab apart.
-    [[nodiscard]] std::unique_ptr<mlibs::agent::Session> session();
+    [[nodiscard]] std::unique_ptr<meng::agent::Session> session();
     // What was asked of this lab, kept in its directory (`.lab/facts.jsonl`): the same book for every session
     // and every run, so `log` answers what an earlier run did.
-    [[nodiscard]] std::shared_ptr<mlibs::agent::Facts> facts();
+    [[nodiscard]] std::shared_ptr<meng::agent::Facts> facts();
     [[nodiscard]] const std::filesystem::path& directory() const noexcept { return directory_; }
     [[nodiscard]] cellular::agent::Field& field() noexcept { return *world_.field; }
     [[nodiscard]] cellular::matter_agent::Matter& matter() noexcept { return *world_.matter; }
     [[nodiscard]] const matter::Look& look() const noexcept { return look_; }
-    [[nodiscard]] mlibs::agent::History& history() noexcept { return history_; }
-    [[nodiscard]] mlibs::agent::Claims& claims() noexcept { return claims_; }
+    [[nodiscard]] meng::agent::History& history() noexcept { return history_; }
+    [[nodiscard]] meng::agent::Claims& claims() noexcept { return claims_; }
     [[nodiscard]] std::int64_t steps() const noexcept { return world_.field->state().steps; }
     // Steps run by the owner (a host's loop, a batch), as field.step runs them.
     void run(std::int64_t steps);
@@ -101,7 +101,7 @@ public:
     // What was placed and stepped since the last write, written (scene.json). An operation does it itself.
     void settle();
 
-    // ── as sources (mlibs.agent's history works on these) ────────────────────────
+    // ── as sources (meng.agent's history works on these) ────────────────────────
     [[nodiscard]] Texts texts() override;
     // The whole design: a source that is not among `texts` is no longer there. Nothing is replaced unless the
     // definition prepares, the look fits it and the scene plays. Answers what changed in the world.
@@ -111,17 +111,17 @@ public:
     // ── as a subject ────────────────────────────────────────────────────────
     [[nodiscard]] std::string_view name() const noexcept override { return "lab"; }
     [[nodiscard]] std::string_view interface_name() const noexcept override { return "meng.matter.lab@0.1"; }
-    [[nodiscard]] mlibs::agent::Capabilities capabilities() const noexcept override {
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override {
         // Time is the field's; causes: who changed which row and what for; provenance: from a property that
         // runs back to the line that says it and the commit that wrote the line.
         return {.observation = true, .budget = true, .control = true, .time = false, .causes = true, .provenance = true, .preview = true, .history = true};
     }
-    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override { return catalog; }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return catalog; }
     [[nodiscard]] std::string_view listing() const noexcept override { return meng::matter::lab::listing; }
-    [[nodiscard]] mlibs::control::Guide guide() const noexcept override { return meng::matter::lab::guide; }
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override { return meng::matter::lab::guide; }
     [[nodiscard]] std::uint64_t state_hash() const override;
     [[nodiscard]] std::string recorded_at() const override;  // the commit its history stands at
-    void operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
 
 private:
     struct Screen;  // the picture: the presenter's image, the list, the surface, the frame
@@ -159,8 +159,8 @@ private:
     [[nodiscard]] static std::string difference(const cellular::matter_agent::World& then, const cellular::matter_agent::World& now);
     [[nodiscard]] double now() const;
     // The claim another holds over one of `parts`, to the one acting now (never to a person, or the owner's code).
-    [[nodiscard]] std::optional<mlibs::agent::Claim> held(std::span<const std::string> parts) const;
-    [[nodiscard]] std::string held_text(const mlibs::agent::Claim& claim) const;
+    [[nodiscard]] std::optional<meng::agent::Claim> held(std::span<const std::string> parts) const;
+    [[nodiscard]] std::string held_text(const meng::agent::Claim& claim) const;
     // The last commit's picture kept, when it has none.
     void picture_head();
 
@@ -181,10 +181,10 @@ private:
     std::unique_ptr<Screen>        screen_;
     std::uint64_t                  drawn_ = 0;  // the field's hash the picture is of (0: none drawn)
     mrender::FrameSubject          picture_;
-    mlibs::agent::History          history_;
-    std::shared_ptr<mlibs::agent::Facts> facts_;
-    mlibs::agent::HistoryOperations operations_;
-    mlibs::agent::Claims           claims_;
+    meng::agent::History          history_;
+    std::shared_ptr<meng::agent::Facts> facts_;
+    meng::agent::HistoryOperations operations_;
+    meng::agent::Claims           claims_;
     std::unique_ptr<Stand>         field_stand_, matter_stand_;
     const openas::Actor*           acting_ = nullptr;  // whose request is being answered
     int                            sessions_ = 0;      // how many have connected

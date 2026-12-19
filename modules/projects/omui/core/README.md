@@ -8,7 +8,7 @@ The foundation of the openmui runtime (module `omui.core`):
 | `:diag` | Thin compatibility export of independent [mlibs.log](../../../base/utils/src/log/README.md): `info` / `warn` / `error`, `std::source_location`, `invariant`, sinks and history |
 | `:signal` | `Signal`, `Computed`, `Watch`, `batch`, `untracked`: push-stale, pull-fresh, glitch-free |
 | `:verb` | `Verbs`: named operations with effects; S-1 enforced at registration, S-2 `needs-answer` at invocation; a journal |
-| `:access` | UI compatibility adapters and Value serialization over independent [mlibs.control](../../../base/control); policy, session and openas decisions have one owner |
+| `:access` | UI compatibility adapters and Value serialization over independent [meng.agent.control](../../magent/modules/control); policy, session and openas decisions have one owner |
 | `:keys`, `:event` | keys, modifiers, chords (`Mod` = the platform's primary modifier); input events and their JSON form |
 | `:display` | the display list (contract ⑤): paths, paints, gradients, strokes, clips, transforms, layers, glyph runs, node markers; content hashing |
 | `:arena`, `:handle`, `:function` | the frame arena, generational handles and slot maps, `FunctionRef` |
@@ -32,8 +32,8 @@ filters, expiry and persistent user configuration remain separate work.
 can share an instance context with their `Verbs`. Unbound low-level
 callers retain the legacy `agent_access()` fallback.
 
-Independent engines import `mlibs.control` directly. A trusted host can pass a
-shared `mlibs::control::Access` to `AgentAccess`, and use `control_binding()` and
+Independent engines import `meng.agent.control` directly. A trusted host can pass a
+shared `meng::agent::control::Access` to `AgentAccess`, and use `control_binding()` and
 `AgentSession::control_session()` to share the actual issuer with another domain.
 These native handles never come from request JSON. The existing UI aggregate
 types, operation envelopes and `AgentPolicyState::to_value()` remain available;
@@ -44,7 +44,7 @@ An omitted operation now falls back to the verb name when applying filters.
 ## Carrying UI authority into independent engines
 
 `omui::to_control_invocation(const Invocation&)` converts an already host-bound
-UI call into `mlibs::control::Invocation`. It retains the same Access/session
+UI call into `meng::agent::control::Invocation`. It retains the same Access/session
 objects, actor attribution, answer, origin operation and dry-run state. Domain
 arguments remain separately validated typed parameters; UI `Value` payloads
 are not copied into the shared control contract.
@@ -78,4 +78,4 @@ The independent UI consumer (the repository's `mlibs-devtools consumer omui-hani
 drives the same public Hanim Controller through UI verbs and a real mouse
 button, checks both permission boundaries and revocation between them, and
 samples 61 actual rendered frames. This adapter adds no Hanim dependency to
-UI core; it is usable by other independent domains importing `mlibs.control`.
+UI core; it is usable by other independent domains importing `meng.agent.control`.

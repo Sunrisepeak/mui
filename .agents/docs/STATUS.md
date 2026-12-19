@@ -72,7 +72,10 @@ Every layer and the four first-tier platforms together, each project under its o
 
 ## SP — the repository split ([design](2026-12-17-architecture-repository-split-design.md) §8; nodes N1–N7)
 
-SP0–SP10 done (rows in the archive, the last three moved at N7). What remains is the merge: the eleven repositories' design branches into main, lower first, once mui's PR merges (Next, 3).
+| Task | State | Evidence and result |
+|---|---|---|
+| SP0–SP10 | done | rows in the archive (the last three moved at N7); the merge follows mui's PR, the eleven design branches into main, lower first (Next, 3) |
+| SP11 magent, the agent kernel's repository (D-326), and the layout standard (D-327) | in progress | `mlibs.agent`, `.control`, `.agent.cts` became `meng.agent`, `meng.agent.control`, `meng.agent.cts` in `modules/projects/magent` (core at the root, `modules/`, `tools/devtools`), history kept; consumers moved in one commit, no alias (lint `legacy-import`); ops-gen stays mlibs' as `mlibs.ops` (no cycle); lint `layout` and the doctor know a project's root. The 54 touched members' tests ok here; `meng-engine/magent` made (seed da40ee19). Next: the cut-over's CI; hanim, mrender by D-327 |
 
 ## Node records
 

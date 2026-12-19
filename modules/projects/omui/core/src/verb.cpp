@@ -2,17 +2,17 @@ module omui.core;
 
 import std;
 import openas;
-import mlibs.control;
+import meng.agent.control;
 import mlibs.error;
 
 namespace omui {
 
 const Invocation& bind_invocation(const Invocation& given, Invocation& copy,
     const std::shared_ptr<const AgentAccess>& access, const Invocation* parent, std::string_view operation) {
-    return mlibs::control::bind_invocation(given, copy, access, parent, operation);
+    return meng::agent::control::bind_invocation(given, copy, access, parent, operation);
 }
 
-VerbDesc verb_of(const mlibs::control::CatalogEntry& entry, std::string answer) {
+VerbDesc verb_of(const meng::agent::control::CatalogEntry& entry, std::string answer) {
     VerbDesc desc{.name = std::string(entry.operation.name), .summary = std::string(entry.summary), .answer = std::move(answer),
                   .person = entry.operation.person, .undoable = entry.undoable};
     switch (entry.operation.effect) {

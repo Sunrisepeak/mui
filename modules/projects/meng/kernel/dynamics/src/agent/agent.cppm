@@ -5,7 +5,7 @@
 // same bits.
 //
 //     dynamics::agent::Body body(*dynamics::SoftBody::ring(points, params, planes));
-//     mlibs::agent::SubjectSession session({&body});
+//     meng::agent::SubjectSession session({&body});
 //     // → {"op":"body.push","kick":[0,-400]}   → {"op":"body.step","steps":30}   → {"op":"body.observe"}
 //
 // What it cannot do yet it says: why the body is where it is as a record of
@@ -16,8 +16,8 @@ export module meng.dynamics.agent;
 
 import std;
 import openas;
-import mlibs.agent;
-import mlibs.control;
+import meng.agent;
+import meng.agent.control;
 import mlibs.simulation;
 import mlibs.json;
 import mlibs.dynamics.xpbd;
@@ -32,7 +32,7 @@ struct Options {
     std::int64_t most_steps = 3600;  // a request's most
 };
 
-class Body final : public mlibs::agent::Subject {
+class Body final : public meng::agent::Subject {
 public:
     explicit Body(const mlibs::dynamics::SoftBody& initial, Options options = {});
 
@@ -44,14 +44,14 @@ public:
     // ── the body as a subject ─────────────────────────────────────────────
     [[nodiscard]] std::string_view name() const noexcept override { return "body"; }
     [[nodiscard]] std::string_view interface_name() const noexcept override { return "meng.dynamics.body@0.1"; }
-    [[nodiscard]] mlibs::agent::Capabilities capabilities() const noexcept override {
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override {
         return {.observation = true, .budget = true, .control = true, .time = true, .causes = false, .provenance = false, .preview = true, .history = false};
     }
-    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override { return catalog; }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return catalog; }
     [[nodiscard]] std::string_view listing() const noexcept override { return meng::dynamics::agent::listing; }
-    [[nodiscard]] mlibs::control::Guide guide() const noexcept override { return meng::dynamics::agent::guide; }
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override { return meng::dynamics::agent::guide; }
     [[nodiscard]] std::uint64_t state_hash() const override { return hash_of(timeline_.state()); }
-    void operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
 
     [[nodiscard]] static std::uint64_t hash_of(const mlibs::dynamics::SoftBody& body) noexcept;
 
@@ -60,7 +60,7 @@ private:
     struct Push {
         double force_x = 0, force_y = 0, walk = 0, kick_x = 0, kick_y = 0;
     };
-    [[nodiscard]] static std::expected<Push, std::string> push_of(const mlibs::agent::Request& request, Push held);
+    [[nodiscard]] static std::expected<Push, std::string> push_of(const meng::agent::Request& request, Push held);
     [[nodiscard]] mlibs::dynamics::BodyInput input_of(const Push& push) const noexcept;
     [[nodiscard]] std::string observed(const mlibs::dynamics::SoftBody& body, std::int64_t frame, std::optional<std::int64_t> budget) const;
     [[nodiscard]] std::string status() const;

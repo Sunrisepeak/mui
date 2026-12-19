@@ -83,6 +83,6 @@ meng::video::tool::Sources video_sources() {
             .data = [](const std::filesystem::path& file) { return omui::lang::ts::data_text(file); }};
 }
 
-std::unique_ptr<mlibs::agent::Subject> films() { return std::make_unique<meng::video::tool::Video>(video_sources()); }
+std::unique_ptr<meng::agent::Subject> films() { return std::make_unique<meng::video::tool::Video>(video_sources()); }
 
 }  // namespace meng::cli

@@ -3,23 +3,23 @@
 export module meng.particles.agent:catalog;
 
 import std;
-import mlibs.control;
+import meng.agent.control;
 
 export namespace meng::particles::agent {
 
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_particles_observe{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_particles_observe{{
     {"budget", "integer", "the most bytes of answer: strikes are left out from the slowest, and `more` says how many", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_particles_list{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_particles_list{{
     {"first", "integer", "from this place in the order (0 when none is given)", true},
     {"most", "integer", "at most this many (64 when none is given; 1024 at most)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 3> parameters_particles_near{{
+inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_particles_near{{
     {"at", "json", "[x, y, z]", false},
     {"radius", "number", "m (1 when none is given)", true},
     {"most", "integer", "at most this many (64 when none is given; 1024 at most)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 8> parameters_particles_emit{{
+inline constexpr std::array<meng::agent::control::Parameter, 8> parameters_particles_emit{{
     {"at", "json", "[x, y, z]", false},
     {"velocity", "json", "[x, y, z] in m/s ([0, 0, 0] when none is given)", true},
     {"material", "string", "a material of the world's definition (particles.observe's `materials` lists those in flight)", false},
@@ -29,13 +29,13 @@ inline constexpr std::array<mlibs::control::Parameter, 8> parameters_particles_e
     {"count", "integer", "how many (1 when none is given; 4096 at most)", true},
     {"spread", "number", "m/s each way added to each one's velocity (0 when none is given)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_particles_step{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_particles_step{{
     {"steps", "integer", "how many (1 when none is given)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_particles_seek{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_particles_seek{{
     {"frame", "integer", "the frame to return to", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 9> parameters_particles_branch{{
+inline constexpr std::array<meng::agent::control::Parameter, 9> parameters_particles_branch{{
     {"steps", "integer", "how far ahead (1 when none is given)", true},
     {"at", "json", "", true},
     {"velocity", "json", "", true},
@@ -67,25 +67,25 @@ inline constexpr std::array<std::string_view, 1> examples_particles_seek{{
 inline constexpr std::array<std::string_view, 1> examples_particles_branch{{
     "{\"op\":\"particles.branch\",\"steps\":60,\"at\":[0,1,0],\"velocity\":[0,3,0],\"material\":\"iron\",\"kelvin\":1500,\"count\":20,\"spread\":1}",
 }};
-inline constexpr std::array<mlibs::control::Way, 1> next_particles_emit{{
+inline constexpr std::array<meng::agent::control::Way, 1> next_particles_emit{{
     {"step the cloud: they are emitted on the next step", "{\"op\":\"particles.step\",\"steps\":30}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> next_particles_step{{
+inline constexpr std::array<meng::agent::control::Way, 1> next_particles_step{{
     {"read what happened", "{\"op\":\"particles.observe\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> next_particles_seek{{
+inline constexpr std::array<meng::agent::control::Way, 1> next_particles_seek{{
     {"read the cloud at the frame returned to", "{\"op\":\"particles.observe\"}"},
 }};
 
 // Read a cloud of particles in flight — where each is, what it is made of, how hot — and what struck the world, find those near a place, emit more, step it, return to a frame, and ask what would be. Places are metres, `[x, y, z]` with y up. Why a particle is as it is as a record, which law cooled it and which strike turned it, comes with the kernels' record of causes. What it looks like is the world's look (`Look::shade()` over the cloud's state) drawn by `mrender.particle`; what a strike sounds like is the audio engine's.
-inline constexpr std::array<mlibs::control::CatalogEntry, 7> catalog{{
-    {{"particles.observe", openas::Effect::read, false}, "The frame, the cloud's fingerprint, how many are in flight (by material), what struck the world in the last step (fastest first) and how many things matter's laws did", parameters_particles_observe, "json", mlibs::control::Cost::instant, "", false, false, false, examples_particles_observe},
-    {{"particles.list", openas::Effect::read, false}, "Particles in the order emitted: id, material, place, velocity, age, life left and temperature in kelvin", parameters_particles_list, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_particles_list},
-    {{"particles.near", openas::Effect::read, false}, "The particles within a distance of a place, the nearest first, as particles.list gives them", parameters_particles_near, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_particles_near},
-    {{"particles.emit", openas::Effect::reversible, false}, "Particles of a material emitted on the next step: at a place, at a speed — `count` of them, their speeds spread by up to `spread` m/s each way, the same spread every run", parameters_particles_emit, "json", mlibs::control::Cost::instant, "particles.seek to the frame before it took effect", false, false, false, examples_particles_emit, "", next_particles_emit},
-    {{"particles.step", openas::Effect::reversible, false}, "Steps the cloud: flight, the world's surfaces met, one tick of matter's laws", parameters_particles_step, "json", mlibs::control::Cost::bounded, "particles.seek to the frame it began at", false, false, false, examples_particles_step, "", next_particles_step},
-    {{"particles.seek", openas::Effect::reversible, false}, "Returns to a frame within the history kept, bit for bit (a copy of the cloud and the emissions since, played again); what is stepped from there is a new branch", parameters_particles_seek, "json", mlibs::control::Cost::bounded, "none within the cloud: what came after the frame is another branch's", false, false, false, examples_particles_seek, "", next_particles_seek},
-    {{"particles.branch", openas::Effect::read, false}, "What would be: the cloud some steps ahead, particles emitted first if `at` and `material` are given (as particles.emit takes them), observed as particles.observe does; the cloud itself untouched", parameters_particles_branch, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_particles_branch},
+inline constexpr std::array<meng::agent::control::CatalogEntry, 7> catalog{{
+    {{"particles.observe", openas::Effect::read, false}, "The frame, the cloud's fingerprint, how many are in flight (by material), what struck the world in the last step (fastest first) and how many things matter's laws did", parameters_particles_observe, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_particles_observe},
+    {{"particles.list", openas::Effect::read, false}, "Particles in the order emitted: id, material, place, velocity, age, life left and temperature in kelvin", parameters_particles_list, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_particles_list},
+    {{"particles.near", openas::Effect::read, false}, "The particles within a distance of a place, the nearest first, as particles.list gives them", parameters_particles_near, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_particles_near},
+    {{"particles.emit", openas::Effect::reversible, false}, "Particles of a material emitted on the next step: at a place, at a speed — `count` of them, their speeds spread by up to `spread` m/s each way, the same spread every run", parameters_particles_emit, "json", meng::agent::control::Cost::instant, "particles.seek to the frame before it took effect", false, false, false, examples_particles_emit, "", next_particles_emit},
+    {{"particles.step", openas::Effect::reversible, false}, "Steps the cloud: flight, the world's surfaces met, one tick of matter's laws", parameters_particles_step, "json", meng::agent::control::Cost::bounded, "particles.seek to the frame it began at", false, false, false, examples_particles_step, "", next_particles_step},
+    {{"particles.seek", openas::Effect::reversible, false}, "Returns to a frame within the history kept, bit for bit (a copy of the cloud and the emissions since, played again); what is stepped from there is a new branch", parameters_particles_seek, "json", meng::agent::control::Cost::bounded, "none within the cloud: what came after the frame is another branch's", false, false, false, examples_particles_seek, "", next_particles_seek},
+    {{"particles.branch", openas::Effect::read, false}, "What would be: the cloud some steps ahead, particles emitted first if `at` and `material` are given (as particles.emit takes them), observed as particles.observe does; the cloud itself untouched", parameters_particles_branch, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_particles_branch},
 }};
 
 inline constexpr std::array<std::string_view, 3> steps_see_what_is_in_flight{{
@@ -108,13 +108,13 @@ inline constexpr std::array<std::string_view, 3> steps_go_back_and_try_otherwise
     "{\"op\":\"particles.seek\",\"frame\":10}",
     "{\"op\":\"particles.observe\"}",
 }};
-inline constexpr std::array<mlibs::control::Task, 4> guide_tasks{{
+inline constexpr std::array<meng::agent::control::Task, 4> guide_tasks{{
     {"see-what-is-in-flight", "Read the cloud, then the first particles and those near the middle", steps_see_what_is_in_flight, "Ask `subjects` first: the subject `particles` says what it can do (observation within a budget, control, time, preview) and what it cannot yet (causes, the source of what it puts out, history). `particles.observe` gives the frame, the fingerprint, how many are in flight by material, what struck the world's surfaces in the last step (fastest first) and how many things matter's laws did. `particles.list` gives particles in the order emitted, a page at a time with `first` and `most`, and `particles.near` a place gives the nearest first. Each particle says its material, place, velocity, age, life left and temperature in kelvin."},
     {"throw-sparks", "Emit hot iron sparks, step a second, and read what struck the world and how hot they are now", steps_throw_sparks, "`particles.emit` gives particles of a material of the world's definition (`iron`, `stone`, `water` …) on the next step: where, how fast, how hot, how many, and a `spread` of their speeds, the same spread every time at the same frame. Its answer says the frame from which the cloud shows them (`effective`). `particles.step` plays it on: they fly, strike the world's surfaces (bouncing by their material), cool or heat in the air and beside each other by matter's laws, and are gone when their life is over. What struck the world is a step's output: read `particles.observe` after `particles.step`, and step past `effective` before judging an emission. A refusal says why (no such material, a count or a frame out of range) and what to ask next: do not repeat it."},
     {"ask-before-emitting", "See what an emission would do a second ahead, the cloud itself untouched", steps_ask_before_emitting, "Before emitting, ask `particles.branch` with the same emission: the cloud some steps ahead, itself untouched. Compare branches rather than trying one and seeking back. The same requests give the same fingerprint, on every platform: run a sequence twice and compare."},
     {"go-back-and-try-otherwise", "Step on, return to an earlier frame and run from there as a new branch", steps_go_back_and_try_otherwise, "To try otherwise, `particles.seek` back to a frame within the history kept: what is stepped from there is a new branch, and a seek reaches a frame's fingerprint again exactly."},
 }};
-inline constexpr mlibs::control::Guide guide{"Read a cloud of particles in flight — where each is, what it is made of, how hot — and what struck the world, find those near a place, emit more, step it, return to a frame, and ask what would be. Places are metres, `[x, y, z]` with y up. Why a particle is as it is as a record, which law cooled it and which strike turned it, comes with the kernels' record of causes. What it looks like is the world's look (`Look::shade()` over the cloud's state) drawn by `mrender.particle`; what a strike sounds like is the audio engine's.", guide_tasks};
+inline constexpr meng::agent::control::Guide guide{"Read a cloud of particles in flight — where each is, what it is made of, how hot — and what struck the world, find those near a place, emit more, step it, return to a frame, and ask what would be. Places are metres, `[x, y, z]` with y up. Why a particle is as it is as a record, which law cooled it and which strike turned it, comes with the kernels' record of causes. What it looks like is the world's look (`Look::shade()` over the cloud's state) drawn by `mrender.particle`; what a strike sounds like is the audio engine's.", guide_tasks};
 }  // namespace meng::particles::agent
 
 // The listing (particles.ops.json), as written beside this file, after its mark (mlibs.apart: data a page

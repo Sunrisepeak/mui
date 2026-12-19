@@ -115,7 +115,7 @@ UTest cases{"example.headless-and-agent", [] {
     };
 
     "a recorded session replays exactly"_test = [] {
-        mlibs::session::Session session;
+        meng::agent::session::Session session;
         std::uint64_t end = 0;
         {
             App a(HeadlessLevel::pixels);

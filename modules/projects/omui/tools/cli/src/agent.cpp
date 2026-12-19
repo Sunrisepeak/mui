@@ -12,10 +12,10 @@ Value run_for_agent(std::string_view command, const Value& args) {
     // The operation asked of the subject `omui` as any entry asks it: one request, its records (what it wrote) and
     // its exit code; what it said went wrong, from its error record.
     Project project;
-    mlibs::agent::SubjectSession session({&project});
+    meng::agent::SubjectSession session({&project});
     Value request = args.map() ? args : Value(Value::Map{});
     request.set("op", std::string(command));
-    const mlibs::agent::Answered answered = mlibs::agent::answer_to(session, request.json());
+    const meng::agent::Answered answered = meng::agent::answer_to(session, request.json());
     std::string written, said;
     for (const std::string& record : answered.records) {
         const auto parsed = parse_json(record);
@@ -78,8 +78,8 @@ int agent(std::vector<std::string> words, const std::optional<std::string>& dir_
 }
 
 Reached::Reached(std::string_view program, std::span<const Verbs> more) : through_(std::format("{} agent <operation> <app>", program)) {
-    const auto add = [&](std::string_view name, std::span<const mlibs::control::CatalogEntry> operations, mlibs::control::Guide guide, std::string_view listing) {
-        subjects_.push_back(std::make_unique<mlibs::agent::CatalogSubject>(name, "openmui.tree@0.1", operations, guide, listing));
+    const auto add = [&](std::string_view name, std::span<const meng::agent::control::CatalogEntry> operations, meng::agent::control::Guide guide, std::string_view listing) {
+        subjects_.push_back(std::make_unique<meng::agent::CatalogSubject>(name, "openmui.tree@0.1", operations, guide, listing));
     };
     add("ui", agent::catalog, agent::guide, agent::listing);
     add("generate", agent::generate::catalog, agent::generate::guide, agent::generate::listing);
@@ -87,13 +87,13 @@ Reached::Reached(std::string_view program, std::span<const Verbs> more) : throug
     for (const Verbs& verbs : more) add(verbs.name, verbs.operations, verbs.guide, verbs.listing);
 }
 
-std::vector<mlibs::agent::Carried> Reached::carried() const {
-    std::vector<mlibs::agent::Carried> out;
+std::vector<meng::agent::Carried> Reached::carried() const {
+    std::vector<meng::agent::Carried> out;
     for (const auto& subject : subjects_) out.push_back({subject.get(), through_});
     return out;
 }
 
-int serve_mcp(const mlibs::agent::Arguments& a, std::ostream& err, std::span<const Verbs> more) {
+int serve_mcp(const meng::agent::Arguments& a, std::ostream& err, std::span<const Verbs> more) {
     // The protocol is this process's standard streams, whatever `out` is.
     mcp::ServerOptions o;
     if (auto v = a.value("app")) o.app = *v;
@@ -159,9 +159,9 @@ int run(std::span<const std::string> argv, std::ostream& out, std::ostream& err)
     // A running application's catalogs carried: `omui find` and `omui describe` cover them, each operation's
     // command `omui agent <operation> <app>`.
     const Reached reached("omui");
-    mlibs::agent::SubjectSession session({&project}, {.carried = reached.carried(), .command_line = true});
+    meng::agent::SubjectSession session({&project}, {.carried = reached.carried(), .command_line = true});
     const std::vector<std::string_view> viewed(words.begin(), words.end());
-    return mlibs::agent::command_line(
+    return meng::agent::command_line(
         session, viewed, out, err,
         {.product = "omui",
          .version = "0.1.0",

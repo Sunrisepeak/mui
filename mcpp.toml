@@ -22,10 +22,11 @@
 [workspace]
 members = [
     "spec",
-    "modules/base/control",
-    "modules/base/control/gen",
-    "modules/base/agent",
-    "modules/base/agent/cts",
+    "modules/projects/magent/modules/control",
+    "modules/base/ops",
+    "modules/projects/magent",
+    "modules/projects/magent/modules/cts",
+    "modules/projects/magent/tools/devtools",
     "modules/base/build",
     "modules/base/compose",
     "modules/base/cts",

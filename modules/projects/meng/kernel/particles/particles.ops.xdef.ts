@@ -2,7 +2,7 @@
 // in 3D as a carrier of matter — read what is in flight and what struck what, find those near a place, emit
 // more, step, return to a frame, ask what would be. ops-gen makes the table (src/agent/catalog.cppm) and
 // the listings (src/agent/particles.ops.json, particles.ops.md); effects are openas's, admission is
-// mlibs.control's. A particle is named by its id (a number, in the order emitted); a material by its name in
+// meng.agent.control's. A particle is named by its id (a number, in the order emitted); a material by its name in
 // the world's definition of matter; places are metres, [x, y, z] with y up.
 import { defineOps } from "mlibs/define";
 

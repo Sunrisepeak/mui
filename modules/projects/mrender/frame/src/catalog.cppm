@@ -3,14 +3,14 @@
 export module mrender.frame:catalog;
 
 import std;
-import mlibs.control;
+import meng.agent.control;
 
 export namespace mrender {
 
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_frame_capture{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_frame_capture{{
     {"region", "json", "[x, y, width, height] in the frame's pixels (the whole frame when none is given)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_frame_at{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_frame_at{{
     {"at", "json", "[x, y] in the frame's pixels", false},
 }};
 inline constexpr std::array<std::string_view, 1> examples_frame_layers{{
@@ -24,10 +24,10 @@ inline constexpr std::array<std::string_view, 1> examples_frame_at{{
 }};
 
 // See which layers a frame is made of, take its pixels, and go from a pixel back to what drew it. Ask `subjects` first: the subject `frame` says what it can do (observation, the source of what it puts out) and what it cannot, control and time, which are its producers' (`ui`, `world`) and so is changing what is drawn. Vectors (a layer as SVG) are the display list's: `mrender.vector`'s SVG writer, and omui's `ui.capture` with `format: "svg"`.
-inline constexpr std::array<mlibs::control::CatalogEntry, 3> catalog{{
-    {{"frame.layers", openas::Effect::read, false}, "The frame's size, its pixels' hash, and its layers from the back: each one's name, how much it drew, what it could not draw, whether it keeps what drew each pixel", {}, "json", mlibs::control::Cost::instant, "", false, false, false, examples_frame_layers},
-    {{"frame.capture", openas::Effect::read, false}, "The pixels as drawn — the whole frame or a region of it — as a PNG in base64; at most 4 megapixels a request", parameters_frame_capture, "json", mlibs::control::Cost::frame, "", false, false, false, examples_frame_capture},
-    {{"frame.at", openas::Effect::read, false}, "What drew a pixel: its colour, and the chain from it back — the topmost layer that keeps what drew each pixel, and that layer's object there; of a layer in three dimensions also the instance, its mesh and material, the cluster, the triangle, the depth and the normal", parameters_frame_at, "json", mlibs::control::Cost::instant, "", false, false, false, examples_frame_at},
+inline constexpr std::array<meng::agent::control::CatalogEntry, 3> catalog{{
+    {{"frame.layers", openas::Effect::read, false}, "The frame's size, its pixels' hash, and its layers from the back: each one's name, how much it drew, what it could not draw, whether it keeps what drew each pixel", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_frame_layers},
+    {{"frame.capture", openas::Effect::read, false}, "The pixels as drawn — the whole frame or a region of it — as a PNG in base64; at most 4 megapixels a request", parameters_frame_capture, "json", meng::agent::control::Cost::frame, "", false, false, false, examples_frame_capture},
+    {{"frame.at", openas::Effect::read, false}, "What drew a pixel: its colour, and the chain from it back — the topmost layer that keeps what drew each pixel, and that layer's object there; of a layer in three dimensions also the instance, its mesh and material, the cluster, the triangle, the depth and the normal", parameters_frame_at, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_frame_at},
 }};
 
 inline constexpr std::array<std::string_view, 1> steps_see_what_the_frame_is_made_of{{
@@ -40,12 +40,12 @@ inline constexpr std::array<std::string_view, 2> steps_look_at_the_pixels{{
 inline constexpr std::array<std::string_view, 1> steps_ask_what_drew_a_pixel{{
     "{\"op\":\"frame.at\",\"at\":[30,70]}",
 }};
-inline constexpr std::array<mlibs::control::Task, 3> guide_tasks{{
+inline constexpr std::array<meng::agent::control::Task, 3> guide_tasks{{
     {"see-what-the-frame-is-made-of", "Read the frame's size and its layers from the back", steps_see_what_the_frame_is_made_of, "`frame.layers` gives the size, the pixels' hash and the layers from the back. A layer that reports missing images or glyphs, or effects skipped, did not draw all it was asked to: say so before judging the picture. Compare by hash first: two frames with the same hash are the same picture, and no pixels need be read. After a change made through a producer's subject, the frame's hash changes only if the picture did."},
     {"look-at-the-pixels", "Take a corner of the frame as a picture", steps_look_at_the_pixels, "Read the part in question: `frame.capture` with a `region`; the whole frame only when the whole is in question (at most 4 megapixels a request). What an agent reviews is what a person sees: the capture is the target's own pixels, not a second rendering."},
     {"ask-what-drew-a-pixel", "Go from a pixel back to the layer and the object that drew it", steps_ask_what_drew_a_pixel, "For \"what is this?\", `frame.at` a pixel gives its colour and the chain back: the layer, and that layer's object. Take the object to its producer: an interface's object is a node (`ui.drew` at the same place says which, and where it was built), a world's an entity. An empty chain means no object drew there (a background, or a layer that keeps no ids); `frame.layers` says which layers keep them."},
 }};
-inline constexpr mlibs::control::Guide guide{"See which layers a frame is made of, take its pixels, and go from a pixel back to what drew it. Ask `subjects` first: the subject `frame` says what it can do (observation, the source of what it puts out) and what it cannot, control and time, which are its producers' (`ui`, `world`) and so is changing what is drawn. Vectors (a layer as SVG) are the display list's: `mrender.vector`'s SVG writer, and omui's `ui.capture` with `format: \"svg\"`.", guide_tasks};
+inline constexpr meng::agent::control::Guide guide{"See which layers a frame is made of, take its pixels, and go from a pixel back to what drew it. Ask `subjects` first: the subject `frame` says what it can do (observation, the source of what it puts out) and what it cannot, control and time, which are its producers' (`ui`, `world`) and so is changing what is drawn. Vectors (a layer as SVG) are the display list's: `mrender.vector`'s SVG writer, and omui's `ui.capture` with `format: \"svg\"`.", guide_tasks};
 }  // namespace mrender
 
 // The listing (frame.ops.json), as written beside this file, after its mark (mlibs.apart: data a page

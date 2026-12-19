@@ -39,14 +39,14 @@ omui.agent    = { path = "../../agent" }  # the endpoint, through the agent surf
 mrender.cells = { path = "../../../mrender/cells" }
 mlibs.text    = { path = "../../../../content/text" }  # the cell measure, its own
 mlibs.compose = { path = "../../../../base/compose" }
-mlibs.agent   = { path = "../../../../base/agent" }
-mlibs.control = { path = "../../../../base/control" }
+meng.agent   = { path = "../../../magent" }
+"meng.agent.control" = { path = "../../../magent/modules/control" }
 mlibs.utils   = { path = "../../../../base/utils" }
 openlifa.openas = "0.2.1"
 mcpplibs.os   = "0.4.14"  # raw keys, the terminal's size, the standard streams
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"
-mlibs.agent.cts = { path = "../../../../base/agent/cts" }  # the agent contract's suite on the terminal's subject
+meng.agent.cts = { path = "../../../magent/modules/cts" }  # the agent contract's suite on the terminal's subject
 omui.ui.base  = { path = "../../components/base" }         # the components a window shows, in cells
 mlibs.image   = { path = "../../../../base/image" }         # its decoder's slot, absent here as in a terminal's program

@@ -1,7 +1,7 @@
 == omui.semantic
 export import omui.core;
 export import omui.view;
-export import mlibs.session;
+export import meng.agent.session;
 export import :query;
 export import :tree;
 export import :session;
@@ -103,7 +103,7 @@ namespace omui::semantic {
 == omui.semantic:session
 namespace omui::semantic {
   class Recorder {
-    Recorder(Tree& tree, mlibs::session::Session& session);
+    Recorder(Tree& tree, meng::agent::session::Session& session);
     FrameOutput frame(const FrameInput& input = {…});
     Envelope act(std::string_view id, std::string_view action, const Invocation& call = {…});
     void checkpoint(std::string_view label = {…});
@@ -118,14 +118,14 @@ namespace omui::semantic {
     [[nodiscard]] bool ok() const noexcept;
   };
   class Player {
-    Player(Tree& tree, const mlibs::session::Session& session);
+    Player(Tree& tree, const meng::agent::session::Session& session);
     const ReplayReport& advance_to(double time);
     const ReplayReport& finish();
     [[nodiscard]] bool done() const noexcept;
     [[nodiscard]] double position() const noexcept;
     [[nodiscard]] const ReplayReport& report() const noexcept;
   };
-  [[nodiscard]] ReplayReport replay(Tree& tree, const mlibs::session::Session& session, double until = std::numeric_limits<double>::infinity());
+  [[nodiscard]] ReplayReport replay(Tree& tree, const meng::agent::session::Session& session, double until = std::numeric_limits<double>::infinity());
 }
 == omui.semantic:tree
 namespace omui::semantic {

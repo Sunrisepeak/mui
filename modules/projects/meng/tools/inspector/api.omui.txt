@@ -7,7 +7,7 @@ namespace meng::inspector {
   using namespace omui;
   struct Options {
     std::string app;
-    std::filesystem::path directory = agent::default_directory();
+    std::filesystem::path directory = omui::agent::default_directory();
     seconds poll{…};
     std::string self = "org.openmui.inspector";
   };
@@ -43,20 +43,20 @@ namespace meng::inspector {
 }
 == meng.inspector:catalog
 namespace meng::inspector {
-  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_cellular_inspect{…};
-  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_cellular_load{…};
-  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_cellular_configure{…};
-  inline constexpr std::array<mlibs::control::Parameter, 5> parameters_cellular_paint{…};
-  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_cellular_advance{…};
-  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_cellular_seek{…};
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_cellular_reset{…};
-  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_cellular_play{…};
-  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_motion_open{…};
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_motion_seek{…};
-  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_motion_at{…};
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_motion_knobs{…};
-  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_motion_set{…};
-  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_motion_save{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_cellular_inspect{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_cellular_load{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_cellular_configure{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_cellular_paint{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_cellular_advance{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_cellular_seek{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_cellular_reset{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_cellular_play{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_motion_open{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_motion_seek{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_motion_at{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_motion_knobs{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_motion_set{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_motion_save{…};
   inline constexpr std::array<std::string_view, 1> examples_cellular_describe{…};
   inline constexpr std::array<std::string_view, 1> examples_cellular_snapshot{…};
   inline constexpr std::array<std::string_view, 1> examples_cellular_project{…};
@@ -71,14 +71,14 @@ namespace meng::inspector {
   inline constexpr std::array<std::string_view, 1> examples_motion_knobs{…};
   inline constexpr std::array<std::string_view, 1> examples_motion_set{…};
   inline constexpr std::array<std::string_view, 1> examples_motion_undo{…};
-  inline constexpr std::array<mlibs::control::CatalogEntry, 22> catalog{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 22> catalog{…};
   inline constexpr std::array<std::string_view, 2> steps_read_the_field{…};
   inline constexpr std::array<std::string_view, 1> steps_edit_the_rules{…};
   inline constexpr std::array<std::string_view, 4> steps_paint_step_and_look{…};
   inline constexpr std::array<std::string_view, 2> steps_go_back_and_save{…};
   inline constexpr std::array<std::string_view, 6> steps_tune_a_motion{…};
-  inline constexpr std::array<mlibs::control::Task, 5> guide_tasks{…};
-  inline constexpr mlibs::control::Guide guide{…};
+  inline constexpr std::array<meng::agent::control::Task, 5> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
 }
 namespace meng::inspector {
   inline constexpr std::string_view listing{…};
@@ -121,7 +121,7 @@ namespace meng::inspector {
     ~Connection();
     Connection(const Connection&) = delete;
     Connection& operator=(const Connection&) = delete;
-    [[nodiscard]] std::vector<agent::EndpointInfo> applications() const;
+    [[nodiscard]] std::vector<omui::agent::EndpointInfo> applications() const;
     [[nodiscard]] const std::filesystem::path& directory() const noexcept;
     std::expected<void, std::string> open(std::string_view app);
     void close();

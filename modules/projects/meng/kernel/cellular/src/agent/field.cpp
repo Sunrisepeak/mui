@@ -2,7 +2,7 @@ module meng.cellular.agent;
 
 import std;
 import openas;
-import mlibs.agent;
+import meng.agent;
 import mlibs.hash;
 import mlibs.json;
 
@@ -165,7 +165,7 @@ std::string Field::observed(const FieldState& state, std::int64_t frame, Tile re
     return out + std::format("],\"more\":{}}}", channels - shown);
 }
 
-void Field::operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) {
+void Field::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
     const auto invalid = [&](std::string_view why) { answer.fail(openas::error_code::invalid_argument, why); };
     const FieldState& state = timeline_.state();
     const auto channel_of = [&]() -> std::optional<std::uint32_t> {
@@ -285,7 +285,7 @@ void Field::operate(std::string_view operation, const mlibs::agent::Request& req
                 wrote += std::format("{}{{\"channel\":{},\"value\":{}}}", written ? "," : "", edit->edit.channels[written], edit->edit.values[written]);
             out += std::format("{}{{\"frame\":{},\"kind\":\"{}\",\"wrote\":[{}],\"region\":[{},{},{},{}],\"by\":{{\"kind\":\"{}\",\"name\":{}}}}}", said ? "," : "", edit->frame,
                                edit_kind_names[static_cast<std::size_t>(edit->edit.kind)], wrote, region.x, region.y, region.width, region.height, openas::name(edit->actor.kind),
-                               mlibs::agent::json_text(edit->actor.name));
+                               meng::agent::json_text(edit->actor.name));
             ++said;
         }
         return answer.data(out + std::format("],\"kept\":{}}}", edits_.size()));

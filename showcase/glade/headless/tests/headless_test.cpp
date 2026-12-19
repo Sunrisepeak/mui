@@ -3,14 +3,14 @@
 // is and the goals, no picture — meets the goals by trying the hand on branches of the future and doing the first
 // that works, and each answer says why, back to the hand.
 import std;
-import mlibs.agent;
+import meng.agent;
 import mlibs.json;
 import openas;
 import showcase.glade.headless;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace agent = mlibs::agent;
+namespace agent = meng::agent;
 
 namespace {
 

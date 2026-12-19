@@ -8,7 +8,7 @@ import omui.agent;
 import omui.generate;
 import omui.viewdoc;
 import omui.ui.base;
-import mlibs.agent;
+import meng.agent;
 import mlibs.image;
 import mcpplibs.mtest;
 
@@ -238,7 +238,7 @@ static UTest cases{"generation", [] {
 
     "the design shown in place (G8): the replay it ships played in it, each step under its caption and who made it, as it ships at the end"_test = [] {
         Page page;
-        mlibs::agent::Replay replay{.doc = "How the plan page was designed", .subject = "org.example.plan", .branch = "main"};
+        meng::agent::Replay replay{.doc = "How the plan page was designed", .subject = "org.example.plan", .branch = "main"};
         replay.steps.push_back({.caption = "1/3 · the plan", .actor = "agent:designer", .seconds = 1, .texts = {{"app/main.ts", "Basic plan"}}, .node = "main/plan"});
         replay.steps.push_back({.caption = "2/3 · its price", .actor = "agent:designer", .seconds = 1, .texts = {{"app/main.ts", "Basic plan · $4"}}});
         replay.steps.push_back({.caption = "3/3 · in the person's words", .actor = "person:developer", .seconds = 1, .texts = {{"app/main.ts", "Your plan · $4"}}});
@@ -246,7 +246,7 @@ static UTest cases{"generation", [] {
         std::vector<std::string> ran;
         const auto words = [&](std::string_view said) { page.rt.mount("main", text({.id = "plan", .text = std::string(said)})); };
         generate::Generation generation(page.rt, {.openness = generate::Openness::off,
-                                                  .replay = mlibs::agent::write_replay(replay),
+                                                  .replay = meng::agent::write_replay(replay),
                                                   .replay_file = "plan.replay.xdef.json",
                                                   .show = [&](const std::map<std::string, std::string>& texts) -> std::expected<void, std::string> {
                                                       ran.push_back(texts.at("app/main.ts"));
@@ -332,11 +332,11 @@ static UTest cases{"generation", [] {
 
     "a step that does not run stops the replay where it is, says why, and the application is as it ships"_test = [] {
         Page page;
-        mlibs::agent::Replay replay{.subject = "org.example.plan"};
+        meng::agent::Replay replay{.subject = "org.example.plan"};
         replay.steps.push_back({.caption = "1/2 · the plan", .actor = "agent:designer", .seconds = 1, .texts = {{"app/main.ts", "Basic plan"}}});
         replay.steps.push_back({.caption = "2/2 · broken", .actor = "agent:designer", .seconds = 1, .texts = {{"app/main.ts", "broken"}}});
         bool restored = false;
-        generate::Generation generation(page.rt, {.replay = mlibs::agent::write_replay(replay),
+        generate::Generation generation(page.rt, {.replay = meng::agent::write_replay(replay),
                                                   .show = [&](const std::map<std::string, std::string>& texts) -> std::expected<void, std::string> {
                                                       if (texts.at("app/main.ts") == "broken") return std::unexpected(std::string("app/main.ts:1:1: does not run"));
                                                       return {};

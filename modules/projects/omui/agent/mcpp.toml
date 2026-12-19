@@ -36,9 +36,9 @@ omui.semantic = { path = "../semantic" }
 # The native modules' catalogue, for the API an application describes (:api).
 omui.native   = { path = "../native" }
 mlibs.utils    = { path = "../../../base/utils" }
-mlibs.control  = { path = "../../../base/control" }
+"meng.agent.control"  = { path = "../../magent/modules/control" }
 # The endpoint (where agents find a program and talk to it) is the agent kernel's (D-173).
-mlibs.agent    = { path = "../../../base/agent" }
+meng.agent    = { path = "../../magent" }
 mlibs.compose  = { path = "../../../base/compose" }  # the slot its endpoint and captures are installed at (:service)
 # :subject — the interface among a process's subjects: the kernel's requests (openas actors) read and its records written.
 mlibs.json     = { path = "../../../base/json" }
@@ -59,7 +59,7 @@ mlibs.text.harfbuzz = { path = "../../../content/text/harfbuzz" }  # the shaper 
 # Tests are mtest's (D-147).
 mcpplibs.mtest = "0.11.6"
 # contract_test: the agent contract's suite on the interface as a subject (D-174).
-mlibs.agent.cts = { path = "../../../base/agent/cts" }
+meng.agent.cts = { path = "../../magent/modules/cts" }
 # state_test, contract_test: pages of the official components (text_box, toggle, slider).
 omui.ui.base = { path = "../components/base" }
 mlibs.cts = { path = "../../../base/cts" }

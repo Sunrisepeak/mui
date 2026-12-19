@@ -2,7 +2,7 @@ module mrender.frame;
 
 import std;
 import openas;
-import mlibs.agent;
+import meng.agent;
 import mlibs.base64;
 import mlibs.hash;
 import mlibs.image;
@@ -26,7 +26,7 @@ std::uint64_t FrameSubject::state_hash() const {
     return hash.value();
 }
 
-void FrameSubject::operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) {
+void FrameSubject::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
     const auto invalid = [&](std::string_view why) { answer.fail(openas::error_code::invalid_argument, why); };
     if (before_) before_();
     const int width = target_ ? target_->width() : 0, height = target_ ? target_->height() : 0;
@@ -37,7 +37,7 @@ void FrameSubject::operate(std::string_view operation, const mlibs::agent::Reque
             bool first = true;
             for (const LayerReport& layer : frame_->report().layers) {
                 out += std::format("{}{{\"name\":{},\"commands\":{},\"rows\":{},\"ids\":{},\"missing\":{{\"images\":{},\"glyphs\":{},\"effects\":{},\"external\":{}}}}}",
-                                   first ? "" : ",", mlibs::agent::json_text(layer.name), layer.report.commands, layer.report.rows, layer.object_ids,
+                                   first ? "" : ",", meng::agent::json_text(layer.name), layer.report.commands, layer.report.rows, layer.object_ids,
                                    layer.report.missing_images, layer.report.missing_glyphs, layer.report.effects_skipped, layer.report.external_skipped);
                 first = false;
             }
@@ -78,7 +78,7 @@ void FrameSubject::operate(std::string_view operation, const mlibs::agent::Reque
                                       static_cast<int>(pixel.b), static_cast<int>(pixel.a));
         const PixelSource source = frame_ ? frame_->at(static_cast<int>(*x), static_cast<int>(*y)) : PixelSource{};
         if (source.layer >= 0) {
-            out += std::format("{{\"layer\":{},\"index\":{},\"object\":{}", mlibs::agent::json_text(frame_->report().layers[static_cast<std::size_t>(source.layer)].name),
+            out += std::format("{{\"layer\":{},\"index\":{},\"object\":{}", meng::agent::json_text(frame_->report().layers[static_cast<std::size_t>(source.layer)].name),
                                source.layer, source.object);
             // What the layer itself knows of it (a 3D layer: the instance, the cluster, the triangle).
             std::string more;

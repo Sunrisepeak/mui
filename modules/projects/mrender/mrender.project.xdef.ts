@@ -10,7 +10,7 @@ export default defineProject({
     tier: "foundation",
     layer: 1,
     repository: "https://github.com/meng-engine/mrender",
-    dependsOn: ["mlibs"],
+    dependsOn: ["mlibs", "magent"],
     // What the lint keeps of its paths (design 2026-12-17 §5.1), each a path of this repository.
     lint: {
         // The renderer is of gfx; its text as the renderer draws it, above mlibs.text, of content (D-82).

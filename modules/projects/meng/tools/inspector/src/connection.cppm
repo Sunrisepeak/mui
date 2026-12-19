@@ -27,7 +27,7 @@ public:
     Connection& operator=(const Connection&) = delete;
 
     // The applications that listen in the directory.
-    [[nodiscard]] std::vector<agent::EndpointInfo> applications() const;
+    [[nodiscard]] std::vector<omui::agent::EndpointInfo> applications() const;
     [[nodiscard]] const std::filesystem::path& directory() const noexcept;
 
     std::expected<void, std::string> open(std::string_view app);

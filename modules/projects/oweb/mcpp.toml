@@ -15,7 +15,7 @@ repo        = "https://github.com/Sunrisepeak/mui"
 maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "product: the oweb framework and command, a project of its own on omui (D-275)"
 kind = "tool"
-reexports = ["mlibs.agent", "mlibs.delivery", "oweb.shell"]  # what its interface re-exports (lint module-closure)
+reexports = ["meng.agent", "mlibs.delivery", "oweb.shell"]  # what its interface re-exports (lint module-closure)
 agent = "tool"
 
 # Declared data this package owns (xdef, D-209): a site's configuration (oweb.config.ts, defineSite) and the two
@@ -35,10 +35,10 @@ main = "src/main.cpp"
 sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
 
 [dependencies]
-# The command is the subject `site` behind the tool kernel's entries (mlibs.agent:host, T0).
-mlibs.agent    = { path = "../../base/agent" }
+# The command is the subject `site` behind the tool kernel's entries (meng.agent:host, T0).
+meng.agent    = { path = "../magent" }
 mlibs.delivery = { path = "../../base/delivery" }  # the delivery manifest and its budgets (ST6)
-mlibs.control.gen = { path = "../../base/control/gen" }  # a catalog's reference page, generated at each build (ST3)
+mlibs.ops = { path = "../../base/ops" }  # a catalog's reference page, generated at each build (ST3)
 mlibs.json     = { path = "../../base/json" }
 mlibs.image    = { path = "../../base/image" }  # a page's pictures read as its frame is drawn: their sizes are the page's
 mlibs.utils    = { path = "../../base/utils" }  # mlibs.names: the nearest field for a mistyped one

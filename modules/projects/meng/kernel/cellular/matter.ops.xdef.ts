@@ -2,7 +2,7 @@
 // with matter on the lattice in matter's own words — materials by name, channels in their units, laws by name
 // and by their place in the definition — beside the field's own operations (field.ops.xdef.ts), which keep
 // time: field.step, field.seek. ops-gen makes the table (src/matter/agent/catalog.cppm) and the listings
-// (matter.ops.json, matter.ops.md); effects are openas's, admission is mlibs.control's.
+// (matter.ops.json, matter.ops.md); effects are openas's, admission is meng.agent.control's.
 import { defineOps } from "mlibs/define";
 
 export default defineOps({

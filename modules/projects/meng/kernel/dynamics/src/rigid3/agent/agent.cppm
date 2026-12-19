@@ -4,7 +4,7 @@
 // steps it, returns to a frame, and asks what would be — the same requests, the same bits.
 //
 //     dynamics::rigid3::agent::Scene scene(std::move(*world));
-//     mlibs::agent::SubjectSession session({&scene});
+//     meng::agent::SubjectSession session({&scene});
 //     // → {"op":"rigid3.push","body":1,"impulse":[0,400,0]}   → {"op":"rigid3.step","steps":30}   → {"op":"rigid3.observe"}
 //
 // Time: the world is not a value to copy every step, so its history is a checkpoint (the world's image) every
@@ -19,8 +19,8 @@ export module meng.dynamics.rigid3.agent;
 
 import std;
 import openas;
-import mlibs.agent;
-import mlibs.control;
+import meng.agent;
+import meng.agent.control;
 import mlibs.json;
 import meng.dynamics.rigid3;
 export import :catalog;
@@ -33,7 +33,7 @@ struct Options {
     std::int64_t most_steps = 3600;  // a request's most
 };
 
-class Scene final : public mlibs::agent::Subject {
+class Scene final : public meng::agent::Subject {
 public:
     // The world as it is: its step count is the first frame, the history's first checkpoint.
     explicit Scene(World world, Options options = {});
@@ -47,14 +47,14 @@ public:
     // ── the world as a subject ────────────────────────────────────────
     [[nodiscard]] std::string_view name() const noexcept override { return "rigid3"; }
     [[nodiscard]] std::string_view interface_name() const noexcept override { return "meng.dynamics.rigid3@0.1"; }
-    [[nodiscard]] mlibs::agent::Capabilities capabilities() const noexcept override {
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override {
         return {.observation = true, .budget = true, .control = true, .time = true, .causes = false, .provenance = false, .preview = true, .history = false};
     }
-    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override { return catalog; }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return catalog; }
     [[nodiscard]] std::string_view listing() const noexcept override { return meng::dynamics::rigid3::agent::listing; }
-    [[nodiscard]] mlibs::control::Guide guide() const noexcept override { return meng::dynamics::rigid3::agent::guide; }
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override { return meng::dynamics::rigid3::agent::guide; }
     [[nodiscard]] std::uint64_t state_hash() const override { return world_.state_hash(); }
-    void operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
 
 private:
     // What an agent gives the world, before the step from `frame`: an impulse on a body, a joint's motor driven,

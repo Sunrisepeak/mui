@@ -50,7 +50,7 @@ int run_program(std::string_view step, std::string_view program, std::vector<std
 // The film (design.film): the application, with the designer, makes the frames and the description — the
 // development player (Meng Studio's, found in the project as omui dev finds it, or on PATH) — and the engine's
 // video toolkit encodes them, as a program (`meng video render`); without it the frames stay where they were made.
-int design_film(const mlibs::agent::Arguments& a, std::ostream& out, std::ostream& err) {
+int design_film(const meng::agent::Arguments& a, std::ostream& out, std::ostream& err) {
     const std::string branch = a.value("branch").value_or("");
     const auto app = std::filesystem::current_path();
     const auto frames = app / ".omui" / "design" / "film" / (branch.empty() ? std::string("head") : branch);
@@ -80,7 +80,7 @@ int design_film(const mlibs::agent::Arguments& a, std::ostream& out, std::ostrea
 }
 
 // One of the catalog's operations, its records to `out` and what went wrong to `err`; the exit code.
-int operation(std::string_view op, const mlibs::agent::Arguments& a, std::ostream& out, std::ostream& err) {
+int operation(std::string_view op, const meng::agent::Arguments& a, std::ostream& out, std::ostream& err) {
     const std::string_view name = op.substr(op.starts_with("mstudio.") ? 8 : 0);
     if (name == "design.sync") return design_sync(mcpplibs::os::fs::from_utf8(a.value("dir").value_or(".")), true, out, err);
     if (name == "design.film") return design_film(a, out, err);
@@ -93,15 +93,15 @@ int operation(std::string_view op, const mlibs::agent::Arguments& a, std::ostrea
 
 std::span<const omui::cli::Verbs> designer_verbs() noexcept { return carried; }
 
-void Studio::operate(std::string_view op, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) {
+void Studio::operate(std::string_view op, const meng::agent::Request& request, meng::agent::Answer& answer) {
     // What holds the terminal (a server) writes to it as it goes and answers its exit code.
     if (const auto entry = std::ranges::find(ops::catalog, op, [](const auto& e) { return e.operation.name; }); entry != ops::catalog.end() && entry->terminal) {
-        const int code = operation(op, mlibs::agent::Arguments(request), live_out ? *live_out : std::cout, live_errors ? *live_errors : std::cerr);
+        const int code = operation(op, meng::agent::Arguments(request), live_out ? *live_out : std::cout, live_errors ? *live_errors : std::cerr);
         if (code != 0) return answer.fail("failed", std::format("{} ended with {}", op, code), code);
         return answer.result(0);
     }
     std::ostringstream out, err;
-    const int code = operation(op, mlibs::agent::Arguments(request), out, err);
+    const int code = operation(op, meng::agent::Arguments(request), out, err);
     // Each record it wrote is a data record of the answer; anything else, its text.
     std::istringstream lines(out.str());
     std::string text;
@@ -134,9 +134,9 @@ int run(std::span<const std::string> argv, std::ostream& out, std::ostream& err)
     studio.live_errors = &err;
     // A running application's catalogs carried, the designer's among them: `mstudio find` and `describe` cover them.
     const omui::cli::Reached reached("mstudio", carried);
-    mlibs::agent::SubjectSession session({&studio}, {.carried = reached.carried(), .command_line = true});
+    meng::agent::SubjectSession session({&studio}, {.carried = reached.carried(), .command_line = true});
     const std::vector<std::string_view> viewed(words.begin(), words.end());
-    return mlibs::agent::command_line(
+    return meng::agent::command_line(
         session, viewed, out, err,
         {.product = "mstudio",
          .version = "0.1.0",

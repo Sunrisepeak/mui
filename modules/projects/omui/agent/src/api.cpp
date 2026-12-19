@@ -5,7 +5,7 @@ import std;
 import omui.core;
 import omui.view;
 import omui.native;
-import mlibs.control;
+import meng.agent.control;
 
 namespace omui::agent {
 
@@ -13,7 +13,7 @@ namespace {
 
 // A catalog's operations as data: name, effect, summary, parameters (type,
 // optional) — what an agent may do, beside what it may build with.
-Value operations_of(std::span<const mlibs::control::CatalogEntry> catalog) {
+Value operations_of(std::span<const meng::agent::control::CatalogEntry> catalog) {
     Value::List out;
     for (const auto& entry : catalog) {
         Value parameters(Value::Map{});
@@ -56,7 +56,7 @@ Value api_of(Runtime& runtime) {
     return out;
 }
 
-VerbDesc verb_of(const mlibs::control::CatalogEntry& entry) {
+VerbDesc verb_of(const meng::agent::control::CatalogEntry& entry) {
     VerbDesc verb{.name = std::string(entry.operation.name),
                   .summary = std::string(entry.summary),
                   .person = entry.operation.person,

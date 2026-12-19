@@ -105,8 +105,8 @@ omui.view          = { path = "../view" }
 omui.semantic      = { path = "../semantic" }
 sunrisepeak.hanim.visual      = { path = "../../hanim/visual" }
 omui.agent         = { path = "../agent" }
-mlibs.control       = { path = "../../../base/control" }  # generate: its catalog
-mlibs.agent         = { path = "../../../base/agent" }    # generate: the design shown in place (replay@1)
+"meng.agent.control"       = { path = "../../magent/modules/control" }  # generate: its catalog
+meng.agent         = { path = "../../magent" }    # generate: the design shown in place (replay@1)
 sunrisepeak.hanim.timeline      = { path = "../../hanim/timeline" }   # generate: a replay's show, each step for its beat (design.show)
 omui.expr          = { path = "../expr" }
 omui.viewdoc       = { path = "../viewdoc" }

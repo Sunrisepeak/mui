@@ -21,8 +21,8 @@ export module mrender.frame;
 
 import std;
 import openas;
-import mlibs.agent;
-import mlibs.control;
+import meng.agent;
+import meng.agent.control;
 import mlibs.rhi;
 export import mrender.vector;
 export import mrender.raster;
@@ -136,7 +136,7 @@ private:
 };
 
 // The frame as a subject of the agent kernel: the last frame a compositor rendered and the pixels it left.
-class FrameSubject : public mlibs::agent::Subject {
+class FrameSubject : public meng::agent::Subject {
 public:
     // What it shows from now on; both outlive the subject or are shown again. Nothing shown: an empty frame.
     // `before`: an owner that draws only when asked (a host without a window) draws now, so what is read is
@@ -149,13 +149,13 @@ public:
 
     [[nodiscard]] std::string_view name() const noexcept override { return "frame"; }
     [[nodiscard]] std::string_view interface_name() const noexcept override { return "mrender.frame@0.1"; }
-    [[nodiscard]] mlibs::agent::Capabilities capabilities() const noexcept override { return {.observation = true, .provenance = true}; }
-    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override { return catalog; }
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override { return {.observation = true, .provenance = true}; }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return catalog; }
     [[nodiscard]] std::string_view listing() const noexcept override { return mrender::listing; }
-    [[nodiscard]] mlibs::control::Guide guide() const noexcept override { return mrender::guide; }
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override { return mrender::guide; }
     // The pixels' hash, with the frame's size: the same picture, the same hash.
     [[nodiscard]] std::uint64_t state_hash() const override;
-    void operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
 
 private:
     const CpuFrame*        frame_ = nullptr;

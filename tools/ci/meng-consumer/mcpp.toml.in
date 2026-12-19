@@ -18,6 +18,6 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 meng.runtime  = { path = {{runtime_path}} }
 meng.input    = { path = {{input_path}} }
 meng.cellular = { path = {{cellular_path}} }
-mlibs.agent   = { path = {{agent_path}} }
+meng.agent   = { path = {{agent_path}} }
 mlibs.json    = { path = {{json_path}} }
 mlibs.utils   = { path = {{utils_path}} }

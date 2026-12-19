@@ -14,7 +14,7 @@ repo        = "https://github.com/Sunrisepeak/mui"
 [package.metadata.openmui]
 maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "product: the mstudio command"
-reexports = ["mlibs.agent"]  # what its interface re-exports (lint module-closure): Studio is an mlibs.agent Subject
+reexports = ["meng.agent"]  # what its interface re-exports (lint module-closure): Studio is an meng.agent Subject
 kind = "tool"
 agent = "tool"  # the subject `mstudio`, its catalog mstudio.ops.xdef.ts; the designer's verbs are its catalog's (design.ops.xdef.ts)
 
@@ -34,8 +34,8 @@ sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
 
 [dependencies]
 # The tool kernel (T0): the subject `mstudio`, its command line and MCP entries.
-mlibs.agent      = { path = "../../../../base/agent" }
-mlibs.control    = { path = "../../../../base/control" }
+meng.agent      = { path = "../../../magent" }
+"meng.agent.control"    = { path = "../../../magent/modules/control" }
 openlifa.openas  = "0.2.1"
 # The development player found as omui dev finds it (design film).
 mlibs.project    = { path = "../../../../base/project" }

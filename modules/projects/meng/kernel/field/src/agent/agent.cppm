@@ -5,7 +5,7 @@
 // the same bits.
 //
 //     field::agent::Air air(*field::Field::make(program, {.air = *program.material("air")}));
-//     mlibs::agent::SubjectSession session({&air});
+//     meng::agent::SubjectSession session({&air});
 //     // → {"op":"air.set","at":[0.5,0.5,0.5],"channel":"temperature","value":900,"hold":true}
 //     // → {"op":"air.step","steps":60}   → {"op":"air.explain","at":[0.5,1.5,0.5]}
 //
@@ -15,8 +15,8 @@ export module meng.field.agent;
 
 import std;
 import openas;
-import mlibs.agent;
-import mlibs.control;
+import meng.agent;
+import meng.agent.control;
 import mlibs.json;
 import mlibs.simulation;
 import meng.field;
@@ -49,7 +49,7 @@ struct Options {
     std::int64_t most_steps = 1800;  // a request's most
 };
 
-class Air final : public mlibs::agent::Subject {
+class Air final : public meng::agent::Subject {
 public:
     explicit Air(Field initial, Options options = {});
 
@@ -63,16 +63,16 @@ public:
     // ── the air as a subject ──────────────────────────────────────────────
     [[nodiscard]] std::string_view name() const noexcept override { return "air"; }
     [[nodiscard]] std::string_view interface_name() const noexcept override { return "meng.field.air@0.1"; }
-    [[nodiscard]] mlibs::agent::Capabilities capabilities() const noexcept override {
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override {
         return {.observation = true, .budget = true, .control = true, .time = true, .causes = true, .provenance = false, .preview = true, .history = false};
     }
-    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override { return catalog; }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return catalog; }
     [[nodiscard]] std::string_view listing() const noexcept override { return meng::field::agent::listing; }
-    [[nodiscard]] mlibs::control::Guide guide() const noexcept override { return meng::field::agent::guide; }
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override { return meng::field::agent::guide; }
     [[nodiscard]] std::uint64_t state_hash() const override { return timeline_.state().field.state_hash(); }
     // Where its record of changes stands: the frame the air is at (`air.explain` answers the same).
     [[nodiscard]] std::string recorded_at() const override { return std::format("{{\"frame\":{}}}", timeline_.frame()); }
-    void operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
 
 private:
     // What a request applies: the cell, the channel, the value as stored, and whether it is held.

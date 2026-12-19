@@ -3,18 +3,18 @@
 export module meng.dynamics.rigid3.agent:catalog;
 
 import std;
-import mlibs.control;
+import meng.agent.control;
 
 export namespace meng::dynamics::rigid3::agent {
 
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_rigid3_observe{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_rigid3_observe{{
     {"budget", "integer", "the most bytes of answer: contacts are left out from the last, and `more` says how many", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_rigid3_ray{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_rigid3_ray{{
     {"from", "json", "[x, y, z]", false},
     {"to", "json", "[x, y, z]", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 6> parameters_rigid3_cast{{
+inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_rigid3_cast{{
     {"shape", "string", "sphere (the default), box or capsule", true, "sphere box capsule"},
     {"radius", "number", "sphere, capsule: m (0.5 when none is given)", true},
     {"half", "json", "box: [x, y, z], its half extents", true},
@@ -22,34 +22,34 @@ inline constexpr std::array<mlibs::control::Parameter, 6> parameters_rigid3_cast
     {"from", "json", "[x, y, z], where the shape's centre starts", false},
     {"to", "json", "[x, y, z], where it would end", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 3> parameters_rigid3_drive{{
+inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_rigid3_drive{{
     {"joint", "integer", "the joint's id", false},
     {"mode", "string", "off, velocity (the default) or position", true, "off velocity position"},
     {"target", "number", "rad/s or m/s (velocity), rad or m (position)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_rigid3_move{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_rigid3_move{{
     {"character", "integer", "the character's id", false},
     {"velocity", "json", "[x, y, z] in m/s; y is left to gravity and jumps", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 2> parameters_rigid3_jump{{
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_rigid3_jump{{
     {"character", "integer", "the character's id", false},
     {"speed", "number", "m/s upward (5 when none is given)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_rigid3_where{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_rigid3_where{{
     {"character", "integer", "the character's id (every one when none is given)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 3> parameters_rigid3_push{{
+inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_rigid3_push{{
     {"body", "integer", "the body's id", false},
     {"impulse", "json", "[x, y, z], in newton seconds", false},
     {"at", "json", "[x, y, z], where in the world it is given (its centre of mass when none is given)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_rigid3_step{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_rigid3_step{{
     {"steps", "integer", "how many (1 when none is given)", true},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 1> parameters_rigid3_seek{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_rigid3_seek{{
     {"frame", "integer", "the frame to return to", false},
 }};
-inline constexpr std::array<mlibs::control::Parameter, 3> parameters_rigid3_branch{{
+inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_rigid3_branch{{
     {"steps", "integer", "how far ahead (1 when none is given)", true},
     {"body", "integer", "", true},
     {"impulse", "json", "", true},
@@ -96,41 +96,41 @@ inline constexpr std::array<std::string_view, 1> examples_rigid3_seek{{
 inline constexpr std::array<std::string_view, 1> examples_rigid3_branch{{
     "{\"op\":\"rigid3.branch\",\"steps\":30,\"body\":1,\"impulse\":[0,400,0]}",
 }};
-inline constexpr std::array<mlibs::control::Way, 1> next_rigid3_drive{{
+inline constexpr std::array<meng::agent::control::Way, 1> next_rigid3_drive{{
     {"step the world: the motor drives from the next step", "{\"op\":\"rigid3.step\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> next_rigid3_move{{
+inline constexpr std::array<meng::agent::control::Way, 1> next_rigid3_move{{
     {"step the world: the character walks from the next step", "{\"op\":\"rigid3.step\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> next_rigid3_jump{{
+inline constexpr std::array<meng::agent::control::Way, 1> next_rigid3_jump{{
     {"step the world and see where it lands", "{\"op\":\"rigid3.step\",\"steps\":60}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> next_rigid3_push{{
+inline constexpr std::array<meng::agent::control::Way, 1> next_rigid3_push{{
     {"step the world: the push acts on the next step", "{\"op\":\"rigid3.step\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> next_rigid3_step{{
+inline constexpr std::array<meng::agent::control::Way, 1> next_rigid3_step{{
     {"read what happened", "{\"op\":\"rigid3.observe\"}"},
 }};
-inline constexpr std::array<mlibs::control::Way, 1> next_rigid3_seek{{
+inline constexpr std::array<meng::agent::control::Way, 1> next_rigid3_seek{{
     {"read the world at the frame returned to", "{\"op\":\"rigid3.observe\"}"},
 }};
 
 // Read a 3D rigid world's bodies, joints, characters and what touched what, cast a ray or a shape into it, push a body, drive a joint's motor, walk and jump a character, step it, return to a frame, and ask what would be. A place is metres, `[x, y, z]` with y up. The same requests give the same hash, on every platform and with any number of workers.
-inline constexpr std::array<mlibs::control::CatalogEntry, 14> catalog{{
-    {{"rigid3.observe", openas::Effect::read, false}, "The frame, the state's hash, how many bodies (and how many awake), joints and characters, and what began and ended touching in the last step (a sensor's overlaps marked `sensor`)", parameters_rigid3_observe, "json", mlibs::control::Cost::instant, "", false, false, false, examples_rigid3_observe},
-    {{"rigid3.bodies", openas::Effect::read, false}, "Each body's id, kind, place, turn, velocity and whether it is awake, in the order made", {}, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_rigid3_bodies},
-    {{"rigid3.ray", openas::Effect::read, false}, "The first body a segment meets: which, how far along, where and the surface's normal there", parameters_rigid3_ray, "json", mlibs::control::Cost::instant, "", false, false, false, examples_rigid3_ray},
-    {{"rigid3.cast", openas::Effect::read, false}, "The first body a shape swept along a segment meets: which, how far along, where and the surface's normal there", parameters_rigid3_cast, "json", mlibs::control::Cost::instant, "", false, false, false, examples_rigid3_cast},
-    {{"rigid3.joints", openas::Effect::read, false}, "Each joint's id, form, bodies (0: the world), value (a hinge's angle, a slider's place, a distance joint's length) and motor, in the order made", {}, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_rigid3_joints},
-    {{"rigid3.drive", openas::Effect::reversible, false}, "A hinge's or a slider's motor, from the next step: off, toward a speed, or toward an angle or a place", parameters_rigid3_drive, "json", mlibs::control::Cost::instant, "rigid3.seek to the frame before it took effect", false, false, false, examples_rigid3_drive, "", next_rigid3_drive},
-    {{"rigid3.move", openas::Effect::reversible, false}, "A character's walk, from the next step until told otherwise: up steps and the slopes it can climb, stuck to the floor going down", parameters_rigid3_move, "json", mlibs::control::Cost::instant, "rigid3.seek to the frame before it took effect", false, false, false, examples_rigid3_move, "", next_rigid3_move},
-    {{"rigid3.jump", openas::Effect::reversible, false}, "A character's jump on the next step, when it stands on the ground (the answer says whether it does now)", parameters_rigid3_jump, "json", mlibs::control::Cost::instant, "rigid3.seek to the frame before it took effect", false, false, false, examples_rigid3_jump, "", next_rigid3_jump},
-    {{"rigid3.where", openas::Effect::read, false}, "Where a character is (or every one): its feet, its velocity and walk, and what it stands on", parameters_rigid3_where, "json", mlibs::control::Cost::instant, "", false, false, false, examples_rigid3_where},
-    {{"rigid3.ground", openas::Effect::read, false}, "What each character stood on after the last step, in the order of their ids: on the ground, on steep ground, not supported or in the air, and which body", {}, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_rigid3_ground},
-    {{"rigid3.push", openas::Effect::reversible, false}, "An impulse on a body, given on the next step: through its centre of mass, or at a point in the world", parameters_rigid3_push, "json", mlibs::control::Cost::instant, "rigid3.seek to the frame before it took effect", false, false, false, examples_rigid3_push, "", next_rigid3_push},
-    {{"rigid3.step", openas::Effect::reversible, false}, "Steps the world", parameters_rigid3_step, "json", mlibs::control::Cost::bounded, "rigid3.seek to the frame it began at", false, false, false, examples_rigid3_step, "", next_rigid3_step},
-    {{"rigid3.seek", openas::Effect::reversible, false}, "Returns to a frame within the history kept, bit for bit (a checkpoint and the pushes since, played again); what is stepped from there is a new branch", parameters_rigid3_seek, "json", mlibs::control::Cost::bounded, "none within the world: what came after the frame is another branch's", false, false, false, examples_rigid3_seek, "", next_rigid3_seek},
-    {{"rigid3.branch", openas::Effect::read, false}, "What would be: the world some steps ahead, a body pushed first if one is given, observed as rigid3.observe does; the world itself untouched", parameters_rigid3_branch, "json", mlibs::control::Cost::bounded, "", false, false, false, examples_rigid3_branch},
+inline constexpr std::array<meng::agent::control::CatalogEntry, 14> catalog{{
+    {{"rigid3.observe", openas::Effect::read, false}, "The frame, the state's hash, how many bodies (and how many awake), joints and characters, and what began and ended touching in the last step (a sensor's overlaps marked `sensor`)", parameters_rigid3_observe, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_rigid3_observe},
+    {{"rigid3.bodies", openas::Effect::read, false}, "Each body's id, kind, place, turn, velocity and whether it is awake, in the order made", {}, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_rigid3_bodies},
+    {{"rigid3.ray", openas::Effect::read, false}, "The first body a segment meets: which, how far along, where and the surface's normal there", parameters_rigid3_ray, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_rigid3_ray},
+    {{"rigid3.cast", openas::Effect::read, false}, "The first body a shape swept along a segment meets: which, how far along, where and the surface's normal there", parameters_rigid3_cast, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_rigid3_cast},
+    {{"rigid3.joints", openas::Effect::read, false}, "Each joint's id, form, bodies (0: the world), value (a hinge's angle, a slider's place, a distance joint's length) and motor, in the order made", {}, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_rigid3_joints},
+    {{"rigid3.drive", openas::Effect::reversible, false}, "A hinge's or a slider's motor, from the next step: off, toward a speed, or toward an angle or a place", parameters_rigid3_drive, "json", meng::agent::control::Cost::instant, "rigid3.seek to the frame before it took effect", false, false, false, examples_rigid3_drive, "", next_rigid3_drive},
+    {{"rigid3.move", openas::Effect::reversible, false}, "A character's walk, from the next step until told otherwise: up steps and the slopes it can climb, stuck to the floor going down", parameters_rigid3_move, "json", meng::agent::control::Cost::instant, "rigid3.seek to the frame before it took effect", false, false, false, examples_rigid3_move, "", next_rigid3_move},
+    {{"rigid3.jump", openas::Effect::reversible, false}, "A character's jump on the next step, when it stands on the ground (the answer says whether it does now)", parameters_rigid3_jump, "json", meng::agent::control::Cost::instant, "rigid3.seek to the frame before it took effect", false, false, false, examples_rigid3_jump, "", next_rigid3_jump},
+    {{"rigid3.where", openas::Effect::read, false}, "Where a character is (or every one): its feet, its velocity and walk, and what it stands on", parameters_rigid3_where, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_rigid3_where},
+    {{"rigid3.ground", openas::Effect::read, false}, "What each character stood on after the last step, in the order of their ids: on the ground, on steep ground, not supported or in the air, and which body", {}, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_rigid3_ground},
+    {{"rigid3.push", openas::Effect::reversible, false}, "An impulse on a body, given on the next step: through its centre of mass, or at a point in the world", parameters_rigid3_push, "json", meng::agent::control::Cost::instant, "rigid3.seek to the frame before it took effect", false, false, false, examples_rigid3_push, "", next_rigid3_push},
+    {{"rigid3.step", openas::Effect::reversible, false}, "Steps the world", parameters_rigid3_step, "json", meng::agent::control::Cost::bounded, "rigid3.seek to the frame it began at", false, false, false, examples_rigid3_step, "", next_rigid3_step},
+    {{"rigid3.seek", openas::Effect::reversible, false}, "Returns to a frame within the history kept, bit for bit (a checkpoint and the pushes since, played again); what is stepped from there is a new branch", parameters_rigid3_seek, "json", meng::agent::control::Cost::bounded, "none within the world: what came after the frame is another branch's", false, false, false, examples_rigid3_seek, "", next_rigid3_seek},
+    {{"rigid3.branch", openas::Effect::read, false}, "What would be: the world some steps ahead, a body pushed first if one is given, observed as rigid3.observe does; the world itself untouched", parameters_rigid3_branch, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_rigid3_branch},
 }};
 
 inline constexpr std::array<std::string_view, 3> steps_see_what_is_there{{
@@ -167,7 +167,7 @@ inline constexpr std::array<std::string_view, 3> steps_go_back_and_try_otherwise
     "{\"op\":\"rigid3.seek\",\"frame\":120}",
     "{\"op\":\"rigid3.observe\"}",
 }};
-inline constexpr std::array<mlibs::control::Task, 7> guide_tasks{{
+inline constexpr std::array<meng::agent::control::Task, 7> guide_tasks{{
     {"see-what-is-there", "Read the bodies, then what lies straight down from above", steps_see_what_is_there, "Look first: `rigid3.observe` gives the frame, the hash, how many bodies are awake and what touched what in the last step; rest is `awake` falling to 0 over several steps, not one reading. `rigid3.bodies` gives each body's id, place and velocity. To find a body by where it is, `rigid3.ray` from above (or along a line of sight) names the first body it meets."},
     {"push-and-watch", "Push a body, step the world, and read what it struck", steps_push_and_watch, "`rigid3.push` gives an impulse on the next step; `rigid3.step` plays it on. What the push struck is in the contacts of the steps after `effective`."},
     {"walk-a-character", "Walk a character, step, and read where it stands", steps_walk_a_character, "`rigid3.where` first (its id, feet, ground); `rigid3.move` sets the walk it keeps until told otherwise; `rigid3.jump` acts only from the ground, and its answer says whether it stands now. A character's state is a step's output: read `rigid3.ground` after `rigid3.step`, not right after `rigid3.move` or `rigid3.jump`."},
@@ -176,7 +176,7 @@ inline constexpr std::array<mlibs::control::Task, 7> guide_tasks{{
     {"ask-whether-it-fits", "Sweep a shape along a path and read the first body it meets", steps_ask_whether_it_fits, "To ask whether something fits along a path, `rigid3.cast` the shape rather than a ray."},
     {"go-back-and-try-otherwise", "Step on, return to an earlier frame and run from there as a new branch", steps_go_back_and_try_otherwise, "To try otherwise, `rigid3.seek` back to a frame within the history kept: a seek reaches a frame's hash again exactly."},
 }};
-inline constexpr mlibs::control::Guide guide{"Read a 3D rigid world's bodies, joints, characters and what touched what, cast a ray or a shape into it, push a body, drive a joint's motor, walk and jump a character, step it, return to a frame, and ask what would be. A place is metres, `[x, y, z]` with y up. The same requests give the same hash, on every platform and with any number of workers.", guide_tasks};
+inline constexpr meng::agent::control::Guide guide{"Read a 3D rigid world's bodies, joints, characters and what touched what, cast a ray or a shape into it, push a body, drive a joint's motor, walk and jump a character, step it, return to a frame, and ask what would be. A place is metres, `[x, y, z]` with y up. The same requests give the same hash, on every platform and with any number of workers.", guide_tasks};
 }  // namespace meng::dynamics::rigid3::agent
 
 // The listing (rigid3.ops.json), as written beside this file, after its mark (mlibs.apart: data a page

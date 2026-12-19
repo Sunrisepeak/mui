@@ -2,9 +2,9 @@ module omui.host.terminal;
 
 import std;
 import openas;
-import mlibs.agent;
+import meng.agent;
 import mlibs.compose;
-import mlibs.control;
+import meng.agent.control;
 import mlibs.hash;
 import mlibs.text;
 import mcpplibs.os;
@@ -40,9 +40,9 @@ std::string style_names(std::uint8_t bits) {
 
 }  // namespace
 
-std::span<const mlibs::control::CatalogEntry> Subject::operations() const noexcept { return catalog; }
+std::span<const meng::agent::control::CatalogEntry> Subject::operations() const noexcept { return catalog; }
 std::string_view Subject::listing() const noexcept { return terminal::listing; }
-mlibs::control::Guide Subject::guide() const noexcept { return terminal::guide; }
+meng::agent::control::Guide Subject::guide() const noexcept { return terminal::guide; }
 
 std::uint64_t Subject::state_hash() const {
     const mrender::cells::Frame& frame = host_.frame();
@@ -56,19 +56,19 @@ std::uint64_t Subject::state_hash() const {
     return hash.value();
 }
 
-void Subject::operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) {
+void Subject::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
     const mrender::cells::Frame& frame = host_.frame();
     const mrender::cells::Grid& grid = host_.options().grid;
     if (operation == "terminal.frame") {
         std::string out = std::format("{{\"size\":[{},{}],\"grid\":[{},{},{}],\"text\":{}", frame.columns(), frame.rows(), grid.column, grid.row,
-                                      grid.baseline, mlibs::agent::json_text(frame.text()));
+                                      grid.baseline, meng::agent::json_text(frame.text()));
         if (request["cells"].boolean().value_or(false)) {
             out += ",\"cells\":[";
             for (int row = 0; row < frame.rows(); ++row) {
                 out += row ? ",[" : "[";
                 for (int column = 0; column < frame.columns(); ++column) {
                     const mrender::cells::Cell& cell = frame.at(column, row);
-                    out += std::format("{}[{},\"{}\",\"{}\",{},{}]", column ? "," : "", mlibs::agent::json_text(cell.text), hex(cell.foreground),
+                    out += std::format("{}[{},\"{}\",\"{}\",{},{}]", column ? "," : "", meng::agent::json_text(cell.text), hex(cell.foreground),
                                        hex(cell.background), style_names(cell.style), cell.node);
                 }
                 out += "]";
@@ -89,11 +89,11 @@ void Subject::operate(std::string_view operation, const mlibs::agent::Request& r
         const mrender::cells::Cell& cell = frame.at(c, r);
         const Point point = host_.point_of(c, r);
         std::string out = std::format("{{\"at\":[{},{}],\"text\":{},\"foreground\":\"{}\",\"background\":\"{}\",\"style\":{},\"point\":[{},{}]", c, r,
-                                      mlibs::agent::json_text(cell.text), hex(cell.foreground), hex(cell.background), style_names(cell.style),
+                                      meng::agent::json_text(cell.text), hex(cell.foreground), hex(cell.background), style_names(cell.style),
                                       point.x, point.y);
         Runtime& runtime = host_.runtime();
         if (const NodeId node = cell.node ? runtime.node_at_index(cell.node) : NodeId{}; runtime.valid(node))
-            out += std::format(",\"node\":{{\"path\":{}}}", mlibs::agent::json_text(runtime.path(node)));
+            out += std::format(",\"node\":{{\"path\":{}}}", meng::agent::json_text(runtime.path(node)));
         return answer.data(out + "}");
     }
     answer.fail(openas::error_code::not_found, std::format("{} is not a terminal operation (terminal.frame, terminal.at)", operation));
@@ -149,7 +149,7 @@ struct Terminal::Impl {
     agent::Served                       endpoint;
     // The picture as a subject (the agent face's, terminal::install_agent): held by its kind, so a program without the
     // face names none of the subject's code.
-    std::unique_ptr<mlibs::agent::Subject> subject;
+    std::unique_ptr<meng::agent::Subject> subject;
     std::atomic<bool>                   quitting{false};
 
     Size size() const { return {static_cast<float>(columns) * options.grid.column, static_cast<float>(rows) * options.grid.row}; }

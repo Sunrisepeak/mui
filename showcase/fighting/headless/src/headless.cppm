@@ -7,7 +7,7 @@
 // and kicks — so an agent plays through `world.act` as a person plays through a pad, on the person's tier.
 //
 //   fighting::Standalone game(*fighting::start("ni", "mo"));
-//   mlibs::agent::SubjectSession session({&game});      // world.observe, world.act, world.step, world.branch …
+//   meng::agent::SubjectSession session({&game});      // world.observe, world.act, world.step, world.branch …
 export module showcase.fighting.headless;
 
 import std;

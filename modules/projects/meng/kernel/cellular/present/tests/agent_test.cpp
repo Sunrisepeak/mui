@@ -3,7 +3,7 @@
 // passed — and the field read by region, placed in, stepped, sought and
 // branched, and who changed a cell asked, through the same session an agent has.
 import std;
-import mlibs.agent.cts;
+import meng.agent.cts;
 import mlibs.json;
 import openas;
 import meng.cellular.api;
@@ -11,8 +11,8 @@ import meng.cellular.agent;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace agent = mlibs::agent;
-namespace contract = mlibs::agent::cts;
+namespace agent = meng::agent;
+namespace contract = meng::agent::cts;
 namespace cellular = meng::cellular;
 
 namespace {

@@ -61,11 +61,11 @@ mrender.vector = { path = "../mrender/vector" }
 mlibs.geom = { path = "../../base/geom" }
 
 [feature-deps.control]
-mlibs.control = { path = "../../base/control" }
+meng.agent.control = { path = "../magent/modules/control" }
 
 # The stage among a process's subjects (src/agent/, module hanim.agent): the kernel's requests read, its records written.
 [feature-deps.agent]
-mlibs.agent     = { path = "../../base/agent" }
+meng.agent     = { path = "../magent" }
 mlibs.json      = { path = "../../base/json" }
 mlibs.utils     = { path = "../../base/utils" }
 openlifa.openas = "0.2.1"

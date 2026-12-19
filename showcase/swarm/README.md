@@ -34,7 +34,7 @@ How it was made — by one agent session from one prompt, in nine minutes, with 
 
 ## Agent surface
 
-The subject is the runtime's (`world`, `meng.world@0.1`): `world.observe`, `world.act`, `world.step`, `world.seek`, `world.branch`, `world.state`. Nothing has to be known beforehand: `{"op":"subjects"}` lists what is here, `{"op":"world.state"}` the controls by name, `{"op":"describe","subject":"world"}` the tasks to begin with (the game's own first), `{"op":"find","q":"fire a bullet"}` finds a control by what is wanted. The view (`world.observe`) carries a legend of its names and numbers. The agent contract's suite ([mlibs.agent.cts](../../modules/base/agent/cts)) runs on the game in `headless/tests/swarm_test.cpp`.
+The subject is the runtime's (`world`, `meng.world@0.1`): `world.observe`, `world.act`, `world.step`, `world.seek`, `world.branch`, `world.state`. Nothing has to be known beforehand: `{"op":"subjects"}` lists what is here, `{"op":"world.state"}` the controls by name, `{"op":"describe","subject":"world"}` the tasks to begin with (the game's own first), `{"op":"find","q":"fire a bullet"}` finds a control by what is wanted. The view (`world.observe`) carries a legend of its names and numbers. The agent contract's suite ([meng.agent.cts](../../modules/projects/magent/modules/cts)) runs on the game in `headless/tests/swarm_test.cpp`.
 
 ```sh
 mcpp test -p showcase.swarm.headless   # the same inputs the same checksum; a seek back replayed bit for bit; an enemy shot; the game lost; each task as written; a player that clears waves; the agent contract

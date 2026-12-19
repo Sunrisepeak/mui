@@ -13,7 +13,7 @@ repo        = "https://github.com/Sunrisepeak/mui"
 [package.metadata.openmui]
 maturity = "experimental"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "dependency: the composition of two domains' adapters (the designer's and hanim.studio's), kept out of the designer's consumers"
-reexports = ["mlibs.agent"]  # what its interface re-exports (lint module-closure): Design is an mlibs.agent Sources
+reexports = ["meng.agent"]  # what its interface re-exports (lint module-closure): Design is an meng.agent Sources
 kind = "tool"  # a composition of two toolkits' adapters (hanim.studio's documents among them), for Meng Studio's tools
 agent = { library = "a design's sources across domains: reached through the history's verbs of the program that holds it" }
 
@@ -24,14 +24,14 @@ kind = "lib"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [dependencies]
-mlibs.agent              = { path = "../../../base/agent" }
+meng.agent              = { path = "../../magent" }
 mstudio.designer         = { path = "../designer" }
 sunrisepeak.hanim.studio = { path = "../../hanim/studio" }
 
 [dev-dependencies]
 mcpplibs.mtest  = "0.11.6"
 mcpplibs.os     = "0.4.14"
-# workspace_test: the adapters' contract (mlibs.agent.sources@1) on the composition.
-mlibs.agent.cts = { path = "../../../base/agent/cts" }
+# workspace_test: the adapters' contract (meng.agent.sources@1) on the composition.
+meng.agent.cts = { path = "../../magent/modules/cts" }
 mlibs.json      = { path = "../../../base/json" }
 omui.ui.base    = { path = "../../omui/components/base" }

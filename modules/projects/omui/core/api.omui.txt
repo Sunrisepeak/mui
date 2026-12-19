@@ -10,13 +10,13 @@ export import :platform;
 export import :event;
 export import :task;
 == omui.core:access
-export import mlibs.control;
+export import meng.agent.control;
 namespace omui {
   [[nodiscard]] std::optional<openas::Cap> parse_cap(std::string_view text) noexcept;
   [[nodiscard]] std::string cap_name(const openas::Cap& cap);
-  using AgentMode = mlibs::control::Mode;
-  using AgentRestrictions = mlibs::control::Restrictions;
-  using AgentPolicy = mlibs::control::Policy;
+  using AgentMode = meng::agent::control::Mode;
+  using AgentRestrictions = meng::agent::control::Restrictions;
+  using AgentPolicy = meng::agent::control::Policy;
   [[nodiscard]] std::optional<AgentMode> parse_agent_mode(std::string_view text) noexcept;
   [[nodiscard]] std::string_view agent_mode_name(AgentMode mode) noexcept;
   [[nodiscard]] AgentMode agent_mode_for_profile(std::string_view profile) noexcept;
@@ -35,14 +35,14 @@ namespace omui {
   class AgentSession {
     [[nodiscard]] Actor attribute(const Actor& requested) const;
     [[nodiscard]] std::string owner() const;
-    [[nodiscard]] const std::shared_ptr<const mlibs::control::Session>& control_session() const noexcept;
+    [[nodiscard]] const std::shared_ptr<const meng::agent::control::Session>& control_session() const noexcept;
   };
   class AgentAccess {
     AgentAccess();
-    explicit AgentAccess(std::shared_ptr<mlibs::control::Access> access);
+    explicit AgentAccess(std::shared_ptr<meng::agent::control::Access> access);
     AgentAccess(const AgentAccess&) = delete;
     AgentAccess& operator=(const AgentAccess&) = delete;
-    [[nodiscard]] const std::shared_ptr<mlibs::control::Access>& control_binding() const noexcept;
+    [[nodiscard]] const std::shared_ptr<meng::agent::control::Access>& control_binding() const noexcept;
     void set_cap(openas::Cap cap);
     [[nodiscard]] openas::Cap cap() const;
     void set_policy(AgentPolicy policy);
@@ -62,7 +62,7 @@ namespace omui {
   [[nodiscard]] Envelope above_cap(std::string_view what, const Invocation& call = {…});
   [[nodiscard]] openas::Actor to_openas(const Actor& actor);
   enum class ControlInvocationError : std::uint8_t { unbound_access, missing_session };
-  [[nodiscard]] std::expected<mlibs::control::Invocation,ControlInvocationError> to_control_invocation(const Invocation&);
+  [[nodiscard]] std::expected<meng::agent::control::Invocation,ControlInvocationError> to_control_invocation(const Invocation&);
 }
 == omui.core:base
 export import openmui.spec;
@@ -390,8 +390,8 @@ namespace omui {
     std::string operation;
   };
   [[nodiscard]] const Invocation& bind_invocation(const Invocation& given, Invocation& copy, const std::shared_ptr<const AgentAccess>& access, const Invocation* parent = nullptr, std::string_view operation = {…});
-  using InvocationContext = mlibs::control::Context<Invocation>;
-  using InvocationScope = mlibs::control::Scope<Invocation>;
+  using InvocationContext = meng::agent::control::Context<Invocation>;
+  using InvocationScope = meng::agent::control::Scope<Invocation>;
   [[nodiscard]] Envelope dry_run_answer(std::string_view outcome, Effect effect, Value more = {…});
   [[nodiscard]] Envelope dry_run_of(const Envelope& stopped, Effect effect);
   [[nodiscard]] Envelope person_only(std::string_view what);
@@ -413,7 +413,7 @@ namespace omui {
   enum class VerbError : std::uint8_t { bad_verb_name, verb_taken, no_answer, no_implementation, bad_task_name, task_taken, no_summary, no_step, bad_step, unknown_verb, person_only_step, step_asks_answer };
   [[nodiscard]] constexpr mlibs::error::Description describe(VerbError error) noexcept;
   using VerbRegistrationFailure = mlibs::error::Error<VerbError>;
-  [[nodiscard]] VerbDesc verb_of(const mlibs::control::CatalogEntry& entry, std::string answer = {…});
+  [[nodiscard]] VerbDesc verb_of(const meng::agent::control::CatalogEntry& entry, std::string answer = {…});
   class Verbs {
     void set_agent_access(std::shared_ptr<const AgentAccess> access);
     void set_invocation_context(InvocationContext* context) noexcept;

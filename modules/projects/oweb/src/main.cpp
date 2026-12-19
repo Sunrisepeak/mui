@@ -1,5 +1,5 @@
 // oweb — a site on omui without opening a page, for people, agents and CI: the subject `site` behind the tool
-// kernel's entries (mlibs.agent:host, T0). Its operations are the catalog's (oweb.ops.xdef.ts):
+// kernel's entries (meng.agent:host, T0). Its operations are the catalog's (oweb.ops.xdef.ts):
 //
 //   oweb site.build   --site DIR --out DIR [--title T] [--languages en,zh] [--url https://example.org/docs/]
 //   oweb site.routes  --site DIR [--languages en,zh]
@@ -13,8 +13,8 @@ import oweb;
 
 int main(int argc, char** argv) {
     oweb::Sites sites;
-    mlibs::agent::SubjectSession session({&sites});
+    meng::agent::SubjectSession session({&sites});
     const std::vector<std::string_view> arguments(argv + 1, argv + argc);
-    if (!arguments.empty() && arguments.front() == "mcp") return mlibs::agent::serve_mcp(session, std::cin, std::cout, {.name = "oweb", .version = "0.1.0"});
-    return mlibs::agent::command_line(session, arguments, std::cout, std::cerr);
+    if (!arguments.empty() && arguments.front() == "mcp") return meng::agent::serve_mcp(session, std::cin, std::cout, {.name = "oweb", .version = "0.1.0"});
+    return meng::agent::command_line(session, arguments, std::cout, std::cerr);
 }

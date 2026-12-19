@@ -8,13 +8,13 @@ import openas;
 import omui.agent;
 import omui.ui.base;
 import mrender.vector;
-import mlibs.agent.cts;
+import meng.agent.cts;
 import mlibs.json;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
 using namespace omui;
-namespace contract = mlibs::agent::cts;
+namespace contract = meng::agent::cts;
 
 namespace {
 
@@ -83,7 +83,7 @@ struct Answered {
     }
     [[nodiscard]] std::int64_t exit_code() const { return records.empty() ? -1 : records.back().root()["exitCode"].integer().value_or(-1); }
 };
-Answered ask(mlibs::agent::SubjectSession& session, std::string_view line) {
+Answered ask(meng::agent::SubjectSession& session, std::string_view line) {
     Answered out;
     session.request(line, [&](std::string_view record) {
         auto parsed = mlibs::json::Document::parse(record, "record");
@@ -99,7 +99,7 @@ static UTest cases{"agent.interface-subject", [] {
     "the agent contract on the interface: what it has passes, what it says it has not is unsupported"_test = [] {
         register_base_components();
         const contract::Probe probe{
-            .make = []() -> std::unique_ptr<mlibs::agent::Subject> { return std::make_unique<Shown>(); },
+            .make = []() -> std::unique_ptr<meng::agent::Subject> { return std::make_unique<Shown>(); },
             .read = R"({"op":"ui.snapshot"})",
             .change = R"({"op":"ui.act","node":"main/name","action":"set_value","args":{"value":"Ada"}})",
             .undo = R"({"op":"ui.undo"})",
@@ -115,7 +115,7 @@ static UTest cases{"agent.interface-subject", [] {
     "what the application names is found by intent: its verbs and its nodes, each with a request to send as it is (D-186)"_test = [] {
         register_base_components();
         Shown shown;
-        mlibs::agent::SubjectSession session({&shown}, {.actor = {openas::Kind::agent, "reviewer", {}}});
+        meng::agent::SubjectSession session({&shown}, {.actor = {openas::Kind::agent, "reviewer", {}}});
         const auto verb = ask(session, R"({"op":"find","q":"share the settings as a file"})");
         const auto first = verb.data()["found"][0];
         expect(first["kind"].text() == "verb" && first["name"].text() == "settings.export" && first["summary"].text().value_or("").contains("takes path: string")) << verb.data().dump();
@@ -132,7 +132,7 @@ static UTest cases{"agent.interface-subject", [] {
     "the application's own tasks to begin with: described first, found by intent, run as written (D-186)"_test = [] {
         register_base_components();
         Shown shown;
-        mlibs::agent::SubjectSession session({&shown}, {.actor = {openas::Kind::agent, "reviewer", {}}});
+        meng::agent::SubjectSession session({&shown}, {.actor = {openas::Kind::agent, "reviewer", {}}});
         const auto described = ask(session, R"({"op":"describe","subject":"ui"})");
         const auto first = described.data()["tasks"][0];
         expect(first["name"].text() == "export-with-the-dark-look") << "the application's before the interface's: " << described.data()["tasks"].dump();
@@ -154,7 +154,7 @@ static UTest cases{"agent.interface-subject", [] {
         register_base_components();
         Page page;
         // Two connections of one endpoint: a session each, one book of what was asked.
-        const auto book = std::make_shared<mlibs::agent::Facts>();
+        const auto book = std::make_shared<meng::agent::Facts>();
         agent::ProcessSession first(page.rt, agent::ProtocolOptions{.app = "settings", .default_actor = "agent:reviewer"});
         agent::ProcessSession second(page.rt, agent::ProtocolOptions{.app = "settings", .default_actor = "agent:reviewer"});
         first.keep_facts_in(book), second.keep_facts_in(book);
@@ -187,7 +187,7 @@ static UTest cases{"agent.interface-subject", [] {
     "found in a kernel session: who is here, then the protocol's own operations by their catalog names, answered in its own records"_test = [] {
         register_base_components();
         Shown shown;
-        mlibs::agent::SubjectSession session({&shown}, {.actor = {openas::Kind::agent, "reviewer", {}}});
+        meng::agent::SubjectSession session({&shown}, {.actor = {openas::Kind::agent, "reviewer", {}}});
         const auto who = ask(session, R"({"op":"subjects"})");
         expect(who.data()["subjects"][0]["name"].text() == "ui" && who.data()["subjects"][0]["interface"].text() == "openmui.tree@0.1");
         expect(eq(ask(session, R"({"op":"describe","subject":"ui"})").data()["operations"].size(), std::size_t{32}));

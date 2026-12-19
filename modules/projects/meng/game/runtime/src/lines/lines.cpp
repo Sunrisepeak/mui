@@ -2,7 +2,7 @@ module meng.runtime.lines;
 
 import std;
 import openas;
-import mlibs.agent;
+import meng.agent;
 import mcpplibs.os;
 import mcpplibs.cmdline;
 import mcpplibs.cmdline.agent_skills;
@@ -12,7 +12,7 @@ namespace meng::runtime {
 namespace {
 
 namespace cmdline = mcpplibs::cmdline;
-using mlibs::agent::json_text;
+using meng::agent::json_text;
 
 std::string usage(const Program& program) {
     return std::format("usage: {} run [--session FILE] [--tier human|assist] [--actor ACTOR]{}", program.name, program.seed.empty() ? "" : " [--seed N]");
@@ -41,7 +41,7 @@ cmdline::App command_line(const Program& program) {
 
 }  // namespace
 
-int over_lines(int argc, char** argv, const Program& program, const std::function<std::expected<mlibs::agent::Conversed, std::string>(Asked&)>& play) {
+int over_lines(int argc, char** argv, const Program& program, const std::function<std::expected<meng::agent::Conversed, std::string>(Asked&)>& play) {
     cmdline::App app = command_line(program);
     mcpplibs::cmdline::agent_skills::install_from_tree(app);  // each command's --agent-skill-doc, written from the tree (D-324)
     auto parsed = app.parse(argc, argv);

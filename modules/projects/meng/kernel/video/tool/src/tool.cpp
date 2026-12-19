@@ -4,7 +4,7 @@
 module meng.video.tool;
 
 import std;
-import mlibs.agent;
+import meng.agent;
 import mlibs.image;
 import mlibs.xdef.tool;
 import mcpplibs.os;
@@ -110,7 +110,7 @@ struct Loaded {
 
 // A description, or a view document taken as one; the size, rate and length
 // given on the command line over what the file says.
-std::expected<Loaded, int> load(const mlibs::agent::Arguments& p, Record& report, std::ostream& out, std::ostream& err, const Sources& sources) {
+std::expected<Loaded, int> load(const meng::agent::Arguments& p, Record& report, std::ostream& out, std::ostream& err, const Sources& sources) {
     Loaded l;
     l.file = path_of(p.positional(0));
     l.base = l.file.parent_path();
@@ -207,7 +207,7 @@ Record describe(const vid::Description& d) {
     return v;
 }
 
-int render(const mlibs::agent::Arguments& p, std::ostream& out, std::ostream& err, const Sources& sources) {
+int render(const meng::agent::Arguments& p, std::ostream& out, std::ostream& err, const Sources& sources) {
     Record report;
     report.set("command", "render");
     auto l = load(p, report, out, err, sources);
@@ -294,7 +294,7 @@ int render(const mlibs::agent::Arguments& p, std::ostream& out, std::ostream& er
     return print(out, report, 0);
 }
 
-int still(const mlibs::agent::Arguments& p, std::ostream& out, std::ostream& err, const Sources& sources) {
+int still(const meng::agent::Arguments& p, std::ostream& out, std::ostream& err, const Sources& sources) {
     Record report;
     report.set("command", "still");
     auto l = load(p, report, out, err, sources);
@@ -330,7 +330,7 @@ int still(const mlibs::agent::Arguments& p, std::ostream& out, std::ostream& err
     return print(out, report, 0);
 }
 
-int check_video(const mlibs::agent::Arguments& p, std::ostream& out, std::ostream& err, const Sources& sources) {
+int check_video(const meng::agent::Arguments& p, std::ostream& out, std::ostream& err, const Sources& sources) {
     Record report;
     report.set("command", "check");
     auto l = load(p, report, out, err, sources);
@@ -340,7 +340,7 @@ int check_video(const mlibs::agent::Arguments& p, std::ostream& out, std::ostrea
     return print(out, report, 0);
 }
 
-int probe(const mlibs::agent::Arguments& p, std::ostream& out) {
+int probe(const meng::agent::Arguments& p, std::ostream& out) {
     Record report;
     const std::filesystem::path file = path_of(p.positional(0));
     report.set("command", "probe").set("file", utf8(file));
@@ -377,7 +377,7 @@ int probe(const mlibs::agent::Arguments& p, std::ostream& out) {
     return failed(out, report, "neither WebM, Y4M nor WAV");
 }
 
-int timing(const mlibs::agent::Arguments& p, std::ostream& out, std::ostream& err) {
+int timing(const meng::agent::Arguments& p, std::ostream& out, std::ostream& err) {
     const auto rate = vid::parse_rate(p.value("fps").value_or("30"));
     std::int32_t hz = 48000;
     if (auto r = p.value("rate"); r && !whole(*r, hz)) hz = 0;
@@ -406,7 +406,7 @@ int timing(const mlibs::agent::Arguments& p, std::ostream& out, std::ostream& er
 
 }  // namespace
 
-int run(std::string_view operation, const mlibs::agent::Arguments& arguments, std::ostream& out, std::ostream& err, const Sources& sources) {
+int run(std::string_view operation, const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err, const Sources& sources) {
     if (operation == "render") return render(arguments, out, err, sources);
     if (operation == "still") return still(arguments, out, err, sources);
     if (operation == "check") return check_video(arguments, out, err, sources);
@@ -416,16 +416,16 @@ int run(std::string_view operation, const mlibs::agent::Arguments& arguments, st
     return 2;
 }
 
-mlibs::control::Guide Video::guide() const noexcept {
+meng::agent::control::Guide Video::guide() const noexcept {
     static constexpr std::array<std::string_view, 2> first{R"({"op":"video.timing","fps":"30000/1001","frames":3})", R"({"op":"video.check","file":"card.video.xdef.ts"})"};
-    static constexpr std::array<mlibs::control::Task, 1> tasks{{{"a-first-film", "How frames and samples line up, then a description checked before it is rendered", first}}};
+    static constexpr std::array<meng::agent::control::Task, 1> tasks{{{"a-first-film", "How frames and samples line up, then a description checked before it is rendered", first}}};
     return {"Films on exact frame and sample counts: rendered to WebM, Y4M, PNG or WAV, a still, a description checked, a file probed.", tasks};
 }
 
-void Video::operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) {
+void Video::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
     std::ostringstream out, err;
     const std::string_view last = operation.substr(operation.find('.') == std::string_view::npos ? 0 : operation.find('.') + 1);
-    const int code = run(last, mlibs::agent::Arguments(request, last == "timing" ? "" : "file"), out, err, sources_);
+    const int code = run(last, meng::agent::Arguments(request, last == "timing" ? "" : "file"), out, err, sources_);
     // Each record it wrote is a data record of the answer.
     std::istringstream lines(out.str());
     for (std::string line; std::getline(lines, line);)

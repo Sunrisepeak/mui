@@ -2,7 +2,7 @@ module omui.agent;
 
 import std;
 import openas;
-import mlibs.agent;
+import meng.agent;
 import mlibs.hash;
 import mlibs.json;
 
@@ -16,7 +16,7 @@ InterfaceSubject::InterfaceSubject(Runtime& runtime, Protocol& protocol, Interfa
 
 std::uint64_t InterfaceSubject::state_hash() const { return mlibs::hash::fnv1a(tree_.state().json()); }
 
-mlibs::control::Guide InterfaceSubject::guide() const noexcept {
+meng::agent::control::Guide InterfaceSubject::guide() const noexcept {
     const std::span<const TaskDesc> own = runtime_.verbs().tasks();
     if (own.empty()) return omui::agent::guide;
     // A step as the request that does it: a verb by `ui.invoke`, a node's action by `ui.act`. A task's name and
@@ -27,8 +27,8 @@ mlibs::control::Guide InterfaceSubject::guide() const noexcept {
         written.push_back(task.summary);
         for (const TaskStep& step : task.steps) {
             std::string request = step.verb.empty()
-                                      ? std::format("{{\"op\":\"ui.act\",\"node\":{},\"action\":{}", mlibs::agent::json_text(step.node), mlibs::agent::json_text(step.action))
-                                      : std::format("{{\"op\":\"ui.invoke\",\"verb\":{}", mlibs::agent::json_text(step.verb));
+                                      ? std::format("{{\"op\":\"ui.act\",\"node\":{},\"action\":{}", meng::agent::json_text(step.node), meng::agent::json_text(step.action))
+                                      : std::format("{{\"op\":\"ui.invoke\",\"verb\":{}", meng::agent::json_text(step.verb));
             if (!step.args.is_null()) request += std::format(",\"args\":{}", step.args.json());
             if (step.dry_run) request += ",\"dry_run\":true";
             request += '}';
@@ -50,8 +50,8 @@ mlibs::control::Guide InterfaceSubject::guide() const noexcept {
     return {omui::agent::guide.about, tasks_};
 }
 
-std::vector<mlibs::agent::Term> InterfaceSubject::terms() const {
-    std::vector<mlibs::agent::Term> out;
+std::vector<meng::agent::Term> InterfaceSubject::terms() const {
+    std::vector<meng::agent::Term> out;
     // What the application says it can do: its verbs, each with the request that runs it as far as a dry run
     // (what it would do, and whether it would be allowed — nothing done).
     for (const VerbDesc* verb : runtime_.verbs().list()) {
@@ -59,7 +59,7 @@ std::vector<mlibs::agent::Term> InterfaceSubject::terms() const {
         std::string takes;
         for (const auto& [name, type] : verb->args) takes += std::format("{}{}: {}", takes.empty() ? "" : ", ", name, type);
         out.push_back({"verb", verb->name, std::format("{}{}", verb->summary, takes.empty() ? std::string() : std::format(" — takes {}", takes)),
-                       std::format("{{\"op\":\"ui.invoke\",\"verb\":{},\"dry_run\":true}}", mlibs::agent::json_text(verb->name))});
+                       std::format("{{\"op\":\"ui.invoke\",\"verb\":{},\"dry_run\":true}}", meng::agent::json_text(verb->name))});
     }
     semantic::Query interactive;
     interactive.interactive = true;
@@ -70,7 +70,7 @@ std::vector<mlibs::agent::Term> InterfaceSubject::terms() const {
         out.push_back({"node", node.id,
                        std::format("A {}{}{}{}{}{}", role, node.name.empty() ? "" : " named ", node.name, node.description.empty() ? "" : ": ", node.description,
                                    actions.empty() ? std::string() : std::format(" — actions: {}", actions)),
-                       std::format("{{\"op\":\"ui.snapshot\",\"root\":{},\"depth\":0}}", mlibs::agent::json_text(node.id))});
+                       std::format("{{\"op\":\"ui.snapshot\",\"root\":{},\"depth\":0}}", meng::agent::json_text(node.id))});
     }
     return out;
 }
@@ -80,7 +80,7 @@ std::string InterfaceSubject::recorded_at() const {
     return journal.empty() ? std::string() : std::format("{{\"id\":{}}}", journal.back().id);
 }
 
-void InterfaceSubject::operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) {
+void InterfaceSubject::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
     // The protocol's own request: the operation without its subject, who asks as the session says (never as
     // the line claimed), no `re` (the kernel's answer echoes it).
     auto asked = parse_json(request.document->root().dump());
@@ -93,7 +93,7 @@ void InterfaceSubject::operate(std::string_view operation, const mlibs::agent::R
 
     // Its records, as they come — now, or later for what waits (a condition, frames shown): this copy of the
     // answer ends then, and the session does not end the original.
-    auto later = std::make_shared<mlibs::agent::Answer>(answer.later());
+    auto later = std::make_shared<meng::agent::Answer>(answer.later());
     protocol_.request(line.json(), [later](std::string_view record) {
         auto parsed = mlibs::json::Document::parse(record, "record");
         if (!parsed || !parsed->root().is_object()) return;
@@ -104,7 +104,7 @@ void InterfaceSubject::operate(std::string_view operation, const mlibs::agent::R
                 continue;
             }
             if (key == "re") continue;
-            members += std::format("{}{}:{}", members.empty() ? "" : ",", mlibs::agent::json_text(key), value.dump());
+            members += std::format("{}{}:{}", members.empty() ? "" : ",", meng::agent::json_text(key), value.dump());
         }
         later->record(kind, members);
     });
@@ -116,7 +116,7 @@ ProcessSession::ProcessSession(Runtime& runtime, ProtocolOptions options)
       protocol_(runtime, options),
       interface_(runtime, protocol_, {.traces_pixels = static_cast<bool>(options.pixel_owner)}) {}
 
-void ProcessSession::request(std::string_view line, const mlibs::agent::Reply& reply) {
+void ProcessSession::request(std::string_view line, const meng::agent::Reply& reply) {
     // The kernel's requests: `subjects` (and `help`, which is asked first), an operation by its whole name (a
     // dot), `describe` a subject or an operation, `log`, and `find` by what is wanted (a `q` in words; the
     // protocol's `find` takes a query that is an object). Everything else — what is no request too — is the
@@ -131,16 +131,16 @@ void ProcessSession::request(std::string_view line, const mlibs::agent::Reply& r
     }
     if (!kernels) return protocol_.request(line, reply);
 
-    std::vector<mlibs::agent::Subject*> subjects{&interface_};
-    for (mlibs::agent::Subject* held : runtime_.subjects()) subjects.push_back(held);
+    std::vector<meng::agent::Subject*> subjects{&interface_};
+    for (meng::agent::Subject* held : runtime_.subjects()) subjects.push_back(held);
     const auto session = protocol_.session();
-    mlibs::agent::SessionOptions options;
+    meng::agent::SessionOptions options;
     options.access = runtime_.agent_access().control_binding();
     if (session) options.session = session->control_session();
     if (const auto actor = Actor::parse(default_actor_)) options.actor = to_openas(*actor);
     options.facts = facts_;
     options.last = last_;
-    mlibs::agent::SubjectSession(std::move(subjects), std::move(options)).request(line, reply);
+    meng::agent::SubjectSession(std::move(subjects), std::move(options)).request(line, reply);
 }
 
 }  // namespace omui::agent

@@ -2,15 +2,15 @@
 // yet reported so, never passed — and the world read, rayed, pushed, stepped, sought and branched through the
 // same session an agent has.
 import std;
-import mlibs.agent.cts;
+import meng.agent.cts;
 import mlibs.json;
 import meng.dynamics.rigid3;
 import meng.dynamics.rigid3.agent;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace agent = mlibs::agent;
-namespace contract = mlibs::agent::cts;
+namespace agent = meng::agent;
+namespace contract = meng::agent::cts;
 namespace rigid3 = meng::dynamics::rigid3;
 
 namespace {

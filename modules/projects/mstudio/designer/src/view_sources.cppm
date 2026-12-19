@@ -1,15 +1,15 @@
 // mstudio.designer:view_sources — view documents as a design's sources (D-160's L0; the interface's design adapter for
-// a workspace, D-204): the `*.view.xdef.json` of a directory, beside another domain's sources in mlibs.agent's
+// a workspace, D-204): the `*.view.xdef.json` of a directory, beside another domain's sources in meng.agent's
 // Workspace. An edit is read whole against the registered components before anything is written; what runs is each
-// document in its canonical form (omui.viewdoc's format), hashed. Its contract is mlibs.agent.sources@1.
+// document in its canonical form (omui.viewdoc's format), hashed. Its contract is meng.agent.sources@1.
 export module mstudio.designer:view_sources;
 
 import std;
-import mlibs.agent;
+import meng.agent;
 
 export namespace mstudio::designer {
 
-class ViewSources final : public mlibs::agent::Sources {
+class ViewSources final : public meng::agent::Sources {
 public:
     // The view documents of `directory` (each `<name>.view.xdef.json`, the directory's own, not below it).
     explicit ViewSources(std::filesystem::path directory) : directory_(std::move(directory)) {}

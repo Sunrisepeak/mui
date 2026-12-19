@@ -12,7 +12,7 @@ export default defineProject({
     tier: "framework",
     layer: 3,
     repository: "https://github.com/meng-engine/omui",
-    dependsOn: ["mlibs", "mpal", "mrender", "hanim", "spec"],
+    dependsOn: ["mlibs", "mpal", "magent", "mrender", "hanim", "spec"],
     // What the lint keeps of its paths (design 2026-12-17 §5.1), each a path of this repository.
     lint: {
         // The interface's layers (D-82): its hosts, components, languages and SDK above its core; its build plugins are

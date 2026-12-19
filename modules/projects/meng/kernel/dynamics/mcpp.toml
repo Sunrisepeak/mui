@@ -69,8 +69,8 @@ cts = { implies = ["matter"], sources = ["src/cts/*.cppm", "src/cts/*.cpp"] }
 
 [feature-deps.agent]
 mlibs.simulation = { path = "../../../../base/simulation" }
-mlibs.agent      = { path = "../../../../base/agent" }
-mlibs.control    = { path = "../../../../base/control" }
+meng.agent      = { path = "../../../magent" }
+"meng.agent.control"    = { path = "../../../magent/modules/control" }
 mlibs.json       = { path = "../../../../base/json" }
 openlifa.openas  = "0.2.1"
 
@@ -111,6 +111,6 @@ features = ["agent", "matter", "rigid", "rigid3", "rigid3-agent", "rigid3-matter
 
 [dev-dependencies]
 mcpplibs.mtest   = "0.11.6"
-# tests/agent_test.cpp: the agent contract's suite on a body (mlibs.agent.cts), then kicks, seeks and branches.
-mlibs.agent.cts  = { path = "../../../../base/agent/cts" }
+# tests/agent_test.cpp: the agent contract's suite on a body (meng.agent.cts), then kicks, seeks and branches.
+meng.agent.cts  = { path = "../../../magent/modules/cts" }
 mlibs.json       = { path = "../../../../base/json" }

@@ -47,6 +47,8 @@ export default defineRepos({
             },
         },
         { name: "mpal", paths: { "modules/base/mpal": "" } },
+        // The agent kernel (design 2026-12-20): its package root is the repository's root.
+        { name: "magent", paths: { "modules/projects/magent": "" } },
         {
             name: "mrender",
             paths: {

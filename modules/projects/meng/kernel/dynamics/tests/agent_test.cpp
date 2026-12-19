@@ -3,15 +3,15 @@
 // read, pushed, stepped, sought and branched through the same session an
 // agent has.
 import std;
-import mlibs.agent.cts;
+import meng.agent.cts;
 import mlibs.json;
 import mlibs.dynamics.xpbd;
 import meng.dynamics.agent;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace agent = mlibs::agent;
-namespace contract = mlibs::agent::cts;
+namespace agent = meng::agent;
+namespace contract = meng::agent::cts;
 namespace dynamics = meng::dynamics;
 
 namespace {

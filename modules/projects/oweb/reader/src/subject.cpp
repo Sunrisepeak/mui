@@ -5,8 +5,8 @@
 module oweb.reader;
 
 import std;
-import mlibs.agent;
-import mlibs.control;
+import meng.agent;
+import meng.agent.control;
 import mlibs.hash;
 import mlibs.json;
 import openas;
@@ -16,7 +16,7 @@ namespace oweb::reader {
 
 namespace {
 
-using mlibs::agent::Answer;
+using meng::agent::Answer;
 using Text = std::expected<std::string, std::string>;
 
 // Where the site is from the page: the directory of the index its document names ("../site.search.xdef.json":
@@ -30,7 +30,7 @@ std::optional<std::string> top_of(const Site& site) {
 // An answer that ends later, shared by what waits for a file.
 using Kept = std::shared_ptr<Answer>;
 
-std::string asking(std::string_view why, std::string_view request) { return std::format("[{}]", mlibs::agent::way_out(why, request)); }
+std::string asking(std::string_view why, std::string_view request) { return std::format("[{}]", meng::agent::way_out(why, request)); }
 
 void wrong(Answer& answer, std::string_view why, std::string_view next = {}) {
     answer.fail(openas::error_code::invalid_argument, why, openas::exit_code::failed, next);
@@ -54,14 +54,14 @@ void with_routes(const Site& site, const Kept& answer, std::function<void(const 
     });
 }
 
-class Pages final : public mlibs::agent::Subject {
+class Pages final : public meng::agent::Subject {
 public:
     Pages(Site site, std::function<void(std::string_view)> shown) : site_(std::move(site)), shown_(std::move(shown)) {}
     [[nodiscard]] std::string_view name() const noexcept override { return "site"; }
     [[nodiscard]] std::string_view interface_name() const noexcept override { return "oweb.site@1"; }
-    [[nodiscard]] mlibs::agent::Capabilities capabilities() const noexcept override { return {.observation = true}; }
-    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override { return catalog; }
-    [[nodiscard]] mlibs::control::Guide guide() const noexcept override { return oweb::reader::guide; }
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override { return {.observation = true}; }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return catalog; }
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override { return oweb::reader::guide; }
     [[nodiscard]] std::string_view listing() const noexcept override { return oweb::reader::listing; }
     // It changes nothing: its state is which site it reads, the address its page names (1 for a page of none).
     [[nodiscard]] std::uint64_t state_hash() const override {
@@ -69,7 +69,7 @@ public:
         return top ? mlibs::hash::Fnv1a{}.str(*top).value() : 1;
     }
 
-    void operate(std::string_view operation, const mlibs::agent::Request& request, Answer& reply) override {
+    void operate(std::string_view operation, const meng::agent::Request& request, Answer& reply) override {
         const auto given = [&request](std::string_view name) { return request[name].text(); };
         if (operation == "site.describe") {
             const Kept answer = std::make_shared<Answer>(reply.later());
@@ -77,8 +77,8 @@ public:
                 // The ways on, each a request this door takes as it stands.
                 const std::string first = routes.routes.empty() ? std::string("/") : routes.routes.front().path;
                 answer->data(shell::describe_answer(routes, true,
-                                                    std::format(R"([{{"op":"site.page","route":{}}},{{"op":"site.search","query":{}}}])", mlibs::agent::json_text(first),
-                                                                mlibs::agent::json_text(routes.title))));
+                                                    std::format(R"([{{"op":"site.page","route":{}}},{{"op":"site.search","query":{}}}])", meng::agent::json_text(first),
+                                                                meng::agent::json_text(routes.title))));
                 answer->result();
             });
         }
@@ -165,7 +165,7 @@ Site keeping_tables(Site site) {
             }};
 }
 
-std::unique_ptr<mlibs::agent::Subject> subject(Site site, std::function<void(std::string_view query)> shown) {
+std::unique_ptr<meng::agent::Subject> subject(Site site, std::function<void(std::string_view query)> shown) {
     return std::make_unique<Pages>(std::move(site), std::move(shown));
 }
 

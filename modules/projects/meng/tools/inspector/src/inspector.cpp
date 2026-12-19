@@ -49,7 +49,7 @@ Inspector::~Inspector() {
 
 void Inspector::refresh() {
     std::vector<std::string> names;
-    for (const agent::EndpointInfo& e : connection_.applications())
+    for (const omui::agent::EndpointInfo& e : connection_.applications())
         if (e.name != options_.self) names.push_back(e.name);
     std::ranges::sort(names);
     applications.set(names);

@@ -3,7 +3,7 @@
 // steps the cloud, returns to a frame and asks what would be — the same requests, the same bits.
 //
 //     particles::agent::Scene scene(std::move(*cloud), world);      // `world`: the owner's surfaces, kept alive by it
-//     mlibs::agent::SubjectSession session({&scene});
+//     meng::agent::SubjectSession session({&scene});
 //     // → {"op":"particles.emit","at":[0,1,0],"velocity":[0,3,0],"material":"iron","kelvin":1500,"count":20,"spread":1}
 //     // → {"op":"particles.step","steps":60}   → {"op":"particles.observe"}
 //
@@ -18,8 +18,8 @@ export module meng.particles.agent;
 
 import std;
 import openas;
-import mlibs.agent;
-import mlibs.control;
+import meng.agent;
+import meng.agent.control;
 import mlibs.json;
 export import meng.particles;
 export import :catalog;
@@ -32,7 +32,7 @@ struct Options {
     std::int64_t most_steps = 3600;  // a request's most
 };
 
-class Scene final : public mlibs::agent::Subject {
+class Scene final : public meng::agent::Subject {
 public:
     // The cloud as it is (its steps are the first frame) among the owner's surfaces, which outlive the scene.
     Scene(Cloud cloud, std::span<const Surface> world, Options options = {});
@@ -46,14 +46,14 @@ public:
     // ── the cloud as a subject ────────────────────────────────────────
     [[nodiscard]] std::string_view name() const noexcept override { return "particles"; }
     [[nodiscard]] std::string_view interface_name() const noexcept override { return "meng.particles@0.1"; }
-    [[nodiscard]] mlibs::agent::Capabilities capabilities() const noexcept override {
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override {
         return {.observation = true, .budget = true, .control = true, .time = true, .causes = false, .provenance = false, .preview = true, .history = false};
     }
-    [[nodiscard]] std::span<const mlibs::control::CatalogEntry> operations() const noexcept override { return catalog; }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return catalog; }
     [[nodiscard]] std::string_view listing() const noexcept override { return meng::particles::agent::listing; }
-    [[nodiscard]] mlibs::control::Guide guide() const noexcept override { return meng::particles::agent::guide; }
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override { return meng::particles::agent::guide; }
     [[nodiscard]] std::uint64_t state_hash() const override { return cloud_.fingerprint(); }
-    void operate(std::string_view operation, const mlibs::agent::Request& request, mlibs::agent::Answer& answer) override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
 
 private:
     // An emission an agent gave, before the step from `frame`; `order` its place among that frame's.

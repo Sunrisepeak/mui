@@ -3,7 +3,7 @@
 // — what it is shown, the same actions, a tenth of a second's reaction, ten
 // actions a second — and the same play gives the same bits.
 import std;
-import mlibs.agent;
+import meng.agent;
 import mlibs.json;
 import mlibs.testing;
 import mlibs.dynamics;
@@ -12,7 +12,7 @@ import mcpplibs.mtest;
 
 using namespace mlibs::testing;
 using namespace mcpplibs::mtest;
-namespace agent = mlibs::agent;
+namespace agent = meng::agent;
 namespace bo = omui::breakout;
 
 namespace {

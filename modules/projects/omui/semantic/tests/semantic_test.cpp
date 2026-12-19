@@ -311,7 +311,7 @@ UTest cases{"semantic", [] {
                 if (app.count.peek() >= 2) app.toast.set(true);
             });
         };
-        mlibs::session::Session session;
+        meng::agent::session::Session session;
         std::uint64_t end = 0;
         {
             Runtime rt(options());
@@ -341,7 +341,7 @@ UTest cases{"semantic", [] {
         expect(session.of("adapt").size() == 2 && session.of("adapt")[1]->body.contains("\"tier\":\"T1\"") &&
                   session.of("adapt")[1]->body.contains("\"choice\":\"ink\"")) << "the adaptations recorded, the person's motion with them";
         expect(session.header.width == 320 && session.header.clock == "virtual");
-        auto back = mlibs::session::Session::parse(session.ndjson());
+        auto back = meng::agent::session::Session::parse(session.ndjson());
         expect(back.has_value());
         {
             Runtime rt(options());

@@ -2,7 +2,7 @@ module omui.core;
 
 import std;
 import openas;
-import mlibs.control;
+import meng.agent.control;
 import mlibs.trace;
 
 namespace omui {  // names this file uses unqualified, from their owner
@@ -28,16 +28,16 @@ Value restrictions_value(const AgentRestrictions& layer) {
 }
 } // namespace
 
-std::optional<openas::Cap> parse_cap(std::string_view text) noexcept { return mlibs::control::parse_cap(text); }
-std::string cap_name(const openas::Cap& cap) { return mlibs::control::cap_name(cap); }
-std::optional<AgentMode> parse_agent_mode(std::string_view text) noexcept { return mlibs::control::parse_mode(text); }
-std::string_view agent_mode_name(AgentMode mode) noexcept { return mlibs::control::mode_name(mode); }
-AgentMode agent_mode_for_profile(std::string_view profile) noexcept { return mlibs::control::mode_for_profile(profile); }
+std::optional<openas::Cap> parse_cap(std::string_view text) noexcept { return meng::agent::control::parse_cap(text); }
+std::string cap_name(const openas::Cap& cap) { return meng::agent::control::cap_name(cap); }
+std::optional<AgentMode> parse_agent_mode(std::string_view text) noexcept { return meng::agent::control::parse_mode(text); }
+std::string_view agent_mode_name(AgentMode mode) noexcept { return meng::agent::control::mode_name(mode); }
+AgentMode agent_mode_for_profile(std::string_view profile) noexcept { return meng::agent::control::mode_for_profile(profile); }
 AgentPolicy agent_policy_for_profile(std::string_view profile, AgentMode requested) {
-    return mlibs::control::policy_for_profile(profile, requested);
+    return meng::agent::control::policy_for_profile(profile, requested);
 }
 bool AgentPolicyState::allows(std::string_view operation) const {
-    return mlibs::control::OperationPolicy{enabled, input, session_valid, layers}.allows(operation);
+    return meng::agent::control::OperationPolicy{enabled, input, session_valid, layers}.allows(operation);
 }
 Value AgentPolicyState::to_value() const {
     Value out;
@@ -55,7 +55,7 @@ Value AgentPolicyState::to_value() const {
     return out.set("layers", std::move(hierarchy));
 }
 
-AgentSession::AgentSession(std::shared_ptr<const mlibs::control::Session> session) : session_(std::move(session)) {}
+AgentSession::AgentSession(std::shared_ptr<const meng::agent::control::Session> session) : session_(std::move(session)) {}
 Actor AgentSession::attribute(const Actor& requested) const {
     if (!session_->created_for_development()) return requested;
     const auto kind = openas::parse_kind(requested.kind).value_or(openas::Kind::agent);
@@ -63,10 +63,10 @@ Actor AgentSession::attribute(const Actor& requested) const {
     return {std::string(openas::name(delegated.kind)), delegated.name, delegated.via};
 }
 std::string AgentSession::owner() const { return session_->owner(); }
-AgentAccess::AgentAccess() : AgentAccess(std::make_shared<mlibs::control::Access>(
-    mlibs::control::Policy{.source = "legacy-global-or-unbound"})) {}
-AgentAccess::AgentAccess(std::shared_ptr<mlibs::control::Access> access) : access_(std::move(access)) {
-    if (!access_) access_ = std::make_shared<mlibs::control::Access>(mlibs::control::Policy{.source = "legacy-global-or-unbound"});
+AgentAccess::AgentAccess() : AgentAccess(std::make_shared<meng::agent::control::Access>(
+    meng::agent::control::Policy{.source = "legacy-global-or-unbound"})) {}
+AgentAccess::AgentAccess(std::shared_ptr<meng::agent::control::Access> access) : access_(std::move(access)) {
+    if (!access_) access_ = std::make_shared<meng::agent::control::Access>(meng::agent::control::Policy{.source = "legacy-global-or-unbound"});
 }
 void AgentAccess::set_cap(openas::Cap cap) { access_->set_cap(cap); }
 openas::Cap AgentAccess::cap() const { return access_->cap(); }
@@ -118,11 +118,11 @@ Envelope above_cap(std::string_view what, const Invocation& call) {
 openas::Actor to_openas(const Actor& actor) {
     return {openas::parse_kind(actor.kind).value_or(openas::Kind::program), actor.name, actor.via};
 }
-std::expected<mlibs::control::Invocation,ControlInvocationError> to_control_invocation(const Invocation& call) {
+std::expected<meng::agent::control::Invocation,ControlInvocationError> to_control_invocation(const Invocation& call) {
     mlibs::trace::Span span("control.convert","agent");
     if(call.remote && !call.access)return std::unexpected(ControlInvocationError::unbound_access);
     if(call.remote && !call.session)return std::unexpected(ControlInvocationError::missing_session);
-    return mlibs::control::Invocation{.answer=call.answer,.actor=to_openas(call.actor),
+    return meng::agent::control::Invocation{.answer=call.answer,.actor=to_openas(call.actor),
         .remote=call.remote,.dry_run=call.dry_run,
         .access=call.access?call.access->control_binding():nullptr,
         .session=call.session?call.session->control_session():nullptr,.operation=call.operation};

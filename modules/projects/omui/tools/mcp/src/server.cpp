@@ -4,7 +4,7 @@ import std;
 import mcpplibs.os;
 import omui.core;
 import omui.agent;
-import mlibs.agent;
+import meng.agent;
 import openas;
 
 namespace omui::mcp {
@@ -463,7 +463,7 @@ struct Server::Impl {
         return all;
     }
 
-    // find (C7): the tools not listed on every turn, found by a few words of what is wanted (`q`) — mlibs.agent's
+    // find (C7): the tools not listed on every turn, found by a few words of what is wanted (`q`) — meng.agent's
     // ranking, the same answer everywhere — and each with its arguments; or one of them run by name; or, asked
     // nothing, their names.
     Value more(Value::List rest, const Value& args, Transport& t) {
@@ -481,14 +481,14 @@ struct Server::Impl {
             for (const Value& one : rest) names += std::format("{}{}", names.empty() ? "" : ", ", str(one, "name"));
             return tool_result(std::format("{} more: {}\n(find with `q` says what the ones that fit take)", rest.size(), names));
         }
-        std::vector<mlibs::agent::Candidate> candidates;
+        std::vector<meng::agent::Candidate> candidates;
         for (const Value& one : rest) {
             std::string more_words = keywords_of(str(one, "name"));
             if (const Value* schema = one.get("inputSchema"); schema && schema->get("properties") && schema->get("properties")->map())
                 for (const auto& [key, property] : *schema->get("properties")->map()) more_words += std::format("{} {} ", key, str(property, "description"));
             candidates.push_back({.found = {.kind = "tool", .name = std::string(str(one, "name")), .text = std::string(str(one, "description"))}, .more = std::move(more_words)});
         }
-        const auto found = mlibs::agent::rank(std::move(candidates), intent, 5);
+        const auto found = meng::agent::rank(std::move(candidates), intent, 5);
         if (found.empty()) return tool_result(std::format("nothing here answers \"{}\": find with no arguments lists every name", intent));
         std::string out;
         for (const auto& one : found) {

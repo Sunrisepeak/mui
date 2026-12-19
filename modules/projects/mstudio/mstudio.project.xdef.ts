@@ -1,0 +1,22 @@
+// Who Meng Studio is (D-208, D-294, D-310): Live Design's product — the designer and its adapters, the
+// development host and player, its evaluations (design 2026-12-17 §3.3); read by the lint and the export; it
+// lands at the root of meng-engine/mstudio.
+import { defineProject } from "mlibs/define";
+
+export default defineProject({
+    name: "mstudio",
+    display: "Meng Studio",
+    summary: "Live Design's product: the application is its own designer, people and several agents work on one design, and its course replays as a work.",
+    packages: "mstudio",
+    programs: ["mstudio", "mstudio-player", "mstudio-devhost"],
+    tier: "product",
+    layer: 4,
+    repository: "https://github.com/meng-engine/mstudio",
+    dependsOn: ["mlibs", "mrender", "hanim", "omui", "spec"],
+    // What the lint keeps of its paths (design 2026-12-17 §5.1): its packages, tools and examples each say how an
+    // agent reaches what they hold (D-174).
+    lint: {
+        layers: { tools: "tools" },
+        agentSurface: ["modules", "tools", "examples"],
+    },
+});

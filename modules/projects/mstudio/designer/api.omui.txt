@@ -1,0 +1,90 @@
+== mstudio.designer
+export import :history_verbs;
+export import :view_sources;
+export import :catalog;
+== mstudio.designer:catalog
+namespace mstudio::designer::ops {
+  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_design_begin{…};
+  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_design_pace{…};
+  inline constexpr std::array<mlibs::control::Parameter, 3> parameters_design_locate{…};
+  inline constexpr std::array<mlibs::control::Parameter, 3> parameters_design_edit{…};
+  inline constexpr std::array<mlibs::control::Parameter, 3> parameters_design_set{…};
+  inline constexpr std::array<mlibs::control::Parameter, 4> parameters_design_insert{…};
+  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_design_remove{…};
+  inline constexpr std::array<mlibs::control::Parameter, 4> parameters_design_preview{…};
+  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_design_variants{…};
+  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_design_variants_pick{…};
+  inline constexpr std::array<mlibs::control::Parameter, 5> parameters_design_film{…};
+  inline constexpr std::array<mlibs::control::Parameter, 6> parameters_design_show{…};
+  inline constexpr std::array<mlibs::control::Parameter, 4> parameters_design_timeline{…};
+  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_design_history{…};
+  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_design_history_commit{…};
+  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_design_history_branch{…};
+  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_design_history_switch{…};
+  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_design_history_revert{…};
+  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_design_history_diff{…};
+  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_design_history_merge{…};
+  inline constexpr std::array<mlibs::control::Parameter, 2> parameters_design_history_tag{…};
+  inline constexpr std::array<mlibs::control::Parameter, 4> parameters_design_history_export{…};
+  inline constexpr std::array<mlibs::control::Parameter, 4> parameters_design_expect{…};
+  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_design_feedback{…};
+  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_design_save_scenario{…};
+  inline constexpr std::array<mlibs::control::Parameter, 1> parameters_design_replay{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_begin{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_sources{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_api{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_locate{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_set{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_insert{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_remove{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_timeline{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_history{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_history_diff{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_expect{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_check{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_handover{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_save_scenario{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_replay{…};
+  inline constexpr std::array<std::string_view, 1> examples_design_commit{…};
+  inline constexpr std::array<mlibs::control::CatalogEntry, 35> catalog{…};
+  inline constexpr std::array<std::string_view, 1> steps_begin_a_design{…};
+  inline constexpr std::array<std::string_view, 3> steps_read_before_writing{…};
+  inline constexpr std::array<std::string_view, 3> steps_change_in_the_smallest_form{…};
+  inline constexpr std::array<std::string_view, 2> steps_write_down_what_is_wanted{…};
+  inline constexpr std::array<std::string_view, 4> steps_hand_over_and_keep_the_test{…};
+  inline constexpr std::array<std::string_view, 3> steps_use_the_history{…};
+  inline constexpr std::array<std::string_view, 1> steps_finish_the_design{…};
+  inline constexpr std::array<mlibs::control::Task, 7> guide_tasks{…};
+  inline constexpr std::array<std::string_view, 2> applies_components_draw_states{…};
+  inline constexpr std::array<mlibs::control::Rule, 1> guide_rules{…};
+  inline constexpr mlibs::control::Guide guide{…};
+}
+namespace mstudio::designer::ops {
+  inline constexpr std::string_view listing{…};
+}
+== mstudio.designer:history_verbs
+namespace mstudio::designer {
+  class DesignSources {
+    virtual ~DesignSources() = default;
+    [[nodiscard]] virtual std::map<std::string, std::string> texts() = 0;
+    virtual std::expected<Value, std::string> apply(const std::map<std::string, std::string>& texts, Runtime::DesignPresentation::Kind kind) = 0;
+    [[nodiscard]] virtual std::string tree_hash() = 0;
+  };
+  [[nodiscard]] Value commit_value(const mlibs::agent::Commit& commit);
+  [[nodiscard]] Value changed_lines(std::string_view before, std::string_view after);
+  class HistoryVerbs {
+    HistoryVerbs(Runtime& runtime, mlibs::agent::History& history, DesignSources& sources) : rt(runtime), bridge(sources), operations(history, bridge, {…});
+    void add_to(const std::function<void(std::string_view, VerbFn)>& add);
+    [[nodiscard]] std::string shown_now() const;
+    void see(std::string commit = {…});
+  };
+}
+== mstudio.designer:view_sources
+namespace mstudio::designer {
+  class ViewSources final : public mlibs::agent::Sources {
+    explicit ViewSources(std::filesystem::path directory) : directory_(std::move(directory));
+    [[nodiscard]] std::map<std::string, std::string> texts() override;
+    std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
+    [[nodiscard]] std::string state() override;
+  };
+}

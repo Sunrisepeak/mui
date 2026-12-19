@@ -1,0 +1,23 @@
+{
+  "kind": "omui.ops",
+  "version": 2,
+  "product": "mstudio",
+  "doc": "Meng Studio's commands for Live Design: the design's history carried into git or made a film, and the designer's verbs to a running application and over MCP. To design a running application, start it with Meng Studio in the project (`omui dev`), then drive the designer's verbs (`mstudio agent design.sources <app>`, `mstudio agent design.edit <app> app.ts \"<text>\"`) or connect an MCP client to `mstudio mcp` (the `design_*` tools beside omui's `ui_*`); the procedure is the designer's catalog, design.ops.xdef.ts. `mstudio describe` and `mstudio find WORDS` reach this catalog.",
+  "tools": [
+    {"name": "mstudio.design.sync", "description": "Carries Live Design's history into git: each design commit a commit on design/<branch>, tags as design/<tag> (the work tree untouched); it asks the person first, as it writes references to keep. It answers a record per branch ({branch, design, git, ref}), and `git log design/<branch>` shows the design commits by their actors", "effect": "irreversible", "person": false, "delegated": false, "cost": "bounded", "undo": "none: delete the design/* references", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"mstudio.design.sync"}],
+     "inputSchema": {"type": "object", "properties": {"dir": {"type": "string", "description": "a file or directory path: the application's directory (here when absent)"}}, "required": []}},
+    {"name": "mstudio.design.film", "description": "The design's history as a film (WebM): each step as it was presented, captioned — the frames made by the development player, encoded by the engine's video toolkit (`meng video render`; without meng the frames stay where they were made, and it says the command). It answers a record per step it ran ({step, command, exit}): `frames`, then `film`", "effect": "irreversible", "person": false, "delegated": false, "cost": "heavy", "undo": "none: delete the film", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"mstudio.design.film"}],
+     "inputSchema": {"type": "object", "properties": {"out": {"type": "string", "description": "a file or directory path: the film (design.webm)"}, "branch": {"type": "string", "description": "whose commits"}, "fps": {"type": "integer", "description": "frames a second (30)"}, "seconds": {"type": "number", "description": "each step's time on screen (1.5)"}}, "required": []}},
+    {"name": "mstudio.mcp", "description": "An MCP server on standard input and output: omui's (the ui_* tools, the project's commands) with Live Design's verbs as design_* tools", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "none needed: it ends when its input does", "undoable": false, "cancellable": false, "result": "json", "terminal": true,
+     "inputSchema": {"type": "object", "properties": {"app": {"type": "string", "description": "the application a call names none of (default: the one running)"}, "actor": {"type": "string", "description": "who acts (default: the client's name, agent:claude-code)"}, "way": {"type": "string", "enum": ["semantic", "a11y-tree", "screenshot"], "description": "semantic (default); a11y-tree or screenshot (D-142)"}, "tools": {"type": "string", "description": "lean (default): the few tools most tasks use, and find finding the rest by intent; all: every tool on every turn"}, "ops": {"description": "an application's verbs as tools, from its <product>.ops.json listing (ops-gen); given again for more"}, "dir": {"type": "string", "description": "a file or directory path: where the running applications' endpoints are (default: the per-user directory)"}}, "required": []}}
+  ],
+  "tiers": [],
+  "tasks": [
+    {"name": "keep-the-design", "summary": "A design's history kept beside its code: carried into git, then made a film", "doc": "Keep the design beside the code: `mstudio design sync` carries the history into git as `design/<branch>`, the work tree untouched. Show how it was made: `mstudio design film --out design.webm` makes the history a captioned film.", "steps": [
+      {"op":"mstudio.design.sync"},
+      {"op":"mstudio.design.film"}
+    ]}
+  ]
+}

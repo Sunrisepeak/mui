@@ -1,0 +1,44 @@
+# The organisation's page, its two boards (design 2026-12-17 §14, D-320): meng's architecture and layers, and each
+# repository's progress, as the views of one application. Designed in Meng Studio from what `omui new` leaves
+# through its designer's verbs (its history design/architecture.replay.xdef.json); its facts are app/progress.ts, which
+# `meng-system org` writes from the repositories before the boards are captured as SVG for the page.
+#
+#   mstudio-player --manifest <this directory> --dev    the design, live (Meng Studio's development player)
+#   meng-system org [--push]                            the facts read again, the boards captured into ../profile
+[package]
+namespace   = "meng.org"
+name        = "design"
+version     = "0.1.0"
+description = "The organisation's page: meng's architecture and layers and each repository's progress, designed in Meng Studio"
+license     = "Apache-2.0"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "product: the organisation's page"
+kind  = "app"
+id    = "engine.meng.org"
+title = "meng"
+size  = "1200x1200"
+
+[package.metadata.openmui.scripts]
+main = "app/main.ts"
+
+# The runtime it runs on, as data (omui-launch): the specification its scripts are written against.
+[package.metadata.openmui.runtime]
+openmui = "0.5"
+
+[targets.org]
+kind = "bin"
+main = { from = "omui.entry.player/closure" }  # the components its scripts name (build.mcpp: closure(), B7b)
+
+[dependencies]
+omui.entry.player = { path = "../../../modules/projects/omui/entry/player" }
+
+[build-dependencies]
+omui.build = { path = "../../../mcpp/build", host-module = true }
+
+# Its test drives it without a window, as an agent does: every part and every repository on its boards.
+[dev-dependencies]
+mcpplibs.mtest = "0.11.6"
+omui.player    = { path = "../../../modules/projects/omui/player" }
+omui.lang.js   = { path = "../../../modules/projects/omui/lang/js" }

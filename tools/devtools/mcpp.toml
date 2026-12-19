@@ -1,0 +1,55 @@
+# mlibs.devtools — the repositories' common tool (design 2026-12-17 §5.1, D-312): the lint's kernel and its rules,
+# govern (the 90% cap, AGENTS §5), CI's lanes and a run read against the red list, a package's exported surface,
+# the generated pages, the incremental build check, the consumer probes and the lead ledger. Its program is
+# mlibs-devtools; every repository's own tool (`<repository>-devtools`) is this library and its own checks.
+[package]
+namespace   = "mlibs"
+name        = "devtools"
+version     = "0.1.0"
+description = "The repositories' common tool: the lint, CI's lanes and runs, the machine's share, the exported surfaces and pages"
+license     = "Apache-2.0"
+
+[package.metadata.openmui]
+primary-module = "*"  # its modules, each a part of the tool (<name>.program, …); none is the package's name
+maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "product: the repositories' common tool, the library each repository's own is made on"
+lower = ["mlibs.xdef.tool", "mlibs.project"]  # lower-labelled parts it uses, each marked in its README
+kind = "tool"
+
+[targets.mlibs-devtools-core]
+kind = "lib"
+
+[targets.mlibs-devtools]
+kind = "bin"
+main = "src/main.cpp"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp"]
+# Optimised in every profile: the lint's rules are regular expressions over every source, 57 s of CPU
+# unoptimised against 9 optimised — its test (lint_test) ran past 300 s on CI's 4-core runners (red 109).
+cxxflags = ["-O2"]
+
+[dependencies]
+nlohmann.json    = "3.12.0"
+marzer.tomlplusplus = "3.4.0"  # the lint reads every manifest
+mlibs.json       = { path = "../../modules/base/json" }  # the lint holds documents to their schemas
+mlibs.control.gen = { path = "../../modules/base/control/gen" }  # ops: each catalog's committed outputs current
+"mlibs.xdef.tool" = { path = "../../modules/base/xdef/tool" }  # data-format: the container's checker
+mlibs.xdef       = { path = "../../modules/base/xdef" }  # a snapshot's format checked first (the projects' identities)
+mlibs.project    = { path = "../../modules/base/project" }  # the identities' kind and its define module: a repository's lint evaluates them
+mlibs.utils      = { path = "../../modules/base/utils" }  # mlibs.hash: a probe's files
+mcpplibs.cmdline = { version = "0.7.0", features = ["agent-skills"] }
+mcpplibs.os      = "0.4.14"
+
+[test]
+programs = "directory"  # tests/devtools/: one program, each file run and filtered as before
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.6"
+
+
+# The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major
+# version, and the define module a data module imports each from (none: only tools write it).
+[package.metadata.openmui.xdef]
+kinds = { report = 1, features = 1, ledger = 1, metrics = 1, owners = 1, events = 1, provenance = 1, claims = 1, platforms = 1, lanes = 1, repos = 1, budget = 1 }
+modules = { "mlibs/devtools" = ["repos"] }  # the repositories' table is written by hand (system.repos.xdef.ts)

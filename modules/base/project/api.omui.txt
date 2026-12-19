@@ -1,0 +1,60 @@
+== mlibs.project
+namespace mlibs::project {
+  struct Package {
+    std::filesystem::path dir;
+    std::string relative;
+    bool other_repository = false;
+    std::string name;
+    std::string profile;
+    bool library = false;
+    std::vector<std::string> dependencies;
+    std::vector<std::string> path_dependencies;
+    std::vector<std::string> files;
+    std::map<std::string, std::string> metadata;
+  };
+  struct Project {
+    std::filesystem::path root;
+    bool workspace = false;
+    std::vector<std::string> members;
+    std::vector<Package> packages;
+    std::vector<std::string> problems;
+  };
+  [[nodiscard]] std::expected<Project, std::string> read(const std::filesystem::path& root);
+  struct Finding {
+    std::string rule;
+    std::string where;
+    std::string text;
+    std::string fix;
+  };
+  struct Rule {
+    std::string id;
+    std::string doc;
+    std::function<void(const Project&, const Package&, std::vector<Finding>&)> check;
+  };
+  struct Profile {
+    std::string name;
+    std::string doc;
+    std::vector<Rule> rules;
+  };
+  [[nodiscard]] Profile general();
+  [[nodiscard]] Profile workspace();
+  [[nodiscard]] std::expected<std::vector<Profile>, std::string> profiles_from(std::string_view json, std::string_view file);
+  [[nodiscard]] std::expected<std::vector<Profile>, std::string> profiles_in(const std::filesystem::path& root);
+  [[nodiscard]] std::vector<Finding> check(const Project& project, std::span<const Profile> profiles);
+  struct Contribution {
+    std::string frontend;
+    std::string role;
+    std::string name;
+    std::string program;
+    std::string package;
+    std::filesystem::path dir;
+  };
+  [[nodiscard]] std::expected<std::vector<Contribution>, std::string> contributions(const std::filesystem::path& root, std::string_view frontend, std::string_view role = {…});
+  struct Launch {
+    std::filesystem::path program;
+    std::vector<std::string> args;
+    std::filesystem::path cwd;
+    bool built = false;
+  };
+  [[nodiscard]] std::optional<Launch> launch_of(const Contribution& contribution);
+}

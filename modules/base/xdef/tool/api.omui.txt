@@ -1,0 +1,40 @@
+== mlibs.xdef.tool
+export import mlibs.xdef;
+export import mlibs.ts;
+namespace mlibs::xdef {
+  struct Kind {
+    std::string name;
+    int major = 1;
+    std::string owner;
+    std::string module;
+  };
+  struct Registry {
+    std::vector<Kind> kinds;
+    std::vector<std::string> problems;
+    [[nodiscard]] static std::expected<Registry, std::string> read(const std::filesystem::path& workspace);
+    [[nodiscard]] const Kind* find(std::string_view kind) const;
+    [[nodiscard]] std::vector<mlibs::ts::NamedModule> define_modules() const;
+  };
+  [[nodiscard]] std::optional<std::filesystem::path> workspace_of(const std::filesystem::path& path);
+  [[nodiscard]] std::string beside_directory(std::string_view address);
+  [[nodiscard]] std::optional<std::filesystem::path> beside(const std::filesystem::path& workspace, std::string_view address, std::string_view package);
+  [[nodiscard]] std::expected<std::string, mlibs::ts::TsFailure> snapshot(const std::filesystem::path& file, const Registry& registry);
+  struct Problem {
+    std::string file;
+    std::string text;
+  };
+  [[nodiscard]] std::vector<Problem> check(const std::filesystem::path& root, const Registry& registry);
+  struct Migration {
+    std::vector<std::pair<std::string, std::string>> renamed;
+    std::vector<std::string> edited;
+    std::size_t replacements = 0;
+  };
+  [[nodiscard]] Migration migrate(const std::filesystem::path& root, const Registry& registry, bool write, std::span<const std::string> notes = {…});
+  struct Generator {
+    std::string_view program = "xdef";
+    std::string_view note;
+    std::string_view plugin = "mlibs.build.embed";
+  };
+  [[nodiscard]] std::string emit_embed(std::string_view text, std::string_view source, std::string_view module, std::string_view ns, std::string_view name, const Generator& by = {…});
+  [[nodiscard]] std::string emit_embed_index(std::span<const std::pair<std::string, std::string>> files, std::string_view module, std::string_view ns, std::string_view name, const Generator& by = {…});
+}

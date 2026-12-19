@@ -1,0 +1,48 @@
+// Who mlibs is (D-208, D-310): read by the lint (the projects' and the repositories' order) and the export; it
+// lands at the root of meng-engine/mlibs.
+import { defineProject } from "mlibs/define";
+
+export default defineProject({
+    name: "mlibs",
+    display: "mlibs",
+    summary: "Domain-free libraries, pure abstract interfaces and the general toolchain under every engine of the system.",
+    packages: "mlibs",
+    tier: "foundation",
+    layer: 0,
+    repository: "https://github.com/meng-engine/mlibs",
+    dependsOn: [],
+    // What the lint keeps of its paths (design 2026-12-17 §5.1), each a path of this repository.
+    lint: {
+        // The layer groups (D-82): the small tools at the bottom, the standard library alone.
+        layers: {
+            "modules/base/utils": "utils",
+            "modules/base": "base",
+            "modules/gfx": "gfx",
+            "modules/content": "content",
+            tools: "tools",
+            tests: "app",
+        },
+        // Results that are identical bits (A-level conformance): no libm transcendental.
+        deterministic: [
+            "modules/base/math",
+            "modules/base/utils",
+            "modules/base/dynamics",
+            "modules/base/geom",
+            "modules/content/layout",
+            "modules/content/text",
+            "modules/content/i18n",
+        ],
+        // Closures that stay small (D-55): `only` nothing else; `never` none of these (a name and those below it).
+        closures: [
+            // text lays out and gives glyphs as geometry; mrender.text draws them
+            { package: "mlibs.text", never: ["mrender"] },
+            // the stepping substrate: the standard library and the small tools only, no solver (D-133)
+            { package: "mlibs.simulation", only: ["mlibs.simulation", "mlibs.utils"] },
+            // the solver core (D-133, D-231): the small tools alone — no UI, game, renderer, GPU, agent kernel or table;
+            // what hanim's engine links (hanim's consumer probes hold hanim to that)
+            { package: "mlibs.dynamics", only: ["mlibs.dynamics", "mlibs.utils"] },
+            // the agent kernel: below every engine, knowing none of them (D-173)
+            { package: "mlibs.agent", never: ["omui", "meng", "hanim", "sunrisepeak.hanim", "mrender", "gongfu"] },
+        ],
+    },
+});

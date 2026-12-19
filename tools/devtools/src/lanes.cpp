@@ -67,6 +67,7 @@ std::expected<Catalogue, std::string> read(std::string_view text) {
         lane.job = text_at(entry, "job");
         lane.workflow = text_at(entry, "workflow");
         lane.what = text_at(entry, "what");
+        lane.rows_named = text_at(entry, "rows_named");
         if (entry.contains("minutes") && entry["minutes"].is_number_integer()) lane.minutes = entry["minutes"].get<int>();
         if (entry.contains("rows") && entry["rows"].is_array())
             for (const auto& row : entry["rows"]) {
@@ -77,6 +78,8 @@ std::expected<Catalogue, std::string> read(std::string_view text) {
             }
         const int kinds = (lane.rows.empty() ? 0 : 1) + (lane.job.empty() ? 0 : 1) + (lane.workflow.empty() ? 0 : 1);
         if (kinds != 1) return std::unexpected(std::format("lane `{}`: one of rows, job or workflow", lane.name));
+        if (!lane.rows_named.empty() && lane.job.empty())
+            return std::unexpected(std::format("lane `{}`: rows are named of a job's rows", lane.name));
         catalogue.lanes.push_back(std::move(lane));
     }
     if (data.contains("groups") && data["groups"].is_array())
@@ -182,15 +185,15 @@ std::expected<Plan, std::string> plan(const Catalogue& catalogue, std::string_vi
     } else {
         return std::unexpected(std::format("no default for the event `{}` (the catalogue's `events`)", event));
     }
-    // `lane:row` selects the lane and names one of its rows (a lane whose rows ci.yml makes, the split lane's
-    // repositories); the lane alone, or with no row named, runs every row.
+    // `lane:row` selects the lane and names one of its rows (a lane with `rows_named`: the split lane's
+    // repositories); the lane alone runs every row.
     std::string lanes_named;
     for (std::string_view word : words(made.selection)) {
         if (const std::size_t colon = word.find(':'); colon != std::string_view::npos) {
             const std::string_view lane = word.substr(0, colon), row = word.substr(colon + 1);
             const Lane* found = catalogue.lane(lane);
-            if (!found || found->job.empty() || row.empty() || lane.starts_with('-') || lane.starts_with('+'))
-                return std::unexpected(std::format("`{}` (from {}): a row is named of a lane whose rows ci.yml makes, as `split:omui`",
+            if (!found || found->rows_named.empty() || row.empty() || lane.starts_with('-') || lane.starts_with('+'))
+                return std::unexpected(std::format("`{}` (from {}): a row is named of a lane with named rows, as `split:omui` (a repository)",
                                                    word, made.source));
             made.only[std::string(lane)].emplace_back(row);
             word = lane;

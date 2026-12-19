@@ -23,6 +23,7 @@ struct Lane {
     std::string workflow;  // "pages.yml"
     std::string what;      // what it checks
     int minutes = 0;       // runner minutes, about, all its rows together
+    std::string rows_named;  // what names a row of its job (the split lane's "repository"), so `lane:name` takes one
     bool in_ci() const { return workflow.empty(); }
 };
 

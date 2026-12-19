@@ -221,6 +221,7 @@ namespace mlibs::devtools::lanes {
     std::string workflow;
     std::string what;
     int minutes = 0;
+    std::string rows_named;
     bool in_ci() const;
   };
   struct Group {

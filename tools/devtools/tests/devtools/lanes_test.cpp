@@ -26,7 +26,7 @@ constexpr std::string_view small = R"({
                               { "os": "ubuntu-24.04", "toolchain": "gcc@16.1.0", "profile": "release" }], "minutes": 300, "what": "GCC" },
     { "name": "web", "job": "web", "minutes": 71, "what": "Web" },
     { "name": "android", "job": "android", "minutes": 15, "what": "Android" },
-    { "name": "split", "job": "split", "minutes": 520, "what": "each repository exported alone" },
+    { "name": "split", "job": "split", "minutes": 520, "rows_named": "repository", "what": "each repository exported alone" },
     { "name": "pages", "workflow": "pages.yml", "minutes": 50, "what": "the site" }
   ],
   "groups": [ { "name": "all", "lanes": ["linux", "macos", "web", "android"], "what": "a node's" } ],
@@ -126,6 +126,7 @@ static UTest cases{"devtools.lanes", [] {
         const auto trailer = lanes::plan(catalogue(), "pull_request", "", "Subject\n\nCI: split:omui\n");
         expect(trailer && trailer->requested == std::vector<std::string>{"split"} && trailer->only.at("split").size() == 1u);
         expect(!lanes::plan(catalogue(), "workflow_dispatch", "macos:x", "")) << "a lane whose rows are the catalogue's names none";
+        expect(!lanes::plan(catalogue(), "workflow_dispatch", "web:x", "")) << "a job with no named rows names none";
         expect(!lanes::plan(catalogue(), "workflow_dispatch", "split:", "")) << "a row is named";
         const auto whole = lanes::plan(catalogue(), "workflow_dispatch", "split", "");
         expect(whole && whole->only.empty()) << "the lane alone runs every row";
@@ -146,5 +147,6 @@ static UTest cases{"devtools.lanes", [] {
         expect(!lanes::read(R"({"lanes":[{"name":"x","job":"x"},{"name":"x","job":"y"}]})")) << "a name twice";
         expect(!lanes::read(R"({"lanes":[{"name":"x","job":"x"}],"groups":[{"name":"g","lanes":["y"]}]})")) << "a group naming no lane";
         expect(!lanes::read(R"({"lanes":[{"name":"x","job":"x"}],"events":{"push":"y"}})")) << "an event's default naming no lane";
+        expect(!lanes::read(R"({"lanes":[{"name":"x","workflow":"x.yml","rows_named":"repository"}]})")) << "rows named of no job";
     };
 }};

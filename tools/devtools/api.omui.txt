@@ -246,6 +246,7 @@ namespace mlibs::devtools::lanes {
     std::vector<std::string> jobs;
     std::vector<std::string> requested;
     std::vector<std::string> workflows;
+    std::map<std::string, std::vector<std::string>, std::less<>> only;
     int minutes = 0;
   };
   std::expected<Plan, std::string> plan(const Catalogue& catalogue, std::string_view event, std::string_view given, std::string_view message);

@@ -60,6 +60,9 @@ struct Plan {
     std::vector<std::string> jobs;       // this run's jobs of ci.yml
     std::vector<std::string> requested;  // CI's lanes requested as a run of their own (a pull request's trailer)
     std::vector<std::string> workflows;  // workflows requested
+    // The rows named of a lane whose rows ci.yml makes itself (`split:omui split:meng`: the split lane, those
+    // repositories alone): a confirmation runs the rows a fix touched, not the lane's every row.
+    std::map<std::string, std::vector<std::string>, std::less<>> only;
     int minutes = 0;                     // runner minutes, about, of everything selected
 };
 

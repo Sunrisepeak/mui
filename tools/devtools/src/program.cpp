@@ -342,10 +342,22 @@ int ci_lanes(const cmd::ParsedArgs& given, std::string_view command, const fs::p
         return static_cast<bool>(out);
     };
     std::string outputs = lanes::outputs(*catalogue, *planned);
-    // The split lane's rows: one per repository an export writes (system.repos.xdef.ts, design 2026-12-17 SP7).
+    // The split lane's rows: one per repository an export writes (system.repos.xdef.ts, design 2026-12-17 SP7), or
+    // those the selection names (`split:omui`).
     if (const auto table = mlibs::devtools::repos::read(root); table && *table) {
+        const auto exported = (**table).exported();
+        const auto named = planned->only.find("split");
         std::string names;
-        for (const auto& name : (**table).exported()) names += std::format("{}\"{}\"", names.empty() ? "" : ",", name);
+        for (const auto& name : exported)
+            if (named == planned->only.end() || std::ranges::contains(named->second, name))
+                names += std::format("{}\"{}\"", names.empty() ? "" : ",", name);
+        if (named != planned->only.end())
+            for (const auto& name : named->second)
+                if (!std::ranges::contains(exported, name)) {
+                    std::cerr << std::format("{} ci {}: `split:{}`: no repository of that name is exported (system.repos.xdef.ts)\n",
+                                             run::program_name(), command, name);
+                    return 2;
+                }
         outputs += std::format("repositories=[{}]\n", names);
     }
     if (const auto output = given.value("github-output"); output && !append(std::string(*output), outputs)) {
@@ -375,7 +387,11 @@ int ci_lanes(const cmd::ParsedArgs& given, std::string_view command, const fs::p
     };
     if (!planned->requested.empty()) {
         std::string names;
-        for (const auto& name : planned->requested) names += (names.empty() ? "" : " ") + name;
+        for (const auto& name : planned->requested) {
+            const auto named = planned->only.find(name);
+            if (named == planned->only.end()) names += (names.empty() ? "" : " ") + name;
+            else for (const auto& row : named->second) names += std::format("{}{}:{}", names.empty() ? "" : " ", name, row);
+        }
         run({"workflow", "run", "ci.yml", "--ref", ref, "-f", "lanes=" + names}, std::format("ci.yml ({})", names));
     }
     for (const auto& workflow : planned->workflows) run({"workflow", "run", workflow, "--ref", ref}, workflow);

@@ -26,6 +26,7 @@ constexpr std::string_view small = R"({
                               { "os": "ubuntu-24.04", "toolchain": "gcc@16.1.0", "profile": "release" }], "minutes": 300, "what": "GCC" },
     { "name": "web", "job": "web", "minutes": 71, "what": "Web" },
     { "name": "android", "job": "android", "minutes": 15, "what": "Android" },
+    { "name": "split", "job": "split", "minutes": 520, "what": "each repository exported alone" },
     { "name": "pages", "workflow": "pages.yml", "minutes": 50, "what": "the site" }
   ],
   "groups": [ { "name": "all", "lanes": ["linux", "macos", "web", "android"], "what": "a node's" } ],
@@ -115,6 +116,19 @@ static UTest cases{"devtools.lanes", [] {
         const auto request = lanes::plan(catalogue(), "request", "macos pages", "");
         expect(request && request->requested == std::vector<std::string>{"macos"} && request->rows.empty()) << "the command line requests";
         expect(!lanes::plan(catalogue(), "request", "", "")) << "a request names its lanes";
+    };
+
+    "a lane's rows named, as `split:omui`: the lane selected, those rows alone, and passed on when requested"_test = [] {
+        const auto named = lanes::plan(catalogue(), "workflow_dispatch", "split:omui split:meng macos", "");
+        expect(named && named->jobs == std::vector<std::string>{"split"} && named->rows.size() == 1u) << "the lane and macOS";
+        expect(named && named->only.at("split") == std::vector<std::string>{"omui", "meng"});
+        expect(named && lanes::describe(catalogue(), *named).contains("(omui, meng alone)"));
+        const auto trailer = lanes::plan(catalogue(), "pull_request", "", "Subject\n\nCI: split:omui\n");
+        expect(trailer && trailer->requested == std::vector<std::string>{"split"} && trailer->only.at("split").size() == 1u);
+        expect(!lanes::plan(catalogue(), "workflow_dispatch", "macos:x", "")) << "a lane whose rows are the catalogue's names none";
+        expect(!lanes::plan(catalogue(), "workflow_dispatch", "split:", "")) << "a row is named";
+        const auto whole = lanes::plan(catalogue(), "workflow_dispatch", "split", "");
+        expect(whole && whole->only.empty()) << "the lane alone runs every row";
     };
 
     "the step's outputs: the matrix, whether it has rows, each job's lane"_test = [] {

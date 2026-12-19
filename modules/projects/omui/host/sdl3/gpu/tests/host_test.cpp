@@ -93,6 +93,8 @@ UTest cases{"host.sdl3.gpu.host", [] {
         // The GPU cases open the platform's own window where CI names one (Windows', macOS' cocoa); the CPU's is
         // offscreen. Where that window keeps a framebuffer of its own (Windows'), the CPU is measured on it too, so
         // that the window the machine chooses, the CPU's until its device takes over (UI9), has its like (red 191).
+        // It runs first of the three on that window: it carries the process's first start of the platform's video
+        // (run 50459853572: 33 of its 59 ms; the chosen window after it 37 ms), as an application's start does.
         const auto native = mcpplibs::os::env::get("OMUI_GPU_VIDEO_DRIVER");
         const bool windowed = native && *native != "offscreen" && !mcpplibs::os::is_macos;
         struct Run {

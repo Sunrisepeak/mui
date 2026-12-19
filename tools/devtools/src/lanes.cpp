@@ -182,7 +182,22 @@ std::expected<Plan, std::string> plan(const Catalogue& catalogue, std::string_vi
     } else {
         return std::unexpected(std::format("no default for the event `{}` (the catalogue's `events`)", event));
     }
-    auto selected = select(catalogue, made.selection);
+    // `lane:row` selects the lane and names one of its rows (a lane whose rows ci.yml makes, the split lane's
+    // repositories); the lane alone, or with no row named, runs every row.
+    std::string lanes_named;
+    for (std::string_view word : words(made.selection)) {
+        if (const std::size_t colon = word.find(':'); colon != std::string_view::npos) {
+            const std::string_view lane = word.substr(0, colon), row = word.substr(colon + 1);
+            const Lane* found = catalogue.lane(lane);
+            if (!found || found->job.empty() || row.empty() || lane.starts_with('-') || lane.starts_with('+'))
+                return std::unexpected(std::format("`{}` (from {}): a row is named of a lane whose rows ci.yml makes, as `split:omui`",
+                                                   word, made.source));
+            made.only[std::string(lane)].emplace_back(row);
+            word = lane;
+        }
+        lanes_named += std::format("{}{}", lanes_named.empty() ? "" : " ", word);
+    }
+    auto selected = select(catalogue, lanes_named);
     if (!selected) return std::unexpected(std::format("{} (from {})", selected.error(), made.source));
     made.lanes = std::move(*selected);
     // A pull request's run and a request from the command line run none of ci.yml's lanes themselves.
@@ -235,6 +250,7 @@ std::string describe(const Catalogue& catalogue, const Plan& plan) {
         } else {
             where = lane.job.empty() ? std::format("this run, {} row(s)", lane.rows.size()) : "this run";
         }
+        if (const auto named = plan.only.find(name); named != plan.only.end()) where += std::format(" ({} alone)", joined(named->second, ", "));
         text += std::format("| {} | {} | {} | {} |\n", lane.name, where, lane.what, lane.minutes);
     }
     text += std::format("\nAbout {} runner minutes besides the lint.\n", plan.minutes);

@@ -56,6 +56,10 @@ Goal: the whole CI matrix green once, Pages deployed. CI does not block progress
 
 ## CI red list — closed rows
 
+**Closed 2026-12-19 (N7)**:
+
+| 191 | `host.sdl3.gpu`'s first frame took 113 ms against its 100 ms on Windows' lavapipe | Windows x64; 50410188717 (2026-12-19) | F | closed (N7, 50459853572): the automatic case had been the process's first window of Windows' own video driver against a bound from the CPU offscreen; the CPU on that window first, 59.2 ms; the automatic 36.7 ms; the bound kept |
+
 **Closed 2026-12-19 (N6)**:
 
 | 192 | `mstudio.devhost`'s end to end times out at 900 s here: two orphaned `cc1plus` hang in the kernel (`vma_expand`, state D) after the disk filled, and reading their `/proc` hangs `ps`, `pkill` and the nested builds | local; 2026-12-19 | E | closed: no CI failure — green on CI (50426147313, Linux); the machine's state, kept in the local notes, clears with a restart |

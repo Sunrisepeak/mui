@@ -20,7 +20,8 @@ name: CI
 # first step:
 #   a pull request's push      the lint alone (minutes) — unless the commit's
 #                              last paragraph names lanes, `CI: macos windows`,
-#                              `CI: all -android`, `CI: pages`: they are then
+#                              `CI: all -android`, `CI: pages`, `CI: split:omui`
+#                              (the split lane's one row): they are then
 #                              requested as a run of their own
 #   by hand                    meng-system ci request elsewhere   (or: gh workflow run CI -f lanes="…")
 #   main, nightly              every lane and the GCC rows
@@ -34,7 +35,7 @@ on:
   workflow_dispatch:
     inputs:
       lanes:
-        description: "Lanes and groups (.github/ci.lanes.xdef.json), -name takes one away: all, elsewhere, desktop; linux arm macos windows gcc web android split; pages sanitize bench omui mpal"
+        description: "Lanes and groups (.github/ci.lanes.xdef.json), -name takes one away: all, elsewhere, desktop; linux arm macos windows gcc web android split (split:REPO, its one row); pages sanitize bench omui mpal"
         default: all
   # The GCC rows (and the steps they carry: the consumers, the templates,
   # the sweep, the benchmarks) run nightly, on main, and when named; `all`
@@ -122,7 +123,10 @@ jobs:
     needs: lint
     if: ${{ !cancelled() && needs.lint.outputs.split == 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    # Red 193: omui's row, the largest, tests its 49 members in 3 h 42 min here (50410188717) and then example 07
+    # alone (mcpp#1101); 240 ended it three times while it was still passing. A limit on the job's time, not on what
+    # it checks; a row is confirmed alone with `split:<repository>`.
+    timeout-minutes: 330
     strategy:
       fail-fast: false
       matrix:

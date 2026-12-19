@@ -8,6 +8,14 @@ using namespace mcpplibs::mtest;
 namespace cutover = meng::system::cutover;
 
 static UTest cases{"system.cutover", [] {
+    "a round of some repositories takes every one above the lowest it names"_test = [] {
+        const std::vector<std::string> order{"mlibs", "mpal", "mrender", "omui", "mstudio"};
+        expect(cutover::left_above(order, std::vector<std::string>{"mlibs", "omui"}) == std::vector<std::string>{"mpal", "mrender", "mstudio"})
+            << "omui's lower repositories would keep the older mlibs";
+        expect(cutover::left_above(order, std::vector<std::string>{"omui", "mstudio"}).empty()) << "closed upward";
+        expect(cutover::left_above(order, std::vector<std::string>{"mstudio"}).empty() && cutover::left_above(order, {}).empty());
+    };
+
     "the train written and read back: its repositories in order, each at its commit"_test = [] {
         const cutover::Train train{.cars = {{.name = "mlibs", .address = "https://github.com/meng-engine/mlibs", .commit = "a1", .from = "f0"},
                                             {.name = "mpal", .address = "https://github.com/meng-engine/mpal", .commit = "b2", .from = "f0"}}};

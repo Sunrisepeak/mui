@@ -37,6 +37,11 @@ struct Asked {
     bool restart = false;           // each design branch begun again from main (pushed with a lease)
 };
 
+// A round of only some repositories takes every one above the lowest it names: a repository above takes its lower
+// ones at the train's commits, so one left out would keep a lower repository's older commit beside the newer one (two
+// copies of a module in its build). Of `order` (lowest first), those above the lowest of `only` that it leaves out.
+[[nodiscard]] std::vector<std::string> left_above(std::span<const std::string> order, std::span<const std::string> only);
+
 // Each repository asked, in order: exported, committed, and (asked) pushed and proposed; the train written after each.
 // What each did is said on the standard output; the first failure ends it.
 [[nodiscard]] int run(const std::filesystem::path& root, const Asked& asked);

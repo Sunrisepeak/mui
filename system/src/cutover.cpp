@@ -92,6 +92,15 @@ std::string written(const Train& train) {
     return document.dump(2) + "\n";
 }
 
+std::vector<std::string> left_above(std::span<const std::string> order, std::span<const std::string> only) {
+    std::vector<std::string> out;
+    const auto lowest = std::ranges::find_if(order, [&](const std::string& name) { return std::ranges::contains(only, name); });
+    if (lowest == order.end()) return out;
+    for (auto at = lowest; at != order.end(); ++at)
+        if (!std::ranges::contains(only, *at)) out.push_back(*at);
+    return out;
+}
+
 int run(const fs::path& root, const Asked& asked) {
     const auto failed = [](std::string_view what) {
         std::cerr << process::program_name() << " cutover: " << what << '\n';
@@ -103,6 +112,12 @@ int run(const fs::path& root, const Asked& asked) {
     if (!order) return failed(order.error());
     for (const auto& name : asked.only)
         if (!std::ranges::contains(*order, name)) return failed(std::format("{} is no repository an export writes", name));
+    if (const auto missing = left_above(*order, asked.only); !missing.empty()) {
+        std::string names;
+        for (const auto& name : missing) names += (names.empty() ? "" : ",") + name;
+        return failed(std::format("a round from {} takes every repository above it, which takes it at the train's commit: add {} (or leave --only out)",
+                                  *std::ranges::find_if(*order, [&](const std::string& name) { return std::ranges::contains(asked.only, name); }), names));
+    }
     // A commit's subject is at most 100 characters in every repository (its AGENTS): `<repository>: <message>` for the
     // longest name, said before anything is committed.
     const std::string said = asked.message.empty() ? "the design checkpoint" : asked.message;

@@ -6,78 +6,78 @@
       "name": "mlibs",
       "address": "https://github.com/meng-engine/mlibs",
       "branch": "design",
-      "commit": "e1bb904a72bd83da551bfddd8a9946ffea5f3274",
-      "from": "1475de2eadeb182997d457d1d1773f6824139743"
+      "commit": "8d91a5b96cd73ed794bfdadbfaa8b84ae28ec02e",
+      "from": "e816d7903630305e354fb6291ef85a62698a795b"
     },
     {
       "name": "mpal",
       "address": "https://github.com/meng-engine/mpal",
       "branch": "design",
-      "commit": "9b5d35b0dba0318debd0656861a6cdcb6de61ef4",
-      "from": "1475de2eadeb182997d457d1d1773f6824139743"
+      "commit": "af1691120692955b2769e3d1278e8a35419d757c",
+      "from": "e816d7903630305e354fb6291ef85a62698a795b"
     },
     {
       "name": "mrender",
       "address": "https://github.com/meng-engine/mrender",
       "branch": "design",
-      "commit": "a30244e2c7aba05745c3e614885c85eb583a6652",
-      "from": "1475de2eadeb182997d457d1d1773f6824139743"
+      "commit": "ff8cf6fc95efae011c9ba3aa7186430cca90b9cd",
+      "from": "e816d7903630305e354fb6291ef85a62698a795b"
     },
     {
       "name": "hanim",
       "address": "https://github.com/Sunrisepeak/hanim",
       "branch": "design",
-      "commit": "7dee83dc6aacb4163bff96beef880d28eddda8f4",
-      "from": "1475de2eadeb182997d457d1d1773f6824139743"
+      "commit": "c5f3c05337f9fda499301c817d56e3585f41c2dd",
+      "from": "e816d7903630305e354fb6291ef85a62698a795b"
     },
     {
       "name": "omui",
       "address": "https://github.com/meng-engine/omui",
       "branch": "design",
-      "commit": "606e4160c82f10a6fa7722c05c413bd42599b41b",
-      "from": "1475de2eadeb182997d457d1d1773f6824139743"
+      "commit": "c5e609ba95bcb551594fd2ebf260849b1d593fb0",
+      "from": "e816d7903630305e354fb6291ef85a62698a795b"
     },
     {
       "name": "gongfu",
       "address": "https://github.com/meng-engine/gongfu",
       "branch": "design",
-      "commit": "397668e8d9cc504888170a759f1ff3ff9e5d5c45",
-      "from": "1475de2eadeb182997d457d1d1773f6824139743"
+      "commit": "e4a631cad5928d9828197dceacd15af0e156b082",
+      "from": "e816d7903630305e354fb6291ef85a62698a795b"
     },
     {
       "name": "oweb",
       "address": "https://github.com/meng-engine/oweb",
       "branch": "design",
-      "commit": "05c1d2b3d3ada1d5f94ec520b5b536f669a22c1f",
-      "from": "1475de2eadeb182997d457d1d1773f6824139743"
+      "commit": "7c9bdb3bda19f4e2ee549a24434f39266a2b3eae",
+      "from": "e816d7903630305e354fb6291ef85a62698a795b"
     },
     {
       "name": "meng",
       "address": "https://github.com/meng-engine/meng",
       "branch": "design",
-      "commit": "234818436ebd27a21d2b0b1735fc0e7bc8ac9d72",
-      "from": "1475de2eadeb182997d457d1d1773f6824139743"
+      "commit": "1dbf1f24bb513609d6aba704d5bf4c35fdd13fc5",
+      "from": "e816d7903630305e354fb6291ef85a62698a795b"
     },
     {
       "name": "mstudio",
       "address": "https://github.com/meng-engine/mstudio",
       "branch": "design",
-      "commit": "ac94ca57c25ed7b53f1a400bde421b23c47d14e1",
-      "from": "1475de2eadeb182997d457d1d1773f6824139743"
+      "commit": "ede566464e35bc3a563087eb7f8cc1cfa4ec6ac8",
+      "from": "e816d7903630305e354fb6291ef85a62698a795b"
     },
     {
       "name": "showcase",
       "address": "https://github.com/meng-engine/showcase",
       "branch": "design",
-      "commit": "27f4f4415021b271e1ca0ecdec4b453ad3d07628",
-      "from": "1475de2eadeb182997d457d1d1773f6824139743"
+      "commit": "67a3a655273a3991412fca7e8d6fcd11c8b9f3ad",
+      "from": "e816d7903630305e354fb6291ef85a62698a795b"
     },
     {
       "name": "site",
       "address": "https://github.com/meng-engine/site",
       "branch": "design",
-      "commit": "afbbdd4250a89de456474b09804d082cebd218a2",
-      "from": "1475de2eadeb182997d457d1d1773f6824139743"
+      "commit": "9c9010657bf24bdb01597e8b8fcc4667dc6e8558",
+      "from": "e816d7903630305e354fb6291ef85a62698a795b"
     }
   ]
 }

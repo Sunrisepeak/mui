@@ -378,6 +378,10 @@ std::vector<Problem> check_closures(const Workspace& workspace, std::span<const 
     for (const auto& member : workspace.members)
         if (member.data) by_name[package_name(*member.data)] = member.path;
     if (std::ranges::none_of(closures, [&](const Closure& rule) { return by_name.contains(rule.package); })) return problems;  // a tree without them
+    // Where each reached package is, for its repository: the members, and the packages beside the tree.
+    std::map<std::string, std::string> where = by_name;
+    for (const auto& external : workspace.externals)
+        if (external.data) where.try_emplace(package_name(*external.data), external.path);
     for (const auto& rule : closures) {
         const auto found = by_name.find(rule.package);
         if (found == by_name.end()) {
@@ -386,22 +390,20 @@ std::vector<Problem> check_closures(const Workspace& workspace, std::span<const 
         }
         auto reached = closure_of(workspace, found->second, {}, true);
         reached.erase(rule.package);
-        // A bare repository's name among `never` is that repository's packages: `meng` is the engine's, and magent's
-        // `meng.agent*` share the system's namespace without being the engine's (D-326).
+        // A bare name among `never` is a repository's, and so are the packages it names: `meng` is the engine's, while
+        // magent's `meng.agent*` share the system's namespace without being the engine's (D-326). A package found in
+        // another repository the tree knows (a member, or a checkout beside it in a repository of its own) is not it.
         const auto repository_of = [&](const std::string& name) -> std::string {
-            const auto member = by_name.find(name);
-            if (member == by_name.end()) return {};
-            const Place place = workspace.place(member->second);
+            const auto found = where.find(name);
+            if (found == where.end()) return {};
+            const Place place = workspace.place(found->second);
             return place.repository ? place.repository->name : std::string{};
-        };
-        const auto is_repository = [&](std::string_view prefix) {
-            return std::ranges::any_of(workspace.repositories, [&](const RepositoryData& data) { return data.name == prefix; });
         };
         for (const auto& name : reached) {
             const bool extra = !rule.only.empty() ? !std::ranges::contains(rule.only, name)
                                                   : std::ranges::any_of(rule.never, [&](std::string_view prefix) {
                                                         const bool under = name == prefix || (name.starts_with(prefix) && name.substr(prefix.size()).starts_with('.'));
-                                                        if (!under || prefix.contains('.') || !is_repository(prefix)) return under;
+                                                        if (!under || prefix.contains('.')) return under;
                                                         const std::string landed = repository_of(name);
                                                         return landed.empty() || landed == prefix;
                                                     });

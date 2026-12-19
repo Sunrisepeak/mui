@@ -375,8 +375,9 @@ static UTest cases{"generation", [] {
         const Answer coded = invoke(protocol, "generate.draft", Value{}.set("surface", "extras").set("code", "export default {}"));
         expect(eq(coded.exit, 1) && coded.error.contains("data only")) << coded.error;
         // What a draft must hold, by the generate catalog's rules (D-325): each refusal names its rule.
+        // A node that can be operated (it emits an event when pressed) and has no id: what the page registers is enough.
         const Answer unnamed = invoke(protocol, "generate.draft",
-                                      Value{}.set("surface", "extras").set("document", parse_json(R"({"omui": "0.1", "view": {"root": {"type": "button", "props": {"text": "Go"}}}})").value()));
+                                      Value{}.set("surface", "extras").set("document", parse_json(R"({"omui": "0.1", "view": {"root": {"type": "box", "on": {"press": [{"emit": "chosen"}]}}}})").value()));
         expect(eq(unnamed.exit, 1) && unnamed.error.contains("rule `explicit-ids`") && unnamed.error.contains("/view/root")) << unnamed.error;
         const Answer spelt = invoke(protocol, "generate.draft",
                                     Value{}.set("surface", "extras").set("document", parse_json(R"({"omui": "0.1", "view": {"root": {"type": "column", "props": {"justify": "space-between"}}}})").value()));

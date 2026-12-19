@@ -84,11 +84,12 @@ A row a task, in the design's order (§8.1); the angles each is held to are its 
 
 Each node gets a block of at most 12 lines: date and head; the CI run and each row's verdict; the nine counters; labels changed; new reds and what was done; departures from the plan and why; the next stage re-estimated.
 
-**N6 — AG9 and the split's second cut-over (2026-12-19, at 72bf3439); the matrix 50410188717 (all), attempt 2 running.**
-- Local: the preflight at 171de583 (14 blocks of members) green but five members, each fixed by its cause — two fixtures at openmui 0.4, the spec's registry minor (openmui 0.5.1), tasks that named a page's nodes, the contract test's protocol without the vector capture; after it, viewdoc's fuzz hash (the rule names) and the schema's closed sets (openmui 0.5.2). Every member the later commits touch green at 359913de and 72bf3439; meng.cli's offered toolkit is the local xlings shim (green in CI).
-- Repositories: the cut-over took e4d7a28c to the eleven design branches; mpal green at once; the first runs of mstudio, showcase, gongfu and site and the matrix's lint failed in one window (23:25–23:37 UTC) on toolchain downloads and `lower`'s fetches — rerun.
-- Counters: 193 members; lint 0; STATUS ≤ 200; tier-1 reds new: none so far; cross-tier interface changes: mlibs.agent's `SessionOptions` with omui.cli, mstudio and meng (one commit, 359913de).
-- Departure: the preflight ran GCC only (8–15 GB free on the disk); the matrix's Linux row is this node's LLVM run.
+**N6 — AG9 and the split's second cut-over (2026-12-19); the matrix 50410188717 (all, at 72bf3439) and 50426147313 (the desktop rows, at 1475de2e).**
+- Round 1: lint, Web, Android and ten of eleven exports green; Linux, arm64, macOS and Windows red on one case alone, omui.sdk's A5 rule case (it drafted a component its page does not register; fixed, 616e5d60), Windows also on the first frame's 100 ms (red 191); omui's export cancelled after the same case. Round 2: Linux (with the development host's end to end), arm64, macOS and Windows green.
+- Local: the preflight at 171de583 found five members' causes (two fixtures at openmui 0.4, the registry's minor, tasks that named a page's nodes, the contract test's vector capture), the whole run at 6f460d8c found the sdk case; meng.cli's offered toolkit is the local shim; the devhost case is red 192 (local).
+- Repositories: three rounds; the second left omui on two mlibs (run 50424301212), so a partial round now takes every repository above the lowest it names (1921793f); the whole round at eeb5685c: green in 11 of 11 (mlibs e1bb904a, omui 606e4160, mstudio ac94ca57 and the rest; mrender and showcase after an `Install mcpp` that hung two hours was run again).
+- Counters: 193 members; lint 0; STATUS ≤ 200; tier-1 reds new: 191 (F); cross-tier interface changes: one (mlibs.agent's `SessionOptions` with omui.cli, mstudio and meng, 359913de).
+- Departures: the preflight ran GCC only (the disk at 2–15 GB free); the toolchain and `lower`'s fetches failed in one window (23:25–23:41 UTC) and were run again.
 
 ## Counters (plan §3.3)
 
@@ -161,6 +162,8 @@ Kind: R regression, E environment, F flaky or time, T test expectation.
 | 180 | Pages: the site's path fails "while it waits, the O breathes" on CI (five identical frames, as with less motion) at b43837a8; here 27 of 27 on the same tree | Pages, run 46002448262; 2026-11-27 | T | open; lead: CI's software frames during the show let the frame governor lower motion (`adapt`), and a waiting page draws no frames to raise it — the breath needs full motion |
 | 181 | the show's sound in a browser is up to 40.0 ms from the show (95% within 36.8; bar a frame, 16.7 ms): a sawtooth of 10–40 ms a beat | local, `check site path`, headed Chromium, 149 frames; 2026-11-27 | goal (sync) | open: the `<audio>` element's clock is coarse and each beat's telling moves it; to pace the element by a smoothed estimate of its clock, not by each sample |
 | 190 | the lint ended with SIGSEGV twice in about 110 local runs: a null read in quickjs-ng 0.17.0 (`find_own_property` ← `js_object_keys`) while a data file is evaluated, main thread only; both while other processes saturated the disk | local, `meng-system lint`; 2026-12-18 | F | open: not seen on CI; the verdict is the same when it ends. ASan and UBSan over mlibs.devtools: 5 runs clean, QuickJS not instrumented (a profile's flags reach roots only, mcpp#1025 (2)). Next: QuickJS under ASan; the evaluated file named on a fault |
+| 191 | `host.sdl3.gpu`'s first frame took 113 ms against its 100 ms on Windows' lavapipe | Windows x64; 50410188717 (2026-12-19) | F | open: held at 100 ms in the next round (50426147313) and in every round before; watched, the bound kept |
+| 192 | `mstudio.devhost`'s end to end times out at 900 s here: two orphaned `cc1plus` hang in the kernel (`vma_expand`, state D) after the disk filled, and reading their `/proc` hangs `ps`, `pkill` and the nested builds | local; 2026-12-19 | E | open: green on CI (50426147313, Linux); clears with a restart of this machine |
 
 ### Upstream issues
 
@@ -186,7 +189,7 @@ Kind: R regression, E environment, F flaky or time, T test expectation.
 - Simplicity and consistency: one name a meaning (`next` and `hint`, `find`, `job.*`, `site.*` at four doors); 25 hand-written skill files are ~85 catalog tasks; the kernel's own command parser gave way to cmdline's tree (G10), held to cmdline's own check in six programs.
 - Experience: a cold agent reads the site in 12 of 12 trials, 6 commands and 13.5 s at the median (5 and 24 s before); the lab 6 of 6 at 16.5 commands (10 on 2026-11-16, its model not recorded; recorded since).
 - Compatibility and upgrade: the standards moved by additive patches (openas 0.2.2; openmui 0.5.1, 0.5.2) and one minor (openmui 0.5.0); the launcher chooses a runtime by the released line 0.5; renamed verbs keep no alias (no compatibility layer in development).
-- Tests: property 9 runs every kernel subject's tasks with the subjects beside it; the preflight's reds were fixtures, a stale schema and a contract test's set-up, not behaviour. Owed: sheets for the ~25 programs without catalogs and the lab's cold start at one model (design §10.7).
+- Tests and platforms: property 9 runs every kernel subject's tasks with the subjects beside it, and the sheet check is a case in six programs; the whole local run and the matrix each found the one real fault (the sdk's rule case), fixed by its cause and green on the four desktop rows; Web and Android green. The process failed twice: a partial cut-over left a repository on two lower commits (now refused), and a full disk left two kernel-hung compilers (red 192). Owed: sheets for the ~25 programs without catalogs; the lab's cold start at one model (design §10.7).
 
 ## Next
 

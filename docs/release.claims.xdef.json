@@ -45,7 +45,7 @@
     },
     {
       "id": "skeleton.compression",
-      "where": "modules/projects/hanim/skeleton/README.md",
+      "where": "modules/projects/hanim/modules/skeleton/README.md",
       "says": "beside ACL: par in bytes and error on the same data; the procedural biped's clips 2.8–3.7× smaller within 0.1 mm; Fox's Survey 3.6× within 0.0001 units",
       "kind": "size",
       "evidence": [
@@ -64,7 +64,7 @@
     },
     {
       "id": "skeleton.playback",
-      "where": "modules/projects/hanim/skeleton/README.md",
+      "where": "modules/projects/hanim/modules/skeleton/README.md",
       "says": "playing back ACL's clips costs about 1.6× the raw channels at decompression, the same bits everywhere (behind by the SIMD factor, for determinism)",
       "kind": "speed",
       "evidence": [

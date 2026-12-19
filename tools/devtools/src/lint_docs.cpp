@@ -96,7 +96,7 @@ Guide check_guide(const Workspace& workspace, const std::string& rel, std::strin
     };
     const auto in_member = [&](std::string_view file) {
         return std::ranges::any_of(workspace.members, [&](const Member& member) {
-            return !member.text.empty() && file.starts_with(member.path + "/");
+            return !member.text.empty() && owns(member.path, file);
         });
     };
     std::optional<std::size_t> pending;  // the line of a marker not yet followed by its block

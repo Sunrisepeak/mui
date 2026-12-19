@@ -36,8 +36,8 @@ main = "src/markdown.cpp"
 
 [dependencies]
 mcpplibs.cmdline = "0.7.0"
-"sunrisepeak.hanim.core" = { path = "../../../modules/projects/hanim/core" }
-sunrisepeak.hanim = { path = "../../../modules/projects/hanim", features = ["render-vector"] }
+sunrisepeak.hanim = { path = "../../../modules/projects/hanim" }
+"sunrisepeak.hanim.visual" = { path = "../../../modules/projects/hanim/modules/visual" }  # hanim.render.vector, the bridge to mrender (modules/visual)
 mrender.vector = { path = "../../../modules/projects/mrender/vector" }
 mrender.raster = { path = "../../../modules/projects/mrender/raster" }
 mlibs.geom = { path = "../../../modules/base/geom" }

@@ -910,7 +910,8 @@ int self_test(const fs::path& repository, const fs::path& scratch, std::ostream&
         {.rule = "platforms", .dependencies = {{"modules/ui/core", "[dependencies]\nhanim = { path = \"../../gfx/hanim\" }\n"}},
          .names = {{"modules/ui/core", "namespace = \"openmui\"\nname = \"core\"\nplatforms = [\"linux\", \"emscripten\"]"}}},
         {.rule = "pins", .dependencies = {{"modules/ui/core", "[dependencies]\nns.os = \"0.1.0\"\n"}},  // reaches ns.os, does not pin ns.kernel
-         .root_prefix = "[package]\nname = \"root\"\nversion = \"0.1.0\"\n[package.metadata.openmui.pins]\n\"ns.kernel\" = \"ns.os\"\n[dependencies]\nns.kernel = \"1.0.0\"\n"},
+         .root_prefix = "[package]\nname = \"root\"\nversion = \"0.1.0\"\n[package.metadata.openmui]\nmaturity = \"stable\"\nseparate = \"dependency: the planted tree's root, its pins\"\n"
+                        "[package.metadata.openmui.pins]\n\"ns.kernel\" = \"ns.os\"\n[dependencies]\nns.kernel = \"1.0.0\"\n"},
         {.rule = "closure", .dependencies = {{"modules/gfx/hanim", "[dependencies]\nhanim.core = { path = \"../../base/hanim/core\" }\n"}},
          .closures = {{"hanim", {}, {"hanim.core"}}}},  // planted: hanim may not reach its core
         // what the sources import: a module of a package the manifest does not reach; a re-export not listed

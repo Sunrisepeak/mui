@@ -26,7 +26,7 @@ sources = ["src/*.cppm", "src/*.cpp"]
 [dependencies]
 meng.agent              = { path = "../../magent" }
 mstudio.designer         = { path = "../designer" }
-sunrisepeak.hanim.studio = { path = "../../hanim/studio" }
+sunrisepeak.hanim.studio = { path = "../../hanim/apps/hanim" }
 
 [dev-dependencies]
 mcpplibs.mtest  = "0.11.6"

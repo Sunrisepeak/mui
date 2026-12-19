@@ -108,15 +108,15 @@ static UTest cases{
         };
 
         "release try pins what publish leaves as paths (mcpp#962): feature-deps, a key with the package's own name"_test = [] {
-            const std::map<std::string, std::string> versions{{"modules/projects/hanim/core", "0.1.0"}, {"modules/projects/magent", "0.2.0"},
+            const std::map<std::string, std::string> versions{{"modules/projects/hanim/modules/visual", "0.1.0"}, {"modules/projects/magent", "0.2.0"},
                                                               {"modules/projects/hanim", "0.1.0"}};
-            const auto pinned = release::pinned("[package]\nname = \"hanim\"\n\n[dependencies]\nhanim = { core = { path = \"core\" } }\n\n"
+            const auto pinned = release::pinned("[package]\nname = \"hanim\"\n\n[dependencies]\nhanim = { visual = { path = \"modules/visual\" } }\n\n"
                                                 "[dev-dependencies]\nmlibs = { json = { path = \"../../base/json\" } }\n\n"
-                                                "[feature-deps.agent]\nmlibs = { agent = { path = \"../../base/agent\" } }\n",
+                                                "[feature-deps.agent]\nmeng = { agent = { path = \"../magent\" } }\n",
                                                 "modules/projects/hanim", versions);
             expect(pinned.has_value()) << (pinned ? std::string() : pinned.error());
             if (pinned) {
-                expect(pinned->contains("core = '0.1.0'") || pinned->contains("core = \"0.1.0\"")) << *pinned;
+                expect(pinned->contains("visual = '0.1.0'") || pinned->contains("visual = \"0.1.0\"")) << *pinned;
                 expect(pinned->contains("agent = '0.2.0'") || pinned->contains("agent = \"0.2.0\"")) << *pinned;
                 expect(pinned->contains("../../base/json")) << "dev-dependencies left as they are";
             }

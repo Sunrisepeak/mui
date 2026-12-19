@@ -1,8 +1,9 @@
-# Independent hanim.core + openmui.log consumer
+# Independent hanim core + openmui.log consumer
 
 This fixture is materialized in a fresh temporary directory outside the
 repository workspace by `mlibs-devtools consumer hanim-core`. Its only
-manifest dependencies are public `hanim.core` and `openmui.log` paths, without
+manifest dependencies are public hanim without its default features (its core,
+module `hanim.core`) and `openmui.log` paths, without
 dev dependencies, UI, specification, testing, site, host or renderer packages.
 It imports no compatibility umbrella.
 
@@ -29,7 +30,7 @@ and subsequent `--locked` runs preserve that absence.
 
 After each real run, `mcpp build --locked --profile <profile> --configure-only`
 emits the actual configured graph and compilation database. The gate audits
-mcpp's schema-2 `resolution.json`: exactly the consumer, `hanim.core`,
+mcpp's schema-2 `resolution.json`: exactly the consumer, `sunrisepeak.hanim`,
 `openmui.math` and `openmui.log`, all path packages. It rejects extra packages
 and repository CDB sources outside those three library roots. This is evidence
 from actual resolution/building, rather than trusting the fixture manifest.

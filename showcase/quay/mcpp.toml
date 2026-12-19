@@ -42,7 +42,7 @@ mrender.mesh     = { path = "../../modules/projects/mrender/mesh" }
 mrender.particle = { path = "../../modules/projects/mrender/particle" }
 "mrender.particle.gpu" = { path = "../../modules/projects/mrender/particle/gpu" }
 mrender.scene    = { path = "../../modules/projects/mrender/scene" }
-sunrisepeak.hanim.skeleton   = { path = "../../modules/projects/hanim/skeleton" }
+sunrisepeak.hanim.skeleton   = { path = "../../modules/projects/hanim/modules/skeleton" }
 mlibs.rhi        = { path = "../../modules/gfx/rhi" }
 mlibs.simulation = { path = "../../modules/base/simulation" }
 mlibs.geom       = { path = "../../modules/base/geom" }

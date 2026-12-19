@@ -133,6 +133,11 @@ std::vector<Closure> repository_closures(const Workspace& workspace);
 
 // Whether a member is one of the packages that say their agent surface: under its repository's `agentSurface`.
 bool says_agent_surface(const Workspace& workspace, std::string_view member);
+// Whether a file of the tree (from its root) is a member's own: under its directory. A repository's root package
+// (".", D-327: the core) owns the top level's files, src/ and tests/, not the directories of the repository's others.
+bool owns(std::string_view member, std::string_view file);
+// A member's own file's path within it.
+std::string_view within_member(std::string_view member, std::string_view file);
 
 // The identities a member reaches through path dependencies, built with the features asked (and its defaults when
 // `defaults`), each edge with the features it asks for.

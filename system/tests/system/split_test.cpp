@@ -39,7 +39,7 @@ static UTest cases{"devtools.split", [] {
         };
         expect(lands("modules/projects/omui/core", "modules/core") && lands("examples/01-hello-im", "examples/01-hello-im"));
         const auto has = [&](std::string_view member) { return std::ranges::contains(planned->members, member, &std::pair<std::string, std::string>::first); };
-        expect(!has("modules/base/json") && !has("spec") && !has("modules/projects/hanim/core")) << "a lower repository's members stay there";
+        expect(!has("modules/base/json") && !has("spec") && !has("modules/projects/hanim/modules/visual")) << "a lower repository's members stay there";
         expect(!has("modules/projects/meng/game/world") && !has("showcase/fighting") && !has("tools/devtools")) << "and a higher one's";
         const auto file = [&](std::string_view here, std::string_view there) {
             return std::ranges::contains(planned->files, std::pair<std::string, std::string>(here, there));
@@ -82,7 +82,9 @@ static UTest cases{"devtools.split", [] {
         const auto planned = splitting::plan(root(), "mrender");
         if (!planned) return;
         const auto out = out_dir() / "by-address" / "mrender";
-        expect(splitting::write(root(), *planned, out, {.revisions = {{"mlibs", "0123456789abcdef0123456789abcdef01234567"}}}).has_value());
+        // mrender's lower repositories: mlibs and the agent kernel (magent, D-326).
+        expect(splitting::write(root(), *planned, out, {.revisions = {{"mlibs", "0123456789abcdef0123456789abcdef01234567"},
+                                                                     {"magent", "89abcdef0123456789abcdef0123456789abcdef"}}}).has_value());
         const std::string manifest = read(out / "modules" / "vector" / "mcpp.toml");
         expect(manifest.contains("git = \"https://github.com/meng-engine/mlibs\", rev = \"0123456789abcdef0123456789abcdef01234567\"")) << manifest;
         expect(!manifest.contains("path = \"../../../mlibs")) << manifest;
@@ -97,13 +99,12 @@ static UTest cases{"devtools.split", [] {
         expect(std::ranges::contains(*written, std::string("mlibs")) && std::ranges::contains(*written, std::string("site")) &&
                std::ranges::contains(*written, std::string("spec")));
         expect(!std::ranges::contains(*written, std::string("mui")));
-        // A document's links for where it lands: hanim's README names its packages where they are in hanim, a lower
-        // repository by its address; generated pages are as their generator wrote them.
+        // A document's links for where it lands: hanim's README names its packages where they are in hanim (its tree
+        // is the repository's, D-327), a lower repository by its address; generated pages are as their generator wrote them.
         const std::string readme = read(out_dir() / "all" / "hanim" / "README.md");
-        expect(readme.contains("](modules/core)") && readme.contains("](tools/studio)") && !readme.contains("](core)")) << readme.substr(0, 400);
+        expect(readme.contains("](modules/visual)") && readme.contains("](apps/hanim)") && !readme.contains("](core)")) << readme.substr(0, 400);
         expect(readme.contains("](https://github.com/meng-engine/mlibs") || !readme.contains("mlibs")) << "a lower repository by its address";
-        expect(read(out_dir() / "all" / "hanim" / "modules" / "hanim" / "src" / "control" / "hanim.ops.md") ==
-               read(root() / "modules/projects/hanim/src/control/hanim.ops.md"));
+        expect(read(out_dir() / "all" / "hanim" / "src" / "agent" / "hanim.ops.md") == read(root() / "modules/projects/hanim/src/agent/hanim.ops.md"));
         // This tree is internal: what a repository receives names neither it, its address nor its tool. A link to what
         // stays here is taken out, its text kept.
         const std::array<std::string_view, 3> internal{"github.com/Sunrisepeak/mui", "meng-system", "mui.repos"};

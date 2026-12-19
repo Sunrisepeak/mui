@@ -85,7 +85,7 @@
 | mlibs | 与领域无关的通用库、纯抽象接口与通用工具链 | Agent 内核与工具内核（`agent`、`control`、`control.gen`、`cts`）；声明数据（`json`、`xdef`、`ts`）；`math`、`geom`、`memory`、`utils`；文字栈（`text` 及字体与裁剪、`unicode`、`layout`、`markdown`、`i18n`）；`rhi`（纯接口）与 `shader`；`simulation`、`dynamics`、`pipeline`；工具库（`build`、`compose`、`delivery`、`project`）；`image` | 稳定与预览 |
 | mpal | 按用途划分的系统服务，每个平台一份 | 通知、选择、传输、启动、偏好、D-Bus | 预览 |
 | mrender | CPU 与 GPU 同源、Web 优先、像素可供 Agent 审查的渲染引擎 | 显示列表与 CPU 参考光栅（`raster`、`display`）；渲染图（`graph`、`frame`）；`vector`、`effect`、`mesh`、`particle`、`text`；终端的字符格（`cells`）；后端 `rhi.sdl`、`rhi.webgl`、`rhi.webgpu`；`scene`、`asset`；CTS；`tool` | 稳定与预览 |
-| hanim | 可组合、Agent 原生的动画引擎，一套能力支撑 UI 动画、视频与游戏动画 | 取值、曲线与通道（`core`）；时间线与导演（`timeline`、`timeline.tool`）；`skeleton` 与它的 CTS；表示（`visual`、`rhi`）；`studio`；伞包 | 稳定 |
+| hanim | 可组合、Agent 原生的动画引擎，一套能力支撑 UI 动画、视频与游戏动画 | 核心（取值、曲线与通道，引擎，时间线与导演，`agent`）；`modules/`：`visual`（通向 mrender）、`rhi`、`skeleton` 与它的 CTS；`apps/hanim`（命令 hanim） | 稳定 |
 | omui | 一棵语义树同时驱动像素、强动画、无障碍、Agent 与测试；meng 的 UI 框架 | 语义树、内核与视图（`semantic`、`core`、`view`、`viewdoc`、`expr`）；组件（`ui.base`、`ui.canvas`、`ui.markdown`、`ui.timeline`）；`theme`；脚本（`lang`、`lang.js`、`lang.ts`）；宿主（`host.sdl3`、`host.sdl3.gpu`、`host.web`、`host.terminal`、`host.headless`、`host.android`）；`accessibility` 与桥；`agent`、`mcp`；设计器的槽与源的接口（在 `player`）；`gen`、构建插件 `omui.build`、`cli`、`entry.player`、`entry.launcher`、`player`、`sdk`；`abi`、`native`、`reflect`；CTS；示例与模板 | 稳定与预览 |
 | oweb | 一棵语义树发布成站点，人、搜索引擎与 Agent 各按自己的方式读 | 路由与内容管线（`oweb`）；`reader`；`rules`；`shell`（搜索与外壳）；三个预设 | 预览 |
 | mstudio（Meng Studio） | Live Design 的产品：应用即设计器，人与多个 Agent 在同一份设计上工作，过程可以回放成作品 | 见 §3.3 | 预览 |
@@ -180,7 +180,7 @@
 
 没有徽章堆、没有更新日志、没有设计过程；这些在 `docs/` 与 mui。
 
-**布局规范（D-327，2026-12-20 起）**：项目的核心在仓库根，具体模块在 `modules/`，用户程序在 `apps/`，`tools/` 只放本仓库的开发工具。magent 按它建立；hanim、mrender 与其余仓库按它收敛（各为一项任务）。
+**布局规范（D-327，2026-12-20 起）**：项目的核心在仓库根，具体模块在 `modules/`，用户程序在 `apps/`，`tools/` 只放本仓库的开发工具。magent 按它建立，hanim 已按它收敛（2026-12-20）；mrender 与其余仓库按它收敛（各为一项任务）。
 
 ```
 <仓库>/
@@ -188,7 +188,7 @@
   <仓库>.project.xdef.ts     身份；<产品>.ops.xdef.ts 是核心的操作目录（有的才有）
   src/                      核心：根包，主模块即项目的模块名；内部职责为 src/<职责>/，用 feature 选择
   modules/<名>/             具体模块：每个是一个包并写明理由（依赖、平台、许可、构建阶段、闭包或单独发布的隔离）；可带自己的 cts/、tests/、目录
-  apps/<名>/                面向用户的程序：库（命令树）加薄的程序，命令行与 MCP 由目录导出；只有总入口与 Meng Studio 依赖它的库
+  apps/<程序名>/            面向用户的程序：库（命令树）加薄的程序，命令行与 MCP 由目录导出；目录以程序名命名（lint `layout`）；只有总入口与 Meng Studio 依赖它的库
   tools/devtools/           本仓库自己的开发工具（检查、CI），不发给用户，也不被仓库外依赖
   examples/  tests/  docs/  media/
 ```
@@ -258,12 +258,14 @@ media/  docs/
 **hanim**（`Sunrisepeak/hanim`）
 
 ```
-modules/   hanim（伞包 sunrisepeak.hanim） core timeline(+tool) skeleton(+cts) visual rhi
-tools/studio/      sunrisepeak.hanim.studio（命令 hanim）
-tests/             consumers/{core,features,play,api-probe}
-docs/              recipes.md、skill.md
-media/
+mcpp.toml  src/   核心 sunrisepeak.hanim（import hanim）：core/ 始终在；object … engine（默认）、timeline、agent 按 feature
+modules/          visual（通向 mrender 的桥，含 hanim.render.vector） rhi skeleton(+cts)
+apps/hanim/       sunrisepeak.hanim.studio（命令 hanim：主体 document 与 timeline）
+tools/            devtools  consumers/{core,features,play,api-probe}
+tests/  docs/  media/
 ```
+
+按 D-327 收敛（2026-12-20）：hanim.core、hanim.timeline 并入根包（`default-features = false` 即核心），control 并入 `agent` feature，render-vector 并入 `modules/visual`，`hanim-timeline` 并入命令 `hanim`；在 mui 中它的目录与仓库一一对应。
 
 **omui**（内部三块：框架、组件库、组件作品）
 

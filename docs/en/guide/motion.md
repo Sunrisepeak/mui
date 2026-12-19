@@ -56,7 +56,7 @@ Every component then moves alike, and reduced motion and the lowering of effects
 
 The toast, one of hanim studio's documents:
 
-<!-- code: hanim:tools/studio/examples/toast.animation.xdef.json -->
+<!-- code: hanim:apps/hanim/examples/toast.animation.xdef.json -->
 ```json
 {
   "version": 1,
@@ -99,13 +99,13 @@ hanim document.render --file toast.animation.xdef.json --out toast --frames 16 -
 
 - Steps compose: `sequence`, `parallel`, `stagger`, `loop`, `wait`.
 - Forty recipes are ready: entrances (`fade_in`, `rise_in`, `pop_in` …), exits, emphasis (`pulse`, `shake`, `tada` …), idling (`bob`, `breathe` …), travel (`arc_to`, `swap`, `reorder`); [each recipe through its course](../../../modules/projects/hanim/docs/recipes.md).
-- [Twenty documents to take away](../../../modules/projects/hanim/studio/examples/README.md): a loader, a toast, a success check, a like, a card shuffle, a page transition, confetti …
+- [Twenty documents to take away](../../../modules/projects/hanim/apps/hanim/examples/README.md): a loader, a toast, a success check, a like, a card shuffle, a page transition, confetti …
 
 ## In C++
 
 From hanim's recipe tests: two objects exchange places — played, paused, sought, and each moment read (`take` unwraps a result there):
 
-<!-- code: hanim:modules/hanim/tests/program/recipes_test.cpp#swap -->
+<!-- code: hanim:tests/program/recipes_test.cpp#swap -->
 ```cpp
 // Two objects.
 Engine engine = take(Engine::make());

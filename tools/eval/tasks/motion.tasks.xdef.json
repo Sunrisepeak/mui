@@ -4,7 +4,7 @@
   "run": "meng-inspector",
   "args": [
     "--motion",
-    "{copy:modules/projects/hanim/studio/examples/bounce.animation.xdef.json}"
+    "{copy:modules/projects/hanim/apps/hanim/examples/bounce.animation.xdef.json}"
   ],
   "agent_mode": "dual-user",
   "package": "meng.inspector",

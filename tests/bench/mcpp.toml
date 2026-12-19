@@ -36,8 +36,8 @@ meng.dynamics = { path = "../../modules/projects/meng/kernel/dynamics", features
 meng.nav = { path = "../../modules/projects/meng/game/nav" }
 "meng.nav.cts" = { path = "../../modules/projects/meng/game/nav/cts" }
 # Skeletal animation (motion/skeleton-*): ACL's playback beside the raw channels, and a crowd's whole step.
-"sunrisepeak.hanim.skeleton" = { path = "../../modules/projects/hanim/skeleton" }
-"sunrisepeak.hanim.skeleton.cts" = { path = "../../modules/projects/hanim/skeleton/cts" }
+"sunrisepeak.hanim.skeleton" = { path = "../../modules/projects/hanim/modules/skeleton" }
+"sunrisepeak.hanim.skeleton.cts" = { path = "../../modules/projects/hanim/modules/skeleton/cts" }
 # With the lattice as a carrier of matter (simulation/matter-lattice-*), and a field of it as an agent's subject
 # with its record of causes (simulation/matter-256-causes; the feature implies `matter` and `agent`); and the
 # whole 2D world, its bodies made of the lattice's cells (simulation/world-128x64-frame; the feature `rigid`).
@@ -45,8 +45,6 @@ meng.cellular = { path = "../../modules/projects/meng/kernel/cellular", features
 meng.matter = { path = "../../modules/projects/meng/kernel/matter" }
 # With matter's look as a shade on the lattice's presenter (simulation/matter-256-shade).
 "meng.cellular.present" = { path = "../../modules/projects/meng/kernel/cellular/present" }
-"sunrisepeak.hanim.core" = { path = "../../modules/projects/hanim/core" }
-sunrisepeak.hanim = { path = "../../modules/projects/hanim", features = ["render-vector"] }
 omui.sdk             = { path = "../../modules/projects/omui/sdk" }
 mlibs.text.harfbuzz  = { path = "../../modules/content/text/harfbuzz" }  # the shaper its scenes' fonts are read with
 omui.view            = { path = "../../modules/projects/omui/view", features = ["hanim"] }
@@ -57,7 +55,8 @@ mlibs.utils           = { path = "../../modules/base/utils" }
 mlibs.memory          = { path = "../../modules/base/memory" }
 mlibs.markdown        = { path = "../../modules/content/markdown" }
 meng.audio           = { path = "../../modules/projects/meng/kernel/audio" }
-"sunrisepeak.hanim.timeline"         = { path = "../../modules/projects/hanim/timeline" }
+sunrisepeak.hanim = { path = "../../modules/projects/hanim", features = ["timeline"] }
+"sunrisepeak.hanim.visual" = { path = "../../modules/projects/hanim/modules/visual" }  # hanim.render.vector, the bridge to mrender (modules/visual)
 "meng.audio.timeline" = { path = "../../modules/projects/meng/kernel/audio/timeline" }
 omui.ui.canvas       = { path = "../../modules/projects/omui/components/canvas" }
 omui.gallery.markdown_wall   = { path = "../../showcase/markdown-wall" }

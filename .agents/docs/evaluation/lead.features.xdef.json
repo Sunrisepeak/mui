@@ -136,7 +136,7 @@
       "line": "build-reliably",
       "title": "AI 产出可编辑的动画程序：读回计划、精确修改、确定、可嵌入",
       "status": "evidence",
-      "scene": "modules/projects/hanim/studio/tests/studio_test.cpp",
+      "scene": "modules/projects/hanim/apps/hanim/tests/studio_test.cpp",
       "competitors": [
         "ai-video",
         "lottie-json-agent",
@@ -176,7 +176,7 @@
       "line": "craft",
       "title": "跨表示、拓扑对齐的形变",
       "status": "evidence",
-      "scene": "modules/projects/hanim/studio/tests/signature_test.cpp",
+      "scene": "modules/projects/hanim/apps/hanim/tests/signature_test.cpp",
       "competitors": [
         "gsap-morphsvg",
         "flubber"
@@ -212,7 +212,7 @@
       "line": "craft",
       "title": "CPU 与 GPU 同源：CPU 参考逐位，GPU 差 ≤ 1/255",
       "status": "evidence",
-      "scene": "modules/projects/hanim/studio/tests/signature_test.cpp",
+      "scene": "modules/projects/hanim/apps/hanim/tests/signature_test.cpp",
       "competitors": [
         "skia",
         "vello"

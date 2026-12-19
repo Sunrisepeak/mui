@@ -7,6 +7,7 @@ namespace mlibs::project {
     std::string name;
     std::string profile;
     bool library = false;
+    std::vector<std::string> programs;
     std::vector<std::string> dependencies;
     std::vector<std::string> path_dependencies;
     std::vector<std::string> files;

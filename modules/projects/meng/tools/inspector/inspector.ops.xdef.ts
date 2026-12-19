@@ -225,7 +225,7 @@ export default defineOps({
       summary: "Open an animation document, find the step that governs a moment, set one value and look again",
       doc: "`motion.open` takes a hanim animation document; its problems refuse it. When the person points at a moment (and an object), such as \"too slow here\" or \"this bounce is too high\", `motion.at` gives the steps that govern it, innermost first, and `motion.knobs` the innermost one's numbers, words and switches, each with its JSON pointer. `motion.set` sets one value; a value the document does not take is refused with its problems and nothing changes. Show the person the same moment after (`motion.seek` and the host's `capture`); `motion.undo` takes it back. A matter of taste (how high, how long) is the person's: offer a few values (`hanim document.vary`), and set the one they choose. `motion.save` writes the file over: it asks the person first.",
       steps: [
-        { op: "motion.open", file: "modules/projects/hanim/studio/examples/bounce.animation.xdef.json" },
+        { op: "motion.open", file: "modules/projects/hanim/apps/hanim/examples/bounce.animation.xdef.json" },
         { op: "motion.at", time: 0.5, object: "ball" },
         { op: "motion.knobs", where: "/program/items/0" },
         { op: "motion.set", where: "/program/items/0/duration", value: 1.6 },

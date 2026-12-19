@@ -238,12 +238,12 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
     std::map<std::string, std::set<std::string>> operations_of;  // a catalog's product → its operations
     std::vector<std::pair<std::string, std::string>> referred;   // (catalog, whole name)
     for (const auto& member : workspace.members) {
-        const std::string base = member.path + "/";
+        const std::string base = member.path == "." ? std::string() : member.path + "/";
         std::map<std::string, std::string> declared;
         std::vector<std::string> catalogs;
         for (const auto& file : files) {
-            if (!file.starts_with(base)) continue;
-            const std::string within = file.substr(base.size());
+            if (!owns(member.path, file)) continue;
+            const std::string within(within_member(member.path, file));
             if (!within.contains('/') && (within.ends_with(".ops.omui.toml") || within.ends_with(".ops.xdef.ts"))) catalogs.push_back(file);
             const std::string ext = extension(file);
             if (ext != ".cppm" && ext != ".cpp" && ext != ".ixx" && ext != ".cc" && ext != ".cxx" && ext != ".h" && ext != ".hpp" && ext != ".hh" && ext != ".hxx" &&
@@ -378,7 +378,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             const std::string where = one.member + "/mcpp.toml";
             const auto catalogs = [&] {
                 return std::ranges::any_of(files, [&](const std::string& file) {
-                    return file.starts_with(one.member + "/") && !file.substr(one.member.size() + 1).contains('/') && file.ends_with(".ops.xdef.ts");
+                    return owns(one.member, file) && !within_member(one.member, file).contains('/') && file.ends_with(".ops.xdef.ts");
                 });
             };
             if (is_owed(one.member)) {

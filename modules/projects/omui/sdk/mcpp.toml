@@ -103,11 +103,11 @@ minimal = { implies = ["lean", "no-gamepad-hidapi", "software-present", "no-aat-
 omui.core          = { path = "../core" }
 omui.view          = { path = "../view" }
 omui.semantic      = { path = "../semantic" }
-sunrisepeak.hanim.visual      = { path = "../../hanim/visual" }
+"sunrisepeak.hanim.visual"      = { path = "../../hanim/modules/visual" }
 omui.agent         = { path = "../agent" }
 "meng.agent.control"       = { path = "../../magent/modules/control" }  # generate: its catalog
 meng.agent         = { path = "../../magent" }    # generate: the design shown in place (replay@1)
-sunrisepeak.hanim.timeline      = { path = "../../hanim/timeline" }   # generate: a replay's show, each step for its beat (design.show)
+sunrisepeak.hanim      = { path = "../../hanim", default-features = false, features = ["timeline"] }   # generate: a replay's show, each step for its beat (design.show)
 omui.expr          = { path = "../expr" }
 omui.viewdoc       = { path = "../viewdoc" }
 mlibs.utils         = { path = "../../../base/utils" }

@@ -432,6 +432,13 @@ Workspace Workspace::read(const fs::path& root) {
             workspace.members.push_back(std::move(member));
         }
     }
+    // A repository whose core is its root package (mpal, magent, hanim: D-327) lists only the others in [workspace];
+    // the root package is a member as mcpp builds it, so its rules (closures, layers, surfaces) hold for it too.
+    if (table_at(*workspace.root_data, "package")) {
+        Member member{.path = ".", .text = *text};
+        member.data = parse(member.text, member.error);
+        workspace.members.insert(workspace.members.begin(), std::move(member));
+    }
     // The root's [workspace.dependencies]: each member read as its build reads it.
     for (auto& member : workspace.members)
         if (member.data) {
@@ -581,6 +588,13 @@ std::vector<std::string> deterministic_members(const Workspace& workspace) {
             if (auto here = workspace.here(data->name, path)) out.push_back(std::move(*here));
     return out;
 }
+
+bool owns(std::string_view member, std::string_view file) {
+    if (member == ".") return !file.contains('/') || file.starts_with("src/") || file.starts_with("tests/");
+    return file.size() > member.size() && file.starts_with(member) && file[member.size()] == '/';
+}
+
+std::string_view within_member(std::string_view member, std::string_view file) { return member == "." ? file : file.substr(member.size() + 1); }
 
 bool says_agent_surface(const Workspace& workspace, std::string_view member) {
     const Place at = workspace.place(member);
@@ -1016,7 +1030,19 @@ std::vector<Problem> check_layout(const Workspace& workspace) {
         // A project's root package is named by its identity, its directory by the project (its repository's name):
         // magent's root package is meng.agent (design 2026-12-20).
         const bool project_root = fs::exists(workspace.root / path_of(member.path) / path_of(directory + ".project.xdef.ts"));
-        if (leaf != last && !project_root)
+        // A program for users is named by the program people type (D-327): apps/hanim holds the package whose program
+        // is hanim (sunrisepeak.hanim.studio).
+        const std::string_view above = slash == std::string::npos ? std::string_view{} : std::string_view(member.path).substr(0, slash);
+        const bool app = (above == "apps" || above.ends_with("/apps")) && [&] {
+            const toml::table* targets = table_at(*member.data, "targets");
+            if (!targets) return false;
+            for (const auto& [name, node] : *targets)
+                if (const toml::table* target = node.as_table(); target && name.str() == directory && target->get("kind") &&
+                                                                  target->get("kind")->value_or(std::string{}) == "bin")
+                    return true;
+            return false;
+        }();
+        if (leaf != last && !project_root && !app)
             problems.push_back({"layout", member.path, std::format("the directory is `{}` but the package is {}: a library's path is its name (D-80)", directory, full)});
         const std::string parent = slash == std::string::npos ? std::string(".") : member.path.substr(0, slash);
         // Compared by family: a package published under its maintainer's namespace (sunrisepeak.hanim.core) is in

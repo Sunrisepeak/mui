@@ -80,11 +80,11 @@ std::string bytes_of(const fs::path& file) { return mcpplibs::os::fs::read(file)
 
 int tools_e2e(const fs::path& root, const std::vector<std::string>& profile_args) {
     // The products' commands as an Agent uses them (convergence plan §10.3): each operation of a catalogue through its
-    // real command line — hanim's animation tool, mrender's command (the GPU ones on the row's device: lavapipe or
-    // Metal, as omui-devtools gpu sets) and the timeline's (timelines edited and taken back to the very bytes).
-    std::vector<std::string> args{"-p", "sunrisepeak.hanim.studio", "-p", "mrender.tool", "-p", "sunrisepeak.hanim.timeline.tool", "-p", "mlibs.xdef.tool"};
+    // real command line — hanim's (its documents, and timelines edited and taken back to the very bytes) and mrender's
+    // (the GPU ones on the row's device: lavapipe or Metal, as omui-devtools gpu sets).
+    std::vector<std::string> args{"-p", "sunrisepeak.hanim.studio", "-p", "mrender.tool", "-p", "mlibs.xdef.tool"};
     args.insert(args.end(), profile_args.begin(), profile_args.end());
-    const auto built = programs(root, std::move(args), {"hanim", "mrender", "hanim-timeline", "xdef"});
+    const auto built = programs(root, std::move(args), {"hanim", "mrender", "xdef"});
     if (!built) return failed(built.error());
     const auto& bin = *built;
     const fs::path dir = scratch("omui-tools-e2e");
@@ -93,7 +93,7 @@ int tools_e2e(const fs::path& root, const std::vector<std::string>& profile_args
     const auto at = [&](std::string_view name) { return mcpplibs::os::fs::utf8(dir / name); };
     Expect expect(root);
 
-    const std::string document = "modules/projects/hanim/studio/examples/bounce.animation.xdef.json";
+    const std::string document = "modules/projects/hanim/apps/hanim/examples/bounce.animation.xdef.json";
     const std::string hanim = bin.at("hanim");
     expect.status(0, hanim, {"document.check", "--file", document}) && expect.has(R"("markers":\[\{"name":"landed")");
     expect.status(0, hanim, {"document.sample", "--file", document, "--at", "0", "--at", "1.0"}) && expect.has(R"("id":"ball")");
@@ -120,7 +120,7 @@ int tools_e2e(const fs::path& root, const std::vector<std::string>& profile_args
     expect.status(2, mrender, {"--report", "x"});
 
     const fs::path timeline = dir / "short.timeline.xdef.json";
-    const std::string tl = bin.at("hanim-timeline"), file = mcpplibs::os::fs::utf8(timeline);
+    const std::string tl = bin.at("hanim"), file = mcpplibs::os::fs::utf8(timeline);
     // The JSON the tool works on: the module's snapshot, by the data's own evaluator (mlibs.xdef.tool, RC3.15).
     expect.status(0, bin.at("xdef"), {"snapshot", "showcase/promo-video/short.timeline.xdef.ts"}) &&
         expect.holds(static_cast<bool>(std::ofstream(timeline, std::ios::binary) << expect.last()), "the snapshot written to the scratch file");

@@ -15,7 +15,6 @@
     "compat.libwebp",
     "compat.sheenbidi",
     "compat.zlib",
-    "sunrisepeak.hanim.core",
     "sunrisepeak.hanim.visual",
     "mcpplibs.mwrap.concurrentqueue",
     "mcpplibs.mwrap.libjpeg_turbo",

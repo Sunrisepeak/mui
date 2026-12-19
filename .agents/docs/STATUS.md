@@ -75,7 +75,7 @@ Every layer and the four first-tier platforms together, each project under its o
 | Task | State | Evidence and result |
 |---|---|---|
 | SP0–SP10 | done | rows in the archive (the last three moved at N7); the merge follows mui's PR, the eleven design branches into main, lower first (Next, 3) |
-| SP11 magent, the agent kernel's repository (D-326), and the layout standard (D-327) | in progress | `mlibs.agent`, `.control`, `.agent.cts` became `meng.agent`, `meng.agent.control`, `meng.agent.cts` in `modules/projects/magent` (core at the root, `modules/`, `tools/devtools`), history kept; consumers moved in one commit, no alias (lint `legacy-import`); ops-gen stays mlibs' as `mlibs.ops` (no cycle); lint `layout` and the doctor know a project's root. The 54 touched members' tests ok here; `meng-engine/magent` made (seed da40ee19). Next: the cut-over's CI; hanim, mrender by D-327 |
+| SP11 magent (D-326); the layout standard (D-327), hanim on it | in progress | magent: `mlibs.agent`, `.control`, `.agent.cts` became `meng.agent`, `meng.agent.control`, `meng.agent.cts`, history kept, no alias; ops-gen stays `mlibs.ops`; PR #1 and 11 of 12 trains' CI green (c9b564ad). hanim: `hanim.core`, `hanim.timeline` into the root package (`default-features = false` the core, `timeline` a feature), `control` into `agent`, `modules/` visual (with render.vector) rhi skeleton, `apps/hanim` (`hanim-timeline` merged); lint knows `apps/<program>`. Next: mrender |
 
 ## Node records
 

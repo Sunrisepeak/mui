@@ -56,7 +56,7 @@ reduced_motion: {
 
 hanim studio 的文档之一，一个提示条：
 
-<!-- code: hanim:tools/studio/examples/toast.animation.xdef.json -->
+<!-- code: hanim:apps/hanim/examples/toast.animation.xdef.json -->
 ```json
 {
   "version": 1,
@@ -99,13 +99,13 @@ hanim document.render --file toast.animation.xdef.json --out toast --frames 16 -
 
 - 步骤可以组合：`sequence`、`parallel`、`stagger`、`loop`、`wait`。
 - 现成的配方有四十个：入场（`fade_in`、`rise_in`、`pop_in`……）、离场、强调（`pulse`、`shake`、`tada`……）、待机（`bob`、`breathe`……）、移动（`arc_to`、`swap`、`reorder`）；[每个配方的过程采样图](../../../modules/projects/hanim/docs/recipes.md)。
-- [二十份可以直接拿走的文档](../../../modules/projects/hanim/studio/examples/README.md)：加载、提示、成功的对勾、点赞、卡片洗牌、页面转场、彩纸……
+- [二十份可以直接拿走的文档](../../../modules/projects/hanim/apps/hanim/examples/README.md)：加载、提示、成功的对勾、点赞、卡片洗牌、页面转场、彩纸……
 
 ## 在 C++ 里
 
 出自 hanim 的配方测试：两个对象交换位置——播放、暂停、跳转，并读出每个时刻（那里的 `take` 取出结果）：
 
-<!-- code: hanim:modules/hanim/tests/program/recipes_test.cpp#swap -->
+<!-- code: hanim:tests/program/recipes_test.cpp#swap -->
 ```cpp
 // Two objects.
 Engine engine = take(Engine::make());

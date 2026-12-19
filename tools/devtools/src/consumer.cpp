@@ -251,7 +251,7 @@ Outcome hanim_core(Probe& probe) {
     const fs::path fixture = probe.repo / "tools/ci/hanim-core-consumer";
     fs::create_directories(probe.project / "src");
     std::string manifest = mcpplibs::os::fs::read(fixture / "mcpp.toml.in").value_or("");
-    for (const auto& [key, path] : {std::pair{"core_path", probe.repo / "modules/projects/hanim/core"}, std::pair{"utils_path", probe.repo / "modules/base/utils"}}) {
+    for (const auto& [key, path] : {std::pair{"core_path", probe.repo / "modules/projects/hanim"}, std::pair{"utils_path", probe.repo / "modules/base/utils"}}) {
         const std::string mark = std::format("{{{{{}}}}}", key), value = json(mcpplibs::os::fs::generic_utf8(path)).dump();
         for (std::size_t at = manifest.find(mark); at != std::string::npos; at = manifest.find(mark, at + value.size())) manifest.replace(at, mark.size(), value);
     }
@@ -265,7 +265,7 @@ Outcome hanim_core(Probe& probe) {
     probe.report["temporary_lock_sha256"] = temporary_lock;
     probe.report["temporary_lock_required"] = !temporary_lock.is_null();  // a path-only graph has nothing to pin
     const std::map<std::string, fs::path> expected{{"hanim.validation.core_consumer", probe.project},
-                                                   {"sunrisepeak.hanim.core", probe.repo / "modules/projects/hanim/core"},
+                                                   {"sunrisepeak.hanim", probe.repo / "modules/projects/hanim"},
                                                    {"mlibs.math", probe.repo / "modules/base/math"},
                                                    {"mlibs.utils", probe.repo / "modules/base/utils"},
                                                    {"mlibs.memory", probe.repo / "modules/base/memory"},
@@ -311,7 +311,9 @@ Outcome hanim_core(Probe& probe) {
         std::set<std::string> wanted;
         for (const auto& [name, _] : expected) wanted.insert(name);
         if (identities != wanted) return std::unexpected(profile + ": unexpected actual closure");
-        const std::vector<fs::path> allowed{probe.project, probe.repo / "modules/projects/hanim/core", probe.repo / "modules/base/math",
+        // hanim without its default features is its core (src/core) and the umbrella's one interface (D-327).
+        const std::vector<fs::path> allowed{probe.project, probe.repo / "modules/projects/hanim/src/core", probe.repo / "modules/projects/hanim/src/hanim.cppm",
+                                            probe.repo / "modules/projects/hanim/build.mcpp", probe.repo / "modules/base/math",
                                             probe.repo / "modules/base/utils", probe.repo / "modules/base/memory", probe.repo / "modules/base/geom"};
         json sources = json::array();
         bool consumer = false;
@@ -404,7 +406,7 @@ Outcome meng_consumer(Probe& probe) {
 
 // Whether a repository source is of the independent layers hanim may bring: mlibs (base, gfx and, with `wider`,
 // content and media; mlibs.dynamics, the solver hanim shares with games, is base: D-131, D-133, D-231), and the
-// gfx-layer projects hanim and mrender. Nothing of the engine's tier.
+// gfx-layer projects hanim and mrender, and the agent kernel below them (magent, layer 0). Nothing of the engine's tier.
 bool independent(const fs::path& source, const fs::path& repo, bool wider) {
     if (!inside(source, repo)) return true;
     std::vector<std::string> parts;
@@ -413,7 +415,7 @@ bool independent(const fs::path& source, const fs::path& repo, bool wider) {
         return parts.size() >= prefix.size() && std::ranges::equal(prefix, std::span(parts).first(prefix.size()));
     };
     return starts({"modules", "base"}) || starts({"modules", "gfx"}) || (wider && (starts({"modules", "content"}) || starts({"modules", "media"}))) ||
-           starts({"modules", "projects", "hanim"}) || starts({"modules", "projects", "mrender"});
+           starts({"modules", "projects", "hanim"}) || starts({"modules", "projects", "mrender"}) || starts({"modules", "projects", "magent"});
 }
 
 Outcome hanim_api(Probe& probe) {
@@ -457,7 +459,7 @@ Outcome hanim_api(Probe& probe) {
         }
         if (!umbrella || umbrella->value("source", "") != "path+" + text_of(probe.repo / "modules/projects/hanim"))
             return std::unexpected("the umbrella did not resolve to the public source package");
-        if (!std::ranges::contains(names, "sunrisepeak.hanim") || !std::ranges::contains(names, "sunrisepeak.hanim.core")) return std::unexpected("the real public hanim package is missing");
+        if (!std::ranges::contains(names, "sunrisepeak.hanim")) return std::unexpected("the real public hanim package is missing");
         std::set<std::string> sources;
         json source_hashes = json::object();
         for (const auto& item : metadata->entries) {
@@ -490,7 +492,7 @@ std::expected<json, std::string> play_audit(Probe& probe, const std::string& pro
     auto metadata = newest_metadata(probe.project);
     if (!metadata) return std::unexpected(metadata.error());
     const std::set<std::string> forbidden{"omui.core", "omui.sdk", "openmui.testing", "mlibs.testing", "openlifa.openmui", "openmui.spec"};
-    const std::set<std::string> required{"sunrisepeak.hanim", "sunrisepeak.hanim.core", "mrender.vector", "mrender.raster", "mlibs.image", "meng.agent.control", "openlifa.openas"};
+    const std::set<std::string> required{"sunrisepeak.hanim", "sunrisepeak.hanim.visual", "mrender.vector", "mrender.raster", "mlibs.image", "meng.agent.control", "openlifa.openas"};
     std::vector<std::string> names;
     for (const auto& package : metadata->data["graph"]["packages"]) {
         const json& item = package["package"];
@@ -516,7 +518,7 @@ std::expected<json, std::string> play_audit(Probe& probe, const std::string& pro
     std::vector<fs::path> wanted;
     for (const std::string_view role : {"object", "effect", "library", "program", "engine"})
         wanted.push_back(probe.repo / "modules/projects/hanim/src" / role / (std::string(role) + ".cpp"));
-    wanted.push_back(probe.repo / "modules/projects/hanim/src/render/vector/vector.cpp");
+    wanted.push_back(probe.repo / "modules/projects/hanim/modules/visual/src/render/vector/vector.cpp");
     for (const auto& path : wanted)
         if (!sources.contains(text_of(path))) return std::unexpected("the actual compile database omitted a selected product implementation");
     if (!openas.empty()) {
@@ -554,7 +556,8 @@ Outcome hanim_play(Probe& probe, const fs::path& openas) {
     fs::create_directories(probe.project / "src");
     std::string manifest = mcpplibs::os::fs::read(fixture / "mcpp.toml.in").value_or("");
     for (const auto& [key, relative] : std::initializer_list<std::pair<std::string_view, std::string_view>>{
-             {"engine", "projects/hanim"}, {"raster", "projects/mrender/raster"}, {"image", "base/image"}, {"utils", "base/utils"}, {"control", "base/control"}}) {
+             {"engine", "projects/hanim"}, {"visual", "projects/hanim/modules/visual"}, {"raster", "projects/mrender/raster"}, {"image", "base/image"},
+             {"utils", "base/utils"}, {"control", "projects/magent/modules/control"}}) {
         const std::string mark = std::format("{{{{{}_path}}}}", key), value = json(text_of(probe.repo / "modules" / relative)).dump();
         for (std::size_t at = manifest.find(mark); at != std::string::npos; at = manifest.find(mark, at + value.size())) manifest.replace(at, mark.size(), value);
     }
@@ -967,10 +970,6 @@ constexpr std::string_view engine_body = R"(
     require(take(engine.frame(playback)).geometry.parts[0].local.tx == 20);
     take(engine.release(playback));
 )";
-constexpr std::string_view vector_body = R"(
-    auto renderer = take(vector_render::PreparedVector::bind(morph));
-    require(renderer.requirements().world_transforms == morph.requirements().parts);
-)";
 constexpr std::string_view control_body = R"(
     auto access=std::make_shared<meng::agent::control::Access>(meng::agent::control::policy_for_profile("dev"));
     meng::agent::control::InvocationContext context;
@@ -998,7 +997,9 @@ constexpr std::string_view control_body = R"(
 
 Outcome hanim_features(Probe& probe) {
     const fs::path product = probe.repo / "modules/projects/hanim";
-    const std::set<std::string> all_roles{"object", "effect", "library", "program", "engine", "render/vector", "control"};
+    // The engine's parts by feature (src/<role>); the core (src/core) is always there. The bridge to mrender is
+    // modules/visual, a package of its own (D-327).
+    const std::set<std::string> all_roles{"object", "effect", "library", "program", "engine", "timeline", "agent"};
     const auto without = [&](std::initializer_list<std::string> removed) {
         std::set<std::string> out = all_roles;
         for (const auto& role : removed) out.erase(role);
@@ -1021,9 +1022,9 @@ Outcome hanim_features(Probe& probe) {
         {"object", std::vector<std::string>{"object"}, {"object"}, join({core_body, object_body})},
         {"library", std::vector<std::string>{"library"}, {"object", "library"}, join({core_body, object_body, library_body})},
         {"program", std::vector<std::string>{"program"}, {"object", "effect", "library", "program"}, join({core_body, object_body, library_body, effect_body, program_body})},
-        {"default", std::nullopt, without({"render/vector", "control"}), join({core_body, object_body, library_body, effect_body, program_body, engine_body})},
-        {"render-vector", std::vector<std::string>{"render-vector"}, without({"engine", "control"}), join({core_body, object_body, library_body, program_body, vector_body})},
-        {"control", std::vector<std::string>{"control"}, without({"render/vector"}),
+        {"default", std::nullopt, without({"timeline", "agent"}), join({core_body, object_body, library_body, effect_body, program_body, engine_body})},
+        {"timeline", std::vector<std::string>{"timeline"}, {"timeline"}, join({core_body})},
+        {"agent", std::vector<std::string>{"agent"}, without({"timeline"}),
          join({core_body, object_body, library_body, effect_body, program_body, engine_body, control_body})},
     };
     const fs::path work = probe.project;
@@ -1065,12 +1066,12 @@ Outcome hanim_features(Probe& probe) {
             std::ranges::any_of(std::initializer_list<std::string_view>{"omui.core", "omui.sdk", "mlibs.testing", "openlifa.openmui"},
                                 [&](std::string_view name) { return packages.contains(std::string(name)); }))
             return std::unexpected("a UI or test dependency in the public product");
-        if (item.name != "render-vector" && has_prefix({"openmui.render", "mrender", "mlibs.rhi", "mrender.raster", "mlibs.shader"}))
+        if (has_prefix({"openmui.render", "mrender", "mlibs.rhi", "mrender.raster", "mlibs.shader"}))
             return std::unexpected("the renderer enabled without opting in");
-        if ((item.name == "control") != packages.contains("meng.agent.control")) return std::unexpected("the control dependency did not follow the selected feature");
+        if ((item.name == "agent") != packages.contains("meng.agent.control")) return std::unexpected("the agent kernel's dependency did not follow the selected feature");
         // hanim.core measures its contours with mlibs.geom; the engine's solver is mlibs.dynamics (D-131, D-133, D-231).
         if (item.name == "core" &&
-            packages != std::set<std::string>{"hanim.validation.feature_consumer", "sunrisepeak.hanim", "sunrisepeak.hanim.core", "mlibs.math", "mlibs.utils", "mlibs.memory", "mlibs.geom"})
+            packages != std::set<std::string>{"hanim.validation.feature_consumer", "sunrisepeak.hanim", "mlibs.math", "mlibs.utils", "mlibs.memory", "mlibs.geom"})
             return std::unexpected("the core feature's closure is not minimal");
         if (!packages.contains("mlibs.geom")) return std::unexpected("the shared geometry (the measures of hanim.core and the object feature) is missing");
         // The engine's solver and its timeline come with the engine feature alone (feature-deps, kept since mcpp 2026.11.7.1, #897).
@@ -1081,6 +1082,8 @@ Outcome hanim_features(Probe& probe) {
         for (const auto& entry : metadata->entries) sources.insert(source_of(entry, project));
         std::set<fs::path> expected{product / "src/hanim.cppm"};
         std::error_code error;
+        for (const auto& file : fs::directory_iterator(product / "src/core", error))
+            if (file.path().extension() == ".cpp" || file.path().extension() == ".cppm") expected.insert(file.path());
         for (const auto& role : item.roles)
             for (const auto& file : fs::directory_iterator(product / "src" / role, error))
                 if (file.path().extension() == ".cpp" || file.path().extension() == ".cppm") expected.insert(file.path());
@@ -1094,10 +1097,8 @@ Outcome hanim_features(Probe& probe) {
         if (selected == metadata->data["graph"]["packages"].end()) return std::unexpected("no selected hanim package");
         const fs::path exports = fs::path((*selected).value("outDir", "")) / "selected.cppm";
         std::set<std::string> expected_exports{"export import hanim.core;"};
-        for (std::string role : item.roles) {
-            std::ranges::replace(role, '/', '.');
-            expected_exports.insert("export import hanim." + role + ";");
-        }
+        // The agent feature's export is its catalog (hanim.control); its stage (hanim.agent) is imported by name.
+        for (const std::string& role : item.roles) expected_exports.insert("export import hanim." + (role == "agent" ? std::string("control") : role) + ";");
         std::set<std::string> actual_exports;
         for (auto part : std::views::split(std::string_view(mcpplibs::os::fs::read(exports).value_or("")), '\n')) {
             const std::string_view line(part.begin(), part.end());
@@ -1158,7 +1159,7 @@ Outcome hanim_features(Probe& probe) {
                            "[targets.consumer]\nkind=\"bin\"\nmain=\"src/main.cpp\"\n[build]\nsources=[\"src/*.cpp\"]\n"
                            "[dependencies]\n\"hanim\" = { path = " + json(text_of(installed)).dump() + " }\n";
     for (const auto& [name, relative] : std::initializer_list<std::pair<std::string_view, std::string_view>>{
-             {"sunrisepeak.hanim.core", "projects/hanim/core"}, {"mlibs.geom", "base/geom"}, {"mlibs.memory", "base/memory"}, {"mlibs.utils", "base/utils"},
+             {"mlibs.math", "base/math"}, {"mlibs.geom", "base/geom"}, {"mlibs.memory", "base/memory"}, {"mlibs.utils", "base/utils"},
              {"mlibs.dynamics", "base/dynamics"}, {"mlibs.simulation", "base/simulation"}})
         manifest += json(name).dump() + " = { path = " + json(text_of(probe.repo / "modules" / relative)).dump() + " }\n";
     write_text(project / "mcpp.toml", manifest);

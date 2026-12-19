@@ -9,7 +9,7 @@
   ],
   "installs": ["mlibs.image", "mlibs.text.harfbuzz", "mrender.vector", "omui.accessibility.bridge", "omui.agent", "omui.host.sdl3.gpu", "omui.sdk", "omui.view"],
   "installs_why": "The providers the program installs (mlibs.compose): its world, `full`, held as the links are.",
-  "links_why": "The packages built into the program (B5): a change to this list is a change to what the smallest application carries, said in review. Owed cuts: the image decoders (mcpplibs.mwrap.libjpeg_turbo, .libpng, .libwebp; compat.libpng, compat.libwebp, compat.zlib) reached through the view's Image and the agent's screenshots, and the solver (mlibs.dynamics, mlibs.simulation) through hanim — each to become its owner's feature (B6). sunrisepeak.hanim.timeline since AG3 (929602a4): omui.sdk's `generate` plays a replay as its show, each step for its beat",
+  "links_why": "The packages built into the program (B5): a change to this list is a change to what the smallest application carries, said in review. Owed cuts: the image decoders (mcpplibs.mwrap.libjpeg_turbo, .libpng, .libwebp; compat.libpng, compat.libwebp, compat.zlib) reached through the view's Image and the agent's screenshots, and the solver (mlibs.dynamics, mlibs.simulation) through hanim — each to become its owner's feature (B6). hanim's timeline (the feature `timeline` of sunrisepeak.hanim) since AG3 (929602a4): omui.sdk's `generate` plays a replay as its show, each step for its beat",
   "links": [
     "compat.accesskit",
     "compat.concurrentqueue",
@@ -35,8 +35,6 @@
     "compat.xrender",
     "compat.xtrans",
     "compat.zlib",
-    "sunrisepeak.hanim.core",
-    "sunrisepeak.hanim.timeline",
     "sunrisepeak.hanim.visual",
     "mcpplibs.cmdline",
     "mcpplibs.mpal",

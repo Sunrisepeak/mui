@@ -87,7 +87,7 @@ inline constexpr std::array<std::string_view, 1> examples_cellular_seek{{
     "{\"op\":\"cellular.seek\",\"frame\":0}",
 }};
 inline constexpr std::array<std::string_view, 1> examples_motion_open{{
-    "{\"op\":\"motion.open\",\"file\":\"modules/projects/hanim/studio/examples/bounce.animation.xdef.json\"}",
+    "{\"op\":\"motion.open\",\"file\":\"modules/projects/hanim/apps/hanim/examples/bounce.animation.xdef.json\"}",
 }};
 inline constexpr std::array<std::string_view, 1> examples_motion_seek{{
     "{\"op\":\"motion.seek\",\"time\":0.5}",
@@ -149,7 +149,7 @@ inline constexpr std::array<std::string_view, 2> steps_go_back_and_save{{
     "{\"op\":\"cellular.project\"}",
 }};
 inline constexpr std::array<std::string_view, 6> steps_tune_a_motion{{
-    "{\"op\":\"motion.open\",\"file\":\"modules/projects/hanim/studio/examples/bounce.animation.xdef.json\"}",
+    "{\"op\":\"motion.open\",\"file\":\"modules/projects/hanim/apps/hanim/examples/bounce.animation.xdef.json\"}",
     "{\"op\":\"motion.at\",\"time\":0.5,\"object\":\"ball\"}",
     "{\"op\":\"motion.knobs\",\"where\":\"/program/items/0\"}",
     "{\"op\":\"motion.set\",\"where\":\"/program/items/0/duration\",\"value\":1.6}",
@@ -169,7 +169,7 @@ inline constexpr meng::agent::control::Guide guide{"Read, edit, step and replay 
 // The listing (inspector.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace meng::inspector::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "14931\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "14939\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "inspector",
@@ -212,7 +212,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "14931\0" "" R"li
     {"name": "motion.document", "description": "The animation document as it is now (its JSON).", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "motion.open", "description": "Open a hanim animation document from a file or its text; its problems refuse it (what was open stays).", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "motion.open with the document that was open", "undoable": false, "cancellable": false, "result": "json",
-     "examples": [{"op":"motion.open","file":"modules/projects/hanim/studio/examples/bounce.animation.xdef.json"}],
+     "examples": [{"op":"motion.open","file":"modules/projects/hanim/apps/hanim/examples/bounce.animation.xdef.json"}],
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}, "text": {"type": "string", "description": "the document itself, instead of a file"}}, "required": []}},
     {"name": "motion.seek", "description": "Show the stage at a moment (seconds, clamped to the animation's length).", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "motion.seek to the moment shown before", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"motion.seek","time":0.5}],
@@ -254,7 +254,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "14931\0" "" R"li
       {"op":"cellular.project"}
     ]},
     {"name": "tune-a-motion", "summary": "Open an animation document, find the step that governs a moment, set one value and look again", "doc": "`motion.open` takes a hanim animation document; its problems refuse it. When the person points at a moment (and an object), such as \"too slow here\" or \"this bounce is too high\", `motion.at` gives the steps that govern it, innermost first, and `motion.knobs` the innermost one's numbers, words and switches, each with its JSON pointer. `motion.set` sets one value; a value the document does not take is refused with its problems and nothing changes. Show the person the same moment after (`motion.seek` and the host's `capture`); `motion.undo` takes it back. A matter of taste (how high, how long) is the person's: offer a few values (`hanim document.vary`), and set the one they choose. `motion.save` writes the file over: it asks the person first.", "steps": [
-      {"op":"motion.open","file":"modules/projects/hanim/studio/examples/bounce.animation.xdef.json"},
+      {"op":"motion.open","file":"modules/projects/hanim/apps/hanim/examples/bounce.animation.xdef.json"},
       {"op":"motion.at","time":0.5,"object":"ball"},
       {"op":"motion.knobs","where":"/program/items/0"},
       {"op":"motion.set","where":"/program/items/0/duration","value":1.6},
@@ -267,5 +267,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "14931\0" "" R"li
 }  // namespace meng::inspector::carried
 
 export namespace meng::inspector {
-inline constexpr std::string_view listing{carried::listing + 23, 14931};
+inline constexpr std::string_view listing{carried::listing + 23, 14939};
 }  // namespace meng::inspector

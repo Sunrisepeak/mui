@@ -18,8 +18,7 @@ This project only wires those toolkits into one session of the tool kernel (meng
 | Toolkit | Its own command | Its subject | Its project |
 |---|---|---|---|
 | [omui.cli](../../../omui/tools/cli) | `omui` | `omui` (the project's commands), the protocol's catalogs (`omui agent`, `omui page`) | omui |
-| [hanim.studio](../../../hanim/studio) | `hanim` | `document` | hanim |
-| [hanim.timeline.tool](../../../hanim/timeline/tool) | `hanim-timeline` | `timeline` | hanim |
+| [hanim.studio](../../../hanim/apps/hanim) | `hanim` | `document`, `timeline` | hanim |
 | [mrender.tool](../../../mrender/tool) | `mrender` | `mrender` | mrender |
 | [meng.video.tool](../../kernel/video/tool) | `video` | `video` (here with omui's sources, composed by meng' `films()`: a view's film, data modules anywhere; `mstudio design film` runs it) | meng |
 

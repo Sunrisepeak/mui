@@ -46,10 +46,12 @@ Profile general() {
         // An ordering prefix is not part of the name (`02-hello-ts` is hello-ts, the second of a list).
         if (const auto dash = leaf.find('-'); dash != std::string::npos && dash > 0 && std::ranges::all_of(leaf.substr(0, dash), [](char c) { return c >= '0' && c <= '9'; }))
             leaf = leaf.substr(dash + 1);
-        // A project's root package is named by its identity, its directory by the project (magent's is meng.agent).
+        // A project's root package is named by its identity, its directory by the project (magent's is meng.agent); a
+        // program for users (apps/<program>, D-327) by the program people type (apps/hanim: sunrisepeak.hanim.studio).
         std::error_code missing;
         const bool project_root = std::filesystem::exists(package.dir / mcpplibs::os::fs::from_utf8(leaf + ".project.xdef.ts"), missing);
-        if (!project_root && module_form(leaf) != module_form(last_segment(package.name)))
+        const bool app = mcpplibs::os::fs::utf8(package.dir.parent_path().filename()) == "apps" && std::ranges::contains(package.programs, leaf);
+        if (!project_root && !app && module_form(leaf) != module_form(last_segment(package.name)))
             out.push_back({"general.path-name", where(package), std::format("the package {} is in {}/", package.name, leaf),
                            std::format("name the directory {} or the package after its directory", last_segment(package.name))});
     }});

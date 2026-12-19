@@ -1,7 +1,7 @@
 // hanim's operations (convergence plan §10.3): what an Agent or a tool may do
-// with a host's Engine through hanim.control. ops-gen makes the
-// Controller's table (src/control/catalog.cppm) and the listings
-// (src/control/hanim.ops.json for CLI and MCP, hanim.ops.md) from it; effects
+// with a host's Engine through hanim.control (the feature `agent`). ops-gen
+// makes the Controller's table (src/agent/catalog.cppm) and the listings
+// (src/agent/hanim.ops.json for CLI and MCP, hanim.ops.md) from it; effects
 // are openas's, admission is meng.agent.control's.
 import { defineOps } from "mlibs/define";
 
@@ -9,6 +9,7 @@ export default defineOps({
   product: "hanim",
   module: "hanim.control",
   namespace: "hanim::control",
+  generated: "src/agent",
   doc: "Prepare, play, inspect and steer animations on a host's one Engine. Authoring in code (writing a Program) is hanim's C++ and script API; documents, which cover shapes and the common steps, are hanim.studio's catalog. Rendering is mrender's; permission is the person's (meng.agent.control and openas).",
   operations: [
     {

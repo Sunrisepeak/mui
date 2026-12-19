@@ -34,7 +34,7 @@ std::string literal(std::string_view text) {
 }
 
 // A package's own name within its repository: what follows the repository's name in it (omui.core → core,
-// sunrisepeak.hanim.timeline → timeline), else its last segment.
+// sunrisepeak.hanim.visual → visual), else its last segment.
 std::string part_of(std::string_view package, std::string_view repository) {
     const std::string marker = std::format("{}.", repository);
     if (const auto at = package.find(marker); at != std::string_view::npos && (at == 0 || package[at - 1] == '.'))

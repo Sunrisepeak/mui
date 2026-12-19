@@ -15,5 +15,5 @@ sources = ["src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-sunrisepeak.hanim.core = { path = {{core_path}} }
+sunrisepeak.hanim = { path = {{core_path}}, default-features = false }  # its core: no engine, no feature
 mlibs.utils = { path = {{utils_path}} }

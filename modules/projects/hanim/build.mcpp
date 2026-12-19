@@ -6,9 +6,10 @@ import mcpp;
 int main() {
     mcpp::rerun_if_env_changed("MCPP_FEATURES");
     std::string content = "export module hanim:selected;\nexport import hanim.core;\n";
-    for (const auto* feature : {"object", "effect", "library", "program", "engine", "control"})
+    for (const auto* feature : {"object", "effect", "library", "program", "engine", "timeline"})
         if (mcpp::has_feature(feature)) content += std::format("export import hanim.{};\n", feature);
-    if (mcpp::has_feature("render-vector")) content += "export import hanim.render.vector;\n";
+    // The agent feature's catalog (hanim.control); its stage (hanim.agent) is imported by name, as the kernel is.
+    if (mcpp::has_feature("agent")) content += "export import hanim.control;\n";
     const auto output = std::filesystem::path(mcpp::out_dir()) / "selected.cppm";
     std::ifstream previous(output);
     const std::string old{std::istreambuf_iterator<char>(previous), std::istreambuf_iterator<char>()};

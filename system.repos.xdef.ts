@@ -62,18 +62,14 @@ export default defineRepos({
         },
         {
             name: "hanim",
+            // The layout of a repository (D-327): its tree here is the repository's, root for root; its consumer
+            // probes, out-of-tree projects run by the repositories' tool, are its own checks (tools/consumers).
             paths: {
-                ...each(hanim, "modules/hanim", ["mcpp.toml", "build.mcpp", "api.omui.txt", "hanim.ops.xdef.ts", "src", "tests"]),
-                ...each(hanim, "modules", ["core", "rhi", "skeleton", "timeline", "visual"]),
-                ...root(hanim),
-                [`${hanim}/hanim.project.xdef.ts`]: "hanim.project.xdef.ts",
-                [`${hanim}/media`]: "media",
-                [`${hanim}/studio`]: "tools/studio",
-                [`${hanim}/tools/devtools`]: "tools/devtools",
-                "tools/ci/hanim-api-probe": "tests/consumers/api-probe",
-                "tools/ci/hanim-core-consumer": "tests/consumers/core",
-                "tools/ci/hanim-features": "tests/consumers/features",
-                "tools/ci/hanim-play-consumer": "tests/consumers/play",
+                [hanim]: "",
+                "tools/ci/hanim-api-probe": "tools/consumers/api-probe",
+                "tools/ci/hanim-core-consumer": "tools/consumers/core",
+                "tools/ci/hanim-features": "tools/consumers/features",
+                "tools/ci/hanim-play-consumer": "tools/consumers/play",
             },
         },
         {
@@ -165,7 +161,8 @@ export default defineRepos({
                 "mcpp/README.md": "mcpp/README.md",
                 "modules/README.md": "modules/README.md",
                 // The tools' lists where each tool sits in this tree (a link `../tool`); the export's are in `repository/tools/`.
-                ...each("modules/projects", "modules/projects", ["gongfu", "hanim", "mrender", "omui"].map((project) => `${project}/tools/README.md`)),
+                // hanim's tree is its repository's (D-327): its list is its own.
+                ...each("modules/projects", "modules/projects", ["gongfu", "mrender", "omui"].map((project) => `${project}/tools/README.md`)),
                 "modules/projects/README.md": "modules/projects/README.md",
                 "tests/README.md": "tests/README.md",
                 "docs/release.claims.xdef.json": "docs/release.claims.xdef.json",

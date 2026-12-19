@@ -1,7 +1,7 @@
 # External CLI playback consumer
 
 `mlibs-devtools consumer hanim-play` creates a fresh project outside this repository, uses absolute `path`
-dependencies on the public hanim product with `features = ["render-vector"]`, bootstraps only that project's
+dependencies on the public hanim product with `features = ["agent"]` and its bridge to mrender (`sunrisepeak.hanim.visual`), bootstraps only that project's
 resolution, then builds/runs dev and release with `--locked`. It checks actual
 `resolution.json` and compilation commands for UI, spec, testing, site, host or SDK
 dependencies. The source repository's lock must stay unchanged.
@@ -88,7 +88,7 @@ The ordinary requested PNG after a successful review is a local host export;
 all Agent review frames pass through the shared authorization gate. A successful
 offline process review is not a real-time timing or human aesthetic acceptance.
 
-The validation host selects the product's optional `control` feature and uses
+The validation host selects the product's optional `agent` feature and uses
 public `hanim::control::Controller` for typed playback/query operations. Capture
 and its PNG output share `meng::agent::control::OperationScope` and the same context.
 Discovery, dry-run receipts, domain errors, object ownership conflicts, nested

@@ -21,7 +21,7 @@ namespace fs = std::filesystem;
 namespace {
 
 constexpr std::array root_files{"README.md", "README.zh.md", "AGENTS.md", "STATUS.md", "LICENSE", ".clang-format", ".xlings.json", "mcpp.toml"};
-constexpr std::array root_directories{"modules", "tools", "examples", "templates", "tests", "docs", "media", ".github",
+constexpr std::array root_directories{"modules", "apps", "tools", "examples", "templates", "tests", "docs", "media", ".github",
                                       "components", "gallery", "works", "bench"};  // omui's components and gallery, the showcase's works and bench
 constexpr std::array skipped_documents{".agents", "spec"};  // the records (history), the specification (its own repository's)
 
@@ -107,7 +107,7 @@ std::vector<Problem> check_shape(const Workspace& workspace) {
                 const std::string name = utf8_of(entry.path().filename());
                 if (name.starts_with('.') && name != ".github") continue;  // tools' state (.git, .mcpp, .xlings)
                 if (std::ranges::contains(root_directories, std::string_view(name)) || skipped_directory(entry.path()) || one_package) continue;
-                add("root-shape", name, std::format("a directory at the root that a repository does not hold (modules, tools, examples, templates, tests, docs, "
+                add("root-shape", name, std::format("a directory at the root that a repository does not hold (modules, apps, tools, examples, templates, tests, docs, "
                                                     "media, .github; omui's components and gallery, the showcase's works and bench): {}",
                                                     name));
             }

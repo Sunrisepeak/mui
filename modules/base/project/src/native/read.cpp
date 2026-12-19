@@ -92,8 +92,11 @@ Package package_of(const toml::table& manifest, const std::filesystem::path& dir
     const auto* targets = manifest["targets"].as_table();
     package.library = !targets || targets->empty();
     if (targets)
-        for (const auto& [_, target] : *targets)
-            if (const auto* one = target.as_table(); one && (*one)["kind"].value<std::string>() == "lib") package.library = true;
+        for (const auto& [name, target] : *targets)
+            if (const auto* one = target.as_table()) {
+                if ((*one)["kind"].value<std::string>() == "lib") package.library = true;
+                if ((*one)["kind"].value<std::string>() == "bin") package.programs.emplace_back(name.str());
+            }
     for (const std::string_view section : {"dependencies", "dev-dependencies", "build-dependencies"})
         if (const auto* table = manifest[section].as_table()) keys_of(*table, "", dir, root, package);
     return package;

@@ -83,8 +83,9 @@ int run(std::span<const std::string> argv, std::istream& in, std::ostream& out, 
     // Films are meng.video's toolkit, with omui's sources (a view's frames, its data kinds), composed here (films.cpp).
     const std::unique_ptr<meng::agent::Subject> films = meng::cli::films();
     meng::audition::Audition audition;  // a timeline's gain heard and seen: hanim, meng.audio and omui together
-    const std::vector<std::pair<std::string_view, meng::agent::Subject*>> toolkits{
-        {"hanim", &documents}, {"hanim-timeline", &timelines}, {"mrender", &renderer}, {"video", films.get()}, {"audition", &audition}};
+    // A toolkit is its program's subjects: the hanim command's are its documents and its timelines.
+    const std::vector<std::pair<std::string_view, std::vector<meng::agent::Subject*>>> toolkits{
+        {"hanim", {&documents, &timelines}}, {"mrender", {&renderer}}, {"video", {films.get()}}, {"audition", {&audition}}};
     // Each linked toolkit's own command line, the project's offered ones, `toolkits` and `mcp`: the program's
     // commands beside the linked catalogs, in the tool kernel's one tree (D-324).
     std::vector<meng::agent::Mount> mounts;
@@ -95,11 +96,11 @@ int run(std::span<const std::string> argv, std::istream& in, std::ostream& out, 
                           words.insert(words.end(), rest.begin(), rest.end());
                           return omui::cli::run(words, out, errors);
                       }});
-    for (const auto& [name, subject] : toolkits)
+    for (const auto& [name, subjects] : toolkits)
         mounts.push_back({.name = std::string(name),
                           .summary = std::format("{}'s toolkit: its own command line (`meng {} --help`)", name, name),
-                          .run = [&in, name, subject](std::span<const std::string_view> words, std::ostream& out, std::ostream& errors) {
-                              meng::agent::SubjectSession session({subject}, {.command_line = true});
+                          .run = [&in, name, subjects](std::span<const std::string_view> words, std::ostream& out, std::ostream& errors) {
+                              meng::agent::SubjectSession session(subjects, {.command_line = true});
                               if (!words.empty() && words.front() == "mcp")
                                   return meng::agent::serve_mcp(session, in, out, {.name = std::string(name), .version = "0.1.0"});
                               // `meng video render …` as `video render …`: its words name video.render.

@@ -40,12 +40,11 @@ mlibs.utils = { path = "../../../base/utils" }
 omui.core     = { path = "../core" }
 mlibs.geom     = { path = "../../../base/geom" }
 mlibs.memory   = { path = "../../../base/memory" }
-"sunrisepeak.hanim.core"            = { path = "../../hanim/core" }
-sunrisepeak.hanim     = { path = "../../hanim", default-features = false, features = ["engine"] }
+sunrisepeak.hanim            = { path = "../../hanim", default-features = false, features = ["engine"] }
 mlibs.layout   = { path = "../../../content/layout" }
 mrender.raster   = { path = "../../mrender/raster" }
 mrender.vector   = { path = "../../mrender/vector" }
-"sunrisepeak.hanim.visual" = { path = "../../hanim/visual" }
+"sunrisepeak.hanim.visual" = { path = "../../hanim/modules/visual" }
 mlibs.image    = { path = "../../../base/image" }
 mlibs.text     = { path = "../../../content/text" }
 mlibs.pipeline = { path = "../../../base/pipeline" }
@@ -73,4 +72,4 @@ default = []
 hanim = { sources = ["src/hanim/*.cppm", "src/hanim/*.cpp"] }
 
 [feature-deps.hanim]
-sunrisepeak.hanim = { path = "../../hanim", default-features = false, features = ["engine", "render-vector"] }
+sunrisepeak.hanim = { path = "../../hanim", default-features = false, features = ["engine"] }

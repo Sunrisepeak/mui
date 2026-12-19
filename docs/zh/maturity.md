@@ -15,7 +15,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | 项目 | 稳定 | 预览 | 实验 |
 |---|---|---|---|
 | omui | 31 | 3 | 1 |
-| hanim | 6 | 4 | 0 |
+| hanim | 3 | 4 | 0 |
 | mrender | 12 | 9 | 0 |
 | meng | 2 | 21 | 4 |
 | gongfu | 0 | 0 | 6 |
@@ -74,15 +74,12 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 
 | 包 | 目录 | 标注 |
 |---|---|---|
-| `sunrisepeak.hanim.core` | [modules/projects/hanim/core](../../modules/projects/hanim/core) | 稳定 |
 | `sunrisepeak.hanim` | [modules/projects/hanim](../../modules/projects/hanim) | 稳定 |
-| `sunrisepeak.hanim.timeline` | [modules/projects/hanim/timeline](../../modules/projects/hanim/timeline) | 稳定 |
-| `sunrisepeak.hanim.timeline.tool` | [modules/projects/hanim/timeline/tool](../../modules/projects/hanim/timeline/tool) | 稳定 |
-| `sunrisepeak.hanim.visual` | [modules/projects/hanim/visual](../../modules/projects/hanim/visual) | 稳定 |
-| `sunrisepeak.hanim.rhi` | [modules/projects/hanim/rhi](../../modules/projects/hanim/rhi) | 预览 |
-| `sunrisepeak.hanim.studio` | [modules/projects/hanim/studio](../../modules/projects/hanim/studio) | 预览 |
-| `sunrisepeak.hanim.skeleton` | [modules/projects/hanim/skeleton](../../modules/projects/hanim/skeleton) | 预览 |
-| `sunrisepeak.hanim.skeleton.cts` | [modules/projects/hanim/skeleton/cts](../../modules/projects/hanim/skeleton/cts) | 预览 |
+| `sunrisepeak.hanim.visual` | [modules/projects/hanim/modules/visual](../../modules/projects/hanim/modules/visual) | 稳定 |
+| `sunrisepeak.hanim.rhi` | [modules/projects/hanim/modules/rhi](../../modules/projects/hanim/modules/rhi) | 预览 |
+| `sunrisepeak.hanim.studio` | [modules/projects/hanim/apps/hanim](../../modules/projects/hanim/apps/hanim) | 预览 |
+| `sunrisepeak.hanim.skeleton` | [modules/projects/hanim/modules/skeleton](../../modules/projects/hanim/modules/skeleton) | 预览 |
+| `sunrisepeak.hanim.skeleton.cts` | [modules/projects/hanim/modules/skeleton/cts](../../modules/projects/hanim/modules/skeleton/cts) | 预览 |
 | `sunrisepeak.hanim.devtools` | [modules/projects/hanim/tools/devtools](../../modules/projects/hanim/tools/devtools) | 稳定 |
 
 ### mrender

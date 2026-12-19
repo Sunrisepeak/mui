@@ -50,7 +50,7 @@ mcpplibs.os   = "0.4.14"
 mlibs.json    = { path = "../../../base/json" }
 # The show (design.show, FE4): a step's changed regions read from two pictures, the timeline directed from them.
 mrender.raster = { path = "../../mrender/raster" }
-sunrisepeak.hanim.timeline = { path = "../../hanim/timeline" }
+sunrisepeak.hanim = { path = "../../hanim", default-features = false, features = ["timeline"] }
 mlibs.utils   = { path = "../../../base/utils" }
 
 [test]

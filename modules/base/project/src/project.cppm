@@ -19,6 +19,7 @@ struct Package {
     std::string name;                    // "omui.example.hello-ts": namespace and name
     std::string profile;                 // [package.metadata.openmui] profile, or `app` for `kind = "app"`, or ""
     bool library = false;                // it builds a library (a `lib` target, or no target named): others import it
+    std::vector<std::string> programs;   // its programs (`bin` targets), by name
     std::vector<std::string> dependencies;  // every dependency's key, of every kind (dotted names as written)
     std::vector<std::string> path_dependencies;  // relative to the root, `/`-separated
     std::vector<std::string> files;      // the package's own files, from its directory, `/`-separated (not nested packages')

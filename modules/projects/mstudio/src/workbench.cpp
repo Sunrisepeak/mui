@@ -205,8 +205,9 @@ struct Workbench::Impl {
     // What the areas' editors open is opened: a plugin waiting for a kind of data (`timeline`) activates once an area
     // shows an editor that opens it — the layout's at the start, and each that a change brings.
     void open_kinds() {
+        const std::vector<EditorType> types = editors();
         for (const Area* area : areas_of(layout))
-            for (const EditorType& type : editors())
+            for (const EditorType& type : types)
                 if (type.id == area->editor)
                     for (const std::string& kind : type.opens) (void)plugins->opened(kind);
     }

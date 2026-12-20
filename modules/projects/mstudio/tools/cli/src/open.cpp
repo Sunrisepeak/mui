@@ -8,6 +8,7 @@ import mlibs.json;
 import mstudio.editors;
 import omui;
 import hanim.studio;
+import hanim.timeline.tool;
 import mstudio.assets;
 
 namespace mstudio::cli {
@@ -17,8 +18,9 @@ namespace {
 // hanim's documents as a built-in domain plugin: what the workbench's editors open.
 struct AnimationDomain final : Plugin {
     hanim::studio::Documents documents;
-    explicit AnimationDomain(const std::filesystem::path& directory) : documents(directory) {}
-    std::vector<meng::agent::Subject*> subjects() override { return {&documents}; }
+    hanim::timeline::tool::Timelines timelines;  // the project's timelines, designed (`timeline`)
+    explicit AnimationDomain(const std::filesystem::path& directory) : documents(directory), timelines(directory) {}
+    std::vector<meng::agent::Subject*> subjects() override { return {&documents, &timelines}; }
 };
 
 // hanim's moments in vectors: what the preview draws on the window's device (its display list, no picture read back).

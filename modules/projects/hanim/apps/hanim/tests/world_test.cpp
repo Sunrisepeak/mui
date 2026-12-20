@@ -108,7 +108,8 @@ static UTest cases{"studio.world", [] {
         expect(after->bytes != before->bytes) << "the crate moved in the picture";
         expect(asked(session, R"({"op":"undo"})").back().contains("\"exitCode\":0") && asked(session, R"({"op":"undo"})").back().contains("\"exitCode\":0"));
         expect(documents.preview({.at = "world-orbit", .time = 0, .scale = 1})->bytes == before->bytes) << "taken back: the same picture";
-        expect(!documents.drawn("world-orbit", 0).has_value()) << "a world is a picture, not the plane's display list";
+        const auto drawn = documents.drawn("world-orbit", 0);
+        expect(drawn.has_value() && drawn->list && static_cast<bool>(drawn->world)) << "the plane's display list, with the world to draw under it on a device";
         const auto refused = asked(session, R"({"op":"document.set","node":"world-orbit/world/crate","property":"rotation","value":[0,0,0,0]})");
         expect(refused.front().contains("/world/nodes/2/rotation")) << refused.front();
     };

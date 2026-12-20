@@ -33,7 +33,7 @@
 2. **局部 × 全局 × 分级。** 每个引擎按本领域最优的方式设计内核（局部）；跨引擎只通过统一形状的契约组合（全局）：句柄、错误、时间、值与通道、准备与执行、预算、资源生命周期、操作与观测、能力查询；每个公开 API 都提供 L0 一句话调用、L1 参数、L2 组合、L3 显式准备与检查、L4 扩展，所有层走同一条执行路径。统一的是契约和模式，不做万能对象。详见[核心设计准则](.agents/docs/2026-11-05-local-global-composable-architecture-design.md)。
 3. **单一归属，不重复实现。**
    - 每种能力只有一个 owner：数学和随机在 `mlibs.math`，hash 在 `mlibs.hash`，通用动画（取值、曲线、通道、表示、编排、播放、配方）在 `hanim`，渲染在 `mrender`，设备抽象在 `mlibs.rhi`。
-   - 别处发现需要就去补 owner，不复制一份（lint `math`／`hash`／`motion`，以后扩展为归属检查）。
+   - 别处发现需要就去补 owner，不复制一份。lint `owner` 由能力拥有者表（`tools/lint/capabilities.owners.xdef.json`，随仓库表导出到每个仓库）检查：每项能力有拥有者与识别特征；有意的例外在行内写 `OWNER-OK:` 与理由；已知的重复带 `until`（收敛它的改动），照常报出而不计为问题，收敛后删去。
 4. **人与 Agent 双第一优先级。**
    - 先定义 Agent 可发现、可观察、可控制的语义契约（经 openas），再用 GUI／TUI 呈现同一能力。
    - Agent 不开 GUI 也能完成完整任务，并用同源 renderer 的真实离屏像素审查画面。

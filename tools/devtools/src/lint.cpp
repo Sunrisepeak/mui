@@ -289,10 +289,16 @@ struct Capability {
     // file without any is not searched — std::regex unoptimized over libc++ took minutes over the tree (red 184).
     std::optional<std::vector<std::string>> needles;
     bool folded = false;
+    bool strings = false;  // the signature is in literals (a protocol's constant, a format's keys): only comments removed
     std::size_t window = 1;
     std::vector<std::string> mine, within, skip;
+    // Known duplicates: a path that still has it and the change that removes it (`until`), said and not counted.
+    std::vector<std::pair<std::string, std::string>> known;
     std::string sample_path, sample_text;
 };
+
+// The marker any capability takes on a line that keeps a deliberate exception, its reason written beside it.
+constexpr std::string_view owner_marker = "OWNER-OK:";
 
 std::vector<Capability> owners_of(const fs::path& file) {
     std::vector<Capability> out;
@@ -314,9 +320,13 @@ std::vector<Capability> owners_of(const fs::path& file) {
         if (capability.needles && folded)
             for (auto& needle : *capability.needles) std::ranges::transform(needle, needle.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         capability.folded = folded;
+        capability.strings = row.value("strings", false);
         capability.window = row.value("window", std::size_t{1});
         for (const auto& path : row.value("paths", json::array())) capability.mine.push_back(path.get<std::string>());
-        for (const auto& allow : row.value("allow", json::array())) capability.mine.push_back(allow["path"].get<std::string>());
+        for (const auto& allow : row.value("allow", json::array())) {
+            if (const auto until = allow.value("until", std::string()); !until.empty()) capability.known.emplace_back(allow["path"].get<std::string>(), until);
+            else capability.mine.push_back(allow["path"].get<std::string>());
+        }
         for (const auto& path : row.value("within", json::array())) capability.within.push_back(path.get<std::string>());
         for (const auto& part : row.value("skip", json::array())) capability.skip.push_back(part.get<std::string>());
         if (row.contains("sample")) {
@@ -394,8 +404,8 @@ void check_source(std::string_view rel, std::string_view text, const Patterns& r
     const bool in_native = has_part("native");
     const bool in_tests = has_part("tests");
     const auto at = [&](std::size_t no) { return std::format("{}:{}", rel, no); };
-    const auto add = [&](std::string_view rule, std::string where, std::string message) {
-        problems.push_back({std::string(rule), std::move(where), std::move(message)});
+    const auto add = [&](std::string_view rule, std::string where, std::string message, std::string until = {}) {
+        problems.push_back({std::string(rule), std::move(where), std::move(message), std::move(until)});
     };
 
     const auto dot = rel.rfind('.');
@@ -516,13 +526,24 @@ void check_source(std::string_view rel, std::string_view text, const Patterns& r
             if (lines[index].contains("string()") && search(lines[index], re.narrowed) && !(index < raw.size() && raw[index].contains("NARROW-OK:")))
                 add("paths", at(index + 1), "path::string() narrows through the code page on Windows; use utf8() / generic_utf8()");
 
-    std::optional<std::string> lowered;  // the code in lower case, made once where a capability ignores case
-    const auto folded = [&]() -> const std::string& {
-        if (!lowered) {
-            lowered = code;
-            std::ranges::transform(*lowered, lowered->begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    // The code with its literals (comments removed), made once where a capability's signature is in literals.
+    std::optional<std::string> literal;
+    std::vector<std::string_view> literal_lines;
+    const auto with_literals = [&]() -> const std::string& {
+        if (!literal) {
+            literal = strip_comments(text, true);
+            literal_lines = lines_of(*literal);
         }
-        return *lowered;
+        return *literal;
+    };
+    std::optional<std::string> lowered, lowered_literal;  // in lower case, made once where a capability ignores case
+    const auto folded = [&](bool strings) -> const std::string& {
+        auto& made = strings ? lowered_literal : lowered;
+        if (!made) {
+            made = strings ? with_literals() : code;
+            std::ranges::transform(*made, made->begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        }
+        return *made;
     };
     for (const auto& capability : owners) {
         const auto under = [&](std::span<const std::string> prefixes) {
@@ -530,23 +551,28 @@ void check_source(std::string_view rel, std::string_view text, const Patterns& r
         };
         if (under(capability.mine) || (!capability.within.empty() && !under(capability.within))) continue;
         if (std::ranges::any_of(capability.skip, [&](const std::string& part) { return has_part(part); })) continue;
+        const std::string& searched = capability.strings ? with_literals() : code;
         if (capability.needles && std::ranges::none_of(*capability.needles, [&](const std::string& needle) {
-                return std::string_view(capability.folded ? folded() : code).contains(needle);
+                return std::string_view(capability.folded ? folded(capability.strings) : searched).contains(needle);
             }))
             continue;  // none of what a match holds: no search
-        if (!search(code, capability.expressions.front())) continue;  // one search a file; the lines only where it is
-        for (std::size_t index = 0; index < lines.size(); ++index) {
-            if (!capability.marker.empty() && index < raw.size() && raw[index].contains(capability.marker)) continue;
-            bool hit = search(lines[index], capability.expressions.front());
+        if (!search(searched, capability.expressions.front())) continue;  // one search a file; the lines only where it is
+        const auto& rows = capability.strings ? literal_lines : lines;
+        const auto known = std::ranges::find_if(capability.known, [&](const auto& entry) { return rel.starts_with(entry.first); });
+        for (std::size_t index = 0; index < rows.size(); ++index) {
+            if (index < raw.size() && ((!capability.marker.empty() && raw[index].contains(capability.marker)) || raw[index].contains(owner_marker))) continue;
+            bool hit = search(rows[index], capability.expressions.front());
             if (hit && capability.expressions.size() > 1) {
-                const std::size_t end = std::min(lines.size(), index + capability.window);
+                const std::size_t end = std::min(rows.size(), index + capability.window);
                 for (std::size_t other = 1; other < capability.expressions.size() && hit; ++other) {
                     bool any = false;
-                    for (std::size_t near = index; near < end && !any; ++near) any = search(lines[near], capability.expressions[other]);
+                    for (std::size_t near = index; near < end && !any; ++near) any = search(rows[near], capability.expressions[other]);
                     hit = any;
                 }
             }
-            if (hit) add("owner", at(index + 1), std::format("{}: {} has it; use {}", capability.name, capability.owner, capability.use));
+            if (hit)
+                add("owner", at(index + 1), std::format("{}: {} has it; use {}", capability.name, capability.owner, capability.use),
+                    known == capability.known.end() ? std::string() : known->second);
         }
     }
 
@@ -613,13 +639,17 @@ std::vector<Capability> localised(std::vector<Capability> owners, const Workspac
     std::vector<Capability> out;
     for (auto& capability : owners) {
         std::vector<std::string> mine, within;
+        std::vector<std::pair<std::string, std::string>> known;
         for (const auto& entry : capability.mine)
             if (auto path = local(entry)) mine.push_back(std::move(*path));
         for (const auto& entry : capability.within)
             if (auto path = local(entry)) within.push_back(std::move(*path));
+        for (const auto& [entry, until] : capability.known)
+            if (auto path = local(entry)) known.emplace_back(std::move(*path), until);
         if (!capability.within.empty() && within.empty()) continue;
         capability.mine = std::move(mine);
         capability.within = std::move(within);
+        capability.known = std::move(known);
         out.push_back(std::move(capability));
     }
     return out;
@@ -638,7 +668,7 @@ std::optional<std::vector<std::string>> needles(std::string_view pattern) {
     return all;
 }
 
-std::string strip_comments(std::string_view text) {
+std::string strip_comments(std::string_view text, bool keep_literals) {
     std::string out;
     out.reserve(text.size());
     const std::size_t size = text.size();
@@ -667,19 +697,22 @@ std::string strip_comments(std::string_view text) {
                 const auto close = text.find(closing, open + 1);
                 end = close == std::string_view::npos ? size : close + closing.size();
             }
-            out += "\"\"";
-            newlines(at, end);
+            if (keep_literals) out += text.substr(at, std::min(end, size) - at);
+            else {
+                out += "\"\"";
+                newlines(at, end);
+            }
             at = end;
         } else if (c == '"') {
             std::size_t end = at + 1;
             while (end < size && text[end] != '"') end += text[end] == '\\' ? 2 : 1;
-            out += "\"\"";
+            out += keep_literals ? text.substr(at, std::min(end + 1, size) - at) : std::string_view("\"\"");
             at = end + 1;
         } else if (c == '\'' && !(at > 0 && std::isalnum(static_cast<unsigned char>(text[at - 1])))) {
             // A character literal ('"', '\''); after a digit, a digit separator (1'000).
             std::size_t end = at + 1;
             while (end < size && text[end] != '\'' && text[end] != '\n') end += text[end] == '\\' ? 2 : 1;
-            out += "''";
+            out += keep_literals ? text.substr(at, std::min(end + 1, size) - at) : std::string_view("''");
             at = end + 1;
         } else {
             out.push_back(c);

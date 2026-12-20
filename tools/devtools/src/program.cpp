@@ -583,10 +583,15 @@ int lint(const cmd::ParsedArgs& options, const fs::path& root) {
     }
     std::vector<lint::Spent> spent;
     const auto problems = lint::run(root, options.option_or_empty("rule").values, options.is_flag_set("times") ? &spent : nullptr);
-    for (const auto& problem : problems) std::cout << problem.text() << '\n';
+    // A known duplicate is said before the problems and not counted: the change it names removes it.
+    for (const auto& problem : problems)
+        if (!problem.counts()) std::cout << problem.text() << '\n';
+    for (const auto& problem : problems)
+        if (problem.counts()) std::cout << problem.text() << '\n';
     for (const auto& [part, time] : spent) std::cout << std::format("  {:22} {:8.2f} s\n", part, time.count());
-    std::cout << std::format("lint: {} problem(s)\n", problems.size());
-    return problems.empty() ? 0 : 1;
+    const auto counted = std::ranges::count_if(problems, [](const lint::Problem& problem) { return problem.counts(); });
+    std::cout << std::format("lint: {} problem(s)\n", counted);
+    return counted == 0 ? 0 : 1;
 }
 
 int lead_command(const cmd::ParsedArgs& options, const fs::path& root) {

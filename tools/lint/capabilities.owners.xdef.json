@@ -1,5 +1,5 @@
 {
-  "doc": "Each capability's one owner (convergence plan §5.3 ①): lint `owner` refuses its signature anywhere else — the owner implements it, everyone else imports it. A capability gains a row here when it gains an owner. owner     the package that has it, and `use`: what to call instead paths     the owner's files, each `<repository>:<path>` (a path of that repository; design 2026-12-17 §5.1) (its sources and tests), where the signature belongs allow     others that keep their own, each with why pattern   a regular expression a line of a re-implementation matches, or together  expressions that all match within `window` lines (a shape) within    where the rule looks (every source when absent) skip      path parts the rule does not look in (tests, generated code) marker    a line carrying it is allowed (its reason written beside it) sample    a violation the lint's self-test plants and must catch",
+  "doc": "Each capability's one owner (convergence plan §5.3 ①): lint `owner` refuses its signature anywhere else — the owner implements it, everyone else imports it. A capability gains a row here when it gains an owner. owner     the package that has it, and `use`: what to call instead paths     the owner's files, each `<repository>:<path>` (a path of that repository; design 2026-12-17 §5.1) (its sources and tests), where the signature belongs allow     others that keep their own, each with why; with `until`, a known duplicate: said and not counted until the change it names removes it pattern   a regular expression a line of a re-implementation matches, or together  expressions that all match within `window` lines (a shape) within    where the rule looks (every source when absent) skip      path parts the rule does not look in (tests, generated code) marker    a line carrying it is allowed (its reason written beside it); `OWNER-OK:` is every capability's strings   the signature is in literals (a protocol's constant, a format's keys): the rule reads the code with only its comments removed sample    a violation the lint's self-test plants and must catch",
   "capability": [
     {
       "name": "fnv1a",
@@ -123,6 +123,143 @@
         "text": "constexpr std::size_t weighed = 30;   // frames weighed before lowering"
       },
       "pattern_doc": "A governor's own numbers (frames weighed before lowering, frames of patience before raising) or its two-in-three test against a budget: a second governor of frame budgets."
+    },
+    {
+      "name": "websocket-handshake",
+      "owner": "mlibs.http",
+      "use": "mlibs::http's WebSocket client and server (RFC 6455; until it is a package of its own, mlibs.utils' http)",
+      "paths": [
+        "mlibs:modules/base/http/",
+        "mlibs:modules/base/utils/src/http/",
+        "mlibs:modules/base/utils/tests/http/"
+      ],
+      "allow": [
+        {
+          "path": "mlibs:modules/base/utils/tests/hash/",
+          "why": "mlibs.hash's SHA-1 vector is RFC 6455's own example"
+        },
+        {
+          "path": "omui:tools/devtools/src/cdp.cpp",
+          "why": "the DevTools protocol client frames its own WebSocket",
+          "until": "the DevTools client takes its WebSocket from mlibs.http"
+        }
+      ],
+      "pattern": "258EAFA5-E914-47DA-95CA-C5AB0DC85B11",
+      "ignore_case": true,
+      "strings": true,
+      "pattern_doc": "RFC 6455's handshake GUID: a WebSocket client or server computes Sec-WebSocket-Accept with it.",
+      "sample": {
+        "path": "modules/ui/core/src/ws.cpp",
+        "text": "const std::string guid = \"258EAFA5-E914-47DA-95CA-C5AB0DC85B11\";"
+      }
+    },
+    {
+      "name": "statechart",
+      "owner": "mlibs.statechart",
+      "use": "mlibs::statechart's machines (hierarchical and parallel states, typed inputs; a run is a function of its input timeline); hanim's `machine` feature for animation states",
+      "paths": [
+        "mlibs:modules/base/statechart/"
+      ],
+      "allow": [
+        {
+          "path": "hanim:modules/skeleton/src/",
+          "why": "the skeleton's animation states predate the general machine",
+          "until": "the skeleton's states run on hanim's machine over mlibs.statechart"
+        }
+      ],
+      "pattern": "\\b(class|struct)\\s+\\w*(StateMachine|Statechart)\\b",
+      "pattern_doc": "A type named a state machine or statechart.",
+      "sample": {
+        "path": "modules/ui/core/src/door.cpp",
+        "text": "struct DoorStateMachine { int state = 0; };"
+      }
+    },
+    {
+      "name": "hash-chain",
+      "owner": "mlibs.hash",
+      "use": "mlibs::hash's append-only chain and its verification",
+      "paths": [
+        "mlibs:modules/base/utils/src/hash/",
+        "mlibs:modules/base/utils/tests/hash/"
+      ],
+      "pattern": "hash_?chain|\\bprev(ious)?_hash\\b",
+      "ignore_case": true,
+      "pattern_doc": "A chain of hashes: each entry holding its predecessor's hash.",
+      "sample": {
+        "path": "modules/ui/core/src/log.cpp",
+        "text": "struct Entry { std::uint64_t previous_hash = 0; };"
+      }
+    },
+    {
+      "name": "fft",
+      "owner": "mlibs.signal",
+      "use": "mlibs::signal's transforms (FFT through mwrap's pocketfft)",
+      "paths": [
+        "mlibs:modules/base/signal/"
+      ],
+      "pattern": "\\b[ir]?fft\\w*\\s*\\(|cooley.?tukey",
+      "ignore_case": true,
+      "pattern_doc": "A fast Fourier transform: a function named fft, rfft or ifft, or the Cooley–Tukey scheme.",
+      "sample": {
+        "path": "modules/ui/core/src/spectrum.cpp",
+        "text": "void fft(std::span<float> values);"
+      }
+    },
+    {
+      "name": "svg-read",
+      "owner": "mlibs.svg",
+      "use": "mlibs::svg's document model and reader (writing SVG stays with each renderer)",
+      "paths": [
+        "mlibs:modules/base/svg/"
+      ],
+      "pattern": "\\b(parse|read|load)_?svg\\w*\\s*\\(",
+      "ignore_case": true,
+      "pattern_doc": "An SVG reader's entry: a function that parses, reads or loads SVG.",
+      "sample": {
+        "path": "modules/ui/core/src/icon.cpp",
+        "text": "auto document = parse_svg(text);"
+      }
+    },
+    {
+      "name": "lottie-format",
+      "owner": "mlibs.lottie",
+      "use": "mlibs::lottie's model, reader and writer (hanim maps the model; it does not read the JSON)",
+      "paths": [
+        "mlibs:modules/base/lottie/"
+      ],
+      "allow": [
+        {
+          "path": "showcase:bench/competitors/src/",
+          "why": "the benchmark writes its Lottie file for ThorVG and rlottie itself",
+          "until": "the benchmark writes its Lottie file with mlibs.lottie"
+        }
+      ],
+      "together": [
+        "\"ty\"",
+        "\"ks\""
+      ],
+      "window": 3,
+      "strings": true,
+      "together_doc": "A Lottie layer's keys: its type and its transform, read or written within three lines.",
+      "sample": {
+        "path": "modules/ui/core/src/layer.cpp",
+        "text": "auto layer = parse(R\"({\"ty\":4,\"ks\":{}})\");"
+      }
+    },
+    {
+      "name": "crypto-primitives",
+      "owner": "mlibs.crypto",
+      "use": "mlibs::crypto's keys, signatures (Ed25519), AEAD and its Noise channel, over mwrap's libsodium and noise-c",
+      "paths": [
+        "mlibs:modules/base/crypto/"
+      ],
+      "pattern": "ed25519|x25519|curve25519|chacha20|poly1305|xsalsa20",
+      "ignore_case": true,
+      "pattern_doc": "A primitive of modern public-key and authenticated encryption, by its name.",
+      "sample": {
+        "path": "modules/ui/core/src/sign.cpp",
+        "text": "auto signature = ed25519_sign(message, key);"
+      }
     }
   ]
 }

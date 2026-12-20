@@ -9,8 +9,13 @@ struct Problem {
     std::string rule;     // "macros", "layering", "owner" …
     std::string where;    // a path from the root, with ":line" for a source
     std::string message;  // what is wrong and what to do
+    std::string until;    // a known duplicate's: the change that removes it (said, not counted); empty for a problem
 
-    [[nodiscard]] std::string text() const { return std::format("[{}] {}: {}", rule, where, message); }
+    // Whether it counts against the tree: a known duplicate is said until the change it names removes it.
+    [[nodiscard]] bool counts() const noexcept { return until.empty(); }
+    [[nodiscard]] std::string text() const {
+        return until.empty() ? std::format("[{}] {}: {}", rule, where, message) : std::format("[{}] {}: {} (known, until {})", rule, where, message, until);
+    }
     bool operator==(const Problem&) const = default;
 };
 

@@ -8,7 +8,7 @@
 - **归属**（D-357，§3）：
   - **按领域分。** 交互与时间归 hanim；编辑与工作台归 mstudio；可复用的界面部件归 omui 的组件库；绘制归 mrender；会话、历史、授权与审计归 magent；规范的增补经 openmui 与 openas 的 PR。
   - **mlibs 先行。** 与领域无关、体量足以成为独立模块的能力，先作为 mlibs 的独立包，以后按毕业规则拆成仓库。新增五个包：`mlibs.statechart`、`mlibs.lottie`、`mlibs.svg`、`mlibs.signal`、`mlibs.crypto`；`mlibs.http` 从 `mlibs.utils` 独立成包；`mlibs.hash` 增加哈希链。新包都在 `modules/base`；格式的模型不依赖文字排版，文字的塑形由映射的调用方注入（D-377）。
-  - **一处实现**（D-371）。一项能力在组织的各仓库里只有一处实现，由 lint `owners` 守住。现有的两处重复随之收敛：omui 开发工具自带的 WebSocket 客户端，以及骨骼专用的状态机。
+  - **一处实现**（D-371）。一项能力在组织的各仓库里只有一处实现，由 lint `owner` 守住。现有的两处重复随之收敛：omui 开发工具自带的 WebSocket 客户端，以及骨骼专用的状态机。
 - **关键设计**（§4）：
   - **状态机。** 状态机的内核在 `mlibs.statechart`，hanim 在它之上加动画的状态、过渡与绑定（D-358）。
   - **Lottie 与 SVG。** 格式模型在 mlibs，映射到 hanim 对象的部分是 `hanim.visual` 的 feature（D-359）。
@@ -31,7 +31,7 @@
    - 与领域无关、体量足以独立的能力，先作为 mlibs 的独立包，即使现在只有一个消费者也是如此。
    - 与领域相关的映射与组合留在领域的项目里。例如 Lottie 文件的读写归 mlibs，把 Lottie 映射为 hanim 的对象归 hanim。
    - mlibs 的包以后按毕业规则（AGENTS §1）拆成自己的仓库，接口不因拆分而变。
-4. **一处实现**（D-371）。同一能力在组织的各仓库里只有一处实现：别处需要就依赖它，不复制一份；发现重复就收敛到拥有者，由 lint `owners` 检查。
+4. **一处实现**（D-371）。同一能力在组织的各仓库里只有一处实现：别处需要就依赖它，不复制一份；发现重复就收敛到拥有者，由 lint `owner` 检查。
 5. **先求超越**（D-185）。每项新能力按三级次序设计：本体系独有的性质（任意时刻可求值且逐位相同、可寻址、像素可溯源、设计服务协议、人与 Agent 对等）能否给出别人没有的做法；能否组合前沿研究；最后才是业界做法。落地时写明最强者、并排数据与差距（D-135）。
 6. **三级用法**（D-338）。领域的新能力先无头可用（L0），接入 `design@1` 后在通用编辑器里可编辑（L1），再由专门的设计器提升（L2）。
 7. **第三方库经 mwrap**（D-56、D-355、D-376）。有合适且许可允许的库就用，一律经 mwrap 以模块使用；集合包里没有的按 mwrap 的规范补入：每个库一个 PR，CI 通过、代码质量没有问题即合入；发布（标签、GitCode 镜像、mcpp-index）在收尾时一次做完，在那之前本仓库经钉到提交的项目索引引用（D-384，§12.4）。只有许可不允许（GPL、AGPL、限非商用）、与单一归属冲突（会带入第二个已有能力的实现，例如第二个塑形器）、或形状不合（例如编译期定义的状态机）时才自己实现，理由写在 §3.3。
@@ -411,7 +411,7 @@ mbedTLS 已在集合包，本方案用在一处：`mlibs.http` 的 feature `tls`
 
 ### 4.11 一处实现（D-371）
 
-- **规则。** lint `owners` 由一张表驱动：每项能力对应它的拥有者包和识别特征，例如：
+- **规则。** lint `owner` 由一张表驱动：每项能力对应它的拥有者包和识别特征，例如：
   - RFC 6455 的握手常量；
   - SVG 元素与 Lottie 图层的解析入口；
   - 状态机的类型；
@@ -419,9 +419,11 @@ mbedTLS 已在集合包，本方案用在一处：`mlibs.http` 的 feature `tls`
   - FFT。
 
   拥有者以外的成员出现这些特征时报出。它扩展现有的 `math`、`hash`、`motion` 三项检查，有意的例外写 `OWNER-OK:` 与理由。
-- **已知的重复**在表里带 `until`（收敛它的任务）：检查照常报出，但不计为失败；任务完成时这一格删去，验收时表里没有 `until`。这样 lint 从切片 0 起就能拦住新的重复，不必等现有的收敛完。
+- **已知的重复**在表里带 `until`：检查照常报出并注明 `until`，但不计为问题；收敛它的任务完成时这一格删去，验收时表里没有 `until`。这样 lint 从切片 0 起就能拦住新的重复，不必等现有的收敛完。表随仓库导出，`until` 写收敛的改动本身，不写本方案的任务号（§12.8）。
+- **识别特征在字面量里的**（协议常量、格式的键）带 `strings`：规则读去掉注释、保留字面量的代码。
 - **审计的结果**（2026-12-21）：
   - XML 的读取、FFT、签名与 TLS 在成员里没有第二处；HTTP 的帧只在 `mlibs.utils`。
+  - 规则实现后（EG8）查出三处已知的重复，各带 `until`：omui 开发工具的 WebSocket 握手（ML9 收敛）、`hanim.skeleton` 的状态机类型（HA1）、并排基准自己写出 Lottie 文件（EV2 改用 `mlibs.lottie`）。
   - gongfu 的 `Mode` 是比赛状态里的一个字段，按帧数据推进、随回滚整块复制，不是通用状态机，记 `OWNER-OK:`。
 - **首批收敛：**
   - omui 开发工具的 WebSocket 客户端（`cdp.cppm`）改用 `mlibs.http`；
@@ -476,13 +478,13 @@ mbedTLS 已在集合包，本方案用在一处：`mlibs.http` 的 feature `tls`
 | EG5 | mui（`meng-system`） | 列车与合入对组织之外的仓库（hanim）自动化，凭该仓库的凭据 | — | S | cut-over 与合入不再需要手工步骤 |
 | EG6 | hanim | 外部消费者探针由已发布的包构建 | — | S | 收口第 9 项 |
 | EG7 | mui | mcpp 钉到 2026.12.20.2，执行 `mcpp clean --stale`；跟踪 mcpp#1111 | — | S | 本机与 CI 同一版本 |
-| EG8 | mlibs（`mlibs-devtools`） | lint `owners`：能力到拥有者的表与识别特征，随仓库表导出；已知的重复带 `until`；`OWNER-OK:` | — | M | 自检用例；全组织 lint 0，`until` 只有 ML9 与 HA1 两格 |
+| EG8 | mlibs（`mlibs-devtools`） | lint `owner`：能力到拥有者的表与识别特征，随仓库表导出；已知的重复带 `until`；`OWNER-OK:`；识别特征在字面量里的带 `strings` | — | M | 自检用例；全组织 lint 0，`until` 只有三格（ML9、HA1、EV2 收敛） |
 
 ### 5.2 hanim（HA、HX）
 
 | 任务 | 仓库（包） | 内容 | 依赖 | 大小 | 完成的证据 |
 |---|---|---|---|---|---|
-| HA1 | hanim（核心，feature `machine`） | 动画状态机：状态是可播放的值，过渡经仲裁；`machine@1`；骨骼的状态机改为它的用法；AGENTS §3 的依赖表与闭包规则随之更新 | ML12 | M | 同一输入序列重放两次逐位相同；寻址到运行中的任意时刻；打断时速度连续；推进零分配；`owners` 的 `until` 清掉一格 |
+| HA1 | hanim（核心，feature `machine`） | 动画状态机：状态是可播放的值，过渡经仲裁；`machine@1`；骨骼的状态机改为它的用法；AGENTS §3 的依赖表与闭包规则随之更新 | ML12 | M | 同一输入序列重放两次逐位相同；寻址到运行中的任意时刻；打断时速度连续；推进零分配；`owner` 的 `until` 清掉一格 |
 | HA2 | hanim（核心） | 绑定：属性绑定到输入，可带映射，可双向 | HA1 | M | 输入的变化在下一个安全点生效；双向的往返 |
 | HA3 | hanim（核心、`hanim.visual`） | 弧线转动；配方 `turn` | ML1 | M | 部件到转动中心的距离在误差内不变 |
 | HA4 | hanim（核心） | 快门采样 | MR3 | M | 匀速矩形的模糊与解析解在误差内；两次逐位相同 |
@@ -522,7 +524,7 @@ mbedTLS 已在集合包，本方案用在一处：`mlibs.http` 的 feature `tls`
 | ML6 | mlibs（`mlibs.project`） | 清单的 `domains`；插件作为包的贡献 | — | S | 读取与检查的用例 |
 | ML7 | mcpplibs.os（上游 PR） | Web 的持久存储：内存里的文件系统写在后面落到 OPFS，启动时载入；落盘的通知 | — | M | os 在 Web 上的套件；重载后已落盘的数据仍在；写入完成前重载，丢的只有未落盘的部分 |
 | ML8 | mlibs（`mlibs.crypto`，新） | 密钥、Ed25519、AEAD；`:noise` 的 Noise XX；建在 mwrap 的 libsodium 与 noise-c 上；私钥经 `mcpplibs.os` 的 `keyring` | MW7、MW8 | M | Noise 的公开测试向量（cacophony）、RFC 8032 的向量、Wycheproof 的子集；lint `licenses` |
-| ML9 | mlibs（`mlibs.http`，从 utils 独立） | HTTP/1.1 与 WebSocket 的服务端与客户端（llhttp 解析、wslay 成帧、`mcpplibs.os` 收发；Web 上只有客户端，用浏览器的 WebSocket）；背压；feature `tls`（mbedTLS）；现有的 HTTP 帧与 omui 开发工具的 WebSocket 客户端迁入 | MW5、MW6、ML18 | L | Autobahn 的子集；断线与背压；畸形输入的用例；Chromium 连上带 TLS 的监听；`cdp.cppm` 不再自带协议，`owners` 的 `until` 清掉一格 |
+| ML9 | mlibs（`mlibs.http`，从 utils 独立） | HTTP/1.1 与 WebSocket 的服务端与客户端（llhttp 解析、wslay 成帧、`mcpplibs.os` 收发；Web 上只有客户端，用浏览器的 WebSocket）；背压；feature `tls`（mbedTLS）；现有的 HTTP 帧与 omui 开发工具的 WebSocket 客户端迁入 | MW5、MW6、ML18 | L | Autobahn 的子集；断线与背压；畸形输入的用例；Chromium 连上带 TLS 的监听；`cdp.cppm` 不再自带协议，`owner` 的 `until` 清掉一格 |
 | ML10 | mlibs（`mlibs.lottie`，新） | Lottie 的模型、读取、写出与校验：规范的子集按它的 JSON Schema，规范之外的特性另行标明，不认识的字段原样保留 | — | L | 社区语料读取后写出再读取，模型相等；写出的文件通过规范的 Schema；问题带 JSON 指针 |
 | ML11 | mlibs（`mlibs.svg`，新） | 静态 SVG 的文档模型与读取；文字作为数据 | MW1 | L | resvg 测试集的静态子集读取（几何与样式的值与参考一致） |
 | ML12 | mlibs（`mlibs.statechart`，新） | 层次状态、并行区域、带类型的输入与条件、事件；运行是输入时间线的纯函数；只用标准库，JSON 的读取是 feature | — | L | 重放逐位相同；寻址；层次与并行的语义用例；推进零分配，基准入预算 |
@@ -618,7 +620,7 @@ mbedTLS 已在集合包，本方案用在一处：`mlibs.http` 的 feature `tls`
 | 任务 | 仓库（包） | 内容 | 依赖 | 大小 | 完成的证据 |
 |---|---|---|---|---|---|
 | EV1 | mui（评估） | 冷启动的并排：同一任务在 Rive、Figma、Unity、Roblox 的 Agent，Manim、Remotion 的技能（D-369 的规则） | PL2 | M | 成功率、步数、时长入台账，或写明测不了的口径 |
-| EV2 | hanim、mrender | C6 用真实的 Lottie 文件 | MR4、HX1 | S | 台账 |
+| EV2 | hanim、mrender | C6 用真实的 Lottie 文件；基准的 Lottie 写出改用 `mlibs.lottie` | MR4、HX1 | S | 台账；`owner` 的 `until` 清掉一格 |
 | EV3 | hanim（`hanim.rhi`） | GPU 批量形变在 RTX 4080 上 | — | S | 台账由 `unverified` 变为有数 |
 | EV4 | hanim（`hanim.scene`） | 三维的确定性与寻址耗时，对照 three.js 的 `AnimationMixer` 与 Blender | — | S | 台账 |
 | EV5 | mui（评估） | 编辑到上屏、多 Agent 的应用时延对照 Figma、Rive（进程外截帧） | — | M | 台账，或写明测不了的口径 |
@@ -675,7 +677,7 @@ mstudio   AS1 ─► AS2、AS4    WB4 ─► PL4 ─► SD3    PL2 ─► EV1   
 
 | 切片 | 主会话 | 线 A | 线 B | 结束时能做到 |
 |---|---|---|---|---|
-| 0 收口 | EG1、EG2、EG3、EG7、EG8 | MW1、MW5、MW6、MR5 | OM2 | 第四轮矩阵与十二个仓库的 CI 全绿；lint `owners` 守住归属 |
+| 0 收口 | EG1、EG2、EG3、EG7、EG8 | MW1、MW5、MW6、MR5 | OM2 | 第四轮矩阵与十二个仓库的 CI 全绿；lint `owner` 守住归属 |
 | 1 交互 | ML12、HA1、HA2、ML1、HA3、OM7、OM3、HX6、DS2、EV8 | MW2、MW3、MW9、ML18、ML10 | OM5、OM6 | 一台状态机在通用编辑器与状态机设计器里被人与 Agent 编辑，任意时刻寻址 |
 | 2 制作 | ED1、ED2、DS1、ED3、ED7、ED10 | ML9、ML11、ML4、MR2、MR6、ML17 | OM1、HA5 | 曲线、关键帧、直接操作与命令面板；动画设计器；WebSocket 只剩一处实现 |
 | 3 互操作 | HX1、HX2、HX3、HX4、MK1、AS1、AS2、AS3 | MW4、MW7、MW8、ML8、MR3、ML2、ML16、MR4 | OM4、HA7 | Lottie 与 SVG 进出；资产侧面；多窗口的宿主 |
@@ -730,7 +732,7 @@ mstudio   AS1 ─► AS2、AS4    WB4 ─► PL4 ─► SD3    PL2 ─► EV1   
 25. **打包与分发。** 打包的插件在干净目录里安装后先通过套件再启用；清单的签名可验证；资产按平台派生；不再被保留的历史引用的资产块回收后，保留的历史仍逐字节还原。
 26. **布局。** 旁边的文字变长时，大纲的测量次数为 0；首次布局每节点 ≤ 2 次。
 27. **证据。** 报告 §2、§3 中每一格“领先、持平、落后”都在台账里有对应的一行（EV1–EV8）。
-28. **一处实现与第三方。** lint `owners` 在全组织为 0，表里没有 `until`：WebSocket、HTTP 的解析、SVG 与 Lottie 的解析、状态机、哈希链、FFT 各只有一个拥有者；lint `thirdparty` 为 0：所用的第三方库都经 mwrap 的模块，九个补充的库已发布并进入索引，本仓库与各仓库的清单里没有暂存的项目索引。
+28. **一处实现与第三方。** lint `owner` 在全组织为 0，表里没有 `until`：WebSocket、HTTP 的解析、SVG 与 Lottie 的解析、状态机、哈希链、FFT 各只有一个拥有者；lint `thirdparty` 为 0：所用的第三方库都经 mwrap 的模块，九个补充的库已发布并进入索引，本仓库与各仓库的清单里没有暂存的项目索引。
 29. **工程。** lint 0；新包按 D-327 的布局；README 的“Agent 面”先于实现写好；十二个仓库的 CI 全绿。
 30. **双视角。** §2 的每项能力在所属的操作目录里有一个任务，Agent 不开界面完成它；目录的文字（入门、任务、拒绝时的出路）进契约 CTS；带界面的各项另有真实窗口上的验收。
 31. **预算。**
@@ -770,7 +772,7 @@ mstudio   AS1 ─► AS2、AS4    WB4 ─► PL4 ─► SD3    PL2 ─► EV1   
 | D-368 | 导入器各归其格式的拥有者（SVG 与 Lottie 的模型归 mlibs、映射归 `hanim.visual`，glTF 归 `mrender.asset`，音视频的解码归 meng 的媒体内核，节拍与起音归 `mlibs.signal`）；`mstudio.assets` 只调度、记录来源与许可；插件是带贡献的 mcpp 包，不另设插件注册表；分发清单复用 `mlibs.delivery`，签名用 `mlibs.crypto` |
 | D-369 | 报告中每个“领先、持平、落后”在台账有一行；闭源产品用免费档或已有账号、按其服务条款对照，结果只作内部证据，测不了的写明口径，不算领先 |
 | D-370 | 世界与实体的领域插件（PL5）作为 D-256 的限定例外进入本方案：它在 meng 已有的状态上实现 `design@1`，不给引擎加新能力 |
-| D-371 | 一处实现：同一能力在组织的各仓库里只有一处实现；lint `owners` 以能力、拥有者与识别特征的表检查（扩展 `math`、`hash`、`motion`），表随仓库表导出；首批收敛 omui 开发工具的 WebSocket 与骨骼的状态机 |
+| D-371 | 一处实现：同一能力在组织的各仓库里只有一处实现；lint `owner` 以能力、拥有者与识别特征的表检查（扩展 `math`、`hash`、`motion`），表随仓库表导出；首批收敛 omui 开发工具的 WebSocket 与骨骼的状态机 |
 | D-372 | 页面运行时包的做与测在本方案内，对外发布到 npm 另定 |
 | D-373 | hanim 留在 `Sunrisepeak/hanim`，包名 `sunrisepeak.hanim.*` 不变（D-292）；列车与合入对组织之外的仓库由工具自动化 |
 | D-374 | 子 Agent 至多两个，各在自己的 worktree 里接不相交的线（线 A：mwrap、os、mlibs 与 mrender；线 B：omui 的组件，之后 hanim 的引擎任务、外部服务档与证据），资源合计受 90% 上限约束 |
@@ -780,7 +782,7 @@ mstudio   AS1 ─► AS2、AS4    WB4 ─► PL4 ─► SD3    PL2 ─► EV1   
 | D-378 | `mcpplibs.os` 的三项上游增补：Web 的持久存储（单线程下写在后面落到 OPFS）、非回环的 TCP 监听与连接、进程的用量上限与受限启动；按 os 的流程（先设计，再 PR、CI、合入、发布） |
 | D-379 | 浏览器参与协作：`mlibs.http` 的 feature `tls` 经 mbedTLS 提供监听与连接的 TLS，证书由使用者提供；内容的保密与认证仍由 Noise 承担；Web 版只发起连接（加入方，或经中继作权威） |
 | D-380 | 信任与审计的细节：私钥存系统的钥匙串；签名覆盖握手的哈希与序号；邀请是权威签名的授予，带权威的公钥，绑定一把密钥或一次性口令；撤销是立即生效的事实；策略的主人是创建工作区的密钥，改策略可以授予；链头由权威签名，参与者保留并核对；授予带预算 |
-| D-381 | 推进：关键路径上的基础任务由两条先行线提前一个切片以上做完；任务的大小在切片 1 后校准一次；已知的重复在 `owners` 的表里带 `until`；矩阵只在切片 0、3、6、9 四个节点发起 |
+| D-381 | 推进：关键路径上的基础任务由两条先行线提前一个切片以上做完；任务的大小在切片 1 后校准一次；已知的重复在 `owner` 的表里带 `until`；矩阵只在切片 0、3、6、9 四个节点发起 |
 | D-382 | 本方案的各项在 0.1.0 之内，发布门不变；每项主要能力按三级次序写明最强者、独有的做法、组合与基线（§4.13）；每项能力有无头的目录任务、基准预算与平台表的一格 |
 | D-383 | 上游已归档或久未更新的库（Clipper2、wslay、noise-c）固定版本，源码在集合包，缺陷由 wrap 的补丁修，各写退路与重启条件；Lottie 以 Lottie Animation Community 的规范为基线，规范之外的特性另行标明；历史的保留策略与资产块的回收进入本方案（AS5） |
 | D-384 | mwrap 的补充（2026-12-21 定）：每个库一个 PR，按 mwrap 的规范加入集合包，CI 通过、代码质量没有问题即合入；九个在收尾时随集合包的一个版本一次发布到 mcpp-index；在那之前本仓库与切出的仓库经钉到提交的项目索引引用，收尾时换回发布的版本。这是 AGENTS §5“上游先发布，再引用”对这九个库的限期例外 |
@@ -819,7 +821,7 @@ mstudio   AS1 ─► AS2、AS4    WB4 ─► PL4 ─► SD3    PL2 ─► EV1   
 | 22 | 事实核对 | 缺口 5 标为“待核对” | 核对了：修剪路径、重复器、蒙版、范围选择都没有；改为“缺失”，HA5 依赖 MR5 |
 | 23 | 排期与可行性 | 两条关键路径排在十个切片的第七与第八个 | 基础先行，三条线（§7，D-381） |
 | 24 | 排期与可行性 | HX6、AS1 各跨两个切片；ML2、ML3 各含互不相关的几件事 | 拆出 HX7、AS4、ML16、ML17、ML20 |
-| 25 | 排期与可行性 | lint `owners` 在切片 0 要求为 0，而 WebSocket 的收敛在 ML9 | 表里的 `until`（§4.11） |
+| 25 | 排期与可行性 | lint `owner` 在切片 0 要求为 0，而 WebSocket 的收敛在 ML9 | 表里的 `until`（§4.11） |
 | 26 | 排期与可行性 | 大小没有校准；每个切片切出一次却没有写矩阵的次数 | 切片 1 后校准；矩阵四个节点 |
 | 27 | 验收 | “在阈值内”没有数；GIF 的一条查不了 | 跨实现的对照是台账的数、只收紧；门是精确的部分（§4.12）；GIF 改为逐字节 |
 | 28 | Agent 原生、体验与预算 | 无头的路径、目录的任务、人的体验、基准与体积的预算、平台表都没有成条 | 验收 30、31、32；验收 12 加真实窗口 |
@@ -986,7 +988,7 @@ mstudio   AS1 ─► AS2、AS4    WB4 ─► PL4 ─► SD3    PL2 ─► EV1   
 - **四个矩阵节点**（切片 0、3、6、9）：先在本机预检，再发起一轮；红灯记入红灯清单，按根因成批修，只重跑受影响的行；两轮为限。
 - **收尾**（切片 9 的最后），依次：
   1. mwrap 的发布与钉的换回（§12.4）；
-  2. `owners` 的表里没有 `until`；
+  2. `owner` 的表里没有 `until`；
   3. 最终的矩阵；
   4. 32 条验收逐条对账，每条指向证据；
   5. 报告里每一格“领先、持平、落后”在台账有一行；

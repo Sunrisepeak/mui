@@ -27,8 +27,12 @@ static UTest cases{"devtools.lint", [] {
         std::vector<lint::Spent> spent;
         const auto problems = lint::run(root(), {}, &spent);
         std::string listed;
-        for (const auto& problem : problems) listed += problem.text() + "\n";
-        expect(problems.empty()) << listed;
+        for (const auto& problem : problems)
+            if (problem.counts()) listed += problem.text() + "\n";
+        expect(listed.empty()) << listed;
+        // A known duplicate names the change that removes it, and is the owner rule's alone.
+        for (const auto& problem : problems)
+            if (!problem.counts()) expect(problem.rule == "owner" && !problem.until.empty()) << problem.text();
         // Its parts' times, said when the whole took long (a run takes seconds where the tree is cached), with how many
         // files the tree holds outside its build trees and its largest ones (what the rules read).
         const double whole = std::ranges::fold_left(spent, 0.0, [](double sum, const lint::Spent& part) { return sum + part.time.count(); });
@@ -56,6 +60,11 @@ static UTest cases{"devtools.lint", [] {
         expect(eq(std::ranges::count(code, '\n'), std::ranges::count(text, '\n')));
         expect(!code.contains("#define") && !code.contains("old::") && !code.contains("unistd")) << code;
         expect(code.contains("int a;") && code.contains("int n = 1'000;")) << code;
+        // Keeping the literals (a protocol's constant, a format's keys): the comments alone go, the lines stay.
+        const std::string literal = lint::strip_comments(text, true);
+        expect(eq(std::ranges::count(literal, '\n'), std::ranges::count(text, '\n')));
+        expect(!literal.contains("#define") && literal.contains("\"old::x\"") && literal.contains("#include <unistd.h>") && literal.contains("'\"'"))
+            << literal;
     };
 
     "what a pattern's every match holds: a file without any of it is not searched (red 184)"_test = [] {

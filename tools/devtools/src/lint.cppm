@@ -28,8 +28,10 @@ export namespace mlibs::devtools::lint {
 [[nodiscard]] std::vector<Problem> select(std::vector<Problem> problems, std::span<const std::string> only);
 
 // Removes // and /* */ comments and the contents of string and character
-// literals (raw strings too), keeping every line where it was.
-[[nodiscard]] std::string strip_comments(std::string_view text);
+// literals (raw strings too), keeping every line where it was; with
+// `keep_literals`, only the comments (a signature that is a protocol's constant
+// or a format's keys is in its literals).
+[[nodiscard]] std::string strip_comments(std::string_view text, bool keep_literals = false);
 
 // Each rule's violation, planted in a fresh tree under `scratch`: whether the
 // rule caught it and no other rule complained. The repository at `root` gives

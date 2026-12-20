@@ -144,3 +144,39 @@ and goes through the same translation as a person's. On the machine's GPU
 swapchain shows the GPU frame, and an effect's shader edited while the window
 runs shows on the next frame — 167 ms from the saved file to the frame on the
 Linux CI machine, under the 500 ms M4 asks for (the test measures it).
+
+## Windows (OM1)
+
+A program has one window, or several. The `Desktop` is the process's host and owns its windows; each is a `DesktopWindow` with a runtime, a semantic tree, a device and an agent endpoint **of its own**: nothing a person or an agent does in one is seen by another's interface. What a program with one window writes (`d.mount(...)`, `d.run()`) is the first window's, as it always was.
+
+```cpp
+omui::Desktop host({.title = "Workbench", .app = "org.example.studio"});
+host.mount("main", workbench());
+auto palette = host.open_window({.name = "palette", .title = "Palette", .size = {320, 480}});
+(*palette)->mount("tools", tools());                    // its own interface: the slot `tools` here, `main` there
+auto timeline = host.detach(host.main(), "clips", {.name = "clips"});   // a region out into a window of its own …
+host.attach(**timeline, "clips", host.main());          // … and back: the same slot, so the same node addresses
+return host.run();                                      // until the last window closes
+```
+
+- **Windows.** `open_window` opens one at once (`WindowOptions`: name, title, size, position, resizable, parent, modal, and what it says over the first window's frame, theme, renderer, background). `windows()`, `window(id)`, `window(name)`, `focused()` find them; `window_of(slot)` finds the window that shows a slot. A closed window's pointer is good until `on_window_closed` has been told of it (the application re-docks what it showed).
+- **Input and focus per window.** The system's events go to the window they are for (SDL names it: the pointer's, the keyboard focus's); what names none — the appearance, a gamepad — to the window with the focus, else the first; the program's quit to every window. Each runtime has its own focus, hover, pointer capture and text input; `synthesize` on a window queues events *for that window*.
+- **A window's own `window()`.** `omui::window()` — what a frame component reads of its window (`window.state`, `is_active`, the framework-drawn frame) and what `window.close`, `window.minimize` act on — is the window of the interface being run: the host runs each interface under a `WindowScope`, so two windows do not share one state.
+- **Children and modal windows.** A window with a `parent` closes with it and, where the system has the notion (SDL's window parents: Wayland's xdg_toplevel parent, macOS's child windows, Windows' owned windows), stays above it; `modal` makes the parent take no input until it closes. A window without a parent is a window of its own: closing the first leaves it, and the program ends with the last.
+- **Detach and dock.** `detach(from, slot, options)` moves the view mounted at a slot into a window opened for it — mounted there at the *same slot name*, so a node's address in its window (`clips/clip.3`) is unchanged — and unmounts it from `from`; `attach(from, slot, to)` moves it back (or to any window) and closes the window it leaves empty. What the view shows is the application's (its signals), so it carries over; focus and scroll inside it begin again.
+- **Frames.** Each window draws on its own device (the GPU's, or the CPU's frames into its own framebuffer: UI9, UI10 per window) and is presented in its turn. The loop sleeps only when every window can, and wakes at the earliest of what they wait for; a window with nothing to do is not run while another moves (a posted task, an agent's request, an event, a due timer or a screen reader wakes it). Several windows animating on one display present one after another: pacing across them is OM1's fourth step.
+
+Android and the Web have no windows of a program's own: they show regions (one surface), and say so.
+
+### Agent surface
+
+- **Subject and addresses**: the interface, `ui` (`openmui.tree@0.1`), **one endpoint per window**: `<app>` for the first window, `<app>.<name>` for the others (the name is the window's: 1–32 of a-z, 0-9, `_`, `-`; `w<id>` when it gave none). A node is its id path inside its window (`clips/clip.3`); the window is the endpoint it is asked of. Endpoints of one process share `app`.
+- **Observation**: each endpoint's `ui.snapshot`, `ui.find`, `ui.capture` … are that window's, exactly as for a program with one window; `Desktop::windows()` and the endpoints' descriptors (`omui::agent::list()`, the same `app`) are the list of windows. Where a region lives is `window_of(slot)`; the slot's name does not change when it moves.
+- **Operations and effects**: the window's own operations — `window.close`, `window.minimize`, `window.toggle_maximize`, `window.fullscreen`, `window.frame` — act on the window whose endpoint asks (reversible); opening and detaching windows is the application's code (`open_window`, `detach`), reached by an agent as the application's verbs, with the application's effects.
+- **Control**: input an agent gives through a window's endpoint is that window's own input (`DesktopOptions::agent_input`, decided as its requests); it goes to that runtime's focus and nowhere else.
+- **Causes**: each runtime's own recorder: `ui.timeline` and `ui.explain` of a window tell what happened *in it*; a region docked from one window to another begins its record again in the new one (its signals' causes are the application's).
+- **Preview and time**: each window's clock is its runtime's; the host steps them together (one loop), so two windows of a program are never a frame apart on the interactive clock.
+- **Budgets and tiers**: a window costs a runtime, a tree, a glyph cache, and a device when its frames need one (UI10); the second window of a form is a CPU window with no GPU driver loaded.
+- **What it cannot do**: a window's endpoint cannot see or act on another window's tree (ask that window's endpoint); where the system gives an application no say over a window's place (Wayland), `position` is a request and the window is where the compositor puts it; an agent cannot make a window the system's focus where the compositor refuses it.
+
+**Label**: preview — windows are new (OM1). Verified headless on Linux x64 (SDL's offscreen driver, CPU frames): two windows' trees, input per window, children, detach and dock. Real windows, X11 and Wayland, macOS and Windows, and frame pacing with several windows: see the platform table (`docs/release.platforms.xdef.json`).

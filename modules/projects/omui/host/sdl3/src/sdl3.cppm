@@ -4,11 +4,12 @@
 //     d.mount("main", notes());
 //     return d.run();
 //
-// A Desktop owns a runtime on the interactive clock and a window. Each turn
-// of its loop gathers the window's events, serves agent requests, runs a
-// frame, and shows it when it changed; between turns it sleeps until an
-// event, the next timer, or an agent's request, and paces animation by the
-// display's refresh.
+// A Desktop is the process's host: it owns its windows, each a `DesktopWindow` with a runtime on the interactive
+// clock of its own — its own semantic tree, focus, device and agent endpoint — and the first of them is the one
+// `DesktopOptions` describes. Each turn of its loop gathers the windows' events (each window gets its own), serves
+// each agent's requests, runs a frame for every window that has one to run, and shows it when it changed; between
+// turns it sleeps until an event, the next timer, or an agent's request, and paces animation by the display's refresh.
+// What a single-window program writes (`d.mount(...)`, `d.run()`) is the first window's, as it always was.
 //
 // Frames are drawn by the GPU renderer into a texture the window's swapchain
 // shows (omui.rhi on SDL_GPU), or by the CPU renderer into a surface
@@ -98,45 +99,83 @@ struct DesktopOptions {
     double                  close_dissolve = 0.24;
 };
 
-class Desktop {
-public:
-    explicit Desktop(DesktopOptions options = {});
-    ~Desktop();
-    Desktop(const Desktop&) = delete;
-    Desktop& operator=(const Desktop&) = delete;
+// A window's number in the process: given when the host makes it, never given again in a run (the first is 1).
+using WindowId = std::uint32_t;
 
-    // Opens the window (run() opens it when it is not open yet).
+// What one more window is opened with (`Desktop::open_window`). What it does not say is the host's: the first window's
+// `DesktopOptions` — its theme, renderer, background, fonts, how it follows the system, and the process's agent and
+// accessibility settings, which are the process's.
+struct WindowOptions {
+    // The window among the process's, as an agent and a layout find it again: the name of its agent endpoint
+    // (`<app>.<name>`; the first window's is `<app>`), and its `describe`'s `window`. 1–32 of [a-z0-9_-], one name per
+    // window in a run; empty: `w<id>`.
+    std::string name;
+    std::string title = "openmui";
+    Size        size{640, 480};
+    std::optional<std::array<int, 2>> position;  // as DesktopOptions::position
+    bool        resizable = true;
+    // A child: the window it belongs to. It closes with it, and where the system has the notion (SDL's window
+    // parents; Wayland's xdg_toplevel parent, macOS's child windows, Windows' owned windows) it stays above it and goes
+    // with it when it is minimised. A window without a parent is a window of its own: closing the first leaves it.
+    std::optional<WindowId> parent;
+    // A modal child: its parent takes no input (the system's modality: SDL_SetWindowModal) until it closes.
+    bool        modal = false;
+    // What it leaves out is the first window's: who draws its frame, its theme, and how its frames are drawn.
+    std::optional<DesktopOptions::Frame>    frame;
+    std::optional<Theme>                    theme;
+    std::optional<DesktopOptions::Renderer> renderer;
+    std::optional<Color>                    background;
+    // Show a runtime that exists already rather than make one (as DesktopOptions::runtime): a window another's
+    // interface moved to keeps its own.
+    Runtime*    runtime = nullptr;
+};
+
+class Desktop;
+
+// One window of the process: the system's window, its runtime and semantic tree, its device and its agent endpoint.
+// Input goes to the window the system gives it (the pointer's, the focused one's) and to the runtime of that window
+// alone; what an agent gives through a window's endpoint is that window's own input. Made by the host and owned by
+// it: a pointer to one is good until `Desktop::on_window_closed` has been told of it.
+class DesktopWindow {
+public:
+    DesktopWindow(const DesktopWindow&) = delete;
+    DesktopWindow& operator=(const DesktopWindow&) = delete;
+    ~DesktopWindow();
+
+    [[nodiscard]] WindowId id() const noexcept;
+    // Empty for the first window.
+    [[nodiscard]] const std::string& name() const noexcept;
+    [[nodiscard]] std::optional<WindowId> parent() const noexcept;
+    [[nodiscard]] bool modal() const noexcept;
+    // Whether the system's keyboard focus is in this window (and so its runtime's focus is the person's).
+    [[nodiscard]] bool focused() const noexcept;
+
+    // Opens the window (`Desktop::step` opens the first when it is not open yet; `open_window` opens its own).
     std::expected<void, ViewFailure> open();
     [[nodiscard]] bool is_open() const noexcept;
 
+    // The window's own interface: a node's address in it is the path from its slot, as in any runtime.
     [[nodiscard]] Runtime& runtime() noexcept;
     [[nodiscard]] semantic::Tree& tree() noexcept;
     NodeId mount(std::string_view slot, View view);
+    // The interface's window, as its components read it (`omui::window()` while this window's interface runs).
+    [[nodiscard]] omui::Window& interface_window() noexcept;
 
-    // Runs until the window closes or quit(); answers the exit code.
-    int run();
-    // One turn of the loop; `wait` sleeps until something happens. False once quitting.
-    bool step(bool wait = false);
-    void quit(int code = 0);
-    // Wakes a loop sleeping in step(true) — from any thread (after posting to
-    // the runtime's queue, say).
-    void wake();
-    // Closes the window as its close button does (window.close): at once,
-    // dissolving when the frame is the interface's.
+    // Closes the window as its close button does (window.close): at once, dissolving when the frame is the
+    // interface's. Its children close with it.
     void close();
     // Whether the window is closing (closed, still dissolving).
     [[nodiscard]] bool closing() const noexcept;
 
-    // Events as the platform would deliver them: they go through the
-    // window's event queue and the same translation as a person's input
-    // (automation, tests).
+    // Events as the platform would deliver them to this window: they go through the window's event queue and the
+    // same translation as a person's input (automation, tests).
     void synthesize(std::span<const InputEvent> events);
     // What the window shows, read back (software rendering reads exactly).
     [[nodiscard]] std::expected<mrender::raster::Surface, ViewFailure> window_pixels();
     [[nodiscard]] float scale() const noexcept;
+    // This window's agent endpoint (null: none served).
     [[nodiscard]] agent::Endpoint* endpoint() noexcept;
-    // The tree as assistive technology was last told it; the adapter
-    // serving it (null: not served here, or turned off).
+    // The tree as assistive technology was last told it; the adapter serving it (null: not served here, or turned off).
     [[nodiscard]] accessibility::Mirror* accessibility_mirror() noexcept;
     [[nodiscard]] accessibility::Adapter* accessibility_adapter() noexcept;
     [[nodiscard]] std::size_t frames_shown() const noexcept;
@@ -147,6 +186,81 @@ public:
     [[nodiscard]] bool gpu_pending() const noexcept;
     // The effect library of `effects` (null: none asked for).
     [[nodiscard]] mrender::effect::Library* effects() noexcept;
+
+    struct Impl;
+
+private:
+    friend class Desktop;
+    explicit DesktopWindow(std::unique_ptr<Impl> impl);
+    std::unique_ptr<Impl> impl_;
+};
+
+// The process's host. Its single-window members (`mount`, `runtime`, `close`, `synthesize` …) are the first window's:
+// a program with one window is written as it always was.
+class Desktop {
+public:
+    explicit Desktop(DesktopOptions options = {});
+    ~Desktop();
+    Desktop(const Desktop&) = delete;
+    Desktop& operator=(const Desktop&) = delete;
+
+    // ── the windows ──
+    // The first window: made with the host, opened by `open()` (or the loop's first turn).
+    [[nodiscard]] DesktopWindow& main() noexcept;
+    // One more window, opened at once, with a runtime and an agent endpoint of its own. Refused (ViewError::not_open)
+    // naming the parent that is not an open window, a name another window has, a modal window without a parent.
+    std::expected<DesktopWindow*, ViewFailure> open_window(WindowOptions options);
+    // The open windows, the first first, in the order they were opened.
+    [[nodiscard]] std::vector<DesktopWindow*> windows();
+    [[nodiscard]] DesktopWindow* window(WindowId id) noexcept;
+    // By its name (the first window's is empty).
+    [[nodiscard]] DesktopWindow* window(std::string_view name) noexcept;
+    // The window the system's keyboard focus is in; none while the program has none.
+    [[nodiscard]] DesktopWindow* focused() noexcept;
+    // The window that shows `slot` (a slot's name is its node's first address segment): a region of a workbench that
+    // moves from one window to another is found by it, its address in the window the same.
+    [[nodiscard]] DesktopWindow* window_of(std::string_view slot) noexcept;
+    // ── moving a region between windows (the workbench's detach and dock) ──
+    // The view at `slot` of `from` moved into a window of its own, opened for it: mounted there at the same slot — so
+    // the address of a node in its window is the same, and so is its slot's `window_of` answer's — and unmounted
+    // from `from`. What the view shows is the application's (its signals), so it carries over; focus and scroll
+    // inside it begin again. Refused (ViewError::not_open) when `from` shows nothing at `slot`.
+    std::expected<DesktopWindow*, ViewFailure> detach(DesktopWindow& from, std::string_view slot, WindowOptions options);
+    // The same view moved back, or into any other window: mounted at `slot` of `to`, unmounted from `from`, which is
+    // closed when it shows nothing else and is not the first window (`close_emptied`).
+    std::expected<void, ViewFailure> attach(DesktopWindow& from, std::string_view slot, DesktopWindow& to, bool close_emptied = true);
+    // Called when a window has closed, just before it is let go (its children were told first): the application
+    // re-docks what it showed there. The window's pointer is good for this call alone.
+    void on_window_closed(std::function<void(DesktopWindow&)> told);
+
+    // ── the first window, as a program with one writes it ──
+    std::expected<void, ViewFailure> open();
+    [[nodiscard]] bool is_open() const noexcept;
+    [[nodiscard]] Runtime& runtime() noexcept;
+    [[nodiscard]] semantic::Tree& tree() noexcept;
+    NodeId mount(std::string_view slot, View view);
+    void close();
+    [[nodiscard]] bool closing() const noexcept;
+    void synthesize(std::span<const InputEvent> events);
+    [[nodiscard]] std::expected<mrender::raster::Surface, ViewFailure> window_pixels();
+    [[nodiscard]] float scale() const noexcept;
+    [[nodiscard]] agent::Endpoint* endpoint() noexcept;
+    [[nodiscard]] accessibility::Mirror* accessibility_mirror() noexcept;
+    [[nodiscard]] accessibility::Adapter* accessibility_adapter() noexcept;
+    [[nodiscard]] std::size_t frames_shown() const noexcept;
+    [[nodiscard]] bool gpu() const noexcept;
+    [[nodiscard]] bool gpu_pending() const noexcept;
+    [[nodiscard]] mrender::effect::Library* effects() noexcept;
+
+    // ── the loop ──
+    // Runs until the last window closes or quit(); answers the exit code. Closing the first window leaves the windows
+    // that are not its children open: the program ends with the last.
+    int run();
+    // One turn of the loop; `wait` sleeps until something happens in any window. False once quitting.
+    bool step(bool wait = false);
+    void quit(int code = 0);
+    // Wakes a loop sleeping in step(true) — from any thread (after posting to a runtime's queue, say).
+    void wake();
 
     struct Impl;
 

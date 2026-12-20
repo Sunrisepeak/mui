@@ -68,8 +68,21 @@ using CaptureSvgFn = std::function<std::expected<VectorCapture, ViewFailure>(Rec
 [[nodiscard]] std::string tree_hash(semantic::Tree& tree);
 [[nodiscard]] std::expected<std::string, AgentFailure> pixels_hash(std::span<const std::uint8_t> png);
 
+// One window of the process, as an endpoint tells of the process's windows (`describe`'s `windows`).
+struct WindowInfo {
+    std::string name;      // the window's name (empty: the first window)
+    std::string endpoint;  // the endpoint its agent surface is served at: ask it for that window's tree
+    std::string title;
+    std::string parent;    // the endpoint of the window it is a child of ("" none)
+    bool        focused = false;
+};
+
 struct ProtocolOptions {
     std::string app;              // the application id, for `describe`
+    // The window this endpoint is of, where the process shows several (`describe`'s `window`: its name, empty for the
+    // first), and the process's windows (`describe`'s `windows`): a window's tree is asked of its own endpoint.
+    std::string window;
+    std::function<std::vector<WindowInfo>()> windows;
     std::string default_actor = "agent:anonymous";  // when a request names none
     double      default_timeout = 5.0;               // seconds, for `wait`
     CaptureFn   capture;

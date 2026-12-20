@@ -416,3 +416,5 @@ and actual control actions, then stop/detach on scene teardown. The site's
 `component-motion` scene applies this flow to a real editable/copyable note,
 with whole-card, independently selected parts and title-only recipes; recipe
 details are exposed only on request.
+
+**Windows.** `omui::window()` is the window of the interface being run on this thread: the thread's own, or the innermost `WindowScope`'s — a host that shows several interfaces (omui.host.sdl3's `DesktopWindow`s) makes a `Window` for each and runs each under its scope. `Runtime::mounted_view(slot)` and `mounted_slots()` answer what is mounted, as it was mounted: a host that moves a region to another window mounts it there from them.

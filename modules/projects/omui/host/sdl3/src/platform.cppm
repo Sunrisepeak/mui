@@ -10,6 +10,8 @@ import omui.view;
 
 namespace omui::platform {
 
+struct Window;  // SDL_Window, SDL_Renderer, the frame's texture
+
 struct WindowOptions {
     std::string title;
     Size        size;
@@ -31,9 +33,11 @@ struct WindowOptions {
     // driver has no framebuffer of its own (Wayland, macOS), a renderer as asked. It shows a frame at once (no
     // vsync): the host's loop holds itself to the rate (held_to_refresh).
     bool        framebuffer = false;
+    // A child of this window (closes and minimises with it where the system has the notion), and modal: the parent
+    // takes no input while it is open.
+    Window*     parent = nullptr;
+    bool        modal = false;
 };
-
-struct Window;  // SDL_Window, SDL_Renderer, the frame's texture
 
 struct WindowDeleter {
     void operator()(Window* w) const noexcept;
@@ -86,9 +90,13 @@ bool set_hit_test(Window& w, std::function<WindowArea(Point)> hit);
 // Input goes to what lies beneath the window (or back to it); false when
 // the system cannot (Wayland, offscreen).
 bool pass_through(Window& w, bool on);
-// The window's pending events, translated; with `wait`, sleeps up to
-// `timeout` (none: until an event) for the first one.
-Polled poll(Window& w, bool wait, std::optional<std::chrono::milliseconds> timeout);
+// The pending events of the windows, translated, each for the window it is for (the one it names: the pointer's, the
+// keyboard focus's; what names none — the appearance, a gamepad — goes to the window with the focus, else the first;
+// the program's quit to all): one `Polled` for each window, in order. With `wait`, sleeps up to `timeout` (none: until
+// an event) for the first one.
+std::vector<Polled> poll(std::span<Window* const> windows, bool wait, std::optional<std::chrono::milliseconds> timeout);
+// Whether the system's keyboard focus is in the window.
+[[nodiscard]] bool has_keyboard_focus(Window& w);
 
 [[nodiscard]] Size  logical_size(Window& w);
 // The window's place on the screen in logical units: its frame (the system's decorations included) and its content —

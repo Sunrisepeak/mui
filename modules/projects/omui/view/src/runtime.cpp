@@ -290,6 +290,18 @@ void Runtime::unmount(std::string_view slot) {
     d.flatten(d.root);
 }
 
+std::optional<View> Runtime::mounted_view(std::string_view slot) const {
+    const auto found = impl_->mounted_views.find(slot);
+    if (found == impl_->mounted_views.end()) return std::nullopt;
+    return found->second;
+}
+
+std::vector<std::string> Runtime::mounted_slots() const {
+    std::vector<std::string> out;
+    for (const auto& entry : impl_->mounted_views) out.push_back(entry.first);
+    return out;
+}
+
 NodeId Runtime::root() const noexcept { return impl_->root; }
 bool Runtime::valid(NodeId node) const noexcept { return impl_->alive(node); }
 

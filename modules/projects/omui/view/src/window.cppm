@@ -38,7 +38,10 @@ public:
     virtual bool set_framework_drawn(bool) { return false; }
 };
 
-// The window of this thread's interface (one a UI thread).
+// The window of the interface being run on this thread. A thread shows one interface, and `window()` is its window;
+// a host that shows several on one thread (omui.host.sdl3's windows: each has its own runtime) makes a `Window` for
+// each and runs each interface — its mounts, its frames, what its agent asks — under a `WindowScope`, so that what
+// the interface reads of its window (a frame component's state, `window.close`) is its own.
 class Window {
 public:
     Window();
@@ -79,7 +82,20 @@ private:
     WindowHost* host_ = nullptr;
 };
 
+// The window of the interface being run: the innermost `WindowScope`'s, else this thread's own.
 [[nodiscard]] Window& window();
+
+// While it lives, `window()` answers `window` on this thread. Scopes nest; each gives back what it found.
+class WindowScope {
+public:
+    explicit WindowScope(Window& window) noexcept;
+    ~WindowScope();
+    WindowScope(const WindowScope&) = delete;
+    WindowScope& operator=(const WindowScope&) = delete;
+
+private:
+    Window* before_;
+};
 
 // What lies under `p` (logical pixels) of a window `size` big, from the
 // deepest node out: what can be operated is the interface's (a button in the

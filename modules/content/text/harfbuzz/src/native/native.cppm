@@ -27,6 +27,11 @@ public:
     [[nodiscard]] bool covers(char32_t code_point) const override;
     [[nodiscard]] std::span<const std::uint8_t> bytes() const override;
     [[nodiscard]] std::size_t held() const override;
+    // Its MATH table, glyphs and their boxes in design units (math.cpp).
+    [[nodiscard]] const ShaperMath* math() const override;
+    [[nodiscard]] std::uint32_t glyph(char32_t code_point) const override;
+    [[nodiscard]] std::uint32_t script_glyph(char32_t code_point, std::uint8_t level) const override;
+    [[nodiscard]] GlyphBox box(std::uint32_t glyph) const override;
 
 private:
     void load() const;
@@ -40,6 +45,12 @@ private:
     mutable hb_face_t*                face_ = nullptr;
     mutable std::once_flag            collected_;
     mutable hb_set_t*                 unicodes_ = nullptr;
+    // A font at the face's design units (its default instance): glyphs and boxes for a formula's layout.
+    [[nodiscard]] hb_font_t* plain() const;
+    mutable std::once_flag              plain_once_;
+    mutable hb_font_t*                  plain_ = nullptr;
+    mutable std::once_flag              math_once_;
+    mutable std::unique_ptr<ShaperMath> math_;
 };
 
 // A face at a weight and slant: HarfBuzz's font with the weight axis set, scaled to units per em.

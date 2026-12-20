@@ -1,17 +1,15 @@
 // The pool over taskflow, in an implementation unit: nothing of it is
-// exported (D-40). Taskflow's headers are included here rather than its
-// `tf` module imported: the module's partitions each include the profiler's
-// header, whose `static inline` helpers clang's Microsoft ABI names alike
-// across them, so a unit constructing an Executor (which makes the profiler
-// when TF_ENABLE_PROFILER is set) defined them twice on Windows. Included
-// once, in this native unit, they are one. The UI queue is ui_queue.cpp's.
-module;
-#include <taskflow/taskflow.hpp>
-#include <taskflow/algorithm/for_each.hpp>
+// exported (D-40). Taskflow through its own C++ module `tf` (D-355: a
+// third-party library only as a module). The Windows clash that once kept its
+// headers here (the profiler's `static inline` helpers, named alike across the
+// module's partitions by clang's Microsoft ABI) is fixed in the index's
+// taskflow.taskflow 4.1.0 (revision 1: they are `inline`). The UI queue is
+// ui_queue.cpp's.
 module omui.core;
 
 import std;
 import mcpplibs.os;
+import tf;
 
 namespace omui {  // names this file uses unqualified, from their owner
 using mlibs::memory::FunctionRef;

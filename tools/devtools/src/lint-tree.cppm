@@ -151,6 +151,7 @@ std::vector<Problem> check_projects(const Workspace& workspace);   // project-da
 std::vector<Problem> check_repos(const Workspace& workspace);      // repo-dag
 std::vector<Problem> check_layout(const Workspace& workspace);     // layout
 std::vector<Problem> check_licences(const Workspace& workspace);   // licenses
+std::vector<Problem> check_wraps(const Workspace& workspace);      // thirdparty (manifests: compat.*, two wraps of one library)
 std::vector<Problem> check_platforms(const Workspace& workspace);  // platforms
 std::vector<Problem> check_pins(const Workspace& workspace);       // pins
 std::vector<Problem> check_closures(const Workspace& workspace, std::span<const Closure> closures);  // closure

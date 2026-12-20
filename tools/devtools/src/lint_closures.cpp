@@ -201,6 +201,79 @@ std::vector<Problem> check_licences(const Workspace& workspace) {
     return problems;
 }
 
+// Third-party libraries only as modules (D-355): a member names no `compat.*` package (in a dependency table of
+// any kind, or a feature's forward) — the switches are its wrap's features; and one library is reached through one
+// wrap in the whole tree, not a standalone `mcpplibs.mwrap.<lib>` in one member and the collection's feature
+// `<lib>` in another. `tools/lint/thirdparty.toml`'s [owed] names a member still owing it and what removes it; an
+// entry no member needs any more is reported too.
+std::vector<Problem> check_wraps(const Workspace& workspace) {
+    std::vector<Problem> problems;
+    // The collection's features that only forward a standalone package of the organisation (its catalog's
+    // standalone kind): the same wrap as `mcpplibs.mwrap.<lib>`.
+    static const std::set<std::string> forwarded{"slint", "llamacpp", "openssl", "libjpeg_turbo", "opencv", "ffmpeg", "nanobind",
+                                                 "protobuf", "grpc", "boost", "jolt", "sdl3", "onnxruntime"};
+    std::map<std::string, std::string> owed;  // member → the package it still names
+    if (const auto text = read_text(workspace.root / "tools" / "lint" / "thirdparty.toml")) {
+        try {
+            const toml::table table = toml::parse(*text);
+            if (const auto* rows = table_at(&table, "owed"))
+                for (const auto& [member, row] : *rows) owed[std::string(member.str())] = string_at(row.as_table(), "package");
+        } catch (const toml::parse_error& failure) {
+            return {{"thirdparty", "tools/lint/thirdparty.toml", std::format("not valid TOML: {}", failure.description())}};
+        }
+    }
+    std::set<std::string> owing;
+    std::map<std::string, std::set<std::string>> standalone, collection;  // library → members
+    for (const auto& member : workspace.members) {
+        if (!member.data) continue;
+        const auto note = [&](const std::string& name, std::string_view where) {
+            if (name.starts_with("compat.")) {
+                if (const auto it = owed.find(member.path); it != owed.end() && it->second == name) {
+                    owing.insert(member.path);
+                    return;
+                }
+                problems.push_back({"thirdparty", member.path + "/mcpp.toml",
+                                    std::format("{} names {}: a third-party library through its wrap's module and features, never compat.* (D-355)", where, name)});
+            } else if (name.starts_with("mcpplibs.mwrap.")) {
+                standalone[name.substr(std::string_view("mcpplibs.mwrap.").size())].insert(member.path);
+            }
+        };
+        const auto collect = [&](const toml::table* table, std::string_view where) {
+            if (!table) return;
+            for (const auto& [name, node] : flatten(*table)) {
+                note(name, where);
+                if (name == "mcpplibs.mwrap")
+                    for (const auto& feature : strings_at(spec_of(node), "features")) collection[feature.substr(0, feature.find('-'))].insert(member.path);
+            }
+        };
+        for (const auto* table : tables_of(*member.data, {"dependencies", "dev-dependencies", "build-dependencies"})) collect(table, "a dependency");
+        if (const auto* features = table_at(&*member.data, "feature-deps"))
+            for (const auto& [_, table] : *features) collect(table.as_table(), "a feature's dependency");
+        if (const auto* features = table_at(&*member.data, "features"))
+            for (const auto& [name, spec] : *features)
+                for (const auto& target : strings_at(spec.as_table(), "forward")) {
+                    const std::string package = target.substr(0, target.find('/'));
+                    if (package.starts_with("compat.")) note(package, std::format("the feature `{}` forwards to", name.str()));
+                    else if (package == "mcpplibs.mwrap") {
+                        const std::string feature = target.substr(target.find('/') + 1);
+                        collection[feature.substr(0, feature.find('-'))].insert(member.path);
+                    }
+                }
+    }
+    for (const auto& [member, package] : owed)
+        if (!owing.contains(member))
+            problems.push_back({"thirdparty", "tools/lint/thirdparty.toml",
+                                std::format("[owed] names {} for {}, which it no longer names: take the entry out", member, package)});
+    for (const auto& [library, built_in] : collection) {
+        const auto alone = standalone.find(library);
+        if (alone == standalone.end() || forwarded.contains(library)) continue;
+        problems.push_back({"thirdparty", *alone->second.begin() + "/mcpp.toml",
+                            std::format("{} is reached through two wraps: mcpplibs.mwrap.{} here and the collection's feature `{}` in {}: one library, one wrap (D-355)",
+                                        library, library, library, *built_in.begin())});
+    }
+    return problems;
+}
+
 // Platforms (D-84): a package that says it runs on the Web (`platforms` lists "emscripten") depends — its
 // tests too — only on packages of the workspace that say so as well (CI's Web row tests exactly those).
 std::vector<Problem> check_platforms(const Workspace& workspace) {

@@ -119,6 +119,11 @@ const ShaperFont* FontCollection::shaper_font(FontRef font) const noexcept {
     return found ? found->made.get() : nullptr;
 }
 
+const ShaperFace* FontCollection::shaper_face(FaceId face) const noexcept {
+    std::shared_lock g(impl_->lock);
+    return face < impl_->faces.size() ? impl_->faces[face].made.get() : nullptr;
+}
+
 namespace {
 
 // The program's own directory: where a self-contained package keeps it (`mcpp pack --mode self-contained` starts it

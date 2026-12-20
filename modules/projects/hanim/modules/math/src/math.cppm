@@ -8,12 +8,14 @@
 //     auto wave = *hanim::math::function_graph(plane, [](double x) { return std::sin(x); });
 //
 // Curves are sampled by mlibs.geom's adaptive sampling in the stage's units: within `tolerance` pixels of the
-// curve, broken where it leaves the plane or is not finite. Numbers on the axes come with formulas (§25.2 F5).
+// curve, broken where it leaves the plane or is not finite. Formulas (`typeset`, `write_terms`, `match`,
+// `aligned`) are the partition :formula's, from mlibs.text's formula layouts.
 export module hanim.math;
 
 import std;
 import mlibs.error;
 export import hanim.library;
+export import :formula;
 
 export namespace hanim::math {
 

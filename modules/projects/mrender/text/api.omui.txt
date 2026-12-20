@@ -1,6 +1,11 @@
 == mrender.text
 export import :glyphs;
 export import :paint;
+== mrender.text.math
+export import mlibs.text.math;
+namespace mrender::text::math {
+  void paint(const mlibs::text::math::Layout& formula, mlibs::text::FontRef font, DisplayList& list, mlibs::geom::Point origin, const Paint& paint);
+}
 == mrender.text:glyphs
 namespace mrender::text {
   class GlyphCache final : public GlyphSource {

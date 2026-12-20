@@ -27,8 +27,8 @@ Packages: `sunrisepeak.hanim.scene` · [README](../../modules/projects/hanim/mod
 Packages: `sunrisepeak.hanim.math` · [README](../../modules/projects/hanim/modules/math/README.md)
 
 - **Target**: the mathematical pictures of an explanatory video (Manim's `Axes`, `NumberPlane`, graphs, fields) as objects of hanim's one engine, seekable to the bit, with formulas that morph by structure.
-- **Now**: six objects headless, drawn by the CPU reference through hanim's bridge ([math_test](../../modules/projects/hanim/modules/math/tests/math_test.cpp)); the graph within its tolerance, broken at poles.
-- **Gap**: no labels or formulas yet (F1–F5 wait for HarfBuzz's MATH interface); no 3D; no document kind in the studio (F7).
+- **Now**: six objects and formulas headless, drawn by the CPU reference through hanim's bridge ([math_test](../../modules/projects/hanim/modules/math/tests/math_test.cpp), [formula_test](../../modules/projects/hanim/modules/math/tests/formula_test.cpp)); the graph within its tolerance, broken at poles; formulas written in and morphed by structure.
+- **Gap**: no labels on the axes yet; no 3D; no document kind in the studio (F7); a term that moves to another address (beyond a group of one becoming a group) fades instead of moving.
 - **Limits**: a curve's tolerance is checked at its probes (a quarter, 0.38, the middle, three quarters of each chord), not proved; an arrow is a part (a field of 4096 at most).
 - **Graduation to preview**: formulas and labels, the studio's `graph` documents, a second consumer.
 

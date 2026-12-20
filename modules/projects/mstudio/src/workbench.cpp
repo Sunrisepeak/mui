@@ -183,6 +183,7 @@ struct Workbench::Impl {
     PluginHost* plugins = nullptr;
     std::vector<EditorType> builtin;
     std::map<std::string, std::vector<std::string>> selections;  // by participant
+    std::map<std::string, View> views;                          // by participant: where each looks
     std::map<std::string, std::string> settings;                 // `<plugin>.<name>` → its value as JSON, once set
     std::vector<std::function<void(std::string_view)>> told;
     std::unique_ptr<LayoutSources> sources;
@@ -274,6 +275,8 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
     // A change of the layout: answered with what it made and the request that puts the layout before back.
     const auto laid = [&](std::string members) {
         const std::string undo = std::format(R"({{"op":"workbench.layout.set","layout":{}}})", before);
+        answer.changed("layout", {}, "set");
+        answer.undo(undo);
         answer.data(std::format("{{{}{}\"undo\":{}}}", members, members.empty() ? "" : ",", undo));
         answer.result();
         impl.changed(operation);
@@ -438,7 +441,39 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         canvas.x = request["x"].number().value_or(canvas.x);
         canvas.y = request["y"].number().value_or(canvas.y);
         canvas.zoom = zoom;
+        answer.changed("canvas", "view", "set");
+        answer.undo(undo);
         answer.data(std::format(R"({{"x":{},"y":{},"zoom":{},"undo":{}}})", canvas.x, canvas.y, canvas.zoom, undo));
+        answer.result();
+        return impl.changed(operation);
+    }
+    if (operation == "workbench.view.get") {
+        const std::string whose = request["participant"].text().value_or(participant);
+        const auto found = impl.views.find(whose);
+        const View view = found == impl.views.end() ? View{} : found->second;
+        answer.data(std::format(R"({{"participant":{},"area":{},"x":{},"y":{},"zoom":{}}})", json_text(whose), json_text(view.area), view.x, view.y, view.zoom));
+        return answer.result();
+    }
+    if (operation == "workbench.view.set") {
+        View& view = impl.views[participant];
+        const View was = view;
+        if (const auto area = request["area"].text()) {
+            Layout copy = impl.layout;
+            if (!area->empty() && !find_area(copy, *area)) return missing(std::format("no area `{}` here", *area));
+            view.area = *area;
+        }
+        view.x = request["x"].number().value_or(view.x);
+        view.y = request["y"].number().value_or(view.y);
+        view.zoom = request["zoom"].number().value_or(view.zoom);
+        if (!(view.zoom > 0)) {
+            view = was;
+            return wrong("`zoom` is above 0");
+        }
+        const std::string undo = std::format(R"({{"op":"workbench.view.set","area":{},"x":{},"y":{},"zoom":{}}})", json_text(was.area), was.x, was.y, was.zoom);
+        answer.changed(std::format("views/{}", participant), {}, "set");
+        answer.undo(undo);
+        answer.data(std::format(R"({{"participant":{},"area":{},"x":{},"y":{},"zoom":{},"undo":{}}})", json_text(participant), json_text(view.area), view.x, view.y,
+                                view.zoom, undo));
         answer.result();
         return impl.changed(operation);
     }
@@ -455,6 +490,8 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         }
         const std::string undo = std::format(R"({{"op":"workbench.selection.set","addresses":{}}})", strings_json(selection(participant)));
         impl.selections[participant] = addresses;
+        answer.changed(std::format("selection/{}", participant), {}, "set", strings_json(addresses));
+        answer.undo(undo);
         answer.data(std::format(R"({{"participant":{},"addresses":{},"undo":{}}})", json_text(participant), strings_json(addresses), undo));
         answer.result();
         return impl.changed(operation);
@@ -501,6 +538,8 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             done = impl.plugins->reload(name);
         }
         if (!done) return answer.fail(openas::error_code::failed, done.error());
+        answer.changed(std::format("plugins/{}", name), "state", "set");
+        if (undo != "null") answer.undo(undo);
         answer.data(std::format(R"({{"name":{},"state":{},"undo":{}}})", json_text(name), json_text(state_name(impl.plugins->find(name)->state)), undo));
         answer.result();
         return impl.changed(operation);
@@ -532,6 +571,8 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         if (!fits) return wrong(std::format("`{}` is a {}: {} is not one", name, type, value.dump()));
         const std::string undo = std::format(R"({{"op":"workbench.settings.set","name":{},"value":{}}})", json_text(name), setting->second.second);
         impl.settings[name] = value.dump();
+        answer.changed(std::format("settings/{}", name), {}, "set", value.dump());
+        answer.undo(undo);
         answer.data(std::format(R"({{"name":{},"value":{},"undo":{}}})", json_text(name), value.dump(), undo));
         answer.result();
         return impl.changed(operation);

@@ -16,6 +16,12 @@ import :host;
 
 export namespace mstudio {
 
+// Where a participant looks: the area in front of them ("" the canvas) and the canvas's view as they see it.
+struct View {
+    std::string area;
+    double x = 0, y = 0, zoom = 1;
+};
+
 // An editor type the workbench knows: its id, the kinds of data it opens, and whose it is (empty: built in).
 struct EditorType {
     std::string id;

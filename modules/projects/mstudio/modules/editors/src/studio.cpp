@@ -74,6 +74,15 @@ std::string Studio::domain() const {
     return subject ? std::string(subject->name()) : std::string();
 }
 
+void Studio::share(std::shared_ptr<meng::agent::Facts> facts, std::shared_ptr<meng::agent::Changes> changes, std::shared_ptr<meng::agent::Claims> claims,
+                   std::function<double()> clock) {
+    impl_->session = std::make_unique<meng::agent::SubjectSession>(subjects(), meng::agent::SessionOptions{.actor = impl_->person,
+                                                                                                         .facts = std::move(facts),
+                                                                                                         .changes = std::move(changes),
+                                                                                                         .claims = std::move(claims),
+                                                                                                         .clock = std::move(clock)});
+}
+
 std::map<std::string, std::string> Studio::sources() {
     meng::agent::Subject* subject = impl_->designed();
     meng::agent::Sources* kept = subject ? subject->design()->sources() : nullptr;

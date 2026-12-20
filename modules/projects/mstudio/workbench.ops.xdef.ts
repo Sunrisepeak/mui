@@ -98,6 +98,15 @@ export default defineOps({
       params: [{ name: "addresses", type: "json", doc: "a list of addresses, as tree gives them" }],
       undo: "the answer's `undo`", examples: [{ op: "workbench.selection.set", addresses: ["bounce/objects/ball"] }],
     },
+    {
+      name: "workbench.view.get", effect: "read", summary: "Where a participant looks: the area in front of them and their view of the canvas (none: your own)", result: "json",
+      params: [{ name: "participant", type: "string", doc: "whose: an actor as openas writes it (none: yours)", optional: true }],
+    },
+    {
+      name: "workbench.view.set", effect: "reversible", summary: "Where you look: the area in front of you, your view of the canvas (each participant has their own)", result: "json", cost: "instant",
+      params: [{ name: "area", type: "string", doc: "an area's id (\"\": the canvas)", optional: true }, { name: "x", type: "number", optional: true }, { name: "y", type: "number", optional: true }, { name: "zoom", type: "number", optional: true }],
+      undo: "the answer's `undo`", examples: [{ op: "workbench.view.set", area: "preview" }],
+    },
     { name: "workbench.plugin.list", effect: "read", summary: "The plugins here: each one's name, version, role, tier, state, why it is refused or failed, its code's hash", result: "json" },
     {
       name: "workbench.plugin.describe", effect: "read", summary: "One plugin whole: its manifest, its contributions and effects, its state", result: "json",

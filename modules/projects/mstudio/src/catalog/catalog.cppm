@@ -77,6 +77,15 @@ inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workb
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_selection_set{{
     {"addresses", "json", "a list of addresses, as tree gives them", false},
 }};
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_view_get{{
+    {"participant", "string", "whose: an actor as openas writes it (none: yours)", true},
+}};
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_workbench_view_set{{
+    {"area", "string", "an area's id (\"\": the canvas)", true},
+    {"x", "number", "", true},
+    {"y", "number", "", true},
+    {"zoom", "number", "", true},
+}};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_plugin_describe{{
     {"name", "string", "", false},
 }};
@@ -144,6 +153,9 @@ inline constexpr std::array<std::string_view, 1> examples_workbench_editors{{
 inline constexpr std::array<std::string_view, 1> examples_workbench_selection_set{{
     "{\"op\":\"workbench.selection.set\",\"addresses\":[\"bounce/objects/ball\"]}",
 }};
+inline constexpr std::array<std::string_view, 1> examples_workbench_view_set{{
+    "{\"op\":\"workbench.view.set\",\"area\":\"preview\"}",
+}};
 inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_describe{{
     "{\"op\":\"workbench.plugin.describe\",\"name\":\"notes\"}",
 }};
@@ -161,7 +173,7 @@ inline constexpr std::array<std::string_view, 1> examples_workbench_settings_set
 }};
 
 // Meng Studio's workbench: its layout (windows of areas, each an editor of a type, and the canvas with its cards), each participant's selection and view, the plugins and the settings. Every editor is a plugin; every change of the workbench is one of these operations, made by a person's gesture or an agent's request alike, and answers with `undo`: the request that takes it back.
-inline constexpr std::array<meng::agent::control::CatalogEntry, 25> catalog{{
+inline constexpr std::array<meng::agent::control::CatalogEntry, 27> catalog{{
     {{"workbench.layout.get", openas::Effect::read, false}, "The layout as it is: windows of splits, tab groups and areas (each an editor of a type, what it shows and its state), the home, the canvas's cards and view", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_workbench_layout_get},
     {{"workbench.layout.set", openas::Effect::reversible, false}, "Put a whole layout in place (its snapshot, `workbench@1`), each editor a type known here", parameters_workbench_layout_set, "json", meng::agent::control::Cost::frame, "the answer's `undo`: workbench.layout.set with the layout before", false, false, false, examples_workbench_layout_set},
     {{"workbench.layout.reset", openas::Effect::reversible, false}, "The project's layout again, without what was laid over it", {}, "json", meng::agent::control::Cost::frame, "the answer's `undo`", false, false, false, {}},
@@ -180,6 +192,8 @@ inline constexpr std::array<meng::agent::control::CatalogEntry, 25> catalog{{
     {{"workbench.editors", openas::Effect::read, false}, "The editor types here: built in and contributed by enabled plugins, each with the kinds it opens", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_workbench_editors},
     {{"workbench.selection.get", openas::Effect::read, false}, "A participant's selection: the addresses it holds (none: your own)", parameters_workbench_selection_get, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
     {{"workbench.selection.set", openas::Effect::reversible, false}, "Your selection: the addresses you hold (each participant has one of their own)", parameters_workbench_selection_set, "json", meng::agent::control::Cost::instant, "the answer's `undo`", false, false, false, examples_workbench_selection_set},
+    {{"workbench.view.get", openas::Effect::read, false}, "Where a participant looks: the area in front of them and their view of the canvas (none: your own)", parameters_workbench_view_get, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
+    {{"workbench.view.set", openas::Effect::reversible, false}, "Where you look: the area in front of you, your view of the canvas (each participant has their own)", parameters_workbench_view_set, "json", meng::agent::control::Cost::instant, "the answer's `undo`", false, false, false, examples_workbench_view_set},
     {{"workbench.plugin.list", openas::Effect::read, false}, "The plugins here: each one's name, version, role, tier, state, why it is refused or failed, its code's hash", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
     {{"workbench.plugin.describe", openas::Effect::read, false}, "One plugin whole: its manifest, its contributions and effects, its state", parameters_workbench_plugin_describe, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_workbench_plugin_describe},
     {{"workbench.plugin.enable", openas::Effect::reversible, false}, "Enable a plugin: checked against this host and its requirements, activated by what names it", parameters_workbench_plugin_enable, "json", meng::agent::control::Cost::bounded, "workbench.plugin.disable", false, false, false, examples_workbench_plugin_enable},
@@ -203,7 +217,7 @@ inline constexpr meng::agent::control::Guide guide{"Meng Studio's workbench: its
 // The listing (workbench.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::catalog::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "14334\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "15423\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "workbench",
@@ -261,6 +275,11 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "14334\0" "" R"li
     {"name": "workbench.selection.set", "description": "Your selection: the addresses you hold (each participant has one of their own)", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"workbench.selection.set","addresses":["bounce/objects/ball"]}],
      "inputSchema": {"type": "object", "properties": {"addresses": {"description": "a list of addresses, as tree gives them"}}, "required": ["addresses"]}},
+    {"name": "workbench.view.get", "description": "Where a participant looks: the area in front of them and their view of the canvas (none: your own)", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "inputSchema": {"type": "object", "properties": {"participant": {"type": "string", "description": "whose: an actor as openas writes it (none: yours)"}}, "required": []}},
+    {"name": "workbench.view.set", "description": "Where you look: the area in front of you, your view of the canvas (each participant has their own)", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"workbench.view.set","area":"preview"}],
+     "inputSchema": {"type": "object", "properties": {"area": {"type": "string", "description": "an area's id (\"\": the canvas)"}, "x": {"type": "number"}, "y": {"type": "number"}, "zoom": {"type": "number"}}, "required": []}},
     {"name": "workbench.plugin.list", "description": "The plugins here: each one's name, version, role, tier, state, why it is refused or failed, its code's hash", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "workbench.plugin.describe", "description": "One plugin whole: its manifest, its contributions and effects, its state", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
@@ -294,5 +313,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "14334\0" "" R"li
 }  // namespace mstudio::catalog::carried
 
 export namespace mstudio::catalog {
-inline constexpr std::string_view listing{carried::listing + 23, 14334};
+inline constexpr std::string_view listing{carried::listing + 23, 15423};
 }  // namespace mstudio::catalog

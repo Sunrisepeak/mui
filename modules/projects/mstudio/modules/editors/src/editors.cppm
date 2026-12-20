@@ -45,6 +45,11 @@ public:
     [[nodiscard]] meng::agent::SubjectSession& session() noexcept;
     // The workbench and the domains: what the application serves agents beside its interface.
     [[nodiscard]] std::vector<meng::agent::Subject*> subjects() const;
+    // The books an application's runtime keeps for its sessions (what was asked, what changed, who holds which
+    // place) and its clock: the person's session uses them from now on, so agents read what the person did and a
+    // person's gesture holds a property against their writes (`attach` gives the runtime's).
+    void share(std::shared_ptr<meng::agent::Facts> facts, std::shared_ptr<meng::agent::Changes> changes, std::shared_ptr<meng::agent::Claims> claims,
+               std::function<double()> clock);
     // The designed domain's sources, by name, as their texts are now (none: it keeps none).
     [[nodiscard]] std::map<std::string, std::string> sources();
     // The designed subject the editors open: the first of the domains that is designed ("" none).

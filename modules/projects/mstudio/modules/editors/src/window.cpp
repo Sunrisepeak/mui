@@ -94,6 +94,8 @@ omui::Element window(Studio& studio) {
 
 void attach(Studio& studio, omui::Runtime& runtime) {
     for (meng::agent::Subject* subject : studio.subjects()) runtime.add_subject(*subject);
+    const auto& books = runtime.kernel_books();
+    studio.share(books.facts, books.changes, books.claims, [&runtime] { return runtime.now().count(); });
     runtime.ambient_after(omui::seconds(0.25), [&studio, &runtime] { follow(studio, runtime); });
 }
 

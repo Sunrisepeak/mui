@@ -53,8 +53,18 @@ omui::Element properties(Studio& studio, const Area& area) {
                                           // A property no request writes is shown, not edited.
                                           .disabled = write.empty(),
                                           // An edit is the request the facet gave, its value filled in: one write path.
-                                          .on_changed = [&studio, write](std::string value) {
-                                              if (const auto filled = meng::agent::fill(write, {.value = std::move(value), .parent = {}, .address = {}, .index = {}})) (void)studio.ask(*filled);
+                                          .on_changed =
+                                              [&studio, write, domain, at, name](std::string value) {
+                                                  if (const auto filled = meng::agent::fill(write, {.value = std::move(value), .parent = {}, .address = {}, .index = {}}))
+                                                      (void)studio.ask(*filled);
+                                                  (void)studio.ask(std::format(R"({{"op":"release","subject":{},"at":{},"property":{}}})", mlibs::json::quote(domain),
+                                                                               mlibs::json::quote(at), mlibs::json::quote(name)));
+                                              },
+                                          // A drag under way holds the property: an agent's write there waits until the hand lets go.
+                                          .on_editing = [&studio, domain, at, name](std::string) {
+                                              (void)studio.ask(std::format(R"({{"op":"claim","subject":{},"at":{},"property":{},"intent":"editing","seconds":{}}})",
+                                                                           mlibs::json::quote(domain), mlibs::json::quote(at), mlibs::json::quote(name),
+                                                                           meng::agent::Claims::gesture_seconds));
                                           }};
                  for (const auto& word : property["values"].items())
                      if (auto text = word.text()) field.values.push_back(*text);

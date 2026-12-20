@@ -23,6 +23,8 @@ namespace mstudio::catalog {
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_canvas_collapse{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_selection_get{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_selection_set{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_view_get{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_workbench_view_set{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_plugin_describe{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_plugin_enable{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_plugin_disable{…};
@@ -45,12 +47,13 @@ namespace mstudio::catalog {
   inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_collapse{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_editors{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_selection_set{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_view_set{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_describe{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_enable{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_disable{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_reload{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_settings_set{…};
-  inline constexpr std::array<meng::agent::control::CatalogEntry, 25> catalog{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 27> catalog{…};
   inline constexpr std::array<std::string_view, 3> steps_lay_out_the_workbench{…};
   inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
   inline constexpr meng::agent::control::Guide guide{…};
@@ -245,6 +248,10 @@ namespace mstudio {
 }
 == mstudio:workbench
 namespace mstudio {
+  struct View {
+    std::string area;
+    double x = 0, y = 0, zoom = 1;
+  };
   struct EditorType {
     std::string id;
     std::vector<std::string> opens;

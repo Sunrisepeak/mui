@@ -166,4 +166,22 @@ static UTest cases{"mstudio.workbench", [] {
         expect(!refused.done && refused.error.contains("does no more than it says")) << refused.error;
         expect(bench.ask(R"({"op":"workbench.settings.get"})").data == R"({"settings":[]})") << "notes declares none";
     };
+    test("each participant looks somewhere of their own; a person's layout change is taken back by the kernel's undo") = [] {
+        Desk bench;
+        expect(bench.ask(R"({"op":"workbench.view.set","area":"outline","zoom":2})").done);
+        auto own = mlibs::json::Document::parse(bench.ask(R"({"op":"workbench.view.get"})").data, "view");
+        expect(own && own->root()["area"].text() == "outline" && own->root()["zoom"].number() == 2.0);
+        agent::SubjectSession other({bench.workbench.get()}, {.actor = {openas::Kind::agent, "helper", {}}});
+        std::string theirs;
+        other.request(R"({"op":"workbench.view.get"})", [&](std::string_view record) {
+            if (record.contains("\"kind\":\"data\"")) theirs = record;
+        });
+        expect(theirs.contains("\"area\":\"\"")) << "the helper's own: none yet";
+        expect(!bench.ask(R"({"op":"workbench.view.set","area":"nowhere"})").done) << "an area that is not there";
+        // The person's change, taken back by `undo` (the book of changes): the layout before, byte for byte.
+        const std::string before = bench.layout();
+        expect(bench.ask(R"({"op":"workbench.area.open","editor":"properties","beside":"preview","side":"right"})").done);
+        expect(bench.layout() != before);
+        expect(bench.ask(R"({"op":"undo"})").done && bench.layout() == before);
+    };
 }};

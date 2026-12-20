@@ -167,6 +167,8 @@ Size Engine::layout(NodeId node, const Request& request) {
     auto percentage = [](Length v) { return v.unit == Length::Unit::percent; };
     if (!percentage(s.width) && !percentage(s.min_width) && !percentage(s.max_width)) key.parent_width.reset();
     if (!percentage(s.height) && !percentage(s.min_height) && !percentage(s.max_height)) key.parent_height.reset();
+    // A leaf measures its content alike within an intrinsic measurement and outside it: one entry for both.
+    if (n.children.empty() || n.measure) key.intrinsic_width = false;
     // Served from cache: the same effective constraints as a previous request.
     if (request.perform) {
         if (n.performed && n.performed->request.same_constraints(key)) {

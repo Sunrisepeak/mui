@@ -45,6 +45,7 @@ One row a package, with its label (`maturity`, D-189). Each package's README is 
 |---|---|---|
 | [omui.ui.base](../components/base) | stable | The core components: button, toggle, checkbox, slider, text box …, contract-first |
 | [omui.ui.canvas](../components/canvas) | stable | An infinite canvas and its kit: a columnar scene, a double-precision camera, tiers of detail |
+| [omui.ui.curve](../components/curve) | preview | Curves edited by hand: keys, the Bézier handles of their easings, several curves, zoom, snapping, the keyboard |
 | [omui.ui.markdown](../components/markdown) | stable | CommonMark and GFM as semantic nodes; links, tasks, code, tables, streaming |
 | [omui.ui.timeline](../components/timeline) | stable | A timeline to edit: tracks of clips, a playhead, every edit undone exactly |
 

@@ -160,6 +160,7 @@ members = [
     "modules/projects/meng/game/nav/cts",
     "modules/projects/omui/components/base",
     "modules/projects/omui/components/canvas",
+    "modules/projects/omui/components/curve",
     "modules/projects/omui/components/markdown",
     "modules/projects/omui/components/timeline",
     "modules/projects/omui/lang",

@@ -14,7 +14,7 @@ A capability below its package's label is marked in its project's feature table 
 
 | Project | stable | preview | experimental |
 |---|---|---|---|
-| omui | 31 | 3 | 1 |
+| omui | 31 | 4 | 1 |
 | hanim | 3 | 4 | 2 |
 | mrender | 12 | 9 | 0 |
 | meng | 2 | 21 | 4 |
@@ -57,6 +57,7 @@ A capability below its package's label is marked in its project's feature table 
 | `omui.viewdoc` | [modules/projects/omui/viewdoc](../../modules/projects/omui/viewdoc) | stable |
 | `omui.ui.base` | [modules/projects/omui/components/base](../../modules/projects/omui/components/base) | stable |
 | `omui.ui.canvas` | [modules/projects/omui/components/canvas](../../modules/projects/omui/components/canvas) | stable |
+| `omui.ui.curve` | [modules/projects/omui/components/curve](../../modules/projects/omui/components/curve) | preview |
 | `omui.ui.markdown` | [modules/projects/omui/components/markdown](../../modules/projects/omui/components/markdown) | stable |
 | `omui.ui.timeline` | [modules/projects/omui/components/timeline](../../modules/projects/omui/components/timeline) | stable |
 | `omui.lang` | [modules/projects/omui/lang](../../modules/projects/omui/lang) | stable |

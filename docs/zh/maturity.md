@@ -19,7 +19,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | mrender | 12 | 9 | 0 |
 | meng | 2 | 21 | 4 |
 | gongfu | 0 | 0 | 6 |
-| mlibs | 31 | 6 | 0 |
+| mlibs | 32 | 6 | 0 |
 | 例子 | 11 | 0 | 0 |
 | magent | 4 | 0 | 0 |
 | 构建插件（mcpp） | 1 | 0 | 0 |
@@ -192,6 +192,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | `mlibs.text.fonts.arabic` | [modules/content/text/fonts/arabic](../../modules/content/text/fonts/arabic) | 稳定 |
 | `mlibs.text.fonts.emoji` | [modules/content/text/fonts/emoji](../../modules/content/text/fonts/emoji) | 稳定 |
 | `mlibs.text.fonts.mono` | [modules/content/text/fonts/mono](../../modules/content/text/fonts/mono) | 稳定 |
+| `mlibs.text.fonts.math` | [modules/content/text/fonts/math](../../modules/content/text/fonts/math) | 稳定 |
 | `mcpplibs.mpal.devtools` | [modules/base/mpal/tools/devtools](../../modules/base/mpal/tools/devtools) | 稳定 |
 
 ### 例子

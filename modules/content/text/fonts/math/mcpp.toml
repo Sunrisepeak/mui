@@ -1,0 +1,25 @@
+# mlibs.text.fonts.math — a font's pack (D-214): Latin Modern Math, the face formulas are set in (design
+# 2026-12-20 §25.2, D-352): its OpenType MATH table (constants, glyph variants and assemblies) is what the
+# layout reads. Not a default font of the fallback chain: a program that sets formulas depends on this package
+# and carries the file in its `fonts/`; one that does not, does not.
+[package]
+namespace   = "mlibs.text.fonts"
+name        = "math"
+version     = "0.1.0"
+description = "A font for mlibs.text's formulas: Latin Modern Math, with its OpenType MATH table"
+license     = "LPPL-1.3c"  # the GUST Font License: an instance of the LPPL 1.3c (GUST-FONT-LICENSE.txt)
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "dependency: a distribution carries the font only when it depends on this (deploy is per package, not per feature)"
+kind = "runtime"
+
+[runtime]
+deploy = [
+    { from = "latinmodern-math.otf", to = "fonts" },
+    { from = "GUST-FONT-LICENSE.txt", to = "licenses/fonts" },
+    { from = "LPPL-1.3c.txt", to = "licenses/fonts" },
+    { from = "README-Latin-Modern-Math.txt", to = "licenses/fonts" },
+    { from = "MANIFEST-Latin-Modern-Math.txt", to = "licenses/fonts" },
+]

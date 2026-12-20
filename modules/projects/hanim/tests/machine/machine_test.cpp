@@ -1,0 +1,188 @@
+// hanim.machine (HA1, D-358): a statechart's states playing sources, handed over by eased crossfades — the weights
+// along a fade, an interrupted fade continuous in value and rate, layers apart, a play's time looped or held, any
+// instant sought again to the same bits, and the refusals with their way out.
+import std;
+import hanim.core;
+import hanim.machine;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace hm = hanim::machine;
+namespace sc = mlibs::statechart;
+using hanim::seconds;
+
+namespace {
+
+// A button: idle ⇄ hover on `hovered`, a 0.25 s smoothstep crossfade; hover → press on the trigger `press`, a cut;
+// press → hover after its 0.4 s clip, held at its end.
+struct Button {
+    std::shared_ptr<hm::Description> description;
+    sc::InputId hovered, press;
+    sc::StateId idle, hover, pressed;
+};
+
+Button button() {
+    sc::Builder b;
+    Button out;
+    out.hovered = b.boolean("hovered");
+    out.press = b.trigger("press");
+    out.idle = b.state("idle");
+    out.hover = b.state("hover");
+    out.pressed = b.state("pressed");
+    b.transition({.from = out.idle, .to = out.hover, .when = sc::Condition::is(out.hovered)});
+    b.transition({.from = out.hover, .to = out.idle, .when = !sc::Condition::is(out.hovered)});
+    b.transition({.from = out.hover, .to = out.pressed, .when = sc::Condition::fired(out.press)});
+    b.transition({.from = out.pressed, .to = out.hover, .after = sc::flicks(0.4)});
+    auto chart = b.build();
+    expect(chart.has_value()) << (chart ? "" : chart.error().text());
+    out.description = std::make_shared<hm::Description>();
+    out.description->chart = std::move(*chart);
+    out.description->plays = {std::nullopt, hm::Play{.source = 10}, hm::Play{.source = 11, .length = seconds{1.0}},
+                              hm::Play{.source = 12, .length = seconds{0.4}, .loop = false}};
+    out.description->blends = {hm::Blend{.fade = seconds{0.25}}, hm::Blend{.fade = seconds{0.25}}, hm::Blend{.fade = seconds{0}}, hm::Blend{.fade = seconds{0.1}}};
+    return out;
+}
+
+double weight_of(const hm::Machine& machine, std::uint32_t source) {
+    double total = 0;
+    for (const auto& s : machine.sources())
+        if (s.source == source) total += s.weight;
+    return total;
+}
+
+double sum_of(const hm::Machine& machine) {
+    double total = 0;
+    for (const auto& s : machine.sources()) total += s.weight;
+    return total;
+}
+
+}  // namespace
+
+UTest cases{"hanim machine", [] {
+    "a crossfade: the incoming state's weight along its ease, the outgoing's the rest, their times from their entries"_test = [] {
+        const Button m = button();
+        auto machine = hm::Machine::start(m.description);
+        expect(machine.has_value()) << (machine ? "" : machine.error().text());
+        if (!machine) return;
+        expect(eq(machine->sources().size(), std::size_t{1}) && machine->sources()[0].source == 10u);
+        machine->advance(seconds{1.0});
+        expect(machine->set(m.hovered, 1).has_value());
+        for (const double along : {0.0, 0.25, 0.5, 0.75, 1.0}) {
+            if (along > 0) machine->advance(seconds{0.25 / 4});
+            const double expected = hanim::ease::smoothstep(along);
+            expect(std::abs(weight_of(*machine, 11) - expected) < 1e-9) << along << ": " << weight_of(*machine, 11);
+            expect(std::abs(sum_of(*machine) - 1) < 1e-12);
+        }
+        expect(eq(machine->sources().size(), std::size_t{1})) << "the fade done, the outgoing state gone";
+        expect(std::abs(machine->sources()[0].time.count() - 0.25) < 1e-6) << "hover's clip from its entry";
+    };
+
+    "an interrupted fade blends on from the mix as it was: no jump in a weight, nor in its rate"_test = [] {
+        const Button m = button();
+        auto machine = *hm::Machine::start(m.description);
+        expect(machine.set(m.hovered, 1).has_value());
+        const double step = 1e-4;
+        machine.advance(seconds{0.1 - step});
+        const double before = weight_of(machine, 10);
+        machine.advance(seconds{step});
+        const double at = weight_of(machine, 10);
+        expect(machine.set(m.hovered, 0).has_value());  // back to idle at 0.1 s, hover half faded in
+        const double after_write = weight_of(machine, 10);
+        machine.advance(seconds{step});
+        const double after = weight_of(machine, 10);
+        expect(std::abs(after_write - at) < 1e-12) << "the write itself moves no weight";
+        const double rate_before = (at - before) / step, rate_after = (after - at) / step;
+        expect(std::abs(rate_after - rate_before) < 0.05 * std::abs(rate_before) + 1e-3) << rate_before << " then " << rate_after;
+        // Two idle entries and hover between them: three sources, summing to one.
+        expect(eq(machine.sources().size(), std::size_t{3}) && std::abs(sum_of(machine) - 1) < 1e-12);
+    };
+
+    "a cut, a dwell, a play held at its end"_test = [] {
+        const Button m = button();
+        auto machine = *hm::Machine::start(m.description);
+        expect(machine.set(m.hovered, 1).has_value());
+        machine.advance(seconds{1.0});
+        expect(machine.fire(m.press).has_value());
+        expect(eq(machine.sources().size(), std::size_t{1}) && machine.sources()[0].source == 12u) << "a cut: the pressed state alone";
+        machine.advance(seconds{0.35});
+        expect(std::abs(machine.sources()[0].time.count() - 0.35) < 1e-6);
+        machine.advance(seconds{0.1});  // the dwell falls due at 0.4 s: back to hover over 0.1 s
+        expect(machine.run().active(m.hover));
+        double held = -1;
+        for (const auto& s : machine.sources())
+            if (s.source == 12) held = s.time.count();
+        expect(std::abs(held - 0.4) < 1e-9) << "held at its end while it fades out: " << held;
+    };
+
+    "layers: each region of a parallel state crossfades its own child"_test = [] {
+        sc::Builder b;
+        const auto walk = b.boolean("walk"), aim = b.boolean("aim");
+        const auto body = b.parallel("body");
+        const auto legs = b.state("legs", body), arms = b.state("arms", body);
+        const auto stand = b.state("stand", legs), stride = b.state("stride", legs);
+        const auto rest = b.state("rest", arms), point = b.state("point", arms);
+        b.transition({.from = stand, .to = stride, .when = sc::Condition::is(walk)});
+        b.transition({.from = rest, .to = point, .when = sc::Condition::is(aim)});
+        auto chart = b.build();
+        expect(chart.has_value());
+        if (!chart) return;
+        auto description = std::make_shared<hm::Description>();
+        description->chart = std::move(*chart);
+        description->plays.resize(description->chart.states());
+        description->plays[stand.index] = hm::Play{.source = 1};
+        description->plays[stride.index] = hm::Play{.source = 2};
+        description->plays[rest.index] = hm::Play{.source = 3};
+        description->plays[point.index] = hm::Play{.source = 4};
+        description->layers = {legs, arms};
+        description->blend = {.fade = seconds{0.2}};
+        auto machine = *hm::Machine::start(description);
+        expect(machine.set(walk, 1).has_value());
+        machine.advance(seconds{0.1});
+        expect(std::abs(weight_of(machine, 2) - 0.5) < 1e-9 && std::abs(weight_of(machine, 3) - 1) < 1e-12) << "the arms untouched";
+        expect(machine.set(aim, 1).has_value());
+        machine.advance(seconds{0.1});
+        expect(std::abs(weight_of(machine, 2) - 1) < 1e-12 && std::abs(weight_of(machine, 4) - 0.5) < 1e-9);
+        for (const auto& s : machine.sources()) expect(s.layer == (s.source <= 2 ? 0 : 1));
+    };
+
+    "a machine is a function of its inputs' timeline: played twice the same bits, any instant sought again exactly"_test = [] {
+        const Button m = button();
+        const auto play = [&](std::vector<std::uint64_t>* frames) {
+            auto machine = *hm::Machine::start(m.description);
+            // Each frame: time on, then the writes at its instant, then the machine there (an instant's state holds
+            // every write at it).
+            for (int frame = 0; frame < 600; ++frame) {
+                machine.advance(seconds{1.0 / 120});
+                if (frame % 37 == 5) expect(machine.set(m.hovered, frame % 74 == 5 ? 1 : 0).has_value());
+                if (frame % 53 == 20) expect(machine.fire(m.press).has_value());
+                if (frames) frames->push_back(machine.digest());
+            }
+            return machine;
+        };
+        std::vector<std::uint64_t> frames;
+        auto machine = play(&frames);
+        expect(machine.digest() == play(nullptr).digest());
+        std::mt19937 order(11);
+        for (int visit = 0; visit < 200; ++visit) {
+            const int frame = static_cast<int>(order() % frames.size());
+            expect(machine.seek(seconds{(frame + 1) / 120.0}).has_value());
+            expect(machine.digest() == frames[static_cast<std::size_t>(frame)]) << "frame " << frame;
+        }
+    };
+
+    "a description that does not hold is refused, each with its way out"_test = [] {
+        const Button m = button();
+        auto wrong = std::make_shared<hm::Description>(*m.description);
+        wrong->layers = {m.idle};
+        auto refused = hm::Machine::start(wrong);
+        expect(!refused && refused.error().code == hm::Errc::layer && !refused.error().way().empty());
+        wrong = std::make_shared<hm::Description>(*m.description);
+        wrong->blends[0].fade = seconds{-1};
+        refused = hm::Machine::start(wrong);
+        expect(!refused && refused.error().code == hm::Errc::blend);
+        wrong = std::make_shared<hm::Description>(*m.description);
+        wrong->plays.resize(40);
+        refused = hm::Machine::start(wrong);
+        expect(!refused && refused.error().code == hm::Errc::table);
+    };
+}};

@@ -1215,6 +1215,53 @@ namespace hanim {
     [[nodiscard]] std::expected<FrameView, MorphFailure> sample_source(FrameBuffer output) const noexcept;
   };
 }
+== hanim.machine
+export import mlibs.statechart;
+namespace hanim::machine {
+  namespace sc = mlibs::statechart;
+  struct Play {
+    std::uint32_t source = 0;
+    double speed = 1;
+    std::optional<seconds> length;
+    bool loop = true;
+  };
+  struct Blend {
+    seconds fade{…};
+    Ease ease = ease::smoothstep;
+  };
+  struct Description {
+    sc::Chart chart;
+    std::vector<std::optional<Play>> plays;
+    std::vector<Blend> blends;
+    std::vector<sc::StateId> layers;
+    Blend blend;
+  };
+  enum class Errc : std::uint8_t { layer, table, blend };
+  constexpr mlibs::error::Description describe(Errc code) noexcept;
+  using Error = mlibs::error::Error<Errc>;
+  [[nodiscard]] std::expected<void, Error> check(const Description& description);
+  struct Source {
+    std::uint16_t layer = 0;
+    sc::StateId state{…};
+    std::uint32_t source = 0;
+    seconds time{…};
+    double weight = 0;
+  };
+  class Machine {
+    static constexpr std::size_t most = 8;
+    [[nodiscard]] static std::expected<Machine, Error> start(std::shared_ptr<const Description> description, sc::Retention retention = {…});
+    std::expected<void, sc::Error> set(sc::InputId input, double value);
+    std::expected<void, sc::Error> fire(sc::InputId trigger);
+    std::expected<void, sc::Error> send(sc::EventId event);
+    void advance(seconds by);
+    std::expected<void, sc::Error> seek(seconds at);
+    [[nodiscard]] seconds now() const noexcept;
+    [[nodiscard]] std::span<const Source> sources() const noexcept;
+    [[nodiscard]] const sc::Run& run() const noexcept;
+    [[nodiscard]] const Description& description() const noexcept;
+    [[nodiscard]] std::uint64_t digest() const noexcept;
+  };
+}
 == hanim.object
 export import hanim.core;
 export import mlibs.geom;

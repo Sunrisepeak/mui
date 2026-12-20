@@ -13,6 +13,7 @@ A composable, agent-native animation engine: one set of capabilities for UI anim
 | **Morphs across representations**: properties, contours, display lists and glyphs, as a function of time | stable | [path_morph_test](modules/visual/tests/path_morph_test.cpp) |
 | **Agent-native**: an agent plans, plays, seeks and reviews any frame without a GUI | preview | [stage_test](apps/hanim/tests/stage_test.cpp) |
 | **Forty recipes**, each sampled through its course | stable | [docs/recipes.md](docs/recipes.md) |
+| **State machines that are functions of their inputs' timeline**: states play what hanim plays, handed over by nested crossfades; any instant sought again to the same bits, an interrupted fade continuous in value and rate | preview | [machine_test](tests/machine/machine_test.cpp) |
 | **Formulas that change term by term**: a formula's parts are objects; between two formulas only what differs moves, aligned by structure | experimental | [formula_test](modules/math/tests/formula_test.cpp) |
 | **3D on the same timeline**: node transforms, materials and morph weights as channels; a moment draws the same bytes however it is reached, and a pixel names the part that put it there | experimental | [scene_test](modules/scene/tests/scene_test.cpp) |
 
@@ -27,7 +28,7 @@ sunrisepeak.hanim = { git = "https://github.com/Sunrisepeak/hanim", rev = "…" 
 
 | Directory | What it holds |
 |---|---|
-| [src](src) | The core, `sunrisepeak.hanim`: `core/` always; `object` to `engine` by default; `timeline`, `agent` by feature ([docs/engine.md](docs/engine.md)) |
+| [src](src) | The core, `sunrisepeak.hanim`: `core/` always; `object` to `engine` by default; `timeline`, `machine`, `agent` by feature ([docs/engine.md](docs/engine.md)) |
 | [modules](modules) | [visual](modules/visual), the bridge to mrender; [scene](modules/scene), the bridge to its 3D scenes; [math](modules/math), mathematical pictures; [rhi](modules/rhi), device kernels; [skeleton](modules/skeleton), skeletal animation |
 | [apps](apps) | [hanim](apps/hanim), the command: animation documents and timelines, checked, edited and rendered headless |
 | [tools](tools) | `hanim-devtools`, this repository's checks |
@@ -38,7 +39,7 @@ The engine is the subject `animation` (feature `agent`): observe, play, seek and
 
 ## Status
 
-Stable: the core, the engine, the timeline, the morphs, the recipes. Preview: skeletons, GPU batches, the command ([docs/status.md](docs/status.md)).
+Stable: the core, the engine, the timeline, the morphs, the recipes. Preview: skeletons, GPU batches, the command, state machines (`machine`, over the preview `mlibs.statechart`) ([docs/status.md](docs/status.md)).
 
 ### Known limitations
 

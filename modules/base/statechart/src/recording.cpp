@@ -54,8 +54,10 @@ std::expected<void, Error> Recording::write(Change change) {
     head_.clear_taken();  // the head is not read for its transitions: kept from growing
     const std::size_t total = dropped_ + changes_.size();
     if (total % retention_.every == 0) checkpoints_.push_back({change.at, total, head_});
-    // A cursor at or past this instant lacks it.
-    if (cursor_valid_ && cursor_.now() >= change.at) cursor_valid_ = false;
+    // A cursor past this instant lacks it; one at it stays good when it has every change before this one (its next
+    // seek applies this one, and its taken list then holds what this change took: a player writing at its present).
+    const std::size_t index = total - 1;
+    if (cursor_valid_ && (cursor_.now() > change.at || (cursor_.now() == change.at && cursor_next_ != index))) cursor_valid_ = false;
     forget_older();
     return {};
 }

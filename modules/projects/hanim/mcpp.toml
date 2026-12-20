@@ -14,7 +14,7 @@ repo = "https://github.com/Sunrisepeak/mui"
 primary-module = "hanim"  # `import hanim;`: the package is sunrisepeak.hanim, the product's module its own name
 maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "library: the animation engine every host and tool plays"
-lower = ["mlibs.dynamics"]  # lower-labelled parts it uses, each marked in its README
+lower = ["mlibs.dynamics", "mlibs.statechart"]  # lower-labelled parts it uses, each marked in its README
 kind = "runtime"
 agent = "subject"
 reexports = ["mlibs.math", "mlibs.utils"]  # what its interface re-exports (lint module-closure): the core's
@@ -34,8 +34,8 @@ mlibs.memory = { path = "../../base/memory" }
 mlibs.geom   = { path = "../../base/geom" }
 
 [test]
-# The timeline's tests are the package's (tests/timeline).
-features = ["timeline"]
+# The timeline's and the machines' tests are the package's (tests/timeline, tests/machine).
+features = ["timeline", "machine"]
 
 [features]
 default = ["engine"]
@@ -47,6 +47,9 @@ engine = { implies = ["program"], sources = ["src/engine/*.cppm", "src/engine/*.
 # The timeline every editor shares (module hanim.timeline): tracks of clips in exact time, edits that undo exactly,
 # its file. Not a default: its reader (mlibs.json, mlibs.xdef) stays out of the engine's closure.
 timeline = { sources = ["src/timeline/*.cppm", "src/timeline/*.cpp"] }
+# Animation state machines (module hanim.machine, D-358): mlibs.statechart's charts whose states play what hanim plays,
+# handed over by eased crossfades; seekable. Not a default: what a consumer of the engine alone links stays what it was.
+machine = { sources = ["src/machine/*.cppm", "src/machine/*.cpp"] }
 # The engine as an agent's subject (D-174, D-327): the operations' catalog (module hanim.control, generated from
 # hanim.ops.xdef.ts) and the stage among a process's subjects (module hanim.agent). What a consumer of the engine
 # alone links stays what it was.
@@ -56,6 +59,9 @@ agent = { implies = ["engine"], sources = ["src/agent/*.cppm", "src/agent/*.cpp"
 [feature-deps.engine]
 mlibs.dynamics   = { path = "../../base/dynamics" }
 mlibs.simulation = { path = "../../base/simulation" }
+
+[feature-deps.machine]
+mlibs.statechart = { path = "../../base/statechart" }
 
 [feature-deps.timeline]
 mlibs.json = { path = "../../base/json" }

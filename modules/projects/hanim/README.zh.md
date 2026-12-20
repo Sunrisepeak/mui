@@ -13,6 +13,7 @@
 | **跨表示形变**：属性、轮廓、显示列表、字形，都是时间的函数 | 稳定 | [path_morph_test](modules/visual/tests/path_morph_test.cpp) |
 | **Agent 原生**：Agent 不开 GUI 就能规划、播放、寻址并审查任意一帧 | 预览 | [stage_test](apps/hanim/tests/stage_test.cpp) |
 | **四十个配方**，每个都按全程采样验证 | 稳定 | [docs/recipes.md](docs/recipes.md) |
+| **状态机是输入时间线的函数**：状态播放 hanim 能播放的东西，以嵌套交叉淡化交接；任意时刻再次寻址到相同的位，打断的淡化在值与变化率上都连续 | 预览 | [machine_test](tests/machine/machine_test.cpp) |
 | **公式逐项变化**：公式的各部分都是对象；两个公式之间只有不同的项在动，并按结构对齐 | 实验 | [formula_test](modules/math/tests/formula_test.cpp) |
 | **三维在同一条时间线上**：节点变换、材质与变形权重都是通道；同一时刻无论怎样到达都画出相同的字节，像素能追到放下它的部件 | 实验 | [scene_test](modules/scene/tests/scene_test.cpp) |
 
@@ -27,7 +28,7 @@ sunrisepeak.hanim = { git = "https://github.com/Sunrisepeak/hanim", rev = "…" 
 
 | 目录 | 内容 |
 |---|---|
-| [src](src) | 核心包 `sunrisepeak.hanim`：`core/` 始终在；`object` 到 `engine` 默认开启；`timeline`、`agent` 按 feature 选择（[docs/engine.md](docs/engine.md)） |
+| [src](src) | 核心包 `sunrisepeak.hanim`：`core/` 始终在；`object` 到 `engine` 默认开启；`timeline`、`machine`、`agent` 按 feature 选择（[docs/engine.md](docs/engine.md)） |
 | [modules](modules) | [visual](modules/visual)：通向 mrender 的桥；[scene](modules/scene)：通向其三维场景的桥；[math](modules/math)：数学图形；[rhi](modules/rhi)：设备内核；[skeleton](modules/skeleton)：骨骼动画 |
 | [apps](apps) | [hanim](apps/hanim)：命令行，无头地检查、编辑、渲染动画文档与时间线 |
 | [tools](tools) | `hanim-devtools`：本仓库的检查 |
@@ -38,7 +39,7 @@ sunrisepeak.hanim = { git = "https://github.com/Sunrisepeak/hanim", rev = "…" 
 
 ## 状态
 
-稳定：核心、引擎、时间线、形变、配方。预览：骨骼、GPU 批量求值、命令行（[docs/status.md](docs/status.md)）。
+稳定：核心、引擎、时间线、形变、配方。预览：骨骼、GPU 批量求值、命令行、状态机（`machine`，建在预览级的 `mlibs.statechart` 上）（[docs/status.md](docs/status.md)）。
 
 ### 已知局限
 

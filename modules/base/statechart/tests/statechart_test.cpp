@@ -271,6 +271,18 @@ UTest cases{"statechart", [] {
         expect(eq(taken, static_cast<std::size_t>(after_zero)));
     };
 
+    "a player writing at its present: the cursor stays, and its next seek's taken list holds what the write took"_test = [] {
+        const Button m = button();
+        sc::Recording recording(m.chart);
+        expect(recording.seek(flicks(1)).has_value());
+        expect(recording.set(flicks(1), m.hovered, 1).has_value());
+        expect(recording.seek(flicks(1)).has_value());
+        expect(eq(recording.run().taken().size(), std::size_t{1}) && recording.run().taken()[0].at == flicks(1)) << "idle → hover, at the write";
+        expect(recording.fire(flicks(1), m.press).has_value());  // a second write at the same instant
+        expect(recording.seek(flicks(1)).has_value());
+        expect(eq(recording.run().taken().size(), std::size_t{1}) && recording.run().active(m.pressed));
+    };
+
     "a write before the latest change starts a new branch there"_test = [] {
         const Button m = button();
         sc::Recording recording(m.chart, {.every = 2});

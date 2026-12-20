@@ -84,6 +84,11 @@ struct DefaultFont {
 inline constexpr std::array<DefaultFont, 5> default_fonts{{
     {"Inter.ttf", ""}, {"NotoSansSC.ttf", "han"}, {"NotoSansArabic.ttf", "arabic"}, {"TwemojiMozilla.ttf", "emoji"}, {"JetBrainsMono.ttf", "mono"},
 }};
+// The packs outside the fallback chain: a program that takes one names its file (formulas: Latin Modern Math), found
+// as the chain's are (`FontCollection::default_file`).
+inline constexpr std::array<DefaultFont, 1> pack_fonts{{
+    {"latinmodern-math.otf", "math"},
+}};
 
 class FontCollection {
 public:

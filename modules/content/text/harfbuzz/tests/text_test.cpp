@@ -376,6 +376,15 @@ UTest cases{"text", [] {
         auto loaded = inter_only.add_defaults(dir);
         expect(loaded.has_value() && inter_only.face_count() == 1) << (loaded ? std::format("{} faces", inter_only.face_count()) : loaded.error());
         expect(!text::FontCollection::default_file("NotoSansSC.ttf", dir).has_value());
+        // A pack outside the chain is found as the chain's are: in a directory of packs (a checkout's fonts/), under
+        // its pack's name.
+        const auto packs = scratch_dir("text") / "packs";
+        std::filesystem::create_directories(packs / "math");
+        const auto math = text::FontCollection::default_file("latinmodern-math.otf");
+        expect(fatal(math.has_value())) << "Latin Modern Math beside this test (its dev-dependency mlibs.text.fonts.math)";
+        std::filesystem::copy_file(*math, packs / "math" / "latinmodern-math.otf", std::filesystem::copy_options::overwrite_existing);
+        const auto found = text::FontCollection::default_file("latinmodern-math.otf", packs);
+        expect(found.has_value() && *found == packs / "math" / "latinmodern-math.otf") << (found ? found->generic_string() : std::string("none"));
     };
 
     "fonts load from a directory whose name is not ASCII (Windows: not through the code page)"_test = [] {

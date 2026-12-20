@@ -92,6 +92,7 @@ namespace mlibs::text {
     std::string_view pack;
   };
   inline constexpr std::array<DefaultFont, 5> default_fonts{…};
+  inline constexpr std::array<DefaultFont, 1> pack_fonts{…};
   class FontCollection {
     FontCollection();
     explicit FontCollection(const Shaper& shaper);

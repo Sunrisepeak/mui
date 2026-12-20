@@ -181,22 +181,23 @@ std::filesystem::path FontCollection::default_directory() {
 
 std::optional<std::filesystem::path> FontCollection::default_file(std::string_view file, const std::filesystem::path& directory) {
     namespace os = mcpplibs::os;
-    const auto pack = std::ranges::find(default_fonts, file, &DefaultFont::file);
+    // The pack it comes in: the fallback chain's, or one outside it; empty: mlibs.text's own (or none known).
+    std::string_view pack;
+    if (const auto chain = std::ranges::find(default_fonts, file, &DefaultFont::file); chain != default_fonts.end()) pack = chain->pack;
+    else if (const auto other = std::ranges::find(pack_fonts, file, &DefaultFont::file); other != pack_fonts.end()) pack = other->pack;
     const auto in = [&](const std::filesystem::path& dir) -> std::optional<std::filesystem::path> {
         std::error_code ec;
         if (std::filesystem::is_regular_file(dir / file, ec)) return dir / file;
-        if (pack != default_fonts.end() && !pack->pack.empty() && std::filesystem::is_regular_file(dir / pack->pack / file, ec))
-            return dir / pack->pack / file;
+        if (!pack.empty() && std::filesystem::is_regular_file(dir / pack / file, ec)) return dir / pack / file;
         return std::nullopt;
     };
     if (auto found = in(directory)) return found;
-    // A pack the program did not take, in the checkout it was built in: only for the program's own fonts/ (under
-    // node too, whose file system is the machine's; a page's has no checkout).
     if (auto env = os::env::get("OMUI_FONTS"); env && !env->empty()) return std::nullopt;
     const auto program = program_directory();
     std::error_code ec;
-    if (pack == default_fonts.end() || pack->pack.empty() || !program || !std::filesystem::equivalent(directory, *program / "fonts", ec))
-        return std::nullopt;
+    // A pack the program did not take, in the checkout it was built in: only for the program's own fonts/ (under
+    // node too, whose file system is the machine's; a page's has no checkout).
+    if (pack.empty() || !program || !std::filesystem::equivalent(directory, *program / "fonts", ec)) return std::nullopt;
     return in(checkout_fonts());
 }
 

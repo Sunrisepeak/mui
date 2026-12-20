@@ -1229,14 +1229,31 @@ namespace hanim::machine {
     seconds fade{…};
     Ease ease = ease::smoothstep;
   };
+  struct Map {
+    enum class Kind : std::uint8_t { identity, range, curve };
+    Kind kind = Kind::identity;
+    double from0 = 0, from1 = 1;
+    double to0 = 0, to1 = 1;
+    Ease ease{…};
+    bool clamp = true;
+    [[nodiscard]] double apply(double input) const noexcept;
+    [[nodiscard]] std::optional<double> invert(double property) const noexcept;
+  };
+  struct Binding {
+    std::string property;
+    sc::InputId input{…};
+    Map map{…};
+    bool both_ways = false;
+  };
   struct Description {
     sc::Chart chart;
     std::vector<std::optional<Play>> plays;
     std::vector<Blend> blends;
     std::vector<sc::StateId> layers;
     Blend blend;
+    std::vector<Binding> bindings;
   };
-  enum class Errc : std::uint8_t { layer, table, blend };
+  enum class Errc : std::uint8_t { layer, table, blend, binding };
   constexpr mlibs::error::Description describe(Errc code) noexcept;
   using Error = mlibs::error::Error<Errc>;
   [[nodiscard]] std::expected<void, Error> check(const Description& description);
@@ -1255,6 +1272,8 @@ namespace hanim::machine {
     std::expected<void, sc::Error> send(sc::EventId event);
     void advance(seconds by);
     std::expected<void, sc::Error> seek(seconds at);
+    void bound(std::span<double> out) const noexcept;
+    std::expected<void, Error> property_changed(std::size_t binding, double value);
     [[nodiscard]] seconds now() const noexcept;
     [[nodiscard]] std::span<const Source> sources() const noexcept;
     [[nodiscard]] const sc::Run& run() const noexcept;

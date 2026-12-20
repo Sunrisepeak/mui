@@ -170,6 +170,43 @@ UTest cases{"hanim machine", [] {
         }
     };
 
+    "bindings (HA2): a property takes its input's mapped value at each safe point; both ways, its changes write the input back"_test = [] {
+        sc::Builder b;
+        const auto speed = b.number("speed"), open = b.boolean("open");
+        (void)b.state("still");
+        auto chart = b.build();
+        expect(chart.has_value());
+        if (!chart) return;
+        auto description = std::make_shared<hm::Description>();
+        description->chart = std::move(*chart);
+        description->bindings = {
+            {.property = "blur", .input = speed, .map = {.kind = hm::Map::Kind::range, .from0 = 0, .from1 = 10, .to0 = 0, .to1 = 8}},
+            {.property = "lean", .input = speed, .map = {.kind = hm::Map::Kind::curve, .from0 = 0, .from1 = 10, .to0 = -1, .to1 = 1, .ease = hanim::ease::smoothstep}, .both_ways = true},
+            {.property = "door", .input = open, .both_ways = true},
+        };
+        auto machine = *hm::Machine::start(description);
+        std::array<double, 3> values{};
+        expect(machine.set(speed, 2.5).has_value());
+        machine.bound(values);
+        expect(std::abs(values[0] - 2) < 1e-12 && std::abs(values[1] - (-1 + 2 * hanim::ease::smoothstep(0.25))) < 1e-12) << values[0] << " " << values[1];
+        expect(machine.set(speed, 40).has_value());
+        machine.bound(values);
+        expect(std::abs(values[0] - 8) < 1e-12) << "clamped at the stretch's end";
+        // Both ways: a person leans it to 0.3; the input follows, and the property reads back the same.
+        expect(machine.property_changed(1, 0.3).has_value());
+        machine.bound(values);
+        expect(std::abs(values[1] - 0.3) < 1e-12) << values[1];
+        expect(machine.run().value(speed) > 5 && machine.run().value(speed) < 10);
+        expect(machine.property_changed(2, 0.7).has_value() && machine.run().value(open) == 1) << "a boolean takes the nearer value";
+        const auto one_way = machine.property_changed(0, 3);
+        expect(!one_way && one_way.error().code == hm::Errc::binding && !one_way.error().way().empty());
+        // A two-way binding over a curve that turns back has no inverse: refused when started.
+        auto turning = std::make_shared<hm::Description>(*description);
+        turning->bindings[1].map.ease = hanim::ease::out_back;
+        const auto refused = hm::Machine::start(turning);
+        expect(!refused && refused.error().code == hm::Errc::binding);
+    };
+
     "a description that does not hold is refused, each with its way out"_test = [] {
         const Button m = button();
         auto wrong = std::make_shared<hm::Description>(*m.description);

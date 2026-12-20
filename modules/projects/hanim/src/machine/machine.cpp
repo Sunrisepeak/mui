@@ -52,7 +52,44 @@ bool entered_by(const sc::Chart& chart, std::size_t transition, sc::StateId stat
     return true;
 }
 
+// Whether an ease only rises over [0, 1] (sampled finely; the curves that overshoot or step back fail it).
+bool monotone(const Ease& ease) {
+    double last = ease(0.0);
+    for (int step = 1; step <= 1024; ++step) {
+        const double now = ease(step / 1024.0);
+        if (now < last) return false;
+        last = now;
+    }
+    return ease(1.0) > ease(0.0);
+}
+
 }  // namespace
+
+double Map::apply(double input) const noexcept {
+    if (kind == Kind::identity) return input;
+    double u = (input - from0) / (from1 - from0);
+    if (clamp || kind == Kind::curve) u = std::clamp(u, 0.0, 1.0);
+    const double shaped = kind == Kind::curve ? ease(u) : u;
+    return to0 + (to1 - to0) * shaped;
+}
+
+std::optional<double> Map::invert(double property) const noexcept {
+    if (kind == Kind::identity) return property;
+    if (to1 == to0) return std::nullopt;
+    double v = (property - to0) / (to1 - to0);
+    if (clamp || kind == Kind::curve) v = std::clamp(v, 0.0, 1.0);
+    double u = v;
+    if (kind == Kind::curve) {
+        // The ease rises (checked when bound both ways): its inverse by bisection, the same steps everywhere.
+        double low = 0, high = 1;
+        for (int step = 0; step < 60; ++step) {
+            const double middle = (low + high) / 2;
+            (ease(middle) < v ? low : high) = middle;
+        }
+        u = (low + high) / 2;
+    }
+    return from0 + (from1 - from0) * u;
+}
 
 std::expected<void, Error> check(const Description& description) {
     const sc::Chart& chart = description.chart;
@@ -69,6 +106,15 @@ std::expected<void, Error> check(const Description& description) {
     for (std::size_t index = 0; index < description.plays.size(); ++index)
         if (const auto& play = description.plays[index]; play && (!std::isfinite(play->speed) || (play->length && (!finite(*play->length) || play->length->count() <= 0))))
             return std::unexpected(Error{Errc::blend, std::format("the play of state {}", index)});
+    for (const Binding& binding : description.bindings) {
+        const std::string where = std::format("the binding of `{}`", binding.property);
+        if (binding.input.index >= chart.inputs() || chart.kind(binding.input) == sc::InputKind::trigger) return std::unexpected(Error{Errc::binding, where});
+        const Map& map = binding.map;
+        if (map.kind != Map::Kind::identity && (map.from0 == map.from1 || !std::isfinite(map.from0) || !std::isfinite(map.from1) || !std::isfinite(map.to0) || !std::isfinite(map.to1)))
+            return std::unexpected(Error{Errc::binding, where + ": its stretch"});
+        if (binding.both_ways && map.kind == Map::Kind::curve && !monotone(map.ease)) return std::unexpected(Error{Errc::binding, where + ": both ways over a curve that turns back"});
+        if (binding.both_ways && map.kind != Map::Kind::identity && map.to0 == map.to1) return std::unexpected(Error{Errc::binding, where + ": both ways onto one value"});
+    }
     return {};
 }
 
@@ -225,6 +271,24 @@ std::expected<void, sc::Error> Machine::seek(seconds at) {
     take(recording_.run().taken());
     now_ = to;
     sample();
+    return {};
+}
+
+void Machine::bound(std::span<double> out) const noexcept {
+    const auto& bindings = description_->bindings;
+    for (std::size_t index = 0; index < bindings.size() && index < out.size(); ++index) out[index] = bindings[index].map.apply(run().value(bindings[index].input));
+}
+
+std::expected<void, Error> Machine::property_changed(std::size_t index, double value) {
+    const auto& bindings = description_->bindings;
+    if (index >= bindings.size()) return std::unexpected(Error{Errc::binding, std::format("binding {} of {}", index, bindings.size())});
+    const Binding& binding = bindings[index];
+    if (!binding.both_ways) return std::unexpected(Error{Errc::binding, std::format("`{}` is bound one way: the input drives it", binding.property)});
+    auto input = binding.map.invert(value);
+    if (!input || !std::isfinite(value)) return std::unexpected(Error{Errc::binding, std::format("`{}` cannot take {}", binding.property, value)});
+    // A boolean takes the nearer of its two values.
+    if (description_->chart.kind(binding.input) == sc::InputKind::boolean) *input = *input >= 0.5 ? 1.0 : 0.0;
+    if (auto wrote = set(binding.input, *input); !wrote) return std::unexpected(Error{Errc::binding, wrote.error().text()});
     return {};
 }
 

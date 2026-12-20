@@ -43,15 +43,41 @@ struct Blend {
     Ease    ease = ease::smoothstep;
 };
 
+
+// A value mapped from an input to a property: as it is, by a range (linear, clamped or not), or by a range through a
+// curve (an eased stretch). Its inverse maps a property's value back to the input (a two-way binding): a range
+// always has one; a curve has one when it only rises (a monotone ease), else a two-way binding over it is refused.
+struct Map {
+    enum class Kind : std::uint8_t { identity, range, curve };
+    Kind   kind = Kind::identity;
+    double from0 = 0, from1 = 1;  // the input's stretch
+    double to0 = 0, to1 = 1;      // the property's
+    Ease   ease{};                // the curve's (kind `curve`)
+    bool   clamp = true;          // outside the input's stretch: held at its ends, or extended (a range)
+
+    [[nodiscard]] double apply(double input) const noexcept;
+    [[nodiscard]] std::optional<double> invert(double property) const noexcept;
+};
+
+// A property bound to an input (D-358): the property takes the mapped value at each safe point (a frame's boundary,
+// after the machine has advanced); bound both ways, a change to the property writes the input back.
+struct Binding {
+    std::string property;  // the host's name for it (a channel, a node's property, a signal)
+    sc::InputId input{};
+    Map         map{};
+    bool        both_ways = false;
+};
+
 struct Description {
     sc::Chart                        chart;
     std::vector<std::optional<Play>> plays;   // by state (its index); a state without one plays nothing itself
     std::vector<Blend>               blends;  // by transition (its index); one not given takes `blend`
     std::vector<sc::StateId>         layers;  // compound states, each crossfading its active child; the root when empty
     Blend                            blend;
+    std::vector<Binding>             bindings;
 };
 
-enum class Errc : std::uint8_t { layer, table, blend };
+enum class Errc : std::uint8_t { layer, table, blend, binding };
 
 constexpr mlibs::error::Description describe(Errc code) noexcept {
     using Kind = mlibs::error::Kind;
@@ -59,6 +85,9 @@ constexpr mlibs::error::Description describe(Errc code) noexcept {
         case Errc::layer: return {"machine.layer", Kind::invalid_argument, "a layer that is not a compound state of the chart", "name compound states (with children, not parallel) as layers"};
         case Errc::table: return {"machine.table", Kind::invalid_argument, "more plays or blends than the chart has states or transitions", "give one per state and one per transition at most"};
         case Errc::blend: return {"machine.blend", Kind::invalid_argument, "a negative or not finite fade, or a play's speed or length not finite", "give a fade of 0 or more seconds, a finite speed and length"};
+        case Errc::binding:
+            return {"machine.binding", Kind::invalid_argument, "a binding over an input the chart has not, a trigger, an empty stretch, or both ways over a curve that does not only rise",
+                    "bind a number or a boolean; give the input's stretch two different ends; bind both ways only over a range or a monotone ease"};
     }
     return {"machine.?", Kind::internal};
 }
@@ -93,6 +122,13 @@ public:
     void advance(seconds by);
     // Any kept instant, before or after the present: the run, the layers and their sources as they were there.
     std::expected<void, sc::Error> seek(seconds at);
+
+    // The bound properties' values at the present (the safe point after a write or an advance), in the bindings'
+    // order: `out` holds one per binding.
+    void bound(std::span<double> out) const noexcept;
+    // A bound property changed by someone else (a person's drag, another driver): its input written back at the
+    // present through the map's inverse. Refused for a one-way binding.
+    std::expected<void, Error> property_changed(std::size_t binding, double value);
 
     [[nodiscard]] seconds now() const noexcept { return seconds{mlibs::time::to_seconds(now_)}; }
     [[nodiscard]] std::span<const Source> sources() const noexcept { return sources_; }

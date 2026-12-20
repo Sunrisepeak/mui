@@ -1,6 +1,6 @@
 {
   "format": "showcase.bench.windows@0.1",
-  "about": "The game windows' frames on a real display (EN2; D-187: a frame's p99 within 8.3 ms on this class of machine, CPU and GPU both counted), run by `showcase-devtools bench windows --screen MONITOR`. Each window is built in the release profile (`dist`), opened on the monitor named (`--position`: the real pointer is not touched), given `setup` input once it has settled (keys, the button — the person's input, sent through its own agent endpoint, so the real keyboard and pointer are not used), then watched from outside its process for `span_ms` after `warm_ms`: DAMAGE gives each presented frame's time (the intervals between them), the process's processor time (mcpplibs.os) what it spends, nvidia-smi the share of the GPU's multiprocessors this process kept busy each second and the display's clocks. `repeat` input is sent every `every_ms` while it is measured. The window's own trace (`--profile`) says what its frame costs it, by the frame (the app's frame, the host's render and present): a diagnostic, named so in every report; SDL_GPU has no GPU timestamps (mlibs.rhi), so the GPU's per-frame time is the driver's mean, not a distribution. A scenario's `agents` are agents working beside the person, each on a connection of its own: its requests in turn, the next once the last is answered and `every_ms` has passed; their answers' times are reported beside the frames. An argument `{copy:REPOSITORY/PATH}` is a directory of the tree copied afresh for the launch.",
+  "about": "The game windows' frames on a real display (EN2; D-187: a frame's p99 within 8.3 ms on this class of machine, CPU and GPU both counted), run by `showcase-devtools bench windows --screen MONITOR`. Each window is built in the release profile (`dist`), opened on the monitor named (`--position`: the real pointer is not touched), given `setup` input once it has settled (keys, the button — the person's input, sent through its own agent endpoint, so the real keyboard and pointer are not used), then watched from outside its process for `span_ms` after `warm_ms`: DAMAGE gives each presented frame's time (the intervals between them), the process's processor time (mcpplibs.os) what it spends, nvidia-smi the share of the GPU's multiprocessors this process kept busy each second and the display's clocks. `repeat` input is sent every `every_ms` while it is measured. The window's own trace (`--profile`) says what its frame costs it, by the frame (the app's frame, the host's render and present): a diagnostic, named so in every report; SDL_GPU has no GPU timestamps (mlibs.rhi), so the GPU's per-frame time is the driver's mean, not a distribution. A scenario's `prepare` is an agent's requests sent once before the warm-up (an editor opened), each answered before the next and none failing. Its `agents` are agents working beside the person, each on a connection of its own: its requests in turn, the next once the last is answered and `every_ms` has passed; their answers' times are reported beside the frames. An argument `{copy:REPOSITORY/PATH}` is a directory of the tree copied afresh for the launch.",
   "warm_ms": 4000,
   "span_ms": 20000,
   "quiet_ms": 600,
@@ -319,6 +319,56 @@
                   "op": "changes",
                   "since": 0,
                   "limit": 50
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "timeline-designer",
+          "about": "the design 2026-12-20 §20 items 6–7 in a real window: the timeline designer (modules/plugins/animation, the plugin an agent wrote) opened below the preview over the examples' reel, one agent moving the reel's last clip every 50 ms (each move a timeline.edit the designer's rows follow), one reading its clips",
+          "args": [
+            "--plugins",
+            "{copy:mstudio/modules/modules/plugins}"
+          ],
+          "prepare": [
+            {
+              "op": "workbench.area.open",
+              "editor": "animation-timeline",
+              "of": "reel",
+              "side": "bottom",
+              "id": "designer"
+            }
+          ],
+          "agents": [
+            {
+              "every_ms": 50,
+              "requests": [
+                {
+                  "op": "timeline.edit",
+                  "file": "reel.timeline.xdef.json",
+                  "edit": "move",
+                  "track": 0,
+                  "clip": 2,
+                  "at_seconds": 7.5
+                },
+                {
+                  "op": "timeline.edit",
+                  "file": "reel.timeline.xdef.json",
+                  "edit": "move",
+                  "track": 0,
+                  "clip": 2,
+                  "at_seconds": 7.0
+                }
+              ]
+            },
+            {
+              "every_ms": 50,
+              "requests": [
+                {
+                  "op": "animation.timeline.clips",
+                  "of": "reel",
+                  "time": 1
                 }
               ]
             }

@@ -139,3 +139,7 @@ A 3D stage behind the plane: a crate turns through four keys by squad (`turn_thr
 Someone is typing: the bubble pops in, its dots blink in turn (`pop_in`, `blink`).
 
 ![typing-indicator](media/typing-indicator.strip.png)
+
+## A timeline
+
+`reel.timeline.xdef.json` places three of the examples one after another on a video track (`bounce`, `card-shuffle`, `confetti`; ten seconds at 30 frames a second). `hanim timeline.check --file examples/reel.timeline.xdef.json` reads it, `timeline.at` says what plays at a moment, and `timeline.edit` splits, trims and moves its clips. Meng Studio's timeline designer shows and edits it.

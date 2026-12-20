@@ -1096,6 +1096,7 @@ public:
     // What its requests' answers said: the time each took to its result (ms), those refused and those failed.
     std::vector<double> answered_ms;
     std::size_t refused = 0, failed = 0;
+    std::string first_error;  // the first refusal's or failure's code and text
     // What has arrived, read: each request's answer kept (an agent's); a refusal of the person's input said once.
     void drain() {
         while (true) {
@@ -1112,8 +1113,11 @@ public:
                     continue;
                 answered = true;
                 const std::string kind = record.value("kind", "");
-                if (kind == "error")
+                if (kind == "error") {
                     (record.value("code", "") == "refused" ? refused : failed) += 1;
+                    if (first_error.empty())
+                        first_error = std::format("{}: {}", record.value("code", ""), record.value("text", "").substr(0, 240));
+                }
                 if (kind == "result") {
                     answered_ms.push_back(ms_between(asked->second, Clock::now()));
                     sent_.erase(asked);
@@ -1527,6 +1531,7 @@ struct WindowScenario {
     std::string name, about;
     std::vector<std::string> args;    // besides the window's own
     std::vector<std::string> setup;   // input events (JSON objects), sent once the window has settled
+    std::vector<std::string> prepare;  // an agent's requests sent once before the warm-up, each answered before the next
     std::vector<std::string> repeat;  // input events sent every `every_ms` while measured
     int every_ms = 500;
     // Agents, each on a connection of its own, while measured: its requests in turn, the next sent once the last is
@@ -1558,6 +1563,7 @@ struct WindowRun {
     std::vector<double> frame_starts;                              // the trace's frames' beginnings (ms)
     std::vector<double> agent_ms;                                  // the agents' requests, each to its result (ms)
     std::size_t agent_sent = 0, agent_refused = 0, agent_failed = 0;
+    std::string agent_error;  // the first an agent's requests met (its code and text)
 };
 
 // A run's trace (Chrome JSON): the spans of the main thread's frames after `from_us`, and each frame's CPU work — its
@@ -1698,7 +1704,16 @@ WindowRun window_run(const fs::path& root, x11::Display& display, const WindowSi
             const fs::path to = work / "copies" / tag / from.filename();
             fs::remove_all(to, error);
             fs::create_directories(to.parent_path(), error);
+            error.clear();
+            if (!fs::is_directory(from, error)) {
+                out.failure = std::format("{}: no directory {} in the tree (a repository's own path, as system.repos.xdef.ts maps it)", arg, utf8(from));
+                return out;
+            }
             fs::copy(from, to, fs::copy_options::recursive, error);
+            if (error) {
+                out.failure = std::format("{}: not copied to {}: {}", arg, utf8(to), error.message());
+                return out;
+            }
             arg = utf8(to);
         }
     args.insert(args.end(), {"--position", std::format("{},{}", settings.monitor.x + 60, settings.monitor.y + 60), "--agent-dir", utf8(agents)});
@@ -1735,13 +1750,6 @@ WindowRun window_run(const fs::path& root, x11::Display& display, const WindowSi
     if (frames && frames->complete)
         out.start_ms = ms_between(started, *frames->complete);
     const std::uint64_t pid = program->id();
-    // Warm: the pipelines made, the caches filled, the GPU's clocks risen as far as the load makes them.
-    (void)watch.count(warm);
-    if (shoot) {
-        out.shot = utf8(work / "shots" / (tag + ".png"));
-        fs::create_directories(work / "shots", error);
-        (void)watch.save(out.shot);
-    }
     const auto where = watch.on_screen();
     if (where && (where->x < settings.monitor.x || where->y < settings.monitor.y || where->x >= settings.monitor.x + settings.monitor.width ||
                   where->y >= settings.monitor.y + settings.monitor.height)) {
@@ -1763,6 +1771,31 @@ WindowRun window_run(const fs::path& root, x11::Display& display, const WindowSi
         return joined;
     };
     const std::string repeated = join(scenario.repeat);
+    // What the scenario prepares as an agent (an editor opened…): each request answered before the next, none failing.
+    for (const std::string& request : scenario.prepare) {
+        if (auto sent = endpoint.request(request); !sent) {
+            out.failure = sent.error();
+            end();
+            return out;
+        }
+        const auto until = Clock::now() + milliseconds{5000};
+        while (endpoint.waiting() != 0 && Clock::now() < until) {
+            (void)watch.count(milliseconds{20});
+            endpoint.drain();
+        }
+        if (endpoint.waiting() != 0 || endpoint.failed + endpoint.refused != 0) {
+            out.failure = std::format("prepared {}: {}", request, endpoint.first_error.empty() ? std::string("no answer in 5 s") : endpoint.first_error);
+            end();
+            return out;
+        }
+    }
+    // Warm: the pipelines made, the caches filled, the GPU's clocks risen as far as the load makes them.
+    (void)watch.count(warm);
+    if (shoot) {
+        out.shot = utf8(work / "shots" / (tag + ".png"));
+        fs::create_directories(work / "shots", error);
+        (void)watch.save(out.shot);
+    }
     if (!scenario.setup.empty())
         if (auto sent = endpoint.input(join(scenario.setup)); !sent) {
             out.failure = sent.error();
@@ -1828,6 +1861,8 @@ WindowRun window_run(const fs::path& root, x11::Display& display, const WindowSi
         out.agent_ms.append_range(stream.answered_ms);
         out.agent_refused += stream.refused;
         out.agent_failed += stream.failed;
+        if (out.agent_error.empty())
+            out.agent_error = stream.first_error;
     }
     // Stopped before the readings: the trace is written as it ends.
     if (!scenario.repeat.empty() || !scenario.setup.empty())
@@ -1877,6 +1912,8 @@ int windows_run(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given
                 scenario.args.push_back(arg.get<std::string>());
             for (const auto& event : item.value("setup", json::array()))
                 scenario.setup.push_back(event.dump());
+            for (const auto& request : item.value("prepare", json::array()))
+                scenario.prepare.push_back(request.dump());
             for (const auto& event : item.value("repeat", json::array()))
                 scenario.repeat.push_back(event.dump());
             for (const auto& agent : item.value("agents", json::array())) {
@@ -2014,6 +2051,10 @@ int windows_run(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given
                     std::cout << std::format("  {:<6} {:<14} agents: {} sent, {} answered (p50 {:.2f} ms, p99 {:.2f} ms), {} refused, {} failed\n", side.series, scenario.name,
                                              run.agent_sent, run.agent_ms.size(), percentile(run.agent_ms, 0.5), percentile(run.agent_ms, 0.99), run.agent_refused,
                                              run.agent_failed);
+                    if (!run.agent_error.empty()) {
+                        sample["agent_error"] = run.agent_error;
+                        std::cout << std::format("  {:<6} {:<14} agents: the first error: {}\n", side.series, scenario.name, run.agent_error);
+                    }
                 }
                 if (!run.shot.empty())
                     sample["picture"] = run.shot;

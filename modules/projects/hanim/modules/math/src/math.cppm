@@ -14,6 +14,7 @@ export module hanim.math;
 
 import std;
 import mlibs.error;
+import mlibs.geom;
 export import hanim.library;
 export import :formula;
 
@@ -88,6 +89,12 @@ using MathFailure = mlibs::error::Error<MathError>;
 // number before a letter or a parenthesis multiplies it; ^ binds tighter than a sign before it (-x^2 is -(x^2)).
 using Function = std::function<double(double)>;
 [[nodiscard]] std::expected<Function, MathFailure> function_of(std::string_view text);
+// A function of x and y the same way (`sin(x)*cos(y)`): a surface's height (mlibs.geom's `surface`).
+using Function2 = std::function<double(double, double)>;
+[[nodiscard]] std::expected<Function2, MathFailure> function2_of(std::string_view text);
+// Three axes in space as one mesh about the origin, each a rod from −length to +length coloured by its corners
+// (x red, y green, z blue), for a 3D stage's coordinate system.
+[[nodiscard]] mlibs::geom::Mesh axes_mesh(double length = 2, double radius = 0.015);
 
 // x and y axes through the plane's origin (or its nearest edge), tipped with arrows, ticked at the ranges' steps:
 // parts `axes` (the root), `axis.x`, `axis.y`, `tip.x`, `tip.y`, `ticks.x`, `ticks.y`.

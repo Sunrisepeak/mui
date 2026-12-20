@@ -330,7 +330,7 @@ namespace {
 
 // An expression's tree: a node an operation on the ones before it.
 struct Term {
-    enum class Kind : std::uint8_t { number, x, add, subtract, multiply, divide, power, negate, call } kind = Kind::number;
+    enum class Kind : std::uint8_t { number, x, y, add, subtract, multiply, divide, power, negate, call } kind = Kind::number;
     double value = 0;
     std::size_t left = 0, right = 0;
     double (*function)(double) = nullptr;
@@ -338,7 +338,7 @@ struct Term {
 
 class ExpressionReader {
 public:
-    explicit ExpressionReader(std::string_view text) : text_(text) {}
+    ExpressionReader(std::string_view text, bool two) : text_(text), two_(two) {}
     std::expected<std::vector<Term>, MathFailure> read() {
         const auto root = sum();
         if (!root) return std::unexpected(root.error());
@@ -432,6 +432,7 @@ private:
         while (at_ < text_.size() && std::isalpha(static_cast<unsigned char>(text_[at_]))) ++at_;
         const std::string_view name = text_.substr(begin, at_ - begin);
         if (name == "x") return add({Term::Kind::x});
+        if (name == "y" && two_) return add({Term::Kind::y});
         if (name == "pi") return add({Term::Kind::number, std::numbers::pi});
         if (name == "e") return add({Term::Kind::number, std::numbers::e});
         constexpr std::array<std::pair<std::string_view, double (*)(double)>, 17> functions{{
@@ -445,7 +446,7 @@ private:
         const auto found = std::ranges::find(functions, name, &std::pair<std::string_view, double (*)(double)>::first);
         if (found == functions.end()) {
             at_ = begin;
-            return std::unexpected(fail("x, pi, e or a function (sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs floor ceil)"));
+            return std::unexpected(fail(std::format("{}, pi, e or a function (sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs floor ceil)", two_ ? "x, y" : "x")));
         }
         skip();
         if (at_ >= text_.size() || text_[at_] != '(') return std::unexpected(fail(std::format("`(` after {}", name)));
@@ -459,22 +460,24 @@ private:
     }
 
     std::string_view  text_;
+    bool              two_ = false;
     std::size_t       at_ = 0;
     std::vector<Term> terms_;
 };
 
-double evaluate(const std::vector<Term>& terms, std::size_t index, double x) {
+double evaluate(const std::vector<Term>& terms, std::size_t index, double x, double y) {
     const Term& term = terms[index];
     switch (term.kind) {
         case Term::Kind::number: return term.value;
         case Term::Kind::x: return x;
-        case Term::Kind::add: return evaluate(terms, term.left, x) + evaluate(terms, term.right, x);
-        case Term::Kind::subtract: return evaluate(terms, term.left, x) - evaluate(terms, term.right, x);
-        case Term::Kind::multiply: return evaluate(terms, term.left, x) * evaluate(terms, term.right, x);
-        case Term::Kind::divide: return evaluate(terms, term.left, x) / evaluate(terms, term.right, x);
-        case Term::Kind::power: return std::pow(evaluate(terms, term.left, x), evaluate(terms, term.right, x));
-        case Term::Kind::negate: return -evaluate(terms, term.left, x);
-        case Term::Kind::call: return term.function(evaluate(terms, term.left, x));
+        case Term::Kind::y: return y;
+        case Term::Kind::add: return evaluate(terms, term.left, x, y) + evaluate(terms, term.right, x, y);
+        case Term::Kind::subtract: return evaluate(terms, term.left, x, y) - evaluate(terms, term.right, x, y);
+        case Term::Kind::multiply: return evaluate(terms, term.left, x, y) * evaluate(terms, term.right, x, y);
+        case Term::Kind::divide: return evaluate(terms, term.left, x, y) / evaluate(terms, term.right, x, y);
+        case Term::Kind::power: return std::pow(evaluate(terms, term.left, x, y), evaluate(terms, term.right, x, y));
+        case Term::Kind::negate: return -evaluate(terms, term.left, x, y);
+        case Term::Kind::call: return term.function(evaluate(terms, term.left, x, y));
     }
     return std::numeric_limits<double>::quiet_NaN();
 }
@@ -482,10 +485,33 @@ double evaluate(const std::vector<Term>& terms, std::size_t index, double x) {
 }  // namespace
 
 std::expected<Function, MathFailure> function_of(std::string_view text) {
-    auto terms = ExpressionReader(text).read();
+    auto terms = ExpressionReader(text, false).read();
     if (!terms) return std::unexpected(terms.error());
     auto shared = std::make_shared<const std::vector<Term>>(std::move(*terms));
-    return Function([shared](double x) { return evaluate(*shared, shared->size() - 1, x); });
+    return Function([shared](double x) { return evaluate(*shared, shared->size() - 1, x, 0); });
+}
+
+std::expected<Function2, MathFailure> function2_of(std::string_view text) {
+    auto terms = ExpressionReader(text, true).read();
+    if (!terms) return std::unexpected(terms.error());
+    auto shared = std::make_shared<const std::vector<Term>>(std::move(*terms));
+    return Function2([shared](double x, double y) { return evaluate(*shared, shared->size() - 1, x, y); });
+}
+
+mlibs::geom::Mesh axes_mesh(double length, double radius) {
+    namespace linear = mlibs::math;
+    const auto one = [&](linear::Quat turn, linear::Vec4 colour) {
+        mlibs::geom::Mesh rod = mlibs::geom::cylinder(static_cast<float>(radius), static_cast<float>(2 * length), 12);
+        rod.colours.assign(rod.positions.size(), colour);
+        mlibs::geom::Mesh placed;
+        (void)mlibs::geom::append(placed, rod, linear::rotation(turn));
+        return placed;
+    };
+    constexpr float quarter = 1.5707963267948966f;
+    mlibs::geom::Mesh out = one(linear::Quat::about({0, 0, 1}, -quarter), {0.95f, 0.3f, 0.25f, 1});  // x, red
+    (void)mlibs::geom::append(out, one({}, {0.35f, 0.85f, 0.35f, 1}), linear::Mat4{});                // y, green
+    (void)mlibs::geom::append(out, one(linear::Quat::about({1, 0, 0}, quarter), {0.3f, 0.5f, 0.95f, 1}), linear::Mat4{});  // z, blue
+    return out;
 }
 
 }  // namespace hanim::math

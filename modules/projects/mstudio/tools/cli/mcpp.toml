@@ -57,3 +57,7 @@ programs = "directory"  # tests/cli/: one program, each file run and filtered as
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"
 omui.mcp       = { path = "../../../omui/tools/mcp" }
+# acceptance_test: the workbench's window headless, over hanim's documents (the design 2026-12-20 §20).
+omui.host.headless = { path = "../../../omui/host/headless" }
+omui.agent     = { path = "../../../omui/agent" }  # item 14: two agents over the window's endpoint
+mlibs.utils    = { path = "../../../../base/utils" }  # mlibs.hash: a picture's bytes hashed

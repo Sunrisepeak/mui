@@ -1,0 +1,377 @@
+// The first acceptance of the editor foundation (the design 2026-12-20 §20, the plan's A1), headless, over hanim's
+// documents served by their domain plugin alone (no view plugin of hanim's): the generic editors open them (item 2);
+// a person and two agents edit one document at once — different properties in parallel, a property the person
+// holds refused to an agent with when to try again, each undo one's own, an undo refused where another changed the
+// place since (item 3); the same requests replayed give the same text and pixels (item 4); a property set in the
+// panel and the same request sent as a command give the same text, the same fact and the same inverse (item 11).
+// Items 1, 12, 13 and 16 are the suites' (workbench_test, meng.agent's levels and governance tests, the editors'
+// governed and interface cases); items 5 and 14 are measured on the real window (the acceptance's ledger rows).
+import std;
+import mcpplibs.mtest;
+import mcpplibs.os;
+import meng.agent;
+import mlibs.hash;
+import mlibs.json;
+import mstudio.editors;
+import omui.host.headless;
+import omui.agent;
+import hanim.studio;
+import openas;
+
+using namespace mcpplibs::mtest;
+namespace agent = meng::agent;
+namespace editors = mstudio::editors;
+
+namespace {
+
+const std::filesystem::path examples =
+    std::filesystem::path(__FILE__).parent_path().parent_path().parent_path().parent_path().parent_path().parent_path() / "hanim" / "apps" / "hanim" / "examples";
+
+// A project of its own holding a copy of `bounce`, made anew each time.
+std::filesystem::path fresh() {
+    static int made = 0;
+    const auto directory = std::filesystem::temp_directory_path() / std::format("mstudio-acceptance-{}", ++made);
+    std::error_code ignored;
+    std::filesystem::remove_all(directory, ignored);
+    std::filesystem::create_directories(directory);
+    std::filesystem::copy_file(examples / "bounce.animation.xdef.json", directory / "bounce.animation.xdef.json");
+    return directory;
+}
+
+std::string text_of(const std::filesystem::path& directory) { return mcpplibs::os::fs::read(directory / "bounce.animation.xdef.json").value_or(""); }
+
+// hanim's documents as their domain plugin, the one plugin enabled.
+struct Domain final : mstudio::Plugin {
+    hanim::studio::Documents documents;
+    explicit Domain(const std::filesystem::path& directory) : documents(directory) {}
+    std::vector<agent::Subject*> subjects() override { return {&documents}; }
+};
+
+mstudio::Manifest domain_manifest() {
+    mstudio::Manifest manifest;
+    manifest.name = "hanim.documents";
+    manifest.version = {0, 1, 0};
+    manifest.role = mstudio::Role::domain;
+    manifest.tier = mstudio::Tier::builtin;
+    manifest.design = std::string(agent::design_protocol);
+    manifest.effects = {"read", "reversible"};
+    return manifest;
+}
+
+// What a request answered: its records, its data, its error's code and how it ended.
+struct Said {
+    std::string records, data, code;
+    bool done = false;
+};
+Said say(agent::Session& session, std::string_view line) {
+    Said out;
+    session.request(line, [&](std::string_view record) {
+        out.records += record;
+        out.records += '\n';
+        auto parsed = mlibs::json::Document::parse(record, "record");
+        if (!parsed) return;
+        const auto kind = parsed->root()["kind"].text().value_or("");
+        if (kind == "data") out.data = parsed->root()["data"].dump();
+        if (kind == "error") out.code = parsed->root()["code"].text().value_or("");
+        if (kind == "result") out.done = parsed->root()["exitCode"].integer().value_or(1) == 0;
+    });
+    return out;
+}
+
+// The workbench over the project, its editors in a window, and the books every participant shares.
+struct Desk {
+    std::filesystem::path project = fresh();
+    mstudio::PluginHost plugins;
+    std::unique_ptr<mstudio::Workbench> workbench;
+    std::unique_ptr<editors::Studio> studio;
+    mstudio::Governance rule{.access = std::make_shared<agent::control::Access>(agent::control::policy_of(agent::control::Level::edit, {})),
+                             .levels = std::make_shared<agent::control::Levels>(),
+                             .approvals = std::make_shared<agent::Approvals>(),
+                             .claims = std::make_shared<agent::Claims>(),
+                             .facts = std::make_shared<agent::Facts>(),
+                             .changes = std::make_shared<agent::Changes>(),
+                             .clock = [] { return 0.0; }};
+    double now = 0;
+    omui::Headless headless;
+    // Served to agents over an endpoint (`editors::attach`: the application's own books and governance), or governed
+    // by the books above with the agents' sessions in the process.
+    explicit Desk(const std::filesystem::path& endpoints = {})
+        : headless([&] {
+              omui::HeadlessOptions options;
+              options.size = {960, 560};
+              if (!endpoints.empty()) {
+                  options.level = omui::HeadlessLevel::session;
+                  options.app = "studio-acceptance";
+                  options.endpoint_directory = endpoints;
+              }
+              return options;
+          }()) {
+        plugins.add_builtin(domain_manifest(), [dir = project](const mstudio::Manifest&) { return std::make_unique<Domain>(dir); });
+        expect(fatal(plugins.enable("hanim.documents").has_value()));
+        rule.clock = [this] { return now; };
+        workbench = std::make_unique<mstudio::Workbench>(editors::first_layout("bounce"), plugins);
+        editors::add_editors(*workbench);
+        studio = std::make_unique<editors::Studio>(*workbench, plugins.subjects());
+        if (endpoints.empty()) {
+            workbench->govern(rule);
+            studio->share(rule);
+        } else {
+            editors::attach(*studio, headless.runtime());
+        }
+        headless.mount("main", editors::window(*studio));
+        headless.settle();
+    }
+    ~Desk() {
+        if (headless.endpoint()) editors::detach(*studio, headless.runtime());
+    }
+    // An agent's session on the same books.
+    agent::SubjectSession agent_session(std::string name) {
+        std::vector<agent::Subject*> subjects{workbench.get()};
+        std::ranges::copy(plugins.subjects(), std::back_inserter(subjects));
+        return agent::SubjectSession(std::move(subjects), {.access = rule.access, .actor = {openas::Kind::agent, std::move(name), {}}, .facts = rule.facts,
+                                                           .changes = rule.changes, .claims = rule.claims, .clock = [this] { return now; }, .approvals = rule.approvals,
+                                                           .levels = rule.levels});
+    }
+    omui::NodeId node(std::string_view id) {
+        omui::Runtime& runtime = headless.runtime();
+        std::vector<omui::NodeId> stack{runtime.root()};
+        while (!stack.empty()) {
+            const omui::NodeId at = stack.back();
+            stack.pop_back();
+            const std::string path = runtime.path(at);
+            if (path == id || path.ends_with(std::format("/{}", id))) return at;
+            std::ranges::copy(runtime.children(at), std::back_inserter(stack));
+        }
+        return {};
+    }
+    omui::Rect bounds(std::string_view id) {
+        const omui::NodeId found = node(id);
+        return headless.runtime().valid(found) ? headless.runtime().drawn_bounds(found) : omui::Rect{};
+    }
+    bool press(std::string_view id) {
+        const omui::Rect box = bounds(id);
+        if (box.width <= 0 || box.height <= 0) return false;
+        headless.click(omui::Point{box.x + box.width / 2, box.y + box.height / 2});
+        headless.settle();
+        return true;
+    }
+    // The person's hand on a node's middle: pressed, then moved `dx` across, frame by frame; let go by `release`.
+    omui::Point grab(std::string_view id) {
+        const omui::Rect box = bounds(id);
+        const omui::Point at{box.x + box.width / 2, box.y + box.height / 2};
+        headless.step({omui::PointerEvent{.kind = omui::PointerKind::down, .position = at, .button = omui::MouseButton::left, .buttons = 1}});
+        return at;
+    }
+    void drag_to(omui::Point at) { headless.step({omui::PointerEvent{.kind = omui::PointerKind::move, .position = at, .buttons = 1}}); }
+    void release(omui::Point at) {
+        headless.step({omui::PointerEvent{.kind = omui::PointerKind::up, .position = at, .button = omui::MouseButton::left, .buttons = 0}});
+        headless.settle();
+    }
+    // A point of the document's own (480 × 320) where the preview shows it, fitted and centred.
+    omui::Point shown(double x, double y) {
+        const omui::Rect box = bounds("preview.preview");
+        const float fit = std::min(box.width / 480.0f, box.height / 320.0f);
+        const float left = box.x + (box.width - 480 * fit) / 2, top = box.y + (box.height - 320 * fit) / 2;
+        return {left + static_cast<float>(x) * fit, top + static_cast<float>(y) * fit};
+    }
+};
+
+}  // namespace
+
+static UTest cases{"mstudio.acceptance", [] {
+    test("item 2: hanim's documents through their domain plugin alone — outline, properties, timeline, a pixel to its object") = [] {
+        Desk desk;
+        for (const std::string_view id : {"outline.outline.bounce", "outline.outline.bounce.objects.ball", "outline.outline.bounce.program", "outline.outline.bounce.program.0"})
+            expect(desk.bounds(id).width > 0) << id << ": objects and steps in the outline";
+        // A pixel of the ball (at [120, 70], radius 28) at the preview's moment: its object selected.
+        const omui::Point ball = desk.shown(120, 70);
+        desk.headless.click(ball);
+        desk.headless.settle();
+        expect(desk.workbench->selection(desk.studio->person()) == std::vector<std::string>{"bounce/objects/ball"}) << "the pixel's object selected";
+        // Its properties, one edited as its type is and written by the request the facet gives.
+        expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"properties","beside":"preview","side":"right","id":"props"})").done);
+        desk.headless.settle();
+        expect(desk.bounds("properties.props.fill").width > 0 && desk.bounds("properties.props.rotation").width > 0);
+        expect(desk.headless.runtime().perform(desk.node("properties.props.rotation"), "set_value", omui::Value{}.set("value", 30.0)));
+        desk.headless.settle();
+        expect(text_of(desk.project).contains(R"("rotation": 30)")) << text_of(desk.project);
+        // The timeline: its moment moves the document's preview.
+        expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"timeline","beside":"preview","side":"bottom","id":"tl"})").done);
+        desk.headless.settle();
+        expect(desk.headless.runtime().perform(desk.node("timeline.tl.moment"), "set_value", omui::Value{}.set("value", 1.0)));
+        desk.headless.settle();
+        bool moved = false;
+        for (const mstudio::Area* each : mstudio::areas_of(desk.workbench->layout()))
+            if (each->id == "preview") moved = each->state.contains("\"time\":1");
+        expect(moved) << "the preview's moment is the timeline's";
+    };
+
+    test("item 3: a person and two agents at once — parallel properties, a held property refused with retry_after, each undo one's own") = [] {
+        Desk desk;
+        auto first = desk.agent_session("first");
+        auto second = desk.agent_session("second");
+        expect(desk.press("outline.outline.bounce.objects.ball"));
+        expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"properties","beside":"preview","side":"right","id":"props"})").done);
+        desk.headless.settle();
+        // The person drags the ball's rotation across its field (synthesized input): the property is held meanwhile.
+        const omui::Point grabbed = desk.grab("properties.props.rotation");
+        const omui::Point dragged{grabbed.x + 20, grabbed.y};
+        desk.drag_to({grabbed.x + 10, grabbed.y});
+        desk.drag_to(dragged);
+        // Meanwhile: another property of the same ball, and another object, go through at once.
+        expect(say(first, R"({"op":"document.set","node":"bounce/objects/ball","property":"fill","value":"#3366ff"})").done);
+        expect(say(second, R"({"op":"document.set","node":"bounce/objects/star","property":"fill","value":"#ff00aa"})").done);
+        // The held property: refused, with who holds it and when to try again.
+        const Said held = say(second, R"({"op":"document.set","node":"bounce/objects/ball","property":"rotation","value":90})");
+        expect(!held.done && held.code == "refused" && held.data.contains("retry_after") && held.data.contains("person:you")) << held.records;
+        // The person lets go: their value written (20 px, five steps of 0.1), the property free.
+        desk.release(dragged);
+        expect(text_of(desk.project).contains(R"("rotation": 0.5)")) << text_of(desk.project);
+        desk.now += 3;  // past a gesture's lease, whatever was left
+        // Each undo is one's own: the second agent's star, then the first's ball fill; the person's rotation stays.
+        expect(say(second, R"({"op":"undo"})").done);
+        expect(!text_of(desk.project).contains("#ff00aa") && text_of(desk.project).contains("#3366ff")) << "the second's step alone taken back";
+        expect(say(first, R"({"op":"undo"})").done);
+        expect(!text_of(desk.project).contains("#3366ff") && text_of(desk.project).contains(R"("rotation": 0.5)")) << "the first's step alone taken back";
+        // Where another changed the place since, the undo is refused with a way out.
+        expect(say(first, R"({"op":"document.set","node":"bounce/objects/ball","property":"scale","value":2})").done);
+        expect(desk.studio->ask(R"({"op":"document.set","node":"bounce/objects/ball","property":"scale","value":3})").done);
+        const Said refused = say(first, R"({"op":"undo"})");
+        expect(!refused.done && refused.code == "refused" && refused.records.contains("\"next\"")) << refused.records;
+    };
+
+    test("item 14: while a person drags, two agents over the endpoint are answered at every safe point; their latency") = [] {
+        omui::agent::install();
+        const auto endpoints = std::filesystem::temp_directory_path() / "mstudio-acceptance-endpoint";
+        std::error_code ignored;
+        std::filesystem::remove_all(endpoints, ignored);
+        std::filesystem::create_directories(endpoints);
+        Desk desk(endpoints);
+        if (!desk.headless.endpoint()) return skip("local endpoints are not served here");
+        expect(desk.press("outline.outline.bounce.objects.ball"));
+        expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"properties","beside":"preview","side":"right","id":"props"})").done);
+        desk.headless.settle();
+        const omui::Point grabbed = desk.grab("properties.props.rotation");
+        desk.drag_to({grabbed.x + 8, grabbed.y});
+        // Two agents, each its own connection, each a request at a time: the ball's rotation the person holds
+        // (refused, with when to try again), then the star's fill (applied).
+        std::atomic<bool> stop = false;
+        struct Kept {
+            std::vector<double> seconds;
+            std::size_t applied = 0, refused = 0, other = 0;
+        };
+        std::array<Kept, 2> kept;
+        const auto agent_loop = [&](std::size_t which) {
+            auto client = omui::agent::Client::connect("studio-acceptance", endpoints);
+            if (!client) return;
+            for (std::size_t asked = 0; !stop.load(); ++asked) {
+                const std::string line = asked % 2 == 0
+                    ? std::format(R"({{"op":"document.set","node":"bounce/objects/ball","property":"rotation","value":{},"actor":"agent:a{}"}})", asked, which)
+                    : std::format(R"({{"op":"document.set","node":"bounce/objects/star","property":"fill","value":"#{:02x}2266","actor":"agent:a{}"}})", asked % 256, which);
+                const auto request = omui::parse_json(line);
+                if (!request) return;
+                const auto began = std::chrono::steady_clock::now();
+                const auto records = client->call(*request, std::chrono::seconds(5));
+                kept[which].seconds.push_back(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count());
+                std::string said;
+                for (const omui::Value& record : records) said += record.json();
+                if (said.contains(R"("exitCode":0)")) ++kept[which].applied;
+                else if (said.contains("retry_after")) ++kept[which].refused;
+                else ++kept[which].other;
+            }
+        };
+        std::jthread one(agent_loop, 0), two(agent_loop, 1);
+        // The person drags for two seconds' frames at 120 a second, back and forth across the field: the property held.
+        constexpr int frames = 240;
+        std::vector<double> frame_seconds;
+        auto next = std::chrono::steady_clock::now();
+        for (int frame = 0; frame < frames; ++frame) {
+            const auto began = std::chrono::steady_clock::now();
+            desk.drag_to({grabbed.x + 8 + static_cast<float>(frame % 40), grabbed.y});
+            frame_seconds.push_back(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count());
+            next += std::chrono::microseconds(8333);
+            std::this_thread::sleep_until(next);
+        }
+        stop = true;
+        // A last few frames answer what is still waiting.
+        for (int frame = 0; frame < 8; ++frame) desk.headless.step();
+        one.join();
+        two.join();
+        desk.release({grabbed.x + 8, grabbed.y});
+        std::vector<double> all;
+        for (const Kept& each : kept) all.append_range(each.seconds);
+        std::ranges::sort(all);
+        expect(fatal(all.size() > 100)) << all.size() << " requests answered";
+        const double p50 = all[all.size() / 2], p99 = all[std::min(all.size() - 1, all.size() * 99 / 100)];
+        for (std::size_t which = 0; which < kept.size(); ++which) {
+            expect(kept[which].seconds.size() >= frames / 4) << std::format("agent {} was answered {} times in {} frames", which, kept[which].seconds.size(), frames);
+            expect(kept[which].applied > 0 && kept[which].refused > 0 && kept[which].other == 0)
+                << std::format("agent {}: {} applied, {} refused with retry_after, {} else", which, kept[which].applied, kept[which].refused, kept[which].other);
+        }
+        metric("agent.latency.p50", p50, "s");
+        metric("agent.latency.p99", p99, "s");
+        metric("agent.requests", static_cast<double>(all.size()), "1");
+        // The headless frame here is the reference renderer's, in a debug build: what bounds the latency in this run.
+        std::ranges::sort(frame_seconds);
+        metric("frame.p50", frame_seconds[frame_seconds.size() / 2], "s");
+        metric("frame.p99", frame_seconds[frame_seconds.size() * 99 / 100], "s");
+        std::println("item 14: {} requests from two agents in {} frames while the person dragged; latency p50 {:.2f} ms, p99 {:.2f} ms; the frame p50 {:.2f} ms, "
+                     "p99 {:.2f} ms (headless, the CPU reference renderer)",
+                     all.size(), frames, p50 * 1000, p99 * 1000, frame_seconds[frame_seconds.size() / 2] * 1000, frame_seconds[frame_seconds.size() * 99 / 100] * 1000);
+    };
+
+    test("item 4: the same requests replayed give the same text byte for byte and the same preview pixels") = [] {
+        constexpr std::array<std::string_view, 4> requests{
+            R"({"op":"document.set","node":"bounce/objects/ball","property":"fill","value":"#22aa66"})",
+            R"({"op":"document.set","node":"bounce/objects/star","property":"scale","value":0.6})",
+            R"({"op":"document.set","node":"bounce/objects/ball","property":"rotation","value":15})",
+            R"({"op":"document.set","node":"bounce/objects/box","property":"hidden","value":false})",
+        };
+        std::array<std::string, 2> texts;
+        std::array<std::uint64_t, 2> hashes{};
+        for (std::size_t run = 0; run < 2; ++run) {
+            const auto project = fresh();
+            hanim::studio::Documents documents(project);
+            agent::SubjectSession session({&documents}, {.actor = {openas::Kind::agent, "replayer", {}}});
+            for (const std::string_view request : requests) expect(say(session, request).done) << request;
+            texts[run] = text_of(project);
+            const auto picture = documents.preview({.at = "bounce", .time = 0.8, .format = std::string(agent::rgba8), .scale = 1});
+            expect(fatal(picture.has_value()));
+            hashes[run] = mlibs::hash::fnv1a(picture->bytes);
+        }
+        expect(texts[0] == texts[1]) << "the text, byte for byte";
+        expect(hashes[0] == hashes[1]) << "the preview's pixels";
+    };
+
+    test("item 11: one write path — the panel and the command give the same text, the same fact and the same inverse") = [] {
+        // The panel: the person sets the ball's scale in the properties editor.
+        Desk panel;
+        expect(panel.press("outline.outline.bounce.objects.ball"));
+        expect(panel.studio->ask(R"({"op":"workbench.area.open","editor":"properties","beside":"preview","side":"right","id":"props"})").done);
+        panel.headless.settle();
+        expect(panel.headless.runtime().perform(panel.node("properties.props.scale"), "set_value", omui::Value{}.set("value", 1.5)));
+        panel.headless.settle();
+        // The command: the same operation by its name, as `mstudio`'s command line or an agent sends it.
+        const auto project = fresh();
+        hanim::studio::Documents documents(project);
+        auto facts = std::make_shared<agent::Facts>();
+        auto book = std::make_shared<agent::Changes>();
+        agent::SubjectSession command({&documents}, {.actor = {openas::Kind::person, "you", {}}, .facts = facts, .changes = book, .command_line = true});
+        expect(say(command, R"({"op":"document.set","node":"bounce/objects/ball","property":"scale","value":1.5})").done);
+        expect(text_of(panel.project) == text_of(project)) << "the same text";
+        const auto by_panel = panel.rule.facts->read({.limit = 256});
+        const auto by_command = facts->read({.limit = 256});
+        const auto written = [](const std::vector<agent::Fact>& kept) {
+            return std::ranges::find_if(kept, [](const agent::Fact& fact) { return fact.operation == "document.set"; });
+        };
+        const auto one = written(by_panel), two = written(by_command);
+        expect(fatal(one != by_panel.end() && two != by_command.end()));
+        expect(one->subject == two->subject && one->effect == two->effect && one->outcome == two->outcome && one->request == two->request &&
+               openas::format(one->actor) == openas::format(two->actor))
+            << one->request << " / " << two->request;
+        const auto panel_changes = panel.rule.changes->read({.since = 0, .subject = "document", .at = {}, .limit = 64});
+        const auto command_changes = book->read({.since = 0, .subject = "document", .at = {}, .limit = 64});
+        expect(fatal(!panel_changes.empty() && !command_changes.empty()));
+        expect(panel_changes.back().undo == command_changes.back().undo && !command_changes.back().undo.empty()) << command_changes.back().undo;
+    };
+}};

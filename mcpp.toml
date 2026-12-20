@@ -35,6 +35,7 @@ members = [
     "modules/base/geom",
     "modules/base/image",
     "modules/base/json",
+    "modules/base/lottie",
     "modules/base/project",
     "modules/base/ts",
     "modules/base/xdef",

@@ -1,0 +1,32 @@
+# mlibs.lottie — Lottie animations as data: the model of the Lottie Animation Community's
+# specification (1.0.1, the ratified subset, with its JSON Schema), the features players share
+# beyond it read into the same model and marked, members the model does not know kept and written
+# back. Reading is mlibs.json's, so every problem has its JSON pointer. The format alone: hanim
+# maps the model to its objects (its `lottie` feature), assets, sites and tools read it too.
+[package]
+namespace   = "mlibs"
+name        = "lottie"
+version     = "0.1.0"
+description = "Lottie animations as data: the specification's model, reading and writing with unknown members kept, problems at JSON pointers"
+license     = "Apache-2.0"
+platforms   = ["linux", "macos", "windows", "emscripten"]
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "closure: the format below every engine that reads it (hanim's mapping, the asset importer, the benchmarks): JSON alone, no renderer, animation engine or text layout, held by mlibs' closure entry"
+reexports = ["mlibs.json"]  # what its interface re-exports (lint module-closure): problems are mlibs.json's
+kind = "module"
+agent = { library = "an animation is data: its JSON, the model read from it and the problems at their pointers; an agent reads and writes them through the catalog of the domain that imports it" }
+
+[targets.mlibs-lottie]
+kind = "lib"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp"]
+
+[dependencies]
+mlibs.json = { path = "../json" }  # documents with pointers; problems at line and column
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.6"

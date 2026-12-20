@@ -43,6 +43,8 @@ export default defineProject({
             { package: "mlibs.dynamics", only: ["mlibs.dynamics", "mlibs.utils"] },
             // the state machine kernel (D-358): below every domain, the small tools alone
             { package: "mlibs.statechart", only: ["mlibs.statechart", "mlibs.utils"] },
+            // the Lottie format (D-359, D-377): below every engine, JSON alone — no renderer, animation engine or text layout
+            { package: "mlibs.lottie", only: ["mlibs.lottie", "mlibs.json"] },
         ],
     },
 });

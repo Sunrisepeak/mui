@@ -51,6 +51,7 @@ namespace mlibs::text {
 namespace mlibs::text {
   using FaceId = std::uint32_t;
   struct Shaper;
+  class ShaperFace;
   class ShaperFont;
   struct FontRef {
     std::uint32_t id = 0;
@@ -134,6 +135,7 @@ namespace mlibs::text {
     [[nodiscard]] std::vector<ColorLayer> color_layers(FontRef font, std::uint32_t glyph) const;
     [[nodiscard]] const Shaper* shaper() const noexcept;
     [[nodiscard]] const ShaperFont* shaper_font(FontRef font) const noexcept;
+    [[nodiscard]] const ShaperFace* shaper_face(FaceId face) const noexcept;
   };
 }
 == mlibs.text.api:paragraph
@@ -290,8 +292,42 @@ namespace mlibs::text {
 }
 == mlibs.text.api:shaper
 namespace mlibs::text {
+  enum class MathConstant : std::uint8_t { script_percent_scale_down, script_script_percent_scale_down, delimited_sub_formula_min_height, display_operator_min_height, math_leading, axis_height, accent_base_height, flattened_accent_base_height, subscript_shift_down, subscript_top_max, subscript_baseline_drop_min, superscript_shift_up, superscript_shift_up_cramped, superscript_bottom_min, superscript_baseline_drop_max, sub_superscript_gap_min, superscript_bottom_max_with_subscript, space_after_script, upper_limit_gap_min, upper_limit_baseline_rise_min, lower_limit_gap_min, lower_limit_baseline_drop_min, stack_top_shift_up, stack_top_display_style_shift_up, stack_bottom_shift_down, stack_bottom_display_style_shift_down, stack_gap_min, stack_display_style_gap_min, stretch_stack_top_shift_up, stretch_stack_bottom_shift_down, stretch_stack_gap_above_min, stretch_stack_gap_below_min, fraction_numerator_shift_up, fraction_numerator_display_style_shift_up, fraction_denominator_shift_down, fraction_denominator_display_style_shift_down, fraction_numerator_gap_min, fraction_num_display_style_gap_min, fraction_rule_thickness, fraction_denominator_gap_min, fraction_denom_display_style_gap_min, skewed_fraction_horizontal_gap, skewed_fraction_vertical_gap, overbar_vertical_gap, overbar_rule_thickness, overbar_extra_ascender, underbar_vertical_gap, underbar_rule_thickness, underbar_extra_descender, radical_vertical_gap, radical_display_style_vertical_gap, radical_rule_thickness, radical_extra_ascender, radical_kern_before_degree, radical_kern_after_degree, radical_degree_bottom_raise_percent, };
+  inline constexpr std::size_t math_constant_count = 56;
+  enum class MathCorner : std::uint8_t { top_right, top_left, bottom_right, bottom_left };
+  struct GlyphVariant {
+    std::uint32_t glyph = 0;
+    std::int32_t advance = 0;
+  };
+  struct GlyphPart {
+    std::uint32_t glyph = 0;
+    std::int32_t start_connector = 0, end_connector = 0, full_advance = 0;
+    bool extender = false;
+  };
+  struct GlyphAssembly {
+    std::int32_t italic_correction = 0;
+    std::vector<GlyphPart> parts;
+  };
+  struct GlyphBox {
+    std::int32_t advance = 0;
+    std::int32_t left = 0, right = 0, bottom = 0, top = 0;
+  };
+  class ShaperMath {
+    virtual ~ShaperMath() = default;
+    [[nodiscard]] virtual std::int32_t constant(MathConstant which) const = 0;
+    [[nodiscard]] virtual std::int32_t italic_correction(std::uint32_t glyph) const = 0;
+    [[nodiscard]] virtual std::optional<std::int32_t> top_accent_attachment(std::uint32_t glyph) const = 0;
+    [[nodiscard]] virtual bool extended_shape(std::uint32_t glyph) const = 0;
+    [[nodiscard]] virtual std::int32_t kern(std::uint32_t glyph, MathCorner corner, std::int32_t height) const = 0;
+    [[nodiscard]] virtual std::vector<GlyphVariant> variants(std::uint32_t glyph, bool vertical) const = 0;
+    [[nodiscard]] virtual std::optional<GlyphAssembly> assembly(std::uint32_t glyph, bool vertical) const = 0;
+    [[nodiscard]] virtual std::int32_t min_connector_overlap() const = 0;
+  };
   class ShaperFace {
     virtual ~ShaperFace() = default;
+    [[nodiscard]] virtual const ShaperMath* math() const;
+    [[nodiscard]] virtual std::uint32_t glyph(char32_t) const;
+    [[nodiscard]] virtual GlyphBox box(std::uint32_t) const;
     [[nodiscard]] virtual bool covers(char32_t code_point) const = 0;
     [[nodiscard]] virtual std::span<const std::uint8_t> bytes() const = 0;
     [[nodiscard]] virtual std::size_t held() const = 0;

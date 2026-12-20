@@ -18,6 +18,7 @@ using FaceId = std::uint32_t;
 
 // The shaper a collection reads its faces with, and a font as it made it (:shaper).
 struct Shaper;
+class ShaperFace;
 class ShaperFont;
 
 // A face at a weight and slant, interned by its collection: what shaping and
@@ -179,6 +180,8 @@ public:
     [[nodiscard]] const Shaper* shaper() const noexcept;
     // A font as its shaper made it, for that shaper's own units (null: a reference this collection never made).
     [[nodiscard]] const ShaperFont* shaper_font(FontRef font) const noexcept;
+    // A face as its shaper read it (its MATH table, its glyphs' boxes); null: an id this collection does not have.
+    [[nodiscard]] const ShaperFace* shaper_face(FaceId face) const noexcept;
 
 private:
     struct Impl;

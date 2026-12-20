@@ -118,6 +118,7 @@ std::optional<FaceInfo> describe(hb_face_t* face) {
 // ── Face ──
 
 Face::~Face() {
+    if (plain_) hb_font_destroy(plain_);
     if (unicodes_) hb_set_destroy(unicodes_);
     if (face_) hb_face_destroy(face_);
     if (blob_) hb_blob_destroy(blob_);

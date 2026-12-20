@@ -139,7 +139,19 @@ public:
             value.kind);
     }
 
-    void layer(const Layer& value) {
+    // A matte's source marked `td`, as players mark it, beside the specification's `tp` naming it,
+    // is the specification's practice (its own example does so); `td` alone is the older
+    // convention.
+    void layers(const std::vector<Layer>& list) {
+        std::vector<int> sources;
+        for (const auto& item : list)
+            if (item.matte_parent)
+                sources.push_back(*item.matte_parent);
+        for (const auto& item : list)
+            layer(item, item.index && std::ranges::contains(sources, *item.index));
+    }
+
+    void layer(const Layer& value, bool named_as_matte) {
         if (std::holds_alternative<TextLayer>(value.kind))
             note(value.at, "text layer");
         if (std::holds_alternative<UnknownLayer>(value.kind))
@@ -148,7 +160,7 @@ public:
             note(value.at, "blend mode");
         if (value.three_d.value_or(false))
             note(value.at, "3D layer");
-        if (value.matte_target.value_or(false))
+        if (value.matte_target.value_or(false) && !named_as_matte)
             note(value.at, "matte target (td)");
         if (value.transform)
             transform(*value.transform);
@@ -189,11 +201,9 @@ std::vector<Beyond> beyond_specification(const Animation& animation) {
         if (std::holds_alternative<UnknownAsset>(asset.kind))
             walker.note(asset.at, "an asset of a kind the specification does not name");
         if (const auto* precomposition = std::get_if<Precomposition>(&asset.kind))
-            for (const auto& layer : precomposition->layers)
-                walker.layer(layer);
+            walker.layers(precomposition->layers);
     }
-    for (const auto& layer : animation.layers)
-        walker.layer(layer);
+    walker.layers(animation.layers);
     return std::move(walker.found);
 }
 

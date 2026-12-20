@@ -7,6 +7,8 @@ export module mlibs.lottie;
 
 import std;
 export import mlibs.json;
+// `lottie_schema`: the specification's JSON Schema (1.0.1) as published, carried in the program.
+export import :lottie_schema;
 
 export namespace mlibs::lottie {
 
@@ -561,6 +563,13 @@ struct Beyond {
 // ones above, an expression, a mask mode beyond the four, kept members that name one (`chars`), and
 // layers and shapes of a type the model does not know.
 [[nodiscard]] std::vector<Beyond> beyond_specification(const Animation& animation);
+
+// ---- Validation -------------------------------------------------------------------------------
+
+// The problems of a text against the specification's JSON Schema (`lottie_schema`), each at its
+// pointer, line and column: what a player that keeps to the specification may refuse. A file that
+// reads may still have them (reading is as lenient as players are); malformed JSON is one problem.
+[[nodiscard]] std::vector<json::Problem> validate(std::string_view text, std::string file = "animation.json");
 
 // ---- Reading and writing ------------------------------------------------------------------------
 

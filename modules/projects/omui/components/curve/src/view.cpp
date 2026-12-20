@@ -411,7 +411,7 @@ bool CurveEditor::on_event(EventContext& ctx, const InputEvent& e) {
             } else {
                 curve.keys[address.key].ease = curve::with_handle(curve.keys[address.key].ease, address.handle, aimed->second.x, aimed->second.y);
             }
-            if (attached()) emit_changing(address.kind == curve::Address::Kind::key ? "move_key" : "set_handle", address.curve, drag_.address);
+            if (attached()) emit_changing(address.curve, drag_.address, address.kind == curve::Address::Kind::key ? "move_key" : "set_handle");  // its arguments by name: curve, item, what
         }
         changed();
         ctx.handled = true;

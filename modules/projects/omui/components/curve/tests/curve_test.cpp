@@ -46,6 +46,7 @@ struct Editor {
     Headless                 h;
     std::vector<std::string> edits;  // what `edited` told: "what item"
     int                      changing = 0;
+    std::string              changing_said;  // the last `changing`: "what curve item"
     explicit Editor(Value given = curves(), double snap = 0) : h([] {
         HeadlessOptions options;
         options.size = {600, 360};
@@ -55,7 +56,10 @@ struct Editor {
         // Its own history (S-12): undo and redo are its actions, Ctrl+Z inside it undoes its edits.
         Element e = curve_editor({.id = "ease", .curves = std::move(given), .snap_x = snap, .snap_y = snap}).prop("undo_scope", Source{Value(true), {}, {}});
         e.on("edited", [this](const Value& args) { edits.push_back(std::format("{} {}", args.get("what")->as_string(), args.get("item")->as_string())); });
-        e.on("changing", [this](const Value&) { ++changing; });
+        e.on("changing", [this](const Value& args) {
+            ++changing;
+            changing_said = std::format("{} {} {}", args.get("what")->as_string(), args.get("curve")->as_string(), args.get("item")->as_string());
+        });
         h.mount("main", std::move(e));
         h.step();
     }
@@ -254,7 +258,7 @@ UTest cases{"ui.curve", [] {
         drag(e, from, {goal.x + 2, goal.y - 1});
         expect(within(e.curve("fade").keys[1].at, 0.7) && within(e.curve("fade").keys[1].value, 0.8)) << std::format("{} {}", e.curve("fade").keys[1].at, e.curve("fade").keys[1].value);
         expect(e.edits.size() == 1 && e.edits[0] == "move_key fade.k1") << "one edit";
-        expect(e.changing >= 1) << "`changing` while it was under way";
+        expect(e.changing >= 1 && e.changing_said == "move_key fade fade.k1") << "`changing` while it was under way, saying what, which curve, which item: " << e.changing_said;
         expect(eq(e.editor().props.selected, std::string("fade.k1"))) << "the key is chosen";
         e.h.step({press(Key::z, Modifier::ctrl), release(Key::z, Modifier::ctrl)});
         expect(eq(e.text(), original)) << "one Ctrl+Z puts back the very numbers";

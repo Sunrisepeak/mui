@@ -58,6 +58,31 @@ struct Combined {
                                                            FillRule rule = FillRule::nonzero,
                                                            OutlineOptions options = {});
 
+// How an offset turns a corner, and how it ends an open contour.
+enum class Join : std::uint8_t { miter, round, bevel, square };
+enum class Ends : std::uint8_t {
+    closed,  // each contour is an outline: its inside grows or shrinks
+    joined,  // each contour is a line drawn closed: a band along it
+    butt,    // each contour is an open line, cut square at its ends
+    square,  // an open line, its ends extended by the distance
+    round,   // an open line, its ends rounded
+};
+
+struct OffsetOptions {
+    Join join = Join::miter;
+    Ends ends = Ends::closed;
+    double miter_limit = 4;  // a miter longer than this many distances becomes a square
+    OutlineOptions
+        outline{};  // the flattening, its grid, and the arcs' tolerance (round joins and ends)
+};
+
+// An outline moved `distance` outward (inward when below 0), each corner joined and each open end
+// made as the options say. Every point of the result has an origin as `combine`'s do: the flattened
+// point of the outline it was moved from, or a crossing where two moved parts meet. Refused, with
+// why: as `combine` refuses, a distance that is not finite, a miter limit below 1.
+[[nodiscard]] std::expected<Combined, std::string> offset(PathView outline, double distance,
+                                                          OffsetOptions options = {});
+
 // A piece of a restored outline: the part of a verb of either outline it is, `from` to `to` on that
 // verb's parameter (`to` below `from` when the piece runs backwards along it). A piece the
 // combination made that lies on neither — a straight join where the grid merged points — is not

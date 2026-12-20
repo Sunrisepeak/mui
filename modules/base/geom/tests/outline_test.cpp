@@ -361,3 +361,66 @@ UTest
                                                error);
                             }
                         }};
+
+UTest
+    outline_offsets{"offsets: the joins, the ends, inward and outward, every point traced", [] {
+                        const auto square = rectangle(0, 0, 2, 2);
+                        const double pi = 3.14159265358979323846;
+                        // Round joins and ends are chords within the tolerance (1/64): an arc of
+                        // length L loses less than L / 64.
+                        const auto offset_area = [](const geom::PathData& path, double distance,
+                                                    geom::Join join, geom::Ends ends) {
+                            const auto result =
+                                geom::offset(path.view(), distance, {.join = join, .ends = ends});
+                            return result ? area(*result) : -1.0;
+                        };
+                        expect(offset_area(square, 1, geom::Join::miter, geom::Ends::closed) == 16)
+                            << "mitred outward: a square of 4";
+                        expect(offset_area(square, 1, geom::Join::bevel, geom::Ends::closed) == 14)
+                            << "bevelled: its corners cut";
+                        const double rounded =
+                            offset_area(square, 1, geom::Join::round, geom::Ends::closed);
+                        expect(std::abs(rounded - (4 + 8 + pi)) < 2 * pi / 64)
+                            << std::format("rounded: 4 + 8 + pi ({})", rounded);
+                        expect(offset_area(square, -0.5, geom::Join::miter, geom::Ends::closed) ==
+                               1)
+                            << "inward: a square of 1";
+                        expect(offset_area(square, -1.5, geom::Join::miter, geom::Ends::closed) ==
+                               0)
+                            << "inward past its middle: nothing";
+                        expect(offset_area(square, 0.5, geom::Join::miter, geom::Ends::joined) == 8)
+                            << "a band along it: 9 less 1";
+                        geom::PathData line;
+                        line.verbs = {geom::PathVerb::move, geom::PathVerb::line};
+                        line.points = {{0, 0}, {10, 0}};
+                        expect(offset_area(line, 1, geom::Join::miter, geom::Ends::butt) == 20)
+                            << "an open line cut square at its ends";
+                        expect(offset_area(line, 1, geom::Join::miter, geom::Ends::square) == 24)
+                            << "its ends extended";
+                        const double round_ends =
+                            offset_area(line, 1, geom::Join::miter, geom::Ends::round);
+                        expect(std::abs(round_ends - (20 + pi)) < 2 * pi / 64)
+                            << std::format("its ends rounded: 20 + pi ({})", round_ends);
+                        // A disc grown: every point is the disc's, moved; the area is the bigger
+                        // disc's.
+                        const auto disc = circle(0, 0, 10);
+                        const auto grown =
+                            geom::offset(disc.view(), 2, {.join = geom::Join::round});
+                        expect(grown.has_value());
+                        if (!grown)
+                            return;
+                        expect(std::abs(area(*grown) - pi * 144) < 2 * pi * 12 / 64)
+                            << std::format("a disc of 12 ({})", area(*grown));
+                        bool traced = !grown->origins.empty();
+                        for (const auto& origin : grown->origins)
+                            traced = traced && origin.source == geom::Origin::Source::first &&
+                                     origin.verb < disc.verbs.size();
+                        expect(traced) << "every point moved from a point of the disc";
+                        const auto again =
+                            geom::offset(disc.view(), 2, {.join = geom::Join::round});
+                        expect(again && digest(*again) == digest(*grown)) << "twice the same";
+                        expect(
+                            !geom::offset(disc.view(), std::numeric_limits<double>::infinity()) &&
+                            !geom::offset(disc.view(), 1, {.miter_limit = 0.5}))
+                            << "an infinite distance, a miter limit below 1";
+                    }};

@@ -154,6 +154,54 @@ clip::ClipType type_of(Combine2D how) noexcept {
     return clip::ClipType::Union;
 }
 
+// What Clipper2 asks for each point it makes: a crossing's origin, the two segments it lies on; its
+// Z is its place among the crossings, negated, from 1.
+clip::ZCallback64 recorder(std::vector<Origin>& crossings) {
+    return [&crossings](const clip::Point64& first_bottom, const clip::Point64& first_top,
+                        const clip::Point64& second_bottom, const clip::Point64& second_top,
+                        clip::Point64& made) {
+        Origin crossing{Origin::Source::crossing, 0, 0, {}};
+        const auto end = [](const clip::Point64& point) {
+            return point.z >= 0 ? static_cast<std::size_t>(point.z)
+                                : std::numeric_limits<std::size_t>::max();
+        };
+        crossing.ends = {end(first_bottom), end(first_top), end(second_bottom), end(second_top)};
+        crossings.push_back(crossing);
+        made.z = -static_cast<clip::z_type>(crossings.size());
+    };
+}
+
+Combined combined_of(const clip::Paths64& result, const Marked& marked,
+                     const std::vector<Origin>& crossings, double grid) {
+    Combined out;
+    out.ends = marked.origins;
+    out.contour_starts = marked.starts;
+    out.contour_closes = marked.closes;
+    for (const auto& contour : result) {
+        for (std::size_t at = 0; at < contour.size(); ++at) {
+            const auto& point = contour[at];
+            out.path.verbs.push_back(at == 0 ? PathVerb::move : PathVerb::line);
+            out.path.points.push_back({static_cast<float>(static_cast<double>(point.x) * grid),
+                                       static_cast<float>(static_cast<double>(point.y) * grid)});
+            if (point.z >= 0 && static_cast<std::size_t>(point.z) < marked.origins.size())
+                out.origins.push_back(marked.origins[static_cast<std::size_t>(point.z)]);
+            else if (point.z < 0 && static_cast<std::size_t>(-point.z) <= crossings.size())
+                out.origins.push_back(crossings[static_cast<std::size_t>(-point.z) - 1]);
+            else
+                out.origins.push_back({Origin::Source::crossing,
+                                       0,
+                                       0,
+                                       {std::numeric_limits<std::size_t>::max(),
+                                        std::numeric_limits<std::size_t>::max(),
+                                        std::numeric_limits<std::size_t>::max(),
+                                        std::numeric_limits<std::size_t>::max()}});
+        }
+        if (!contour.empty())
+            out.path.verbs.push_back(PathVerb::close);
+    }
+    return out;
+}
+
 }  // namespace
 
 std::expected<Combined, std::string> combine(PathView first, PathView second, Combine2D how,
@@ -171,46 +219,84 @@ std::expected<Combined, std::string> combine(PathView first, PathView second, Co
     // A crossing's origin: the two segments it lies on. Clipper2 asks for each point it makes.
     std::vector<Origin> crossings;
     clip::Clipper64 clipper;
-    clipper.SetZCallback([&](const clip::Point64& first_bottom, const clip::Point64& first_top,
-                             const clip::Point64& second_bottom, const clip::Point64& second_top,
-                             clip::Point64& made) {
-        Origin crossing{Origin::Source::crossing, 0, 0, {}};
-        crossing.ends = {static_cast<std::size_t>(first_bottom.z),
-                         static_cast<std::size_t>(first_top.z),
-                         static_cast<std::size_t>(second_bottom.z),
-                         static_cast<std::size_t>(second_top.z)};
-        crossings.push_back(crossing);
-        made.z =
-            -static_cast<clip::z_type>(crossings.size());  // a crossing: its place, negated, from 1
-    });
+    clipper.SetZCallback(recorder(crossings));
     clipper.AddSubject(*subject);
     clipper.AddClip(*other);
     clip::Paths64 result;
     if (!clipper.Execute(type_of(how), rule_of(rule), result))
         return std::unexpected(std::string("the outlines could not be combined"));
 
-    Combined out;
-    out.ends = marked.origins;
-    out.contour_starts = marked.starts;
-    out.contour_closes = marked.closes;
-    for (const auto& contour : result) {
-        for (std::size_t at = 0; at < contour.size(); ++at) {
-            const auto& point = contour[at];
-            out.path.verbs.push_back(at == 0 ? PathVerb::move : PathVerb::line);
-            out.path.points.push_back(
-                {static_cast<float>(static_cast<double>(point.x) * options.grid),
-                 static_cast<float>(static_cast<double>(point.y) * options.grid)});
-            if (point.z >= 0 && static_cast<std::size_t>(point.z) < marked.origins.size())
-                out.origins.push_back(marked.origins[static_cast<std::size_t>(point.z)]);
-            else if (point.z < 0 && static_cast<std::size_t>(-point.z) <= crossings.size())
-                out.origins.push_back(crossings[static_cast<std::size_t>(-point.z) - 1]);
-            else
-                out.origins.push_back({Origin::Source::crossing, 0, 0, {}});
+    return combined_of(result, marked, crossings, options.grid);
+}
+
+std::expected<Combined, std::string> offset(PathView outline, double distance,
+                                            OffsetOptions options) {
+    const OutlineOptions& outline_options = options.outline;
+    if (!(outline_options.tolerance > 0) || !(outline_options.grid > 0))
+        return std::unexpected(std::string("a tolerance and a grid above 0"));
+    if (!std::isfinite(distance))
+        return std::unexpected(std::format("an offset of {} (a finite distance)", distance));
+    if (!(options.miter_limit >= 1))
+        return std::unexpected(
+            std::format("a miter limit of {} (at least 1)", options.miter_limit));
+    Marked marked;
+    auto paths = flatten(outline, Origin::Source::first, outline_options.tolerance,
+                         outline_options.grid, marked);
+    if (!paths)
+        return std::unexpected(paths.error());
+    if (options.ends != Ends::closed) {
+        // An open line keeps its every point (a two-point line is a line).
+        paths.value().clear();
+        clip::Path64* contour = nullptr;
+        for (std::size_t index = 0; index < marked.points.size(); ++index) {
+            if (std::ranges::binary_search(marked.starts, index)) {
+                paths->emplace_back();
+                contour = &paths->back();
+            }
+            contour->emplace_back(static_cast<std::int64_t>(
+                                      std::llround(marked.points[index].x / outline_options.grid)),
+                                  static_cast<std::int64_t>(
+                                      std::llround(marked.points[index].y / outline_options.grid)),
+                                  static_cast<clip::z_type>(index));
         }
-        if (!contour.empty())
-            out.path.verbs.push_back(PathVerb::close);
+        std::erase_if(*paths, [](const clip::Path64& one) { return one.size() < 2; });
     }
-    return out;
+    const auto join = [&] {
+        switch (options.join) {
+            case Join::round:
+                return clip::JoinType::Round;
+            case Join::bevel:
+                return clip::JoinType::Bevel;
+            case Join::square:
+                return clip::JoinType::Square;
+            case Join::miter:
+                break;
+        }
+        return clip::JoinType::Miter;
+    }();
+    const auto ends = [&] {
+        switch (options.ends) {
+            case Ends::joined:
+                return clip::EndType::Joined;
+            case Ends::butt:
+                return clip::EndType::Butt;
+            case Ends::square:
+                return clip::EndType::Square;
+            case Ends::round:
+                return clip::EndType::Round;
+            case Ends::closed:
+                break;
+        }
+        return clip::EndType::Polygon;
+    }();
+    std::vector<Origin> crossings;
+    clip::ClipperOffset offsetter(options.miter_limit,
+                                  outline_options.tolerance / outline_options.grid);
+    offsetter.SetZCallback(recorder(crossings));
+    offsetter.AddPaths(*paths, join, ends);
+    clip::Paths64 result;
+    offsetter.Execute(distance / outline_options.grid, result);
+    return combined_of(result, marked, crossings, outline_options.grid);
 }
 
 double enclosed_area(PathView outline, FillRule rule, float tolerance) {

@@ -450,6 +450,15 @@ namespace mlibs::geom {
     std::vector<std::size_t> contour_closes;
   };
   [[nodiscard]] std::expected<Combined, std::string> combine(PathView first, PathView second, Combine2D how, FillRule rule = FillRule::nonzero, OutlineOptions options = {…});
+  enum class Join : std::uint8_t { miter, round, bevel, square };
+  enum class Ends : std::uint8_t { closed, joined, butt, square, round, };
+  struct OffsetOptions {
+    Join join = Join::miter;
+    Ends ends = Ends::closed;
+    double miter_limit = 4;
+    OutlineOptions outline{…};
+  };
+  [[nodiscard]] std::expected<Combined, std::string> offset(PathView outline, double distance, OffsetOptions options = {…});
   struct Piece {
     bool traced = true;
     Origin::Source source = Origin::Source::first;

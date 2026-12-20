@@ -416,6 +416,26 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
                                      }
                                  }},
                                 at);
+            // A write a person is asked about first waits for them, whether the subject runs it itself or runs what
+            // it delegates (an interface's action: Request::may_run): `needs-answer`, nothing changed; answered yes, done.
+            mlibs::cts::declare({.id = "design.write.asked", .contract = of, .level = Level::semantic, .needs = {"properties"}, .body = [&probe](Check& check) {
+                                     auto subject = probe.make();
+                                     SubjectSession plain({subject.get()});
+                                     const Read before = read_property(plain, subject->name(), probe.address, probe.property);
+                                     if (!check.that(before.found && !before.write.empty(), std::format("`{}` of `{}` has a write", probe.property, probe.address))) return;
+                                     const auto request = fill(before.write, {.value = probe.value});
+                                     if (!check.that(request.has_value(), "its write takes the value")) return;
+                                     meng::agent::control::Policy policy;
+                                     policy.cap = openas::Cap{openas::Effect::external};
+                                     policy.user.asks = std::vector<std::string>{operation_of(*request)};
+                                     SubjectSession asking({subject.get()}, {.access = std::make_shared<const meng::agent::control::Access>(policy)});
+                                     const Reply waits = ask(asking, *request);
+                                     check.equal(waits.code, std::string(openas::error_code::needs_answer), "asked first: the write waits for its person");
+                                     check.equal(read_property(plain, subject->name(), probe.address, probe.property).value, before.value, "and nothing changed");
+                                     const std::string answered = std::format(R"({{"answer":"yes",{})", std::string_view(*request).substr(1));
+                                     check.that(ask(asking, answered).done, "answered yes, it runs");
+                                 }},
+                                at);
         },
         at);
 }

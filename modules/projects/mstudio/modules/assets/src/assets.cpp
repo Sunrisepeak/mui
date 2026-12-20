@@ -325,7 +325,7 @@ void Assets::operate(std::string_view operation, const meng::agent::Request& req
             for (std::size_t found = text.find(quoted); found != std::string::npos; found = text.find(quoted, found + 1)) {
                 line += static_cast<std::size_t>(std::count(text.begin() + static_cast<std::ptrdiff_t>(at), text.begin() + static_cast<std::ptrdiff_t>(found), '\n'));
                 at = found;
-                out += std::format(R"({}{{"file":{},"line":{}}})", comma ? "," : "", json_text(os::fs::utf8(fs::relative(entry->path(), impl.project, error))), line);
+                out += std::format(R"({}{{"file":{},"line":{}}})", comma ? "," : "", json_text(os::fs::generic_utf8(fs::relative(entry->path(), impl.project, error))), line);
                 comma = true;
             }
         }

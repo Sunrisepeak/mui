@@ -76,5 +76,6 @@ mcpp test -p meng.agent.cts
 | `design.preview.same` | preview | The same moment twice: the same bytes |
 | `design.at.drawn` | preview | The probe's pixel: the node that drew it |
 | `design.read.decided` | structure | Nothing allowed: the tree refused; reading allowed: answered, a write refused |
+| `design.write.asked` | properties | A write its person is asked about first ends `needs-answer` with nothing changed — a delegated one too (`Request::may_run`) — and runs answered yes |
 
 `Poster`, the suite's sample designed subject — shapes on layers, each shown for a span of time, its source one canonical text — holds every case (`design_test`), and is what clients such as Meng Studio's generic editors are developed against before a real domain joins.

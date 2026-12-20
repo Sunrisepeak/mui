@@ -21,7 +21,7 @@
 meng.agent = { git = "https://github.com/meng-engine/magent", rev = "…" }  # import meng.agent;
 ```
 
-一个主体 `Counter` 经协议和命令行被请求，见 [host_test](tests/host_test.cpp) 中标记为 `readme` 的区域。
+一个主体经协议和命令行被请求，答案相同：[host_test](tests/host_test.cpp)（`readme`）。
 
 ## Agent 面
 
@@ -35,8 +35,6 @@ magent 本身就是这一面：程序的主体（`meng::agent::Subject`）经它
 | [meng.agent.control](modules/control) | 稳定 | 操作、目录、openas 策略：主体的所有者在没有内核时所需的部分 |
 | [meng.agent.cts](modules/cts) | 稳定 | Agent 契约的套件 |
 | [magent-devtools](tools/devtools) | 稳定 | 本仓库的检查 |
-
-操作目录是数据（`<产品>.ops.xdef.ts`），由 mlibs 的 `ops-gen` 生成主体的表。
 
 ## 状态
 

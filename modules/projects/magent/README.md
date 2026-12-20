@@ -21,21 +21,7 @@ A program states what it can do once, as data. magent serves that to people and 
 meng.agent = { git = "https://github.com/meng-engine/magent", rev = "…" }  # import meng.agent;
 ```
 
-A subject, `Counter`, asked over the protocol and from a command line:
-
-<!-- code: tests/host_test.cpp#readme -->
-```cpp
-Counter counter;
-agent::SubjectSession session({&counter});
-// The protocol itself.
-const agent::Answered over_protocol = agent::answer_to(session, R"({"op":"counter.add","by":2})");
-expect(over_protocol.finished && eq(over_protocol.exit_code, 0) && over_protocol.records.front().contains(R"("count":2)"));
-// A command line.
-std::ostringstream out, errors;
-const std::array arguments{std::string_view("counter.add"), std::string_view("--by"), std::string_view("2")};
-expect(eq(agent::command_line(session, arguments, out, errors), 0)) << errors.str();
-expect(out.str().contains(R"("count":4)") && out.str().contains(R"("kind":"result")")) << out.str();
-```
+A subject asked over the protocol and from a command line, the same answer: [host_test](tests/host_test.cpp) (`readme`).
 
 ## Agent surface
 
@@ -49,8 +35,6 @@ magent is the surface itself: a program's subjects (`meng::agent::Subject`) are 
 | [meng.agent.control](modules/control) | stable | Operations, catalogs, openas policy: what a subject's owner needs without the kernel |
 | [meng.agent.cts](modules/cts) | stable | The agent contract's suite |
 | [magent-devtools](tools/devtools) | stable | This repository's checks |
-
-A catalog is data (`<product>.ops.xdef.ts`); mlibs' `ops-gen` turns it into a subject's table.
 
 ## Status
 

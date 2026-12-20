@@ -95,19 +95,21 @@ struct Window {
         return options;
     }()};
 
-    explicit Window(const Project& project) : timelines(project.root) {
+    // `designer`: the layout's one area is the designer showing `promo` (else an outline: nothing opens a timeline).
+    explicit Window(const Project& project, bool designer = true) : timelines(project.root) {
         const auto name = host.discover_plugin(project.plugin);
         expect(fatal(name.has_value())) << (name ? "" : mstudio::to_text(name.error()));
         mstudio::Layout layout;
         mstudio::LayoutNode area;
         area.kind = mstudio::LayoutNode::Kind::area;
-        area.area = {.id = "designer", .editor = "animation-timeline", .of = "promo", .state = R"({"time":1})"};
+        area.area = designer ? mstudio::Area{.id = "designer", .editor = "animation-timeline", .of = "promo", .state = R"({"time":1})"}
+                             : mstudio::Area{.id = "outline", .editor = "outline", .of = {}, .state = {}};
         layout.home = "designer";
         layout.windows.push_back({.id = "main", .title = "Meng Studio", .root = std::move(area)});
         workbench = std::make_unique<mstudio::Workbench>(std::move(layout), host);
         editors::add_editors(*workbench);
         (void)host.enable(*name);
-        expect(fatal(host.find(*name)->state == mstudio::PluginState::active)) << "an area that opens a timeline activates it once it is enabled";
+        if (designer) expect(fatal(host.find(*name)->state == mstudio::PluginState::active)) << "an area that opens a timeline activates it once it is enabled";
         design = std::make_unique<mstudio::PluginDesign>(host, *name);
         held = {workbench.get(), &timelines};
         std::ranges::copy(host.subjects(), std::back_inserter(held));
@@ -233,6 +235,23 @@ static UTest cases{"mstudio.timeline_designer", [] {
         expect(window.studio->ask(R"({"op":"animation.timeline.clips","of":"promo","time":1})").done) << "its reading runs";
         window.levels->agents[author] = meng::agent::control::Level::edit;
         expect(window.studio->ask(R"({"op":"animation.timeline.snap","frames":5})").done) << "raised by a person: it runs";
+    };
+
+    "an agent's operation wakes the designer where nothing opens a timeline; the window serves it to its agents from then on"_test = [] {
+        const Project project("wake");
+        Window window(project, false);
+        const auto served = [&] {
+            return std::ranges::any_of(window.headless.runtime().subjects(), [](const agent::Subject* subject) { return subject->name() == "animation.timeline"; });
+        };
+        expect(window.host.find("animation.timeline")->state == mstudio::PluginState::enabled) << "nothing opens a timeline here";
+        expect(!served());
+        auto& books = window.headless.runtime().kernel_books();
+        expect(fatal(static_cast<bool>(books.wake))) << "the window gives its agents' sessions what wakes a plugin";
+        const auto brought = books.wake("animation.timeline.clips");
+        expect(brought.size() == 1u && brought.front()->name() == "animation.timeline");
+        expect(window.host.find("animation.timeline")->state == mstudio::PluginState::active);
+        expect(served()) << "its subject is the window's agents' from now on";
+        expect(books.wake("nothing.here.at.all").empty()) << "an operation no plugin declares brings nothing";
     };
 
     "mstudio plugin check passes on the designer as it is in the repository"_test = [] {

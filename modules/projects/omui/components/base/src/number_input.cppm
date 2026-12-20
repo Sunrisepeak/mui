@@ -1,8 +1,11 @@
 // omui.ui.base:number_input — a number one types or steps (contract
 // `number_input`): the digits typed while it has focus (Enter or leaving
 // keeps them, within min and max, on the step; Escape drops them), the −
-// and + buttons and the arrow keys step it. Every change is an action of
-// the history (S-12), taken back to the value it replaced exactly.
+// and + buttons and the arrow keys step it, and a drag across it scrubs it:
+// the value follows the hand, a step every 4 px, told as it changes
+// (`changed`) and kept once, when the hand lets go (`committed`). Every
+// change is an action of the history (S-12), taken back to the value it
+// replaced exactly; a scrub is one.
 export module omui.ui.base:number_input;
 
 import std;
@@ -46,6 +49,10 @@ private:
     std::optional<std::string> draft_;  // what is being typed
     int  hover_ = 0;                    // -1 the minus, 1 the plus
     bool focused_ = false;
+    // A press on the field itself: where it began and the value then; a scrub once it moved 3 px.
+    float  press_x_ = 0;
+    double pressed_from_ = 0;
+    bool   pressing_ = false, scrubbing_ = false;
 };
 
 }  // namespace omui

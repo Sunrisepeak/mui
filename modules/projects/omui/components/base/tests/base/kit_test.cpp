@@ -262,6 +262,31 @@ static UTest cases{"ui.base.kit", [] {
         expect(eq(qty.peek(), 3.5));
     };
 
+    "number input: a drag across it scrubs it — told as the hand moves, kept once when it lets go, one change of the history"_test = [] {
+        Headless h(options());
+        auto qty = signal(2.0);
+        std::vector<double> changed, committed;
+        h.mount("main", column({.padding = 8}, {number_input({.id = "qty", .digits = 1, .label = "Quantity", .max = 10.0, .min = 0.0, .step = 0.5, .value = qty,
+                                                              .on_changed = [&](double v) { changed.push_back(v); }, .on_committed = [&](double v) { committed.push_back(v); }})}));
+        h.step();
+        const NodeId node = h.runtime().find("main/qty");
+        const Rect box = h.runtime().drawn_bounds(node);
+        const Point at{box.x + box.width / 2, box.y + box.height / 2};
+        h.step({PointerEvent{.kind = PointerKind::down, .position = at, .button = MouseButton::left, .buttons = 1}});
+        h.step({PointerEvent{.kind = PointerKind::move, .position = {at.x + 2, at.y}, .buttons = 1}});
+        expect(changed.empty()) << "under 3 px it is a press, not a scrub";
+        h.step({PointerEvent{.kind = PointerKind::move, .position = {at.x + 8, at.y}, .buttons = 1}});
+        h.step({PointerEvent{.kind = PointerKind::move, .position = {at.x + 16, at.y}, .buttons = 1}});
+        expect(changed == std::vector<double>{3.0, 4.0} && committed.empty() && eq(qty.peek(), 4.0)) << "told as it moves (a step every 4 px), nothing kept yet";
+        h.step({PointerEvent{.kind = PointerKind::up, .position = {at.x + 16, at.y}, .button = MouseButton::left}});
+        expect(committed == std::vector<double>{4.0} && eq(qty.peek(), 4.0)) << "kept once, when the hand lets go";
+        Invocation call;
+        call.actor = {"agent", "test", {}};
+        (void)h.tree().act("app", "undo", call);
+        h.step();
+        expect(eq(qty.peek(), 2.0)) << "one change of the history: taken back to where the drag began";
+    };
+
     "actor log: an agent's actions, newest last, each a node; the last of its history taken back from here, by the person or the agent; the node it acted on pointed out; the agent link said"_test = [] {
         Headless h(options({420, 240}));
         auto dark = signal(false);

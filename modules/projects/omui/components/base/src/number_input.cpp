@@ -124,6 +124,38 @@ bool NumberInput::on_event(EventContext& ctx, const InputEvent& e) {
         const int over = minus_box(size).contains(ctx.local) ? -1 : plus_box(size).contains(ctx.local) ? 1 : 0;
         if (p->kind == PointerKind::leave) hover_ = 0, ctx.repaint();
         else if (over != hover_) hover_ = over, ctx.repaint();
+        // A drag across the field scrubs it: told as it changes, kept once as one change of the history.
+        if (p->kind == PointerKind::down && p->button == MouseButton::left && over == 0) {
+            press_x_ = p->position.x;
+            pressed_from_ = props.value;
+            pressing_ = true;
+            scrubbing_ = false;
+            return true;
+        }
+        if (pressing_ && p->kind == PointerKind::move) {
+            const float moved = p->position.x - press_x_;
+            if (!scrubbing_ && std::abs(moved) < 3) return true;
+            scrubbing_ = true;
+            const double v = kept(pressed_from_ + std::round(moved / 4.0) * (props.step > 0 ? props.step : 1));
+            if (v != props.value) {
+                write_value(v);
+                prop_changed(NumberInputProp::value);
+                emit_changed(v);
+                ctx.repaint();
+            }
+            return true;
+        }
+        if (pressing_ && (p->kind == PointerKind::up || p->kind == PointerKind::cancel)) {
+            pressing_ = false;
+            if (!std::exchange(scrubbing_, false)) return false;  // a press without a drag: the field's focus
+            const double v = props.value;
+            write_value(pressed_from_);
+            prop_changed(NumberInputProp::value);
+            if (p->kind == PointerKind::up && v != pressed_from_) (void)services().perform(node(), "set_value", Value{}.set("value", v));
+            else emit_committed(pressed_from_);  // cancelled, or back where it began: nothing kept, the gesture ended
+            ctx.repaint();
+            return true;
+        }
         if (p->kind == PointerKind::up && over != 0) {
             // A step by the person's hand: an action of the history, as an agent's would be.
             (void)services().perform(node(), over > 0 ? "increment" : "decrement", Value{});

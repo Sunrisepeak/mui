@@ -1,5 +1,6 @@
 == hanim.math
 export import hanim.library;
+export import :formula;
 namespace hanim::math {
   struct Range {
     double from = -5, to = 5, step = 1;
@@ -55,4 +56,45 @@ namespace hanim::math {
   [[nodiscard]] std::expected<ObjectDescription, MathFailure> function_graph(const Plane& plane, std::function<double(double)> function, CurveOptions options = {…});
   [[nodiscard]] std::expected<ObjectDescription, MathFailure> parametric_curve(const Plane& plane, std::function<Vec2(double)> curve, double from, double to, CurveOptions options = {…});
   [[nodiscard]] std::expected<ObjectDescription, MathFailure> vector_field(const Plane& plane, std::function<Vec2(Vec2)> field, FieldOptions options = {…});
+}
+== hanim.math:formula
+export import mlibs.text.math;
+namespace hanim::math {
+  struct FormulaFont {
+    mlibs::text::FontCollection* fonts = nullptr;
+    mlibs::text::FaceId face = 0;
+  };
+  struct FormulaOptions {
+    double size = 48;
+    Vec2 origin{…};
+    Rgba ink{…};
+    double outline = 1.5;
+    mlibs::text::math::Style style = mlibs::text::math::Style::display;
+  };
+  struct Typeset {
+    mlibs::text::math::Formula tree;
+    mlibs::text::math::Layout layout;
+    FormulaOptions options;
+    ObjectDescription object;
+  };
+  enum class FormulaError : std::uint8_t { no_font, parse, layout, outline, no_stroke, not_found };
+  [[nodiscard]] constexpr mlibs::error::Description describe(FormulaError error) noexcept;
+  using FormulaFailure = mlibs::error::Error<FormulaError>;
+  [[nodiscard]] std::string term_part(std::string_view address);
+  [[nodiscard]] std::expected<Typeset, FormulaFailure> typeset(std::string_view latex, FormulaFont font, FormulaOptions options = {…});
+  [[nodiscard]] Typeset placed_at(Typeset formula, Vec2 origin);
+  [[nodiscard]] std::vector<std::string> terms(const Typeset& formula);
+  struct WriteOptions {
+    seconds step{…};
+    seconds write{…};
+    seconds fill{…};
+    Ease easing = ease::in_out_cubic;
+  };
+  [[nodiscard]] std::expected<Program, FormulaFailure> write_terms(ObjectInput object, const Typeset& formula, WriteOptions options = {…});
+  struct Matched {
+    ObjectDescription from, to;
+    std::vector<std::string> kept, changed, added, removed;
+  };
+  [[nodiscard]] std::expected<Matched, FormulaFailure> match(const Typeset& from, const Typeset& to);
+  [[nodiscard]] std::expected<Typeset, FormulaFailure> aligned(const Typeset& anchor, Typeset formula, std::string_view address = {…}, std::string_view anchor_address = {…});
 }

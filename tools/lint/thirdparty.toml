@@ -2,4 +2,3 @@
 # member needs any more is reported: take it out with the change that removes the name.
 [owed]
 "modules/content/text/harfbuzz" = { package = "compat.harfbuzz", until = "mcpplibs/mwrap#41: HarfBuzz's switches as the collection's harfbuzz-* features, then a collection release in mcpp-index" }
-"modules/projects/omui/host/sdl3" = { package = "compat.sdl3", until = "mcpplibs/sdl3-m#4: SDL's switches as mcpplibs.mwrap.sdl3 3.4.18.2's features, then its mcpp-index entry" }

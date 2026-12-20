@@ -23,6 +23,7 @@ import omui.native.fuzzy;
 import omui.theme;
 import omui.theme.default_theme;
 import omui.theme.compact;
+import mlibs.text.harfbuzz;
 
 using namespace mlibs::testing;
 using namespace mcpplibs::mtest;
@@ -863,6 +864,9 @@ verb("gift.wide", { effect: "read" }, (): { half: number } => ({ half }));
     };
 
     "CTS level S: every scenario records its pinned trace (spec/conformance/S, tests/cts.js)"_test = [] {
+        // The shaper its layouts measure with, the program's root's to install (installed already: nothing changes):
+        // run alone, no earlier case's host has installed it.
+        expect(mlibs::text::harfbuzz::install().has_value()) << "the text shaper";
         if (!omui::native::find("fuzzy")) expect(omui::natives::fuzzy::define().has_value()) << "the official native module";
         expect(omui::themes::add_default().has_value() && omui::themes::add_compact().has_value()) << "the official themes";
         const std::string runner = file_text(std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path() / "cts.js");

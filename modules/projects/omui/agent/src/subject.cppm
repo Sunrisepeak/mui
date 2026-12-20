@@ -11,6 +11,12 @@
 //     agent::InterfaceSubject interface(runtime, protocol);
 //     meng::agent::SubjectSession session({&interface, &world});
 //     // → {"op":"subjects"}  → {"op":"ui.snapshot","interactive":true}  → {"op":"world.observe"}
+//
+// It is a designed subject too (meng.agent.design@1; the design 2026-12-20 §11, the plan's U1): the semantic tree is
+// already a tree of addressed nodes, so a generic editor's outline and property panel read an interface as they read
+// any domain. Its facets are the structure (each node by the path `ui.act` takes), the properties (each by its
+// component's contract, typed) and the operations (its catalog): a value is written by the request an agent sends,
+// `ui.act`'s `set_value`, so an edit from a panel is decided, recorded and undone as the agent's is.
 export module omui.agent:subject;
 
 import std;
@@ -28,7 +34,7 @@ struct InterfaceOptions {
     bool traces_pixels = false;
 };
 
-class InterfaceSubject : public meng::agent::Subject {
+class InterfaceSubject : public meng::agent::DesignSubject {
 public:
     // Both outlive the subject. The protocol is the one the application's endpoint serves, or one of the
     // subject's own session.
@@ -58,6 +64,16 @@ public:
     [[nodiscard]] std::vector<meng::agent::Term> terms() const override;
     [[nodiscard]] std::string recorded_at() const override;  // the action journal's last entry (`ui.timeline`'s `actions`)
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+
+    // The design's facets: its structure, its properties and its operations.
+    [[nodiscard]] meng::agent::Facets facets() const noexcept override { return {.operations = true, .structure = true, .properties = true}; }
+    // The nodes inside a node, by path ("": the slots, "main"); each its component's name as its kind, the name it
+    // is known by as its label.
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
+    // A node's properties, as its component's contract declares them, each with its value now. What `set_value`
+    // sets — the node's `value`, or its `text` where it has no `value` (a text box) — is written by `ui.act`; the
+    // rest are the application's to set (they are read only here).
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
 
 private:
     Runtime&               runtime_;

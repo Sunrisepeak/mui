@@ -303,7 +303,7 @@ namespace omui::agent {
   struct InterfaceOptions {
     bool traces_pixels = false;
   };
-  class InterfaceSubject : public meng::agent::Subject {
+  class InterfaceSubject : public meng::agent::DesignSubject {
     InterfaceSubject(Runtime& runtime, Protocol& protocol, InterfaceOptions options = {…});
     ~InterfaceSubject() override;
     [[nodiscard]] std::string_view name() const noexcept override;
@@ -316,6 +316,9 @@ namespace omui::agent {
     [[nodiscard]] std::vector<meng::agent::Term> terms() const override;
     [[nodiscard]] std::string recorded_at() const override;
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+    [[nodiscard]] meng::agent::Facets facets() const noexcept override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
   };
   class ProcessSession final : public meng::agent::Session {
     ProcessSession(Runtime& runtime, ProtocolOptions options);

@@ -112,6 +112,16 @@ static UTest cases{"agent.interface-subject", [] {
             << "no host draws here (a pixel's source is the host's); a budget of bytes and replayed time are not its";
     };
 
+    // The design's facets (U1): the same suite a domain's design passes, on the settings page. Its slider's value is
+    // written by the request the property names (`ui.act`'s `set_value`); it has no sources, so what needs them is
+    // unsupported, never passed.
+    register_base_components();
+    contract::declare_design({.make = []() -> std::unique_ptr<meng::agent::DesignSubject> { return std::make_unique<Shown>(); },
+                              .address = "main/volume",
+                              .property = "value",
+                              .value = "60"},
+                             {.subject = "omui.agent.design"});
+
     "what the application names is found by intent: its verbs and its nodes, each with a request to send as it is (D-186)"_test = [] {
         register_base_components();
         Shown shown;

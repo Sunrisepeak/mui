@@ -581,6 +581,26 @@ export interface World {
 /** `export default defineWorld({ name: "a cavern", legend: { "#": "stone", "P": "start" }, rows: ["#####", "#P..#", "#####"] })`. */
 export declare function defineWorld(world: World): Defined<"world">;
 
+// ── key bindings (omui.ui.palette, keymap@1) ─────────────────────────
+
+/** One key chord and what it runs. */
+export interface KeyBinding {
+    /** A chord as contracts write theirs: `"Mod+Shift+P"` (`Mod` is Ctrl, or Cmd where the platform has it), `"Alt+Down"`, `"F5"`. */
+    keys: string;
+    /** A palette command's id: an operation of a catalog (`"undo"`, `"palette.show"`). */
+    command: string;
+    /** The scope it holds in: a name the application says is active (a panel, a mode); empty: everywhere. */
+    when?: string;
+    doc?: string;
+}
+/** Key bindings as data. Two bindings of one chord in one scope are a conflict, which the keymap reports and does not settle. */
+export interface Keymap {
+    name?: string;
+    bindings: KeyBinding[];
+}
+/** `export default defineKeymap({ name: "workbench", bindings: [{ keys: "Mod+Shift+P", command: "palette.show" }] })`. */
+export declare function defineKeymap(keymap: Keymap): Defined<"keymap">;
+
 )ts";
 }
 

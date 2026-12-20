@@ -45,6 +45,21 @@ UTest cases{"lang.ts define", [] {
         }
     };
 
+    "a keymap is a TS data module: its bindings are the snapshot keymap@1 reads (omui.ui.palette)"_test = [] {
+        const auto dir = scratch("keymap");
+        write(dir / "workbench.keymap.xdef.ts",
+              "import { defineKeymap } from \"omui/define\";\n"
+              "export default defineKeymap({ name: \"workbench\", bindings: [\n"
+              "  { keys: \"Mod+Shift+P\", command: \"palette.show\" },\n"
+              "  { keys: \"Mod+Z\", command: \"undo\", when: \"editor\", doc: \"Takes the last edit back.\" } ] });\n");
+        auto data = ts::evaluate(dir / "workbench.keymap.xdef.ts");
+        expect(data.has_value()) << (data ? "" : data.error().text());
+        if (!data) return;
+        expect(eq(data->kind, std::string("keymap")));
+        expect(eq(data->json, std::string(R"({"name":"workbench","bindings":[{"keys":"Mod+Shift+P","command":"palette.show"},)"
+                                          R"({"keys":"Mod+Z","command":"undo","when":"editor","doc":"Takes the last edit back."}]})")));
+    };
+
     "the spec's formats from openmui/define, the implementation's from omui/define (D-157)"_test = [] {
         const auto dir = scratch("layers");
         const auto config = problem_of(dir, "import { defineConfig } from \"openmui/define\";\nexport default defineConfig({});\n");

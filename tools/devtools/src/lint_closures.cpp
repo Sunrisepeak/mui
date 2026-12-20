@@ -84,6 +84,9 @@ std::set<std::string> index_packages(const Workspace& workspace) {
                     const std::string source = one && one->get("source") ? one->get("source")->value_or(std::string()) : std::string();
                     if (!source.empty() && !source.starts_with("index")) continue;
                     std::string name(key.str());
+                    // A package resolved with a patch carries its patch's hash (`compat.clipper2+p53e7…`): the
+                    // package is the one before it.
+                    if (const auto patched = name.find("+p"); patched != std::string::npos) name.resize(patched);
                     if (const auto space = one && one->get("namespace") ? one->get("namespace")->value<std::string>() : std::nullopt;
                         space && !space->empty() && !name.starts_with(*space + "."))
                         name = std::format("{}.{}", *space, name);

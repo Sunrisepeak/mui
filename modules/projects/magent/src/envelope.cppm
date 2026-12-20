@@ -76,6 +76,22 @@ public:
     void ended(std::function<void(std::string_view code, std::string_view text)> told) { ended_ = std::move(told); }
     [[nodiscard]] bool finished() const noexcept { return finished_; }
 
+    // What the request changed, told by the subject as it changes it: a node by its address ("" the subject itself),
+    // a property of it ("" the node whole) and how (set, insert, remove, move), with the value set (JSON). The
+    // session publishes them as one batch to the book of changes (meng.agent:changes) once the answer ends done.
+    void changed(std::string_view address, std::string_view property = {}, std::string_view kind = "set", std::string_view value = {});
+    // The request that takes this answer's whole change back, when the subject knows it: what `undo` sends.
+    void undo(std::string_view request);
+    struct Noted {
+        struct Change {
+            std::string address, property, kind, value;
+        };
+        std::vector<Change> changes;
+        std::string undo;
+    };
+    // What was told: shared by the copies of this answer (one ended at a later safe point tells it the same).
+    [[nodiscard]] std::shared_ptr<const Noted> noted() const noexcept { return noted_; }
+
     // A record as a subject that already speaks records gives it: its kind and its members (JSON, without
     // the braces: `"data":{…}`); a `result` ends the answer.
     void record(std::string_view kind, std::string_view members);
@@ -95,6 +111,7 @@ private:
     std::string code_, text_;
     std::function<void(std::string_view, std::string_view)> ended_;
     std::uint64_t fact_ = 0;
+    std::shared_ptr<Noted> noted_ = std::make_shared<Noted>();
     bool        finished_ = false;
     bool        deferred_ = false;
 };

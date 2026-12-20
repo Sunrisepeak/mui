@@ -1,0 +1,91 @@
+// meng.agent:changes (changes.cppm).
+module meng.agent;
+
+import std;
+import openas;
+
+namespace meng::agent {
+
+std::string json_of(const Delta& delta) {
+    std::string out = std::format(R"({{"cursor":{},"subject":{},"address":{},"property":{},"kind":{})", delta.cursor, json_text(delta.subject), json_text(delta.address),
+                                  json_text(delta.property), json_text(delta.kind));
+    if (!delta.value.empty()) out += std::format(",\"value\":{}", delta.value);
+    return out + std::format(R"(,"by":{},"fact":{},"batch":{}{}}})", json_text(openas::short_form(delta.actor)), delta.fact, delta.batch, delta.undone ? ",\"undone\":true" : "");
+}
+
+namespace {
+// `inner` is `outer` or inside it (claims' `within`); everything is in "".
+bool in_place(std::string_view inner, std::string_view outer) noexcept { return outer.empty() || within(inner, outer); }
+}  // namespace
+
+std::uint64_t Changes::publish(std::vector<Delta> batch) {
+    if (batch.empty()) return 0;
+    // A property set twice in one safe point is one change: its last value (and the first's place).
+    std::vector<Delta> merged;
+    for (Delta& delta : batch) {
+        const auto same = std::ranges::find_if(merged, [&](const Delta& kept) {
+            return delta.kind == "set" && kept.kind == "set" && kept.subject == delta.subject && kept.address == delta.address && kept.property == delta.property;
+        });
+        if (same != merged.end()) same->value = std::move(delta.value);
+        else merged.push_back(std::move(delta));
+    }
+    const std::uint64_t number = ++batches_;
+    for (Delta& delta : merged) {
+        delta.cursor = ++last_;
+        delta.batch = number;
+        kept_.push_back(std::move(delta));
+        if (kept_.size() > capacity_) kept_.pop_front();
+    }
+    return number;
+}
+
+std::vector<Delta> Changes::read(const Asked& asked) const {
+    std::vector<Delta> out;
+    for (const Delta& delta : kept_) {
+        if (delta.cursor <= asked.since) continue;
+        if (!asked.subject.empty() && delta.subject != asked.subject) continue;
+        if (!in_place(delta.address, asked.at)) continue;
+        out.push_back(delta);
+        if (out.size() == asked.limit) break;
+    }
+    return out;
+}
+
+bool Changes::kept_since(std::uint64_t since) const noexcept { return since >= last_ || (!kept_.empty() && kept_.front().cursor <= since + 1); }
+
+std::vector<Delta> Changes::last_of(std::string_view actor) const {
+    for (auto delta = kept_.rbegin(); delta != kept_.rend(); ++delta) {
+        if (openas::short_form(delta->actor) != actor || delta->undone || reverting_.contains(delta->batch)) continue;
+        std::vector<Delta> out;
+        for (const Delta& each : kept_)
+            if (each.batch == delta->batch) out.push_back(each);
+        return out;
+    }
+    return {};
+}
+
+std::optional<Delta> Changes::since_by_other(std::uint64_t batch, std::string_view actor) const {
+    std::vector<const Delta*> mine;
+    for (const Delta& delta : kept_)
+        if (delta.batch == batch) mine.push_back(&delta);
+    for (const Delta& later : kept_) {
+        // What was taken back since, and the taking back itself, leave the place as it was.
+        if (later.batch <= batch || openas::short_form(later.actor) == actor || later.undone || reverting_.contains(later.batch)) continue;
+        for (const Delta* own : mine) {
+            if (own->subject != later.subject) continue;
+            const bool same_place = own->address == later.address && (own->property.empty() || later.property.empty() || own->property == later.property);
+            const bool inside = own->property.empty() && (in_place(later.address, own->address) || in_place(own->address, later.address));
+            if (same_place || inside) return later;
+        }
+    }
+    return std::nullopt;
+}
+
+void Changes::mark_undone(std::uint64_t batch) {
+    for (Delta& delta : kept_)
+        if (delta.batch == batch) delta.undone = true;
+}
+
+void Changes::mark_reverting(std::uint64_t batch) { reverting_.insert(batch); }
+
+}  // namespace meng::agent

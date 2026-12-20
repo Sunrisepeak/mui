@@ -71,6 +71,7 @@ mcpp test -p meng.agent.cts
 | `design.props.writes` | structure, properties, operations | Every write (and every kind's insert, remove, move) is an operation of its catalog that changes something, with one place for the value |
 | `design.write.path` | properties, operations | The probe's write, filled and sent: done, the property has the value, on record as its operation |
 | `design.write.inverse` | properties, operations, sources | The write and the value before written back: its sources byte for byte as they were |
+| `design.changes.follow` | properties, operations, sources | The write is a change at its address and property; two readers from one cursor read the same changes; from its cursor nothing is read twice; another participant has nothing to take back; the writer's `undo` restores the sources byte for byte |
 | `design.time.spans` | time, structure | Spans are nodes and run within the length |
 | `design.preview.same` | preview | The same moment twice: the same bytes |
 | `design.at.drawn` | preview | The probe's pixel: the node that drew it |

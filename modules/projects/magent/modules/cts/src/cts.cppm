@@ -129,6 +129,7 @@ public:
     [[nodiscard]] std::vector<std::string> formats() const override;
     [[nodiscard]] std::expected<Picture, std::string> preview(const PreviewAsk& ask) override;
     [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
+    [[nodiscard]] std::optional<Place> place_of(const Request& request) const override;
 
     // Its source as it is now: `poster.json`'s text.
     [[nodiscard]] std::string text() const;

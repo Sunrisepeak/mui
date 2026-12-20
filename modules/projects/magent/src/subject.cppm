@@ -56,6 +56,8 @@ export module meng.agent:subject;
 import std;
 import openas;
 import meng.agent.control;
+import :changes;
+import :claims;
 import :design;
 import :endpoint;
 import :envelope;
@@ -161,6 +163,15 @@ struct SessionOptions {
     // Where what is asked goes on record (norm 11). None: the session keeps a book of its own; a host that
     // gives every session the same one lets each read what the others did.
     std::shared_ptr<Facts> facts;
+    // Where what changed goes, by address (meng.agent:changes). None: the session keeps a book of its own; a host
+    // that gives every session the same one lets each read, and take back, what the others changed.
+    std::shared_ptr<Changes> changes;
+    // Who holds which place while working on it (meng.agent:claims), and the clock its leases run on (seconds).
+    // None: claims are not held here. A host gives its sessions the same book, so that a person's gesture holds a
+    // property against an agent's write (refused, with when to try again) and a person's write takes an agent's
+    // claim over (the design 2026-12-20 §13.2).
+    std::shared_ptr<Claims> claims;
+    std::function<double()> clock;
     // The conversation's latest data record, as it was sent: what `{"$last": pointer}` reads. None: the
     // session's own. A host that makes a session for each request of one connection gives them the same
     // one, so a request there takes a value from the answer before it as anywhere else.
@@ -204,9 +215,16 @@ private:
     [[nodiscard]] std::vector<Subject*> reachable() const;
     // The command that reaches a carried subject's operation; empty for a subject held.
     [[nodiscard]] std::string through(const Subject& subject, std::string_view operation) const;
+    // `changes` and `undo`, the kernel's requests on the book of changes.
+    void changes_request(const Request& request, Answer& answer);
+    void undo_request(const Request& request, Answer& answer);
+    void claim_request(const Request& request, Answer& answer, bool release);
+    [[nodiscard]] double now() const;
+    [[nodiscard]] std::string who() const;
     std::vector<Subject*>        subjects_;
     SessionOptions               options_;
     std::shared_ptr<std::string> last_;  // the latest data record of this conversation, as it was sent
+    bool                         reverting_ = false;  // sending an `undo`'s request: its batch takes another back
 };
 
 // A conversation over lines (a pipe, a file, a terminal): each line of `in` a request, each record of its

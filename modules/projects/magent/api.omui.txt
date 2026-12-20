@@ -1,4 +1,5 @@
 == meng.agent
+export import :changes;
 export import :claims;
 export import :design;
 export import :endpoint;
@@ -45,6 +46,40 @@ namespace meng::agent::session {
     [[nodiscard]] static std::expected<Session, std::string> load(const std::filesystem::path& file);
   };
 }
+== meng.agent:changes
+namespace meng::agent {
+  struct Delta {
+    std::uint64_t cursor = 0;
+    std::string subject;
+    std::string address;
+    std::string property;
+    std::string kind = "set";
+    std::string value;
+    std::string undo;
+    openas::Actor actor{…};
+    std::uint64_t fact = 0;
+    std::uint64_t batch = 0;
+    bool undone = false;
+  };
+  [[nodiscard]] std::string json_of(const Delta& delta);
+  class Changes {
+    explicit Changes(std::size_t capacity = 4096) : capacity_(capacity);
+    std::uint64_t publish(std::vector<Delta> batch);
+    struct Asked {
+      std::uint64_t since = 0;
+      std::string_view subject;
+      std::string_view at;
+      std::size_t limit = 200;
+    };
+    [[nodiscard]] std::vector<Delta> read(const Asked& asked) const;
+    [[nodiscard]] std::uint64_t last() const noexcept;
+    [[nodiscard]] bool kept_since(std::uint64_t since) const noexcept;
+    [[nodiscard]] std::vector<Delta> last_of(std::string_view actor) const;
+    [[nodiscard]] std::optional<Delta> since_by_other(std::uint64_t batch, std::string_view actor) const;
+    void mark_undone(std::uint64_t batch);
+    void mark_reverting(std::uint64_t batch);
+  };
+}
 == meng.agent:claims
 namespace meng::agent {
   struct Claim {
@@ -54,6 +89,7 @@ namespace meng::agent {
     std::string actor;
     std::string intent;
     double since = 0, until = 0;
+    double first = 0;
   };
   struct ClaimRequest {
     std::string part;
@@ -64,12 +100,15 @@ namespace meng::agent {
   };
   [[nodiscard]] bool within(std::string_view inner, std::string_view outer) noexcept;
   class Claims {
+    static constexpr double renew_limit = 30;
+    static constexpr double gesture_seconds = 2;
     std::expected<Claim, Claim> claim(const ClaimRequest& request, std::string_view actor, double now);
     bool release(std::string_view part, std::string_view property, std::string_view actor, bool anyones = false);
     void clear() noexcept;
     [[nodiscard]] std::vector<Claim> held(double now) const;
     [[nodiscard]] std::optional<Claim> over(std::string_view part, std::string_view actor, double now) const;
     [[nodiscard]] bool empty() const noexcept;
+    [[nodiscard]] std::vector<Claim> waiting(double now) const;
   };
 }
 == meng.agent:design
@@ -141,6 +180,10 @@ namespace meng::agent {
     virtual ~Design() = default;
     [[nodiscard]] virtual Facets facets() const noexcept = 0;
     [[nodiscard]] virtual Sources* sources() noexcept;
+    struct Place {
+      std::string address, property;
+    };
+    [[nodiscard]] virtual std::optional<Place> place_of(const Request& request) const;
     [[nodiscard]] virtual std::expected<std::vector<DesignNode>, std::string> children(std::string_view address);
     [[nodiscard]] virtual std::vector<NodeKind> kinds() const;
     [[nodiscard]] virtual std::expected<std::vector<DesignProperty>, std::string> properties(std::string_view address);
@@ -173,6 +216,7 @@ namespace meng::agent {
     std::function<std::unique_ptr<Session>()> session;
     std::function<void()> wake;
     std::optional<std::uint16_t> loopback;
+    std::size_t per_connection = 0;
   };
   [[nodiscard]] std::filesystem::path default_directory();
   struct EndpointInfo {
@@ -236,6 +280,16 @@ namespace meng::agent {
     void fact(std::uint64_t number);
     void ended(std::function<void(std::string_view code, std::string_view text)> told);
     [[nodiscard]] bool finished() const noexcept;
+    void changed(std::string_view address, std::string_view property = {…}, std::string_view kind = "set", std::string_view value = {…});
+    void undo(std::string_view request);
+    struct Noted {
+      struct Change {
+        std::string address, property, kind, value;
+      };
+      std::vector<Change> changes;
+      std::string undo;
+    };
+    [[nodiscard]] std::shared_ptr<const Noted> noted() const noexcept;
     void record(std::string_view kind, std::string_view members);
     [[nodiscard]] Answer later();
     [[nodiscard]] bool deferred() const noexcept;
@@ -450,6 +504,9 @@ namespace meng::agent {
     std::shared_ptr<const meng::agent::control::Session> session;
     openas::Actor actor{…};
     std::shared_ptr<Facts> facts;
+    std::shared_ptr<Changes> changes;
+    std::shared_ptr<Claims> claims;
+    std::function<double()> clock;
     std::shared_ptr<std::string> last;
     bool command_line = false;
   };

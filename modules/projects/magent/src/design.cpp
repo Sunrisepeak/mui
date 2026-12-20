@@ -144,10 +144,8 @@ bool lower_contains(std::string_view text, std::string_view word) {
     return std::ranges::search(text, word, {}, lower, lower).begin() != text.end();
 }
 
-// Whether a node's address is `at` or inside it (by its words).
-bool under(std::string_view address, std::string_view at) {
-    return at.empty() || address == at || (address.starts_with(at) && address.size() > at.size() && address[at.size()] == '/');
-}
+// Whether a node's address is `at` or inside it (by its words; claims' `within`); everything is under "".
+bool under(std::string_view address, std::string_view at) { return at.empty() || within(address, at); }
 
 std::string ways_out(std::string_view subject, const Facets& facets) {
     std::string out = std::format("[{}", way_out(std::format("what `{}` is, with the facets it has", subject),

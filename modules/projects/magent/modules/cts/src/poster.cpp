@@ -435,6 +435,8 @@ void Poster::operate(std::string_view operation, const Request& request, Answer&
             return answer.fail(openas::error_code::invalid_argument,
                                std::format("`{}` has no writable property `{}` taking {} (ask `props`)", at, property, value ? value.dump() : std::string("nothing")));
         said = std::format(R"({{"at":{},"property":{},"before":{},"value":{}}})", json_text(at), json_text(property), before, value.dump());
+        answer.changed(at, property, "set", value.dump());
+        answer.undo(std::format(R"({{"op":"poster.set","at":{},"property":{},"value":{}}})", json_text(at), json_text(property), before));
     } else if (operation == "poster.insert") {
         const std::string parent = request["parent"].text().value_or("");
         const std::string kind = request["kind"].text().value_or("rect");
@@ -450,6 +452,8 @@ void Poster::operate(std::string_view operation, const Request& request, Answer&
                                                         static_cast<std::int64_t>(next.layers.size()));
             next.layers.insert(next.layers.begin() + index, Layer{.id = id, .visible = true, .shapes = {}});
             said = std::format(R"({{"address":{}}})", json_text(id));
+            answer.changed(id, {}, "insert");
+            answer.undo(std::format(R"({{"op":"poster.remove","at":{}}})", json_text(id)));
         } else {
             Found found = find(next, parent);
             if (!found.layer || found.shape) return answer.fail(openas::error_code::not_found, std::format("a shape goes into a layer: `{}` is none", parent));
@@ -458,6 +462,8 @@ void Poster::operate(std::string_view operation, const Request& request, Answer&
             const auto index = std::clamp<std::int64_t>(request["index"].integer().value_or(static_cast<std::int64_t>(shapes.size())), 0, static_cast<std::int64_t>(shapes.size()));
             shapes.insert(shapes.begin() + index, Shape{.id = id, .kind = kind, .x = 8, .y = 8, .w = 24, .h = 24, .fill = "#808080", .start = 0, .length = next.duration});
             said = std::format(R"({{"address":{}}})", json_text(std::format("{}/{}", parent, id)));
+            answer.changed(std::format("{}/{}", parent, id), {}, "insert");
+            answer.undo(std::format(R"({{"op":"poster.remove","at":{}}})", json_text(std::format("{}/{}", parent, id))));
         }
     } else if (operation == "poster.remove") {
         const std::string at = request["at"].text().value_or("");
@@ -466,6 +472,7 @@ void Poster::operate(std::string_view operation, const Request& request, Answer&
         if (found.shape) std::erase_if(found.layer->shapes, [&](const Shape& shape) { return &shape == found.shape; });
         else std::erase_if(next.layers, [&](const Layer& layer) { return &layer == found.layer; });
         said = std::format(R"({{"removed":{}}})", json_text(at));
+        answer.changed(at, {}, "remove");
     } else if (operation == "poster.move") {
         const std::string at = request["at"].text().value_or("");
         const std::string parent = request["parent"].text().value_or("");
@@ -494,6 +501,12 @@ void Poster::operate(std::string_view operation, const Request& request, Answer&
     *state_ = std::move(next);
     answer.data(said);
     answer.result();
+}
+
+std::optional<Design::Place> Poster::place_of(const Request& request) const {
+    const auto at = request["at"].text();
+    if (!at || request.op == "poster.insert") return std::nullopt;
+    return Place{.address = *at, .property = request["property"].text().value_or("")};
 }
 
 DesignProbe Poster::probe() {

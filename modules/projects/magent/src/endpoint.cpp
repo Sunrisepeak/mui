@@ -263,7 +263,18 @@ std::size_t Endpoint::pump() {
     std::deque<Incoming> work;
     {
         std::scoped_lock guard(d.lock);
-        work.swap(d.inbox);
+        if (d.options.per_connection == 0) work.swap(d.inbox);
+        else {
+            // Fair and bounded: each connection's first requests, in arrival order; the rest wait, in order.
+            std::map<const Link*, std::size_t> taken;
+            std::deque<Incoming> left;
+            for (Incoming& incoming : d.inbox) {
+                std::size_t& count = taken[incoming.link.get()];
+                if (count++ < d.options.per_connection) work.push_back(std::move(incoming));
+                else left.push_back(std::move(incoming));
+            }
+            d.inbox.swap(left);
+        }
     }
     for (Incoming& incoming : work) {
         auto& session = d.sessions[incoming.link.get()];

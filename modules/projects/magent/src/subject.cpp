@@ -232,6 +232,7 @@ std::string with_word(const Request& request, std::string_view name, std::string
 
 SubjectSession::SubjectSession(std::vector<Subject*> subjects, SessionOptions options) : subjects_(std::move(subjects)), options_(std::move(options)) {
     if (!options_.facts) options_.facts = std::make_shared<Facts>();
+    if (!options_.changes) options_.changes = std::make_shared<Changes>();
     last_ = options_.last;
 }
 
@@ -366,6 +367,10 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                                     .request = std::string(line), .at = {}, .basis = {}});
         return;
     }
+    // `changes`, `undo`: the book of changes, by address; a participant's own last change taken back.
+    if (request.op == "changes") return changes_request(request, answer);
+    if (request.op == "claim" || request.op == "release") return claim_request(request, answer, request.op == "release");
+    if (request.op == "undo") return undo_request(request, answer);
     // `find`: what answers an intent, across the subjects.
     if (request.op == "find") {
         const auto query = request["q"].text();
@@ -580,6 +585,29 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                    way_out(std::format("what `{}` takes and answers", found->operation.name), describing(found->operation.name))}));
         return;
     }
+    // A place another holds: an agent's write waits (refused, with when to try again); a person's takes it over.
+    if (options_.claims && subject->design() && found->operation.effect != openas::Effect::read)
+        if (const auto place = subject->design()->place_of(request)) {
+            const std::string part = std::format("{}/{}", subject->name(), place->address);
+            const std::string asker = who();
+            for (const Claim& held : options_.claims->held(now())) {
+                if (held.actor == asker || !(held.part == part || within(part, held.part) && held.subtree) ||
+                    !(held.property.empty() || place->property.empty() || held.property == place->property))
+                    continue;
+                if (options_.actor.kind == openas::Kind::person) {
+                    // A person is never held: the agent's claim is let go, and the agent finds it gone.
+                    (void)options_.claims->release(held.part, held.property, held.actor, true);
+                    continue;
+                }
+                const double after = std::max(0.0, held.until - now());
+                answer.data(std::format(R"({{"held_by":{},"intent":{},"retry_after":{:.3f}}})", json_text(held.actor), json_text(held.intent), after));
+                fail(found->operation.effect, openas::error_code::refused,
+                     std::format("`{}`{} is held by {} ({}): try again after {:.2f} s", place->address, place->property.empty() ? "" : std::format(" `{}`", place->property), held.actor,
+                                 held.intent.empty() ? "working on it" : held.intent, after),
+                     openas::exit_code::failed, ways({way_out("who holds what here", R"({"op":"claim","list":true})")}));
+                return;
+            }
+        }
     // A failure the subject answers without a way out still carries the operation's.
     answer.otherwise(ways_of(*found));
     if (!found->next.empty()) {
@@ -595,9 +623,18 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     const bool changes = found->operation.effect != openas::Effect::read;
     const std::uint64_t number = changes ? options_.facts->reserve() : 0;
     answer.fact(number);
-    answer.ended([facts = options_.facts, changes, subject,
+    answer.ended([facts = options_.facts, changes, subject, book = options_.changes, noted = answer.noted(), reverting = reverting_,
                   fact = Fact{.id = number, .subject = std::string(subject->name()), .operation = decided.op, .effect = found->operation.effect, .actor = decided.actor, .outcome = {},
                               .text = {}, .request = std::string(line), .at = {}, .basis = basis}](std::string_view code, std::string_view text) mutable {
+        // What it changed, by address, as one batch: published once it is done.
+        if (code.empty() && !noted->changes.empty()) {
+            std::vector<Delta> batch;
+            for (const auto& change : noted->changes)
+                batch.push_back({.cursor = 0, .subject = fact.subject, .address = change.address, .property = change.property, .kind = change.kind, .value = change.value,
+                                 .undo = noted->undo, .actor = fact.actor, .fact = fact.id, .batch = 0, .undone = false});
+            const std::uint64_t published = book->publish(std::move(batch));
+            if (reverting) book->mark_reverting(published);
+        }
         if (!changes && code.empty()) return;
         fact.outcome = code.empty() ? std::string("done") : std::string(code);
         fact.text = std::string(text);
@@ -606,6 +643,109 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     });
     subject->operate(decided.op, decided, answer);
     if (!answer.finished() && !answer.deferred()) answer.result();
+}
+
+double SubjectSession::now() const {
+    if (options_.clock) return options_.clock();
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+std::string SubjectSession::who() const { return openas::format(options_.session ? options_.session->attribute(options_.actor) : options_.actor); }
+
+void SubjectSession::claim_request(const Request& request, Answer& answer, bool release) {
+    if (!options_.claims)
+        return answer.fail(openas::error_code::not_found, "claims are not held here: nothing waits for anything", openas::exit_code::failed,
+                           ways({way_out("who is here", R"({"op":"subjects"})")}));
+    Claims& claims = *options_.claims;
+    const std::string subject = request["subject"].text().value_or("");
+    const std::string at = request["at"].text().value_or("");
+    const std::string part = subject.empty() ? at : std::format("{}/{}", subject, at);
+    const std::string property = request["property"].text().value_or("");
+    const auto listed = [&] {
+        std::string out = "{\"held\":[";
+        bool comma = false;
+        for (const Claim& held : claims.held(now())) {
+            out += std::format(R"({}{{"part":{},"property":{},"by":{},"intent":{},"until":{:.3f}}})", comma ? "," : "", json_text(held.part), json_text(held.property),
+                               json_text(held.actor), json_text(held.intent), held.until - now());
+            comma = true;
+        }
+        out += "],\"waiting\":[";
+        comma = false;
+        for (const Claim& waiter : claims.waiting(now())) {
+            out += std::format(R"({}{{"part":{},"property":{},"by":{}}})", comma ? "," : "", json_text(waiter.part), json_text(waiter.property), json_text(waiter.actor));
+            comma = true;
+        }
+        return out + "]}";
+    };
+    if (request["list"].boolean().value_or(false) || (!release && at.empty() && subject.empty())) {
+        answer.data(listed());
+        return answer.result();
+    }
+    if (release) {
+        const bool let_go = claims.release(part, property, who());
+        answer.data(std::format(R"({{"released":{}}})", let_go));
+        return answer.result();
+    }
+    const ClaimRequest asked{.part = part, .property = property, .subtree = request["subtree"].boolean().value_or(false), .intent = request["intent"].text().value_or(""),
+                             .seconds = request["seconds"].number().value_or(30)};
+    const auto taken = claims.claim(asked, who(), now());
+    if (!taken) {
+        const double after = std::max(0.0, taken.error().until - now());
+        answer.data(std::format(R"({{"held_by":{},"intent":{},"retry_after":{:.3f}}})", json_text(taken.error().actor), json_text(taken.error().intent), after));
+        return answer.fail(openas::error_code::refused, std::format("`{}` is {} {}: try again after {:.2f} s", part, taken.error().intent == "waiting" ? "waited for by" : "held by",
+                                                                    taken.error().actor, after),
+                           openas::exit_code::failed, ways({way_out("who holds what here", R"({"op":"claim","list":true})")}));
+    }
+    answer.data(std::format(R"({{"part":{},"property":{},"until":{:.3f}}})", json_text(taken->part), json_text(taken->property), taken->until - now()));
+    answer.result();
+}
+
+void SubjectSession::changes_request(const Request& request, Answer& answer) {
+    const auto since = static_cast<std::uint64_t>(std::max<std::int64_t>(0, request["since"].integer().value_or(0)));
+    const auto limit = static_cast<std::size_t>(std::clamp<std::int64_t>(request["limit"].integer().value_or(200), 1, 1000));
+    const std::string subject = request["subject"].text().value_or("");
+    const std::string at = request["at"].text().value_or("");
+    const Changes& book = *options_.changes;
+    const std::vector<Delta> found = book.read({.since = since, .subject = subject, .at = at, .limit = limit});
+    std::string out = "{\"changes\":[";
+    for (std::size_t index = 0; index < found.size(); ++index) out += (index ? "," : "") + json_of(found[index]);
+    // Where to go on from: past what was read — or, when the page was not full, past everything (none skipped is wanted).
+    const std::uint64_t cursor = found.size() == limit ? found.back().cursor : std::max(since, book.last());
+    answer.data(out + std::format("],\"cursor\":{},\"lost\":{}}}", cursor, book.kept_since(since) ? "false" : "true"));
+    answer.result();
+}
+
+void SubjectSession::undo_request(const Request&, Answer& answer) {
+    Changes& book = *options_.changes;
+    const std::string self = openas::short_form(options_.session ? options_.session->attribute(options_.actor) : options_.actor);
+    const std::vector<Delta> last = book.last_of(self);
+    if (last.empty())
+        return answer.fail(openas::error_code::not_found, std::format("`{}` has no change here to take back", self), openas::exit_code::failed,
+                           ways({way_out("what changed here, and by whom", R"({"op":"changes"})")}));
+    const Delta& first = last.front();
+    if (const auto other = book.since_by_other(first.batch, self))
+        return answer.fail(openas::error_code::refused,
+                           std::format("`{}` was changed since by {} (fact {}): taking yours back would undo theirs", other->address.empty() ? other->subject : other->address,
+                                       openas::short_form(other->actor), other->fact),
+                           openas::exit_code::failed,
+                           ways({way_out("what changed there since", std::format(R"({{"op":"changes","subject":{},"at":{},"since":{}}})", json_text(other->subject), json_text(other->address), first.cursor)),
+                                 way_out("who did it, and why", std::format(R"({{"op":"log","subject":{}}})", json_text(other->subject)))}));
+    if (first.undo.empty())
+        return answer.fail(openas::error_code::refused, std::format("`{}`'s change (fact {}) does not say how it is taken back", first.subject, first.fact), openas::exit_code::failed,
+                           ways({way_out("the operation's own undo, in its description", std::format(R"({{"op":"log","subject":{}}})", json_text(first.subject)))}));
+    // The request that takes it back, sent as this participant's — decided and recorded as any.
+    bool done = false;
+    std::string said;
+    reverting_ = true;
+    request(first.undo, [&](std::string_view record) {
+        if (record.contains("\"kind\":\"result\"")) done = record.contains("\"exitCode\":0");
+        if (record.contains("\"kind\":\"error\"")) said = std::string(record);
+    });
+    reverting_ = false;
+    if (!done) return answer.fail(openas::error_code::failed, std::format("taking back fact {} failed: {}", first.fact, said));
+    book.mark_undone(first.batch);
+    answer.data(std::format(R"({{"undone":{},"fact":{},"request":{}}})", first.batch, first.fact, first.undo));
+    answer.result();
 }
 
 void CatalogSubject::operate(std::string_view operation, const Request&, Answer& answer) {

@@ -2,6 +2,7 @@
 // a subject whose write names an operation its catalog lacks fails by name; one without a preview leaves those cases
 // unsupported, never passed; the kernel's facet requests are refused with their ways out where nothing is designed.
 import std;
+import openas;
 import meng.agent.cts;
 import meng.agent.control;
 import mlibs.json;
@@ -118,5 +119,33 @@ static UTest cases{"agent.design", [] {
         expect(drawn.front().contains(R"("address":"ground/house")") && drawn.front().contains(R"("bearing":["ground"])")) << drawn.front();
         const auto early = asked(session, R"({"op":"at","subject":"poster","x":40,"y":50,"time":0.25})");
         expect(early.front().contains(R"("address":null)")) << "the house is not shown yet: " << early.front();
+    };
+    "a place held: an agent's write there waits, told when to try again; a person's write takes an agent's claim over"_test = [] {
+        contract::Poster poster;
+        auto claims = std::make_shared<agent::Claims>();
+        double clock = 0;
+        const auto now = [&clock] { return clock; };
+        agent::SubjectSession person({&poster}, {.actor = {openas::Kind::person, "ana", {}}, .claims = claims, .clock = now});
+        agent::SubjectSession helper({&poster}, {.actor = {openas::Kind::agent, "helper", {}}, .claims = claims, .clock = now});
+        const auto ended = [](const std::vector<std::string>& records) { return records.empty() ? std::string() : records.back(); };
+        const auto joined = [](const std::vector<std::string>& records) {
+            std::string out;
+            for (const std::string& record : records) out += record;
+            return out;
+        };
+        // The person's gesture on the sun's fill: a short lease.
+        expect(ended(asked(person, R"({"op":"claim","subject":"poster","at":"sky/sun","property":"fill","intent":"dragging","seconds":2})")).contains("\"exitCode\":0"));
+        const std::string refused = joined(asked(helper, R"({"op":"poster.set","at":"sky/sun","property":"fill","value":"#3366ff"})"));
+        expect(refused.contains("\"code\":\"refused\"") && refused.contains("\"retry_after\":2.000") && refused.contains("person:ana")) << refused;
+        expect(!poster.text().contains("#3366ff"));
+        expect(ended(asked(helper, R"({"op":"poster.set","at":"sky/sun","property":"x","value":50})")).contains("\"exitCode\":0")) << "another property is free";
+        clock = 3;  // the lease ran out: the write goes
+        expect(ended(asked(helper, R"({"op":"poster.set","at":"sky/sun","property":"fill","value":"#3366ff"})")).contains("\"exitCode\":0"));
+        expect(poster.text().contains("#3366ff"));
+        // An agent's claim does not hold a person: the person's write takes it over.
+        expect(ended(asked(helper, R"({"op":"claim","subject":"poster","at":"sky/sun","property":"fill","seconds":30})")).contains("\"exitCode\":0"));
+        expect(ended(asked(person, R"({"op":"poster.set","at":"sky/sun","property":"fill","value":"#000000"})")).contains("\"exitCode\":0"));
+        const std::string listed = joined(asked(helper, R"({"op":"claim","list":true})"));
+        expect(listed.contains("\"held\":[]")) << listed;
     };
 }};

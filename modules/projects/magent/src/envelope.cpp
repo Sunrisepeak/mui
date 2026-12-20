@@ -42,6 +42,12 @@ std::expected<Request, std::string> parse_request(std::string_view line) {
 
 Answer::Answer(Reply reply, std::string re) : reply_(std::move(reply)), re_(std::move(re)) {}
 
+void Answer::changed(std::string_view address, std::string_view property, std::string_view kind, std::string_view value) {
+    noted_->changes.push_back({std::string(address), std::string(property), std::string(kind), std::string(value)});
+}
+
+void Answer::undo(std::string_view request) { noted_->undo = std::string(request); }
+
 void Answer::record(std::string_view kind, std::string_view members) {
     if (finished_ || !reply_) return;
     std::string line = std::format("{{\"kind\":{}", json_text(kind));

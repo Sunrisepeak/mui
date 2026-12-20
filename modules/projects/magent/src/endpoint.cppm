@@ -45,6 +45,8 @@ struct EndpointOptions {
     // connection's first line must then be the secret written beside the descriptor
     // (<name>.secret), else it is closed.
     std::optional<std::uint16_t> loopback;
+    // At most so many of a connection's requests a pump (0: all that arrived); each connection at least one.
+    std::size_t per_connection = 0;
 };
 
 // The per-user directory endpoints live in: the runtime directory (XDG),
@@ -80,6 +82,9 @@ public:
 
     // Serves what arrived and polls every session; the owner calls it at its
     // safe point. Answers how many requests it served.
+    // Each connection's requests waiting are served in order, at most `EndpointOptions::per_connection` of them a
+    // pump (0: all) and at least one: no connection starves another, and a pump's work is bounded. Those left wait
+    // for the next pump, in order. Answers how many were served.
     std::size_t pump();
     [[nodiscard]] std::size_t connections() const;
     // Every live session, for what the owner keeps in them.

@@ -21,18 +21,44 @@ bool meet(const Claim& one, const ClaimRequest& other) {
 
 std::expected<Claim, Claim> Claims::claim(const ClaimRequest& request, std::string_view actor, double now) {
     std::erase_if(held_, [&](const Claim& held) { return held.until <= now; });
-    for (const Claim& held : held_)
-        if (held.actor != actor && meet(held, request)) return std::unexpected(held);
+    std::erase_if(waiting_, [&](const Claim& waiter) { return waiter.until <= now; });
     const double seconds = std::clamp(request.seconds, 1.0, 600.0);
-    for (Claim& held : held_)
-        if (held.actor == actor && held.part == request.part && held.property == request.property && held.subtree == request.subtree) {
-            held.until = now + seconds;
-            if (!request.intent.empty()) held.intent = request.intent;
-            return held;
+    const auto wait = [&](const Claim& in_the_way) {
+        const auto same = std::ranges::find_if(waiting_, [&](const Claim& waiter) { return waiter.actor == actor && waiter.part == request.part && waiter.property == request.property; });
+        if (same != waiting_.end()) same->until = now + seconds;
+        else
+            waiting_.push_back({.part = request.part, .property = request.property, .subtree = request.subtree, .actor = std::string(actor), .intent = "waiting", .since = now,
+                                .until = now + seconds, .first = now});
+        return std::unexpected(in_the_way);
+    };
+    for (const Claim& held : held_)
+        if (held.actor != actor && meet(held, request)) return wait(held);
+    for (auto held = held_.begin(); held != held_.end(); ++held)
+        if (held->actor == actor && held->part == request.part && held->property == request.property && held->subtree == request.subtree) {
+            // Renewed — unless another has waited and it has been held long enough: then it is let go, the waiter named.
+            const auto waiter = std::ranges::find_if(waiting_, [&](const Claim& one) {
+                return one.actor != actor && meet(*held, ClaimRequest{.part = one.part, .property = one.property, .subtree = one.subtree, .intent = {}, .seconds = 1});
+            });
+            if (waiter != waiting_.end() && now - held->first >= renew_limit) {
+                const Claim named = *waiter;
+                held_.erase(held);
+                return std::unexpected(named);
+            }
+            held->until = now + seconds;
+            if (!request.intent.empty()) held->intent = request.intent;
+            return *held;
         }
+    std::erase_if(waiting_, [&](const Claim& waiter) { return waiter.actor == actor && waiter.part == request.part && waiter.property == request.property; });
     held_.push_back({.part = request.part, .property = request.property, .subtree = request.subtree, .actor = std::string(actor), .intent = request.intent,
-                     .since = now, .until = now + seconds});
+                     .since = now, .until = now + seconds, .first = now});
     return held_.back();
+}
+
+std::vector<Claim> Claims::waiting(double now) const {
+    std::vector<Claim> out;
+    for (const Claim& waiter : waiting_)
+        if (waiter.until > now) out.push_back(waiter);
+    return out;
 }
 
 bool Claims::release(std::string_view part, std::string_view property, std::string_view actor, bool anyones) {

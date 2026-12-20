@@ -317,6 +317,40 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
                                      check.that(texts_of(*subject) == texts, "the value before, written back: the sources byte for byte as they were");
                                  }},
                                 at);
+            mlibs::cts::declare({.id = "design.changes.follow",
+                                 .contract = of,
+                                 .level = Level::exact,
+                                 .needs = {"properties", "operations", "sources"},
+                                 .body = [&probe](Check& check) {
+                                     auto subject = probe.make();
+                                     // Two readers of one book, and the writer: the same changes for both, then the writer's own taken back.
+                                     auto book = std::make_shared<Changes>();
+                                     SubjectSession writer({subject.get()}, {.actor = {openas::Kind::agent, "writer", {}}, .changes = book});
+                                     SubjectSession reader({subject.get()}, {.actor = {openas::Kind::agent, "reader", {}}, .changes = book});
+                                     const std::string texts = texts_of(*subject);
+                                     const Read before = read_property(writer, subject->name(), probe.address, probe.property);
+                                     if (!check.that(before.found && !before.write.empty(), "the property is written by a request")) return;
+                                     const auto forth = fill(before.write, {.value = probe.value});
+                                     if (!check.that(forth && ask(writer, *forth).done, "the write is done")) return;
+                                     const std::string asked = std::format(R"({{"op":"changes","subject":{},"since":0}})", json_text(subject->name()));
+                                     const std::string first = ask(reader, asked).data, second = ask(writer, asked).data;
+                                     check.that(!first.empty() && first == second, "two readers from one cursor read the same changes");
+                                     auto read = parse(first);
+                                     bool named = false;
+                                     std::uint64_t cursor = 0;
+                                     if (read)
+                                         for (const auto& change : read->root()["changes"].items()) {
+                                             named = named || (change["address"].text() == probe.address && change["property"].text() == probe.property);
+                                             cursor = static_cast<std::uint64_t>(change["cursor"].integer().value_or(0));
+                                         }
+                                     check.that(named, std::format("the write is a change at `{}`, `{}`", probe.address, probe.property));
+                                     auto after = parse(ask(reader, std::format(R"({{"op":"changes","subject":{},"since":{}}})", json_text(subject->name()), cursor)).data);
+                                     check.that(after && after->root()["changes"].size() == 0, "from its cursor, a reader goes on with nothing read twice");
+                                     check.that(ask(reader, R"({"op":"undo"})").code == "not-found", "another participant has nothing of its own to take back");
+                                     check.that(ask(writer, R"({"op":"undo"})").done, "the writer takes its own change back");
+                                     check.that(texts_of(*subject) == texts, "taken back: the sources byte for byte as they were");
+                                 }},
+                                at);
             mlibs::cts::declare({.id = "design.time.spans", .contract = of, .level = Level::semantic, .needs = {"time", "structure"}, .body = [&probe](Check& check) {
                                      auto subject = probe.make();
                                      SubjectSession session({subject.get()});

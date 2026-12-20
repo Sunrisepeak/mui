@@ -45,7 +45,13 @@ constexpr std::string_view session_tools[][3] = {
     {"find", "What answers an intent, in words, across the subjects: operations, tasks and content, each with requests to send",
      R"({"type":"object","properties":{"q":{"type":"string"},"limit":{"type":"integer"}},"required":["q"]})"},
     {"log", "What was asked here, as facts: every change, and every request that failed and why",
-     R"({"type":"object","properties":{"since":{"type":"integer"},"subject":{"type":"string"},"failed":{"type":"boolean"},"limit":{"type":"integer"}}})"},
+     R"({"type":"object","properties":{"since":{"type":"integer"},"subject":{"type":"string"},"actor":{"type":"string"},"failed":{"type":"boolean"},"limit":{"type":"integer"}}})"},
+    {"changes", "What changed, by address, after a cursor: the same sequence for every reader, resumed from its cursor",
+     R"({"type":"object","properties":{"since":{"type":"integer"},"subject":{"type":"string"},"at":{"type":"string"},"limit":{"type":"integer"}}})"},
+    {"undo", "Take back your own last change, unless another changed the same place since", R"({"type":"object","properties":{}})"},
+    {"claim", "Hold a place while you work on it (others' writes there wait), or list who holds what",
+     R"({"type":"object","properties":{"subject":{"type":"string"},"at":{"type":"string"},"property":{"type":"string"},"intent":{"type":"string"},"seconds":{"type":"number"},"list":{"type":"boolean"}}})"},
+    {"release", "Let go of a place you hold", R"({"type":"object","properties":{"subject":{"type":"string"},"at":{"type":"string"},"property":{"type":"string"}}})"},
 };
 
 // The first data record's `data` of an answer.

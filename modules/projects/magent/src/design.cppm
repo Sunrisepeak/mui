@@ -133,6 +133,16 @@ public:
     [[nodiscard]] virtual Facets facets() const noexcept = 0;
     // Its sources (`sources`), when it has them.
     [[nodiscard]] virtual Sources* sources() noexcept { return nullptr; }
+    // The place a request of its catalog writes — a node's address and a property ("" the node whole) — or none
+    // (not a write of one place): what the kernel holds claims against (the design 2026-12-20 §13.2). Only the
+    // domain knows its requests' shape (`at`, `node`, …).
+    struct Place {
+        std::string address, property;
+    };
+    [[nodiscard]] virtual std::optional<Place> place_of(const Request& request) const {
+        (void)request;
+        return std::nullopt;
+    }
     // The nodes directly inside `address` ("": those at the top), in order. Error: no node is there.
     [[nodiscard]] virtual std::expected<std::vector<DesignNode>, std::string> children(std::string_view address);
     // Its kinds of node and the requests that change the structure with them.

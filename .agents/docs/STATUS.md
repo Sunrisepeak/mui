@@ -76,19 +76,21 @@ Every layer and the four first-tier platforms together, each project under its o
 | SP0–SP10 | done | rows in the archive (the last three moved at N7); the merge follows mui's PR, the eleven design branches into main, lower first (Next, 3) |
 | SP11 magent (D-326); the layout standard (D-327), hanim on it | in progress | magent: the kernel's three packages as `meng.agent*`, no alias; ops-gen stays `mlibs.ops`. hanim: `hanim.core`, `hanim.timeline` into the root package, `control` into `agent`, `modules/` visual rhi skeleton, `apps/hanim`; lint knows `apps/<program>` and a root package. magent and mrender squashed into main 2026-12-20 (D-328: e9640235, 09522660), main merged back into design; READMEs ~50 lines. Next: mrender by D-327 |
 
+## H — hanim and Meng Studio to completion ([plan 2026-12-21](2026-12-21-hanim-mstudio-completion-design.md); slices 0–9, D-356–D-386)
+
+| Task | State | Evidence and result |
+|---|---|---|
+| EG1–EG8 slice 0: the facts and the gates | EG1, EG3, EG8 done; EG2 in progress; EG7 blocked | EG1 the timeline kind is hanim's, mstudio's tree its repository's root (4c83fab0); EG3 READMEs and STATUS (1d90e43b); EG8 lint `owner` takes known duplicates (`until`), `OWNER-OK:` (6e901937). EG2: Windows' text before the disk (f1254c26); the Web stop narrowed to a pairing (1b479e28), line B on it. EG7 waits for okrun ≥ 0.8.3 (mcpp 2026.12.20.2 did not run here) |
+| ML12, HA1–HA3, ML1, HX6 the machine and its documents | done | mlibs.statechart (1aa22458, a2996a23); hanim.machine, bindings (d1be43d9, b5b15d52); polar form (e051c501); turns along arcs and the recipe `turn` (973c416c); `machine@1`, the subject `machine`, its design suite (HX6). Rows in hanim's STATUS |
+| OM2, OM5, OM6, MR5 (lines A and B) | done | curve editor (df664912, 57fdf011); manipulator (883a7ac5, 32b72260); palette and keymaps (89b214d7); track mattes on the CPU and the GPU (89f80065, 16144ecf) |
+| MW1–MW9 the plan's wraps in mwrap | in progress (line A) | one PR for every wrap, its pushes `[skip ci]`: each wrap verified by use in the members that need it, the PR's CI once when all are (2026-12-21); published to the index at the wrap-up |
+| OM7 signals into a machine's inputs | in progress | `omui.hanim:machine` (MachineSignals): inputs from signals, triggers from counts, bound properties published after each write and advance, a two-way property's write back |
+
 ## Node records
 
 Each node gets a block of at most 12 lines: date and head; the CI run and each row's verdict; the nine counters; labels changed; new reds and what was done; departures from the plan and why; the next stage re-estimated.
 
-**N8 — AG10: Meng Studio's editor foundation and plugins, hanim's formulas and 3D (2026-12-20); the matrix 50584746042 (all, at 4ab00cd2), 50612956758 (all, at 2411b1cd) and a third round at W1.**
-- First round: lint, Web and Android green; the four desktop rows red on a math font's pack outside the fallback chain (found by its file since 657d4874) and the docs pages; the split lane 9 of 12, mrender's, hanim's and mstudio's tests reading fonts and the designer by the tree's paths (79797f65, c9ccf0c4).
-- Second round: lint, Web, Android and the split lane's 11 of 12 green (omui's in 4 h 09 min); the four LLVM rows red on 196 (clang), macOS also on 194, Windows also on 195, mstudio's split row on the designer's path; all fixed by cause (a188483d, c9ccf0c4, 06ef493d), 194 reproduced here first.
-- Third round, with W1 (a shared package; 194–196 to confirm): every lane but the Web at W1's commit (the collection 2026.12.20.1), the Web at the pin of 2026.12.20.2; its rows in this record when they return.
-- Repositories: the cut-over at the pin of 2026.12.20.2, each repository's CI with it.
-- W1: mwrap 2026.12.20.1 (#41, #42) and 2026.12.20.2 (#43: the umbrella left out of Web builds, mcpp#1111), each tagged, mirrored to gitcode byte-identical and indexed (mcpp-index#1108 and the next).
-- Local: the members touched and their consumers (hanim.studio 97, meng.agent 52, mstudio 42, mstudio.cli 19; mlibs.text.harfbuzz 27 natively and on wasm32-emscripten, against HarfBuzz's MATH API); lint 0, `--self-test` 69 of 69, `docs --check`, the API listings.
-- Counters: 199 members; lint 0; STATUS ≤ 200; tier-1 reds new: 194–196 (197 a goal, GCC's size), closed: at the third round; cross-tier interface changes: 18 (the largest ef4c0741: mstudio's plugins over the kernel's `wake` and omui's session books).
-- Departures: a third round, for W1's shared package and to confirm 194–196; W1 waited for the collection's releases, the second for the Web.
+N8 (2026-12-20) and the self-review with it are in the archive; N9 is slice 0's node of plan H.
 
 ## Counters (plan §3.3)
 
@@ -179,16 +181,6 @@ Kind: R regression, E environment, F flaky or time, T test expectation.
 - KTX2 pictures with alpha as blocks: the shader would multiply straight alpha after sampling (a flag a picture); today they go as light (RC2.2).
 - Quay's web p99 on a real GPU where a display is (RC2.1; `tools/dev/browser-gpu.sh`), if 0.1's machine has none.
 - Morph targets drawn by mrender's 3D: their weights are hanim channels bound by `hanim.scene`, but no target is drawn (AG10 T4).
-
-## Self-review (2026-12-20, AG10: Meng Studio's editor foundation and plugins, hanim's formulas and 3D, at N8; the one before: SP10 at N7, in the archive)
-
-- Architecture: the generic editors are clients of one protocol (`meng.agent.design@1`, six facets as kernel requests), so hanim's documents and an interface document are edited by the same code (§20 items 2, 16); a plugin reaches the window and its agents only through the kernel (kinds opened, operations asked: `SessionOptions::wake`, `Studio::serve`), and nothing below mstudio knows it. Each general gap went to its owner, not into mstudio: the layout cache (mlibs.layout), font packs (mlibs.text), a view's models by area (omui.viewdoc), the request spans (magent).
-- Stability: an independent read of the runtime code found eight defects, each fixed with a case (2411b1cd): a stopped built-in plugin's subjects used again; an agent's own "yes" passing a delegated effect by the approval queue; canvas cards opening no kinds; a failed write behind silent; a trailing separator losing pending writes; `unserve` leaving verbs; closed areas read; a cancelled drag going on. The matrix found two Linux could not: a frame's layer read after its render (macOS, 194) and names past Windows' 260 characters (195); each case now fails here without its fix, or runs that deep.
-- Performance: §20 item 5 with three agents at 119.9 fps, 0 of 2396 refreshes missed, frame CPU p99 6.33 ms; the timeline designer in a real window 4.32 ms; a change beside a 1222-node outline lays out 1363 nodes, not 19798; hanim's formula morph 13.3× Manim's median (lead ledger).
-- Experience: the canvas holds live editors as cards (moved, panned, zoomed, expanded, one request a gesture); an area of a plugin says what it waits for; agents' changes wait for a person's review in the history; the level and a stop for all are in the status bar.
-- Compatibility and upgrade: additions only (wake, `LoadOptions::model`, `pack_fonts`, the cache's 32 sizes, `PluginHost::subjects(plugin)`, `DocumentWrites::settle`), each API listing written; no file format changed; documents written behind are read at once by every reader; files are asked for in the long spelling on Windows, their names in answers unchanged.
-- Tests: §20 items 1–7, 11–16, 19, 20 in the ledger with their tests; the first round's reds (the math font's pack, the docs pages, three split rows) fixed by their causes; the second round's (194–196, mstudio alone's path) fixed, lint `split` now holding such a place through the repositories' table (c9ccf0c4).
-- Open: size containment (a spec property); the first layout's ~8 node layouts a node; activation by a declared domain waits for a project manifest that declares domains (§24.7); the collection's umbrella on the Web waits for mcpp#1111 (libraries are imported by their own modules there).
 
 ## Next
 

@@ -13,7 +13,7 @@
 | **跨表示形变**：属性、轮廓、显示列表、字形，都是时间的函数；匹配的部件绕两端相似变换的不动点沿弧线转动 | 稳定 | [path_morph_test](modules/visual/tests/path_morph_test.cpp)、[turn_test](modules/visual/tests/visual/turn_test.cpp) |
 | **Agent 原生**：Agent 不开 GUI 就能规划、播放、寻址并审查任意一帧 | 预览 | [stage_test](apps/hanim/tests/stage_test.cpp) |
 | **四十一个配方**，每个都按全程采样验证 | 稳定 | [docs/recipes.md](docs/recipes.md) |
-| **状态机是输入时间线的函数**：状态播放 hanim 能播放的东西，以嵌套交叉淡化交接；任意时刻再次寻址到相同的位，打断的淡化在值与变化率上都连续；属性可双向绑定到它的输入 | 预览 | [machine_test](tests/machine/machine_test.cpp) |
+| **状态机是输入时间线的函数**：状态播放 hanim 能播放的东西，以嵌套交叉淡化交接；任意时刻再次寻址到相同的位，打断的淡化在值与变化率上都连续；属性可双向绑定到它的输入 | 预览 | [machine_test](tests/machine/machine_test.cpp)、[docs/machine.md](docs/machine.md) |
 | **公式逐项变化**：公式的各部分都是对象；两个公式之间只有不同的项在动，并按结构对齐 | 实验 | [formula_test](modules/math/tests/formula_test.cpp) |
 | **三维在同一条时间线上**：节点变换、材质与变形权重都是通道；同一时刻无论怎样到达都画出相同的字节，像素能追到放下它的部件 | 实验 | [scene_test](modules/scene/tests/scene_test.cpp) |
 

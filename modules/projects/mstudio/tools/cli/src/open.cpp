@@ -10,6 +10,7 @@ import mstudio.editors;
 import omui;
 import hanim.studio;
 import hanim.timeline.tool;
+import hanim.machine.tool;
 import mstudio.assets;
 
 namespace mstudio::cli {
@@ -20,10 +21,11 @@ namespace {
 struct AnimationDomain final : Plugin {
     hanim::studio::Documents documents;
     hanim::timeline::tool::Timelines timelines;  // the project's timelines, designed (`timeline`)
-    explicit AnimationDomain(const std::filesystem::path& directory) : documents(directory), timelines(directory) {
+    hanim::machine::tool::Machines machines;     // the project's state machines, designed (`machine`)
+    explicit AnimationDomain(const std::filesystem::path& directory) : documents(directory), timelines(directory), machines(directory) {
         documents.write_behind(true);  // a window's frame does not wait for the disk
     }
-    std::vector<meng::agent::Subject*> subjects() override { return {&documents, &timelines}; }
+    std::vector<meng::agent::Subject*> subjects() override { return {&documents, &timelines, &machines}; }
 };
 
 // hanim's moments in vectors: what the preview draws on the window's device (its display list, no picture read back).

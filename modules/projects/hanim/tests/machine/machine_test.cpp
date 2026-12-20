@@ -222,4 +222,65 @@ UTest cases{"hanim machine", [] {
         refused = hm::Machine::start(wrong);
         expect(!refused && refused.error().code == hm::Errc::table);
     };
+    "a machine document (machine@1): its chart, what each state plays by name, fades, a binding, a trial and its spans"_test = [] {
+        const auto file = hm::read(R"({ "$format": "machine@1", "machine": {
+  "inputs": [{ "name": "hovered", "type": "boolean" }, { "name": "press", "type": "trigger" }],
+  "states": [{ "name": "idle", "play": { "source": "rest" } },
+             { "name": "hover", "play": { "source": "glow", "length": 1 } },
+             { "name": "pressed", "play": { "source": "squash", "length": 0.4, "loop": false } }],
+  "transitions": [{ "from": "idle", "to": "hover", "when": { "input": "hovered", "is": true }, "fade": 0.25 },
+                  { "from": "hover", "to": "idle", "when": { "not": { "input": "hovered", "is": true } } },
+                  { "from": "hover", "to": "pressed", "when": { "input": "press", "fired": true }, "fade": 0 },
+                  { "from": "pressed", "to": "hover", "after": 0.4, "ease": "out_cubic" }],
+  "blend": { "fade": 0.1 },
+  "bindings": [{ "property": "glow", "input": "hovered", "map": { "from": [0, 1], "to": [0, 8] } }],
+  "trial": [{ "at": 1.2, "fire": "press" }, { "at": 0.5, "set": "hovered", "value": true }],
+  "length": 2.5 } })", "button.machine.xdef.json");
+        expect(file.has_value()) << (file ? "" : file.error().text());
+        if (!file) return;
+        expect(file->sources == std::vector<std::string>{"rest", "glow", "squash"}) << "sources in the order they are named";
+        const auto& d = *file->description;
+        const auto pressed = d.chart.state("pressed");
+        expect(pressed && d.plays[pressed->index] && d.plays[pressed->index]->source == 2u && !d.plays[pressed->index]->loop);
+        expect(eq(d.blends.size(), std::size_t{4}) && d.blends[0].fade.count() == 0.25 && d.blends[1].fade.count() == 0.1 && d.blends[2].fade.count() == 0);
+        expect(eq(file->trial.size(), std::size_t{2}) && file->trial[0].at.count() == 0.5) << "the trial in time order";
+        // Tried to 1.0: hovering (faded in by 0.75), the glow bound to 8.
+        auto at = hm::tried(*file, seconds{1.0});
+        expect(at.has_value() && at->run().active(*d.chart.state("hover")));
+        std::array<double, 1> glow{};
+        if (at) at->bound(glow);
+        expect(glow[0] == 8);
+        // The spans: idle to 0.5, hover to 1.2, pressed to 1.6 (its dwell), hover again to the end.
+        const auto spans = hm::spans(*file);
+        expect(spans.has_value());
+        if (!spans) return;
+        std::vector<std::string> said;
+        for (const auto& span : *spans) said.push_back(std::format("{} {:.2f}-{:.2f}", d.chart.name(span.state), span.from.count(), span.to.count()));
+        expect(said == std::vector<std::string>{"idle 0.00-0.50", "hover 0.50-1.20", "pressed 1.20-1.60", "hover 1.60-2.50"}) << [&] {
+            std::string all;
+            for (const auto& one : said) all += one + "; ";
+            return all;
+        }();
+    };
+
+    "a machine document that does not read: each problem at its pointer, with its way out"_test = [] {
+        const auto problem = [](std::string_view text) {
+            const auto file = hm::read(text, "x.machine.xdef.json");
+            return file ? std::string() : file.error().text();
+        };
+        const std::string wrong_format = problem(R"({ "$format": "timeline@1", "machine": { "states": [{ "name": "a" }] } })");
+        expect(wrong_format.contains("machine.format") && wrong_format.contains("/$format")) << wrong_format;
+        const std::string unknown = problem(R"({ "$format": "machine@1", "machine": { "states": [{ "name": "a", "play": { "source": "s", "volume": 1 } }] } })");
+        expect(unknown.contains("/machine/states/0/play/volume") && unknown.contains("`source`")) << unknown;
+        const std::string not_listed = problem(R"({ "$format": "machine@1", "machine": { "sources": ["one"], "states": [{ "name": "a", "play": { "source": "two" } }] } })");
+        expect(not_listed.contains("/machine/states/0/play/source") && not_listed.contains("not one of `sources`")) << not_listed;
+        const std::string set_trigger = problem(R"({ "$format": "machine@1", "machine": { "inputs": [{ "name": "t", "type": "trigger" }],
+  "states": [{ "name": "a" }], "trial": [{ "at": 0, "set": "t", "value": 1 }] } })");
+        expect(set_trigger.contains("/machine/trial/0/set") && set_trigger.contains("fire")) << set_trigger;
+        const std::string bad_ease = problem(R"({ "$format": "machine@1", "machine": { "states": [{ "name": "a" }, { "name": "b" }],
+  "transitions": [{ "from": "a", "to": "b", "ease": "wiggly" }] } })");
+        expect(bad_ease.contains("/machine/transitions/0/ease") && bad_ease.contains("cubic-bezier")) << bad_ease;
+        const std::string chart_problem = problem(R"({ "$format": "machine@1", "machine": { "states": [{ "name": "a" }], "colour": 1 } })");
+        expect(chart_problem.contains("/machine/colour") && chart_problem.contains("`bindings`")) << "the chart's reader names hanim's keys too: " << chart_problem;
+    };
 }};

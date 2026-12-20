@@ -28,8 +28,13 @@ export import mlibs.statechart;
 
 export namespace mlibs::statechart {
 
+// The keys a domain adds beside the chart's own, which it reads itself (hanim's `play` on a state, `fade` on a
+// transition, its own sections beside the chart's); any other key is refused.
+struct Also {
+    std::span<const std::string_view> chart, state, transition;
+};
 // The chart a section describes (`section` is a node of `document`).
-[[nodiscard]] std::expected<Chart, Error> read(const mlibs::json::Document& document, const mlibs::json::Node& section);
+[[nodiscard]] std::expected<Chart, Error> read(const mlibs::json::Document& document, const mlibs::json::Node& section, const Also& also = {});
 // The same from a text that is the section itself.
 [[nodiscard]] std::expected<Chart, Error> read(std::string_view text, std::string file = "chart.json");
 // A chart as its section's JSON: what `read` reads back as the same chart (the same text written again).

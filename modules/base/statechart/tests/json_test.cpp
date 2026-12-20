@@ -2,6 +2,7 @@
 // chart; every problem at its pointer, line and column, with what to write instead.
 import std;
 import mcpplibs.mtest;
+import mlibs.json;
 import mlibs.statechart.json;
 
 using namespace mcpplibs::mtest;
@@ -92,5 +93,17 @@ UTest cases{"statechart json", [] {
         expect(no_states.contains("without `states`")) << no_states;
         const std::string malformed = problem(R"({ "states": [ )");
         expect(malformed.contains("x.json:1:")) << malformed;
+    };
+    "a domain's own keys beside the chart's: read through, any other still refused"_test = [] {
+        constexpr std::array<std::string_view, 1> chart_keys{"sources"}, state_keys{"play"}, transition_keys{"fade"};
+        const auto document = mlibs::json::Document::parse(R"({ "sources": ["a"], "states": [{ "name": "a", "play": { "source": "a" } }, { "name": "b" }],
+  "transitions": [{ "from": "a", "to": "b", "fade": 0.2 }] })", "x.json");
+        expect(document.has_value());
+        if (!document) return;
+        const mlibs::statechart::Also also{.chart = chart_keys, .state = state_keys, .transition = transition_keys};
+        const auto chart = mlibs::statechart::read(*document, document->root(), also);
+        expect(chart.has_value()) << (chart ? "" : chart.error().text());
+        const auto refused = mlibs::statechart::read(*document, document->root());
+        expect(!refused && refused.error().text().contains("`sources` is not a key of a chart")) << "without them: refused";
     };
 }};

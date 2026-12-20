@@ -1278,10 +1278,24 @@ namespace hanim::machine {
     Blend blend;
     std::vector<Binding> bindings;
   };
-  enum class Errc : std::uint8_t { layer, table, blend, binding };
+  enum class Errc : std::uint8_t { layer, table, blend, binding, format };
   constexpr mlibs::error::Description describe(Errc code) noexcept;
   using Error = mlibs::error::Error<Errc>;
   [[nodiscard]] std::expected<void, Error> check(const Description& description);
+  struct Write {
+    enum class Kind : std::uint8_t { set, fire, send };
+    seconds at{…};
+    Kind kind = Kind::set;
+    std::uint16_t index = 0;
+    double value = 0;
+  };
+  struct File {
+    std::shared_ptr<const Description> description;
+    std::vector<std::string> sources;
+    std::vector<Write> trial;
+    seconds length{…};
+  };
+  [[nodiscard]] std::expected<File, Error> read(std::string_view text, std::string_view file = "machine.json");
   struct Source {
     std::uint16_t layer = 0;
     sc::StateId state{…};
@@ -1305,6 +1319,12 @@ namespace hanim::machine {
     [[nodiscard]] const Description& description() const noexcept;
     [[nodiscard]] std::uint64_t digest() const noexcept;
   };
+  [[nodiscard]] std::expected<Machine, Error> tried(const File& file, seconds to);
+  struct Span {
+    sc::StateId state{…};
+    seconds from{…}, to{…};
+  };
+  [[nodiscard]] std::expected<std::vector<Span>, Error> spans(const File& file);
 }
 == hanim.object
 export import hanim.core;
@@ -1826,7 +1846,7 @@ export import :direct;
 export import :define;
 == hanim.timeline:define
 namespace hanim::timeline {
-  inline constexpr std::array<std::string_view, 1> define_kinds{…};
+  inline constexpr std::array<std::string_view, 2> define_kinds{…};
   [[nodiscard]] std::string_view define_types();
 }
 == hanim.timeline:direct

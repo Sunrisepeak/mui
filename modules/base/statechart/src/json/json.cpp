@@ -23,6 +23,7 @@ constexpr std::array<std::pair<std::string_view, Compare>, 6> comparisons{{
 
 struct Reader {
     const Document&                      document;
+    Also                                 also;
     Builder                              builder;
     std::map<std::string, StateId, std::less<>> states;
     std::map<std::string, InputId, std::less<>> inputs;
@@ -34,11 +35,13 @@ struct Reader {
     }
 
     // Only the keys a value may have.
-    [[nodiscard]] std::optional<Error> keys(const Node& object, std::initializer_list<std::string_view> allowed, std::string_view what) const {
+    [[nodiscard]] std::optional<Error> keys(const Node& object, std::initializer_list<std::string_view> allowed, std::string_view what,
+                                            std::span<const std::string_view> domain = {}) const {
         for (const auto& [key, value] : object.members())
-            if (!std::ranges::contains(allowed, key)) {
+            if (!std::ranges::contains(allowed, key) && !std::ranges::contains(domain, key)) {
                 std::string listed;
                 for (const auto name : allowed) listed += std::format("{}`{}`", listed.empty() ? "" : ", ", name);
+                for (const auto name : domain) listed += std::format(", `{}`", name);
                 return problem(value, std::format("`{}` is not a key of {}", key, what), std::format("its keys are {}", listed));
             }
         return std::nullopt;
@@ -54,7 +57,7 @@ struct Reader {
         if (!list.is_array()) return problem(list, "`states` is not an array", "a list of states, each `{ \"name\": … }`");
         for (const Node& item : list.items()) {
             if (!item.is_object()) return problem(item, "a state is an object", "`{ \"name\": \"idle\" }`");
-            if (auto wrong = keys(item, {"name", "parallel", "initial", "states", "doc"}, "a state")) return wrong;
+            if (auto wrong = keys(item, {"name", "parallel", "initial", "states", "doc"}, "a state", also.state)) return wrong;
             auto named = name(item, "a state");
             if (!named) return named.error();
             const bool parallel = item["parallel"] && item["parallel"].boolean().value_or(false);
@@ -119,7 +122,7 @@ struct Reader {
 
     std::expected<Chart, Error> read(const Node& section) {
         if (!section.is_object()) return std::unexpected(problem(section, "a chart is an object", "`{ \"states\": [ … ], \"transitions\": [ … ] }`"));
-        if (auto wrong = keys(section, {"inputs", "events", "states", "initial", "transitions", "doc"}, "a chart")) return std::unexpected(std::move(*wrong));
+        if (auto wrong = keys(section, {"inputs", "events", "states", "initial", "transitions", "doc"}, "a chart", also.chart)) return std::unexpected(std::move(*wrong));
         if (const Node list = section["inputs"]) {
             if (!list.is_array()) return std::unexpected(problem(list, "`inputs` is not an array"));
             for (const Node& item : list.items()) {
@@ -166,7 +169,7 @@ struct Reader {
             if (!transitions.is_array()) return std::unexpected(problem(transitions, "`transitions` is not an array"));
             for (const Node& item : transitions.items()) {
                 if (!item.is_object()) return std::unexpected(problem(item, "a transition is an object", "`{ \"from\": \"idle\", \"to\": \"on\" }`"));
-                if (auto wrong = keys(item, {"from", "to", "on", "when", "after", "doc"}, "a transition")) return std::unexpected(std::move(*wrong));
+                if (auto wrong = keys(item, {"from", "to", "on", "when", "after", "doc"}, "a transition", also.transition)) return std::unexpected(std::move(*wrong));
                 Transition transition;
                 const Node from = item["from"], to = item["to"];
                 if (from.text() == "*") transition.from = root;
@@ -261,8 +264,8 @@ void states_text(const Chart& chart, StateId parent, std::string& out) {
 
 }  // namespace
 
-std::expected<Chart, Error> read(const mlibs::json::Document& document, const mlibs::json::Node& section) {
-    Reader reader{.document = document};
+std::expected<Chart, Error> read(const mlibs::json::Document& document, const mlibs::json::Node& section, const Also& also) {
+    Reader reader{.document = document, .also = also};
     return reader.read(section);
 }
 

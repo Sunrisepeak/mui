@@ -28,13 +28,14 @@ kind = "bin"
 main = "src/main.cpp"
 
 [build]
-sources  = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm", "src/timeline/*.cppm", "src/timeline/*.cpp", "src/timeline/catalog/*.cppm"]
+sources  = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm", "src/timeline/*.cppm", "src/timeline/*.cpp", "src/timeline/catalog/*.cppm",
+            "src/machine/*.cppm", "src/machine/*.cpp", "src/machine/catalog/*.cppm"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
 # `agent`: the stage as an agent's subject — this package's tests hold it to the agent contract (stage_test);
-# `timeline`: the subject `timeline` edits hanim.timeline's files.
-sunrisepeak.hanim = { path = "../..", features = ["agent", "timeline"] }
+# `timeline`: the subject `timeline` edits hanim.timeline's files; `machine`: the subject `machine` hanim.machine's.
+sunrisepeak.hanim = { path = "../..", features = ["agent", "timeline", "machine"] }
 "sunrisepeak.hanim.visual" = { path = "../../modules/visual" }  # hanim.render.vector, the bridge to mrender (modules/visual)
 # Documents' formulas and graphs (§25.5 F7): hanim.math's objects, mlibs.text's formulas set in Latin Modern Math
 # (deployed beside the program by its font pack) through HarfBuzz.

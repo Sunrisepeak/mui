@@ -61,7 +61,9 @@ mlibs.dynamics   = { path = "../../base/dynamics" }
 mlibs.simulation = { path = "../../base/simulation" }
 
 [feature-deps.machine]
-mlibs.statechart = { path = "../../base/statechart" }
+mlibs.statechart = { path = "../../base/statechart", features = ["json"] }  # a machine document's chart, its section read
+mlibs.json = { path = "../../base/json" }
+mlibs.xdef = { path = "../../base/xdef" }  # a snapshot's format checked first (D-209)
 
 [feature-deps.timeline]
 mlibs.json = { path = "../../base/json" }
@@ -74,11 +76,11 @@ meng.agent         = { path = "../magent" }
 mlibs.json          = { path = "../../base/json" }
 openlifa.openas     = "0.2.1"
 
-# The declared data kinds this package owns (mlibs.xdef registry, D-209): a timeline, from "hanim/define"
-# (hanim.timeline:define); the timeline's direction rules, which only tools write.
+# The declared data kinds this package owns (mlibs.xdef registry, D-209): a timeline and a machine (hanim.machine's
+# documents), from "hanim/define" (hanim.timeline:define); the timeline's direction rules, which only tools write.
 [package.metadata.openmui.xdef]
-kinds = { timeline = 1, direction = 1 }
-modules = { "hanim/define" = ["timeline"] }
+kinds = { timeline = 1, direction = 1, machine = 1 }
+modules = { "hanim/define" = ["timeline", "machine"] }
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"

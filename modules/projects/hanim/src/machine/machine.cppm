@@ -77,7 +77,7 @@ struct Description {
     std::vector<Binding>             bindings;
 };
 
-enum class Errc : std::uint8_t { layer, table, blend, binding };
+enum class Errc : std::uint8_t { layer, table, blend, binding, format };
 
 constexpr mlibs::error::Description describe(Errc code) noexcept {
     using Kind = mlibs::error::Kind;
@@ -88,6 +88,7 @@ constexpr mlibs::error::Description describe(Errc code) noexcept {
         case Errc::binding:
             return {"machine.binding", Kind::invalid_argument, "a binding over an input the chart has not, a trigger, an empty stretch, or both ways over a curve that does not only rise",
                     "bind a number or a boolean; give the input's stretch two different ends; bind both ways only over a range or a monotone ease"};
+        case Errc::format: return {"machine.format", Kind::invalid_argument, "a machine document that does not read", "write what the message names at its pointer (the shape: { \"$format\": \"machine@1\", \"machine\": { … } })"};
     }
     return {"machine.?", Kind::internal};
 }
@@ -96,6 +97,41 @@ using Error = mlibs::error::Error<Errc>;
 
 // A description held to its chart: refused with its way out.
 [[nodiscard]] std::expected<void, Error> check(const Description& description);
+
+// ── machine documents (kind `machine@1`, D-209) ──
+//
+//     { "$format": "machine@1", "machine": {
+//         "sources": ["idle", "hover", "press"],                       // what states play, by name; the host resolves them
+//         "inputs": [{ "name": "hovered", "type": "boolean" }, { "name": "press", "type": "trigger" }],
+//         "states": [{ "name": "idle", "play": { "source": "idle" } },
+//                    { "name": "hover", "play": { "source": "hover", "length": 1 } },
+//                    { "name": "pressed", "play": { "source": "press", "length": 0.4, "loop": false } }],
+//         "transitions": [{ "from": "idle", "to": "hover", "when": { "input": "hovered", "is": true }, "fade": 0.25 },
+//                         { "from": "hover", "to": "pressed", "when": { "input": "press", "fired": true }, "fade": 0 },
+//                         { "from": "pressed", "to": "hover", "after": 0.4, "ease": "out_cubic" }],
+//         "layers": [], "blend": { "fade": 0.2, "ease": "smoothstep" },
+//         "bindings": [{ "property": "glow", "input": "hovered", "map": { "from": [0, 1], "to": [0, 8] } }],
+//         "trial": [{ "at": 0.5, "set": "hovered", "value": true }, { "at": 1.2, "fire": "press" }], "length": 2.5 } }
+//
+// The chart is mlibs.statechart's section; hanim adds a state's `play` (`source` by name, `speed`, `length`, `loop`),
+// a transition's `fade` (seconds) and `ease`, the `layers` (compound states by name), the default `blend`, the
+// `bindings` (a `map`'s `from` and `to` stretches, an `ease` making it a curve, `clamp`; `both_ways`) and a `trial`:
+// writes at instants to try it by — what an editor plays and seeks.
+struct Write {
+    enum class Kind : std::uint8_t { set, fire, send };
+    seconds       at{0};
+    Kind          kind = Kind::set;
+    std::uint16_t index = 0;  // the input's, or the event's
+    double        value = 0;  // set's
+};
+struct File {
+    std::shared_ptr<const Description> description;
+    std::vector<std::string>           sources;  // by Play::source
+    std::vector<Write>                 trial;    // in time order
+    seconds                            length{0};  // the trial's course: `length`, else a second past its last write
+};
+// A document read and its description checked; each problem a `machine.format` at its JSON pointer, line and column.
+[[nodiscard]] std::expected<File, Error> read(std::string_view text, std::string_view file = "machine.json");
 
 // One source a layer plays at the present.
 struct Source {
@@ -170,5 +206,16 @@ private:
     sc::Flicks                         now_ = 0;
     std::size_t                        writes_ = 0;
 };
+
+// A trial played on a machine started from the file's description: writes due at or before `to` taken at their
+// instants, then time to `to` (the machine at `to`, as an editor's time facet shows it).
+[[nodiscard]] std::expected<Machine, Error> tried(const File& file, seconds to);
+// When each state is active over the trial's course, from the instants its transitions are taken at (a dwell's too):
+// spans in order of their start, each state's in its own order. A state entered and left at one instant has none.
+struct Span {
+    sc::StateId state{};
+    seconds     from{0}, to{0};
+};
+[[nodiscard]] std::expected<std::vector<Span>, Error> spans(const File& file);
 
 }  // namespace hanim::machine

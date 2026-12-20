@@ -1,0 +1,46 @@
+# omui.ui.manipulate
+
+Boxes moved, resized, aligned and chosen by hand: handles, snapping to the edges and centres of the boxes about them with the guides it meets, align and distribute, a marquee; every gesture one action of the person's (`manipulator`, and the arithmetic alone as `manipulate::`).
+
+```cpp
+import omui.ui.manipulate;
+
+// Over a preview: the boxes of what it shows, a page to snap to, an 8-unit grid.
+Element over = manipulator({.id = "stage", .items = boxes, .frame = page, .grid_x = 8, .grid_y = 8});
+over.on("edited", [](const Value& v) { use(v.get("changes")); });  // [{ id, x, y, width, height }]
+
+// Or the arithmetic by itself, for boxes drawn some other way.
+auto targets = omui::manipulate::Targets::of(others, &page);
+auto snapped = omui::manipulate::snap_move({x + dx, y + dy, w, h}, targets, 6);  // .box, .guides
+```
+
+**Why a package of its own (D-99).** The closure it keeps out: `omui.ui.base`'s, which every application carries. Meng Studio's direct manipulation over a preview and omui's own design mode both draw their handles with it, and an application that edits no boxes does not.
+
+- **The model.** `manipulate::Item` is {id, name, box, locked}; `Box` is x, y, width, height in the node's own units. The arithmetic (`omui.ui.manipulate:geometry`) is `handle_point`, `edges_of`, `resize` (a corner keeps its proportions with `keep_ratio`, `from_centre` mirrors the opposite edges, a box dragged past the other side flips and is never below `min_width`, `min_height`), `Targets::of` (the edges and centres of other items, a frame's, guides, a grid), `snap_move` and `snap_resize` (the nearest line within `distance` on each axis, then the grid; the `Guide`s of the lines the box now lies on, drawn from the box to the item the line came from), `align`, `distribute`, `inside` and `between`.
+- **What it shows.** Over the picture, nothing of the boxes themselves: a faint outline on each (`outlines`), a strong one with the handles on the chosen, the union of several with no handles, the frame's outline, the guides across the node and those a snap meets, the marquee while it is dragged. Locked boxes have a dashed outline.
+- **A person edits it.**
+  - A press on a box chooses it (Shift adds or takes it out) and a drag moves it and the rest of the choice; a press on a handle of the one chosen box resizes it (Shift: proportions kept, Alt: about the centre); a press on the background and a drag is a marquee, choosing what it touches (`marquee: contain`: what it encloses), Shift adding to the choice.
+  - Boxes meet other boxes' edges and centres, the frame's, the guides and the grid within `snap_distance`, with the guides drawn; Ctrl (Cmd on Apple platforms) held, or `snap` false: free. Shift while moving locks the axis.
+  - **The keyboard.** The arrows move the choice by 1 (by the grid when there is one), Shift tenfold; Tab and Shift+Tab choose the next and the previous box alone; Ctrl+A chooses all; Escape ends a gesture under way, else chooses nothing.
+  - A drag, a nudge, an align is one `perform` of `transform`: one entry of the window's history, and undone it puts back the very numbers it replaced. An editor that must claim what a person drags listens for `grab` and `released`; the boxes' preview rides `changing`.
+- **An agent edits it** through the same actions (`transform`, `move_by`, `set_bounds`, `resize`, `align`, `distribute`, `select`, `select_all`, `select_in`, `next_item`, `previous_item`, `deselect`), on the node, or as an item: every box (`<id>/<box>`) is a node of its own with its bounds, `select`, `nudge`, `move_to` and `set_bounds`.
+- **No document, no history, no animation.** It holds the boxes its `items` property gives it and writes the edited ones back; the history is the window's (S-12). It draws state only: how a handle or a guide appears is the style's motion.
+
+## Agent surface
+
+The part of the manipulator an agent reaches (the package is `agent = { part = "omui.agent" }`: the application's interface is its subject).
+
+- **Subject and addresses.** The node `<id>` (role `canvas`) and a node for each box, `<id>/<box id>` (the box's own id: letters, digits, `_`, `-`, `.`). The `selected` property holds the ids.
+- **Observation.** The node's value is the boxes as data (`items`) and the chosen ids; its description names an `items` that did not read, with the place. A box's value is its bounds {x, y, width, height}, its state whether it is chosen or locked; each is placed where it is.
+- **Operations and effects.** All `reversible`; the edits (`transform`, `move_by`, `set_bounds`, `resize`, `align`, `distribute`) each give an inverse `transform` into the window's history; choosing (`select`, `select_all`, `select_in`, `next_item`, `previous_item`, `deselect`) gives none. A locked box refuses an edit, naming it; `distribute` of fewer than three boxes that can move says how many there are.
+- **Causes.** A gesture is one `perform` of the person's, an agent's request is the agent's action: the journal tells which; `edited` carries what was made and the boxes that changed, `grab` and `released` bracket a gesture so an editor can claim for the person.
+- **Preview and time.** `changing` carries the boxes a gesture would make, one a frame at most; a dry run of an action states what it would make; nothing here depends on time.
+- **Budgets and tiers.** Drawing is a few commands for each box and a handful for the chrome; snapping is a scan of the other boxes' nine lines (the cost of a drag step is the box count; the arithmetic is tested at a thousand boxes).
+- **What it cannot do.** Rotate or skew a box; resize several at once (the union has no handles: `resize` takes the one); equal-spacing guides (the gap between three boxes shown as the snap meets it); snap to a box's inner padding, a baseline or a pixel grid of the picture it overlays.
+
+Tests (`mcpp test -p omui.ui.manipulate`):
+- the arithmetic: handles, resize with ratio, centre and flipping; snapping to boxes, the frame, guides and the grid with the guides it reports; align and distribute; the marquee;
+- an agent's edits, each undone and redone to the very boxes;
+- a person's drags, resizes, marquee and keys, each gesture one entry of the history;
+- the screen reader's reading of the boxes;
+- the picture pinned.

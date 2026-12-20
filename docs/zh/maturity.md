@@ -14,7 +14,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 
 | 项目 | 稳定 | 预览 | 实验 |
 |---|---|---|---|
-| omui | 31 | 4 | 1 |
+| omui | 31 | 5 | 1 |
 | hanim | 3 | 4 | 2 |
 | mrender | 12 | 9 | 0 |
 | meng | 2 | 21 | 4 |
@@ -58,6 +58,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | `omui.ui.base` | [modules/projects/omui/components/base](../../modules/projects/omui/components/base) | 稳定 |
 | `omui.ui.canvas` | [modules/projects/omui/components/canvas](../../modules/projects/omui/components/canvas) | 稳定 |
 | `omui.ui.curve` | [modules/projects/omui/components/curve](../../modules/projects/omui/components/curve) | 预览 |
+| `omui.ui.manipulate` | [modules/projects/omui/components/manipulate](../../modules/projects/omui/components/manipulate) | 预览 |
 | `omui.ui.markdown` | [modules/projects/omui/components/markdown](../../modules/projects/omui/components/markdown) | 稳定 |
 | `omui.ui.timeline` | [modules/projects/omui/components/timeline](../../modules/projects/omui/components/timeline) | 稳定 |
 | `omui.lang` | [modules/projects/omui/lang](../../modules/projects/omui/lang) | 稳定 |

@@ -1,0 +1,16 @@
+// omui.ui.manipulate — direct manipulation of boxes, as a component and as arithmetic.
+//
+//     manipulator({.id = "stage", .items = boxes, .frame = page, .grid_x = 8, .grid_y = 8})
+//
+// Over a picture (a preview, a canvas of shapes) the chosen boxes get eight handles; a drag moves them or resizes
+// the one, meeting the edges and centres of the boxes about it, a frame's, guides and a grid, with the guides it
+// meets drawn; a drag on the background is a marquee; align and distribute space what is chosen. A gesture is one
+// action of the person's (`transform`: one entry of the window's history, undone to the very numbers) and `edited`
+// hands out the boxes as they now are; an agent does the same through the actions, and through every box as an
+// item of its own. `manipulate::` is the arithmetic alone — handles, snapping, aligning, distributing, the marquee —
+// for whoever draws boxes some other way.
+export module omui.ui.manipulate;
+
+export import :geometry;
+export import :manipulator_contract;
+export import :view;

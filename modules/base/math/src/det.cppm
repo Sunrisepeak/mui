@@ -17,7 +17,7 @@
 // operations exactly what the source says.
 //
 // Accuracy is fdlibm's: below one ulp for exp, log, sin, cos, atan, atan2 and
-// cbrt; `pow` is exp(y·log x) and is accurate to a few ulp for the magnitudes
+// cbrt (asin and acos are atan2's); `pow` is exp(y·log x) and is accurate to a few ulp for the magnitudes
 // animation uses (gamma curves, easing exponents).
 export module mlibs.math.api:det;
 
@@ -36,6 +36,10 @@ inline constexpr double ln2     = 6.93147180559945286227e-01;
 [[nodiscard]] double cos(double x) noexcept;
 [[nodiscard]] double atan(double x) noexcept;
 [[nodiscard]] double atan2(double y, double x) noexcept;
+// The angle whose sine (cosine) is x, for x in [−1, 1]: atan2 of the other side, √((1 − x)(1 + x)), which
+// keeps its precision near ±1; outside [−1, 1], NaN.
+[[nodiscard]] double asin(double x) noexcept;
+[[nodiscard]] double acos(double x) noexcept;
 [[nodiscard]] double cbrt(double x) noexcept;
 
 // x^y for x ≥ 0 (a negative base yields NaN, as the curves that use it need).

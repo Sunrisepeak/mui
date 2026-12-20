@@ -350,6 +350,16 @@ double atan2(double y, double x) noexcept {
     }
 }
 
+double asin(double x) noexcept {
+    if (!(x >= -1.0 && x <= 1.0)) return std::numeric_limits<double>::quiet_NaN();
+    return atan2(x, std::sqrt((1.0 - x) * (1.0 + x)));
+}
+
+double acos(double x) noexcept {
+    if (!(x >= -1.0 && x <= 1.0)) return std::numeric_limits<double>::quiet_NaN();
+    return atan2(std::sqrt((1.0 - x) * (1.0 + x)), x);
+}
+
 double cbrt(double x) noexcept {
     constexpr std::int32_t B1 = 715094163;  // (682 − 0.03306235651)·2^20
     constexpr std::int32_t B2 = 696219795;  // (664 − 0.03306235651)·2^20

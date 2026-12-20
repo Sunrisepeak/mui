@@ -611,6 +611,65 @@ const std::vector<Case>& cases() {
              }
          },
          {1, 0}},
+        {"track mattes",
+         [](render::DisplayList& dl, Rig&) {
+             // Each mode in a cell over a backdrop of opaque, translucent and empty parts: a matte of a soft
+             // gradient disc and a translucent bar, a content of a gradient and a dot; whole, under a fractional
+             // rectangle clip, under a rounded (mask) clip, and inside a translucent layer.
+             dl.fill_rect({0, 0, 160, 60}, gradient(render::GradientKind::linear, {0, 0}, {160, 0}, 0, render::Spread::pad, rainbow));
+             dl.fill_rect({0, 90, 160, 30}, geom::Color{0.95f, 0.85f, 0.2f, 0.5f});
+             static const std::array<render::GradientStop, 2> fade{{{0, geom::Color{1, 1, 1, 1}}, {1, geom::Color{0.2f, 0.6f, 1, 0}}}};
+             for (int mode = 0; mode < 4; ++mode) {
+                 const float x = static_cast<float>(mode) * 40;
+                 for (int row = 0; row < 2; ++row) {
+                     const float y = static_cast<float>(row) * 60;
+                     const int clip = (mode + row) % 3;
+                     if (clip == 1) dl.push_clip({x + 2.5f, y + 3.25f, 35.5f, 53.5f});
+                     if (clip == 2) dl.push_clip({x + 1, y + 2, 38, 56}, geom::CornerRadii::all(9));
+                     if (row == 1) dl.push_layer(0.7f);
+                     dl.push_matte(static_cast<render::MatteMode>(mode));
+                     render::Path disc;
+                     disc.add_circle({x + 20, y + 24}, 16);
+                     dl.fill_path(disc, render::FillRule::nonzero,
+                                  gradient(render::GradientKind::radial, {x + 20, y + 24}, {x + 20, y + 24}, 16, render::Spread::pad, fade));
+                     dl.fill_rect({x + 4.5f, y + 44.25f, 31, 10.5f}, geom::Color{0.9f, 0.3f, 0.6f, 0.6f});
+                     dl.matte_content();
+                     dl.fill_rect({x, y, 40, 60}, gradient(render::GradientKind::linear, {x, y}, {x + 40, y + 60}, 0, render::Spread::pad, rainbow));
+                     render::Path dot;
+                     dot.add_circle({x + 28, y + 40}, 7);
+                     dl.fill_path(dot, render::FillRule::nonzero, render::Paint::solid(geom::Color{0.1f, 0.1f, 0.2f, 0.9f}));
+                     dl.pop_matte();
+                     if (row == 1) dl.pop_layer();
+                     if (clip != 0) dl.pop_clip();
+                 }
+             }
+         },
+         {1, 0}},
+        {"matte arithmetic",
+         [](render::DisplayList& dl, Rig&) {
+             // Mattes and contents whose pixels both backends make alike (pixel-aligned solid rectangles, channels of 0
+             // or 1 under alphas of n/255): matte_coverage and the composite against the reference, every mode, the
+             // matte's alpha and colour stepped, and a matte nested in another's content.
+             auto exact = [](int bits, int alpha) {
+                 return geom::Color{static_cast<float>(bits & 1), static_cast<float>((bits >> 1) & 1), static_cast<float>((bits >> 2) & 1),
+                                    static_cast<float>(alpha) / 255.0f};
+             };
+             for (int band = 0; band < 6; ++band) dl.fill_rect({0, static_cast<float>(band * 20), 160, 20}, exact(band + 1, band * 51));
+             for (int mode = 0; mode < 4; ++mode) {
+                 const float x = static_cast<float>(mode) * 40;
+                 dl.push_matte(static_cast<render::MatteMode>(mode));
+                 for (int k = 0; k < 8; ++k) dl.fill_rect({x, static_cast<float>(k * 12), 32, 12}, exact(7 - k, 32 * k + 31));
+                 dl.matte_content();
+                 dl.fill_rect({x + 4, 0, 30, 120}, exact(mode + 2, 255 - mode * 40));
+                 dl.push_matte(static_cast<render::MatteMode>(3 - mode));
+                 dl.fill_rect({x + 20, 100, 20, 20}, exact(5, 200));
+                 dl.matte_content();
+                 dl.fill_rect({x + 16, 96, 24, 24}, exact(6, 255));
+                 dl.pop_matte();
+                 dl.pop_matte();
+             }
+         },
+         {1, 0}},
         {"effect dissolve", [](render::DisplayList& dl, Rig&) { effect_scene(dl, "dissolve", {{"progress", 0.45f}, {"seed", 7}, {"grain", 3}}); }, {1, 0}},
         {"effect wipe", [](render::DisplayList& dl, Rig&) { effect_scene(dl, "wipe", {{"progress", 0.4f}, {"angle", 30}, {"softness", 0.2f}}); }, {1, 0}},
         {"effect reveal", [](render::DisplayList& dl, Rig&) { effect_scene(dl, "reveal", {{"progress", 0.6f}, {"x", 0.3f}, {"y", 0.6f}}); }, {1, 0}},

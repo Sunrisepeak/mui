@@ -41,6 +41,7 @@ import :cpu;
 export import :ui_shaders;
 export import :material_shaders;
 export import :blend_shaders;
+export import :matte_shaders;
 
 export namespace mrender {
 

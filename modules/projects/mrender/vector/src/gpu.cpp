@@ -13,6 +13,7 @@ namespace {
 namespace ui = shaders::ui;
 namespace material = shaders::material;
 namespace blend = shaders::blend;
+namespace matte = shaders::matte;
 
 // One instance of the shader's quad (shaders/ui.slang, struct Prim).
 struct Prim {
@@ -85,9 +86,19 @@ struct BlendPass {
     std::array<float, 4> clip{};         // the clip rectangle
 };
 
-// What blend.slang's uniforms are.
+// What blend.slang's uniforms are (and matte.slang's).
 struct BlendParams {
     std::array<float, 4> size, box, mode, clip;
+};
+
+// A track matte's content composited over its parent (shaders/matte.slang): each pixel scaled by the clip and the
+// coverage the matte gives there, blended source-over by the pipeline.
+struct MattePass {
+    mlibs::rhi::Texture  content, matte;
+    mlibs::rhi::Region   box;
+    MatteMode            mode = MatteMode::alpha;
+    mlibs::rhi::Texture  mask;   // the clip mask, or none
+    std::array<float, 4> clip{};  // the clip rectangle
 };
 
 // What the effect template's uniforms are (effects/lib/openmui_effect.slang).
@@ -128,7 +139,7 @@ struct EffectStep {
 // The frame's work, in the order it runs: a layer's passes run before the
 // rest of its parent's.
 struct Pass {
-    enum class Kind : std::uint8_t { draws, blend, effect };
+    enum class Kind : std::uint8_t { draws, blend, effect, matte };
     Kind                 kind = Kind::draws;
     mlibs::rhi::Texture         target;
     std::uint32_t        w = 0, h = 0;
@@ -153,6 +164,7 @@ struct Pass {
     }
     bool material_mix = false;   // rgba16_float additive leaf fields, no coverage
     BlendPass            blend;   // blend
+    MattePass            matte;   // matte
     EffectStep           effect;  // effect
     // effect: layers folded into one surface (plan §5.9 step b) — each a cell of `target`'s source,
     // its effect run on its cell alone, in one pass over them all. Empty: `effect` alone.
@@ -276,7 +288,7 @@ private:
 struct GpuRenderer::Impl {
     LayerBoundsMap layer_bounds;
     mlibs::rhi::Device&          d;
-    mlibs::rhi::GraphicsPipeline pipeline, blend_pipeline;
+    mlibs::rhi::GraphicsPipeline pipeline, blend_pipeline, matte_pipeline;
     mlibs::rhi::GraphicsPipeline lit_pipeline;  // ui_lit_fs: images lit by a material
     mlibs::rhi::GraphicsPipeline kept_pipeline; // ui_kept_vs: glyphs kept on the device
     std::array<mlibs::rhi::VertexAttribute, 4>    kept_attributes{};
@@ -462,7 +474,7 @@ struct GpuRenderer::Impl {
         for (auto& [id, run] : kept_runs)
             if (run.buffer) d.destroy(run.buffer);
         d.destroy(nearest);
-        for (mlibs::rhi::GraphicsPipeline p : {kept_pipeline, pipeline, lit_pipeline, blend_pipeline, blur_pipeline, particles_pipeline, material_pipeline, material_lit_pipeline}) d.destroy(p);
+        for (mlibs::rhi::GraphicsPipeline p : {kept_pipeline, pipeline, lit_pipeline, blend_pipeline, matte_pipeline, blur_pipeline, particles_pipeline, material_pipeline, material_lit_pipeline}) d.destroy(p);
         for (auto& [k, p] : effect_pipelines) d.destroy(p);
         d.destroy(pixelate_pipeline);
     }
@@ -496,6 +508,10 @@ struct GpuRenderer::Impl {
                                                      .label = "render.blend"});
         if (!bp) return std::unexpected(bp.error());
         blend_pipeline = *bp;
+        auto mp = d.create(mlibs::rhi::GraphicsPipelineDesc{.vertex = &matte::matte_vs, .fragment = &matte::matte_fs,
+                                                            .blend = mlibs::rhi::Blend::premultiplied(), .label = "render.matte"});
+        if (!mp) return std::unexpected(mp.error());
+        matte_pipeline = *mp;
         auto n = d.create(mlibs::rhi::SamplerDesc{mlibs::rhi::Filter::nearest, mlibs::rhi::Filter::nearest});
         if (!n) return std::unexpected(n.error());
         nearest = *n;
@@ -1195,6 +1211,11 @@ mlibs::rhi::Result<RenderReport> GpuRenderer::render(const DisplayList& dl, mlib
             // effect: its surface is a cell of the frame's shared one — the pass its effect joins, and the shared surface's size.
             std::optional<std::size_t> cells_pass = std::nullopt;
             std::uint32_t              shared_w = 0, shared_h = 0;
+            // A track matte: the matte being drawn (its texture is `texture`), or the content (the matte drawn, `matte`).
+            enum class Role : std::uint8_t { plain, matte, content };
+            Role                       role = Role::plain;
+            MatteMode                  mode = MatteMode::alpha;
+            mlibs::rhi::Texture        matte;
         };
         std::vector<Open> open;
 
@@ -1753,6 +1774,36 @@ mlibs::rhi::Result<RenderReport> GpuRenderer::render(const DisplayList& dl, mlib
             }
             draws_into(parent, W, H, mlibs::rhi::LoadOp::load, {});
             layer_image(o.texture, W, H, o.opacity);
+        };
+        // A track matte's content closes: over its parent, within the clip and under its mask, each pixel scaled by
+        // the coverage of the matte's (Canvas::composite_matte).
+        auto close_matte = [&](const Open& o) {
+            const mlibs::rhi::Texture parent = g.passes[o.parent].target;
+            const std::uint32_t W = g.passes[o.parent].w, H = g.passes[o.parent].h;
+            const Clip& c = clips.back();
+            mrender::raster::PixelRect b = pixels(c);
+            const std::int32_t x1 = std::min<std::int32_t>(b.x + b.width, static_cast<std::int32_t>(W));
+            const std::int32_t y1 = std::min<std::int32_t>(b.y + b.height, static_cast<std::int32_t>(H));
+            b.x = std::max(b.x, 0);
+            b.y = std::max(b.y, 0);
+            b.width = x1 - b.x;
+            b.height = y1 - b.y;
+            if (b.width > 0 && b.height > 0) {
+                Pass p;
+                p.kind = Pass::Kind::matte;
+                p.target = parent;
+                p.w = W;
+                p.h = H;
+                p.matte = {o.texture,
+                           o.matte,
+                           {static_cast<std::uint32_t>(b.x), static_cast<std::uint32_t>(b.y), static_cast<std::uint32_t>(b.width),
+                            static_cast<std::uint32_t>(b.height)},
+                           o.mode,
+                           mask_of(c),
+                           {c.x0, c.y0, c.x1, c.y1}};
+                g.passes.push_back(std::move(p));
+            }
+            draws_into(parent, W, H, mlibs::rhi::LoadOp::load, {});
         };
         // LAYERS FOLDED (plan §5.9 step b). A hundred small effect layers were three hundred passes: each
         // its surface drawn, its effect run, its parent gone on with. Layers of the frame's own surface
@@ -2463,6 +2514,39 @@ mlibs::rhi::Result<RenderReport> GpuRenderer::render(const DisplayList& dl, mlib
                         open.pop_back();
                         if (o.effect) close_effect(o);
                         else close_layer(o);
+                    } else if constexpr (std::same_as<T, PushMatte>) {
+                        // The matte is drawn into a layer of its own and composites nothing.
+                        const std::size_t before = open.size();
+                        open_layer(1, BlendMode::normal);
+                        if (open.size() > before) {
+                            open.back().role = Open::Role::matte;
+                            open.back().mode = c.mode;
+                        }
+                    } else if constexpr (std::same_as<T, MatteContent>) {
+                        if (open.empty() || open.back().role != Open::Role::matte) return;
+                        const Open drawn = std::move(open.back());
+                        open.pop_back();
+                        current = drawn.parent;  // the content's layer is the matte's parent's
+                        const std::size_t before = open.size();
+                        open_layer(1, BlendMode::normal);
+                        if (open.size() > before) {
+                            open.back().role = Open::Role::content;
+                            open.back().mode = drawn.mode;
+                            open.back().matte = drawn.texture;
+                        }
+                    } else if constexpr (std::same_as<T, PopMatte>) {
+                        if (open.empty()) return;
+                        const Open o = std::move(open.back());
+                        open.pop_back();
+                        if (o.role == Open::Role::content) {
+                            close_matte(o);
+                        } else if (o.role == Open::Role::matte) {  // a matte with no content: nothing drawn
+                            draws_into(g.passes[o.parent].target, g.passes[o.parent].w, g.passes[o.parent].h, mlibs::rhi::LoadOp::load, {});
+                        } else if (o.effect) {
+                            close_effect(o);
+                        } else {
+                            close_layer(o);
+                        }
                     } else if constexpr (std::same_as<T, ExternalTexture>) {
                         const std::optional<mlibs::rhi::Texture> t = options.external ? options.external(c.texture) : std::nullopt;
                         const auto desc = t ? g.d.describe(*t) : std::nullopt;
@@ -2592,6 +2676,30 @@ mlibs::rhi::Result<RenderReport> GpuRenderer::render(const DisplayList& dl, mlib
             for (mlibs::rhi::Texture t : {e.result, e.aux, e.scratch})
                 if (t) desc.writes.push_back(t);
             g.graph.pass(std::move(desc), [&g, &s](mlibs::rhi::CommandList&) { g.record_effect(s.effect); });
+            continue;
+        }
+        if (s.kind == Pass::Kind::matte) {
+            const MattePass& b = s.matte;
+            mrender::PassDesc desc{.name = "render.vector.matte", .reads = {s.target, b.content, b.matte}, .writes = {s.target}};
+            if (b.mask) desc.reads.push_back(b.mask);
+            g.graph.pass(std::move(desc), [&g, &s](mlibs::rhi::CommandList& list) {
+                const MattePass& b = s.matte;
+                const auto W = static_cast<float>(s.w), H = static_cast<float>(s.h);
+                list.begin_render({s.target, mlibs::rhi::LoadOp::load, {}});
+                const BlendParams params{{W, H, 0, 0},
+                                         {static_cast<float>(b.box.x), static_cast<float>(b.box.y), static_cast<float>(b.box.x + b.box.width),
+                                          static_cast<float>(b.box.y + b.box.height)},
+                                         {static_cast<float>(b.mode), 0, b.mask ? 1.0f : 0.0f, 0},
+                                         b.clip};
+                list.set_pipeline(g.matte_pipeline);
+                list.push_uniforms(mlibs::rhi::Stage::vertex, 0, params);
+                list.push_uniforms(mlibs::rhi::Stage::fragment, 0, params);
+                list.bind_texture(mlibs::rhi::Stage::fragment, 0, b.content, g.nearest);
+                list.bind_texture(mlibs::rhi::Stage::fragment, 1, b.matte, g.nearest);
+                list.bind_texture(mlibs::rhi::Stage::fragment, 2, b.mask ? b.mask : g.white_mask, g.nearest);
+                list.draw(6);
+                list.end_render();
+            });
             continue;
         }
         if (s.kind == Pass::Kind::blend) {

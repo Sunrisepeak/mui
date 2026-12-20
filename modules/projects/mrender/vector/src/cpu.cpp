@@ -11,6 +11,9 @@ namespace {
 
 static_assert(static_cast<int>(BlendMode::erase) == static_cast<int>(mrender::raster::Blend::erase),
               "render and raster list the blend modes in the same order");
+static_assert(static_cast<int>(MatteMode::luminance_inverted) == static_cast<int>(mrender::raster::Matte::luminance_inverted) &&
+                  static_cast<int>(MatteMode::alpha_inverted) == static_cast<int>(mrender::raster::Matte::alpha_inverted),
+              "render and raster list the matte modes in the same order");
 
 // A render material as raster's: its normal map found (missing: unlit, and counted).
 const mrender::raster::Material* material_of(const Material* m, const Resources& res, RenderReport& report, mrender::raster::Material& out) {
@@ -890,6 +893,12 @@ void CpuRenderer::draw(Scratch& sc, const DisplayList& list, mrender::raster::Su
                     canvas.push_layer(c.opacity, static_cast<mrender::raster::Blend>(c.blend));
                 } else if constexpr (std::same_as<T, PopLayer>) {
                     canvas.pop_layer();
+                } else if constexpr (std::same_as<T, PushMatte>) {
+                    canvas.push_matte(static_cast<mrender::raster::Matte>(c.mode));
+                } else if constexpr (std::same_as<T, MatteContent>) {
+                    canvas.matte_content();
+                } else if constexpr (std::same_as<T, PopMatte>) {
+                    canvas.pop_matte();
                 } else if constexpr (std::same_as<T, ExternalTexture>) {
                     const std::optional<mrender::raster::ImageView> picture = options.external ? options.external(c.texture) : std::nullopt;
                     if (!picture || !picture->pixels || picture->width <= 0 || picture->height <= 0) {

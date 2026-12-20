@@ -58,6 +58,12 @@ void everything(render::DisplayList& list) {
     list.pop_clip();
     list.pop_clip();
     list.external_texture(99, {0, 0, 10, 10}, 0.3f);
+    // A track matte, its mode not the default.
+    list.push_matte(render::MatteMode::luminance_inverted);
+    list.fill_rect({0, 0, 40, 40}, geom::Color{0.5f, 0.5f, 0.5f, 1});
+    list.matte_content();
+    list.fill_rect({10, 10, 40, 40}, geom::Color::hex(0x7c3aed));
+    list.pop_matte();
     list.reference_box(7, "thumb", {5, 6, 7, 8});
     const std::array<render::ReferenceWeight, 1> lineage{{{"card", 0.5}}};
     list.begin_part({.owner = 7, .role = "thumb", .id = "t1", .allocation = {1, 2, 3, 4}, .anchor = {0.25f, 0.75f}, .kind = render::PartKind::box, .lineage = lineage});

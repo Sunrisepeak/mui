@@ -17,6 +17,7 @@ std::string_view describe(Why why) noexcept {
     case Why::inset_shadow: return "inset-shadow";
     case Why::trimmed_stroke: return "trimmed-stroke";
     case Why::colour_glyph: return "colour-glyph";
+    case Why::matte: return "matte";
     }
     return "unknown";
 }
@@ -113,7 +114,7 @@ std::string escaped(std::string_view text) {
     return out;
 }
 
-enum class Group : std::uint8_t { transform, clip, layer, node, part };
+enum class Group : std::uint8_t { transform, clip, layer, node, part, mask, matte };
 
 class Writer {
 public:
@@ -152,6 +153,7 @@ private:
     std::size_t        next_id_ = 0;
     std::set<std::uint64_t> glyphs_defined_;
     std::set<std::uint32_t> images_defined_;
+    std::vector<std::string> masks_;  // the open mattes' masks, the innermost last
 
     std::string id(std::string_view kind) { return std::format("{}{}", kind, next_id_++); }
     std::optional<std::vector<std::uint8_t>> encode(std::span<const std::uint8_t> rgba, int width, int height) {
@@ -171,7 +173,7 @@ private:
     std::expected<void, std::string> close(Group group, std::size_t index) {
         if (open_.empty() || open_.back() != group) return std::unexpected(std::format("command {}: a pop that closes no matching push", index));
         open_.pop_back();
-        out_ += "</g>\n";
+        out_ += group == Group::mask ? "</mask>\n" : "</g>\n";
         if (group == Group::transform) transforms_.pop_back();
         return {};
     }
@@ -236,6 +238,8 @@ private:
                 case Group::layer: alone.pop_layer(); break;
                 case Group::node: alone.end_node(); break;
                 case Group::part: alone.end_part(); break;
+                case Group::mask: alone.matte_content(); alone.pop_matte(); break;
+                case Group::matte: alone.pop_matte(); break;
                 }
             }
             alone.pop_transform();
@@ -289,6 +293,16 @@ private:
         for (std::size_t index = push; index < commands.size(); ++index) {
             if (std::holds_alternative<PushLayer>(commands[index])) ++depth;
             else if (std::holds_alternative<PopLayer>(commands[index]) && --depth == 0) return index;
+        }
+        return commands.size() - 1;
+    }
+
+    // The index of a matte's matching PopMatte.
+    static std::size_t matching_matte(std::span<const Command> commands, std::size_t push) {
+        int depth = 0;
+        for (std::size_t index = push; index < commands.size(); ++index) {
+            if (std::holds_alternative<PushMatte>(commands[index])) ++depth;
+            else if (std::holds_alternative<PopMatte>(commands[index]) && --depth == 0) return index;
         }
         return commands.size() - 1;
     }
@@ -518,6 +532,33 @@ private:
                     open(Group::layer, attributes);
                 } else if constexpr (std::same_as<T, PopLayer>) {
                     if (auto closed = close(Group::layer, index); !closed) done = std::unexpected(closed.error());
+                } else if constexpr (std::same_as<T, PushMatte>) {
+                    // A track matte is SVG's mask (alpha or luminance, in sRGB); an inverted one has no SVG form.
+                    if (c.mode == MatteMode::alpha_inverted || c.mode == MatteMode::luminance_inverted) {
+                        const std::size_t pop = matching_matte(commands, index);
+                        island(commands, index, pop, Why::matte);
+                        done = pop;
+                        return;
+                    }
+                    // The mask covers the whole picture, in the content's units.
+                    const Rect region = transforms_.back().inverse().value_or(Affine{}).map(options_.view);
+                    masks_.push_back(id("m"));
+                    out_ += std::format(R"(<mask id="{}" maskUnits="userSpaceOnUse" x="{}" y="{}" width="{}" height="{}" style="mask-type:{};color-interpolation:sRGB">)",
+                                        masks_.back(), number(region.x), number(region.y), number(region.width), number(region.height),
+                                        c.mode == MatteMode::alpha ? "alpha" : "luminance") +
+                            "\n";
+                    open_.push_back(Group::mask);
+                } else if constexpr (std::same_as<T, MatteContent>) {
+                    if (auto closed = close(Group::mask, index); !closed) {
+                        done = std::unexpected(closed.error());
+                        return;
+                    }
+                    open(Group::matte, std::format(R"svg( mask="url(#{})")svg", masks_.back()));
+                } else if constexpr (std::same_as<T, PopMatte>) {
+                    // A matte with no content: its mask defined, nothing drawn through it.
+                    const Group group = !open_.empty() && open_.back() == Group::mask ? Group::mask : Group::matte;
+                    if (auto closed = close(group, index); !closed) done = std::unexpected(closed.error());
+                    else if (!masks_.empty()) masks_.pop_back();
                 } else if constexpr (std::same_as<T, ExternalTexture>) {
                     ++picture_.report.external;
                     out_ += std::format(R"(<rect data-external="{}" x="{}" y="{}" width="{}" height="{}" fill="none"/>)", c.texture,

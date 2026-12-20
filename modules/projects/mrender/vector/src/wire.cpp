@@ -269,6 +269,7 @@ void put_command(Writer& out, const Command& command) {
             }
             else if constexpr (std::same_as<T, ExternalTexture>) { out.put(c.texture); out.put(c.dest); out.put(c.opacity); out.put(c.sampling); }
             else if constexpr (std::same_as<T, BeginNode>) { out.put(c.node); }
+            else if constexpr (std::same_as<T, PushMatte>) { out.put(c.mode); }
             else if constexpr (std::same_as<T, NodeFrame>) {
                 out.put(c.node); out.put(c.rect); out.put(c.opacity); out.put(c.placement); out.put(c.constraint); out.put(c.visual);
                 out.put(c.sampled_placement_origin.has_value());
@@ -279,7 +280,7 @@ void put_command(Writer& out, const Command& command) {
                 out.put(c.frame != nullptr);
                 if (c.frame) out.put(*c.frame);
             }
-            // PopClip, PopTransform, PopLayer, EndNode, EndPart: the tag alone.
+            // PopClip, PopTransform, PopLayer, EndNode, EndPart, MatteContent, PopMatte: the tag alone.
         },
         command);
 }
@@ -336,6 +337,7 @@ std::optional<Command> get_command(Reader& in, std::size_t index) {
             c.texture = in.get<std::uint64_t>(); c.dest = in.rect(); c.opacity = in.get<float>(); c.sampling = in.get<Sampling>();
         }
         else if constexpr (std::same_as<T, BeginNode>) { c.node = in.get<std::uint32_t>(); }
+        else if constexpr (std::same_as<T, PushMatte>) { c.mode = in.get<MatteMode>(); }
         else if constexpr (std::same_as<T, NodeFrame>) {
             c.node = in.get<std::uint32_t>(); c.rect = in.rect(); c.opacity = in.get<float>(); c.placement = in.rect(); c.constraint = in.size();
             c.visual = in.affine();

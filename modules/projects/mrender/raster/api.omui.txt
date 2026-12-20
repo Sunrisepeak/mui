@@ -23,6 +23,8 @@ namespace mrender::raster {
 namespace mrender::raster {
   using mlibs::geom::CornerRadii;
   enum class Blend : std::uint8_t { normal, multiply, screen, overlay, darken, lighten, color_dodge, color_burn, hard_light, soft_light, difference, exclusion, plus, erase, };
+  enum class Matte : std::uint8_t { alpha, alpha_inverted, luminance, luminance_inverted };
+  [[nodiscard]] constexpr std::uint8_t matte_coverage(Rgba8 pixel, Matte mode) noexcept;
   struct ShadowScratch {
     PathBuilder shape, box;
     Coverage blurred, inside, hole;
@@ -47,6 +49,9 @@ namespace mrender::raster {
     void pop_clip();
     void push_layer(float opacity, Blend blend = Blend::normal);
     void pop_layer();
+    void push_matte(Matte mode);
+    void matte_content();
+    void pop_matte();
     void set_object_id(std::uint32_t id) noexcept;
     void enable_object_ids();
     void use_object_ids(std::span<std::uint32_t> ids) noexcept;

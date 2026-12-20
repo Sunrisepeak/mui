@@ -24,6 +24,20 @@ enum class Blend : std::uint8_t {
     difference, exclusion, plus, erase,
 };
 
+// A track matte's mode (mrender.display's MatteMode, in the same order): the coverage a matte pixel gives.
+enum class Matte : std::uint8_t { alpha, alpha_inverted, luminance, luminance_inverted };
+
+// The coverage (0…255) a premultiplied matte pixel gives: its alpha, or its luminance — SVG's luminanceToAlpha
+// (0.2125, 0.7154, 0.0721) of the premultiplied sRGB-encoded channels, so luma × alpha, in 16-bit fixed point with the
+// weights summing to 65536 (white is 255) — and 255 minus it when inverted. The GPU's matte pass is this, step for step.
+[[nodiscard]] constexpr std::uint8_t matte_coverage(Rgba8 pixel, Matte mode) noexcept {
+    const bool luminance = mode == Matte::luminance || mode == Matte::luminance_inverted;
+    const std::uint32_t value =
+        luminance ? (13926u * pixel.r + 46884u * pixel.g + 4726u * pixel.b + 32768u) >> 16 : static_cast<std::uint32_t>(pixel.a);
+    const bool inverted = mode == Matte::alpha_inverted || mode == Matte::luminance_inverted;
+    return static_cast<std::uint8_t>(inverted ? 255u - value : value);
+}
+
 // What a box shadow's coverage is made in — its shape and the box's, their
 // coverage, the blur's sums — kept by a caller that draws shadows again (a
 // Canvas has one), so a shadow drawn again allocates nothing.
@@ -73,6 +87,16 @@ public:
     void push_layer(float opacity, Blend blend = Blend::normal);
     void pop_layer();
 
+    // A track matte. What follows push_matte is drawn into the matte, which composites nothing and writes no object
+    // id; what follows matte_content into the content's layer (the matte set aside); pop_matte composites the content
+    // source-over, each pixel scaled by matte_coverage of the matte's pixel there, and leaves a pixel's object id the
+    // content's only where that coverage is at least half (where less, the id it had before the content). A matte
+    // popped before its content draws nothing. matte_content on anything but a matte does nothing; pop_matte pops the
+    // innermost layer, whatever it is (pop_layer's twin).
+    void push_matte(Matte mode);
+    void matte_content();
+    void pop_matte();
+
     // The node id written into the object-id buffer by subsequent drawing.
     void set_object_id(std::uint32_t id) noexcept { object_id_ = id; }
     // An object-id buffer the size of the target; kept across reset() while
@@ -93,13 +117,21 @@ private:
         PixelRect             scissor;
         std::shared_ptr<Mask> mask;  // nullptr: the scissor alone
     };
+    enum class Role : std::uint8_t { plain, matte, content };
     struct Layer {
         std::unique_ptr<Surface> surface;  // from layer_pool_, back to it at pop_layer
         float                    opacity;
         Blend                    blend;
         std::size_t              clip_depth;
+        Role                     role = Role::plain;
+        Matte                    mode = Matte::alpha;
+        std::unique_ptr<Surface> matte;    // content: the matte drawn, from layer_pool_
+        std::vector<std::uint32_t> ids;    // content: the object ids of the clip's box before it (from id_pool_)
     };
     std::shared_ptr<Mask> take_mask();
+    std::unique_ptr<Surface> take_surface();
+    [[nodiscard]] inline bool writes_ids() const noexcept { return !ids_.empty() && object_id_ && mattes_ == 0; }
+    void composite_matte(Layer& layer);
 
     [[nodiscard]] inline Surface& target() noexcept { return layers_.empty() ? *base_ : *layers_.back().surface; }
     [[nodiscard]] inline const Clip& clip() const noexcept { return clips_.back(); }
@@ -127,6 +159,8 @@ private:
     std::unique_ptr<MixShader> mix_shader_; // lazy, retained with this canvas
     std::vector<std::unique_ptr<Surface>> layer_pool_;
     std::vector<std::shared_ptr<Mask>>    mask_pool_;
+    std::vector<std::vector<std::uint32_t>> id_pool_;
+    int                        mattes_ = 0;  // open layers that are a matte being drawn: no object ids
     PathBuilder                path_;      // scratch for rectangles and rounded rectangles
     Coverage                   shadow_;    // scratch for box shadows
     Coverage                   scratch_;   // scratch for clips and shadows

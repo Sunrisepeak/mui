@@ -136,9 +136,13 @@ void Canvas::reset(Surface& target) {
     clips_.clear();
     clips_.push_back({{0, 0, target.width(), target.height()}, nullptr});
     while (!layers_.empty()) {
-        layer_pool_.push_back(std::move(layers_.back().surface));
+        Layer& layer = layers_.back();
+        layer_pool_.push_back(std::move(layer.surface));
+        if (layer.matte) layer_pool_.push_back(std::move(layer.matte));
+        if (layer.ids.capacity()) id_pool_.push_back(std::move(layer.ids));
         layers_.pop_back();
     }
+    mattes_ = 0;
     object_id_ = 0;
     ids_ = {};  // enable_object_ids or use_object_ids again for this frame
 }
@@ -204,7 +208,7 @@ void Canvas::composite(const Coverage& cov, const Shading& shader, int dx, int d
         // A row at a time on :blend's widest path (a pixel of no coverage, or whose scaled colour is nothing, is
         // kept as it is: over of nothing). A pixel at least half covered is the node's (its scaled colour is never
         // nothing then: one colour's channel of 1 at half coverage still rounds to 1).
-        const bool ids = !ids_.empty() && object_id_;
+        const bool ids = writes_ids();
         if (c.mask) coverage_row_.resize(static_cast<std::size_t>(box.width));
         for (std::int32_t y = box.y; y < box.y + box.height; ++y) {
             const std::uint8_t* k = cov.values.data() + static_cast<std::size_t>(y - placed.y) * placed.width + (box.x - placed.x);
@@ -223,7 +227,7 @@ void Canvas::composite(const Coverage& cov, const Shading& shader, int dx, int d
         return;
     }
     row_.resize(static_cast<std::size_t>(box.width));
-    const bool ids = !ids_.empty() && object_id_;  // a node drawn into a layer still owns its pixels
+    const bool ids = writes_ids();  // a node drawn into a layer still owns its pixels
     for (std::int32_t y = box.y; y < box.y + box.height; ++y) {
         const std::uint8_t* cv = cov.values.data() + static_cast<std::size_t>(y - placed.y) * placed.width + (box.x - placed.x);
         const std::uint8_t* mk = c.mask ? c.mask->row(y) + box.x : nullptr;
@@ -262,7 +266,7 @@ void Canvas::composite(const Spans& spans, const Shading& shader) {
     const PixelRect box = c.scissor;
     if (box.empty() || spans.empty()) return;
     Surface& dst = target();
-    const bool ids = !ids_.empty() && object_id_;
+    const bool ids = writes_ids();
     const bool solid = shader.solid();
     const Rgba8 sc = shader.solid_color();
     if (solid && sc == Rgba8{}) return;
@@ -330,7 +334,7 @@ void Canvas::composite_runs(FillRule rule, const Shading& shader) {
     const PixelRect box = c.scissor;
     if (box.empty()) return;
     Surface& dst = target();
-    const bool ids = !ids_.empty() && object_id_;
+    const bool ids = writes_ids();
     const bool solid = shader.solid();
     const Rgba8 sc = shader.solid_color();
     if (solid && sc == Rgba8{}) return;
@@ -473,7 +477,7 @@ void Canvas::fill_solid_rect(const Rect& r, Rgba8 sc) {
     const std::int32_t full_l = std::max(box.x, static_cast<std::int32_t>((l + 255) >> 8));
     const std::int32_t full_r = std::min(box.x + box.width, static_cast<std::int32_t>(rr >> 8));
     Surface& dst = target();
-    const bool ids = !ids_.empty() && object_id_;
+    const bool ids = writes_ids();
     for (std::int32_t y = box.y; y < box.y + box.height; ++y) {
         const std::uint32_t row = span(t, b, y);
         Rgba8* out = dst.row(y);
@@ -775,7 +779,9 @@ void Canvas::pop_clip() {
     if (clips_.size() > 1) clips_.pop_back();
 }
 
-void Canvas::push_layer(float opacity, Blend blend) {
+// A layer's surface the size of the target, its clip's box cleared (only the clip's rows are drawn into and
+// composited).
+std::unique_ptr<Surface> Canvas::take_surface() {
     std::unique_ptr<Surface> surface;
     if (!layer_pool_.empty()) {
         surface = std::move(layer_pool_.back());
@@ -784,10 +790,70 @@ void Canvas::push_layer(float opacity, Blend blend) {
     } else {
         surface = std::make_unique<Surface>(base_->width(), base_->height());
     }
-    // Only the clip's rows are drawn into and composited: clear those.
     const PixelRect box = clip().scissor;
     for (std::int32_t y = box.y; y < box.y + box.height; ++y) std::fill_n(surface->row(y) + box.x, box.width, Rgba8{});
-    layers_.push_back({std::move(surface), std::clamp(opacity, 0.0f, 1.0f), blend, clips_.size()});
+    return surface;
+}
+
+void Canvas::push_layer(float opacity, Blend blend) {
+    layers_.push_back({take_surface(), std::clamp(opacity, 0.0f, 1.0f), blend, clips_.size()});
+}
+
+void Canvas::push_matte(Matte mode) {
+    layers_.push_back({take_surface(), 1, Blend::normal, clips_.size(), Role::matte, mode});
+    ++mattes_;
+}
+
+void Canvas::matte_content() {
+    if (layers_.empty() || layers_.back().role != Role::matte) return;
+    std::unique_ptr<Surface> matte = std::move(layers_.back().surface);
+    const Matte mode = layers_.back().mode;
+    layers_.pop_back();
+    --mattes_;
+    Layer content{take_surface(), 1, Blend::normal, clips_.size(), Role::content, mode, std::move(matte)};
+    if (!ids_.empty()) {
+        // The ids of the clip's box as they are before the content draws: what a pixel the matte hides keeps.
+        if (!id_pool_.empty()) {
+            content.ids = std::move(id_pool_.back());
+            id_pool_.pop_back();
+        }
+        content.ids.resize(ids_.size());
+        const PixelRect box = clip().scissor;
+        const auto width = static_cast<std::size_t>(base_->width());
+        for (std::int32_t y = box.y; y < box.y + box.height; ++y) {
+            const std::size_t row = static_cast<std::size_t>(y) * width + static_cast<std::size_t>(box.x);
+            std::copy_n(ids_.data() + row, box.width, content.ids.data() + row);
+        }
+    }
+    layers_.push_back(std::move(content));
+}
+
+void Canvas::pop_matte() { pop_layer(); }
+
+void Canvas::composite_matte(Layer& layer) {
+    Surface& dst = target();
+    const Clip& c = clip();
+    const PixelRect box = c.scissor;
+    const auto width = static_cast<std::size_t>(base_->width());
+    const bool ids = !ids_.empty() && mattes_ == 0 && layer.ids.size() == ids_.size();
+    for (std::int32_t y = box.y; y < box.y + box.height; ++y) {
+        const Rgba8* src = layer.surface->row(y);
+        const Rgba8* matte = layer.matte->row(y);
+        Rgba8* out = dst.row(y);
+        const std::uint8_t* mk = c.mask ? c.mask->row(y) : nullptr;
+        const std::size_t row = static_cast<std::size_t>(y) * width;
+        for (std::int32_t x = box.x; x < box.x + box.width; ++x) {
+            const std::uint32_t coverage = matte_coverage(matte[x], layer.mode);
+            if (ids && coverage < 128) ids_[row + static_cast<std::size_t>(x)] = layer.ids[row + static_cast<std::size_t>(x)];
+            Rgba8 s = src[x];
+            if (s.a == 0 && s.r == 0 && s.g == 0 && s.b == 0) continue;
+            const std::uint32_t k = mul255(mk ? mk[x] : 255u, coverage);
+            if (k != 255)
+                s = {static_cast<std::uint8_t>(mul255(s.r, k)), static_cast<std::uint8_t>(mul255(s.g, k)),
+                     static_cast<std::uint8_t>(mul255(s.b, k)), static_cast<std::uint8_t>(mul255(s.a, k))};
+            out[x] = composite_pixel(out[x], s, Blend::normal);
+        }
+    }
 }
 
 void Canvas::pop_layer() {
@@ -797,8 +863,20 @@ void Canvas::pop_layer() {
     struct Return {
         Canvas& canvas;
         Layer&  layer;
-        ~Return() { canvas.layer_pool_.push_back(std::move(layer.surface)); }
+        ~Return() {
+            canvas.layer_pool_.push_back(std::move(layer.surface));
+            if (layer.matte) canvas.layer_pool_.push_back(std::move(layer.matte));
+            if (layer.ids.capacity()) canvas.id_pool_.push_back(std::move(layer.ids));
+        }
     } give_back{*this, layer};
+    if (layer.role == Role::matte) {  // a matte with no content: nothing drawn
+        --mattes_;
+        return;
+    }
+    if (layer.role == Role::content) {
+        composite_matte(layer);
+        return;
+    }
     Surface& dst = target();
     const Clip& c = clip();
     std::uint32_t op = static_cast<std::uint32_t>(layer.opacity * 255.0f + 0.5f);

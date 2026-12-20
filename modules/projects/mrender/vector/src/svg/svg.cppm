@@ -42,6 +42,7 @@ enum class Why : std::uint8_t {
     inset_shadow,
     trimmed_stroke,   // trimmed and dashed at once
     colour_glyph,     // an emoji: a picture, not an outline
+    matte,            // an inverted track matte: SVG's mask has no inverse
 };
 [[nodiscard]] std::string_view describe(Why why) noexcept;
 

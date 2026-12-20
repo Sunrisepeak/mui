@@ -235,6 +235,7 @@ namespace mrender {
 export import :ui_shaders;
 export import :material_shaders;
 export import :blend_shaders;
+export import :matte_shaders;
 namespace mrender {
   inline constexpr std::size_t glyph_masks_a_live_frame = 0;
   struct GpuOptions {
@@ -324,7 +325,7 @@ namespace mrender::svg {
     std::function<std::string(std::uint32_t node)> node_name;
     std::function<std::expected<std::vector<std::uint8_t>, std::string>(std::span<const std::uint8_t> rgba, int width, int height)> encode_png;
   };
-  enum class Why : std::uint8_t { effect, backdrop_effect, paint, blend, inset_shadow, trimmed_stroke, colour_glyph, };
+  enum class Why : std::uint8_t { effect, backdrop_effect, paint, blend, inset_shadow, trimmed_stroke, colour_glyph, matte, };
   [[nodiscard]] std::string_view describe(Why why) noexcept;
   struct Island {
     std::size_t command = 0;

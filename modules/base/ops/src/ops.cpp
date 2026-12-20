@@ -8,8 +8,9 @@ import mlibs.apart;
 
 namespace mlibs::ops {
 namespace {
+// openas's four: what leaves the machine (a network, a publication, another process) is `external`.
 constexpr std::array effects{std::string_view("read"), std::string_view("reversible"),
-                             std::string_view("irreversible")};
+                             std::string_view("irreversible"), std::string_view("external")};
 constexpr std::array costs{std::string_view("instant"), std::string_view("frame"),
                            std::string_view("bounded"), std::string_view("heavy")};
 constexpr std::array scalar_types{std::string_view("bool"),   std::string_view("integer"),
@@ -162,8 +163,8 @@ std::expected<Catalog, std::vector<std::string>> read_root(const mlibs::json::Do
             else if (!names.insert(operation.name).second)
                 problem(line, std::format("`{}` is in the catalog twice", operation.name));
             if (std::ranges::find(effects, std::string_view(operation.effect)) == effects.end())
-                problem(line, std::format("`{}`: effect `{}` is not read, reversible or "
-                                          "irreversible (openas)",
+                problem(line, std::format("`{}`: effect `{}` is not read, reversible, "
+                                          "irreversible or external (openas)",
                                           operation.name, operation.effect));
             if (std::ranges::find(costs, std::string_view(operation.cost)) == costs.end())
                 problem(line, std::format("`{}`: cost `{}` is not instant, frame, bounded or heavy",

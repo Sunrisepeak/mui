@@ -26,16 +26,22 @@ modules = { "mstudio/define" = ["plugin", "workbench"] }
 kind = "lib"
 
 [build]
-sources = ["src/*.cppm", "src/*.cpp"]
+sources = ["src/*.cppm", "src/*.cpp", "src/native/quickjs/*.cpp"]  # native/: the one unit that speaks QuickJS (D-83)
 
 [dependencies]
 meng.agent     = { path = "../magent" }
+"meng.agent.control" = { path = "../magent/modules/control" }
 openlifa.openas = "0.2.1"
 mlibs.json     = { path = "../../base/json" }
 mlibs.ts       = { path = "../../base/ts" }    # declarations evaluated to their snapshots
 mlibs.xdef     = { path = "../../base/xdef" }  # a snapshot's format checked before it is read
 mlibs.utils    = { path = "../../base/utils" } # mlibs.names: the nearest field for a mistyped one
+mlibs.ops      = { path = "../../base/ops" }   # a script plugin's catalog, read when it is activated
 mcpplibs.os    = "0.4.14"
+# A script plugin's context: QuickJS-ng with the language alone (mstudio:script).
+mcpplibs.mwrap.quickjs_ng = "0.17.0"
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"
+# host_test: a built-in plugin serving the suite's sample design (meng.agent.cts's Poster).
+meng.agent.cts = { path = "../magent/modules/cts" }

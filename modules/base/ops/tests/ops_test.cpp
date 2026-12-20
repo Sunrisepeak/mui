@@ -151,7 +151,7 @@ UTest cases{"mlibs.ops", [] {
         const auto& problems = broken.error();
         const auto says = [&](std::string_view text) { return std::ranges::any_of(problems, [&](const std::string& p) { return p.find(text) != std::string::npos; }); };
         expect(says("x.ops.xdef.json:6") && says("dotted lowercase")) << "the bad name at its line";
-        expect(says("not read, reversible or irreversible")) << "the bad effect";
+        expect(says("not read, reversible, irreversible or external")) << "the bad effect";
         expect(says("say how it is undone")) << "a change without its undo";
         expect(says("the most that can be")) << "a delegated operation's bound is above read";
         expect(says("only a reversible operation is in the history")) << "a read is not undoable";

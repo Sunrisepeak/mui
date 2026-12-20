@@ -4,8 +4,12 @@
 //   :plugin    a plugin's manifest, `plugin@1`: role, tier, contributions, activation, requirements, effects
 //   :layout    the workbench's layout, `workbench@1`: windows of areas, the canvas and its cards
 //   :declared  the kinds' define module (`mstudio/define`) and their declarations evaluated to snapshots
+//   :script    a script plugin's context: the language alone, and `request` through the plugin's session
+//   :host      the plugin host: found, enabled, activated by events, built in or scripted
 export module mstudio;
 
 export import :plugin;
 export import :layout;
 export import :declared;
+export import :script;
+export import :host;

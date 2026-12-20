@@ -1,0 +1,170 @@
+// The plugin host (the plan's S3): plugins found in a directory, a bad manifest said where it is; a built-in plugin
+// enabled, activated at once and deactivated; a script plugin activated by the operation that names it, served as a
+// subject, asking the workbench through the host and nothing else; a catalog's effect beyond the manifest's refused;
+// requirements checked, a circle broken; a plugin for another workbench refused with the way out; a script changed
+// and reloaded, served at once.
+import std;
+import mstudio;
+import meng.agent.cts;
+import meng.agent.control;
+import mcpplibs.mtest;
+import mcpplibs.os;
+
+using namespace mcpplibs::mtest;
+namespace agent = meng::agent;
+
+namespace {
+
+const std::filesystem::path plugins = std::filesystem::path(__FILE__).parent_path() / "data" / "plugins";
+
+mstudio::Manifest manifest(std::string name, std::vector<std::string> needs = {}, std::string base = "workbench@1") {
+    mstudio::Manifest out;
+    out.name = std::move(name);
+    out.version = {0, 1, 0};
+    out.role = mstudio::Role::service;
+    out.tier = mstudio::Tier::builtin;
+    out.base = std::move(base);
+    for (std::string& requirement : needs) out.requirements.push_back({.name = std::move(requirement), .range = "^0.1"});
+    return out;
+}
+
+// A built-in plugin serving the suite's sample design.
+struct PosterPlugin final : mstudio::Plugin {
+    meng::agent::cts::Poster poster;
+    std::vector<agent::Subject*> subjects() override { return {&poster}; }
+};
+
+std::vector<std::string> asked(agent::Session& session, std::string_view line) {
+    std::vector<std::string> out;
+    session.request(line, [&](std::string_view record) { out.emplace_back(record); });
+    return out;
+}
+
+}  // namespace
+
+static UTest cases{"mstudio.host", [] {
+    "found in a directory: a bad manifest said where it is, the others kept"_test = [] {
+        mstudio::PluginHost host;
+        const auto problems = host.discover(plugins);
+        expect(host.find("notes") != nullptr && host.find("greedy") != nullptr && host.find("broken") == nullptr);
+        expect(std::ranges::any_of(problems, [](const mstudio::Problem& problem) { return problem.pointer == "/plugin/version" && problem.text.contains("broken"); }))
+            << mstudio::to_text(problems);
+        expect(host.find("notes")->state == mstudio::PluginState::found && host.find("notes")->code != 0);
+    };
+
+    "a built-in plugin: enabled and active at once, its subjects served; disabled, gone"_test = [] {
+        std::vector<std::string> told;
+        mstudio::PluginHost host({.told = [&](std::string_view what, const mstudio::PluginEntry& entry) { told.push_back(std::format("{} {}", what, entry.manifest.name)); }});
+        host.add_builtin(manifest("poster"), [](const mstudio::Manifest&) { return std::make_unique<PosterPlugin>(); });
+        expect(host.enable("poster").has_value());
+        expect(host.find("poster")->state == mstudio::PluginState::active && eq(host.subjects().size(), std::size_t{1}));
+        if (host.subjects().empty()) return;
+        expect(host.subjects().front()->name() == "poster");
+        expect(host.disable("poster").has_value() && host.subjects().empty() && host.find("poster")->state == mstudio::PluginState::found);
+        expect(told == std::vector<std::string>{"enabled poster", "activated poster", "deactivated poster", "disabled poster"}) << told.size();
+    };
+
+    "a script plugin: activated by its operation, served as a subject, asking the workbench through the host"_test = [] {
+        std::vector<std::string> requests;
+        meng::agent::cts::Poster poster;
+        agent::SubjectSession workbench({&poster});
+        mstudio::PluginHost host({.request = [&](const mstudio::Manifest& plugin, std::string_view request) {
+            requests.push_back(std::format("{}: {}", plugin.name, request));
+            std::string data;
+            workbench.request(request, [&](std::string_view record) {
+                if (record.starts_with(R"({"kind":"data")")) data = std::string(record);
+            });
+            return data.empty() ? std::string(R"({"error":{"code":"failed"}})") : data;
+        }});
+        (void)host.discover(plugins);
+        expect(host.enable("notes").has_value() && host.find("notes")->state == mstudio::PluginState::enabled) << "nothing has asked for it yet";
+        expect(host.asked("poster.set").empty());
+        expect(host.asked("notes.add") == std::vector<std::string>{"notes"} && host.find("notes")->state == mstudio::PluginState::active);
+        const auto subjects = host.subjects();
+        expect(eq(subjects.size(), std::size_t{1}) && subjects.front()->name() == "notes");
+        if (subjects.empty()) return;
+        agent::SubjectSession session(subjects);
+        const auto added = asked(session, R"({"op":"notes.add","at":"sky/sun","text":"warmer"})");
+        expect(added.front().contains(R"("last":{"at":"sky/sun","text":"WARMER"})")) << added.front();
+        const auto counted = asked(session, R"({"op":"notes.count"})");
+        expect(counted.front().contains(R"("nodes":2)")) << counted.front();
+        expect(eq(requests.size(), std::size_t{1}) && requests.front().starts_with("notes: ")) << "its one way out is the host";
+        // Its catalog is what it serves: described, decided, on record as any subject's.
+        expect(asked(session, R"({"op":"describe","operation":"notes.add"})").front().contains(R"("effect":"reversible")"));
+    };
+
+    "a plugin does no more than it says: an effect its manifest lacks fails its activation, saying so"_test = [] {
+        mstudio::PluginHost host;
+        (void)host.discover(plugins);
+        const auto enabled = host.enable("greedy");  // nothing in particular activates it: activated at once, and that fails
+        const auto entry = host.find("greedy");
+        expect(!enabled && entry->state == mstudio::PluginState::failed && entry->why.contains("`irreversible`") && entry->why.contains("does no more than it says"))
+            << entry->why;
+        expect(host.subjects().empty());
+    };
+
+    "requirements: one missing or at a version it does not admit is refused with the way out; a circle is broken"_test = [] {
+        mstudio::PluginHost host;
+        const auto make = [](const mstudio::Manifest&) { return std::make_unique<mstudio::Plugin>(); };
+        host.add_builtin(manifest("timeline", {"hanim.design"}), make);
+        const auto missing = host.enable("timeline");
+        expect(!missing && missing.error().contains("not here")) << (missing ? "" : missing.error());
+        auto old = manifest("hanim.design");
+        old.version = {0, 2, 0};
+        host.add_builtin(old, make);
+        mstudio::PluginHost other;
+        other.add_builtin(manifest("timeline", {"hanim.design"}), make);
+        other.add_builtin(old, make);
+        const auto version = other.enable("timeline");
+        expect(!version && version.error().contains("0.2.0")) << (version ? "" : version.error());
+        mstudio::PluginHost circle;
+        circle.add_builtin(manifest("a", {"b"}), make);
+        circle.add_builtin(manifest("b", {"a"}), make);
+        (void)circle.enable("b");  // enabled; not active, as `a` is not
+        const auto round = circle.enable("a");
+        expect(!round && round.error().contains("circle") && circle.find("a")->state == mstudio::PluginState::refused) << (round ? "" : round.error());
+        mstudio::PluginHost later;
+        later.add_builtin(manifest("future", {}, "workbench@2"), make);
+        const auto future = later.enable("future");
+        expect(!future && future.error().contains("workbench@2") && future.error().contains("use a version")) << (future ? "" : future.error());
+    };
+
+    "a script has the language alone: a file outside its directory, a loop that does not end, each said"_test = [] {
+        const auto directory = temp_dir() / "plugins-sandbox";
+        std::error_code error;
+        std::filesystem::remove_all(directory, error);
+        std::filesystem::create_directories(directory);
+        const auto write = [&](std::string_view name, std::string_view text) { (void)mcpplibs::os::fs::write_atomic(directory / name, text); };
+        write("outside.ts", R"(import { secret } from "/etc/passwd"; export const x = secret;)");
+        const auto outside = mstudio::ScriptContext::open(directory / "outside.ts", {});
+        expect(!outside && outside.error().contains("no files, network or processes")) << (outside ? "" : outside.error());
+        write("loop.ts", R"(import { operation } from "mstudio/plugin"; operation("spin", () => { for (;;) {} });)");
+        auto loop = mstudio::ScriptContext::open(directory / "loop.ts", {}, {.time = std::chrono::milliseconds(50)});
+        expect(loop.has_value()) << (loop ? "" : loop.error());
+        if (!loop) return;
+        const auto spun = (*loop)->call("spin", "{}");
+        expect(!spun && spun.error().contains("ran out of its time")) << (spun ? *spun : spun.error());
+        write("clock.ts", R"(export const now = typeof Date;)");
+        expect(mstudio::ScriptContext::open(directory / "clock.ts", {}).has_value()) << "no clock, and no failure for asking";
+    };
+
+    "a script changed and reloaded is served at once"_test = [] {
+        const auto directory = temp_dir() / "plugins-reload";
+        std::error_code error;
+        std::filesystem::remove_all(directory, error);
+        std::filesystem::create_directories(directory / "notes");
+        std::filesystem::copy(plugins / "notes", directory / "notes", std::filesystem::copy_options::recursive);
+        mstudio::PluginHost host;
+        (void)host.discover(directory);
+        (void)host.enable("notes");
+        (void)host.asked("notes.add");
+        const std::uint64_t before = host.find("notes")->code;
+        (void)mcpplibs::os::fs::write_atomic(directory / "notes" / "words.ts", "export const shout = (text: string): string => `${text}!`;\n");
+        (void)mcpplibs::os::fs::write_atomic(directory / "notes" / "main.ts",
+                                            mcpplibs::os::fs::read(directory / "notes" / "main.ts").value_or("") + "\n// changed\n");
+        expect(host.reload("notes").has_value() && host.find("notes")->state == mstudio::PluginState::active);
+        expect(host.find("notes")->code != before) << "its code's hash follows its code";
+        agent::SubjectSession session(host.subjects());
+        expect(asked(session, R"({"op":"notes.add","at":"a","text":"hi"})").front().contains(R"("text":"hi!")"));
+    };
+}};

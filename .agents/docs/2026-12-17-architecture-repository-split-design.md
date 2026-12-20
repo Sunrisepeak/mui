@@ -526,6 +526,7 @@ SP0 工具链 ─► SP1 仓库表与仓库图 ─┬─► SP2 切边与改名 
 | D-320 | 组织主页（`meng-engine/.github`）的架构与分层图、完成情况图是 Meng Studio 设计的一个 omui 应用的视图：设计经设计器的动词完成并留下重放，数据（标注、收口清单）从仓库的事实生成，`meng-system org --push` 在每轮切换与每个节点之后更新（§14，2026-12-18） |
 | D-326 | Agent 内核离开 mlibs，成为仓库 `meng-engine/magent`：包与模块采用系统的命名空间 `meng`（`meng.agent`、`meng.agent.control`、`meng.agent.cts`），第 0 层，依赖 mlibs；操作目录的生成器留在 mlibs，改名 `mlibs.ops`（`mlibs.devtools` 的 lint 读它，否则成环）；所有使用者在同一个提交里改完，不留别名（lint `legacy-import`）。目录格式、主体契约与六个原语作为增补提交给 openas（2026-12-20） |
 | D-327 | 仓库的布局规范（§4.3）：核心在根（`src/`），具体模块在 `modules/`（每个写明理由），用户程序在 `apps/`，`tools/` 只放本仓库的开发工具；Agent 协议的接入是名为 `agent` 的 feature（2026-12-20） |
+| D-328 | magent 与 mrender 的 design 分支以 squash 合入 main，不等 CI（2026-12-20，按维护者的决定，取代 §4.3 对这两个仓库“合并提交、到发布水平”的约定）；design 分支保留（其他仓库钉住的提交仍可达），main 随即合回 design，以后的 PR 只含新提交 |
 
 ## 13. 多视角自我 review（2026-12-17，AGENTS §6 的角度）
 

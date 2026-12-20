@@ -296,6 +296,47 @@ struct TrimPath {                          // tm
     std::optional<TrimMultiple> multiple;  // m
     friend bool operator==(const TrimPath&, const TrimPath&);
 };
+// Beyond the specification: the shapes players share (lottie-web, ThorVG) that 1.0.1 has not
+// ratified. Each is read and written like the specification's, and `beyond_specification` names it.
+struct Repeater {                                 // rp
+    ScalarProperty copies;                        // c
+    ScalarProperty offset;                        // o
+    std::optional<int> composite;                 // m: 1 above, 2 below
+    Transform transform;                          // tr: each copy's transform
+    std::optional<ScalarProperty> start_opacity;  // tr.so, 0 to 100
+    std::optional<ScalarProperty> end_opacity;    // tr.eo
+    friend bool operator==(const Repeater&, const Repeater&);
+};
+struct MergePaths {           // mm
+    std::optional<int> mode;  // mm: 1 merge, 2 add, 3 subtract, 4 intersect, 5 exclude
+    friend bool operator==(const MergePaths&, const MergePaths&);
+};
+struct OffsetPath {                             // op
+    ScalarProperty amount;                      // a
+    std::optional<LineJoin> join;               // lj
+    std::optional<ScalarProperty> miter_limit;  // ml
+    friend bool operator==(const OffsetPath&, const OffsetPath&);
+};
+struct PuckerBloat {        // pb
+    ScalarProperty amount;  // a, in percent
+    friend bool operator==(const PuckerBloat&, const PuckerBloat&);
+};
+struct RoundedCorners {     // rd
+    ScalarProperty radius;  // r
+    friend bool operator==(const RoundedCorners&, const RoundedCorners&);
+};
+struct ZigZag {                                // zz
+    ScalarProperty frequency;                  // r: ridges a segment
+    ScalarProperty amplitude;                  // s
+    std::optional<ScalarProperty> point_type;  // pt: 1 corner, 2 smooth
+    friend bool operator==(const ZigZag&, const ZigZag&);
+};
+struct Twist {                             // tw
+    ScalarProperty angle;                  // a
+    std::optional<VectorProperty> center;  // c
+    friend bool operator==(const Twist&, const Twist&);
+};
+
 // A shape of a type the model does not know: all of it is in the shape's `extra`.
 struct UnknownShape {
     friend bool operator==(const UnknownShape&, const UnknownShape&);
@@ -303,7 +344,8 @@ struct UnknownShape {
 
 using ShapeKind =
     std::variant<Group, Path, Rectangle, Ellipse, PolyStar, Fill, Stroke, GradientFill,
-                 GradientStroke, ShapeTransform, TrimPath, UnknownShape>;
+                 GradientStroke, ShapeTransform, TrimPath, Repeater, MergePaths, OffsetPath,
+                 PuckerBloat, RoundedCorners, ZigZag, Twist, UnknownShape>;
 
 // shapes/graphic-element: a shape, a style, a group or a modifier.
 struct Shape {
@@ -347,13 +389,72 @@ struct ShapeLayer {             // ty 4
     std::vector<Shape> shapes;  // shapes
     friend bool operator==(const ShapeLayer&, const ShapeLayer&);
 };
+// Beyond the specification: a text layer (ty 5). Its documents are keyframed (t.d.k); the
+// options, the path and the animators of its text (t.m, t.p, t.a) are kept in `extra`. Shaping
+// the text is the caller's: the model holds what the file says.
+struct TextDocument {                      // t.d.k[].s
+    std::string text;                      // t ("\r" breaks a line)
+    std::string font;                      // f: a font's name in the animation's `fonts`
+    double size = 0;                       // s
+    std::optional<Color> fill;             // fc
+    std::optional<Color> stroke;           // sc
+    std::optional<double> stroke_width;    // sw
+    std::optional<bool> stroke_over_fill;  // of
+    std::optional<int> justify;            // j: 0 left, 1 right, 2 centre, 3–6 the last line's
+    std::optional<double> tracking;        // tr, in thousandths of an em
+    std::optional<double> line_height;     // lh
+    std::optional<double> baseline_shift;  // ls
+    std::optional<Vector> box_size;        // sz: a paragraph's box
+    std::optional<Vector> box_position;    // ps
+    std::optional<int> caps;               // ca: 0 regular, 1 all caps, 2 small caps
+    std::string at;
+    Extra extra;
+    friend bool operator==(const TextDocument&, const TextDocument&);
+};
+struct TextKeyframe {
+    double time = 0;        // t
+    TextDocument document;  // s
+    std::string at;
+    Extra extra;
+    friend bool operator==(const TextKeyframe&, const TextKeyframe&);
+};
+struct TextLayer {                        // ty 5
+    std::vector<TextKeyframe> documents;  // t.d.k
+    Extra document_extra;                 // t.d's other members (a slot's sid among them)
+    std::string at;                       // t
+    Extra extra;                          // t's other members: m, p, a
+    friend bool operator==(const TextLayer&, const TextLayer&);
+};
+
 // A layer of a type the model does not know: what is not common to layers is in its `extra`.
 struct UnknownLayer {
     friend bool operator==(const UnknownLayer&, const UnknownLayer&);
 };
 
-using LayerKind =
-    std::variant<PrecompositionLayer, SolidLayer, ImageLayer, NullLayer, ShapeLayer, UnknownLayer>;
+// Beyond the specification: an effect on a layer (ef), as After Effects names them (`mn`), with
+// its values; what a player draws for it is the player's.
+struct EffectValue {
+    int type = 0;  // ty: 0 slider, 1 angle, 2 colour, 3 point, 4 checkbox, 7 drop-down, 10 layer
+    std::string name;                      // nm
+    std::optional<ScalarProperty> scalar;  // v, of a slider, angle, checkbox, drop-down or layer
+    std::optional<VectorProperty> point;   // v, of a point
+    std::optional<ColorProperty> color;    // v, of a colour
+    std::string at;
+    Extra extra;
+    friend bool operator==(const EffectValue&, const EffectValue&);
+};
+struct Effect {
+    int type = 0;                     // ty
+    std::string name;                 // nm
+    std::optional<bool> enabled;      // en
+    std::vector<EffectValue> values;  // ef
+    std::string at;
+    Extra extra;
+    friend bool operator==(const Effect&, const Effect&);
+};
+
+using LayerKind = std::variant<PrecompositionLayer, SolidLayer, ImageLayer, NullLayer, ShapeLayer,
+                               TextLayer, UnknownLayer>;
 
 // layers/layer and layers/visual-layer.
 struct Layer {
@@ -369,6 +470,11 @@ struct Layer {
     std::optional<MatteMode> matte_mode;  // tt
     std::optional<int> matte_parent;      // tp: the index of the matte's layer
     std::vector<Mask> masks;              // masksProperties
+    // Beyond the specification:
+    std::optional<int> blend_mode;     // bm: 0 normal, 1 multiply, 2 screen, 3 overlay, …
+    std::optional<bool> three_d;       // ddd
+    std::optional<bool> matte_target;  // td: this layer is a matte for the next
+    std::vector<Effect> effects;       // ef
     LayerKind kind;
     std::string at;
     Extra extra;
@@ -403,6 +509,19 @@ struct Asset {
     friend bool operator==(const Asset&, const Asset&);
 };
 
+// Beyond the specification: a font a text layer names (fonts.list).
+struct Font {
+    std::string name;                 // fName
+    std::string family;               // fFamily
+    std::string style;                // fStyle
+    std::optional<double> ascent;     // ascent
+    std::optional<std::string> path;  // fPath
+    std::optional<int> origin;        // origin: 0 local, 1 CSS URL, 2 script URL, 3 font URL
+    std::string at;
+    Extra extra;
+    friend bool operator==(const Font&, const Font&);
+};
+
 // ---- The animation (spec: composition) ----------------------------------------------------------
 
 struct Animation {
@@ -417,12 +536,31 @@ struct Animation {
     std::vector<Marker> markers;  // markers
     std::vector<Slot> slots;      // slots, in the order written
     std::vector<Layer> layers;    // layers: the first is drawn on top
+    // Beyond the specification:
+    std::optional<bool> three_d;  // ddd
+    std::vector<Font> fonts;      // fonts.list (the glyphs, `chars`, stay in `extra`)
+    Extra fonts_extra;            // fonts' other members
     Extra extra;
     friend bool operator==(const Animation&, const Animation&);
 
     // The precomposition an asset id names, or none.
     [[nodiscard]] const Precomposition* precomposition(std::string_view id) const noexcept;
 };
+
+// ---- Beyond the specification
+// --------------------------------------------------------------------
+
+// A use of a feature the specification does not ratify, where it is.
+struct Beyond {
+    std::string at;       // the JSON pointer of what uses it
+    std::string feature;  // "text layer", "repeater", "expression", "a layer of type 13", …
+    friend bool operator==(const Beyond&, const Beyond&);
+};
+
+// Every use in the animation of a feature beyond the specification, in document order: the typed
+// ones above, an expression, a mask mode beyond the four, kept members that name one (`chars`), and
+// layers and shapes of a type the model does not know.
+[[nodiscard]] std::vector<Beyond> beyond_specification(const Animation& animation);
 
 // ---- Reading and writing ------------------------------------------------------------------------
 

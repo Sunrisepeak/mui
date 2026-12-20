@@ -206,35 +206,127 @@ UTest round_trip{"written and read back, the model is the same", [] {
 UTest unknown_members{
     "members the model does not know are kept, and written back", [] {
         constexpr std::string_view text =
-            R"json({ "fr": 60, "ip": 0, "op": 10, "w": 10, "h": 10, "ddd": 0, "meta": { "g": "an exporter" },
-      "layers": [ { "ty": 5, "ip": 0, "op": 10, "ks": {}, "t": { "d": { "k": [] } }, "st": 0, "bm": 0,
-        "ef": [ { "ty": 5, "nm": "an effect" } ] },
+            R"json({ "fr": 60, "ip": 0, "op": 10, "w": 10, "h": 10, "v": "5.7.4", "meta": { "g": "an exporter" },
+      "layers": [ { "ty": 13, "ip": 0, "op": 10, "ks": {}, "pe": { "a": 0, "k": 600 }, "st": 0 },
         { "ty": 4, "ip": 0, "op": 10, "ks": { "o": { "a": 0, "k": 50, "ix": 11 } }, "mn": "ADBE Vector Layer",
-          "shapes": [ { "ty": "rp", "c": { "a": 0, "k": 3 }, "nm": "a repeater" },
+          "shapes": [ { "ty": "xx", "c": { "a": 0, "k": 3 }, "nm": "a shape of no type the model has" },
                       { "ty": "fl", "o": { "a": 0, "k": 100 }, "c": { "a": 0, "k": [1, 1, 1, 1], "x": "loopOut()" } } ] } ] })json";
         const auto animation = lottie::read(text);
         expect(animation.has_value()) << (animation ? "" : animation.error().front().text());
         if (!animation)
             return;
-        expect(animation->extra.find("ddd") && animation->extra.find("meta") &&
+        expect(animation->extra.find("v") && animation->extra.find("meta") &&
                *animation->extra.find("meta") == R"json({"g":"an exporter"})json")
             << "the animation's own";
-        const auto& text_layer = animation->layers[0];
-        expect(std::holds_alternative<lottie::UnknownLayer>(text_layer.kind) &&
-               text_layer.type == 5 && text_layer.extra.find("t") && text_layer.extra.find("ef"))
+        const auto& camera = animation->layers[0];
+        expect(std::holds_alternative<lottie::UnknownLayer>(camera.kind) && camera.type == 13 &&
+               camera.extra.find("pe") && camera.extra.find("st"))
             << "a layer of a type the model does not know keeps what is its own";
         const auto& shape_layer = animation->layers[1];
         expect(shape_layer.extra.find("mn") && shape_layer.transform->opacity->extra.find("ix"))
             << "a layer's and a property's";
         const auto& shapes = std::get<lottie::ShapeLayer>(shape_layer.kind).shapes;
         expect(std::holds_alternative<lottie::UnknownShape>(shapes[0].kind) &&
-               shapes[0].type == "rp" && shapes[0].extra.find("c"))
+               shapes[0].type == "xx" && shapes[0].extra.find("c"))
             << "a shape's";
         expect(std::get<lottie::Fill>(shapes[1].kind).color.expression == "loopOut()")
             << "an expression, kept and never evaluated";
         const auto again = lottie::read(lottie::write(*animation));
         expect(again && *again == *animation) << "all of it written back";
     }};
+
+UTest
+    beyond{"the features beyond the specification are read, written and named where they are", [] {
+               constexpr std::string_view text =
+                   R"json({ "fr": 30, "ip": 0, "op": 30, "w": 100, "h": 100, "ddd": 0,
+      "fonts": { "list": [ { "fName": "Inter-Bold", "fFamily": "Inter", "fStyle": "Bold", "ascent": 72.7, "origin": 0 } ] },
+      "layers": [
+        { "ty": 5, "nm": "title", "ind": 1, "ip": 0, "op": 30, "ks": {}, "bm": 1,
+          "t": { "d": { "k": [ { "t": 0, "s": { "t": "Hello\rworld", "f": "Inter-Bold", "s": 24, "fc": [1, 1, 1], "j": 2,
+                                                "tr": 10, "lh": 28.8, "ls": 0, "sz": [200, 60], "ps": [-100, -30], "ca": 0 } },
+                               { "t": 15, "s": { "t": "Bye", "f": "Inter-Bold", "s": 24 } } ] },
+                 "p": {}, "m": { "g": 1, "a": { "a": 0, "k": [0, 0] } }, "a": [] },
+          "ef": [ { "ty": 5, "nm": "Slider Control", "mn": "ADBE Slider Control", "en": 1,
+                    "ef": [ { "ty": 0, "nm": "Slider", "v": { "a": 0, "k": 42 } },
+                            { "ty": 2, "nm": "Colour", "v": { "a": 0, "k": [1, 0, 0, 1] } },
+                            { "ty": 3, "nm": "Point", "v": { "a": 0, "k": [10, 20] } },
+                            { "ty": 6, "nm": "Ignored", "v": 0 } ] } ] },
+        { "ty": 4, "ind": 2, "ip": 0, "op": 30, "ks": {}, "td": 1,
+          "masksProperties": [ { "mode": "f", "pt": { "a": 0, "k": { "c": true, "v": [], "i": [], "o": [] } } } ],
+          "shapes": [
+            { "ty": "rp", "c": { "a": 0, "k": 3 }, "o": { "a": 0, "k": 0 }, "m": 1,
+              "tr": { "ty": "tr", "p": { "a": 0, "k": [10, 0] }, "so": { "a": 0, "k": 100 }, "eo": { "a": 0, "k": 30 } } },
+            { "ty": "mm", "mm": 4 },
+            { "ty": "op", "a": { "a": 0, "k": 5 }, "lj": 2, "ml": { "a": 0, "k": 4 } },
+            { "ty": "pb", "a": { "a": 0, "k": 20 } },
+            { "ty": "rd", "r": { "a": 0, "k": 8 } },
+            { "ty": "zz", "r": { "a": 0, "k": 6 }, "s": { "a": 0, "k": 3 }, "pt": { "a": 0, "k": 2 } },
+            { "ty": "tw", "a": { "a": 0, "k": 90 }, "c": { "a": 0, "k": [0, 0] } } ] } ] })json";
+               const auto animation = lottie::read(text);
+               expect(animation.has_value()) << (animation ? "" : animation.error().front().text());
+               if (!animation)
+                   return;
+               expect(animation->fonts.size() == 1 && animation->fonts[0].family == "Inter" &&
+                      animation->fonts[0].ascent == 72.7)
+                   << "the fonts";
+               const auto& title = animation->layers[0];
+               const auto* text_layer = std::get_if<lottie::TextLayer>(&title.kind);
+               expect(text_layer && text_layer->documents.size() == 2 &&
+                      text_layer->documents[0].document.text == "Hello\rworld" &&
+                      text_layer->documents[0].document.justify == 2 &&
+                      text_layer->documents[0].document.box_size == lottie::Vector{200, 60} &&
+                      text_layer->extra.find("m") && text_layer->extra.find("a"))
+                   << "a text layer: its documents typed, its options and animators kept";
+               expect(title.blend_mode == 1 && title.effects.size() == 1 &&
+                      title.effects[0].values.size() == 4 && title.effects[0].values[0].scalar &&
+                      title.effects[0].values[0].scalar->value == 42.0 &&
+                      title.effects[0].values[1].color && title.effects[0].values[2].point &&
+                      title.effects[0].values[3].extra.find("v"))
+                   << "an effect's values by their type, one it does not read kept";
+               const auto& shapes = std::get<lottie::ShapeLayer>(animation->layers[1].kind).shapes;
+               expect(shapes.size() == 7) << "seven shapes";
+               if (shapes.size() != 7)
+                   return;
+               const auto* repeater = std::get_if<lottie::Repeater>(&shapes[0].kind);
+               expect(repeater && repeater->copies.value == 3.0 && repeater->end_opacity &&
+                      repeater->end_opacity->value == 30.0 && repeater->transform.extra.find("ty"))
+                   << "a repeater and each copy's transform";
+               expect(std::get_if<lottie::MergePaths>(&shapes[1].kind) &&
+                      std::get<lottie::MergePaths>(shapes[1].kind).mode == 4)
+                   << "merge paths";
+               expect(std::holds_alternative<lottie::OffsetPath>(shapes[2].kind) &&
+                      std::holds_alternative<lottie::PuckerBloat>(shapes[3].kind) &&
+                      std::holds_alternative<lottie::RoundedCorners>(shapes[4].kind) &&
+                      std::holds_alternative<lottie::ZigZag>(shapes[5].kind) &&
+                      std::holds_alternative<lottie::Twist>(shapes[6].kind))
+                   << "offset, pucker and bloat, rounded corners, zig-zag, twist";
+               const auto found = lottie::beyond_specification(*animation);
+               const std::vector<lottie::Beyond> expected{
+                   {"/fonts", "fonts"},
+                   {"/layers/0", "text layer"},
+                   {"/layers/0", "blend mode"},
+                   {"/layers/0/ef/0", "effect"},
+                   {"/layers/1", "matte target (td)"},
+                   {"/layers/1/masksProperties/0", "mask mode beyond add, subtract and intersect"},
+                   {"/layers/1/shapes/0", "repeater"},
+                   {"/layers/1/shapes/1", "merge paths"},
+                   {"/layers/1/shapes/2", "offset path"},
+                   {"/layers/1/shapes/3", "pucker and bloat"},
+                   {"/layers/1/shapes/4", "rounded corners"},
+                   {"/layers/1/shapes/5", "zig-zag"},
+                   {"/layers/1/shapes/6", "twist"},
+               };
+               expect(found == expected)
+                   << std::format("each named where it is ({} found)", found.size());
+               for (const bool pretty : {false, true}) {
+                   const auto again = lottie::read(lottie::write(*animation, {.pretty = pretty}));
+                   expect(again && *again == *animation) << "and written back";
+               }
+               const auto plain = lottie::read(
+                   R"json({ "fr": 1, "ip": 0, "op": 1, "w": 1, "h": 1, "layers": [] })json");
+               expect(plain && lottie::beyond_specification(*plain).empty())
+                   << "an animation within the specification uses none";
+           }};
 
 UTest problems{
     "a member of the wrong shape is a problem at its pointer", [] {

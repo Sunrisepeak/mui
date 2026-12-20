@@ -663,6 +663,70 @@ public:
                 constant<TrimMultiple>(node["m"], "`m` (1 simultaneously, 2 individually)");
             known.insert(known.end(), {"s", "e", "o", "m"});
             out.kind = std::move(trim);
+        } else if (kind == "rp") {
+            Repeater repeater;
+            if (!required_property(node, "c", "the number of copies", repeater.copies))
+                return std::nullopt;
+            if (!required_property(node, "o", "the copies' offset", repeater.offset))
+                return std::nullopt;
+            repeater.composite = integer(node["m"], "`m` (1 above, 2 below)");
+            if (const Node each = node["tr"]) {
+                if (!object(each, "`tr` (each copy's transform)"))
+                    return std::nullopt;
+                auto value = transform(each, {"so", "eo"});
+                if (!value)
+                    return std::nullopt;
+                repeater.transform = std::move(*value);
+                if (!optional_property(each, "so", "the first copy's opacity",
+                                       repeater.start_opacity))
+                    return std::nullopt;
+                if (!optional_property(each, "eo", "the last copy's opacity", repeater.end_opacity))
+                    return std::nullopt;
+            }
+            known.insert(known.end(), {"c", "o", "m", "tr"});
+            out.kind = std::move(repeater);
+        } else if (kind == "mm") {
+            out.kind = MergePaths{integer(node["mm"], "`mm` (the merge's mode)")};
+            known.push_back("mm");
+        } else if (kind == "op") {
+            OffsetPath offset;
+            if (!required_property(node, "a", "the offset's amount", offset.amount))
+                return std::nullopt;
+            offset.join = constant<LineJoin>(node["lj"], "`lj` (the line join)");
+            if (!optional_property(node, "ml", "the miter limit", offset.miter_limit))
+                return std::nullopt;
+            known.insert(known.end(), {"a", "lj", "ml"});
+            out.kind = std::move(offset);
+        } else if (kind == "pb") {
+            PuckerBloat pucker;
+            if (!required_property(node, "a", "the pucker or bloat's amount", pucker.amount))
+                return std::nullopt;
+            known.push_back("a");
+            out.kind = std::move(pucker);
+        } else if (kind == "rd") {
+            RoundedCorners rounded;
+            if (!required_property(node, "r", "the corners' radius", rounded.radius))
+                return std::nullopt;
+            known.push_back("r");
+            out.kind = std::move(rounded);
+        } else if (kind == "zz") {
+            ZigZag zig_zag;
+            if (!required_property(node, "r", "the ridges a segment", zig_zag.frequency))
+                return std::nullopt;
+            if (!required_property(node, "s", "the zig-zag's size", zig_zag.amplitude))
+                return std::nullopt;
+            if (!optional_property(node, "pt", "the zig-zag's points", zig_zag.point_type))
+                return std::nullopt;
+            known.insert(known.end(), {"r", "s", "pt"});
+            out.kind = std::move(zig_zag);
+        } else if (kind == "tw") {
+            Twist twist;
+            if (!required_property(node, "a", "the twist's angle", twist.angle))
+                return std::nullopt;
+            if (!optional_property(node, "c", "the twist's centre", twist.center))
+                return std::nullopt;
+            known.insert(known.end(), {"a", "c"});
+            out.kind = std::move(twist);
         } else {
             out.kind = UnknownShape{};
         }
@@ -727,6 +791,21 @@ public:
         out.auto_orient = flag(node["ao"], "`ao` (auto-orient)").value_or(false);
         out.matte_mode = constant<MatteMode>(node["tt"], "`tt` (the matte mode)");
         out.matte_parent = integer(node["tp"], "`tp` (the matte's layer)");
+        out.blend_mode = integer(node["bm"], "`bm` (the blend mode)");
+        out.three_d = flag(node["ddd"], "`ddd` (3D)");
+        out.matte_target = flag(node["td"], "`td` (a matte for the next layer)");
+        if (const Node effects = node["ef"]) {
+            if (!effects.is_array()) {
+                problem(effects, "`ef` (the effects) is an array");
+                return std::nullopt;
+            }
+            for (const auto& item : effects.items()) {
+                auto one = effect(item);
+                if (!one)
+                    return std::nullopt;
+                out.effects.push_back(std::move(*one));
+            }
+        }
         if (const Node masks = node["masksProperties"]) {
             if (!masks.is_array()) {
                 problem(masks, "`masksProperties` is an array of masks");
@@ -739,8 +818,9 @@ public:
                 out.masks.push_back(std::move(*one));
             }
         }
-        std::vector<std::string_view> known{"ty",     "ip", "op", "nm", "hd", "ind",
-                                            "parent", "ks", "ao", "tt", "tp", "masksProperties"};
+        std::vector<std::string_view> known{"ty",     "ip",  "op", "nm", "hd", "ind",
+                                            "parent", "ks",  "ao", "tt", "tp", "masksProperties",
+                                            "bm",     "ddd", "td", "ef"};
         switch (out.type) {
             case static_cast<int>(LayerType::precomposition):
                 {
@@ -806,6 +886,15 @@ public:
                     out.kind = std::move(shape_layer);
                     break;
                 }
+            case 5:
+                {
+                    auto text_layer = text_data(required(node, "t", "the text layer's data"));
+                    if (!text_layer)
+                        return std::nullopt;
+                    known.push_back("t");
+                    out.kind = std::move(*text_layer);
+                    break;
+                }
             default:
                 out.kind = UnknownLayer{};
                 break;
@@ -813,6 +902,137 @@ public:
         for (const auto& [key, member] : node.members())
             if (!std::ranges::contains(known, std::string_view(key)))
                 out.extra.members.emplace_back(key, member.dump());
+        return out;
+    }
+
+    // ---- beyond the specification: effects and text
+
+    std::optional<EffectValue> effect_value(const Node& node) {
+        if (!object(node, "an effect's value"))
+            return std::nullopt;
+        EffectValue out;
+        out.at = node.pointer();
+        out.type = integer(node["ty"], "`ty` (the value's type)").value_or(0);
+        out.name = text(node["nm"], "`nm` (the name)").value_or("");
+        std::vector<std::string_view> known{"ty", "nm"};
+        // `v` by the value's type; a value of a type the model does not read is kept as written.
+        if (const Node value = node["v"]; value && value.is_object() && value["k"]) {
+            const Node first = value["k"];
+            const bool keyframed =
+                first.is_array() && first.size() > 0 && first[std::size_t{0}].is_object();
+            const Node sample = keyframed ? first[std::size_t{0}]["s"] : first;
+            if (out.type == 2 && sample.is_array() && sample.size() >= 3) {
+                out.color = property<Color>(value, "an effect's colour");
+                if (!out.color)
+                    return std::nullopt;
+                known.push_back("v");
+            } else if (out.type == 3 && sample.is_array()) {
+                out.point = property<Vector>(value, "an effect's point");
+                if (!out.point)
+                    return std::nullopt;
+                known.push_back("v");
+            } else if (sample.is_number() || (sample.is_array() && sample.size() == 1 &&
+                                              sample[std::size_t{0}].is_number())) {
+                out.scalar = property<double>(value, "an effect's value");
+                if (!out.scalar)
+                    return std::nullopt;
+                known.push_back("v");
+            }
+        }
+        for (const auto& [key, member] : node.members())
+            if (!std::ranges::contains(known, std::string_view(key)))
+                out.extra.members.emplace_back(key, member.dump());
+        return out;
+    }
+
+    std::optional<Effect> effect(const Node& node) {
+        if (!object(node, "an effect"))
+            return std::nullopt;
+        Effect out;
+        out.at = node.pointer();
+        out.type = integer(node["ty"], "`ty` (the effect's type)").value_or(0);
+        out.name = text(node["nm"], "`nm` (the name)").value_or("");
+        out.enabled = flag(node["en"], "`en` (enabled)");
+        if (const Node values = node["ef"]) {
+            if (!values.is_array()) {
+                problem(values, "`ef` (the effect's values) is an array");
+                return std::nullopt;
+            }
+            for (const auto& item : values.items()) {
+                auto one = effect_value(item);
+                if (!one)
+                    return std::nullopt;
+                out.values.push_back(std::move(*one));
+            }
+        }
+        out.extra = rest(node, {"ty", "nm", "en", "ef"});
+        return out;
+    }
+
+    std::optional<TextDocument> text_document(const Node& node) {
+        if (!object(node, "a text document"))
+            return std::nullopt;
+        TextDocument out;
+        out.at = node.pointer();
+        out.text = text(node["t"], "`t` (the text)").value_or("");
+        out.font = text(node["f"], "`f` (the font's name)").value_or("");
+        out.size = number(node["s"], "`s` (the size)").value_or(0);
+        if (const Node fill = node["fc"])
+            out.fill = color(fill, "`fc` (the fill's colour)");
+        if (const Node stroke = node["sc"])
+            out.stroke = color(stroke, "`sc` (the stroke's colour)");
+        out.stroke_width = number(node["sw"], "`sw` (the stroke's width)");
+        if (const Node over = node["of"])
+            out.stroke_over_fill = over.boolean();
+        out.justify = integer(node["j"], "`j` (the justification)");
+        out.tracking = number(node["tr"], "`tr` (the tracking)");
+        out.line_height = number(node["lh"], "`lh` (the line height)");
+        out.baseline_shift = number(node["ls"], "`ls` (the baseline shift)");
+        out.box_size = vector(node["sz"], "`sz` (the box's size)");
+        out.box_position = vector(node["ps"], "`ps` (the box's position)");
+        out.caps = integer(node["ca"], "`ca` (the caps)");
+        std::vector<std::string_view> known{"t",  "f",  "s",  "fc", "sc", "sw", "j",
+                                            "tr", "lh", "ls", "sz", "ps", "ca"};
+        if (out.stroke_over_fill)
+            known.push_back("of");
+        for (const auto& [key, member] : node.members())
+            if (!std::ranges::contains(known, std::string_view(key)))
+                out.extra.members.emplace_back(key, member.dump());
+        return out;
+    }
+
+    std::optional<TextLayer> text_data(const Node& node) {
+        if (!node)
+            return std::nullopt;
+        if (!object(node, "`t` (the text's data)"))
+            return std::nullopt;
+        TextLayer out;
+        out.at = node.pointer();
+        const Node documents = required(node, "d", "the text's documents");
+        if (!documents || !object(documents, "`d` (the text's documents)"))
+            return std::nullopt;
+        const Node frames = required(documents, "k", "the documents' keyframes");
+        if (!frames)
+            return std::nullopt;
+        if (!frames.is_array()) {
+            problem(frames, "the documents' keyframes are an array");
+            return std::nullopt;
+        }
+        for (const auto& item : frames.items()) {
+            if (!object(item, "a text keyframe"))
+                return std::nullopt;
+            TextKeyframe frame;
+            frame.at = item.pointer();
+            frame.time = number(item["t"], "`t` (the time)").value_or(0);
+            auto document = text_document(required(item, "s", "the document"));
+            if (!document)
+                return std::nullopt;
+            frame.document = std::move(*document);
+            frame.extra = rest(item, {"t", "s"});
+            out.documents.push_back(std::move(frame));
+        }
+        out.document_extra = rest(documents, {"k"});
+        out.extra = rest(node, {"d"});
         return out;
     }
 
@@ -872,6 +1092,32 @@ public:
         if (frame_rate && *frame_rate <= 0)
             problem(node["fr"], "the frame rate is above 0");
         out.version = integer(node["ver"], "`ver` (the specification's version)");
+        out.three_d = flag(node["ddd"], "`ddd` (3D)");
+        if (const Node fonts = node["fonts"]) {
+            if (!object(fonts, "`fonts`"))
+                return std::nullopt;
+            if (const Node list = fonts["list"]) {
+                if (!list.is_array())
+                    problem(list, "`fonts.list` is an array of fonts");
+                else
+                    for (const auto& item : list.items()) {
+                        if (!object(item, "a font"))
+                            continue;
+                        Font font;
+                        font.at = item.pointer();
+                        font.name = text(item["fName"], "`fName` (the font's name)").value_or("");
+                        font.family = text(item["fFamily"], "`fFamily` (the family)").value_or("");
+                        font.style = text(item["fStyle"], "`fStyle` (the style)").value_or("");
+                        font.ascent = number(item["ascent"], "`ascent`");
+                        font.path = text(item["fPath"], "`fPath` (where the font is)");
+                        font.origin = integer(item["origin"], "`origin`");
+                        font.extra =
+                            rest(item, {"fName", "fFamily", "fStyle", "ascent", "fPath", "origin"});
+                        out.fonts.push_back(std::move(font));
+                    }
+            }
+            out.fonts_extra = rest(fonts, {"list"});
+        }
         out.name = text(node["nm"], "`nm` (the name)").value_or("");
         if (const Node list = node["assets"]) {
             if (!list.is_array())
@@ -915,7 +1161,7 @@ public:
         out.width = *width;
         out.height = *height;
         out.extra = rest(node, {"ver", "nm", "fr", "ip", "op", "w", "h", "assets", "markers",
-                                "slots", "layers"});
+                                "slots", "layers", "ddd", "fonts"});
         return out;
     }
 private:

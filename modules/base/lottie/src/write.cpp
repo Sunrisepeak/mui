@@ -187,6 +187,20 @@ void write_constant(Writer& writer, std::string_view name, const std::optional<E
         writer.integer(static_cast<int>(*value));
 }
 
+void write_optional_integer(Writer& writer, std::string_view name,
+                            const std::optional<int>& value) {
+    if (!value)
+        return;
+    writer.key(name);
+    writer.integer(*value);
+}
+void write_optional_flag(Writer& writer, std::string_view name, const std::optional<bool>& value) {
+    if (!value)
+        return;
+    writer.key(name);
+    writer.integer(*value ? 1 : 0);
+}
+
 // ---- properties
 
 void write_easing(Writer& writer, std::string_view name, const std::optional<Easing>& easing) {
@@ -425,6 +439,33 @@ void write_shape(Writer& writer, const Shape& shape) {
                 write_property(writer, "e", kind.end);
                 write_property(writer, "o", kind.offset);
                 write_constant(writer, "m", kind.multiple);
+            } else if constexpr (std::is_same_v<Kind, Repeater>) {
+                write_property(writer, "c", kind.copies);
+                write_property(writer, "o", kind.offset);
+                write_optional_integer(writer, "m", kind.composite);
+                writer.key("tr");
+                writer.open_object();
+                write_transform_members(writer, kind.transform);
+                write_property(writer, "so", kind.start_opacity);
+                write_property(writer, "eo", kind.end_opacity);
+                writer.close_object();
+            } else if constexpr (std::is_same_v<Kind, MergePaths>) {
+                write_optional_integer(writer, "mm", kind.mode);
+            } else if constexpr (std::is_same_v<Kind, OffsetPath>) {
+                write_property(writer, "a", kind.amount);
+                write_constant(writer, "lj", kind.join);
+                write_property(writer, "ml", kind.miter_limit);
+            } else if constexpr (std::is_same_v<Kind, PuckerBloat>) {
+                write_property(writer, "a", kind.amount);
+            } else if constexpr (std::is_same_v<Kind, RoundedCorners>) {
+                write_property(writer, "r", kind.radius);
+            } else if constexpr (std::is_same_v<Kind, ZigZag>) {
+                write_property(writer, "r", kind.frequency);
+                write_property(writer, "s", kind.amplitude);
+                write_property(writer, "pt", kind.point_type);
+            } else if constexpr (std::is_same_v<Kind, Twist>) {
+                write_property(writer, "a", kind.angle);
+                write_property(writer, "c", kind.center);
             }
         },
         shape.kind);
@@ -440,6 +481,107 @@ void write_shapes(Writer& writer, std::string_view name, const std::vector<Shape
         write_shape(writer, shape);
     }
     writer.close_array();
+}
+
+// ---- beyond the specification: effects and text
+
+void write_effect(Writer& writer, const Effect& effect) {
+    writer.open_object();
+    writer.key("ty");
+    writer.integer(effect.type);
+    if (!effect.name.empty()) {
+        writer.key("nm");
+        writer.text(effect.name);
+    }
+    write_optional_flag(writer, "en", effect.enabled);
+    if (!effect.values.empty()) {
+        writer.key("ef");
+        writer.open_array();
+        for (const auto& value : effect.values) {
+            writer.item();
+            writer.open_object();
+            writer.key("ty");
+            writer.integer(value.type);
+            if (!value.name.empty()) {
+                writer.key("nm");
+                writer.text(value.name);
+            }
+            write_property(writer, "v", value.scalar);
+            write_property(writer, "v", value.point);
+            write_property(writer, "v", value.color);
+            writer.extra(value.extra);
+            writer.close_object();
+        }
+        writer.close_array();
+    }
+    writer.extra(effect.extra);
+    writer.close_object();
+}
+
+void write_text(Writer& writer, const TextLayer& text) {
+    writer.key("t");
+    writer.open_object();
+    writer.key("d");
+    writer.open_object();
+    writer.key("k");
+    writer.open_array();
+    for (const auto& frame : text.documents) {
+        writer.item();
+        writer.open_object();
+        writer.key("t");
+        writer.number(frame.time);
+        writer.key("s");
+        writer.open_object();
+        const auto& document = frame.document;
+        writer.key("t");
+        writer.text(document.text);
+        writer.key("f");
+        writer.text(document.font);
+        writer.key("s");
+        writer.number(document.size);
+        if (document.fill) {
+            writer.key("fc");
+            write_value(writer, *document.fill, false);
+        }
+        if (document.stroke) {
+            writer.key("sc");
+            write_value(writer, *document.stroke, false);
+        }
+        const auto optional_number = [&](std::string_view name,
+                                         const std::optional<double>& value) {
+            if (!value)
+                return;
+            writer.key(name);
+            writer.number(*value);
+        };
+        optional_number("sw", document.stroke_width);
+        if (document.stroke_over_fill) {
+            writer.key("of");
+            writer.boolean(*document.stroke_over_fill);
+        }
+        write_optional_integer(writer, "j", document.justify);
+        optional_number("tr", document.tracking);
+        optional_number("lh", document.line_height);
+        optional_number("ls", document.baseline_shift);
+        if (document.box_size) {
+            writer.key("sz");
+            writer.numbers(*document.box_size);
+        }
+        if (document.box_position) {
+            writer.key("ps");
+            writer.numbers(*document.box_position);
+        }
+        write_optional_integer(writer, "ca", document.caps);
+        writer.extra(document.extra);
+        writer.close_object();
+        writer.extra(frame.extra);
+        writer.close_object();
+    }
+    writer.close_array();
+    writer.extra(text.document_extra);
+    writer.close_object();
+    writer.extra(text.extra);
+    writer.close_object();
 }
 
 // ---- layers
@@ -485,6 +627,18 @@ void write_layer(Writer& writer, const Layer& layer) {
         writer.key("tp");
         writer.integer(*layer.matte_parent);
     }
+    write_optional_integer(writer, "bm", layer.blend_mode);
+    write_optional_flag(writer, "ddd", layer.three_d);
+    write_optional_flag(writer, "td", layer.matte_target);
+    if (!layer.effects.empty()) {
+        writer.key("ef");
+        writer.open_array();
+        for (const auto& effect : layer.effects) {
+            writer.item();
+            write_effect(writer, effect);
+        }
+        writer.close_array();
+    }
     if (!layer.masks.empty()) {
         writer.key("masksProperties");
         writer.open_array();
@@ -529,6 +683,8 @@ void write_layer(Writer& writer, const Layer& layer) {
                 writer.text(kind.reference);
             } else if constexpr (std::is_same_v<Kind, ShapeLayer>) {
                 write_shapes(writer, "shapes", kind.shapes);
+            } else if constexpr (std::is_same_v<Kind, TextLayer>) {
+                write_text(writer, kind);
             }
         },
         layer.kind);
@@ -643,6 +799,39 @@ std::string write(const Animation& animation, const WriteOptions& options) {
         writer.close_object();
     }
     write_layers(writer, animation.layers);
+    write_optional_flag(writer, "ddd", animation.three_d);
+    if (!animation.fonts.empty() || !animation.fonts_extra.empty()) {
+        writer.key("fonts");
+        writer.open_object();
+        if (!animation.fonts.empty()) {
+            writer.key("list");
+            writer.open_array();
+            for (const auto& font : animation.fonts) {
+                writer.item();
+                writer.open_object();
+                writer.key("fName");
+                writer.text(font.name);
+                writer.key("fFamily");
+                writer.text(font.family);
+                writer.key("fStyle");
+                writer.text(font.style);
+                if (font.ascent) {
+                    writer.key("ascent");
+                    writer.number(*font.ascent);
+                }
+                if (font.path) {
+                    writer.key("fPath");
+                    writer.text(*font.path);
+                }
+                write_optional_integer(writer, "origin", font.origin);
+                writer.extra(font.extra);
+                writer.close_object();
+            }
+            writer.close_array();
+        }
+        writer.extra(animation.fonts_extra);
+        writer.close_object();
+    }
     writer.extra(animation.extra);
     writer.close_object();
     if (options.pretty)

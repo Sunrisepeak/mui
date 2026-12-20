@@ -45,5 +45,19 @@ bool operator==(const Image&, const Image&) = default;
 bool operator==(const UnknownAsset&, const UnknownAsset&) = default;
 bool operator==(const Asset&, const Asset&) = default;
 bool operator==(const Animation&, const Animation&) = default;
+bool operator==(const Repeater&, const Repeater&) = default;
+bool operator==(const MergePaths&, const MergePaths&) = default;
+bool operator==(const OffsetPath&, const OffsetPath&) = default;
+bool operator==(const PuckerBloat&, const PuckerBloat&) = default;
+bool operator==(const RoundedCorners&, const RoundedCorners&) = default;
+bool operator==(const ZigZag&, const ZigZag&) = default;
+bool operator==(const Twist&, const Twist&) = default;
+bool operator==(const TextDocument&, const TextDocument&) = default;
+bool operator==(const TextKeyframe&, const TextKeyframe&) = default;
+bool operator==(const TextLayer&, const TextLayer&) = default;
+bool operator==(const EffectValue&, const EffectValue&) = default;
+bool operator==(const Effect&, const Effect&) = default;
+bool operator==(const Font&, const Font&) = default;
+bool operator==(const Beyond&, const Beyond&) = default;
 
 }  // namespace mlibs::lottie

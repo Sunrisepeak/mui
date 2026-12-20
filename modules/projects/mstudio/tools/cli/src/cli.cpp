@@ -84,6 +84,7 @@ int operation(std::string_view op, const meng::agent::Arguments& a, std::ostream
     const std::string_view name = op.substr(op.starts_with("mstudio.") ? 8 : 0);
     if (name == "design.sync") return design_sync(mcpplibs::os::fs::from_utf8(a.value("dir").value_or(".")), true, out, err);
     if (name == "design.film") return design_film(a, out, err);
+    if (name == "open") return open_workbench(a, out, err);
     if (name == "mcp") return omui::cli::serve_mcp(a, err, carried);
     err << std::format("`{}` is no operation of mstudio's\n", op);
     return 2;

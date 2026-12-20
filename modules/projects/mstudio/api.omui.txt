@@ -13,6 +13,7 @@ namespace mstudio::catalog {
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_area_close{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_area_switch{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_area_move{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_area_show{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workbench_area_state{…};
   inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_workbench_canvas_place{…};
   inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_workbench_canvas_move{…};
@@ -34,6 +35,7 @@ namespace mstudio::catalog {
   inline constexpr std::array<std::string_view, 1> examples_workbench_area_close{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_area_switch{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_area_move{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_area_show{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_area_state{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_place{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_move{…};
@@ -48,7 +50,7 @@ namespace mstudio::catalog {
   inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_disable{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_reload{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_settings_set{…};
-  inline constexpr std::array<meng::agent::control::CatalogEntry, 24> catalog{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 25> catalog{…};
   inline constexpr std::array<std::string_view, 3> steps_lay_out_the_workbench{…};
   inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
   inline constexpr meng::agent::control::Guide guide{…};

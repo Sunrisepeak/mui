@@ -1,0 +1,43 @@
+== mstudio.editors
+export import omui.view;
+export import mstudio;
+namespace mstudio::editors {
+  class Studio {
+    Studio(Workbench& workbench, std::vector<meng::agent::Subject*> domains, openas::Actor person = {…});
+    ~Studio();
+    Studio(const Studio&) = delete;
+    Studio& operator=(const Studio&) = delete;
+    struct Reply {
+      bool done = false;
+      std::string data, code, text;
+    };
+    Reply ask(std::string_view request);
+    [[nodiscard]] Workbench& workbench() noexcept;
+    [[nodiscard]] meng::agent::SubjectSession& session() noexcept;
+    [[nodiscard]] std::vector<meng::agent::Subject*> subjects() const;
+    [[nodiscard]] std::map<std::string, std::string> sources();
+    [[nodiscard]] std::string domain() const;
+    [[nodiscard]] std::string person() const;
+    [[nodiscard]] std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> picture(std::string_view of, double time, double scale);
+    [[nodiscard]] mrender::ImageRef image(std::string_view area, mrender::ImageStore& store, const std::shared_ptr<const mrender::raster::Surface>& picture);
+    omui::Signal<std::string> layout = omui::signal<std::string>("");
+    omui::Signal<std::vector<std::string>> selection = omui::signal<std::vector<std::string>>({…});
+    omui::Signal<std::uint64_t> state = omui::signal<std::uint64_t>(0);
+    void refresh();
+    struct Impl;
+  };
+  using EditorView = std::function<omui::Element(Studio& studio, const Area& area)>;
+  void add_editors(Workbench& workbench);
+  [[nodiscard]] EditorView view_of(std::string_view editor);
+  [[nodiscard]] omui::Element outline(Studio& studio, const Area& area);
+  [[nodiscard]] omui::Element preview(Studio& studio, const Area& area);
+  [[nodiscard]] omui::Element properties(Studio& studio, const Area& area);
+  [[nodiscard]] omui::Element timeline(Studio& studio, const Area& area);
+  [[nodiscard]] omui::Element operations(Studio& studio, const Area& area);
+  [[nodiscard]] omui::Element source(Studio& studio, const Area& area);
+  [[nodiscard]] Layout first_layout(std::string_view document);
+  [[nodiscard]] omui::Element window(Studio& studio);
+  void attach(Studio& studio, omui::Runtime& runtime);
+  void detach(Studio& studio, omui::Runtime& runtime);
+  [[nodiscard]] std::string id_of(std::string_view address);
+}

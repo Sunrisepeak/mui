@@ -22,6 +22,21 @@ export default defineOps({
   ],
   operations: [
     {
+      name: "mstudio.open",
+      effect: "reversible",
+      terminal: true,
+      summary: "Meng Studio's workbench on a project: a window of editors over its designed domains — hanim's documents (*.animation.xdef.json): the outline beside the preview —, each gesture a request on the person's record; the workbench and the domains served to agents beside the interface, what an agent changes shown as it happens",
+      params: [
+        { name: "dir", type: "path", doc: "the project's directory (here when absent): its documents, and its layout `studio.workbench.xdef.json` when it has one", optional: true },
+        { name: "document", type: "string", doc: "the document the preview opens when the project has no layout (default: the first)", optional: true },
+        { name: "png", type: "path", doc: "draw the window once, headless, into this PNG and end", optional: true },
+      ],
+      result: "json",
+      cost: "heavy",
+      undo: "none: it opens a window; each change made in it answers its own `undo`",
+      examples: [{ op: "mstudio.open", dir: "examples/animations" }],
+    },
+    {
       name: "mstudio.design.sync",
       effect: "irreversible",
       summary: "Carries Live Design's history into git: each design commit a commit on design/<branch>, tags as design/<tag> (the work tree untouched); it asks the person first, as it writes references to keep. It answers a record per branch ({branch, design, git, ref}), and `git log design/<branch>` shows the design commits by their actors",

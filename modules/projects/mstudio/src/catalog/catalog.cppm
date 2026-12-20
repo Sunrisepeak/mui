@@ -30,6 +30,9 @@ inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workb
     {"beside", "string", "", false},
     {"side", "string", "", true, "tab left right top bottom"},
 }};
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_area_show{{
+    {"area", "string", "", false},
+}};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workbench_area_state{{
     {"area", "string", "", false},
     {"state", "json", "", false},
@@ -111,6 +114,9 @@ inline constexpr std::array<std::string_view, 1> examples_workbench_area_switch{
 inline constexpr std::array<std::string_view, 1> examples_workbench_area_move{{
     "{\"op\":\"workbench.area.move\",\"area\":\"properties\",\"beside\":\"outline\",\"side\":\"bottom\"}",
 }};
+inline constexpr std::array<std::string_view, 1> examples_workbench_area_show{{
+    "{\"op\":\"workbench.area.show\",\"area\":\"source\"}",
+}};
 inline constexpr std::array<std::string_view, 1> examples_workbench_area_state{{
     "{\"op\":\"workbench.area.state\",\"area\":\"preview\",\"state\":{\"time\":0.5}}",
 }};
@@ -155,7 +161,7 @@ inline constexpr std::array<std::string_view, 1> examples_workbench_settings_set
 }};
 
 // Meng Studio's workbench: its layout (windows of areas, each an editor of a type, and the canvas with its cards), each participant's selection and view, the plugins and the settings. Every editor is a plugin; every change of the workbench is one of these operations, made by a person's gesture or an agent's request alike, and answers with `undo`: the request that takes it back.
-inline constexpr std::array<meng::agent::control::CatalogEntry, 24> catalog{{
+inline constexpr std::array<meng::agent::control::CatalogEntry, 25> catalog{{
     {{"workbench.layout.get", openas::Effect::read, false}, "The layout as it is: windows of splits, tab groups and areas (each an editor of a type, what it shows and its state), the home, the canvas's cards and view", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_workbench_layout_get},
     {{"workbench.layout.set", openas::Effect::reversible, false}, "Put a whole layout in place (its snapshot, `workbench@1`), each editor a type known here", parameters_workbench_layout_set, "json", meng::agent::control::Cost::frame, "the answer's `undo`: workbench.layout.set with the layout before", false, false, false, examples_workbench_layout_set},
     {{"workbench.layout.reset", openas::Effect::reversible, false}, "The project's layout again, without what was laid over it", {}, "json", meng::agent::control::Cost::frame, "the answer's `undo`", false, false, false, {}},
@@ -163,6 +169,7 @@ inline constexpr std::array<meng::agent::control::CatalogEntry, 24> catalog{{
     {{"workbench.area.close", openas::Effect::reversible, false}, "Close an area; a split or a tab group left with one takes its place", parameters_workbench_area_close, "json", meng::agent::control::Cost::frame, "the answer's `undo`", false, false, false, examples_workbench_area_close},
     {{"workbench.area.switch", openas::Effect::reversible, false}, "Make an area another type of editor, keeping where it is (Blender's editor switch)", parameters_workbench_area_switch, "json", meng::agent::control::Cost::frame, "the answer's `undo`", false, false, false, examples_workbench_area_switch},
     {{"workbench.area.move", openas::Effect::reversible, false}, "Move an area beside another: as a tab with it, or split on a side", parameters_workbench_area_move, "json", meng::agent::control::Cost::frame, "the answer's `undo`", false, false, false, examples_workbench_area_move},
+    {{"workbench.area.show", openas::Effect::reversible, false}, "Bring an area to the front of its tab group", parameters_workbench_area_show, "json", meng::agent::control::Cost::instant, "the answer's `undo`", false, false, false, examples_workbench_area_show},
     {{"workbench.area.state", openas::Effect::reversible, false}, "Set an area's editor state (what it keeps: a scroll, a time, an expanded node)", parameters_workbench_area_state, "json", meng::agent::control::Cost::instant, "the answer's `undo`", false, false, false, examples_workbench_area_state},
     {{"workbench.canvas.place", openas::Effect::reversible, false}, "Place a card on the canvas: an editor of a type showing something, where and how large", parameters_workbench_canvas_place, "json", meng::agent::control::Cost::frame, "workbench.canvas.remove of the answer's `card`", false, false, false, examples_workbench_canvas_place},
     {{"workbench.canvas.move", openas::Effect::reversible, false}, "Move or resize a card", parameters_workbench_canvas_move, "json", meng::agent::control::Cost::instant, "the answer's `undo`", false, false, false, examples_workbench_canvas_move},
@@ -196,7 +203,7 @@ inline constexpr meng::agent::control::Guide guide{"Meng Studio's workbench: its
 // The listing (workbench.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::catalog::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "13894\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "14334\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "workbench",
@@ -222,6 +229,9 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "13894\0" "" R"li
     {"name": "workbench.area.move", "description": "Move an area beside another: as a tab with it, or split on a side", "effect": "reversible", "person": false, "delegated": false, "cost": "frame", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"workbench.area.move","area":"properties","beside":"outline","side":"bottom"}],
      "inputSchema": {"type": "object", "properties": {"area": {"type": "string"}, "beside": {"type": "string"}, "side": {"type": "string", "enum": ["tab", "left", "right", "top", "bottom"]}}, "required": ["area", "beside"]}},
+    {"name": "workbench.area.show", "description": "Bring an area to the front of its tab group", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"workbench.area.show","area":"source"}],
+     "inputSchema": {"type": "object", "properties": {"area": {"type": "string"}}, "required": ["area"]}},
     {"name": "workbench.area.state", "description": "Set an area's editor state (what it keeps: a scroll, a time, an expanded node)", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"workbench.area.state","area":"preview","state":{"time":0.5}}],
      "inputSchema": {"type": "object", "properties": {"area": {"type": "string"}, "state": {}}, "required": ["area", "state"]}},
@@ -284,5 +294,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "13894\0" "" R"li
 }  // namespace mstudio::catalog::carried
 
 export namespace mstudio::catalog {
-inline constexpr std::string_view listing{carried::listing + 23, 13894};
+inline constexpr std::string_view listing{carried::listing + 23, 14334};
 }  // namespace mstudio::catalog

@@ -1,0 +1,40 @@
+# mstudio.editors — Meng Studio's generic editors and the workbench's window (the design 2026-12-20 §7, §8; the plan's
+# S4, E1–E7): editor types driven by the design service's facets, for any domain that implements meng.agent.design@1
+# — the outline, the preview — each a view of omui reading the facets as an agent reads them and changing a design
+# only by requests of the catalogs, through the person's session. The window lays the workbench's layout out.
+[package]
+namespace   = "mstudio"
+name        = "editors"
+version     = "0.1.0"
+description = "Meng Studio's generic editors (outline, preview, …) over the design service, and the workbench's window"
+license     = "Apache-2.0"
+platforms   = ["linux", "macos", "windows"]
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity); the design's §19
+separate = "dependency: the editors draw with omui, which the core (`mstudio`) does not take: a workbench held headless needs none of them"
+kind = "tool"
+reexports = ["omui.view"]  # what its interface re-exports (lint module-closure; mstudio is its family)
+agent = { library = "what it shows and changes is the workbench's and the domains' catalogs and facets, through the person's session: an agent asks the same requests" }
+
+[targets.mstudio-editors]
+kind = "lib"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp"]
+
+[dependencies]
+mstudio       = { path = "../.." }
+meng.agent    = { path = "../../../magent" }
+openlifa.openas = "0.2.1"
+omui.view     = { path = "../../../omui/view" }
+omui.ui.base  = { path = "../../../omui/components/base" }  # buttons, tabs
+mlibs.json    = { path = "../../../../base/json" }
+mlibs.utils   = { path = "../../../../base/utils" }  # mlibs.base64: a picture's bytes in JSON
+mrender.raster = { path = "../../../mrender/raster" }
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.6"
+omui.host.headless = { path = "../../../omui/host/headless" }
+meng.agent.cts = { path = "../../../magent/modules/cts" }

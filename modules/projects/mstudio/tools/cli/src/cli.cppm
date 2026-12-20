@@ -39,5 +39,7 @@ namespace mstudio::cli {
 
 // mstudio design sync (design.cpp): Live Design's history (.omui/design) carried into git as design/<branch>.
 int design_sync(const std::filesystem::path& app, bool json, std::ostream& out, std::ostream& err);
+// mstudio open (open.cpp): the workbench's window on a project's directory, until it closes.
+int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
 
 }  // namespace mstudio::cli

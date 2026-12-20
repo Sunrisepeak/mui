@@ -345,6 +345,22 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         if (!taken) return taken.error().contains("last area") ? wrong(taken.error()) : missing(taken.error());
         return laid(std::format("\"closed\":{}", json_text(id)));
     }
+    if (operation == "workbench.area.show") {
+        const std::string id = request["area"].text().value_or("");
+        bool shown = false;
+        const std::function<void(LayoutNode&)> visit = [&](LayoutNode& node) {
+            if (node.kind == LayoutNode::Kind::tabs)
+                for (std::size_t tab = 0; tab < node.children.size(); ++tab)
+                    if (node.children[tab].area.id == id) node.active = tab, shown = true;
+            for (LayoutNode& child : node.children) visit(child);
+        };
+        for (Window& window : impl.layout.windows) visit(window.root);
+        if (!shown) {
+            if (find_area(impl.layout, id)) return laid(std::format("\"area\":{}", json_text(id)));  // alone: it is in front
+            return missing(std::format("no area `{}` is here", id));
+        }
+        return laid(std::format("\"area\":{}", json_text(id)));
+    }
     if (operation == "workbench.area.switch" || operation == "workbench.area.state") {
         const std::string id = request["area"].text().value_or("");
         Area* area = find_area(impl.layout, id);

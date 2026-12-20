@@ -49,9 +49,10 @@ The designer's operations are `design.*` (MCP `design_*` under `mstudio mcp`), s
 | Package | Label | What it is |
 |---|---|---|
 | `mstudio` (this directory's `src/`) | preview | The core, without omui: plugins' manifests (`plugin@1`) and the workbench's layout (`workbench@1`), declared with `mstudio/define`; the plugin host, the workbench and its catalog as the design's slices arrive ([design](docs/design.md)) |
+| [mstudio.editors](modules/editors) | preview | The generic editors over the design service — the outline, the preview — and the workbench's window; `mstudio open` shows it on a project ([design](docs/design.md#the-editors-and-the-window-mstudioeditors)) |
 | [mstudio.designer](designer) | preview | The designer: `design.*` and its catalog, the history, previews and variants, the timeline, the show; it fills omui's designer slot and passes its suite |
 | [mstudio.workspace](workspace) | experimental | Live Design across domains: an interface's and an animation's documents in one workspace under one history |
-| [mstudio.cli](tools/cli) | preview | The command `mstudio`: `design sync`, `design film`, `agent`, `mcp` |
+| [mstudio.cli](tools/cli) | preview | The command `mstudio`: `open`, `design sync`, `design film`, `agent`, `mcp` |
 | [mstudio.player](tools/player) | preview | The development player: omui's player with the designer linked (`mstudio-player --manifest DIR --dev`) |
 | [mstudio.devhost](tools/devhost) | stable | The development host for C++ applications (`mstudio-devhost --project DIR`) |
 | [mstudio.example.live_design](examples/live-design) | stable | A subscription settings page designed live by an agent ([examples](examples/README.md)) |

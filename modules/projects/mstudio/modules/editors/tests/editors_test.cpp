@@ -1,0 +1,228 @@
+// The generic editors and the window, headless over the suite's poster (a designed subject): the layout drawn as
+// areas; the outline lists the poster's nodes and pressing one selects it, as the request an agent sends; pressing a
+// pixel of the preview selects the shape that drew it; an agent's change on another session shows in the preview's
+// pixels; a tab chosen is `workbench.area.show`; and each of these is on the person's record.
+import std;
+import mstudio.editors;
+import omui.host.headless;
+import meng.agent;
+import meng.agent.cts;
+import mlibs.json;
+import mlibs.testing;
+import openas;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace agent = meng::agent;
+namespace editors = mstudio::editors;
+
+namespace {
+
+struct Desk {
+    mstudio::PluginHost plugins;
+    agent::cts::Poster poster;
+    // The poster is one picture: its preview names no document ("").
+    mstudio::Workbench workbench{editors::first_layout(""), plugins};
+    std::unique_ptr<editors::Studio> studio;
+    omui::Headless headless{[] {
+        omui::HeadlessOptions options;
+        options.size = {800, 480};
+        return options;
+    }()};
+    Desk() {
+        editors::add_editors(workbench);
+        studio = std::make_unique<editors::Studio>(workbench, std::vector<agent::Subject*>{&poster});
+        headless.mount("main", editors::window(*studio));
+        headless.settle();
+    }
+    // The node of an id, wherever it is (a path's last segment).
+    omui::NodeId node(std::string_view id) {
+        omui::Runtime& runtime = headless.runtime();
+        std::vector<omui::NodeId> stack{runtime.root()};
+        while (!stack.empty()) {
+            const omui::NodeId at = stack.back();
+            stack.pop_back();
+            const std::string path = runtime.path(at);
+            if (path == id || path.ends_with(std::format("/{}", id))) return at;
+            std::ranges::copy(runtime.children(at), std::back_inserter(stack));
+        }
+        return {};
+    }
+    // A node's box in the window (empty when it is not there).
+    omui::Rect bounds(std::string_view id) {
+        const omui::NodeId found = node(id);
+        return headless.runtime().valid(found) ? headless.runtime().drawn_bounds(found) : omui::Rect{};
+    }
+    // A press at the middle of a node, as a person's.
+    bool press(std::string_view id) {
+        const omui::Rect box = bounds(id);
+        if (box.width <= 0 || box.height <= 0) return false;
+        headless.click(omui::Point{box.x + box.width / 2, box.y + box.height / 2});
+        headless.settle();
+        return true;
+    }
+    // Where the preview draws the poster (160 × 96, fitted and centred in its node's content).
+    omui::Rect picture() {
+        const omui::Rect box = bounds("preview.preview");
+        const float fit = std::min(box.width / 160.0f, box.height / 96.0f);
+        return {box.x + (box.width - 160 * fit) / 2, box.y + (box.height - 96 * fit) / 2, 160 * fit, 96 * fit};
+    }
+    // The window's pixel at a point of the poster's own pixels.
+    std::array<std::uint8_t, 4> pixel(double x, double y) {
+        const omui::Rect place = picture();
+        const auto& surface = headless.pixels();
+        const int column = static_cast<int>(place.x + (x + 0.5) * place.width / 160), row = static_cast<int>(place.y + (y + 0.5) * place.height / 96);
+        const auto& colour = surface.row(row)[column];
+        return {colour.r, colour.g, colour.b, colour.a};
+    }
+};
+
+}  // namespace
+
+static UTest cases{"mstudio.editors", [] {
+    test("the layout is drawn: the outline beside the preview, each under its title") = [] {
+        Desk desk;
+        const omui::Rect outline = desk.bounds("area.outline"), preview = desk.bounds("area.preview");
+        expect(outline.width > 0 && preview.width > 0) << "both areas are in the window";
+        expect(outline.x < preview.x && preview.width > outline.width * 2) << "the split's shares are 1 and 3";
+        expect(desk.bounds("area.preview.title").width > 0);
+        const auto dir = mlibs::testing::scratch_dir("mstudio-editors");
+        expect(desk.headless.save_png(dir / "window.png").has_value());
+    };
+
+    test("the outline lists the poster's nodes; pressing one selects it, as the request an agent sends") = [] {
+        Desk desk;
+        for (const std::string_view id : {"outline.outline.sky", "outline.outline.sky.sun", "outline.outline.ground", "outline.outline.ground.house"})
+            expect(desk.bounds(id).width > 0) << id;
+        expect(desk.press("outline.outline.sky.sun"));
+        expect(desk.workbench.selection("person:you") == std::vector<std::string>{"sky/sun"});
+        expect(desk.studio->selection.peek() == std::vector<std::string>{"sky/sun"});
+        // An agent reads the person's selection by the catalog.
+        agent::SubjectSession other({&desk.workbench}, {.actor = {openas::Kind::agent, "helper", {}}});
+        std::string answered;
+        other.request(R"({"op":"workbench.selection.get","participant":"person:you"})", [&](std::string_view record) {
+            if (record.contains("\"kind\":\"data\"")) answered = record;
+        });
+        expect(answered.contains("sky/sun")) << answered;
+    };
+
+    test("pressing a pixel of the preview selects the shape that drew it, at the area's moment") = [] {
+        Desk desk;
+        expect(desk.studio->ask(R"({"op":"workbench.area.state","area":"preview","state":{"time":0.5}})").done);
+        desk.headless.settle();
+        const auto probe = agent::cts::Poster::probe();
+        const omui::Rect place = desk.picture();
+        desk.headless.click(omui::Point{static_cast<float>(place.x + (probe.x + 0.5) * place.width / 160), static_cast<float>(place.y + (probe.y + 0.5) * place.height / 96)});
+        desk.headless.settle();
+        expect(desk.workbench.selection("person:you") == std::vector<std::string>{probe.drawn});
+    };
+
+    test("an agent's change on another session shows in the preview's pixels") = [] {
+        Desk desk;
+        expect(desk.studio->ask(R"({"op":"workbench.area.state","area":"preview","state":{"time":0.5}})").done);
+        desk.headless.settle();
+        const auto before = desk.pixel(128, 24);
+        expect(before[0] > 200 && before[2] < 120) << "the sun is yellow";
+        agent::SubjectSession other({&desk.poster}, {.actor = {openas::Kind::agent, "helper", {}}});
+        bool done = false;
+        other.request(R"({"op":"poster.set","at":"sky/sun","property":"fill","value":"#3366ff"})", [&](std::string_view record) {
+            if (record.contains("\"kind\":\"result\"") && record.contains("\"exitCode\":0")) done = true;
+        });
+        expect(done);
+        const std::uint64_t before_state = desk.studio->state.peek();
+        desk.studio->refresh();  // what the application's timer does a few times a second
+        expect(desk.studio->state.peek() != before_state) << "the domain's state moved on";
+        const auto picture = desk.studio->picture("poster", 0.5, 1);
+        expect(picture.has_value() && (*picture)->row(24)[128].b > 200) << "the picture read again is blue";
+        desk.headless.settle();
+        const auto after = desk.pixel(128, 24);
+        expect(after[2] > 200 && after[0] < 120) << std::format("the sun is blue: {} {} {}", after[0], after[1], after[2]);
+    };
+
+    test("a tab chosen is workbench.area.show; the tab group draws its front area") = [] {
+        Desk desk;
+        expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"outline","beside":"preview","side":"tab","id":"layers"})").done);
+        desk.headless.settle();
+        expect(desk.bounds("tab.preview").width > 0 && desk.bounds("tab.layers").width > 0);
+        expect(desk.bounds("area.layers").width > 0) << "the area opened is in front";
+        expect(desk.bounds("area.preview").width == 0);
+        expect(desk.press("tab.preview"));
+        expect(desk.bounds("area.preview").width > 0 && desk.bounds("area.layers").width == 0);
+        const mstudio::LayoutNode& group = desk.workbench.layout().windows.front().root.children[1];
+        expect(group.kind == mstudio::LayoutNode::Kind::tabs && group.active == 0);
+    };
+
+    test("the properties of the node selected, each edited by its type and written by the request the facet gives") = [] {
+        Desk desk;
+        expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"properties","beside":"preview","side":"right","id":"props"})").done);
+        desk.headless.settle();
+        expect(desk.bounds("properties.props.empty").width > 0) << "nothing selected: it says what to do";
+        expect(desk.press("outline.outline.sky.sun"));
+        for (const std::string_view id : {"properties.props.x", "properties.props.fill", "properties.props.start"})
+            expect(desk.bounds(id).width > 0) << id;
+        // The person sets x by the number field: the request the facet gave (poster.set), on the person's record.
+        const omui::NodeId x = desk.node("properties.props.x");
+        expect(desk.headless.runtime().perform(x, "set_value", omui::Value{}.set("value", 100.0)));
+        desk.headless.settle();
+        expect(desk.poster.text().contains("\"x\":100")) << desk.poster.text();
+        std::string answered;
+        desk.studio->session().request(R"({"op":"log","subject":"poster"})", [&](std::string_view record) {
+            if (record.contains("\"kind\":\"data\"")) answered = record;
+        });
+        expect(answered.contains("poster.set") && answered.contains("\"name\":\"you\"")) << answered;
+        expect(desk.bounds("properties.props.x").width > 0) << "the field is drawn again, with the new value";
+    };
+
+    test("the timeline: moving its moment moves the document's previews; pressing a span selects what it times") = [] {
+        Desk desk;
+        expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"timeline","beside":"preview","side":"bottom","id":"tl"})").done);
+        desk.headless.settle();
+        expect(desk.bounds("timeline.tl.moment").width > 0 && desk.bounds("timeline.tl.sky.sun").width > 0);
+        expect(desk.headless.runtime().perform(desk.node("timeline.tl.moment"), "set_value", omui::Value{}.set("value", 1.0)));
+        desk.headless.settle();
+        const mstudio::Area* shown = nullptr;
+        for (const mstudio::Area* each : mstudio::areas_of(desk.workbench.layout()))
+            if (each->id == "preview") shown = each;
+        expect(shown && shown->state.contains("\"time\":1")) << (shown ? shown->state : "none");
+        expect(desk.press("timeline.tl.sky.sun"));
+        expect(desk.workbench.selection("person:you") == std::vector<std::string>{"sky/sun"});
+    };
+
+    test("the operations: the domain's catalog, an operation a form; Run sends the request on the person's record") = [] {
+        Desk desk;
+        expect(desk.studio->ask(R"({"op":"workbench.area.switch","area":"outline","editor":"operations"})").done);
+        desk.headless.settle();
+        expect(desk.bounds("operations.outline.poster.set").width > 0);
+        // Each field given its text and submitted, as a person's typing and Enter (or an agent's actions) do.
+        const auto fill = [&](std::string_view id, std::string_view text) {
+            const omui::NodeId field = desk.node(id);
+            expect(desk.headless.runtime().perform(field, "set_value", omui::Value{}.set("value", std::string(text)))) << id;
+            expect(desk.headless.runtime().perform(field, "focus", {})) << id;
+            desk.headless.key(omui::Key::enter);
+            desk.headless.settle();
+        };
+        fill("operations.outline.poster.set.at", "sky/sun");
+        fill("operations.outline.poster.set.property", "fill");
+        fill("operations.outline.poster.set.value", "\"#3366ff\"");
+        expect(desk.press("operations.outline.poster.set.run"));
+        std::string asked;
+        desk.studio->session().request(R"({"op":"log","limit":5})", [&](std::string_view record) { asked += record; });
+        expect(desk.poster.text().contains("#3366ff")) << asked;
+    };
+
+    test("the source: the domain's sources as text, read only") = [] {
+        Desk desk;
+        expect(desk.studio->ask(R"({"op":"workbench.area.switch","area":"outline","editor":"source"})").done);
+        desk.headless.settle();
+        expect(desk.bounds("source.outline.text").width > 0);
+        expect(desk.studio->sources().contains("poster.json"));
+    };
+
+    test("an editor type with no view says so in its area") = [] {
+        Desk desk;
+        desk.workbench.add_editor({.id = "notes", .opens = {"text"}, .plugin = {}});
+        expect(desk.studio->ask(R"({"op":"workbench.area.switch","area":"preview","editor":"notes"})").done);
+        desk.headless.settle();
+        expect(desk.bounds("area.preview.missing").width > 0);
+    };
+}};

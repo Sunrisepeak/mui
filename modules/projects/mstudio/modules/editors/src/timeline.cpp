@@ -1,0 +1,213 @@
+// mstudio.editors: the timeline, the operations and the source (editors.cppm; the design 2026-12-20 §7, the plan's
+// E4 and E5). The timeline is any domain's `time` facet: its spans as bars on one scale, its markers, and the moment
+// the previews of its document show — moved, it moves them. The operations are the domain's catalog, an operation a
+// form; the source is the domain's sources as text.
+module mstudio.editors;
+
+import std;
+import meng.agent;
+import meng.agent.control;
+import mlibs.json;
+import omui.ui.base;
+
+namespace mstudio::editors {
+
+namespace {
+
+omui::Element say(std::string what, std::string id) {
+    return omui::text({.id = std::move(id), .text = std::move(what), .style = "caption", .color = "text_muted"});
+}
+
+// What an area shows when it names nothing: the document of the person's first selected node (its address's head),
+// else the domain whole ("").
+std::string document_of(const std::string& of, const std::vector<std::string>& selected) {
+    if (!of.empty() || selected.empty()) return of;
+    return selected.front().substr(0, selected.front().find('/'));
+}
+
+// An area's state with its `time` set (the other members kept).
+std::string with_time(std::string_view state, double time) {
+    std::string out = "{";
+    if (auto parsed = mlibs::json::Document::parse(state.empty() ? std::string_view("{}") : state, "state"); parsed && parsed->root().is_object())
+        for (const auto& [key, value] : parsed->root().members())
+            if (key != "time") out += std::format("{}:{},", mlibs::json::quote(key), value.dump());
+    return out + std::format("\"time\":{}}}", time);
+}
+
+// The moment the previews of a document show: the first one's.
+double moment_of(const Layout& layout, std::string_view document) {
+    for (const Area* area : areas_of(layout))
+        if (area->editor == "preview" && area->of == document && !area->state.empty())
+            if (auto state = mlibs::json::Document::parse(area->state, "state")) return state->root()["time"].number().value_or(0);
+    return 0;
+}
+
+float share(double part, double whole) { return whole > 0 ? static_cast<float>(std::clamp(part / whole, 0.0, 1.0) * 100.0) : 0.0f; }
+
+}  // namespace
+
+omui::Element timeline(Studio& studio, const Area& area) {
+    const std::string area_id = area.id, of = area.of;
+    return omui::scroll(
+        {.id = "timeline." + id_of(area_id), .grow = 1, .padding = omui::Edges(8), .label = "the timeline"},
+        {omui::column({.gap = 4}, {omui::dynamic([&studio, area_id, of] {
+             (void)studio.state.get();
+             (void)studio.layout.get();
+             const std::vector<std::string>& selected = studio.selection.get();
+             std::vector<omui::Element> out;
+             const std::string domain = studio.domain();
+             const std::string document = document_of(of, selected);
+             const std::string base = "timeline." + id_of(area_id);
+             if (domain.empty()) {
+                 out.push_back(say("Nothing here is designed: a timeline reads a domain with the facet `time`.", base + ".none"));
+                 return out;
+             }
+             const auto reply = studio.ask(std::format(R"({{"op":"time","subject":{},"at":{},"limit":200}})", mlibs::json::quote(domain), mlibs::json::quote(document)));
+             auto parsed = mlibs::json::Document::parse(reply.data.empty() ? std::string_view("{}") : std::string_view(reply.data), "time");
+             if (!reply.done || !parsed) {
+                 out.push_back(say(reply.text.empty() ? std::string("The time could not be read.") : reply.text, base + ".error"));
+                 return out;
+             }
+             const auto root = parsed->root();
+             double length = root["ends"].boolean().value_or(false) ? root["duration"].number().value_or(0) : 0;
+             for (const auto& span : root["spans"].items()) length = std::max(length, span["end"].number().value_or(0));
+             const double moment = moment_of(studio.workbench().layout(), document);
+             // The moment: moved, every preview of the document follows (each its area's state, the request an agent sends).
+             out.push_back(omui::row(
+                 {.gap = 8, .align = "center"},
+                 {omui::text({.id = base + ".at", .text = std::format("{:.2f} s", moment), .style = "label"}),
+                  omui::slider({.id = base + ".moment",
+                                .label = std::format("the moment of {}", document),
+                                .max = std::max(length, 0.001),
+                                .min = 0.0,
+                                .step = 1.0 / 60.0,
+                                .value = moment,
+                                .on_changed =
+                                    [&studio, document](double time) {
+                                        for (const Area* each : areas_of(studio.workbench().layout()))
+                                            if (each->editor == "preview" && each->of == document)
+                                                (void)studio.ask(std::format(R"({{"op":"workbench.area.state","area":{},"state":{}}})", mlibs::json::quote(each->id),
+                                                                             with_time(each->state, time)));
+                                    },
+                                .grow = 1})}));
+             // Each span a bar on the same scale: pressing one selects what it times.
+             for (const auto& span : root["spans"].items()) {
+                 const std::string address = span["address"].text().value_or("");
+                 const double start = span["start"].number().value_or(0), end = span["end"].number().value_or(start);
+                 const bool held = std::ranges::contains(selected, address);
+                 out.push_back(omui::row(
+                     {.gap = 8, .align = "center"},
+                     {omui::text({.text = span["label"].text().value_or(address), .style = "caption", .max_lines = 1, .width = 140}),
+                      omui::row({.grow = 1, .background = "surface_variant", .radius = 3},
+                                {omui::box({.width = mlibs::layout::Length::percent(share(start, length))}),
+                                 omui::button({.id = std::format("{}.{}", base, id_of(address)),
+                                               .text = std::format("{:.2f}–{:.2f}", start, end),
+                                               .variant = held ? omui::ButtonVariant::primary : omui::ButtonVariant::secondary,
+                                               .on_activated =
+                                                   [&studio, address] {
+                                                       (void)studio.ask(std::format(R"({{"op":"workbench.selection.set","addresses":[{}]}})", mlibs::json::quote(address)));
+                                                   },
+                                               .width = mlibs::layout::Length::percent(std::max(share(end - start, length), 2.0f)),
+                                               .label = std::format("{}, from {} s to {} s", address, start, end)})})}));
+             }
+             if (root["spans"].size() == 0) out.push_back(say(std::format("`{}` has no timed parts.", document), base + ".empty"));
+             return out;
+         })})});
+}
+
+omui::Element operations(Studio& studio, const Area& area) {
+    const std::string area_id = area.id;
+    const std::string base = "operations." + id_of(area_id);
+    // Each operation's parameters as given so far, and its last answer: kept while the area is.
+    auto given = std::make_shared<std::map<std::string, std::string>>();
+    auto answered = std::make_shared<std::map<std::string, std::string>>();
+    auto shown = omui::signal<std::int64_t>(0);
+    return omui::scroll(
+        {.id = base, .grow = 1, .padding = omui::Edges(8), .label = "the operations"},
+        {omui::column({.gap = 12}, {omui::dynamic([&studio, base, given, answered, shown] {
+             (void)shown.get();
+             std::vector<omui::Element> out;
+             for (meng::agent::Subject* subject : studio.subjects()) {
+                 if (subject == &studio.workbench()) continue;  // the workbench's own: its window's gestures
+                 for (const auto& entry : subject->operations()) {
+                     const std::string name(entry.operation.name);
+                     const std::string id = std::format("{}.{}", base, id_of(name));
+                     std::vector<omui::Element> form{omui::text({.text = name, .style = "label"}),
+                                                     omui::text({.text = std::string(entry.summary), .style = "caption", .color = "text_muted"})};
+                     for (const auto& parameter : entry.parameters) {
+                         const std::string key = std::format("{}.{}", name, parameter.name);
+                         const std::string type(parameter.type);
+                         std::vector<std::string> words;
+                         for (const auto word : std::views::split(std::string_view(parameter.values), ' '))
+                             if (!word.empty()) words.emplace_back(std::string_view(word));
+                         const std::string field_type = !words.empty()             ? "choice"
+                                                        : type == "number"          ? "number"
+                                                        : type == "integer"         ? "integer"
+                                                        : type == "bool"            ? "boolean"
+                                                        : type == "json"            ? "json"
+                                                        : type == "seconds"         ? "duration"
+                                                                                    : "text";
+                         const auto kept = given->find(key);
+                         form.push_back(omui::row({.gap = 6, .align = "center"},
+                                                  {omui::text({.text = std::format("{}{}", parameter.name, parameter.optional ? "" : " *"), .style = "caption", .width = 120}),
+                                                   omui::field({.id = std::format("{}.{}", id, parameter.name),
+                                                                .type = field_type,
+                                                                .value = kept != given->end() ? kept->second : std::string("null"),
+                                                                .values = words,
+                                                                .label = std::format("{} of {}", parameter.name, name),
+                                                                .on_changed = [given, key](std::string value) { (*given)[key] = std::move(value); }})}));
+                     }
+                     // Run: the request as an agent would send it, decided and recorded on the person's session.
+                     form.push_back(omui::row(
+                         {.gap = 8, .align = "center"},
+                         {omui::button({.id = id + ".run",
+                                        .text = "Run",
+                                        .variant = omui::ButtonVariant::secondary,
+                                        .on_activated =
+                                            [&studio, name, given, answered, shown, &entry] {
+                                                std::string request = std::format(R"({{"op":{})", mlibs::json::quote(name));
+                                                for (const auto& parameter : entry.parameters)
+                                                    if (const auto value = given->find(std::format("{}.{}", name, parameter.name)); value != given->end() && value->second != "null")
+                                                        request += std::format(",{}:{}", mlibs::json::quote(parameter.name), value->second);
+                                                const auto reply = studio.ask(request + "}");
+                                                (*answered)[name] = reply.done ? (reply.data.empty() ? std::string("done") : reply.data) : std::format("{}: {}", reply.code, reply.text);
+                                                shown.set(shown.peek() + 1);
+                                            }}),
+                          omui::text({.id = id + ".answer",
+                                      .text = answered->contains(name) ? answered->at(name) : std::string(),
+                                      .style = "code",
+                                      .max_lines = 3,
+                                      .grow = 1})}));
+                     out.push_back(omui::column({.id = id, .padding = omui::Edges(8), .gap = 4, .background = "surface_variant", .radius = 6}, std::move(form)));
+                 }
+             }
+             if (out.empty()) out.push_back(say("No domain here has operations.", base + ".none"));
+             return out;
+         })})});
+}
+
+omui::Element source(Studio& studio, const Area& area) {
+    const std::string area_id = area.id, of = area.of;
+    const std::string base = "source." + id_of(area_id);
+    return omui::column({.id = base, .min_height = 0, .padding = omui::Edges(8), .gap = 6, .grow = 1, .label = "the source"}, {omui::dynamic([&studio, area_id, of, base] {
+        (void)studio.state.get();
+        std::vector<omui::Element> out;
+        const auto texts = studio.sources();
+        if (texts.empty()) {
+            out.push_back(say("Nothing here keeps sources: a source view reads a domain with the facet `sources`.", base + ".none"));
+            return out;
+        }
+        // Which: the one the area names (`of`: a source's name, or a document whose source it is), else the first.
+        auto chosen = texts.begin();
+        for (auto each = texts.begin(); each != texts.end(); ++each)
+            if (!of.empty() && (each->first == of || each->first.starts_with(of + "."))) chosen = each;
+        const std::string_view name = chosen->first;
+        const auto language = name.ends_with(".ts") ? omui::CodeEditorLanguage::typescript : name.ends_with(".json") ? omui::CodeEditorLanguage::json : omui::CodeEditorLanguage::plain;
+        out.push_back(omui::text({.id = base + ".name", .text = std::string(name), .style = "label"}));
+        // Read only: a source changes by the domain's operations (the source of truth's own history keeps them).
+        out.push_back(omui::code_editor({.id = base + ".text", .label = std::format("the source {}", name), .language = language, .readonly = true, .text = chosen->second, .grow = 1}));
+        return out;
+    })});
+}
+
+}  // namespace mstudio::editors

@@ -1,0 +1,104 @@
+// mstudio.editors: the workbench's window — its layout as rows, columns, tab groups and areas (editors.cppm).
+module mstudio.editors;
+
+import std;
+import meng.agent;
+import mlibs.json;
+import omui.ui.base;
+
+namespace mstudio::editors {
+
+namespace {
+
+// An area's title: its editor and what it shows.
+std::string title_of(const Area& area) { return area.of.empty() ? area.editor : std::format("{} · {}", area.editor, area.of); }
+
+omui::Element area_view(Studio& studio, const Area& area) {
+    return omui::column({.id = "area." + id_of(area.id), .min_width = 0, .min_height = 0, .grow = 1, .background = "surface", .label = title_of(area)},
+                        {omui::row({.padding = omui::Edges(4, 8), .background = "surface_variant"},
+                                   {omui::text({.id = "area." + id_of(area.id) + ".title", .text = title_of(area), .style = "label", .color = "text_muted"})}),
+                         omui::column({.min_height = 0, .grow = 1}, {view_of(area.editor)(studio, area)})});
+}
+
+omui::Element node_view(Studio& studio, const LayoutNode& node) {
+    switch (node.kind) {
+    case LayoutNode::Kind::area: return area_view(studio, node.area);
+    case LayoutNode::Kind::tabs: {
+        if (node.children.empty()) return omui::box();
+        const std::size_t active = std::min(node.active, node.children.size() - 1);
+        std::vector<omui::Element> tabs;
+        for (const LayoutNode& child : node.children) tabs.push_back(omui::tab({.id = "tab." + id_of(child.area.id), .text = title_of(child.area)}));
+        const std::string group = "tabs." + id_of(node.children.front().area.id);
+        return omui::column({.id = group + ".group", .min_width = 0, .min_height = 0, .grow = 1},
+                            {omui::tabs({.id = group,
+                                         .selected = "tab." + id_of(node.children[active].area.id),
+                                         // Choosing a tab is the request an agent would send: the area to the front.
+                                         .on_changed =
+                                             [&studio](std::string tab) {
+                                                 const std::string area = tab.substr(std::string_view("tab.").size());
+                                                 // An id came from an area's: '.' stands for the '/' it had — the areas are looked up by it.
+                                                 for (const Area* each : areas_of(studio.workbench().layout()))
+                                                     if (id_of(each->id) == area)
+                                                         (void)studio.ask(std::format(R"({{"op":"workbench.area.show","area":{}}})", mlibs::json::quote(each->id)));
+                                             }},
+                                        std::move(tabs)),
+                             area_view(studio, node.children[active].area)});
+    }
+    case LayoutNode::Kind::split: break;
+    }
+    // A split: its children side by side (a row) or one above another, each growing by its share.
+    std::vector<omui::Element> children;
+    for (std::size_t index = 0; index < node.children.size(); ++index) {
+        const double share = index < node.sizes.size() && node.sizes[index] > 0 ? node.sizes[index] : 1;
+        // A basis of nothing along the split: the shares divide its whole length, whatever each holds.
+        omui::BoxOptions child{.min_width = 0, .min_height = 0, .align = "stretch", .grow = static_cast<float>(share), .shrink = 1};
+        if (node.row) child.width = 0;
+        else child.height = 0;
+        children.push_back(omui::box(std::move(child), {node_view(studio, node.children[index])}));
+    }
+    omui::BoxOptions options{.min_width = 0, .min_height = 0, .gap = 1, .align = "stretch", .grow = 1, .background = "border"};
+    return node.row ? omui::row(std::move(options), std::move(children)) : omui::column(std::move(options), std::move(children));
+}
+
+// The signals read again, and again a quarter of a second later (a timer that keeps no run from settling).
+void follow(Studio& studio, omui::Runtime& runtime) {
+    studio.refresh();
+    runtime.ambient_after(omui::seconds(0.25), [&studio, &runtime] { follow(studio, runtime); });
+}
+
+}  // namespace
+
+Layout first_layout(std::string_view document) {
+    Layout layout;
+    layout.home = "preview";
+    LayoutNode root{.kind = LayoutNode::Kind::split, .row = true, .sizes = {1, 3}, .children = {}, .active = 0, .area = {}};
+    root.children.push_back({.kind = LayoutNode::Kind::area, .row = true, .sizes = {}, .children = {}, .active = 0, .area = {.id = "outline", .editor = "outline", .of = {}, .state = {}}});
+    root.children.push_back(
+        {.kind = LayoutNode::Kind::area, .row = true, .sizes = {}, .children = {}, .active = 0, .area = {.id = "preview", .editor = "preview", .of = std::string(document), .state = {}}});
+    layout.windows.push_back({.id = "main", .title = "Meng Studio", .root = std::move(root)});
+    return layout;
+}
+
+omui::Element window(Studio& studio) {
+    return omui::column({.id = "workbench", .grow = 1, .background = "background"}, {omui::dynamic([&studio] {
+                            (void)studio.layout.get();
+                            const Layout& layout = studio.workbench().layout();
+                            std::vector<omui::Element> out;
+                            // The main window: the first (the canvas, a window's home of cards, is drawn by its editor once it has one).
+                            if (layout.windows.empty())
+                                out.push_back(omui::text({.id = "workbench.empty", .text = "The layout has no window: workbench.area.open opens an editor in one.", .color = "text_muted"}));
+                            else out.push_back(node_view(studio, layout.windows.front().root));
+                            return out;
+                        })});
+}
+
+void attach(Studio& studio, omui::Runtime& runtime) {
+    for (meng::agent::Subject* subject : studio.subjects()) runtime.add_subject(*subject);
+    runtime.ambient_after(omui::seconds(0.25), [&studio, &runtime] { follow(studio, runtime); });
+}
+
+void detach(Studio& studio, omui::Runtime& runtime) {
+    for (meng::agent::Subject* subject : studio.subjects()) runtime.remove_subject(*subject);
+}
+
+}  // namespace mstudio::editors

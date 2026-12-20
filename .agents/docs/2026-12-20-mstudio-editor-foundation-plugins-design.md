@@ -878,7 +878,7 @@ omui      O1 ──► E2        O2 ──► E7
 | LaTeX 子集的解析 | 同上 | 一种输入格式；每个错误带位置与出路 |
 | 排版：TeXbook 附录 G 的规则，参数与字形变体、拼接取自 OpenType MATH 表 | 同上 | 排版规则只有一份 |
 | MATH 表的读取 | 塑形槽位 `mlibs.text.shaper` 增加一组可选的数学查询，由 HarfBuzz 的提供者实现 | 字体经槽位读取，文字层不认识 HarfBuzz |
-| 数学字体 | `mlibs.text` 的字体包 `fonts/math`：Latin Modern Math（OFL） | 每种文字的字体是一个包（D-214），按需携带 |
+| 数学字体 | `mlibs.text` 的字体包 `fonts/math`：Latin Modern Math（GUST 字体许可，即 LPPL-1.3c；字形为 CFF，HarfBuzz 的构建保留 CFF） | 每种文字的字体是一个包（D-214），按需携带 |
 | 绘制：字形与横线 | `mrender.text` 的 feature `math` | 只有字形与矩形；每一项带节点标识，`frame.at` 回答像素属于哪一项 |
 | 公式动画：逐项出现、按结构匹配的形变、按结构对齐 | hanim 的新包 `sunrisepeak.hanim.math`（`modules/math`，模块 `hanim.math`） | hanim 读排版的结果，不排版；它依赖文字层，所以与 `mrender.text` 一样在 content 层（hanim 身份的 `lint.layers` 增加一项），hanim 核心不依赖文字层 |
 | 坐标轴、数轴、平面网格、函数图像、参数曲线、向量场 | 自适应采样在 `mlibs.geom`；图形对象在 `hanim.math` | 采样是几何；对象与动画属于 hanim |
@@ -954,6 +954,16 @@ W1、W2、W3 ─► W4
 - **推进**：F、T、W 三条线和 mstudio 的 K、S、E 线包不相交，由一个子 Agent 在自己的 worktree 里按 T、W、F 的顺序推进（T 没有外部依赖，先做；W1 是 F1 的前提）（2026-12-20 的目标允许最多一个子 Agent）；F、T 两条线只在 F7、T5 与 H1 汇合，H1 在切片 1 完成。
 - **跨仓库的切出**：同 §24.5，自下而上：mlibs → mrender → hanim。W 线的上游改动（mwrap、mcpp-index）按 mwrap 的流程发布：仓库 CI 全过、打标签、GitCode 镜像、mcpp-index 的 PR 合入后，本仓库再引用（2026-12-20 已同意按 mwrap 规范把缺的模块加入 mwrap 或独立的 `-m` 仓库）。
 - **时间不够时**：先顺延 F6 的向量场与 T5 的曲面；F1–F5、T1–T4 不顺延。
+
+**实施中的发现（2026-12-20，T1–T4、F3、F6 完成后）。**
+
+| 发现 | 处理 |
+|---|---|
+| Latin Modern Math 的许可是 GUST 字体许可（LPPL-1.3c），不是 OFL；字形为 CFF | 字体包按 GUST 登记；W1 的 HarfBuzz 构建保留 CFF |
+| 骨骼的多姿态混合是 N 路加权，slerp 只定义两路 | 两路之间用 `mlibs.math` 的 slerp；N 路混合保留归一化加权（nlerp），这是 N 路四元数平均的常用近似，误差随姿态间夹角增大 |
+| `hanim.skeleton` 的关节变换与 `mlibs.math::Transform` 的字段不同（关节有局部与绑定两套） | 不合并类型；分解与插值都调用 `mlibs.math`，没有第二份实现 |
+| mrender 三维帧的 `frame.at` 回答绘制序号，不是场景节点 | `hanim.scene` 维护绘制序号到实例与通道的映射，`at` 经它回答 |
+| mrender 不绘制变形目标（morph target） | 权重作为 hanim 的通道已可求值与绑定；绘制归 mrender，记入 STATUS 的待办 |
 
 ### 25.6 第三方依赖一律以模块方式使用（D-355）
 

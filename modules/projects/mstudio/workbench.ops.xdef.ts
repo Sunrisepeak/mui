@@ -47,6 +47,10 @@ export default defineOps({
       undo: "the answer's `undo`", examples: [{ op: "workbench.area.move", area: "properties", beside: "outline", side: "bottom" }],
     },
     {
+      name: "workbench.area.show", effect: "reversible", summary: "Bring an area to the front of its tab group", result: "json", cost: "instant",
+      params: [{ name: "area", type: "string" }], undo: "the answer's `undo`", examples: [{ op: "workbench.area.show", area: "source" }],
+    },
+    {
       name: "workbench.area.state", effect: "reversible", summary: "Set an area's editor state (what it keeps: a scroll, a time, an expanded node)", result: "json", cost: "instant",
       params: [{ name: "area", type: "string" }, { name: "state", type: "json" }],
       undo: "the answer's `undo`", examples: [{ op: "workbench.area.state", area: "preview", state: { time: 0.5 } }],

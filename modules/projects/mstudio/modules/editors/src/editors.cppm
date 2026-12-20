@@ -180,6 +180,10 @@ void add_editors(Workbench& workbench);
 
 // Each view by itself (what the window places in an area).
 [[nodiscard]] omui::Element outline(Studio& studio, const Area& area);
+// The layout's cards on the canvas under its view (canvas.cpp): each card its editor at the card's size, drawn at the
+// zoom; its title moves it (one workbench.canvas.move when let go) and expands it into an area; dragging the ground
+// pans (one workbench.canvas.view); the toolbar zooms.
+[[nodiscard]] omui::Element canvas(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element preview(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element properties(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element timeline(Studio& studio, const Area& area);

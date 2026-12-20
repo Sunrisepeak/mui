@@ -100,7 +100,7 @@ omui::Element window(Studio& studio) {
                             (void)studio.layout.get();
                             const Layout& layout = studio.workbench().layout();
                             std::vector<omui::Element> out;
-                            // The main window: the first (the canvas, a window's home of cards, is drawn by its editor once it has one).
+                            // The main window: the first (the canvas, its cards, is an area's editor: `canvas`).
                             if (layout.windows.empty())
                                 out.push_back(omui::text({.id = "workbench.empty", .text = "The layout has no window: workbench.area.open opens an editor in one.", .color = "text_muted"}));
                             else out.push_back(node_view(studio, layout.windows.front().root));

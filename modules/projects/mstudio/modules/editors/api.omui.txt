@@ -67,6 +67,7 @@ namespace mstudio::editors {
   void add_editors(Workbench& workbench);
   [[nodiscard]] EditorView view_of(std::string_view editor);
   [[nodiscard]] omui::Element outline(Studio& studio, const Area& area);
+  [[nodiscard]] omui::Element canvas(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element preview(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element properties(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element timeline(Studio& studio, const Area& area);

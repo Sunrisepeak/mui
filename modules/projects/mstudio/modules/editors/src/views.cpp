@@ -255,10 +255,12 @@ void add_editors(Workbench& workbench) {
     workbench.add_editor({.id = "participants", .opens = {"participants"}, .plugin = {}});
     workbench.add_editor({.id = "activity", .opens = {"facts"}, .plugin = {}});
     workbench.add_editor({.id = "assets", .opens = {"asset"}, .plugin = {}});
+    workbench.add_editor({.id = "canvas", .opens = {"canvas"}, .plugin = {}});
 }
 
 EditorView view_of(std::string_view editor) {
     if (editor == "outline") return outline;
+    if (editor == "canvas") return canvas;
     if (editor == "preview") return preview;
     if (editor == "assets") return assets;
     if (editor == "properties") return properties;

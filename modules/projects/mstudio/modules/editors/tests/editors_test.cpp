@@ -69,6 +69,18 @@ struct Desk {
         headless.settle();
         return true;
     }
+    // A person's drag from the middle of a node by (dx, dy), in steps, then let go.
+    bool drag(std::string_view id, float dx, float dy) {
+        const omui::Rect box = bounds(id);
+        if (box.width <= 0 || box.height <= 0) return false;
+        const omui::Point at{box.x + box.width / 2, box.y + box.height / 2};
+        headless.step({omui::PointerEvent{.kind = omui::PointerKind::down, .position = at, .button = omui::MouseButton::left, .buttons = 1}});
+        for (int step = 1; step <= 4; ++step)
+            headless.step({omui::PointerEvent{.kind = omui::PointerKind::move, .position = {at.x + dx * step / 4, at.y + dy * step / 4}, .buttons = 1}});
+        headless.step({omui::PointerEvent{.kind = omui::PointerKind::up, .position = {at.x + dx, at.y + dy}, .button = omui::MouseButton::left}});
+        headless.settle();
+        return true;
+    }
     // Where the preview draws the poster (160 × 96, fitted and centred in its node's content).
     omui::Rect picture() {
         const omui::Rect box = bounds("preview.preview");
@@ -419,5 +431,49 @@ static UTest cases{"mstudio.editors", [] {
         expect(desk.studio->ask(R"({"op":"workbench.area.switch","area":"preview","editor":"notes"})").done);
         desk.headless.settle();
         expect(desk.bounds("area.preview.missing").width > 0);
+    };
+
+    "the canvas: a card is its editor at its place under the view; its title dragged is one move, the ground dragged one view; zoomed, it is drawn nearer; expanded, an area"_test = [] {
+        Desk desk;
+        const auto near = [](float got, float want) { return std::abs(got - want) < 1.0f; };
+        const auto card_of = [&]() -> const mstudio::Card* {
+            const auto& cards = desk.workbench.layout().canvas.cards;
+            const auto found = std::ranges::find(cards, std::string("tree"), &mstudio::Card::id);
+            return found == cards.end() ? nullptr : &*found;
+        };
+        expect(fatal(desk.studio->ask(R"({"op":"workbench.area.switch","area":"preview","editor":"canvas"})").done));
+        desk.headless.settle();
+        expect(desk.bounds("canvas.preview.none").width > 0) << "an empty canvas says how a card comes";
+        expect(fatal(desk.studio->ask(R"({"op":"workbench.canvas.place","editor":"outline","x":20,"y":40,"w":240,"h":200,"id":"tree"})").done));
+        desk.headless.settle();
+        const omui::Rect ground = desk.bounds("canvas.preview");
+        omui::Rect card = desk.bounds("card.tree");
+        expect(near(card.width, 240) && near(card.x, ground.x + 20) && near(card.y, ground.y + 40)) << std::format("{} {} {}", card.x - ground.x, card.y - ground.y, card.width);
+        expect(desk.bounds("outline.tree.ground").width > 0) << "the card is its editor: the outline's rows";
+        // Its title dragged 40 px right and 10 down: one workbench.canvas.move, where the hand let go.
+        expect(fatal(desk.drag("card.tree.name", 40, 10)));
+        expect(card_of() && near(static_cast<float>(card_of()->x), 60) && near(static_cast<float>(card_of()->y), 50)) << (card_of() ? card_of()->x : -1);
+        card = desk.bounds("card.tree");
+        expect(near(card.x, ground.x + 60) && near(card.y, ground.y + 50));
+        // Nearer: the zoom by a quarter, the card drawn a quarter larger from the same top left of the view.
+        expect(desk.press("canvas.preview.nearer"));
+        expect(near(static_cast<float>(desk.workbench.layout().canvas.zoom), 1.25f));
+        card = desk.bounds("card.tree");
+        expect(near(card.width, 300) && near(card.x, ground.x + 75) && near(card.y, ground.y + 62.5f)) << std::format("{} {} {}", card.x - ground.x, card.y - ground.y, card.width);
+        expect(desk.bounds("canvas.preview.zoom").width > 0);
+        // The ground dragged 50 px left: the view moves 40 canvas units right (50 at 1.25), the card with it.
+        const omui::Rect tools = desk.bounds("canvas.preview.tools");
+        const float from_x = ground.x + ground.width - 40, from_y = ground.y + ground.height - 30;
+        expect(from_y > tools.y + tools.height);
+        desk.headless.step({omui::PointerEvent{.kind = omui::PointerKind::down, .position = {from_x, from_y}, .button = omui::MouseButton::left, .buttons = 1}});
+        desk.headless.step({omui::PointerEvent{.kind = omui::PointerKind::move, .position = {from_x - 25, from_y}, .buttons = 1}});
+        desk.headless.step({omui::PointerEvent{.kind = omui::PointerKind::up, .position = {from_x - 50, from_y}, .button = omui::MouseButton::left}});
+        desk.headless.settle();
+        expect(near(static_cast<float>(desk.workbench.layout().canvas.x), 40)) << desk.workbench.layout().canvas.x;
+        expect(near(desk.bounds("card.tree").x, ground.x + 25));
+        // Expanded: an area of the window with the same editor, the card gone.
+        expect(desk.press("card.tree.expand"));
+        expect(!card_of() && std::ranges::any_of(mstudio::areas_of(desk.workbench.layout()), [](const mstudio::Area* area) { return area->id == "tree"; }));
+        expect(desk.bounds("area.tree").width > 0);
     };
 }};

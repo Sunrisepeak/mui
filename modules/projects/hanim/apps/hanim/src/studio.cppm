@@ -93,7 +93,9 @@ enum class StepKind : std::uint8_t {
     fade_out, rise_out, sink_out, slide_out, settle_out, pop_out, zoom_out, spin_out, fold_out, unwrite,
     bounce, flash, heartbeat, rubber_band, swing, tada, nudge,
     bob, breathe, spin, sway, orbit, blink,
-    arc_to, swap, reorder
+    arc_to, swap, reorder,
+    // the world's nodes (3D): placed, turned (to a rotation, or through keys by squad), scaled, coloured; the camera
+    place_to, turn_to, turn_through, scale3_to, color3_to, camera_orbit, camera_dolly, camera_look
 };
 [[nodiscard]] std::string_view step_name(StepKind kind) noexcept;
 struct StepSpec {
@@ -115,11 +117,49 @@ struct StepSpec {
     std::string with;                  // swap's other object
     std::vector<std::string> objects;  // reorder's
     std::vector<Vec2> offsets;         // reorder's, one an object
+    // The world's steps: the node; a place, a factor or a subject; a rotation; turn_through's keys; the camera's
+    // numbers (an orbit's radius, its start and turn in radians, its height; a dolly's distance).
+    std::string node;
+    Vec3 point{};
+    Rotation turn{};
+    std::vector<Rotation> turns;
+    double radius = 3, from = 0, around = 6.283185307179586, height = 0, distance = 1;
+    bool keep_framing = false;
+};
+// The world (a 3D stage behind the plane's objects): its nodes' meshes made by code or read from a glTF file beside
+// the document, each placed (a rotation as a quaternion [x, y, z, w]), coloured and lit; a camera and a sun.
+enum class MeshKind : std::uint8_t { box, sphere, cylinder, surface, axes, gltf };
+struct MeshSpec {
+    MeshKind kind = MeshKind::box;
+    Vec3 size{1, 1, 1};           // box: its sides
+    double radius = 0.5;          // sphere, cylinder
+    double height = 1;            // cylinder
+    double length = 1.5;          // axes: each rod from −length to +length
+    std::string data;             // surface: y of x and z (`0.3*sin(2x)*cos(2y)`, y reads as z); gltf: the file, beside the document
+    GraphRange x{-1, 1, 0}, z{-1, 1, 0};  // surface's ranges
+    int cells = 32;               // surface's quads along each side
+};
+struct NodeSpec {
+    std::string id;
+    MeshSpec mesh;
+    Rgba color{0.8f, 0.8f, 0.8f, 1};
+    double roughness = 0.6, metallic = 0;
+    Vec3 at{};
+    Rotation rotation{};
+    Vec3 scale{1, 1, 1};
+};
+struct WorldSpec {
+    Vec3 camera{0, 1.6, 4}, look{0, 0, 0};
+    double field_of_view = 0.7853981633974483;  // vertical, radians (the document says degrees)
+    Vec3 light{-0.4, -1, -0.3};                 // the sun's direction
+    std::vector<NodeSpec> nodes;
 };
 struct Document {
     int version = 1;
     double width = 480, height = 320;  // the stage, in pixels
     Rgba background{0.06f, 0.07f, 0.1f, 1};
+    std::optional<WorldSpec> world;
+    std::filesystem::path directory;   // where files it names are (a glTF), set by whoever read it from a file
     std::vector<ObjectSpec> objects;
     StepSpec program;
 };
@@ -205,6 +245,21 @@ public:
     [[nodiscard]] std::expected<void, Problems> render(seconds time, mrender::raster::Surface& surface, const Drawing& drawing);
     // After a render that kept them: the object (its index in the document) that drew the pixel, if one did.
     [[nodiscard]] std::optional<std::size_t> object_at(int x, int y, int width) const;
+    // After a render that kept them: the world's node that drew the pixel, and the channels that placed and coloured
+    // it at that moment (node.translation, node.rotation, material.base …).
+    struct WorldHit {
+        std::string node;
+        std::vector<std::string> channels;
+    };
+    [[nodiscard]] std::optional<WorldHit> world_at(int x, int y) const;
+    // The camera's pose at `time` (the world's camera, then its camera steps).
+    [[nodiscard]] CameraPose camera(seconds time) const;
+    // The world's nodes at `time`: each one's place in the world (a glTF file's instances apart), in the document's order.
+    struct NodePlace {
+        std::string node;
+        Placement world{};
+    };
+    [[nodiscard]] std::expected<std::vector<NodePlace>, Problems> world_nodes(seconds time);
 
 private:
     struct Data;

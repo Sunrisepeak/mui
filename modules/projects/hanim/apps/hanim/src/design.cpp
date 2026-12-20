@@ -117,7 +117,16 @@ std::expected<Located, std::string> locate(mlibs::json::Node root, const Address
         }
         return std::unexpected(std::format("`{}` has no object `{}`", address.document, inside[1]));
     }
-    if (inside.front() != "program") return std::unexpected(std::format("`{}` is no part of a document (objects, program)", inside.front()));
+    if (inside.front() == "world") {
+        if (!root["world"].is_object()) return std::unexpected(std::format("`{}` has no world", address.document));
+        if (inside.size() == 1) return Located{"/world", "world"};
+        if (inside.size() > 2) return std::unexpected(std::string("a world's node has no nodes inside it"));
+        const auto nodes = root["world"]["nodes"].items();
+        for (std::size_t index = 0; index < nodes.size(); ++index)
+            if (nodes[index]["id"].text() == inside[1]) return Located{std::format("/world/nodes/{}", index), "node"};
+        return std::unexpected(std::format("`{}`'s world has no node `{}`", address.document, inside[1]));
+    }
+    if (inside.front() != "program") return std::unexpected(std::format("`{}` is no part of a document (objects, world, program)", inside.front()));
     std::string pointer = "/program";
     mlibs::json::Node step = root["program"];
     for (std::size_t at = 1; at < inside.size(); ++at) {
@@ -171,6 +180,10 @@ std::size_t steps_in(mlibs::json::Node step) {
 
 // What a member's value is, from its key and the JSON it has.
 ValueType type_of(std::string_view key, mlibs::json::Node value, std::string& values, std::string& unit) {
+    if (key == "node") {
+        values = "node";
+        return ValueType::reference;
+    }
     if (key == "object" || key == "into" || key == "with") {
         values = "object";
         return ValueType::reference;
@@ -216,7 +229,8 @@ DesignProperty member_property(std::string_view node, std::string_view key, std:
 constexpr std::string_view step_names =
     "sequence parallel stagger wait loop marker move_to move_by rotate_to rotate_by scale_to scale_by fill_to fade_to morph drop pulse shake wobble "
     "fade_in rise_in sink_in slide_in settle_in pop_in zoom_in spin_in unfold_in write_in drop_in fade_out rise_out sink_out slide_out settle_out "
-    "pop_out zoom_out spin_out fold_out unwrite bounce flash heartbeat rubber_band swing tada nudge bob breathe spin sway orbit blink arc_to swap reorder";
+    "pop_out zoom_out spin_out fold_out unwrite bounce flash heartbeat rubber_band swing tada nudge bob breathe spin sway orbit blink arc_to swap reorder "
+    "place_to turn_to turn_through scale3_to color3_to camera_orbit camera_dolly camera_look";
 
 bool container(std::string_view kind) { return kind == "sequence" || kind == "parallel" || kind == "stagger" || kind == "loop"; }
 
@@ -245,6 +259,7 @@ struct Documents::Held {
         if (!opened_one.studio || opened_one.text != hash) {
             auto document = read(text->second);
             if (!document) return std::unexpected(std::format("{}: {}", text->first, to_text(document.error())));
+            document->directory = directory;  // the files it names (a glTF) beside it
             auto studio = Studio::open(*document);
             if (!studio) return std::unexpected(std::format("{}: {}", text->first, to_text(studio.error())));
             opened_one = {.text = hash, .studio = std::move(*studio)};
@@ -294,7 +309,8 @@ std::expected<std::vector<DesignNode>, std::string> Documents::children(std::str
             } else {
                 label += " (does not read)";
             }
-            out.push_back({.address = stem_of(file), .kind = "document", .label = std::move(label), .children = parsed ? 2u : 0u});
+            const std::size_t inner = parsed ? (parsed->root()["world"].is_object() ? 3u : 2u) : 0u;
+            out.push_back({.address = stem_of(file), .kind = "document", .label = std::move(label), .children = inner});
         }
         return out;
     }
@@ -309,6 +325,7 @@ std::expected<std::vector<DesignNode>, std::string> Documents::children(std::str
     const std::string base(address);
     if (located->kind == "document") {
         out.push_back({.address = base + "/objects", .kind = "objects", .label = "objects", .children = root["objects"].size()});
+        if (root["world"].is_object()) out.push_back({.address = base + "/world", .kind = "world", .label = "world", .children = root["world"]["nodes"].size()});
         out.push_back({.address = base + "/program", .kind = "step", .label = step_label(root["program"]), .children = steps_in(root["program"])});
     } else if (located->kind == "objects") {
         for (const auto& object : root["objects"].items()) {
@@ -320,6 +337,12 @@ std::expected<std::vector<DesignNode>, std::string> Documents::children(std::str
             if (object["shape"]["graph"].is_object()) inner = 1 + object["shape"]["graph"]["functions"].size();
             out.push_back({.address = std::format("{}/{}", base, id), .kind = "object",
                            .label = std::format("{} ({})", id, shape.empty() ? std::string("?") : shape.front().first), .children = inner});
+        }
+    } else if (located->kind == "world") {
+        for (const auto& node : root["world"]["nodes"].items()) {
+            const auto mesh = node["mesh"].members();
+            out.push_back({.address = std::format("{}/{}", base, node["id"].text().value_or("?")), .kind = "node",
+                           .label = std::format("{} ({})", node["id"].text().value_or("?"), mesh.empty() ? std::string("?") : mesh.front().first), .children = 0});
         }
     } else if (located->kind == "object" || located->kind == "term") {
         const auto object = root.at(located->pointer);
@@ -360,6 +383,8 @@ std::vector<agent::NodeKind> Documents::kinds() const {
         {.kind = "object", .summary = "a shape with a fill or a stroke, where it stands",
          .remove = R"({"op":"document.remove","node":{"$address":{}}})",
          .move = R"({"op":"document.move","node":{"$address":{}},"into":{"$parent":{}},"index":{"$index":{}}})"},
+        {.kind = "world", .summary = "a document's 3D stage behind its plane: the camera, the sun and the nodes"},
+        {.kind = "node", .summary = "a node of the world: a mesh (made by code, or a glTF file's), its colour and its place, rotation (a quaternion) and scale"},
         {.kind = "term", .summary = "a term of a formula, by its address in the formula's tree (`0.sup`): its LaTeX written in place"},
         {.kind = "axes", .summary = "a graph's axes (or number plane): its ranges, its size, its grid"},
         {.kind = "function", .summary = "a function a graph draws: y of x, its colour"},
@@ -396,6 +421,46 @@ std::expected<std::vector<DesignProperty>, std::string> Documents::properties(st
         const std::string source = tree->source.substr(term->source_begin, term->source_end - term->source_begin);
         out.push_back({.name = "latex", .type = ValueType::text, .value = agent::json_text(source), .write = set_request(address, "latex")});
         out.push_back({.name = "kind", .type = ValueType::text, .value = agent::json_text(term_label(*term))});
+        return out;
+    }
+    if (located->kind == "world") {
+        for (const auto& [key, property] : std::array<std::pair<std::string_view, std::string_view>, 4>{
+                 {{"at", "camera/at"}, {"look", "camera/look"}, {"fov", "camera/fov"}, {"light", "light"}}}) {
+            const auto value = key == "light" ? node["light"] : node["camera"][std::string(key)];
+            DesignProperty one = member_property(address, key, property, value);
+            one.unit = key == "fov" ? "deg" : "";
+            if (!value) one.optional = true, one.type = key == "fov" ? ValueType::number : ValueType::vector;
+            out.push_back(std::move(one));
+        }
+        return out;
+    }
+    if (located->kind == "node") {
+        out.push_back(member_property(address, "id", "id", node["id"], false));
+        out.push_back({.name = "mesh", .type = ValueType::json, .value = node["mesh"].dump(), .write = set_request(address, "mesh")});
+        for (const std::string_view key : {"color", "roughness", "metallic", "at", "scale"}) {
+            DesignProperty one = member_property(address, key, key, node[key]);
+            if (key == "at" || key == "scale") one.unit = "";
+            if (key == "roughness" || key == "metallic") one.minimum = 0.0, one.maximum = 1.0;
+            if (!node[key]) {
+                one.optional = true;
+                one.type = key == "color" ? ValueType::color : key == "at" ? ValueType::vector : ValueType::number;
+            }
+            out.push_back(std::move(one));
+        }
+        // Its rotation as a quaternion [x, y, z, w] (an editor shows angles); written as one.
+        std::string quaternion = "[0,0,0,1]";
+        if (const auto value = node["rotation"]; value.is_array()) {
+            quaternion = value.dump();
+        } else if (value.is_object()) {
+            const auto axis = value["axis"].items();
+            if (axis.size() == 3) {
+                const auto turn = mlibs::math::Quat::about({static_cast<float>(axis[0].number().value_or(0)), static_cast<float>(axis[1].number().value_or(0)),
+                                                             static_cast<float>(axis[2].number().value_or(0))},
+                                                            static_cast<float>(value["degrees"].number().value_or(0) * std::numbers::pi / 180));
+                quaternion = std::format("[{},{},{},{}]", turn.x, turn.y, turn.z, turn.w);
+            }
+        }
+        out.push_back({.name = "rotation", .type = ValueType::rotation, .value = quaternion, .optional = !node["rotation"], .write = set_request(address, "rotation")});
         return out;
     }
     if (located->kind == "axes") {
@@ -508,6 +573,8 @@ std::expected<Documents::Drawn, std::string> Documents::drawn(std::string_view o
     if (of.empty()) return std::unexpected(std::string("a directory draws a document at a time: `of` names one (ask `tree`)"));
     auto studio = held_->studio_of(split(of).document);
     if (!studio) return std::unexpected(studio.error());
+    if ((*studio)->document().world)
+        return std::unexpected(std::string("a document with a world is drawn as a picture (its 3D stage is the mesh pass's): ask `preview`"));
     auto list = (*studio)->display(seconds(time));
     if (!list) return std::unexpected(to_text(list.error()));
     const Document& document = (*studio)->document();
@@ -525,7 +592,14 @@ std::expected<std::vector<std::string>, std::string> Documents::at(std::string_v
     mrender::raster::Surface surface(width, height);
     if (auto drawn = (*studio)->render(seconds(time), surface, {.scale = 1, .objects = true}); !drawn) return std::unexpected(to_text(drawn.error()));
     const auto object = (*studio)->object_at(static_cast<int>(std::floor(x)), static_cast<int>(std::floor(y)), width);
-    if (!object) return std::vector<std::string>{};
+    if (!object) {
+        // The world's node there, and the steps moving it then.
+        const auto hit = (*studio)->world_at(static_cast<int>(std::floor(x)), static_cast<int>(std::floor(y)));
+        if (!hit) return std::vector<std::string>{};
+        std::vector<std::string> out{std::format("{}/world/{}", split_address.document, hit->node)};
+        for (const Governing& governing : (*studio)->at(seconds(time), hit->node)) out.push_back(address_of(split_address.document, governing.where));
+        return out;
+    }
     const std::string id = document.objects[*object].id;
     std::vector<std::string> out{std::format("{}/objects/{}", split_address.document, id)};
     // Those bearing on it there: the steps that move it at that moment, innermost first.
@@ -653,6 +727,7 @@ void Documents::change(std::string_view operation, const agent::Request& request
         for (const Problem& problem : document.error()) problems += std::format("{}{}: {}", problems.empty() ? "" : "; ", problem.where, problem.text);
         return refuse(std::format("{} would not read: {}", file, problems));
     }
+    document->directory = path->parent_path();
     if (auto opened = Studio::open(*document); !opened) return refuse(std::format("{} would not open: {}", file, to_text(opened.error())));
     if (*changed != *text)
         if (auto written = mcpplibs::os::fs::write_atomic(*path, *changed); !written)

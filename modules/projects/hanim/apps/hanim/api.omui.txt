@@ -49,7 +49,7 @@ namespace hanim::studio {
     Vec2 scale{…};
     bool hidden = false;
   };
-  enum class StepKind : std::uint8_t { sequence, parallel, stagger, wait, loop, marker, move_to, move_by, rotate_to, rotate_by, scale_to, scale_by, fill_to, fade_to, morph, drop, pulse, shake, wobble, fade_in, rise_in, sink_in, slide_in, settle_in, pop_in, zoom_in, spin_in, unfold_in, write_in, drop_in, fade_out, rise_out, sink_out, slide_out, settle_out, pop_out, zoom_out, spin_out, fold_out, unwrite, bounce, flash, heartbeat, rubber_band, swing, tada, nudge, bob, breathe, spin, sway, orbit, blink, arc_to, swap, reorder };
+  enum class StepKind : std::uint8_t { sequence, parallel, stagger, wait, loop, marker, move_to, move_by, rotate_to, rotate_by, scale_to, scale_by, fill_to, fade_to, morph, drop, pulse, shake, wobble, fade_in, rise_in, sink_in, slide_in, settle_in, pop_in, zoom_in, spin_in, unfold_in, write_in, drop_in, fade_out, rise_out, sink_out, slide_out, settle_out, pop_out, zoom_out, spin_out, fold_out, unwrite, bounce, flash, heartbeat, rubber_band, swing, tada, nudge, bob, breathe, spin, sway, orbit, blink, arc_to, swap, reorder, place_to, turn_to, turn_through, scale3_to, color3_to, camera_orbit, camera_dolly, camera_look };
   [[nodiscard]] std::string_view step_name(StepKind kind) noexcept;
   struct StepSpec {
     StepKind kind = StepKind::sequence;
@@ -70,11 +70,45 @@ namespace hanim::studio {
     std::string with;
     std::vector<std::string> objects;
     std::vector<Vec2> offsets;
+    std::string node;
+    Vec3 point{…};
+    Rotation turn{…};
+    std::vector<Rotation> turns;
+    double radius = 3, from = 0, around = 6.283185307179586, height = 0, distance = 1;
+    bool keep_framing = false;
+  };
+  enum class MeshKind : std::uint8_t { box, sphere, cylinder, surface, axes, gltf };
+  struct MeshSpec {
+    MeshKind kind = MeshKind::box;
+    Vec3 size{…};
+    double radius = 0.5;
+    double height = 1;
+    double length = 1.5;
+    std::string data;
+    GraphRange x{…}, z{…};
+    int cells = 32;
+  };
+  struct NodeSpec {
+    std::string id;
+    MeshSpec mesh;
+    Rgba color{…};
+    double roughness = 0.6, metallic = 0;
+    Vec3 at{…};
+    Rotation rotation{…};
+    Vec3 scale{…};
+  };
+  struct WorldSpec {
+    Vec3 camera{…}, look{…};
+    double field_of_view = 0.7853981633974483;
+    Vec3 light{…};
+    std::vector<NodeSpec> nodes;
   };
   struct Document {
     int version = 1;
     double width = 480, height = 320;
     Rgba background{…};
+    std::optional<WorldSpec> world;
+    std::filesystem::path directory;
     std::vector<ObjectSpec> objects;
     StepSpec program;
   };
@@ -124,6 +158,17 @@ namespace hanim::studio {
     };
     [[nodiscard]] std::expected<void, Problems> render(seconds time, mrender::raster::Surface& surface, const Drawing& drawing);
     [[nodiscard]] std::optional<std::size_t> object_at(int x, int y, int width) const;
+    struct WorldHit {
+      std::string node;
+      std::vector<std::string> channels;
+    };
+    [[nodiscard]] std::optional<WorldHit> world_at(int x, int y) const;
+    [[nodiscard]] CameraPose camera(seconds time) const;
+    struct NodePlace {
+      std::string node;
+      Placement world{…};
+    };
+    [[nodiscard]] std::expected<std::vector<NodePlace>, Problems> world_nodes(seconds time);
   };
   class Documents final : public meng::agent::DesignSubject {
     Documents();

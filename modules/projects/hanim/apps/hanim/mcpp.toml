@@ -42,6 +42,12 @@ sunrisepeak.hanim = { path = "../..", features = ["agent", "timeline"] }
 mlibs.text = { path = "../../../../content/text", features = ["math"] }
 "mlibs.text.harfbuzz" = { path = "../../../../content/text/harfbuzz" }
 "mlibs.text.fonts.math" = { path = "../../../../content/text/fonts/math" }
+# Documents' world (§25.5 T5): hanim's bridge to mrender's 3D scene, the mesh pass, glTF files read, the frame
+# that lays the world's picture under the plane's objects (a pixel says which drew it).
+"sunrisepeak.hanim.scene" = { path = "../../modules/scene" }
+mrender.asset = { path = "../../../mrender/asset" }
+mrender.frame = { path = "../../../mrender/frame" }
+mlibs.geom    = { path = "../../../../base/geom" }
 # The hanim command writes frames as SVG (mrender.vector.svg).
 mrender.vector = { path = "../../../mrender/vector" }
 mrender.raster = { path = "../../../mrender/raster" }

@@ -96,7 +96,12 @@ struct Window {
         if (!headless.runtime().valid(found)) return false;
         const omui::Rect box = headless.runtime().drawn_bounds(found);
         if (box.width <= 0 || box.height <= 0) return false;
-        headless.click(omui::Point{box.x + box.width / 2, box.y + box.height / 2});
+        // What is seen at its middle: the node (or what it holds), not another over it.
+        const omui::Point at{box.x + box.width / 2, box.y + box.height / 2};
+        omui::NodeId hit = headless.runtime().hit_test(at);
+        while (headless.runtime().valid(hit) && hit != found) hit = headless.runtime().parent(hit);
+        if (hit != found) return false;
+        headless.click(at);
         headless.settle();
         return true;
     }

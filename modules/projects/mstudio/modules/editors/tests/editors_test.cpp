@@ -65,7 +65,15 @@ struct Desk {
     bool press(std::string_view id) {
         const omui::Rect box = bounds(id);
         if (box.width <= 0 || box.height <= 0) return false;
-        headless.click(omui::Point{box.x + box.width / 2, box.y + box.height / 2});
+        // What a person presses is what is seen there: the node (or what it holds), not another over it or a part of
+        // the window its middle has scrolled into.
+        const omui::Point at{box.x + box.width / 2, box.y + box.height / 2};
+        omui::Runtime& runtime = headless.runtime();
+        const omui::NodeId target = node(id);
+        omui::NodeId hit = runtime.hit_test(at);
+        while (runtime.valid(hit) && hit != target) hit = runtime.parent(hit);
+        if (hit != target) return false;
+        headless.click(at);
         headless.settle();
         return true;
     }
@@ -263,7 +271,7 @@ static UTest cases{"mstudio.editors", [] {
         desk.studio->refresh();
         expect(desk.studio->policy.peek() == "agents: propose") << "the status bar follows the level";
         expect(desk.studio->ask(R"({"op":"workbench.area.switch","area":"outline","editor":"participants"})").done);
-        expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"history","beside":"preview","side":"bottom","id":"hist"})").done);
+        expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"history","beside":"preview","side":"right","id":"hist"})").done);
         desk.headless.settle();
         expect(desk.bounds("participants.outline.agent_helper").width > 0) << "the helper is here";
         expect(desk.press("history.hist.1.review"));
@@ -271,13 +279,20 @@ static UTest cases{"mstudio.editors", [] {
         desk.studio->session().request(R"({"op":"changes","since":0})", [&](std::string_view record) { changes += record; });
         expect(changes.contains("\"reviewed\":true")) << changes;
         // The activity: the book of facts, each with its basis.
-        expect(desk.studio->ask(R"({"op":"workbench.area.switch","area":"hist","editor":"activity"})").done);
+        const auto activity = desk.studio->ask(R"({"op":"workbench.area.switch","area":"hist","editor":"activity"})");
+        expect(activity.done) << activity.code << ": " << activity.text;
         desk.headless.settle();
         expect(desk.bounds("activity.hist.1").width > 0) << "the helper's change on record";
         // The stop for all, from the status bar.
         rule.access->give({{openas::Kind::agent, "helper", {}}, openas::Effect::external, {"*"}});
         expect(desk.press("workbench.stop"));
         expect(rule.access->grants().empty());
+        // After the stop the helper's write is refused, with its way out; the status bar says so.
+        answered.clear();
+        helper.request(R"({"op":"poster.set","at":"sky/sun","property":"x","value":60})", [&](std::string_view record) { answered += record; });
+        expect(!answered.contains("\"exitCode\":0")) << answered;
+        desk.headless.settle();
+        expect(desk.studio->policy.peek() == "agents: observe") << desk.studio->policy.peek();
     };
 
     test("who else is where (O2): another's selection and claim marked by address on the outline's rows and above the preview, said in the tree") = [] {

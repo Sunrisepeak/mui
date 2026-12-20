@@ -217,5 +217,8 @@ static UTest cases{"mstudio.workbench", [] {
         (void)rule.claims->claim({.part = "doc/a", .property = {}, .subtree = false, .intent = {}, .seconds = 30}, "agent:helper", 0);
         expect(bench.ask(R"({"op":"workbench.stop"})").done);
         expect(rule.access->grants().empty() && rule.claims->held(0).empty());
+        // Every agent at observe, its own level too: what it writes next is refused until a person raises it.
+        expect(rule.levels->level == meng::agent::control::Level::observe && rule.levels->agents.empty());
+        expect(bench.ask(R"({"op":"workbench.policy.get"})").data.contains("\"level\":\"observe\""));
     };
 }};

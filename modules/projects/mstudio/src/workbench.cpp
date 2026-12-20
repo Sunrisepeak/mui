@@ -534,15 +534,20 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             return impl.changed(operation);
         }
         if (operation == "workbench.stop") {
-            // Everything given to agents taken back at once: grants, standing approvals, claims, transactions under way.
+            // Everything given to agents taken back at once: every agent at observe (its own level too), grants, standing
+            // approvals, claims, transactions under way. A person raises the level again; the stop has no undo.
             const std::string by = openas::format(request.actor);
             mlibs::log::log(mlibs::log::Level::warning, "studio.policy", std::format("{} stopped every agent", by), std::source_location::current());
+            rule.levels->level = control::Level::observe;
+            rule.levels->agents.clear();
+            rule.access->set_policy(control::policy_of(control::Level::observe, rule.levels->merges));
             rule.access->revoke_all();
             if (rule.approvals) rule.approvals->stop(by);
             if (rule.claims) rule.claims->clear();
             if (rule.changes) rule.changes->take_over_all(by);
             answer.changed("policy", "stopped", "set");
-            answer.data(std::format(R"({{"stopped":true,"by":{}}})", json_text(by)));
+            answer.changed("policy", "level", "set", json_text(control::level_name(control::Level::observe)));
+            answer.data(std::format(R"({{"stopped":true,"by":{},"level":"observe"}})", json_text(by)));
             answer.result();
             return impl.changed(operation);
         }

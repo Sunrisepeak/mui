@@ -162,7 +162,14 @@ struct Desk {
     bool press(std::string_view id) {
         const omui::Rect box = bounds(id);
         if (box.width <= 0 || box.height <= 0) return false;
-        headless.click(omui::Point{box.x + box.width / 2, box.y + box.height / 2});
+        // What is seen at its middle: the node (or what it holds), not another over it.
+        const omui::Point at{box.x + box.width / 2, box.y + box.height / 2};
+        omui::Runtime& runtime = headless.runtime();
+        const omui::NodeId target = node(id);
+        omui::NodeId hit = runtime.hit_test(at);
+        while (runtime.valid(hit) && hit != target) hit = runtime.parent(hit);
+        if (hit != target) return false;
+        headless.click(at);
         headless.settle();
         return true;
     }

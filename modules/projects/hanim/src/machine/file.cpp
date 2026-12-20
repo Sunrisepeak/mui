@@ -14,7 +14,7 @@ namespace {
 using mlibs::json::Node;
 
 constexpr std::array<std::string_view, 6> chart_keys{"sources", "layers", "blend", "bindings", "trial", "length"};
-constexpr std::array<std::string_view, 1> state_keys{"play"};
+constexpr std::array<std::string_view, 2> state_keys{"play", "at"};  // `at`: where a designer draws it
 constexpr std::array<std::string_view, 2> transition_keys{"fade", "ease"};
 constexpr std::string_view shape = R"({ "$format": "machine@1", "machine": { "states": [ … ], "transitions": [ … ], … } })";
 constexpr std::string_view ease_forms = "a name (smoothstep, out_cubic), cubic-bezier(0.2, 0, 0, 1) or steps(4, jump-end)";
@@ -106,6 +106,11 @@ struct Reader {
                 }
                 const auto state = chart->state(*item["name"].text());
                 description.plays[state->index] = made;
+            }
+            if (const Node at = item["at"]) {
+                const auto place = at.items();
+                if (!at.is_array() || place.size() != 2 || !place[0].number() || !place[1].number())
+                    return problem(at, "a state's `at` is where a designer draws it: [x, y]");
             }
             if (const Node children = item["states"])
                 if (auto wrong = read_plays(children, description)) return wrong;

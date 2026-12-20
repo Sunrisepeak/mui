@@ -99,7 +99,7 @@ int plugin_check(const meng::agent::Arguments& arguments, std::ostream& out, std
                            mcpplibs::os::fs::generic_utf8(directory));
         return 2;
     }
-    const mlibs::cts::Tally tally = plugin::cts::check(directory);
+    const mlibs::cts::Tally tally = plugin::cts::check(directory, project_plugins());
     out << plugin::cts::report(tally, directory);
     return tally.ok() ? 0 : 1;
 }

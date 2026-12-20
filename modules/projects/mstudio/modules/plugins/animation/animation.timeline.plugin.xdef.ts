@@ -13,6 +13,7 @@ export default definePlugin({
   entry: "main.ts",
   contributes: { editors: [{ id: "animation-timeline", opens: ["timeline"], view: "ui/animation-timeline.view.xdef.ts" }] },
   activation: { kinds: ["timeline"], operations: ["animation.timeline.*"] },
+  requires: ["hanim.documents@^0.1"],  // its subject `timeline`, which it reads and each edit is a request of
   effects: ["read", "reversible"],
   budget: { time: "50ms", memory: "8MB" },
   author: "agent:claude",

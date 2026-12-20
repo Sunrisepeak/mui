@@ -20,20 +20,31 @@ export namespace mstudio::plugin::cts {
 // The contract the cases check, and its version.
 inline constexpr std::string_view contract = "mstudio.plugin@1";
 
+// A built-in plugin a checked plugin may require (its manifest's `requires`), as the tool that has it gives it: its
+// manifest, and how it is made over a project's directory. The cases hold it beside the plugin that requires it, over
+// that plugin's fixtures — a copy of its `fixtures/` directory made for each case, the project its examples are
+// asked in (a designer's examples edit its domain's documents).
+struct Provided {
+    Manifest manifest;
+    std::function<std::unique_ptr<Plugin>(const std::filesystem::path& project)> make;
+};
+
 struct PluginProbe {
     // The plugin's own directory: its manifest (`<name>.plugin.xdef.ts`) inside it, and the files it names.
     std::filesystem::path directory;
+    // What it may require. A requirement none of these meets is not held: the plugin is refused, saying which.
+    std::vector<Provided> provided;
 };
 
 // What a plugin has, as the cases need it: `script`, `writes`, `face`, `state`, `author`, `cases`, `domain`.
-[[nodiscard]] std::vector<std::string> capabilities(const std::filesystem::path& directory);
+[[nodiscard]] std::vector<std::string> capabilities(const std::filesystem::path& directory, const std::vector<Provided>& provided = {});
 
 // Every case against the plugin: mtest's conformance cases `<plugin>/plugin.<case>` (and `<plugin>/design.<case>` for
 // a domain). `who.subject` names it (its manifest's name when none is given).
 void declare(const PluginProbe& probe, mlibs::cts::Against who = {}, std::source_location at = std::source_location::current());
 
 // The same cases run here and counted (a tool's, not mtest's).
-[[nodiscard]] mlibs::cts::Tally check(const std::filesystem::path& directory);
+[[nodiscard]] mlibs::cts::Tally check(const std::filesystem::path& directory, std::vector<Provided> provided = {});
 // A tally as records: one JSON object a line a case ({"case","status","level","failures","missing","evidence"}), then
 // {"plugin","directory","passed","failed","unsupported"}.
 [[nodiscard]] std::string report(const mlibs::cts::Tally& tally, const std::filesystem::path& directory);

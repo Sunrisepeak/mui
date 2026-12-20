@@ -48,7 +48,7 @@ Value states() {
 struct Editor {
     Headless                 h;
     std::vector<std::string> edits;      // what `edited` told: "what item"
-    std::vector<std::string> activated;  // what `activated` told
+    std::vector<std::string> opened;  // what `opened` told
     int                      changing = 0;
     explicit Editor(Value given = states(), std::string flow = "down") : h([] {
         HeadlessOptions options;
@@ -59,7 +59,7 @@ struct Editor {
         Element e = graph_editor({.id = "graph", .flow = std::move(flow), .graph = std::move(given), .x = 200, .y = 150, .zoom = 1})
                         .prop("undo_scope", Source{Value(true), {}, {}});
         e.on("edited", [this](const Value& args) { edits.push_back(std::format("{} {}", args.get("what")->as_string(), args.get("item")->as_string())); });
-        e.on("activated", [this](const Value& args) { activated.push_back(std::string(args.get("item")->as_string())); });
+        e.on("opened", [this](const Value& args) { opened.push_back(std::string(args.get("item")->as_string())); });
         e.on("changing", [this](const Value&) { ++changing; });
         h.mount("main", std::move(e));
         h.step();
@@ -237,7 +237,7 @@ UTest cases{"ui.graph", [] {
         e.h.step({press(Key::right), release(Key::right)});
         expect(e.model_node("hover").at == graph::Vec{248, 0}) << "nudged by the snap";
         e.h.step({press(Key::enter), release(Key::enter)});
-        expect(e.activated.size() == 1 && e.activated[0] == "node.hover");
+        expect(e.opened.size() == 1 && e.opened[0] == "node.hover");
         e.h.step({press(Key::delete_), release(Key::delete_)});
         expect(e.editor().model().node("hover") == nullptr && e.editor().model().edges.size() == 1) << "taken out with its two edges";
     };

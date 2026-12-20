@@ -9,6 +9,7 @@ export import :catalog;  // its commands (mstudio.ops.xdef.ts)
 import omui.cli;
 import openas;
 import std;
+import mstudio.plugin.cts;
 export import meng.agent;
 
 export namespace mstudio::cli {
@@ -48,5 +49,9 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
 int plugin_new(const meng::agent::Arguments& arguments, const openas::Actor& actor, std::ostream& out, std::ostream& err);
 int plugin_check(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
 int plugin_dev(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
+// The built-in plugins a project's workbench holds (open.cpp), each made over a project's directory: hanim's documents,
+// timelines and machines (`hanim.documents`), the assets (`mstudio.assets`). What `plugin check` holds beside a
+// plugin that requires one, over the plugin's fixtures.
+[[nodiscard]] std::vector<plugin::cts::Provided> project_plugins();
 
 }  // namespace mstudio::cli

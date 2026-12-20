@@ -274,7 +274,7 @@ bool GraphEditor::on_event(EventContext& ctx, const InputEvent& e) {
             case omui::Key::enter: {
                 const auto chosen = graph::parse_address(props.selected);
                 if (!chosen || chosen->kind != Address::Kind::node) return false;
-                emit_activated(props.selected);
+                emit_opened(props.selected);
                 ctx.handled = true;
                 return true;
             }
@@ -332,7 +332,7 @@ bool GraphEditor::on_event(EventContext& ctx, const InputEvent& e) {
         } else {
             choose(graph::address_of({Address::Kind::node, found.id}));
             const graph::Node* node_found = graph_.node(found.id);
-            if (pointer->clicks >= 2) emit_activated(props.selected);
+            if (pointer->clicks >= 2) emit_opened(props.selected);
             else if (node_found && editable && !node_found->locked) {
                 const Vec pressed = graph_at(at);
                 drag_.moving = true;
@@ -487,7 +487,7 @@ ActResult GraphEditor::act_item(ActContext& ctx, std::string_view key, std::stri
     if (address->kind == Address::Kind::edge) return ActResult::fail(std::format("an edge takes select, rename and remove, not `{}`", action));
     const graph::Node& node = *graph_.node(address->id);
     if (action == "activate") {
-        if (attached()) emit_activated(std::string(key));
+        if (attached()) emit_opened(std::string(key));
         return ActResult::done(Value(std::string(key)));
     }
     if (action == "move_to") return put_node(address->id, number("x", node.at.x), number("y", node.at.y), false);
@@ -495,5 +495,7 @@ ActResult GraphEditor::act_item(ActContext& ctx, std::string_view key, std::stri
     if (action == "connect") return put_edge(address->id, text("to"), "");
     return ActResult::fail(std::format("`{}` is no action of a node (select, activate, move_to, nudge, connect, rename, remove)", action));
 }
+
+void register_graph_editor() { register_type(component_type<GraphEditor>()); }
 
 }  // namespace omui

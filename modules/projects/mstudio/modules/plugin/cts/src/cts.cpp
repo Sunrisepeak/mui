@@ -72,12 +72,14 @@ std::optional<std::filesystem::path> cases_of(const std::filesystem::path& direc
 // name. Made where it stays (the host's request answers through it).
 struct Desk {
     std::filesystem::path directory;
+    std::filesystem::path project;  // the copy of the plugin's fixtures what it requires is made over (none: nothing)
     std::shared_ptr<control::Levels> levels = std::make_shared<control::Levels>();
     std::unique_ptr<PluginHost> host;
     std::unique_ptr<Workbench> workbench;
-    std::string name, why;  // why it is not held, when it is not
+    std::vector<std::string> required;  // the provided plugins held beside it, by name
+    std::string name, why;              // why it is not held, when it is not
 
-    explicit Desk(std::filesystem::path where) : directory(std::move(where)) {
+    explicit Desk(std::filesystem::path where, const std::vector<Provided>& provided = {}) : directory(std::move(where)) {
         host = std::make_unique<PluginHost>(HostOptions{.workbench_major = workbench_major,
                                                         .request = [this](const Manifest& plugin, std::string_view request) { return answered(plugin, request); },
                                                         .limits = {},
@@ -91,14 +93,46 @@ struct Desk {
             return;
         }
         name = *found;
+        // What it requires that the tool provides, enabled first, over a copy of its fixtures; a requirement nothing
+        // provides is the host's to refuse.
+        for (const Requirement& requirement : host->find(name)->manifest.requirements)
+            for (const Provided& one : provided) {
+                if (one.manifest.name != requirement.name) continue;
+                if (project.empty()) project = fixtures();
+                host->add_builtin(one.manifest, [make = one.make, at = project](const Manifest&) { return make(at); });
+                if (auto enabled = host->enable(one.manifest.name); !enabled) {
+                    why = enabled.error();
+                    return;
+                }
+                required.push_back(one.manifest.name);
+            }
         if (auto enabled = host->enable(name); !enabled) {
             why = enabled.error();
             return;
         }
         if (auto active = host->activate(name); !active) why = active.error();
     }
+    ~Desk() {
+        workbench.reset();
+        host.reset();
+        std::error_code error;
+        if (!project.empty()) std::filesystem::remove_all(project, error);
+    }
     Desk(const Desk&) = delete;
     Desk& operator=(const Desk&) = delete;
+
+    // A directory of its own holding a copy of the plugin's `fixtures/` (empty when it has none).
+    [[nodiscard]] std::filesystem::path fixtures() const {
+        static std::atomic<std::uint64_t> made{0};
+        const auto stamp = static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
+        const std::filesystem::path out =
+            std::filesystem::temp_directory_path() / "mstudio-plugin-check" / std::format("{}-{:x}-{}", name, stamp, made.fetch_add(1));
+        std::error_code error;
+        std::filesystem::create_directories(out, error);
+        if (std::filesystem::is_directory(directory / "fixtures", error))
+            std::filesystem::copy(directory / "fixtures", out, std::filesystem::copy_options::recursive, error);
+        return out;
+    }
 
     [[nodiscard]] bool held() const { return why.empty(); }
     [[nodiscard]] const PluginEntry* entry() const { return host->find(name); }
@@ -109,7 +143,7 @@ struct Desk {
     }
     // The plugin's own subject (its catalog's).
     [[nodiscard]] agent::Subject* plugin() {
-        const auto served = host->subjects();
+        const auto served = host->subjects(name);
         return served.empty() ? nullptr : served.front();
     }
     // A session as someone: a person by default, every declared operation run (no access decides).
@@ -126,6 +160,11 @@ struct Desk {
                 for (const auto& [path, text] : design->sources()->texts()) out += std::format("{}\n{}\n", path, text);
         }
         for (const auto& [path, text] : workbench->sources().texts()) out += std::format("{}\n{}\n", path, text);
+        // And the documents of what it requires: a designer's edits are theirs.
+        for (const std::string& other : required)
+            for (agent::Subject* subject : host->subjects(other))
+                if (auto* design = subject->design(); design && design->sources())
+                    for (const auto& [path, text] : design->sources()->texts()) out += std::format("{} {}\n{}\n", other, path, text);
         return out;
     }
 
@@ -174,7 +213,7 @@ std::vector<std::string> views_of(const Manifest& manifest) {
 // suite writes what it is given and the plugin checked is left as it was.
 class HostedDesign final : public agent::DesignSubject {
 public:
-    explicit HostedDesign(const std::filesystem::path& directory, bool files = false) {
+    explicit HostedDesign(const std::filesystem::path& directory, bool files = false, const std::vector<Provided>& provided = {}) {
         std::filesystem::path held = directory;
         if (files) {
             static std::atomic<int> copies{0};
@@ -186,7 +225,7 @@ public:
                 if (!mcpplibs::os::fs::utf8(entry.path().filename()).starts_with('.'))
                     std::filesystem::copy(entry.path(), held / entry.path().filename(), std::filesystem::copy_options::recursive, error);
         }
-        desk_ = std::make_unique<Desk>(held);
+        desk_ = std::make_unique<Desk>(held, provided);
         if (files && desk_->held()) {
             files_ = std::make_unique<PluginDesign>(*desk_->host, desk_->name);
             inner_ = files_.get();
@@ -244,7 +283,7 @@ constexpr std::array<std::string_view, 10> ids{"plugin.manifest",     "plugin.ac
 
 std::vector<std::string> case_ids() { return {ids.begin(), ids.end()}; }
 
-std::vector<std::string> capabilities(const std::filesystem::path& directory) {
+std::vector<std::string> capabilities(const std::filesystem::path& directory, const std::vector<Provided>& provided) {
     std::vector<std::string> out;
     const auto file = manifest_in(directory);
     if (!file) return out;
@@ -256,7 +295,7 @@ std::vector<std::string> capabilities(const std::filesystem::path& directory) {
     if (manifest->role == Role::domain) out.emplace_back("domain");
     if (cases_of(directory, manifest->name)) out.emplace_back("cases");
     if (manifest->tier == Tier::script) {
-        Desk desk(directory);
+        Desk desk(directory, provided);
         if (agent::Subject* subject = desk.held() ? desk.plugin() : nullptr) {
             if (std::ranges::any_of(subject->operations(), [](const control::CatalogEntry& entry) { return entry.operation.effect != openas::Effect::read; }))
                 out.emplace_back("writes");
@@ -268,10 +307,11 @@ std::vector<std::string> capabilities(const std::filesystem::path& directory) {
 
 void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_location at) {
     const std::filesystem::path directory = probe.directory;
+    const std::vector<Provided> provided = probe.provided;
     const auto file = manifest_in(directory);
     const auto manifest = file ? load_manifest(*file) : std::expected<Manifest, std::vector<Problem>>(std::unexpected(std::vector<Problem>{}));
     if (who.subject.empty()) who.subject = manifest ? manifest->name : mcpplibs::os::fs::utf8(directory.filename());
-    const std::vector<std::string> has = capabilities(directory);
+    const std::vector<std::string> has = capabilities(directory, provided);
     who.has = [has](std::string_view capability) { return std::ranges::contains(has, capability); };
     const std::string name = manifest ? manifest->name : std::string();
     const std::string of(contract);
@@ -296,8 +336,8 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                                      check.evidence("files", std::to_string(named.size()));
                                  }},
                                 at);
-            mlibs::cts::declare({.id = "plugin.activate", .contract = of, .level = Level::semantic, .needs = {"script"}, .body = [directory](Check& check) {
-                                     Desk desk(directory);
+            mlibs::cts::declare({.id = "plugin.activate", .contract = of, .level = Level::semantic, .needs = {"script"}, .body = [directory, provided](Check& check) {
+                                     Desk desk(directory, provided);
                                      if (!check.that(desk.held(), std::format("enabled and activated beside a workbench: {}", desk.why))) return;
                                      check.that(desk.entry()->state == PluginState::active, "it is active");
                                      agent::Subject* subject = desk.plugin();
@@ -307,8 +347,8 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                                  }},
                                 at);
             mlibs::cts::declare(
-                {.id = "plugin.operations.decided", .contract = of, .level = Level::semantic, .needs = {"script"}, .body = [directory](Check& check) {
-                     Desk desk(directory);
+                {.id = "plugin.operations.decided", .contract = of, .level = Level::semantic, .needs = {"script"}, .body = [directory, provided](Check& check) {
+                     Desk desk(directory, provided);
                      if (!check.that(desk.held(), std::format("held: {}", desk.why))) return;
                      agent::Subject* subject = desk.plugin();
                      control::Policy policy;
@@ -333,8 +373,8 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                  }},
                 at);
             mlibs::cts::declare(
-                {.id = "plugin.commands.headless", .contract = of, .level = Level::semantic, .needs = {"script"}, .body = [directory](Check& check) {
-                     Desk desk(directory);
+                {.id = "plugin.commands.headless", .contract = of, .level = Level::semantic, .needs = {"script"}, .body = [directory, provided](Check& check) {
+                     Desk desk(directory, provided);
                      if (!check.that(desk.held(), std::format("held: {}", desk.why))) return;
                      auto person = desk.session();
                      std::size_t done = 0;
@@ -347,8 +387,8 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                  }},
                 at);
             mlibs::cts::declare(
-                {.id = "plugin.undo.restores", .contract = of, .level = Level::exact, .needs = {"script", "writes"}, .body = [directory](Check& check) {
-                     Desk desk(directory);
+                {.id = "plugin.undo.restores", .contract = of, .level = Level::exact, .needs = {"script", "writes"}, .body = [directory, provided](Check& check) {
+                     Desk desk(directory, provided);
                      if (!check.that(desk.held(), std::format("held: {}", desk.why))) return;
                      auto person = desk.session();
                      std::size_t restored = 0;
@@ -403,8 +443,8 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                  }},
                 at);
             mlibs::cts::declare(
-                {.id = "plugin.budget", .contract = of, .level = Level::tolerance, .needs = {"script"}, .body = [directory](Check& check) {
-                     Desk desk(directory);
+                {.id = "plugin.budget", .contract = of, .level = Level::tolerance, .needs = {"script"}, .body = [directory, provided](Check& check) {
+                     Desk desk(directory, provided);
                      if (!check.that(desk.held(), std::format("held: {}", desk.why))) return;
                      auto person = desk.session();
                      for (int round = 0; round < 3; ++round)
@@ -421,8 +461,8 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                  }},
                 at);
             mlibs::cts::declare(
-                {.id = "plugin.reload.state", .contract = of, .level = Level::exact, .needs = {"script", "state"}, .body = [directory](Check& check) {
-                     Desk desk(directory);
+                {.id = "plugin.reload.state", .contract = of, .level = Level::exact, .needs = {"script", "state"}, .body = [directory, provided](Check& check) {
+                     Desk desk(directory, provided);
                      if (!check.that(desk.held(), std::format("held: {}", desk.why))) return;
                      {
                          auto person = desk.session();
@@ -439,8 +479,8 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                  }},
                 at);
             mlibs::cts::declare(
-                {.id = "plugin.author.excess", .contract = of, .level = Level::semantic, .needs = {"script", "author"}, .body = [directory](Check& check) {
-                     Desk desk(directory);
+                {.id = "plugin.author.excess", .contract = of, .level = Level::semantic, .needs = {"script", "author"}, .body = [directory, provided](Check& check) {
+                     Desk desk(directory, provided);
                      if (!check.that(desk.held(), std::format("held: {}", desk.why))) return;
                      const auto author = openas::parse(desk.entry()->manifest.author);
                      if (!check.that(author.has_value(), "its author is an actor")) return;
@@ -463,14 +503,14 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                  }},
                 at);
             mlibs::cts::declare(
-                {.id = "plugin.cases", .contract = of, .level = Level::semantic, .needs = {"script", "cases"}, .body = [directory, name](Check& check) {
+                {.id = "plugin.cases", .contract = of, .level = Level::semantic, .needs = {"script", "cases"}, .body = [directory, provided, name](Check& check) {
                      const auto file = cases_of(directory, name);
                      if (!check.that(file.has_value(), "its cases are there")) return;
                      const auto read = load_cases(*file);
                      if (!check.that(read.has_value(), read ? std::string() : std::format("its cases read: {}", to_text(read.error())))) return;
                      std::size_t steps = 0;
                      for (const PluginCase& each : read->cases) {
-                         Desk desk(directory);
+                         Desk desk(directory, provided);
                          if (!check.that(desk.held(), std::format("held: {}", desk.why))) return;
                          auto person = desk.session();
                          for (std::size_t index = 0; index < each.steps.size(); ++index) {
@@ -497,7 +537,7 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
         const auto cases = cases_of(directory, manifest->name);
         const std::string path = cases ? mcpplibs::os::fs::generic_utf8(cases->filename()) : manifest->entry;
         const std::string text = mcpplibs::os::fs::read(directory / mcpplibs::os::fs::from_utf8(path)).value_or("");
-        agent::cts::DesignProbe files{.make = [directory]() -> std::unique_ptr<agent::DesignSubject> { return std::make_unique<HostedDesign>(directory, true); },
+        agent::cts::DesignProbe files{.make = [directory, provided]() -> std::unique_ptr<agent::DesignSubject> { return std::make_unique<HostedDesign>(directory, true, provided); },
                                       .address = path,
                                       .property = "text",
                                       .value = agent::json_text(text + "\n// a line more\n"),
@@ -510,7 +550,7 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
     }
     // A domain's design, through the design suite: the node, property and value its cases name.
     if (manifest && manifest->role == Role::domain) {
-        agent::cts::DesignProbe design{.make = [directory]() -> std::unique_ptr<agent::DesignSubject> { return std::make_unique<HostedDesign>(directory); }};
+        agent::cts::DesignProbe design{.make = [directory, provided]() -> std::unique_ptr<agent::DesignSubject> { return std::make_unique<HostedDesign>(directory, false, provided); }};
         if (const auto cases = cases_of(directory, manifest->name))
             if (const auto read = load_cases(*cases)) {
                 design.address = read->address;
@@ -521,8 +561,8 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
     }
 }
 
-mlibs::cts::Tally check(const std::filesystem::path& directory) {
-    return mlibs::cts::tally([&] { declare({.directory = directory}); });
+mlibs::cts::Tally check(const std::filesystem::path& directory, std::vector<Provided> provided) {
+    return mlibs::cts::tally([&] { declare({.directory = directory, .provided = std::move(provided)}); });
 }
 
 std::string report(const mlibs::cts::Tally& tally, const std::filesystem::path& directory) {

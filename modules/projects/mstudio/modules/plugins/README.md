@@ -1,7 +1,8 @@
 # Meng Studio's plugins
 
-Plugins of the workbench written in the plugin framework (the design 2026-12-20 §17): each a directory of its own holding `<name>.plugin.xdef.ts`, found by `mstudio open --plugins modules/plugins` and checked by `mstudio plugin check`. They are no packages: a script plugin is its manifest, its catalog, its code and its views.
+Plugins of the workbench written in the plugin framework (the design 2026-12-20 §17): each a directory of its own holding `<name>.plugin.xdef.ts`, found by `mstudio open --plugins modules/plugins` and checked by `mstudio plugin check`. They are no packages: a script plugin is its manifest, its catalog, its code and its views; one that requires a domain (`requires: ["hanim.documents@^0.1"]`) carries `fixtures/`, the project its examples and cases are asked in.
 
 | Plugin | |
 |---|---|
 | [animation](animation) | `animation.timeline`: the timeline designer — a timeline's clips, each start and length dragged or typed, what plays at the area's moment; written live by an agent through the plugin's design |
+| [machine](machine) | `machine.designer`: the state machine designer — a machine's states and transitions as a graph, the active ones at the area's moment, its inputs tried live into the trial, each edit the machine's own request |

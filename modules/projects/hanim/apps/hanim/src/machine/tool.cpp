@@ -54,6 +54,36 @@ std::expected<Opened, std::string> open(const std::filesystem::path& path) {
     return Opened{std::string(std::move(*text)), std::move(*read_file)};
 }
 
+std::string condition_label(const Node& when) {
+    if (when.boolean()) return *when.boolean() ? "always" : "never";
+    if (when["all"]) return "all of …";
+    if (when["any"]) return "any of …";
+    if (const Node inner = when["not"]) return "not " + condition_label(inner);
+    const std::string input = when["input"].text().value_or("?");
+    if (when["fired"]) return input + " fired";
+    if (const auto is = when["is"].boolean()) return *is ? input : "not " + input;
+    for (const std::string_view op : {"==", "!=", "<", "<=", ">", ">="})
+        if (const auto value = when[op].number()) return std::format("{} {} {}", input, op, fixed(*value));
+    return "?";
+}
+// What takes a transition: its event, its condition, its wait ("on press when hovered after 0.4 s"; "always").
+std::string taken_label(const Node& transition) {
+    std::string out;
+    if (const auto on = transition["on"].text()) out += "on " + *on;
+    if (const Node when = transition["when"]) out += std::string(out.empty() ? "" : " ") + "when " + condition_label(when);
+    if (const auto after = transition["after"].number()) out += std::format("{}after {} s", out.empty() ? "" : " ", fixed(*after));
+    return out.empty() ? std::string("always") : out;
+}
+std::string transition_label(const Node& transition) {
+    const std::string taken = taken_label(transition);
+    return std::format("{} → {}{}", transition["from"].text().value_or("?"), transition["to"].text().value_or("?"), taken == "always" ? std::string() : " " + taken);
+}
+std::string write_label(const Node& write) {
+    const std::string at = fixed(write["at"].number().value_or(0));
+    if (const auto set = write["set"].text()) return std::format("{} s: {} = {}", at, *set, write["value"].dump());
+    if (const auto fire = write["fire"].text()) return std::format("{} s: fire {}", at, *fire);
+    return std::format("{} s: send {}", at, write["send"].text().value_or("?"));
+}
 // ── what the operations answer ──
 
 Json states_of(const Node& list) {
@@ -61,7 +91,10 @@ Json states_of(const Node& list) {
     for (const Node& state : list.items()) {
         Json one{{"name", state["name"].text().value_or("")}};
         if (state["parallel"].boolean().value_or(false)) one["parallel"] = true;
+        if (const auto initial = state["initial"].text()) one["initial"] = *initial;
+        if (const auto place = state["at"].items(); place.size() == 2) one["at"] = Json::array({place[0].number().value_or(0), place[1].number().value_or(0)});
         if (const auto source = state["play"]["source"].text()) one["plays"] = *source;
+        if (const auto length = state["play"]["length"].number()) one["length"] = *length;
         if (state["states"].is_array()) one["states"] = states_of(state["states"]);
         out.push_back(std::move(one));
     }
@@ -82,12 +115,20 @@ void check(Answer& answer, const std::filesystem::path& path) {
                           {"type", kind == sc::InputKind::boolean ? "boolean" : kind == sc::InputKind::number ? "number" : "trigger"}});
     }
     Json transitions = Json::array();
-    for (const sc::Transition& transition : chart.transitions())
-        transitions.push_back({{"from", transition.from.index == sc::root.index ? std::string("*") : std::string(chart.name(transition.from))},
-                               {"to", std::string(chart.name(transition.to))}});
+    const auto written = machine["transitions"].items();
+    for (std::size_t index = 0; index < chart.transitions().size(); ++index) {
+        const sc::Transition& transition = chart.transitions()[index];
+        Json one{{"from", transition.from.index == sc::root.index ? std::string("*") : std::string(chart.name(transition.from))},
+                 {"to", std::string(chart.name(transition.to))},
+                 {"label", index < written.size() ? transition_label(written[index]) : std::string()},
+                 {"taken", index < written.size() ? taken_label(written[index]) : std::string()},
+                 {"fade", opened->file.description->blends[index].fade.count()}};
+        transitions.push_back(std::move(one));
+    }
     Json layers = Json::array();
     for (const sc::StateId layer : opened->file.description->layers) layers.push_back(std::string(chart.name(layer)));
     answer.data(Json{{"ok", true},
+                     {"initial", machine["initial"].text().value_or(chart.children(sc::root).empty() ? std::string() : std::string(chart.name(chart.initial(sc::root))))},
                      {"states", states_of(machine["states"])},
                      {"inputs", std::move(inputs)},
                      {"transitions", std::move(transitions)},
@@ -209,31 +250,6 @@ DesignProperty property_of(std::string_view node, std::string_view name, ValueTy
     return out;
 }
 
-std::string condition_label(const Node& when) {
-    if (when.boolean()) return *when.boolean() ? "always" : "never";
-    if (when["all"]) return "all of …";
-    if (when["any"]) return "any of …";
-    if (const Node inner = when["not"]) return "not " + condition_label(inner);
-    const std::string input = when["input"].text().value_or("?");
-    if (when["fired"]) return input + " fired";
-    if (const auto is = when["is"].boolean()) return *is ? input : "not " + input;
-    for (const std::string_view op : {"==", "!=", "<", "<=", ">", ">="})
-        if (const auto value = when[op].number()) return std::format("{} {} {}", input, op, fixed(*value));
-    return "?";
-}
-std::string transition_label(const Node& transition) {
-    std::string out = std::format("{} → {}", transition["from"].text().value_or("?"), transition["to"].text().value_or("?"));
-    if (const auto on = transition["on"].text()) out += " on " + *on;
-    if (const Node when = transition["when"]) out += " when " + condition_label(when);
-    if (const auto after = transition["after"].number()) out += std::format(" after {} s", fixed(*after));
-    return out;
-}
-std::string write_label(const Node& write) {
-    const std::string at = fixed(write["at"].number().value_or(0));
-    if (const auto set = write["set"].text()) return std::format("{} s: {} = {}", at, *set, write["value"].dump());
-    if (const auto fire = write["fire"].text()) return std::format("{} s: fire {}", at, *fire);
-    return std::format("{} s: send {}", at, write["send"].text().value_or("?"));
-}
 std::size_t inside_count(const Node& node) { return node.is_array() ? node.size() : 0; }
 
 // Each state's address by its name (names are the chart's own, each once).
@@ -436,6 +452,7 @@ std::expected<std::vector<DesignProperty>, std::string> Machines::properties(std
         out.push_back(property_of(address, "parallel", ValueType::boolean, node["parallel"], true));
         out.push_back(property_of(address, "initial", ValueType::choice, node["initial"], true, names(node["states"])));
         out.push_back(property_of(address, "play", ValueType::json, node["play"], true));
+        out.push_back(property_of(address, "at", ValueType::vector, node["at"], true));
         if (const Node play = node["play"]; play.is_object()) {
             // What it plays, field by field.
             std::string sources = names(machine["sources"], "");

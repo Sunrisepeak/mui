@@ -2,7 +2,7 @@
 // suite"): the three roles' templates, and one an agent wrote, declared as mtest's conformance cases — every case
 // passed, or unsupported for what the template has not. Then the suite's teeth: a view without ids, a write that
 // says no undo, a write that does not take back what it changed, a plugin beyond its budget, each failing the case
-// that checks it; a manifest that does not read failing the first.
+// that checks it; a manifest that does not read failing the first; a requirement held only when it is provided.
 import std;
 import mstudio;
 import mstudio.plugin.cts;
@@ -98,6 +98,34 @@ static UTest cases{"mstudio.plugin.cts", [] {
         rewrite(broken / "broken.plugin.xdef.ts", R"(version: "0.1.0")", R"(version: "one")");
         const auto unread = plugin_cts::check(broken);
         expect(status(unread, "plugin.manifest") == "failed" && !unread.ok()) << unread.text();
+    };
+
+    "a plugin that requires another: refused, saying which, when nothing provides it; held over a copy of its fixtures when the tool does"_test = [] {
+        const auto directory = made(root() / "requiring", "reader", mstudio::Role::view);
+        rewrite(directory / "reader.plugin.xdef.ts", R"(version: "0.1.0",)", "version: \"0.1.0\",\n  requires: [\"keeper.store@^0.1\"],");
+        std::error_code error;
+        std::filesystem::create_directories(directory / "fixtures", error);
+        (void)mcpplibs::os::fs::write_atomic(directory / "fixtures" / "kept.txt", "kept");
+        const auto refused = plugin_cts::check(directory);
+        expect(status(refused, "plugin.activate") == "failed" && refused.text().contains("keeper.store@^0.1")) << refused.text();
+        mstudio::Manifest store;
+        store.name = "keeper.store";
+        store.version = {0, 1, 0};
+        store.role = mstudio::Role::service;
+        store.tier = mstudio::Tier::builtin;
+        store.effects = {"read"};
+        std::vector<std::string> seen;  // each case's project: what its copy of the fixtures holds
+        std::set<std::string> projects;
+        const auto held = plugin_cts::check(directory, {{.manifest = store, .make = [&](const std::filesystem::path& project) {
+                                                             seen.push_back(mcpplibs::os::fs::read(project / "kept.txt").value_or(""));
+                                                             projects.insert(mcpplibs::os::fs::utf8(project));
+                                                             return std::make_unique<mstudio::Plugin>();
+                                                         }}});
+        expect(held.ok() && status(held, "plugin.activate") == "passed") << held.text();
+        expect(!seen.empty() && std::ranges::all_of(seen, [](const std::string& text) { return text == "kept"; })) << "a copy of the fixtures";
+        expect(projects.size() > 1u && std::ranges::none_of(projects, [](const std::string& project) { return std::filesystem::exists(mcpplibs::os::fs::from_utf8(project)); }))
+            << "a copy a case, gone after it";
+        expect(std::filesystem::exists(directory / "fixtures" / "kept.txt")) << "the plugin's own fixtures untouched";
     };
 
     "an agent's plugin beyond its level: its writes refused, saying its author"_test = [] {

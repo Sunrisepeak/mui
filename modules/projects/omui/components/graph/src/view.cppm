@@ -104,4 +104,8 @@ private:
     mutable std::vector<parts::Label> labels_;
 };
 
+// Registers the graph editor with the runtime's registry, so view documents (a plugin's view) find it by its contract
+// name, `graph_editor`.
+void register_graph_editor();
+
 }  // namespace omui

@@ -113,7 +113,8 @@ using Error = mlibs::error::Error<Errc>;
 //         "bindings": [{ "property": "glow", "input": "hovered", "map": { "from": [0, 1], "to": [0, 8] } }],
 //         "trial": [{ "at": 0.5, "set": "hovered", "value": true }, { "at": 1.2, "fire": "press" }], "length": 2.5 } }
 //
-// The chart is mlibs.statechart's section; hanim adds a state's `play` (`source` by name, `speed`, `length`, `loop`),
+// The chart is mlibs.statechart's section; hanim adds a state's `play` (`source` by name, `speed`, `length`, `loop`)
+// and `at` (where a designer draws it, [x, y]: no meaning to the machine),
 // a transition's `fade` (seconds) and `ease`, the `layers` (compound states by name), the default `blend`, the
 // `bindings` (a `map`'s `from` and `to` stretches, an `ease` making it a curve, `clamp`; `both_ways`) and a `trial`:
 // writes at instants to try it by — what an editor plays and seeks.

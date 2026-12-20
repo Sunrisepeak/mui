@@ -89,6 +89,8 @@ export interface MachineState {
     initial?: string;
     states?: MachineState[];
     play?: Play;
+    /** Where a designer draws it: [x, y] (no meaning to the machine). */
+    at?: [number, number];
     doc?: string;
 }
 export interface MachineTransition {

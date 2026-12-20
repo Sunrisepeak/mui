@@ -84,6 +84,22 @@ struct Project {
     }
 };
 
+// hanim's documents as the designer requires them (`hanim.documents`): here the timelines alone, lent by the window.
+struct Lent final : mstudio::Plugin {
+    agent::Subject* subject = nullptr;
+    std::vector<agent::Subject*> subjects() override { return {subject}; }
+};
+mstudio::Manifest documents_manifest() {
+    mstudio::Manifest manifest;
+    manifest.name = "hanim.documents";
+    manifest.version = {0, 1, 0};
+    manifest.role = mstudio::Role::domain;
+    manifest.tier = mstudio::Tier::builtin;
+    manifest.design = std::string(agent::design_protocol);
+    manifest.effects = {"read", "reversible"};
+    return manifest;
+}
+
 // The workbench's window over the project: hanim's timelines designed, the designer in an area showing `promo` at 1 s.
 struct Window {
     std::vector<agent::Subject*> held;
@@ -105,6 +121,12 @@ struct Window {
 
     // `designer`: the layout's one area is the designer showing `promo` (else an outline: nothing opens a timeline).
     explicit Window(const Project& project, bool designer = true) : timelines(project.root) {
+        host.add_builtin(documents_manifest(), [this](const mstudio::Manifest&) {
+            auto made = std::make_unique<Lent>();
+            made->subject = &timelines;
+            return made;
+        });
+        expect(fatal(host.enable("hanim.documents").has_value()));
         const auto name = host.discover_plugin(project.plugin);
         expect(fatal(name.has_value())) << (name ? "" : mstudio::to_text(name.error()));
         mstudio::Layout layout;
@@ -119,8 +141,8 @@ struct Window {
         (void)host.enable(*name);
         if (designer) expect(fatal(host.find(*name)->state == mstudio::PluginState::active)) << "an area that opens a timeline activates it once it is enabled";
         design = std::make_unique<mstudio::PluginDesign>(host, *name);
-        held = {workbench.get(), &timelines};
-        std::ranges::copy(host.subjects(), std::back_inserter(held));
+        held = {workbench.get()};
+        std::ranges::copy(host.subjects(), std::back_inserter(held));  // the timelines among them, through the lent plugin
         studio = std::make_unique<editors::Studio>(*workbench, std::vector<agent::Subject*>{&timelines});
         editors::attach(*studio, headless.runtime());
         headless.mount("main", editors::window(*studio));

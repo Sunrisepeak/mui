@@ -12,6 +12,7 @@ import hanim.studio;
 import hanim.timeline.tool;
 import hanim.machine.tool;
 import mstudio.assets;
+import mstudio.plugin.cts;
 
 namespace mstudio::cli {
 
@@ -69,6 +70,11 @@ Manifest animation_manifest() {
 }
 
 }  // namespace
+
+std::vector<plugin::cts::Provided> project_plugins() {
+    return {{.manifest = animation_manifest(), .make = [](const std::filesystem::path& project) -> std::unique_ptr<Plugin> { return std::make_unique<AnimationDomain>(project); }},
+            {.manifest = assets_manifest(), .make = [](const std::filesystem::path& project) -> std::unique_ptr<Plugin> { return std::make_unique<AssetsPlugin>(project); }}};
+}
 
 int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err) {
     const std::filesystem::path dir = mcpplibs::os::fs::from_utf8(arguments.value("dir").value_or("."));

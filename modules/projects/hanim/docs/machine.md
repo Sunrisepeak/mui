@@ -26,6 +26,7 @@ A machine is data: `{ "$format": "machine@1", "machine": { … } }`, written by 
 |---|---|---|
 | `sources` | machine | the names states play, in the order a host counts them; from the plays when absent |
 | `play` | state | `{ source, speed, length, loop }` |
+| `at` | state | `[x, y]`: where a designer draws it (no meaning to the machine) |
 | `fade`, `ease` | transition | its crossfade; the machine's `blend` when absent |
 | `layers`, `blend` | machine | compound states that crossfade; the default crossfade |
 | `bindings` | machine | `{ property, input, map: { from, to, ease, clamp }, both_ways }` |
@@ -35,4 +36,4 @@ A machine is data: `{ "$format": "machine@1", "machine": { … } }`, written by 
 
 ## The subject `machine`
 
-The `hanim` command serves machines as the subject `machine` (`apps/hanim/machine.ops.xdef.ts`): `machine.check`, `machine.at` (the active states, each source's place and weight, the inputs, the bound properties at a moment of the trial), and `machine.set`, `insert`, `remove`, `move` at a JSON pointer or a designed node, every edit read whole before it is written. Over a directory it is a designed subject (meng.agent.design@1): inputs, nested states, transitions, bindings and the trial are nodes with typed properties; a machine's time is its trial's, a span each time a state is active. The design service's suite holds it (`apps/hanim/tests/machine_tool_test.cpp`), and Meng Studio's generic editor opens it through hanim's domain plugin.
+The `hanim` command serves machines as the subject `machine` (`apps/hanim/machine.ops.xdef.ts`): `machine.check`, `machine.at` (the active states, each source's place and weight, the inputs, the bound properties at a moment of the trial), and `machine.set`, `insert`, `remove`, `move` at a JSON pointer or a designed node, every edit read whole before it is written. Over a directory it is a designed subject (meng.agent.design@1): inputs, nested states, transitions, bindings and the trial are nodes with typed properties; a machine's time is its trial's, a span each time a state is active. The design service's suite holds it (`apps/hanim/tests/machine_tool_test.cpp`), and Meng Studio's generic editor opens it through hanim's domain plugin. `machine.check` gives each state its `at` and length, each transition what takes it (`taken`: its event, condition and wait) and its fade, what Meng Studio's state machine designer (`modules/plugins/machine`) draws.

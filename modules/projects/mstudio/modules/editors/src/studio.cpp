@@ -12,6 +12,7 @@ import openas;
 import omui.viewdoc;
 import omui.lang.ts;
 import omui.ui.base;
+import omui.ui.graph;
 import mcpplibs.os;
 
 namespace mstudio::editors {
@@ -329,9 +330,12 @@ void Studio::unserve() {
 void Studio::serve(omui::Services& services) {
     impl_->services = &services;
     impl_->serve_subjects(subjects());
-    // The components a plugin's view document names: the base set, found by name.
+    // The components a plugin's view document names: the base set and the editors' own widgets, found by name.
     static std::once_flag registered;
-    std::call_once(registered, [] { omui::register_base_components(); });
+    std::call_once(registered, [] {
+        omui::register_base_components();
+        omui::register_graph_editor();
+    });
     // `studio.write`: what a plugin's view writes — a property the design service gives for a node, with a new value,
     // sent as the person's request (the write the property names, nothing else: a view cannot send another request
     // as the person). The person at the window only.

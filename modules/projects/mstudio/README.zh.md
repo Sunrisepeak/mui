@@ -50,9 +50,13 @@ mount("main", App());
 
 | 包 | 标注 | 是什么 |
 |---|---|---|
+| `mstudio`（本目录的 `src/`） | 预览 | 核心，不依赖 omui：插件的清单（`plugin@1`）、工作台的布局（`workbench@1`）与插件的用例（`cases@1`），用 `mstudio/define` 声明；新插件的模板；插件宿主、工作台与它的目录（[设计](docs/design.md)） |
+| [mstudio.plugin.cts](modules/plugin/cts) | 预览 | 插件套件：清单、经判定的操作、无头的命令、撤销逐字节还原、视图的显式 ID、预算、重载后的状态、作者的档位、插件的用例、领域的设计；`mstudio plugin check` 运行它 |
+| [mstudio.editors](modules/editors) | 预览 | 设计服务之上的通用编辑器（大纲、预览）与工作台的窗口；`mstudio open` 在一个项目上打开它（[设计](docs/design.md#the-editors-and-the-window-mstudioeditors)） |
+| [mstudio.assets](modules/assets) | 预览 | 项目的资产：`asset@1` 描述、历史旁的内容寻址存储、可重放到相同字节的图片与字体导入、资产浏览器 |
 | [mstudio.designer](designer) | 预览 | 设计器：`design.*` 与它的目录、历史、预览与变体、时间线、演出；填上 omui 的设计器槽并通过它的套件 |
 | [mstudio.workspace](workspace) | 实验 | 跨领域的 Live Design：界面与动画的文档在一个工作区、一份历史里 |
-| [mstudio.cli](tools/cli) | 预览 | 命令 `mstudio`：`design sync`、`design film`、`agent`、`mcp` |
+| [mstudio.cli](tools/cli) | 预览 | 命令 `mstudio`：`open`、`plugin new`、`plugin check`、`plugin dev`、`design sync`、`design film`、`agent`、`mcp` |
 | [mstudio.player](tools/player) | 预览 | 开发播放器：链接了设计器的 omui 播放器（`mstudio-player --manifest DIR --dev`） |
 | [mstudio.devhost](tools/devhost) | 稳定 | C++ 应用的开发宿主（`mstudio-devhost --project DIR`） |
 | [mstudio.example.live_design](examples/live-design) | 稳定 | Agent 现场设计的订阅设置页（[examples](examples/README.md)） |
@@ -65,7 +69,8 @@ mount("main", App());
 
 ### 已知局限
 
-- **工作台还没有做**（专用）：D-151 与 D-160 的多 Agent 画布、历史浏览与回放编辑器还不在这里。
+- **工作台只有一个窗口**（专用）：画布首页、区域与停靠、原地切换编辑器类型；多窗口与分离窗口还没有。
+- **还没有的**（专用）：曲线、关键帧与三维视口编辑器；历史浏览与回放编辑；动画、状态机、公式、三维与骨骼设计器；远程协作；外部服务档；Web 版；打包与分发。
 
 ## 在系统里的位置
 

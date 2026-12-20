@@ -52,6 +52,7 @@ The workbench's plugins are made, checked and served from the same command (the 
 |---|---|---|
 | `mstudio` (this directory's `src/`) | preview | The core, without omui: plugins' manifests (`plugin@1`), the workbench's layout (`workbench@1`) and a plugin's cases (`cases@1`), declared with `mstudio/define`; a new plugin's template; the plugin host, the workbench and its catalog as the design's slices arrive ([design](docs/design.md)) |
 | [mstudio.plugin.cts](modules/plugin/cts) | preview | The plugin suite: manifest, decided operations, commands headless, undo byte for byte, views' explicit ids, budget, state across a reload, the author's level, the plugin's cases, a domain's design; `mstudio plugin check` runs it |
+| [mstudio.assets](modules/assets) | preview | A project's assets: `asset@1` descriptions, a content-addressed store beside the history, image and font importers that replay to the same bytes, the asset browser |
 | [mstudio.editors](modules/editors) | preview | The generic editors over the design service — the outline, the preview — and the workbench's window; `mstudio open` shows it on a project ([design](docs/design.md#the-editors-and-the-window-mstudioeditors)) |
 | [mstudio.designer](designer) | preview | The designer: `design.*` and its catalog, the history, previews and variants, the timeline, the show; it fills omui's designer slot and passes its suite |
 | [mstudio.workspace](workspace) | experimental | Live Design across domains: an interface's and an animation's documents in one workspace under one history |
@@ -68,7 +69,8 @@ Preview. The designer passes omui's designer slot suite on TypeScript (an edit o
 
 ### Known limitations
 
-- **The workbench is not built** (specialised): the multi-agent canvas, the history browser and the replay editor of D-151 and D-160 are not yet here.
+- **The workbench has one window** (specialised): a canvas home, areas and docking, editor types switched in place; separate and detached windows are not here yet.
+- **Not yet here** (specialised): the curve, keyframe and 3D viewport editors; the history browser and the replay editor; the animation, state machine, formula, 3D and skeleton designers; remote collaboration; the external service tier; the Web edition; packaging and distribution.
 
 ## In the system
 

@@ -12,7 +12,8 @@ This repository's open tasks and reds, at most 200 lines; a row a task (at most 
 | AG2 work presentation (D-283) | done | after each design commit a ring 4 px outside each changed node (≤ 12), the frame after the edit's, gone after 0.6 s, never queued; `design.feedback {on}`. Edit to pixels: 1 frame off, 1 on (`designer_test`) |
 | AG3 the show in the page; the site's first screen | acceptance met (steps 1–7); a side by side owed | `design.show`; a replay played as its show; a beat paced by its measured motion. The site: 13.7 s, 66% still → 21.5 s, 24% (held ≤ 30%); held while unseen. Owed: a named side by side |
 | AG4 a show as a film; its sound; the promo on the same path | in progress (steps 1–2) | `omui::film_show`, `--film-show`: the film's frame at t is the page's, every frame to the byte; its sound in the timeline (WebM 2,359,853 B with, 1,962,396 without). Next: the promo, `eval animate` |
-| The workbench (D-151, D-160) | open | the multi-agent canvas, agents' pointers and claims, the history browser, the replay editor and export: not yet built |
+| AG10 the editor foundation, the workbench and plugins (D-329–D-355) | done (2026-12-20) | one window: a canvas home, areas and docking, editor types switched in place; the generic editors (outline, properties, preview, timeline, operations, source, history, participants, activity); plugins built in and scripted with `mstudio plugin new`, `dev`, `check`; assets. Three agents at 119.9 fps, 0 of 2396 refreshes missed; cold start 3 of 3 |
+| The workbench's next parts | open | separate and detached windows; the history browser and the replay editor; the curve, keyframe and 3D viewport editors; the designers for animation, state machines, formulas, 3D and skeletons; remote collaboration |
 
 ## Reds
 

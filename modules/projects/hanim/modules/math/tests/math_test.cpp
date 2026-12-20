@@ -184,4 +184,16 @@ UTest cases{"hanim.math", [] {
         for (const auto code : {math::MathError::empty_range, math::MathError::too_many_ticks, math::MathError::not_finite, math::MathError::budget})
             expect(!math::describe(code).way.empty() && math::describe(code).name.starts_with("hanim.math."));
     };
+    "a function of x read from text, and a refusal at its character"_test = [] {
+        const auto wave = math::function_of("3*sin(x)*exp(-0.08*x^2)");
+        expect(fatal(wave.has_value()));
+        for (const double x : {-2.0, 0.0, 0.7, 3.0}) expect(std::abs((*wave)(x) - 3 * std::sin(x) * std::exp(-0.08 * x * x)) < 1e-12) << x;
+        const auto implicit = math::function_of("2x + (x+1)(x-1) - -x^2");
+        expect(fatal(implicit.has_value()));
+        expect(eq((*implicit)(3.0), 2 * 3.0 + 4.0 * 2.0 + 9.0)) << "2x, a product of parentheses, and -x^2 as -(x^2)";
+        expect(eq((*math::function_of("pi"))(0.0), pi));
+        const auto refused = math::function_of("sin(x");
+        expect(!refused && refused.error().code == math::MathError::expression && refused.error().where.contains("character 5")) << (refused ? "" : refused.error().where);
+        expect(!math::function_of("cot(x)") && !math::function_of("x +") && !math::function_of(""));
+    };
 }};

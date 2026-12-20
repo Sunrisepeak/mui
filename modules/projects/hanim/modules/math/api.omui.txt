@@ -47,9 +47,11 @@ namespace hanim::math {
     double width = 2;
     double head = 7;
   };
-  enum class MathError : std::uint8_t { empty_range, too_many_ticks, not_finite, budget };
+  enum class MathError : std::uint8_t { empty_range, too_many_ticks, not_finite, budget, expression };
   [[nodiscard]] constexpr mlibs::error::Description describe(MathError error) noexcept;
   using MathFailure = mlibs::error::Error<MathError>;
+  using Function = std::function<double(double)>;
+  [[nodiscard]] std::expected<Function, MathFailure> function_of(std::string_view text);
   [[nodiscard]] std::expected<ObjectDescription, MathFailure> axes(const Plane& plane, AxesOptions options = {…});
   [[nodiscard]] std::expected<ObjectDescription, MathFailure> number_line(Range range, Vec2 start, double length, NumberLineOptions options = {…});
   [[nodiscard]] std::expected<ObjectDescription, MathFailure> number_plane(const Plane& plane, PlaneOptions options = {…});
@@ -70,6 +72,7 @@ namespace hanim::math {
     Rgba ink{…};
     double outline = 1.5;
     mlibs::text::math::Style style = mlibs::text::math::Style::display;
+    std::string root = "formula";
   };
   struct Typeset {
     mlibs::text::math::Formula tree;
@@ -80,7 +83,7 @@ namespace hanim::math {
   enum class FormulaError : std::uint8_t { no_font, parse, layout, outline, no_stroke, not_found };
   [[nodiscard]] constexpr mlibs::error::Description describe(FormulaError error) noexcept;
   using FormulaFailure = mlibs::error::Error<FormulaError>;
-  [[nodiscard]] std::string term_part(std::string_view address);
+  [[nodiscard]] std::string term_part(std::string_view address, std::string_view root = "formula");
   [[nodiscard]] std::expected<Typeset, FormulaFailure> typeset(std::string_view latex, FormulaFont font, FormulaOptions options = {…});
   [[nodiscard]] Typeset placed_at(Typeset formula, Vec2 origin);
   [[nodiscard]] std::vector<std::string> terms(const Typeset& formula);

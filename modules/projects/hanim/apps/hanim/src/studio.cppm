@@ -40,10 +40,28 @@ struct Problem {
 using Problems = std::vector<Problem>;
 [[nodiscard]] std::string to_text(const Problems& problems);
 
-enum class ShapeKind : std::uint8_t { rect, circle, ellipse, polygon, star, path };
+enum class ShapeKind : std::uint8_t { rect, circle, ellipse, polygon, star, path, formula, graph };
+// A graph's numbers along an axis: from, to, a tick every step.
+struct GraphRange {
+    double from = -5, to = 5, step = 1;
+};
+// A function drawn on a graph: y of x (hanim.math's function_of reads it), and its colour.
+struct GraphFunction {
+    std::string y;
+    Rgba color{0.98f, 0.82f, 0.25f, 1};
+};
+struct GraphSpec {
+    GraphRange x{-5, 5, 1}, y{-3, 3, 1};
+    Vec2 size{400, 240};                   // the plane's box, from the object's origin (its top left)
+    std::vector<GraphFunction> functions;
+    bool grid = false;                     // a number plane's grid under the axes
+};
 // A shape about its object's origin, in pixels: a rectangle (size, corner
 // radius), a circle (radius), an ellipse (radii), a polygon (points), a star
-// (points, outer and inner radius), a path (SVG path data, its own coordinates).
+// (points, outer and inner radius), a path (SVG path data, its own coordinates);
+// a formula (LaTeX, set by mlibs.text's math in Latin Modern Math, its origin the
+// start of its baseline: a part a term, `shape.<address>`); a graph (axes or a
+// number plane and functions of x, hanim.math's: parts `shape.axes…`, `shape.function.<k>`).
 struct ShapeSpec {
     ShapeKind kind = ShapeKind::rect;
     Vec2 size{};                // rect: width, height; ellipse: the two radii
@@ -51,7 +69,9 @@ struct ShapeSpec {
     double inner = 0;           // star: inner radius
     int count = 5;              // star: its points
     std::vector<Vec2> points;   // polygon
-    std::string data;           // path: SVG path data (one contour or several)
+    std::string data;           // path: SVG path data (one contour or several); formula: its LaTeX
+    double font_size = 48;      // formula: pixels an em
+    GraphSpec graph;            // graph
 };
 struct ObjectSpec {
     std::string id;

@@ -1,6 +1,6 @@
 # hanim.studio examples
 
-Twenty animations to take away: each a document (`<name>.animation.xdef.json`) composed from hanim's recipe library, checked and drawn by the tests (`studio_test`: each reads, opens, has an end and moves through it). Copy one, change its shapes and timings, check it with `hanim document.check --file …`, look at it with `hanim document.render --file … --out … --frames 8`. Each strip is that command's output.
+Twenty-two animations to take away: each a document (`<name>.animation.xdef.json`) composed from hanim's recipe library, checked and drawn by the tests (`studio_test`: each reads, opens, has an end and moves through it). Copy one, change its shapes and timings, check it with `hanim document.check --file …`, look at it with `hanim document.render --file … --out … --frames 8`. Each strip is that command's output.
 
 ### attention-button
 
@@ -37,6 +37,18 @@ A field refuses its input: it shakes and tints, a hint slides in, the caret blin
 A warning zooms in and flashes three times (`zoom_in`, `flash`).
 
 ![flash-alert](media/flash-alert.strip.png)
+
+### formula-morph
+
+Two formulas appear, then change by structure: x² becomes x³ with only its exponent moving, a/b becomes a/(b+c) with its bar stretching and the new terms fading in where they stand (`formula` shapes, `fade_in`, `morph`).
+
+![formula-morph](media/formula-morph.strip.png)
+
+### graph-wave
+
+A number plane with two functions of x drawn on it, y = 3 sin x · e^(−0.08x²) and y = x/2, fades in and nudges (`graph` shape, `fade_in`, `nudge`).
+
+![graph-wave](media/graph-wave.strip.png)
 
 ### idle-cloud
 

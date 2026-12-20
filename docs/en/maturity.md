@@ -23,11 +23,11 @@ A capability below its package's label is marked in its project's feature table 
 | examples | 11 | 0 | 0 |
 | magent | 4 | 0 | 0 |
 | build plugins (mcpp) | 1 | 0 | 0 |
-| mstudio | 2 | 5 | 1 |
+| mstudio | 2 | 6 | 1 |
 | oweb | 0 | 5 | 0 |
 | works (showcase) | 0 | 11 | 5 |
 | site | 0 | 2 | 0 |
-| repository tests | 6 | 2 | 0 |
+| repository tests | 7 | 2 | 0 |
 | repository tools | 1 | 0 | 0 |
 
 ### omui
@@ -233,6 +233,7 @@ A capability below its package's label is marked in its project's feature table 
 |---|---|---|
 | `mstudio` | [modules/projects/mstudio](../../modules/projects/mstudio) | preview |
 | `mstudio.designer` | [modules/projects/mstudio/designer](../../modules/projects/mstudio/designer) | preview |
+| `mstudio.editors` | [modules/projects/mstudio/modules/editors](../../modules/projects/mstudio/modules/editors) | preview |
 | `mstudio.workspace` | [modules/projects/mstudio/workspace](../../modules/projects/mstudio/workspace) | experimental |
 | `mstudio.cli` | [modules/projects/mstudio/tools/cli](../../modules/projects/mstudio/tools/cli) | preview |
 | `mstudio.devhost` | [modules/projects/mstudio/tools/devhost](../../modules/projects/mstudio/tools/devhost) | stable |
@@ -285,6 +286,7 @@ A capability below its package's label is marked in its project's feature table 
 | `showcase.bench` | [tests/bench](../../tests/bench) | stable |
 | `showcase.bench.competitors` | [tests/bench/competitors](../../tests/bench/competitors) | stable |
 | `showcase.bench.competitors.apps` | [tests/bench/competitors/apps](../../tests/bench/competitors/apps) | stable |
+| `showcase.bench.formula` | [tests/bench/competitors/formula](../../tests/bench/competitors/formula) | stable |
 | `omui.size.terminal` | [tests/size/terminal](../../tests/size/terminal) | preview |
 | `omui.size.terminal-agent` | [tests/size/terminal-agent](../../tests/size/terminal-agent) | preview |
 | `omui.size.yard` | [tests/size/yard](../../tests/size/yard) | stable |

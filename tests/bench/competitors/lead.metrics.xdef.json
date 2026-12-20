@@ -104,6 +104,19 @@
       "doc": "--- hanim: Lottie-like playback, native CPU ----------------------------------"
     },
     {
+      "project": "hanim",
+      "id": "playback.formula-morph.median_ms",
+      "about": "x² + 1 → x³ + 1 over one second at 60 frames a second, 854 × 480, one CPU thread, the formula 264 px wide: hanim (mlibs.text's layout, hanim.math's structural match, mrender) against Manim's Cairo renderer playing TransformMatchingTex; the frame's time from one frame to the next (Manim: interpolated, drawn, read back; hanim: sought, recorded, drawn), setting the formulas apart",
+      "better": "lower",
+      "key": "formula-morph",
+      "field": "median_ms",
+      "ours": "hanim",
+      "competitors": [
+        "manim"
+      ],
+      "status": "measured"
+    },
+    {
       "project": "mrender",
       "id": "raster.fills-1000.median_ms",
       "about": "1000 translucent blobs of six cubics",

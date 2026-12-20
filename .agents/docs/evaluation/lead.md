@@ -1,6 +1,6 @@
 # 领先度（lead）
 
-由 `lead docs` 从台账生成（2026-11-27）。判定规则见第二部分方案 §2.2。
+由 `lead docs` 从台账生成（2026-12-20）。判定规则见第二部分方案 §2.2。
 
 ## 指标
 
@@ -14,6 +14,7 @@
 | hanim | motion.playback.ms | — | rive, lottie-web | — | planned |
 | hanim | motion.gpu.morph-1m.ms | — | hanim-cpu | — | unverified |
 | hanim | playback.lottie-200.median_ms | hanim 2.099 | thorvg 1.666 | 0.79× [0.79, 0.80] | behind |
+| hanim | playback.formula-morph.median_ms | hanim 0.114 | manim 0.948 | 13.33× [8.24, 13.62] | ahead |
 | mrender | raster.fills-1000.median_ms | mrender 18.158 | skia 23.147 | 1.27× [1.25, 1.28] | ahead |
 | mrender | raster.gradients-200.median_ms | mrender 11.723 | skia 11.632 | 0.99× [0.99, 1.00] | par |
 | mrender | raster.small-5000.median_ms | mrender 3.867 | resvg 12.905 | 3.35× [3.34, 3.38] | ahead |

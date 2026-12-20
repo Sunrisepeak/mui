@@ -5,6 +5,9 @@
 module hanim.studio;
 
 import std;
+import mlibs.text;
+import mlibs.text.harfbuzz;
+import hanim.math;
 
 namespace hanim::studio {
 
@@ -37,6 +40,9 @@ std::expected<std::pair<std::vector<Contour>, double>, std::string> contour_of(c
     std::vector<ShapeSegment> segments;
     double bottom = 0;
     switch (shape.kind) {
+    case ShapeKind::path:
+    case ShapeKind::formula:
+    case ShapeKind::graph: return std::unexpected(std::string("not one contour: an object of many parts"));
     case ShapeKind::rect: {
         const double w = shape.size.x / 2, h = shape.size.y / 2, r = shape.radius, k = r * (1 - circle_handle);
         bottom = h;
@@ -82,12 +88,71 @@ std::expected<std::pair<std::vector<Contour>, double>, std::string> contour_of(c
     return std::pair{std::vector<Contour>{std::move(*contour)}, bottom};
 }
 
+// The collection formulas are set in: Latin Modern Math beside the program (mlibs.text.fonts.math deploys it into
+// fonts/), read once.
+std::expected<math::FormulaFont, std::string> formula_font() {
+    static mlibs::text::FontCollection fonts{mlibs::text::harfbuzz::shaper()};
+    static const std::expected<mlibs::text::FaceId, std::string> face = []() -> std::expected<mlibs::text::FaceId, std::string> {
+        const auto file = mlibs::text::FontCollection::default_file("latinmodern-math.otf");
+        if (!file) return std::unexpected(std::string("no latinmodern-math.otf in the program's fonts/ (a program that sets formulas depends on mlibs.text.fonts.math)"));
+        return fonts.add_file(*file);
+    }();
+    if (!face) return std::unexpected(face.error());
+    return math::FormulaFont{&fonts, *face};
+}
+
+// A formula object's typesetting: its root `shape`, its terms `shape.<address>`, from the origin.
+std::expected<math::Typeset, std::string> typeset_of(const ObjectSpec& spec) {
+    const auto font = formula_font();
+    if (!font) return std::unexpected(font.error());
+    auto made = math::typeset(spec.shape.data, *font,
+                              {.size = spec.shape.font_size, .origin = {0, 0}, .ink = spec.fill.value_or(Rgba{1, 1, 1, 1}), .outline = 0, .root = "shape"});
+    if (!made) return std::unexpected(std::format("{}: {}", math::describe(made.error().code).text, made.error().where));
+    return std::move(*made);
+}
+
+// A graph object: its root `shape`, under it the axes (or a number plane) and each function's graph, the plane's
+// box from the object's origin.
+std::expected<ObjectDescription, std::string> graph_of(const ObjectSpec& spec) {
+    const GraphSpec& graph = spec.shape.graph;
+    const math::Plane plane{.x = {graph.x.from, graph.x.to, graph.x.step}, .y = {graph.y.from, graph.y.to, graph.y.step}, .corner = {0, 0}, .size = graph.size};
+    math::AxesOptions axes_options;
+    if (spec.stroke) axes_options.line = {spec.stroke->color, spec.stroke->width};
+    auto base = graph.grid ? math::number_plane(plane, {.axes = axes_options}) : math::axes(plane, axes_options);
+    if (!base) return std::unexpected(std::string(math::describe(base.error().code).text));
+    ObjectDescription out{{PartDescription{.id = "shape"}}};
+    const auto adopt = [&](ObjectDescription made, const std::string& prefix) {
+        const std::string root = made.parts.empty() ? std::string() : made.parts.front().id;
+        for (auto& part : made.parts) {
+            const bool is_root = part.id == root;
+            part.id = is_root ? std::format("shape.{}", prefix) : std::format("shape.{}.{}", prefix, part.id);
+            part.parent = is_root ? std::string("shape") : part.parent == root ? std::format("shape.{}", prefix) : std::format("shape.{}.{}", prefix, part.parent);
+            out.parts.push_back(std::move(part));
+        }
+    };
+    adopt(std::move(*base), graph.grid ? "plane" : "axes");
+    for (std::size_t index = 0; index < graph.functions.size(); ++index) {
+        auto function = math::function_of(graph.functions[index].y);
+        if (!function) return std::unexpected(function.error().where);
+        math::CurveOptions options;
+        options.curve.colour = graph.functions[index].color;
+        auto drawn = math::function_graph(plane, *function, options);
+        if (!drawn) return std::unexpected(std::format("functions/{}: {}", index, math::describe(drawn.error().code).text));
+        adopt(std::move(*drawn), std::format("function.{}", index));
+    }
+    return out;
+}
+
 // The objects a step animates (a morph's target is not one).
 void animated(const StepSpec& step, std::set<std::string>& out) {
     if (!step.object.empty()) out.insert(step.object);
     if (!step.with.empty()) out.insert(step.with);
     for (const auto& id : step.objects) out.insert(id);
     for (const auto& item : step.items) animated(item, out);
+}
+void morphs(const StepSpec& step, std::vector<const StepSpec*>& out) {
+    if (step.kind == StepKind::morph) out.push_back(&step);
+    for (const auto& item : step.items) morphs(item, out);
 }
 void dropped(const StepSpec& step, std::set<std::string>& out) {
     if (step.kind == StepKind::drop || step.kind == StepKind::drop_in) out.insert(step.object);
@@ -171,18 +236,33 @@ struct Builder {
     }
 };
 
-// The box a part's geometry covers once placed by its transform.
-std::pair<Vec2, Vec2> bounds_of(const FrameView& frame, std::size_t part) {
-    const auto m = frame.parts[part].local.matrix();
+// The box an object's geometry covers on the stage: each part's contours placed by its transform and its parents'.
+std::pair<Vec2, Vec2> bounds_of(const FrameView& frame, std::size_t) {
+    using Matrix = std::array<double, 6>;
+    const auto compose = [](const Matrix& outer, const Matrix& inner) {
+        return Matrix{outer[0] * inner[0] + outer[2] * inner[1], outer[1] * inner[0] + outer[3] * inner[1],
+                      outer[0] * inner[2] + outer[2] * inner[3], outer[1] * inner[2] + outer[3] * inner[3],
+                      outer[0] * inner[4] + outer[2] * inner[5] + outer[4], outer[1] * inner[4] + outer[3] * inner[5] + outer[5]};
+    };
+    std::vector<Matrix> world(frame.parts.size());
     Vec2 low{std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity()};
     Vec2 high{-low.x, -low.y};
-    for (const auto& cubic : frame.cubics)
-        for (const double parameter : {0.0, 0.25, 0.5, 0.75, 1.0}) {
-            const Vec2 local = cubic.point(parameter);
-            const Vec2 placed{m[0] * local.x + m[2] * local.y + m[4], m[1] * local.x + m[3] * local.y + m[5]};
-            low = {std::min(low.x, placed.x), std::min(low.y, placed.y)};
-            high = {std::max(high.x, placed.x), std::max(high.y, placed.y)};
+    for (std::size_t part = 0; part < frame.parts.size(); ++part) {
+        const auto& info = frame.parts[part].info;
+        const Matrix local = frame.parts[part].local.matrix();
+        world[part] = info.parent < part ? compose(world[info.parent], local) : local;
+        const Matrix& m = world[part];
+        for (std::size_t contour = info.first_contour; contour < info.first_contour + info.contour_count && contour < frame.contours.size(); ++contour) {
+            const auto& range = frame.contours[contour];
+            for (std::size_t at = range.first_cubic; at < range.first_cubic + range.cubic_count && at < frame.cubics.size(); ++at)
+                for (const double parameter : {0.0, 0.25, 0.5, 0.75, 1.0}) {
+                    const Vec2 point = frame.cubics[at].point(parameter);
+                    const Vec2 placed{m[0] * point.x + m[2] * point.y + m[4], m[1] * point.x + m[3] * point.y + m[5]};
+                    low = {std::min(low.x, placed.x), std::min(low.y, placed.y)};
+                    high = {std::max(high.x, placed.x), std::max(high.y, placed.y)};
+                }
         }
+    }
     if (low.x > high.x) return {{}, {}};
     return {low, high};
 }
@@ -276,20 +356,75 @@ std::expected<Studio, Problems> Studio::open(const Document& document) {
     Problems problems;
     std::map<std::string, ObjectRef> refs;
     std::map<std::string, Rgba> fills;
+    // Formulas morphed into formulas are made as their match (hanim.math): the same parts at both ends, by structure.
+    std::map<std::string, std::size_t> index_of;
+    for (std::size_t index = 0; index < document.objects.size(); ++index) index_of.emplace(document.objects[index].id, index);
+    std::map<std::string, ObjectDescription> matched;
+    std::map<std::string, std::string> partner;
+    std::vector<const StepSpec*> morph_steps;
+    morphs(document.program, morph_steps);
+    for (const StepSpec* step : morph_steps) {
+        if (!index_of.contains(step->object) || !index_of.contains(step->into)) continue;
+        const auto& from = document.objects[index_of.at(step->object)];
+        const auto& into = document.objects[index_of.at(step->into)];
+        const bool from_formula = from.shape.kind == ShapeKind::formula, into_formula = into.shape.kind == ShapeKind::formula;
+        if (from_formula != into_formula) {
+            problems.push_back({step->where, "a formula morphs into a formula (their terms correspond by structure), a shape into a shape"});
+            continue;
+        }
+        if (!from_formula) continue;
+        const auto taken = [&](const std::string& id, const std::string& other) { return partner.contains(id) && partner.at(id) != other; };
+        if (taken(from.id, into.id) || taken(into.id, from.id)) {
+            problems.push_back({step->where, "a formula morphs with one other formula: make a copy for another"});
+            continue;
+        }
+        if (partner.contains(from.id)) continue;
+        auto start = typeset_of(from), end = typeset_of(into);
+        if (!start || !end) {
+            problems.push_back({std::format("/objects/{}/shape", index_of.at(start ? into.id : from.id)), start ? end.error() : start.error()});
+            continue;
+        }
+        auto pair = math::match(*start, *end);
+        if (!pair) {
+            problems.push_back({step->where, std::string(math::describe(pair.error().code).text)});
+            continue;
+        }
+        partner[from.id] = into.id, partner[into.id] = from.id;
+        matched[from.id] = std::move(pair->from);
+        matched[into.id] = std::move(pair->to);
+    }
     for (std::size_t index = 0; index < document.objects.size(); ++index) {
         const auto& spec = document.objects[index];
         const std::string where = std::format("/objects/{}", index);
+        const Transform2D placed{.tx = spec.at.x, .ty = spec.at.y, .sx = spec.scale.x, .sy = spec.scale.y, .rotate = spec.rotation};
+        if (spec.shape.kind == ShapeKind::formula || spec.shape.kind == ShapeKind::graph) {
+            // Many parts: its root `shape` stands where the object does, the others inside it.
+            std::expected<ObjectDescription, std::string> description = std::unexpected(std::string());
+            if (const auto found = matched.find(spec.id); found != matched.end()) description = found->second;
+            else if (spec.shape.kind == ShapeKind::graph) description = graph_of(spec);
+            else description = typeset_of(spec).transform([](math::Typeset made) { return std::move(made.object); });
+            if (!description) {
+                problems.push_back({where + "/shape", description.error()});
+                continue;
+            }
+            description->parts.front().local = placed;
+            auto made = data->engine.create_object(*description);
+            if (!made) {
+                problems.push_back({where, std::string(describe(made.error()).name)});
+                continue;
+            }
+            refs.emplace(spec.id, *made);
+            data->refs.push_back(*made);
+            if (spec.fill) fills.emplace(spec.id, *spec.fill);
+            continue;
+        }
         auto contour = contour_of(spec.shape);
         if (!contour) {
             problems.push_back({where + "/shape", contour.error()});
             continue;
         }
         // One part an object, the same id for all: a morph pairs parts by id.
-        PartDescription part{.id = "shape",
-                             .local = {.tx = spec.at.x, .ty = spec.at.y, .sx = spec.scale.x, .sy = spec.scale.y, .rotate = spec.rotation},
-                             .contours = contour->first,
-                             .fill = spec.fill,
-                             .stroke = spec.stroke};
+        PartDescription part{.id = "shape", .local = placed, .contours = contour->first, .fill = spec.fill, .stroke = spec.stroke};
         if (falling.contains(spec.id)) part.deformers.push_back(deform::squash({0, contour->second}));
         auto made = data->engine.create_object({{std::move(part)}});
         if (!made) {

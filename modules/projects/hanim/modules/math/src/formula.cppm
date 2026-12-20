@@ -34,6 +34,7 @@ struct FormulaOptions {
     Rgba   ink{0.92f, 0.92f, 0.94f, 1};
     double outline = 1.5;              // the stroke write_terms draws along, pixels (0: none, and no writing in)
     mlibs::text::math::Style style = mlibs::text::math::Style::display;
+    std::string root = "formula";      // the root part's id, the prefix of the others' (`<root>.<address>`)
 };
 
 // A formula read, laid out and made an object.
@@ -59,8 +60,8 @@ enum class FormulaError : std::uint8_t { no_font, parse, layout, outline, no_str
 }
 using FormulaFailure = mlibs::error::Error<FormulaError>;
 
-// A node's part: `formula` for the root, `formula.<address>` for the others.
-[[nodiscard]] std::string term_part(std::string_view address);
+// A node's part: `<root>` for the root, `<root>.<address>` for the others (the root `formula` by default).
+[[nodiscard]] std::string term_part(std::string_view address, std::string_view root = "formula");
 // The formula read, laid out and made an object.
 [[nodiscard]] std::expected<Typeset, FormulaFailure> typeset(std::string_view latex, FormulaFont font, FormulaOptions options = {});
 // The same formula with its baseline starting at `origin` (only the root part moves).

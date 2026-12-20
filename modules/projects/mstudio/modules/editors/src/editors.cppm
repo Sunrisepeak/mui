@@ -48,8 +48,7 @@ public:
     // The books an application's runtime keeps for its sessions (what was asked, what changed, who holds which
     // place) and its clock: the person's session uses them from now on, so agents read what the person did and a
     // person's gesture holds a property against their writes (`attach` gives the runtime's).
-    void share(std::shared_ptr<meng::agent::Facts> facts, std::shared_ptr<meng::agent::Changes> changes, std::shared_ptr<meng::agent::Claims> claims,
-               std::function<double()> clock);
+    void share(const Governance& governance);
     // The designed domain's sources, by name, as their texts are now (none: it keeps none).
     [[nodiscard]] std::map<std::string, std::string> sources();
     // The designed subject the editors open: the first of the domains that is designed ("" none).
@@ -69,6 +68,8 @@ public:
     omui::Signal<std::string> layout = omui::signal<std::string>("");
     omui::Signal<std::vector<std::string>> selection = omui::signal<std::vector<std::string>>({});
     omui::Signal<std::uint64_t> state = omui::signal<std::uint64_t>(0);
+    // The agents' level and how many requests wait for the person ("" the workbench governs none): the status bar's.
+    omui::Signal<std::string> policy = omui::signal<std::string>("");
     // Read them again: what changed elsewhere — an agent's request on another session — shows. A change the person
     // asks for here reads them at once; the application reads them a few times a second besides.
     void refresh();
@@ -88,7 +89,10 @@ using EditorView = std::function<omui::Element(Studio& studio, const Area& area)
 // `properties` (`properties`: the area's node or the person's selection, each property edited the way its type is,
 // and written by the request the facet gives for it), `timeline` (`time`: a document's spans on one scale and its
 // moment, which moves the document's previews), `operations` (`operations`: the domain's catalog, an operation a form
-// sent as the person's request) and `source` (`sources`: the domain's sources as text, read only).
+// sent as the person's request) and `source` (`sources`: the domain's sources as text, read only); `history` (the
+// book of changes by batch, an agent's marked until a person reviews it, one's own last change taken back),
+// `participants` (who is here, each agent's level, what waits for the person's answer, a stop for all) and
+// `activity` (the book of facts, each with the basis it was decided on).
 void add_editors(Workbench& workbench);
 // An editor type's view (a view saying it is missing, for a type without one).
 [[nodiscard]] EditorView view_of(std::string_view editor);
@@ -100,6 +104,9 @@ void add_editors(Workbench& workbench);
 [[nodiscard]] omui::Element timeline(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element operations(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element source(Studio& studio, const Area& area);
+[[nodiscard]] omui::Element history(Studio& studio, const Area& area);
+[[nodiscard]] omui::Element participants(Studio& studio, const Area& area);
+[[nodiscard]] omui::Element activity(Studio& studio, const Area& area);
 
 // A layout a project starts with when it has none: the outline beside the preview of `document`.
 [[nodiscard]] Layout first_layout(std::string_view document);
@@ -112,7 +119,7 @@ void add_editors(Workbench& workbench);
 void attach(Studio& studio, omui::Runtime& runtime);
 void detach(Studio& studio, omui::Runtime& runtime);
 
-// An address as an element id (an id has no '/': each is '.').
+// An address as an element id: each '/' a '.', each other character an id cannot have ('agent:helper') a '_'.
 [[nodiscard]] std::string id_of(std::string_view address);
 
 }  // namespace mstudio::editors

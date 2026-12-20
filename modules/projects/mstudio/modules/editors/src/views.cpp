@@ -147,6 +147,9 @@ void add_editors(Workbench& workbench) {
     workbench.add_editor({.id = "timeline", .opens = {"time"}, .plugin = {}});
     workbench.add_editor({.id = "operations", .opens = {"operations"}, .plugin = {}});
     workbench.add_editor({.id = "source", .opens = {"sources"}, .plugin = {}});
+    workbench.add_editor({.id = "history", .opens = {"changes"}, .plugin = {}});
+    workbench.add_editor({.id = "participants", .opens = {"participants"}, .plugin = {}});
+    workbench.add_editor({.id = "activity", .opens = {"facts"}, .plugin = {}});
 }
 
 EditorView view_of(std::string_view editor) {
@@ -156,6 +159,9 @@ EditorView view_of(std::string_view editor) {
     if (editor == "timeline") return timeline;
     if (editor == "operations") return operations;
     if (editor == "source") return source;
+    if (editor == "history") return history;
+    if (editor == "participants") return participants;
+    if (editor == "activity") return activity;
     return [type = std::string(editor)](Studio&, const Area& area) {
         return note(std::format("No view here draws an editor of type `{}`: its plugin is not enabled, or its view is not made yet.", type), "area." + id_of(area.id) + ".missing");
     };

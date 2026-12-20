@@ -184,6 +184,7 @@ struct Workbench::Impl {
     std::vector<EditorType> builtin;
     std::map<std::string, std::vector<std::string>> selections;  // by participant
     std::map<std::string, View> views;                          // by participant: where each looks
+    Governance governance;
     std::map<std::string, std::string> settings;                 // `<plugin>.<name>` → its value as JSON, once set
     std::vector<std::function<void(std::string_view)>> told;
     std::unique_ptr<LayoutSources> sources;
@@ -248,6 +249,9 @@ std::vector<std::string> Workbench::selection(std::string_view participant) cons
     const auto found = impl_->selections.find(std::string(participant));
     return found == impl_->selections.end() ? std::vector<std::string>{} : found->second;
 }
+void Workbench::govern(Governance governance) { impl_->governance = std::move(governance); }
+const Governance& Workbench::governance() const noexcept { return impl_->governance; }
+
 void Workbench::on_change(std::function<void(std::string_view)> told) { impl_->told.push_back(std::move(told)); }
 meng::agent::Sources& Workbench::sources() noexcept { return *impl_->sources; }
 
@@ -446,6 +450,83 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         answer.data(std::format(R"({{"x":{},"y":{},"zoom":{},"undo":{}}})", canvas.x, canvas.y, canvas.zoom, undo));
         answer.result();
         return impl.changed(operation);
+    }
+    if (operation == "workbench.policy.get" || operation == "workbench.policy.set" || operation == "workbench.stop" || operation == "workbench.participants") {
+        const Governance& rule = impl.governance;
+        if (!rule.access || !rule.levels)
+            return answer.fail(openas::error_code::not_found, "this workbench governs no agents (its host gave it no access)", openas::exit_code::failed);
+        namespace control = meng::agent::control;
+        if (operation == "workbench.policy.get") {
+            const auto state = rule.access->effective();
+            answer.data(std::format(R"({{"policy":{},"mode":{},"cap":{}}})", control::write_levels(*rule.levels), json_text(control::mode_name(state.mode)),
+                                    json_text(control::cap_name(state.cap))));
+            return answer.result();
+        }
+        if (operation == "workbench.policy.set") {
+            const auto level = control::parse_level(request["level"].text().value_or(""));
+            const std::string agent = request["agent"].text().value_or("");
+            if (!level) return wrong("`level` is one of observe, propose, edit, open");
+            const auto named = agent.empty() ? std::optional<openas::Actor>() : openas::parse(agent);
+            if (!agent.empty() && !named) return wrong("`agent` is an actor as openas writes one (`agent:helper`)");
+            const control::Level before = named ? rule.levels->of(*named) : rule.levels->level;
+            // Raised by a person alone (or the project's file): an agent lowers, never raises.
+            if (static_cast<int>(*level) > static_cast<int>(before) && request.actor.kind != openas::Kind::person)
+                return answer.fail(openas::error_code::refused, std::format("only a person raises a level ({} to {}): an agent may lower its own", control::level_name(before),
+                                                                            control::level_name(*level)),
+                                   openas::exit_code::failed);
+            const std::string undo = std::format(R"({{"op":"workbench.policy.set","level":"{}"{}}})", control::level_name(before),
+                                                 agent.empty() ? std::string() : std::format(",\"agent\":{}", json_text(agent)));
+            if (agent.empty()) {
+                rule.levels->level = *level;
+                rule.access->set_policy(control::policy_of(*level, rule.levels->merges));
+            } else {
+                rule.levels->agents[openas::short_form(*named)] = *level;
+            }
+            answer.changed(agent.empty() ? std::string("policy") : std::format("policy/{}", agent), "level", "set", json_text(control::level_name(*level)));
+            answer.undo(undo);
+            answer.data(std::format(R"({{"level":"{}","agent":{},"undo":{}}})", control::level_name(*level), json_text(agent), undo));
+            answer.result();
+            return impl.changed(operation);
+        }
+        if (operation == "workbench.stop") {
+            // Everything given to agents taken back at once: grants, standing approvals, claims, transactions under way.
+            const std::string by = openas::format(request.actor);
+            rule.access->revoke_all();
+            if (rule.approvals) rule.approvals->stop(by);
+            if (rule.claims) rule.claims->clear();
+            if (rule.changes) rule.changes->take_over_all(by);
+            answer.changed("policy", "stopped", "set");
+            answer.data(std::format(R"({{"stopped":true,"by":{}}})", json_text(by)));
+            answer.result();
+            return impl.changed(operation);
+        }
+        // workbench.participants: who has been here, each with their level, selection, view, claims and what waits.
+        std::set<std::string> seen;
+        if (rule.facts)
+            for (const meng::agent::Fact& fact : rule.facts->read({.limit = 256})) seen.insert(openas::short_form(fact.actor));
+        for (const auto& [participant, addresses] : impl.selections) seen.insert(openas::parse(participant) ? openas::short_form(*openas::parse(participant)) : participant);
+        for (const auto& [participant, view] : impl.views) seen.insert(openas::parse(participant) ? openas::short_form(*openas::parse(participant)) : participant);
+        const double now = rule.clock ? rule.clock() : 0;
+        std::string out = "{\"participants\":[";
+        bool comma = false;
+        for (const std::string& who : seen) {
+            const auto actor = openas::parse(who);
+            if (!actor) continue;
+            std::string held = "[";
+            if (rule.claims)
+                for (const meng::agent::Claim& claim : rule.claims->held(now))
+                    if (openas::parse(claim.actor) && openas::short_form(*openas::parse(claim.actor)) == who)
+                        held += std::format("{}{{\"part\":{},\"property\":{}}}", held.size() > 1 ? "," : "", json_text(claim.part), json_text(claim.property));
+            held += "]";
+            const std::size_t waiting = rule.approvals ? rule.approvals->list(who, true).size() : 0;
+            const bool person = actor->kind == openas::Kind::person;
+            out += std::format(R"({}{{"actor":{},"kind":{},"level":{},"selection":{},"claims":{},"waiting":{}}})", comma ? "," : "", json_text(who),
+                               json_text(openas::name(actor->kind)), person ? std::string("null") : json_text(control::level_name(rule.levels->of(*actor))),
+                               strings_json(selection(openas::format(*actor))), held, waiting);
+            comma = true;
+        }
+        answer.data(out + "]}");
+        return answer.result();
     }
     if (operation == "workbench.view.get") {
         const std::string whose = request["participant"].text().value_or(participant);

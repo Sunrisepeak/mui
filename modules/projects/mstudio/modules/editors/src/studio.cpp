@@ -74,13 +74,16 @@ std::string Studio::domain() const {
     return subject ? std::string(subject->name()) : std::string();
 }
 
-void Studio::share(std::shared_ptr<meng::agent::Facts> facts, std::shared_ptr<meng::agent::Changes> changes, std::shared_ptr<meng::agent::Claims> claims,
-                   std::function<double()> clock) {
-    impl_->session = std::make_unique<meng::agent::SubjectSession>(subjects(), meng::agent::SessionOptions{.actor = impl_->person,
-                                                                                                         .facts = std::move(facts),
-                                                                                                         .changes = std::move(changes),
-                                                                                                         .claims = std::move(claims),
-                                                                                                         .clock = std::move(clock)});
+void Studio::share(const Governance& governance) {
+    impl_->session = std::make_unique<meng::agent::SubjectSession>(subjects(), meng::agent::SessionOptions{.access = governance.access,
+                                                                                                         .actor = impl_->person,
+                                                                                                         .facts = governance.facts,
+                                                                                                         .changes = governance.changes,
+                                                                                                         .claims = governance.claims,
+                                                                                                         .clock = governance.clock,
+                                                                                                         .approvals = governance.approvals,
+                                                                                                         .levels = governance.levels});
+    refresh();
 }
 
 std::map<std::string, std::string> Studio::sources() {
@@ -96,6 +99,12 @@ void Studio::refresh() {
         selection.set(impl_->workbench->selection(person()));
         const meng::agent::Subject* subject = impl_->designed();
         state.set(subject ? subject->state_hash() : 0);
+        const Governance& rule = impl_->workbench->governance();
+        std::string said;
+        if (rule.levels) said = std::format("agents: {}", meng::agent::control::level_name(rule.levels->level));
+        if (rule.approvals)
+            if (const std::size_t waiting = rule.approvals->list({}, true).size(); waiting > 0) said += std::format(" · {} waiting for you", waiting);
+        policy.set(said);
     });
 }
 
@@ -150,8 +159,11 @@ mrender::ImageRef Studio::image(std::string_view area, mrender::ImageStore& stor
 }
 
 std::string id_of(std::string_view address) {
+    // An element id is 1–128 of [A-Za-z0-9_.-] (openmui S-8): '/' becomes '.', anything else outside them '_'.
     std::string out(address);
-    std::ranges::replace(out, '/', '.');
+    for (char& at : out)
+        if (at == '/') at = '.';
+        else if (!std::isalnum(static_cast<unsigned char>(at)) && at != '_' && at != '.' && at != '-') at = '_';
     return out;
 }
 

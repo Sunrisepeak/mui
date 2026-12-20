@@ -184,4 +184,38 @@ static UTest cases{"mstudio.workbench", [] {
         expect(bench.layout() != before);
         expect(bench.ask(R"({"op":"undo"})").done && bench.layout() == before);
     };
+    test("the agents governed: levels read and set (a person raises, an agent only lowers), participants, and a stop for all") = [] {
+        Desk bench;
+        expect(!bench.ask(R"({"op":"workbench.policy.get"})").done) << "nothing governed until the host says so";
+        mstudio::Governance rule{.access = std::make_shared<meng::agent::control::Access>(meng::agent::control::policy_of(meng::agent::control::Level::edit, {})),
+                                 .levels = std::make_shared<meng::agent::control::Levels>(),
+                                 .approvals = std::make_shared<agent::Approvals>(),
+                                 .claims = std::make_shared<agent::Claims>(),
+                                 .facts = std::make_shared<agent::Facts>(),
+                                 .changes = std::make_shared<agent::Changes>(),
+                                 .clock = [] { return 0.0; }};
+        bench.workbench->govern(rule);
+        expect(bench.ask(R"({"op":"workbench.policy.get"})").data.contains("\"level\":\"edit\""));
+        agent::SubjectSession helper({bench.workbench.get()}, {.actor = {openas::Kind::agent, "helper", {}}, .facts = rule.facts, .changes = rule.changes, .claims = rule.claims});
+        std::string said;
+        const auto ask_as_helper = [&](std::string_view line) {
+            said.clear();
+            helper.request(line, [&](std::string_view record) { said += record; });
+            return said.contains("\"exitCode\":0");
+        };
+        expect(!ask_as_helper(R"({"op":"workbench.policy.set","level":"open"})") && said.contains("only a person raises")) << said;
+        expect(ask_as_helper(R"({"op":"workbench.policy.set","level":"observe","agent":"agent:helper"})")) << "an agent lowers its own";
+        expect(rule.levels->of({openas::Kind::agent, "helper", {}}) == meng::agent::control::Level::observe);
+        expect(bench.ask(R"({"op":"workbench.policy.set","level":"propose"})").done && rule.levels->level == meng::agent::control::Level::propose) << "a person sets the level for all";
+        expect(rule.access->policy().source == "level:propose");
+        // Who is here: the person (where she looks) and the helper (what it asked), each with their level.
+        expect(bench.ask(R"({"op":"workbench.view.set","area":"outline"})").done);
+        const auto present = bench.ask(R"({"op":"workbench.participants"})");
+        expect(present.data.contains("\"actor\":\"agent:helper\"") && present.data.contains("\"level\":\"observe\"") && present.data.contains("person:ana")) << present.data;
+        // Stop: grants, standing approvals and claims taken back.
+        rule.access->give({{openas::Kind::agent, "helper", {}}, openas::Effect::external, {"*"}});
+        (void)rule.claims->claim({.part = "doc/a", .property = {}, .subtree = false, .intent = {}, .seconds = 30}, "agent:helper", 0);
+        expect(bench.ask(R"({"op":"workbench.stop"})").done);
+        expect(rule.access->grants().empty() && rule.claims->held(0).empty());
+    };
 }};

@@ -107,6 +107,17 @@ export default defineOps({
       params: [{ name: "area", type: "string", doc: "an area's id (\"\": the canvas)", optional: true }, { name: "x", type: "number", optional: true }, { name: "y", type: "number", optional: true }, { name: "zoom", type: "number", optional: true }],
       undo: "the answer's `undo`", examples: [{ op: "workbench.view.set", area: "preview" }],
     },
+    { name: "workbench.participants", effect: "read", summary: "Who is here: each person and agent with their level, selection, the places they hold and what of theirs waits for a person", result: "json" },
+    { name: "workbench.policy.get", effect: "read", summary: "The levels agents work at (policy@1: observe, propose, edit, open; one for all, one an agent) and the access they make", result: "json" },
+    {
+      name: "workbench.policy.set", effect: "reversible", summary: "Set the level for every agent, or for one: a person raises a level, anyone lowers one", result: "json", cost: "instant",
+      params: [{ name: "level", type: "string", values: ["observe", "propose", "edit", "open"] }, { name: "agent", type: "string", doc: "one agent's own, as openas writes an actor (none: every agent)", optional: true }],
+      undo: "the answer's `undo`", examples: [{ op: "workbench.policy.set", level: "propose", agent: "agent:helper" }],
+    },
+    {
+      name: "workbench.stop", effect: "reversible", summary: "Stop every agent at once: grants and standing approvals taken back, claims let go, transactions under way dropped; what was committed stays and can be taken back", result: "json", cost: "instant",
+      undo: "none needed: a person gives grants again; what agents committed is taken back by `undo`", examples: [{ op: "workbench.stop" }],
+    },
     { name: "workbench.plugin.list", effect: "read", summary: "The plugins here: each one's name, version, role, tier, state, why it is refused or failed, its code's hash", result: "json" },
     {
       name: "workbench.plugin.describe", effect: "read", summary: "One plugin whole: its manifest, its contributions and effects, its state", result: "json",

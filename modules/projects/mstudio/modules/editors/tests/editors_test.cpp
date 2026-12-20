@@ -218,6 +218,48 @@ static UTest cases{"mstudio.editors", [] {
         expect(desk.studio->sources().contains("poster.json"));
     };
 
+    test("governed: the status bar's level, a request waiting answered from the participants, history reviewed, activity with its basis") = [] {
+        Desk desk;
+        const std::vector<std::string> merges;
+        mstudio::Governance rule{.access = std::make_shared<meng::agent::control::Access>(meng::agent::control::policy_of(meng::agent::control::Level::edit, merges)),
+                                 .levels = std::make_shared<meng::agent::control::Levels>(),
+                                 .approvals = std::make_shared<agent::Approvals>(),
+                                 .claims = std::make_shared<agent::Claims>(),
+                                 .facts = std::make_shared<agent::Facts>(),
+                                 .changes = std::make_shared<agent::Changes>(),
+                                 .clock = [] { return 0.0; }};
+        desk.workbench.govern(rule);
+        desk.studio->share(rule);
+        desk.headless.settle();
+        expect(desk.studio->policy.peek() == "agents: edit") << desk.studio->policy.peek();
+        expect(desk.bounds("workbench.status.policy").width > 0 && desk.bounds("workbench.stop").width > 0);
+        // An agent on the same books: a change (unreviewed) and a request that waits for the person.
+        agent::SubjectSession helper({&desk.workbench, &desk.poster}, {.access = rule.access, .actor = {openas::Kind::agent, "helper", {}}, .facts = rule.facts,
+                                                                       .changes = rule.changes, .claims = rule.claims, .approvals = rule.approvals, .levels = rule.levels});
+        std::string answered;
+        helper.request(R"({"op":"poster.set","at":"sky/sun","property":"x","value":40})", [&](std::string_view record) { answered += record; });
+        expect(answered.contains("\"exitCode\":0")) << answered;
+        rule.levels->level = meng::agent::control::Level::propose;
+        desk.studio->refresh();
+        expect(desk.studio->policy.peek() == "agents: propose") << "the status bar follows the level";
+        expect(desk.studio->ask(R"({"op":"workbench.area.switch","area":"outline","editor":"participants"})").done);
+        expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"history","beside":"preview","side":"bottom","id":"hist"})").done);
+        desk.headless.settle();
+        expect(desk.bounds("participants.outline.agent_helper").width > 0) << "the helper is here";
+        expect(desk.press("history.hist.1.review"));
+        std::string changes;
+        desk.studio->session().request(R"({"op":"changes","since":0})", [&](std::string_view record) { changes += record; });
+        expect(changes.contains("\"reviewed\":true")) << changes;
+        // The activity: the book of facts, each with its basis.
+        expect(desk.studio->ask(R"({"op":"workbench.area.switch","area":"hist","editor":"activity"})").done);
+        desk.headless.settle();
+        expect(desk.bounds("activity.hist.1").width > 0) << "the helper's change on record";
+        // The stop for all, from the status bar.
+        rule.access->give({{openas::Kind::agent, "helper", {}}, openas::Effect::external, {"*"}});
+        expect(desk.press("workbench.stop"));
+        expect(rule.access->grants().empty());
+    };
+
     test("an editor type with no view says so in its area") = [] {
         Desk desk;
         desk.workbench.add_editor({.id = "notes", .opens = {"text"}, .plugin = {}});

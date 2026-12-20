@@ -86,6 +86,10 @@ inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_workb
     {"y", "number", "", true},
     {"zoom", "number", "", true},
 }};
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workbench_policy_set{{
+    {"level", "string", "", false, "observe propose edit open"},
+    {"agent", "string", "one agent's own, as openas writes an actor (none: every agent)", true},
+}};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_plugin_describe{{
     {"name", "string", "", false},
 }};
@@ -156,6 +160,12 @@ inline constexpr std::array<std::string_view, 1> examples_workbench_selection_se
 inline constexpr std::array<std::string_view, 1> examples_workbench_view_set{{
     "{\"op\":\"workbench.view.set\",\"area\":\"preview\"}",
 }};
+inline constexpr std::array<std::string_view, 1> examples_workbench_policy_set{{
+    "{\"op\":\"workbench.policy.set\",\"level\":\"propose\",\"agent\":\"agent:helper\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_workbench_stop{{
+    "{\"op\":\"workbench.stop\"}",
+}};
 inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_describe{{
     "{\"op\":\"workbench.plugin.describe\",\"name\":\"notes\"}",
 }};
@@ -173,7 +183,7 @@ inline constexpr std::array<std::string_view, 1> examples_workbench_settings_set
 }};
 
 // Meng Studio's workbench: its layout (windows of areas, each an editor of a type, and the canvas with its cards), each participant's selection and view, the plugins and the settings. Every editor is a plugin; every change of the workbench is one of these operations, made by a person's gesture or an agent's request alike, and answers with `undo`: the request that takes it back.
-inline constexpr std::array<meng::agent::control::CatalogEntry, 27> catalog{{
+inline constexpr std::array<meng::agent::control::CatalogEntry, 31> catalog{{
     {{"workbench.layout.get", openas::Effect::read, false}, "The layout as it is: windows of splits, tab groups and areas (each an editor of a type, what it shows and its state), the home, the canvas's cards and view", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_workbench_layout_get},
     {{"workbench.layout.set", openas::Effect::reversible, false}, "Put a whole layout in place (its snapshot, `workbench@1`), each editor a type known here", parameters_workbench_layout_set, "json", meng::agent::control::Cost::frame, "the answer's `undo`: workbench.layout.set with the layout before", false, false, false, examples_workbench_layout_set},
     {{"workbench.layout.reset", openas::Effect::reversible, false}, "The project's layout again, without what was laid over it", {}, "json", meng::agent::control::Cost::frame, "the answer's `undo`", false, false, false, {}},
@@ -194,6 +204,10 @@ inline constexpr std::array<meng::agent::control::CatalogEntry, 27> catalog{{
     {{"workbench.selection.set", openas::Effect::reversible, false}, "Your selection: the addresses you hold (each participant has one of their own)", parameters_workbench_selection_set, "json", meng::agent::control::Cost::instant, "the answer's `undo`", false, false, false, examples_workbench_selection_set},
     {{"workbench.view.get", openas::Effect::read, false}, "Where a participant looks: the area in front of them and their view of the canvas (none: your own)", parameters_workbench_view_get, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
     {{"workbench.view.set", openas::Effect::reversible, false}, "Where you look: the area in front of you, your view of the canvas (each participant has their own)", parameters_workbench_view_set, "json", meng::agent::control::Cost::instant, "the answer's `undo`", false, false, false, examples_workbench_view_set},
+    {{"workbench.participants", openas::Effect::read, false}, "Who is here: each person and agent with their level, selection, the places they hold and what of theirs waits for a person", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
+    {{"workbench.policy.get", openas::Effect::read, false}, "The levels agents work at (policy@1: observe, propose, edit, open; one for all, one an agent) and the access they make", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
+    {{"workbench.policy.set", openas::Effect::reversible, false}, "Set the level for every agent, or for one: a person raises a level, anyone lowers one", parameters_workbench_policy_set, "json", meng::agent::control::Cost::instant, "the answer's `undo`", false, false, false, examples_workbench_policy_set},
+    {{"workbench.stop", openas::Effect::reversible, false}, "Stop every agent at once: grants and standing approvals taken back, claims let go, transactions under way dropped; what was committed stays and can be taken back", {}, "json", meng::agent::control::Cost::instant, "none needed: a person gives grants again; what agents committed is taken back by `undo`", false, false, false, examples_workbench_stop},
     {{"workbench.plugin.list", openas::Effect::read, false}, "The plugins here: each one's name, version, role, tier, state, why it is refused or failed, its code's hash", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
     {{"workbench.plugin.describe", openas::Effect::read, false}, "One plugin whole: its manifest, its contributions and effects, its state", parameters_workbench_plugin_describe, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_workbench_plugin_describe},
     {{"workbench.plugin.enable", openas::Effect::reversible, false}, "Enable a plugin: checked against this host and its requirements, activated by what names it", parameters_workbench_plugin_enable, "json", meng::agent::control::Cost::bounded, "workbench.plugin.disable", false, false, false, examples_workbench_plugin_enable},
@@ -217,7 +231,7 @@ inline constexpr meng::agent::control::Guide guide{"Meng Studio's workbench: its
 // The listing (workbench.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::catalog::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "15423\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "17454\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "workbench",
@@ -280,6 +294,16 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "15423\0" "" R"li
     {"name": "workbench.view.set", "description": "Where you look: the area in front of you, your view of the canvas (each participant has their own)", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"workbench.view.set","area":"preview"}],
      "inputSchema": {"type": "object", "properties": {"area": {"type": "string", "description": "an area's id (\"\": the canvas)"}, "x": {"type": "number"}, "y": {"type": "number"}, "zoom": {"type": "number"}}, "required": []}},
+    {"name": "workbench.participants", "description": "Who is here: each person and agent with their level, selection, the places they hold and what of theirs waits for a person", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "inputSchema": {"type": "object", "properties": {}, "required": []}},
+    {"name": "workbench.policy.get", "description": "The levels agents work at (policy@1: observe, propose, edit, open; one for all, one an agent) and the access they make", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "inputSchema": {"type": "object", "properties": {}, "required": []}},
+    {"name": "workbench.policy.set", "description": "Set the level for every agent, or for one: a person raises a level, anyone lowers one", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"workbench.policy.set","level":"propose","agent":"agent:helper"}],
+     "inputSchema": {"type": "object", "properties": {"level": {"type": "string", "enum": ["observe", "propose", "edit", "open"]}, "agent": {"type": "string", "description": "one agent's own, as openas writes an actor (none: every agent)"}}, "required": ["level"]}},
+    {"name": "workbench.stop", "description": "Stop every agent at once: grants and standing approvals taken back, claims let go, transactions under way dropped; what was committed stays and can be taken back", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "none needed: a person gives grants again; what agents committed is taken back by `undo`", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"workbench.stop"}],
+     "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "workbench.plugin.list", "description": "The plugins here: each one's name, version, role, tier, state, why it is refused or failed, its code's hash", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "workbench.plugin.describe", "description": "One plugin whole: its manifest, its contributions and effects, its state", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
@@ -313,5 +337,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "15423\0" "" R"li
 }  // namespace mstudio::catalog::carried
 
 export namespace mstudio::catalog {
-inline constexpr std::string_view listing{carried::listing + 23, 15423};
+inline constexpr std::string_view listing{carried::listing + 23, 17454};
 }  // namespace mstudio::catalog

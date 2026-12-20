@@ -15,7 +15,7 @@ namespace mstudio::editors {
     [[nodiscard]] Workbench& workbench() noexcept;
     [[nodiscard]] meng::agent::SubjectSession& session() noexcept;
     [[nodiscard]] std::vector<meng::agent::Subject*> subjects() const;
-    void share(std::shared_ptr<meng::agent::Facts> facts, std::shared_ptr<meng::agent::Changes> changes, std::shared_ptr<meng::agent::Claims> claims, std::function<double()> clock);
+    void share(const Governance& governance);
     [[nodiscard]] std::map<std::string, std::string> sources();
     [[nodiscard]] std::string domain() const;
     [[nodiscard]] std::string person() const;
@@ -24,6 +24,7 @@ namespace mstudio::editors {
     omui::Signal<std::string> layout = omui::signal<std::string>("");
     omui::Signal<std::vector<std::string>> selection = omui::signal<std::vector<std::string>>({…});
     omui::Signal<std::uint64_t> state = omui::signal<std::uint64_t>(0);
+    omui::Signal<std::string> policy = omui::signal<std::string>("");
     void refresh();
     struct Impl;
   };
@@ -36,6 +37,9 @@ namespace mstudio::editors {
   [[nodiscard]] omui::Element timeline(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element operations(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element source(Studio& studio, const Area& area);
+  [[nodiscard]] omui::Element history(Studio& studio, const Area& area);
+  [[nodiscard]] omui::Element participants(Studio& studio, const Area& area);
+  [[nodiscard]] omui::Element activity(Studio& studio, const Area& area);
   [[nodiscard]] Layout first_layout(std::string_view document);
   [[nodiscard]] omui::Element window(Studio& studio);
   void attach(Studio& studio, omui::Runtime& runtime);

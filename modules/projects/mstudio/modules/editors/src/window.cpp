@@ -79,6 +79,22 @@ Layout first_layout(std::string_view document) {
     return layout;
 }
 
+// The status bar: the agents' level and what waits for the person, always in sight (D-345), and the stop for all.
+omui::Element status_bar(Studio& studio) {
+    return omui::row({.id = "workbench.status", .padding = omui::Edges(4, 10), .gap = 10, .align = "center", .background = "surface_variant"},
+                     {omui::text({.id = "workbench.status.policy",
+                                  .text = omui::derive([&studio] {
+                                      const std::string said = studio.policy.get();
+                                      return said.empty() ? std::string("agents: not governed here") : said;
+                                  }),
+                                  .style = "caption",
+                                  .color = "text_muted"}),
+                      omui::spacer(),
+                      omui::button({.id = "workbench.stop", .text = "Stop agents", .variant = omui::ButtonVariant::ghost, .on_activated = [&studio] {
+                                        (void)studio.ask(R"({"op":"workbench.stop"})");
+                                    }})});
+}
+
 omui::Element window(Studio& studio) {
     return omui::column({.id = "workbench", .grow = 1, .background = "background"}, {omui::dynamic([&studio] {
                             (void)studio.layout.get();
@@ -89,13 +105,26 @@ omui::Element window(Studio& studio) {
                                 out.push_back(omui::text({.id = "workbench.empty", .text = "The layout has no window: workbench.area.open opens an editor in one.", .color = "text_muted"}));
                             else out.push_back(node_view(studio, layout.windows.front().root));
                             return out;
-                        })});
+                        }),
+                                                                                       status_bar(studio)});
 }
 
 void attach(Studio& studio, omui::Runtime& runtime) {
     for (meng::agent::Subject* subject : studio.subjects()) runtime.add_subject(*subject);
-    const auto& books = runtime.kernel_books();
-    studio.share(books.facts, books.changes, books.claims, [&runtime] { return runtime.now().count(); });
+    // The agents are governed here: the runtime's access, a level for all (open in development, else edit) and one
+    // an agent, what waits for the person, and the books every session shares.
+    auto& books = runtime.kernel_books();
+    const auto& access = runtime.agent_access().control_binding();
+    if (!books.levels) {
+        books.levels = std::make_shared<meng::agent::control::Levels>();
+        books.levels->level = access && access->effective().mode == meng::agent::control::Mode::development ? meng::agent::control::Level::open
+                                                                                                         : meng::agent::control::Level::edit;
+    }
+    if (!books.approvals) books.approvals = std::make_shared<meng::agent::Approvals>();
+    const Governance governance{.access = access, .levels = books.levels, .approvals = books.approvals, .claims = books.claims, .facts = books.facts,
+                                .changes = books.changes, .clock = [&runtime] { return runtime.now().count(); }};
+    studio.workbench().govern(governance);
+    studio.share(governance);
     runtime.ambient_after(omui::seconds(0.25), [&studio, &runtime] { follow(studio, runtime); });
 }
 

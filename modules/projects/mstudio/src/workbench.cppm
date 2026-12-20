@@ -13,8 +13,22 @@ import meng.agent.control;
 import :plugin;
 import :layout;
 import :host;
+import meng.agent.control;
 
 export namespace mstudio {
+
+// What governs the agents at this workbench (the design 2026-12-20 §13.4–§13.6): the access deciding their
+// requests, each agent's own level, what waits for a person's answer, who holds which place, the books of facts and
+// changes, and the clock claims run on. A host gives the ones its sessions use (omui's runtime: `kernel_books`).
+struct Governance {
+    std::shared_ptr<meng::agent::control::Access> access;
+    std::shared_ptr<meng::agent::control::Levels> levels;
+    std::shared_ptr<meng::agent::Approvals> approvals;
+    std::shared_ptr<meng::agent::Claims> claims;
+    std::shared_ptr<meng::agent::Facts> facts;
+    std::shared_ptr<meng::agent::Changes> changes;
+    std::function<double()> clock;
+};
 
 // Where a participant looks: the area in front of them ("" the canvas) and the canvas's view as they see it.
 struct View {
@@ -47,6 +61,10 @@ public:
     [[nodiscard]] std::vector<std::string> selection(std::string_view participant) const;
     // Told after each change, with the operation that made it: what draws the workbench draws it again.
     void on_change(std::function<void(std::string_view operation)> told);
+    // What governs the agents here: `workbench.policy.*`, `workbench.stop` and `workbench.participants` act on it.
+    // Until given, the workbench governs nothing (those operations say so).
+    void govern(Governance governance);
+    [[nodiscard]] const Governance& governance() const noexcept;
     // The layout as a design's sources: `studio.workbench.xdef.json`.
     [[nodiscard]] meng::agent::Sources& sources() noexcept;
 

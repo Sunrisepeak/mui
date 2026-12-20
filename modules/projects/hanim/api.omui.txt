@@ -1646,6 +1646,8 @@ namespace hanim {
     std::string path;
     seconds start{…};
     SegmentOptions options;
+    PreparedEffects effects;
+    std::size_t effect_offset = 0;
   };
   struct PreparedSegment {
     std::size_t track = 0, node = 0;

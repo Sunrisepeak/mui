@@ -534,6 +534,10 @@ struct ProgramContribution {
     std::string path;
     seconds start{0};
     SegmentOptions options;
+    // Its own effects (a fade beside another's move), sampled at its own
+    // progress; they sit at effect_offset in the segment's effect output.
+    PreparedEffects effects;
+    std::size_t effect_offset = 0;
 };
 struct PreparedSegment {
     std::size_t track = 0, node = 0;

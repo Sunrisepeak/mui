@@ -68,7 +68,7 @@ Studio::Studio(Workbench& workbench, std::vector<meng::agent::Subject*> domains,
     std::ranges::copy(impl_->domains, std::back_inserter(subjects));
     impl_->session = std::make_unique<meng::agent::SubjectSession>(std::move(subjects), meng::agent::SessionOptions{.actor = impl_->person});
     // What changes the workbench elsewhere (an agent's request on another session) shows here too.
-    workbench.on_change([this](std::string_view) { refresh(); });
+    workbench.on_change([this](std::string_view operation) { refresh(operation); });
     refresh();
 }
 Studio::~Studio() = default;
@@ -192,7 +192,9 @@ std::map<std::string, std::string> Studio::sources() {
     return kept ? kept->texts() : std::map<std::string, std::string>{};
 }
 
-void Studio::refresh() {
+void Studio::refresh(std::string_view operation) {
+    // The domains' states are read from their sources (a domain's files): not for a change of the workbench alone.
+    const bool domains_too = !operation.starts_with("workbench.");
     // Equal values tell no one: a reading that finds nothing changed costs the views nothing.
     omui::batch([&] {
         // The layout without its areas' states, and the states apart: a moment moved draws again what shows it alone.
@@ -207,10 +209,12 @@ void Studio::refresh() {
         states.set(std::move(held));
         selection.set(impl_->workbench->selection(person()));
         const meng::agent::Subject* subject = impl_->designed();
-        state.set(subject ? subject->state_hash() : 0);
-        std::string all;
-        for (const meng::agent::Subject* each : impl_->domains) all += std::format("{:016x}", each->state_hash());
-        domains.set(mlibs::hash::fnv1a(all));
+        if (domains_too) {
+            state.set(subject ? subject->state_hash() : 0);
+            std::string all;
+            for (const meng::agent::Subject* each : impl_->domains) all += std::format("{:016x}", each->state_hash());
+            domains.set(mlibs::hash::fnv1a(all));
+        }
         const Governance& rule = impl_->workbench->governance();
         std::string said;
         if (rule.levels) said = std::format("agents: {}", meng::agent::control::level_name(rule.levels->level));
@@ -271,7 +275,7 @@ Studio::Reply Studio::ask(std::string_view request) {
         }
         if (kind == "result") out.done = root["exitCode"].integer().value_or(-1) == 0;
     });
-    if (out.done && impl_->changes(meng::agent::operation_of(request))) refresh();
+    if (out.done && impl_->changes(meng::agent::operation_of(request))) refresh(meng::agent::operation_of(request));
     return out;
 }
 

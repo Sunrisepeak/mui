@@ -130,8 +130,10 @@ public:
     // The marks within what an area or card shows (`of`; "" all): at it or anywhere inside it.
     [[nodiscard]] std::vector<omui::PresenceMark> presence_in(std::string_view of) const;
     // Read them again: what changed elsewhere — an agent's request on another session — shows. A change the person
-    // asks for here reads them at once; the application reads them a few times a second besides.
-    void refresh();
+    // asks for here reads them at once; the application reads them a few times a second besides. `operation`: what
+    // changed, where known — a change of the workbench alone (`workbench.*`: its layout, an area's moment, a
+    // selection) reads the workbench's signals, not the domains' states, which only a domain's change moves.
+    void refresh(std::string_view operation = {});
 
     struct Impl;
 

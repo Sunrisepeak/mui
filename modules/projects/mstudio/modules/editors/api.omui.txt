@@ -56,7 +56,7 @@ namespace mstudio::editors {
     omui::Signal<std::vector<omui::PresenceMark>> presence = omui::signal<std::vector<omui::PresenceMark>>({…});
     [[nodiscard]] std::vector<omui::PresenceMark> presence_at(std::string_view address) const;
     [[nodiscard]] std::vector<omui::PresenceMark> presence_in(std::string_view of) const;
-    void refresh();
+    void refresh(std::string_view operation = {…});
     struct Impl;
   };
   using EditorView = std::function<omui::Element(Studio& studio, const Area& area)>;

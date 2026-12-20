@@ -1,10 +1,12 @@
 // A face's MATH table through mlibs.text's slot (ShaperFace::math), as the HarfBuzz shaper reads it: Latin Modern
 // Math's constants, italic corrections, accent attachments, variants and assemblies, and MathTestFontFull's math
-// kerns, each against what fontTools reads from the same files (an independent reader); a face without the table
-// answers none.
+// kerns, each against what fontTools reads from the same files (an independent reader), and every answer against
+// HarfBuzz's own MATH API (the collection's `harfbuzz-math`, on with this package's `math`); a face without the
+// table answers none.
 import std;
 import mlibs.text;
 import mlibs.text.harfbuzz;
+import mcpplibs.mwrap.harfbuzz;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
@@ -86,6 +88,73 @@ UTest cases{"text.harfbuzz.math", [] {
         expect(eq(math->kern(i, text::MathCorner::top_left, 39), 55) && eq(math->kern(i, text::MathCorner::bottom_right, 39), 22) &&
                eq(math->kern(i, text::MathCorner::bottom_left, 39), 50));
         expect(eq(math->kern(font.face->glyph(U'V'), text::MathCorner::bottom_right, 10), 0)) << "no kern at that corner";
+    };
+
+    "every answer is HarfBuzz's own reading of the table: constants, and each glyph's italic correction, accent, shape, variants, assembly and kerns"_test = [] {
+        for (const auto& file : {latin_modern(), here() / "fonts" / "MathTestFontFull.otf"}) {
+            Opened font{file};
+            const auto* math = font.face->math();
+            expect(fatal(math != nullptr));
+            // HarfBuzz over the same bytes, at the face's own units (a font's scale is its upem until set).
+            std::ifstream in(file, std::ios::binary);
+            const std::string bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+            hb_blob_t* blob = hb_blob_create(bytes.data(), static_cast<unsigned>(bytes.size()), HB_MEMORY_MODE_READONLY, nullptr, nullptr);
+            hb_face_t* face = hb_face_create(blob, 0);
+            hb_font_t* hb = hb_font_create(face);
+            std::size_t differ = 0;
+            const auto note = [&](bool same, std::string_view what, std::uint32_t glyph) {
+                if (!same && ++differ <= 8) expect(false) << what << " of glyph " << glyph << " in " << file.filename().string();
+            };
+            for (std::size_t which = 0; which < text::math_constant_count; ++which)
+                note(math->constant(static_cast<text::MathConstant>(which)) == hb_ot_math_get_constant(hb, static_cast<hb_ot_math_constant_t>(which)), "a constant", static_cast<std::uint32_t>(which));
+            note(math->min_connector_overlap() == hb_ot_math_get_min_connector_overlap(hb, HB_DIRECTION_BTT), "the connectors' overlap", 0);
+            const unsigned glyphs = hb_face_get_glyph_count(face);
+            std::size_t variants = 0, assemblies = 0;
+            for (std::uint32_t glyph = 0; glyph < glyphs; ++glyph) {
+                note(math->italic_correction(glyph) == hb_ot_math_get_glyph_italics_correction(hb, glyph), "the italic correction", glyph);
+                // None in the table: half the advance, as HarfBuzz answers then.
+                note(math->top_accent_attachment(glyph).value_or(hb_font_get_glyph_h_advance(hb, glyph) / 2) == hb_ot_math_get_glyph_top_accent_attachment(hb, glyph),
+                     "the accent attachment", glyph);
+                note(math->extended_shape(glyph) == static_cast<bool>(hb_ot_math_is_glyph_extended_shape(face, glyph)), "the extended shape", glyph);
+                for (const bool vertical : {true, false}) {
+                    const hb_direction_t direction = vertical ? HB_DIRECTION_BTT : HB_DIRECTION_LTR;
+                    unsigned count = hb_ot_math_get_glyph_variants(hb, glyph, direction, 0, nullptr, nullptr);
+                    std::vector<hb_ot_math_glyph_variant_t> theirs(count);
+                    (void)hb_ot_math_get_glyph_variants(hb, glyph, direction, 0, &count, theirs.data());
+                    const auto ours = math->variants(glyph, vertical);
+                    bool same = ours.size() == count;
+                    for (std::size_t at = 0; same && at < count; ++at) same = ours[at].glyph == theirs[at].glyph && ours[at].advance == theirs[at].advance;
+                    note(same, vertical ? "the vertical variants" : "the horizontal variants", glyph);
+                    variants += count;
+                    hb_position_t italic = 0;
+                    unsigned parts = hb_ot_math_get_glyph_assembly(hb, glyph, direction, 0, nullptr, nullptr, nullptr);
+                    std::vector<hb_ot_math_glyph_part_t> built(parts);
+                    (void)hb_ot_math_get_glyph_assembly(hb, glyph, direction, 0, &parts, built.data(), &italic);
+                    const auto assembly = math->assembly(glyph, vertical);
+                    bool equal = assembly.has_value() == (parts > 0);
+                    if (equal && assembly) {
+                        equal = assembly->italic_correction == italic && assembly->parts.size() == parts;
+                        for (std::size_t at = 0; equal && at < parts; ++at) {
+                            const auto& part = assembly->parts[at];
+                            equal = part.glyph == built[at].glyph && part.start_connector == built[at].start_connector_length &&
+                                    part.end_connector == built[at].end_connector_length && part.full_advance == built[at].full_advance &&
+                                    part.extender == ((built[at].flags & HB_OT_MATH_GLYPH_PART_FLAG_EXTENDER) != 0);
+                        }
+                    }
+                    note(equal, vertical ? "the vertical assembly" : "the horizontal assembly", glyph);
+                    assemblies += parts > 0 ? 1 : 0;
+                }
+                for (std::uint8_t corner = 0; corner < 4; ++corner)
+                    for (std::int32_t height = -200; height <= 1200; height += 37)
+                        note(math->kern(glyph, static_cast<text::MathCorner>(corner), height) == hb_ot_math_get_glyph_kerning(hb, glyph, static_cast<hb_ot_math_kern_t>(corner), height),
+                             "a kern", glyph);
+            }
+            expect(variants > 0 || file.filename() != "latinmodern-math.otf") << "Latin Modern Math has variants to compare";
+            expect(eq(differ, 0u)) << file.filename().string() << ": " << glyphs << " glyphs, " << variants << " variants, " << assemblies << " assemblies";
+            hb_font_destroy(hb);
+            hb_face_destroy(face);
+            hb_blob_destroy(blob);
+        }
     };
 
     "a face without a MATH table has none"_test = [] {

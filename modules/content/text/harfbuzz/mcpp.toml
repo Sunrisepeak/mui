@@ -31,21 +31,22 @@ mlibs.text    = { path = ".." }
 mlibs.geom    = { path = "../../../base/geom" }
 mlibs.unicode = { path = "../../../base/unicode" }
 mlibs.compose = { path = "../../../base/compose" }
-mcpplibs.mwrap.harfbuzz = "14.3.0"
-# HarfBuzz without its FreeType backend (mcpp-index#860): shaping reads its fonts through HarfBuzz's own `ot`
-# functions, and with FreeType built in, every program that makes a font would link all of FreeType (red 149).
-# And without the APIs this shaper never calls (mcpp-index#929, revision 3: buffer serialisation, verification and
-# messages, the MATH and meta tables, the layout API no shaper uses, glyph names, style queries): its 57 `hb_*` calls
-# answer as before (the Web-program size design §14).
-compat.harfbuzz = { version = "14.3.0", features = ["no-freetype", "no-unused-api"] }
+# HarfBuzz as the collection's module (D-355), its build switches the collection's features (mcpplibs/mwrap#41):
+# without its FreeType backend (`harfbuzz-no-freetype`, mcpp-index#860): shaping reads its fonts through HarfBuzz's
+# own `ot` functions, and with FreeType built in, every program that makes a font would link all of FreeType (red
+# 149); and without the APIs this shaper never calls (`harfbuzz-no-unused-api`: buffer serialisation, verification
+# and messages, the MATH and meta tables, the layout API no shaper uses, glyph names, style queries): its 57 `hb_*`
+# calls answer as before (the Web-program size design §14).
+mcpplibs.mwrap = { version = "2026.12.20.1", features = ["harfbuzz-no-freetype", "harfbuzz-no-unused-api"] }
 
 [features]
 # A reduction (omui.sdk's `no-aat-text` forwards to it; mcpp-index#929's `no-aat-vertical`): HarfBuzz without Apple's AAT
 # shaping (`morx`, `kerx`, `trak`) and vertical layout. Faces with OpenType layout — every face this repository ships —
 # shape horizontally as before; a face that has only AAT tables would shape without them. Off unless a program says so.
-no-aat-vertical = { forward = ["compat.harfbuzz/no-aat-vertical"] }
-# Formulas (mlibs.text's `math`): the layout over this shaper's reading of a face's MATH table.
-math = { forward = ["mlibs.text/math"] }
+no-aat-vertical = { forward = ["mcpplibs.mwrap/harfbuzz-no-aat-vertical"] }
+# Formulas (mlibs.text's `math`): the layout over this shaper's reading of a face's MATH table, and HarfBuzz's own
+# MATH API kept (`harfbuzz-math`), which the tests hold that reading to.
+math = { forward = ["mlibs.text/math", "mcpplibs.mwrap/harfbuzz-math"] }
 
 [test]
 features = ["math"]  # tests/formula_test.cpp

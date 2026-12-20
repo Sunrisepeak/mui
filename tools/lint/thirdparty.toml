@@ -1,4 +1,3 @@
 # Members that still name a compat package, each with what takes it away (D-355; lint thirdparty). An entry no
 # member needs any more is reported: take it out with the change that removes the name.
 [owed]
-"modules/content/text/harfbuzz" = { package = "compat.harfbuzz", until = "mcpplibs/mwrap#41: HarfBuzz's switches as the collection's harfbuzz-* features, then a collection release in mcpp-index" }

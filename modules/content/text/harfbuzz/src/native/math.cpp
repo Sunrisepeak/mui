@@ -1,10 +1,11 @@
 // A face's MATH table read from its bytes (OpenType 1.9, the MATH table): what mlibs.text's slot asks of it —
 // constants, italic corrections, accent attachments, extended shapes, math kerns, glyph variants and assemblies.
 //
-// Read here from the table's bytes (hb_face_reference_table), not through HarfBuzz's hb_ot_math_*: the HarfBuzz
-// this shaper builds leaves the MATH API out (compat.harfbuzz's no-unused-api) until its wrap carries the `math`
-// switch (mcpplibs/mwrap#41; design 2026-12-20 §25.2, the alternative it names). The slot's interface is the same
-// either way. Every offset and count is checked against the table's length: a table that lies answers nothing.
+// Read here from the table's bytes (hb_face_reference_table) in every build: `Face::math()` is always linked, and
+// through hb_ot_math_* it would bring HarfBuzz's MATH code into every program that shapes text, formulas or not (a
+// feature adds sources, it does not replace one). With `math`, HarfBuzz keeps its MATH API (the collection's
+// `harfbuzz-math`), and tests/math_test.cpp holds every answer here to it, glyph by glyph (design 2026-12-20 §25.2,
+// W1). Every offset and count is checked against the table's length: a table that lies answers nothing.
 module mlibs.text.harfbuzz;
 
 import std;

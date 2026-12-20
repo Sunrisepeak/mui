@@ -25,6 +25,14 @@ kind = "lib"
 sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
+# Formulas drawn (src/math/, `import mrender.text.math;`): mlibs.text's formula layout, its glyphs and rules painted
+# node by node (design 2026-12-20 §25.2).
+[features]
+math = { sources = ["src/math/*.cppm", "src/math/*.cpp"], forward = ["mlibs.text/math"] }
+
+[test]
+features = ["math"]  # tests/math_render_test.cpp
+
 [dependencies]
 mlibs.geom     = { path = "../../../base/geom" }
 mlibs.text     = { path = "../../../content/text" }
@@ -36,3 +44,5 @@ mlibs.text.harfbuzz = { path = "../../../content/text/harfbuzz" }  # the shaper 
 mcpplibs.mtest = "0.11.6"
 mlibs.utils = { path = "../../../base/utils" }
 mlibs.image = { path = "../../../base/image" }
+mlibs.text.fonts.math = { path = "../../../content/text/fonts/math" }  # Latin Modern Math (math_render_test)
+mrender.frame = { path = "../frame" }  # frame.at: the term a pixel shows (math_render_test)

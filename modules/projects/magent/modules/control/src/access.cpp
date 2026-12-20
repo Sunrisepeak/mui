@@ -9,8 +9,24 @@ namespace meng::agent::control {
 namespace {
 constexpr mlibs::log::Log policy_log{"agent"};
 bool covers(std::string_view pattern, std::string_view name) {
-    return pattern == "*" || pattern == name || (pattern.ends_with(".*") && name.starts_with(pattern.substr(0, pattern.size() - 1)));
+    return pattern == "*" || pattern == name || (pattern.ends_with(".*") && name.starts_with(pattern.substr(0, pattern.size() - 1))) ||
+           (pattern.starts_with("*.") && name.size() > pattern.size() - 1 && name.ends_with(pattern.substr(1)));
 }
+// A layer's operations: what its patterns let in and none of its `!` patterns takes out (only exclusions: all else).
+bool lets_in(const std::vector<std::string>& patterns, std::string_view operation) {
+    if (patterns.empty()) return false;
+    bool includes = false, included = false;
+    for (const std::string& pattern : patterns) {
+        if (pattern.starts_with('!')) {
+            if (covers(std::string_view(pattern).substr(1), operation)) return false;
+        } else {
+            includes = true;
+            included = included || covers(pattern, operation);
+        }
+    }
+    return included || !includes;
+}
+constexpr std::array<std::string_view, 3> layer_names{"developer", "user", "session"};
 openas::Cap intersect(openas::Cap a, openas::Cap b) {
     return a.effect && b.effect ? openas::Cap{std::min(*a.effect, *b.effect)} : openas::Cap::none();
 }
@@ -57,9 +73,7 @@ Policy policy_for_profile(std::string_view profile, Mode requested) {
 bool OperationPolicy::allows(std::string_view operation) const {
     if (!enabled || !session_valid || (operation == "input" && !input)) return false;
     for (const auto& layer : layers)
-        if (layer.operations &&
-            !std::ranges::any_of(*layer.operations, [&](const std::string& pattern) { return covers(pattern, operation); }))
-            return false;
+        if (layer.operations && !lets_in(*layer.operations, operation)) return false;
     return true;
 }
 bool PolicyState::allows(std::string_view operation) const {
@@ -186,16 +200,46 @@ std::vector<openas::Grant> Access::grants() const {
 }
 openas::Decision Access::decide(std::string_view name, openas::Effect effect, bool person, const openas::Actor& actor, const Session* session,
                                      std::string_view operation) const {
+    return decide_with_basis(name, effect, person, actor, session, operation).decision;
+}
+
+Access::Decided Access::decide_with_basis(std::string_view name, openas::Effect effect, bool person, const openas::Actor& actor, const Session* session,
+                                          std::string_view operation) const {
     mlibs::trace::Span span("control.decide", "control");
     const openas::Verb verb{.name = std::string(name), .effect = effect, .person = person};
+    const std::string_view asked = operation.empty() ? name : operation;
     std::scoped_lock lock(mutex_);
     const auto policy = effective_locked(session);
-    const auto cap = policy.allows(operation.empty() ? name : operation) ? policy.cap : openas::Cap::none();
+    const bool allowed = policy.allows(asked);
+    const auto cap = allowed ? policy.cap : openas::Cap::none();
     auto grants = grants_;
     if (policy.development_grant) grants.push_back({session->owner_, openas::Effect::external, {"*"}});
     // No remote actor is observed present. A session is an authenticated
     // delegation context, never an exemption from openas or S-10.
     const openas::Actor bound = policy.development_grant ? session->attribute(actor) : actor;
-    return openas::decide(verb, bound, false, cap, grants);
+    Decided out{.decision = openas::decide(verb, bound, false, cap, grants), .basis = {}};
+    // The basis, from the first thing that settles it.
+    const std::string effect_name(openas::name(effect));
+    if (!policy.session_valid) out.basis = "the session was revoked";
+    else if (!policy.enabled) out.basis = "agents are turned off";
+    else if (!allowed) {
+        std::string_view layer = "the policy";
+        for (std::size_t index = 0; index < policy.layers.size(); ++index)
+            if (policy.layers[index].operations && !lets_in(*policy.layers[index].operations, asked)) layer = layer_names[index];
+        out.basis = std::format("the {} layer's operations leave `{}` out", layer, asked);
+    } else if (person) out.basis = "a person's own verb: only the person present runs it (S-10)";
+    else if (!cap.allows(effect)) out.basis = std::format("{} is beyond the cap {}", effect_name, cap_name(cap));
+    else {
+        const auto granted = std::ranges::find_if(grants, [&](const openas::Grant& grant) {
+            return grant.covers(name) && effect <= grant.effect &&
+                   openas::acts_for(bound, grant.actor);
+        });
+        if (granted != grants.end() && out.decision == openas::Decision::run)
+            out.basis = policy.development_grant && granted == std::prev(grants.end()) ? std::format("development: the session's owner {}", openas::format(session->owner_))
+                                                                                      : std::format("the grant {}", openas::format(*granted));
+        else out.basis = std::format("{} {} under the cap {} ({})", effect_name, out.decision == openas::Decision::ask ? "asks a person first" : "runs", cap_name(cap),
+                                     mode_name(policy.mode));
+    }
+    return out;
 }
 } // namespace meng::agent::control

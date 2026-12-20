@@ -253,6 +253,7 @@ namespace meng::agent {
     std::string text;
     std::string request;
     std::string at;
+    std::string basis;
   };
   [[nodiscard]] std::string line_of(const Fact& fact);
   [[nodiscard]] std::string json_of(const Fact& fact);
@@ -266,6 +267,7 @@ namespace meng::agent {
       std::string_view subject;
       bool failed = false;
       std::size_t limit = 50;
+      std::string_view actor;
     };
     [[nodiscard]] std::vector<Fact> read(const Asked& asked) const;
     [[nodiscard]] std::uint64_t last() const noexcept;

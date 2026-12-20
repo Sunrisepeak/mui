@@ -32,6 +32,8 @@ struct Fact {
     std::string    text;         // what the error said (empty when done)
     std::string    request;      // the request as it came: one JSON object
     std::string    at;           // where the subject's own record has the change (Subject::recorded): a JSON object, or empty
+    std::string    basis;        // why it ran, asked first or was refused: the layer, the grant, or the cap and the mode
+                                 // (Access::decide_with_basis; empty where no one decides)
 };
 
 // A fact as a line a person reads: "agent:ada matter.place → done", "agent matter.heat → invalid-argument: …".
@@ -57,6 +59,7 @@ public:
         std::string_view subject;        // of this subject alone ("" for any)
         bool             failed = false; // only those that did not end `done`
         std::size_t      limit = 50;     // the latest so many
+        std::string_view actor;          // by this actor alone, as openas writes one without its chain ("" for any)
     };
     [[nodiscard]] std::vector<Fact> read(const Asked& asked) const;
     [[nodiscard]] std::uint64_t last() const noexcept { return last_; }

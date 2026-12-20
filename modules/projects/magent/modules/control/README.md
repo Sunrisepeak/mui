@@ -2,7 +2,8 @@
 
 Independent authorization and call authority for UI and standalone engines.
 Import `meng.agent.control`; use `meng::agent::control`. The only runtime dependencies are
-openas 0.2 and the existing independent logging and tracing libraries. There is
+openas 0.2, the existing independent logging and tracing libraries, and mlibs.json
+(the snapshot of `policy@1`). There is
 no UI/spec Value, renderer, network transport, model or global Access instance.
 
 The implementation is extracted from `omui.core`: policy intersections,
@@ -31,7 +32,9 @@ unknown profiles use dual-user policy. Remote claims never establish physical
 presence, and a delegation string cannot substitute for a session handle.
 
 `Policy` and `Restrictions` use openas effect caps. Operation lists accept exact
-names, `prefix.*` and `*`; a present empty list denies all. The host supplies the
+names, `prefix.*`, `*.suffix` and `*`; the same patterns after `!` take operations
+out again, and a list of exclusions alone admits everything else. A present empty
+list denies all. The host supplies the
 operation name to `decide`, including read/capture/export requests. If omitted,
 it falls back to the verb name instead of bypassing operation restrictions. `PolicyState`
 and its borrowed `OperationPolicy` expose the same filter to adapters.
@@ -55,6 +58,28 @@ Changing an Access instance does not make an old session valid for the new one.
 `Session::attribute` and `created_for_development` are attribution/metadata only;
 they do not bypass a live decision. Native hosts decide when to issue a new
 session; do not automatically replace a revoked session on a failed request.
+
+## Levels (`policy@1`)
+
+The four levels of what agents may do (the design 2026-12-20 §13.4, D-344) are
+presets of the mechanisms above and add no decision rule. `omui.config.ts`'s
+`agent` and Meng Studio use the same names.
+
+| Level | What it allows | Expressed as |
+|---|---|---|
+| `observe` | reading alone | a cap of `read` |
+| `propose` | any reversible change in its own branches and stand-ins; merging into the main line is left to a person | a cap of `reversible`; the merges (`*.history.merge` by default) excluded |
+| `edit` | reversible changes on the main line; irreversible and external ones are asked first | `dual-user` |
+| `open` | every declared capability; asking first is the agent's judgement | `development` (D-155, D-345) |
+
+`restrictions_of(level, merges)` gives a level as one layer (a session's or an
+agent's), which narrows what is above it; `policy_of(level, merges)` gives a host's
+policy. The kind `policy@1` belongs to this package: `read_levels` and
+`write_levels` read and write `{"$format":"policy@1","policy":{"level":…,"agents":{…},"merges":[…]}}`,
+one level for every agent and one per agent named as openas writes an actor.
+`Access::decide_with_basis` returns the decision together with its basis: the
+layer that left the operation out, the grant that covers it, or the effect under
+the cap and the mode. The kernel stores the basis with each fact.
 
 Minimal Agent SOP for a host:
 

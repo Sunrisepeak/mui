@@ -28,7 +28,7 @@ An `error` has a `code` — `needs-answer`, `refused`, `not-found`, `invalid-arg
 | `{"op":"subjects"}` (or `help`) | who is here — each subject's name, interface, capabilities and state hash — and the session's own requests below |
 | `{"op":"describe","subject":…}` | what the subject is, the tasks to begin with (each step a request to send as it is), its operations with a line each; `"operation":…` one whole, with examples; `"detail":"full"` the catalog's listing |
 | `{"op":"find","q":…}` | operations, tasks and the subjects' content that have the words, the best first, each with requests to send; whole numbers, the same answer on every machine; nothing found says where to look |
-| `{"op":"log"}` | what was asked, as facts: every change and every failed request — who, of which subject, what, how it ended; `since`, `subject`, `failed`, `limit` |
+| `{"op":"log"}` | what was asked, as facts: every change and every failed request — who, of which subject, what, how it ended, and the decision's basis (`basis`); `since`, `subject`, `actor`, `failed`, `limit`. Reading another actor's facts is itself a fact |
 
 A designed subject (`DesignSubject`) answers the facets of `meng.agent.design@1` as requests of the session too, each decided as a reading; `subjects` and `describe` give its protocol and facets (`"design":{"protocol","facets"}`):
 

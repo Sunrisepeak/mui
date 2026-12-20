@@ -343,14 +343,27 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     // `log`: what was asked here, as facts.
     if (request.op == "log") {
         const auto subject = request["subject"].text();
+        // Whose: `actor` (as openas writes one) keeps that actor's alone.
+        const std::string whose = request["actor"].text().value_or("");
         const std::vector<Fact> facts = options_.facts->read({.since = static_cast<std::uint64_t>(std::max<std::int64_t>(0, request["since"].integer().value_or(0))),
                                                               .subject = subject ? std::string_view(*subject) : std::string_view{},
                                                               .failed = request["failed"].boolean().value_or(false),
-                                                              .limit = static_cast<std::size_t>(std::clamp<std::int64_t>(request["limit"].integer().value_or(50), 1, 256))});
+                                                              .limit = static_cast<std::size_t>(std::clamp<std::int64_t>(request["limit"].integer().value_or(50), 1, 256)),
+                                                              .actor = whose});
+        const std::string self = openas::short_form(options_.actor);
         std::string out = "{\"facts\":[";
-        for (std::size_t index = 0; index < facts.size(); ++index) out += (index ? "," : "") + json_of(facts[index]);
+        std::size_t others = 0;
+        for (std::size_t index = 0; index < facts.size(); ++index) {
+            if (openas::short_form(facts[index].actor) != self) ++others;
+            out += (index ? "," : "") + json_of(facts[index]);
+        }
         answer.data(out + std::format("],\"last\":{}}}", options_.facts->last()));
         answer.result();
+        // Reading another's record is itself on record (D-148, D-346): who read how many of whose.
+        if (others > 0)
+            options_.facts->record({.id = 0, .subject = subject.value_or(""), .operation = "log", .effect = openas::Effect::read, .actor = options_.actor, .outcome = "done",
+                                    .text = std::format("read {} facts of others{}", others, whose.empty() ? std::string() : std::format(" ({})", whose)),
+                                    .request = std::string(line), .at = {}, .basis = {}});
         return;
     }
     // `find`: what answers an intent, across the subjects.
@@ -467,9 +480,9 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                                openas::exit_code::failed, next);
         }
         if (options_.access) {
-            const openas::Decision decision = options_.access->decide(request.op, openas::Effect::read, false, options_.actor, options_.session.get(), request.op);
-            if (decision != openas::Decision::run)
-                return answer.fail(openas::error_code::refused, std::format("reading `{}`'s design (`{}`) is not allowed here", designed->name(), request.op),
+            const auto decided = options_.access->decide_with_basis(request.op, openas::Effect::read, false, options_.actor, options_.session.get(), request.op);
+            if (decided.decision != openas::Decision::run)
+                return answer.fail(openas::error_code::refused, std::format("reading `{}`'s design (`{}`) is not allowed here: {}", designed->name(), request.op, decided.basis),
                                    openas::exit_code::failed, ways({way_out(std::format("what `{}` is", designed->name()), describing_subject(designed->name()))}));
         }
         answer_design(designed->name(), *designed->design(), request, answer);
@@ -487,12 +500,14 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         if (found) break;
     }
     // What is asked of a subject goes on record (norm 11): a failure with why, under the number its result carries.
+    // The basis of the decision, when one was made: kept with what it decided.
+    std::string basis;
     const auto fail = [&](openas::Effect effect, std::string_view code, const std::string& text, int exit_code, const std::string& next) {
         const std::uint64_t number = options_.facts->reserve();
         answer.fact(number);
         answer.fail(code, text, exit_code, next);
         options_.facts->record({.id = number, .subject = subject ? std::string(subject->name()) : std::string(), .operation = request.op, .effect = effect, .actor = options_.actor,
-                                .outcome = std::string(code), .text = text, .request = std::string(line)});
+                                .outcome = std::string(code), .text = text, .request = std::string(line), .at = {}, .basis = basis});
     };
     if (!found) {
         // A carried subject's: run nothing; answer the command that reaches it, and the operation described.
@@ -526,10 +541,12 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         // it can do; what it does this time is decided where it runs, by the same access. Here it is decided as
         // an operation that may be asked at all.
         const openas::Effect effect = found->delegated ? openas::Effect::read : found->operation.effect;
-        const openas::Decision decision = options_.access->decide(request.op, effect, found->operation.person, options_.actor, options_.session.get(), request.op);
+        const auto decided = options_.access->decide_with_basis(request.op, effect, found->operation.person, options_.actor, options_.session.get(), request.op);
+        const openas::Decision decision = decided.decision;
+        basis = decided.basis;
         if (decision == openas::Decision::refuse) {
             // What is declared is described whatever is allowed: an agent sees what else there is (a reading, a preview).
-            fail(found->operation.effect, openas::error_code::refused, std::format("`{}` is not allowed here", request.op), openas::exit_code::failed,
+            fail(found->operation.effect, openas::error_code::refused, std::format("`{}` is not allowed here: {}", request.op, basis), openas::exit_code::failed,
                  ways({way_out(std::format("what else `{}` can do: a reading or a preview may be allowed", subject->name()), describing_subject(subject->name()))}));
             return;
         }
@@ -580,7 +597,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     answer.fact(number);
     answer.ended([facts = options_.facts, changes, subject,
                   fact = Fact{.id = number, .subject = std::string(subject->name()), .operation = decided.op, .effect = found->operation.effect, .actor = decided.actor, .outcome = {},
-                              .text = {}, .request = std::string(line)}](std::string_view code, std::string_view text) mutable {
+                              .text = {}, .request = std::string(line), .at = {}, .basis = basis}](std::string_view code, std::string_view text) mutable {
         if (!changes && code.empty()) return;
         fact.outcome = code.empty() ? std::string("done") : std::string(code);
         fact.text = std::string(text);

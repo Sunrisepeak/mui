@@ -21,6 +21,20 @@ namespace meng::agent::control {
     Restrictions developer, user;
   };
   [[nodiscard]] Policy policy_for_profile(std::string_view profile, Mode requested = Mode::automatic);
+  enum class Level : std::uint8_t { observe, propose, edit, open };
+  [[nodiscard]] std::optional<Level> parse_level(std::string_view text) noexcept;
+  [[nodiscard]] std::string_view level_name(Level level) noexcept;
+  inline constexpr std::string_view default_merges = "*.history.merge";
+  [[nodiscard]] Restrictions restrictions_of(Level level, std::span<const std::string> merges);
+  [[nodiscard]] Policy policy_of(Level level, std::span<const std::string> merges);
+  struct Levels {
+    Level level = Level::edit;
+    std::map<std::string, Level, std::less<>> agents;
+    std::vector<std::string> merges{…};
+    [[nodiscard]] Level of(const openas::Actor& actor) const;
+  };
+  [[nodiscard]] std::expected<Levels, std::string> read_levels(std::string_view snapshot);
+  [[nodiscard]] std::string write_levels(const Levels& levels);
   struct OperationPolicy {
     bool enabled = true, input = true, session_valid = true;
     std::span<const Restrictions> layers;
@@ -56,6 +70,11 @@ namespace meng::agent::control {
     void revoke_all();
     [[nodiscard]] std::vector<openas::Grant> grants() const;
     [[nodiscard]] openas::Decision decide(std::string_view name, openas::Effect effect, bool person, const openas::Actor& actor, const Session* session = nullptr, std::string_view operation = {…}) const;
+    struct Decided {
+      openas::Decision decision = openas::Decision::refuse;
+      std::string basis;
+    };
+    [[nodiscard]] Decided decide_with_basis(std::string_view name, openas::Effect effect, bool person, const openas::Actor& actor, const Session* session = nullptr, std::string_view operation = {…}) const;
   };
   struct Invocation {
     std::string answer;

@@ -22,6 +22,11 @@ sources = ["src/*.cppm", "src/*.cpp"]
 [dependencies]
 openlifa.openas = "0.2.1"
 mlibs.utils = { path = "../../../../base/utils" }
+mlibs.json = { path = "../../../../base/json" }  # policy@1's snapshot
+
+# The declared data this package owns (mlibs.xdef registry, D-209): the levels of what agents may do.
+[package.metadata.openmui.xdef]
+kinds = { policy = 1 }
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"

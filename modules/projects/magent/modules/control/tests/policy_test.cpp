@@ -109,4 +109,47 @@ UTest cases{"control.policy", [] {
         expect(access.decide("animation.capture", openas::Effect::read, false, actor, session.get()) == openas::Decision::run);
         expect(access.decide("animation.seek", openas::Effect::reversible, false, actor, session.get()) == openas::Decision::refuse);
     };
+
+    "exclusions take out what the other patterns let in; a suffix pattern matches a dotted tail"_test = [&] {
+        Access access;
+        auto session = access.open_session({.operations = std::vector<std::string>{"design.*", "!design.history.merge"}});
+        const auto state = access.effective(session.get());
+        expect(state.allows("design.edit") && !state.allows("design.history.merge") && !state.allows("ui.click"));
+        auto all_but = access.open_session({.operations = std::vector<std::string>{"!*.history.merge"}});
+        const auto rest = access.effective(all_but.get());
+        expect(rest.allows("ui.click") && !rest.allows("design.history.merge") && !rest.allows("matter.history.merge") && rest.allows("history.merge"))
+            << "exclusions alone let in everything else; `*.history.merge` needs a dotted head";
+    };
+
+    "the four levels: names, presets, and the policy@1 snapshot read and written back the same"_test = [&] {
+        for (const std::string_view name : {"observe", "propose", "edit", "open"}) expect(parse_level(name) && level_name(*parse_level(name)) == name);
+        expect(!parse_level("development"));
+        const std::vector<std::string> merges{std::string(default_merges)};
+        expect(policy_of(Level::open, merges).mode == Mode::development && policy_of(Level::edit, merges).mode == Mode::dual_user);
+        expect(restrictions_of(Level::observe, merges).cap == openas::Cap{openas::Effect::read});
+        const auto propose = restrictions_of(Level::propose, merges);
+        expect(propose.cap == openas::Cap{openas::Effect::reversible} && propose.operations && propose.operations->front() == "!*.history.merge");
+        const std::string text = R"({"$format":"policy@1","policy":{"level":"propose","agents":{"agent:helper":"observe","agent:lead":"open"},"merges":["design.history.merge"]}})";
+        const auto levels = read_levels(text);
+        expect(fatal(levels.has_value())) << (levels ? std::string() : levels.error());
+        expect(levels->of({openas::Kind::agent, "helper", {}}) == Level::observe && levels->of({openas::Kind::agent, "other", {}}) == Level::propose);
+        expect(levels->of({openas::Kind::agent, "lead", {"person:ana"}}) == Level::open) << "a delegate by its own name";
+        expect(write_levels(*levels) == text) << write_levels(*levels);
+        const auto wrong = read_levels(R"({"$format":"policy@1","policy":{"level":"full"}})");
+        expect(!wrong && wrong.error().contains("/policy/level") && wrong.error().contains("observe, propose, edit, open"));
+        const auto typo = read_levels(R"({"$format":"policy@1","policy":{"levle":"edit"}})");
+        expect(!typo && typo.error().contains("/policy/levle"));
+    };
+
+    "a decision's basis names the layer, the grant, or the cap and the mode"_test = [&] {
+        Access access(policy_of(Level::propose, std::vector<std::string>{"design.history.merge"}));
+        auto merged = access.decide_with_basis("design.history.merge", openas::Effect::reversible, false, actor);
+        expect(merged.decision == openas::Decision::refuse && merged.basis.contains("user layer")) << merged.basis;
+        auto beyond = access.decide_with_basis("file.delete", openas::Effect::irreversible, false, actor);
+        expect(beyond.decision == openas::Decision::refuse && beyond.basis.contains("beyond the cap reversible")) << beyond.basis;
+        access.give({actor, openas::Effect::reversible, {"design.*"}});
+        auto granted = access.decide_with_basis("design.edit", openas::Effect::reversible, false, actor);
+        expect(granted.decision == openas::Decision::run && granted.basis.contains("the grant agent:tester")) << granted.basis;
+        expect(access.decide("design.edit", openas::Effect::reversible, false, actor) == granted.decision) << "one path: decide is the same decision";
+    };
 }};

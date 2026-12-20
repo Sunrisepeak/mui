@@ -71,25 +71,29 @@ omui::Element timeline(Studio& studio, const Area& area) {
              const auto root = parsed->root();
              double length = root["ends"].boolean().value_or(false) ? root["duration"].number().value_or(0) : 0;
              for (const auto& span : root["spans"].items()) length = std::max(length, span["end"].number().value_or(0));
-             const double moment = moment_of(studio.workbench().layout(), document);
-             // The moment: moved, every preview of the document follows (each its area's state, the request an agent sends).
-             out.push_back(omui::row(
-                 {.gap = 8, .align = "center"},
-                 {omui::text({.id = base + ".at", .text = std::format("{:.2f} s", moment), .style = "label"}),
-                  omui::slider({.id = base + ".moment",
-                                .label = std::format("the moment of {}", document),
-                                .max = std::max(length, 0.001),
-                                .min = 0.0,
-                                .step = 1.0 / 60.0,
-                                .value = moment,
-                                .on_changed =
-                                    [&studio, document](double time) {
-                                        for (const Area* each : areas_of(studio.workbench().layout()))
-                                            if (each->editor == "preview" && each->of == document)
-                                                (void)studio.ask(std::format(R"({{"op":"workbench.area.state","area":{},"state":{}}})", mlibs::json::quote(each->id),
-                                                                             with_time(each->state, time)));
-                                    },
-                                .grow = 1})}));
+             // The moment, its own region over the areas' states: moved, it is drawn again alone.
+             out.push_back(omui::dynamic([&studio, document, length, base] {
+                 (void)studio.states.get();
+                 const double moment = moment_of(studio.workbench().layout(), document);
+                 // The moment: moved, every preview of the document follows (each its area's state, the request an agent sends).
+                 return std::vector<omui::Element>{omui::row(
+                     {.gap = 8, .align = "center"},
+                     {omui::text({.id = base + ".at", .text = std::format("{:.2f} s", moment), .style = "label"}),
+                      omui::slider({.id = base + ".moment",
+                                    .label = std::format("the moment of {}", document),
+                                    .max = std::max(length, 0.001),
+                                    .min = 0.0,
+                                    .step = 1.0 / 60.0,
+                                    .value = moment,
+                                    .on_changed =
+                                        [&studio, document](double time) {
+                                            for (const Area* each : areas_of(studio.workbench().layout()))
+                                                if (each->editor == "preview" && each->of == document)
+                                                    (void)studio.ask(std::format(R"({{"op":"workbench.area.state","area":{},"state":{}}})", mlibs::json::quote(each->id),
+                                                                                 with_time(each->state, time)));
+                                        },
+                                    .grow = 1})})};
+             }));
              // Each span a bar on the same scale: pressing one selects what it times.
              for (const auto& span : root["spans"].items()) {
                  const std::string address = span["address"].text().value_or("");

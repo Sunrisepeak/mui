@@ -46,6 +46,7 @@ struct Domain final : mstudio::Plugin {
     explicit Domain(const std::filesystem::path& directory) : documents(directory) {}
     std::vector<agent::Subject*> subjects() override { return {&documents}; }
 };
+Domain* made = nullptr;  // the one plugin, while it is active
 
 mstudio::Manifest domain_manifest() {
     mstudio::Manifest manifest;
@@ -106,12 +107,22 @@ struct Desk {
               }
               return options;
           }()) {
-        plugins.add_builtin(domain_manifest(), [dir = project](const mstudio::Manifest&) { return std::make_unique<Domain>(dir); });
+        plugins.add_builtin(domain_manifest(), [dir = project](const mstudio::Manifest&) {
+            auto domain = std::make_unique<Domain>(dir);
+            made = domain.get();
+            return domain;
+        });
         expect(fatal(plugins.enable("hanim.documents").has_value()));
         rule.clock = [this] { return now; };
         workbench = std::make_unique<mstudio::Workbench>(editors::first_layout("bounce"), plugins);
         editors::add_editors(*workbench);
         studio = std::make_unique<editors::Studio>(*workbench, plugins.subjects());
+        // hanim's moments in vectors, as `mstudio open` gives them: the preview draws them with the window's renderer.
+        studio->draws("document", [](std::string_view of, double time) -> std::expected<editors::Drawing, std::string> {
+            auto drawn = made->documents.drawn(of, time);
+            if (!drawn) return std::unexpected(drawn.error());
+            return editors::Drawing{.list = drawn->list, .width = drawn->width, .height = drawn->height, .background = drawn->background};
+        });
         if (endpoints.empty()) {
             workbench->govern(rule);
             studio->share(rule);

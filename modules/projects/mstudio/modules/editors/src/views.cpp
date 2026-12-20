@@ -78,36 +78,61 @@ omui::Element outline(Studio& studio, const Area& area) {
 
 omui::Element preview(Studio& studio, const Area& area) {
     const std::string area_id = area.id, of = area.of;
-    const double time = time_of(area);
     // What it draws is the domain's to say: one that draws nothing here says why (a directory: name a document).
-    if (auto drawn = studio.picture(of, time, 1); !drawn) return note(drawn.error(), "preview." + id_of(area_id) + ".none");
-    // Where the picture was drawn in the node, and at what scale: what a press is mapped back through. And what
-    // draws it again when the domain changes: a watch of its state, made at the first paint (the node is known then).
+    if (auto drawn = studio.picture(of, time_of(area), 1); !drawn) return note(drawn.error(), "preview." + id_of(area_id) + ".none");
+    // Where the picture was drawn in the node, at what scale and moment: what a press is mapped back through. And what
+    // draws it again when the domain or the area's moment changes: a watch of both, made at the first paint (the node is
+    // known then) — the window is not built again for a moment moved, only this node drawn.
     struct Placed {
         omui::Rect dest;
-        double scale = 1;
+        double scale = 1, time = 0;
         omui::Watch watch;
         bool armed = false;
     };
     auto placed = std::make_shared<Placed>();
+    const auto moment = [&studio, area_id] {
+        const auto& held = studio.states.peek();
+        const auto found = held.find(area_id);
+        if (found == held.end() || found->second.empty()) return 0.0;
+        auto state = mlibs::json::Document::parse(found->second, "state");
+        return state ? state->root()["time"].number().value_or(0) : 0.0;
+    };
     return omui::painter(
         {.id = "preview." + id_of(area_id),
          .grow = 1,
          .role = omui::Role::image,
-         .label = std::format("the picture of {} at {} s", of, time),
+         .label = std::format("the picture of {}", of),
          .paint =
-             [&studio, area_id, of, time, placed](omui::PaintContext& context) {
+             [&studio, area_id, of, placed, moment](omui::PaintContext& context) {
                  if (!placed->watch.active()) {
                      Placed* held = placed.get();
                      placed->watch = omui::Watch([&studio, held, services = &context.services, node = context.node] {
                          (void)studio.state.get();
+                         (void)studio.states.get();
                          if (held->armed) services->invalidate_paint(node);
                          held->armed = true;
                      });
                  }
                  const omui::Rect box = context.content;
                  if (box.width <= 0 || box.height <= 0) return;
-                 // First at the document's own size, then at the size it is shown at: the picture fits the area.
+                 const double time = moment();
+                 placed->time = time;
+                 // The domain's vectors, where it gives them: drawn by the window's renderer, at any size, on its device.
+                 if (auto drawing = studio.drawing(of, time); drawing && drawing->list && drawing->width > 0 && drawing->height > 0) {
+                     const double fit = std::min(box.width / drawing->width, box.height / drawing->height);
+                     const auto width = static_cast<float>(drawing->width * fit), height = static_cast<float>(drawing->height * fit);
+                     placed->dest = {box.x + (box.width - width) / 2, box.y + (box.height - height) / 2, width, height};
+                     placed->scale = fit;
+                     context.list.push_clip(placed->dest);
+                     context.list.fill_rect(placed->dest, drawing->background);
+                     context.list.push_transform(mrender::Affine::translate(placed->dest.x, placed->dest.y) *
+                                                 mrender::Affine::scale(static_cast<float>(fit), static_cast<float>(fit)));
+                     context.list.append(*drawing->list);
+                     context.list.pop_transform();
+                     context.list.pop_clip();
+                     return;
+                 }
+                 // Else its picture: first at the document's own size, then at the size it is shown at.
                  auto natural = studio.picture(of, time, 1);
                  if (!natural) return;
                  const double fit = std::min(box.width / (*natural)->width(), box.height / (*natural)->height());
@@ -122,7 +147,7 @@ omui::Element preview(Studio& studio, const Area& area) {
                  context.list.draw_image(image, {0, 0, static_cast<float>((*shown)->width()), static_cast<float>((*shown)->height())}, placed->dest);
              },
          .on_event =
-             [&studio, of, time, placed](omui::EventContext& context, const omui::InputEvent& event) {
+             [&studio, of, placed](omui::EventContext& context, const omui::InputEvent& event) {
                  const auto* pointer = std::get_if<omui::PointerEvent>(&event);
                  if (!pointer || pointer->kind != omui::PointerKind::down || pointer->button != omui::MouseButton::left) return false;
                  const omui::Rect dest = placed->dest;
@@ -130,7 +155,7 @@ omui::Element preview(Studio& studio, const Area& area) {
                  // The pixel pressed, in the picture's pixels at scale 1: the node that drew it is selected.
                  const double x = (context.local.x - dest.x) / placed->scale, y = (context.local.y - dest.y) / placed->scale;
                  const auto found = studio.ask(std::format(R"({{"op":"at","subject":{},"of":{},"x":{},"y":{},"time":{}}})", mlibs::json::quote(studio.domain()),
-                                                           mlibs::json::quote(of), x, y, time));
+                                                           mlibs::json::quote(of), x, y, placed->time));
                  auto parsed = mlibs::json::Document::parse(found.data.empty() ? std::string_view("{}") : std::string_view(found.data), "at");
                  if (!found.done || !parsed) return false;
                  const auto address = parsed->root()["address"].text();
@@ -150,11 +175,13 @@ void add_editors(Workbench& workbench) {
     workbench.add_editor({.id = "history", .opens = {"changes"}, .plugin = {}});
     workbench.add_editor({.id = "participants", .opens = {"participants"}, .plugin = {}});
     workbench.add_editor({.id = "activity", .opens = {"facts"}, .plugin = {}});
+    workbench.add_editor({.id = "assets", .opens = {"asset"}, .plugin = {}});
 }
 
 EditorView view_of(std::string_view editor) {
     if (editor == "outline") return outline;
     if (editor == "preview") return preview;
+    if (editor == "assets") return assets;
     if (editor == "properties") return properties;
     if (editor == "timeline") return timeline;
     if (editor == "operations") return operations;

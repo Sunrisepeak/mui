@@ -40,3 +40,7 @@ omui.host.headless = { path = "../../../omui/host/headless" }
 meng.agent.cts = { path = "../../../magent/modules/cts" }
 # editors_test: an interface opened in the same editors (the design's §20 item 16).
 omui.agent = { path = "../../../omui/agent" }
+# editors_test: the asset browser over a project's assets.
+mstudio.assets = { path = "../assets" }
+mlibs.image = { path = "../../../../base/image" }
+mcpplibs.os = "0.4.14"

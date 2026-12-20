@@ -8,6 +8,7 @@ import mlibs.json;
 import mstudio.editors;
 import omui;
 import hanim.studio;
+import mstudio.assets;
 
 namespace mstudio::cli {
 
@@ -19,6 +20,33 @@ struct AnimationDomain final : Plugin {
     explicit AnimationDomain(const std::filesystem::path& directory) : documents(directory) {}
     std::vector<meng::agent::Subject*> subjects() override { return {&documents}; }
 };
+
+// hanim's moments in vectors: what the preview draws on the window's device (its display list, no picture read back).
+editors::Drawer animation_drawer(hanim::studio::Documents& documents) {
+    return [&documents](std::string_view of, double time) -> std::expected<editors::Drawing, std::string> {
+        auto drawn = documents.drawn(of, time);
+        if (!drawn) return std::unexpected(drawn.error());
+        return editors::Drawing{.list = drawn->list, .width = drawn->width, .height = drawn->height, .background = drawn->background};
+    };
+}
+
+// The project's assets as a built-in plugin: the subject `asset` and its browser.
+struct AssetsPlugin final : Plugin {
+    mstudio::assets::Assets assets;
+    explicit AssetsPlugin(const std::filesystem::path& directory) : assets(directory) {}
+    std::vector<meng::agent::Subject*> subjects() override { return {&assets}; }
+};
+
+Manifest assets_manifest() {
+    Manifest manifest;
+    manifest.name = "mstudio.assets";
+    manifest.version = {0, 1, 0};
+    manifest.role = Role::domain;
+    manifest.tier = Tier::builtin;
+    manifest.design = std::string(meng::agent::design_protocol);
+    manifest.effects = {"read", "reversible"};
+    return manifest;
+}
 
 Manifest animation_manifest() {
     Manifest manifest;
@@ -41,8 +69,19 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
     }
     // The one domain plugin: hanim's documents, built in and enabled (nothing in particular activates it: at once).
     PluginHost plugins;
-    plugins.add_builtin(animation_manifest(), [dir](const Manifest&) { return std::make_unique<AnimationDomain>(dir); });
+    hanim::studio::Documents* documents = nullptr;  // the plugin's, while it is active (all the window's life here)
+    plugins.add_builtin(animation_manifest(), [dir, &documents](const Manifest&) {
+        auto made = std::make_unique<AnimationDomain>(dir);
+        documents = &made->documents;
+        return made;
+    });
     if (auto enabled = plugins.enable("hanim.documents"); !enabled) {
+        err << std::format("mstudio open: {}\n", enabled.error());
+        return 1;
+    }
+    // And the project's assets (the browser's): after the documents, which the editors open first.
+    plugins.add_builtin(assets_manifest(), [dir](const Manifest&) { return std::make_unique<AssetsPlugin>(dir); });
+    if (auto enabled = plugins.enable("mstudio.assets"); !enabled) {
         err << std::format("mstudio open: {}\n", enabled.error());
         return 1;
     }
@@ -67,11 +106,35 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
     Workbench workbench(std::move(layout), plugins);
     editors::add_editors(workbench);
     editors::Studio studio(workbench, std::move(domains));
+    if (documents) studio.draws("document", animation_drawer(*documents));
     omui::RunOptions options;
     if (const auto png = arguments.value("png")) {
         options.headless = true;
         options.png = mcpplibs::os::fs::from_utf8(*png);
     }
+    // How the window runs: the options omui's own programs take, for a run that is measured on a real screen.
+    if (arguments.value("gpu")) options.gpu = arguments.flag("gpu");
+    if (const auto position = arguments.value("position")) {
+        int x = 0, y = 0;
+        const auto comma = position->find(',');
+        if (comma == std::string::npos || std::from_chars(position->data(), position->data() + comma, x).ec != std::errc{} ||
+            std::from_chars(position->data() + comma + 1, position->data() + position->size(), y).ec != std::errc{}) {
+            err << std::format("mstudio open: `--position {}` is X,Y in the screen's coordinates (`--position 1920,0`)\n", *position);
+            return 2;
+        }
+        options.position = std::array<int, 2>{x, y};
+    }
+    if (const auto name = arguments.value("agent_name")) options.agent_name = *name;
+    if (const auto directory = arguments.value("agent_dir")) options.agent_dir = mcpplibs::os::fs::from_utf8(*directory);
+    if (const auto frames = arguments.value("frames")) {
+        int count = 0;
+        if (std::from_chars(frames->data(), frames->data() + frames->size(), count).ec != std::errc{} || count < 1) {
+            err << std::format("mstudio open: `--frames {}` is a count of frames, at least 1\n", *frames);
+            return 2;
+        }
+        options.frames = count;
+    }
+    if (const auto profile = arguments.value("profile")) options.profile = mcpplibs::os::fs::from_utf8(*profile);
     omui::AppSpec spec;
     spec.id = "dev.meng.studio";
     spec.title = "Meng Studio";

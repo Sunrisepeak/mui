@@ -41,6 +41,15 @@ struct Difference {
 };
 [[nodiscard]] std::vector<Difference> differences(const Snapshot& before, const Snapshot& after);
 
+// A moment of a document in vectors, where its domain can give them: drawn by the window's own renderer on its device,
+// no picture read back (D-184). Its display list is at the document's own size and valid until the domain is asked again.
+struct Drawing {
+    const mrender::DisplayList* list = nullptr;
+    double width = 0, height = 0;
+    mrender::Color background;
+};
+using Drawer = std::function<std::expected<Drawing, std::string>(std::string_view of, double time)>;
+
 // What the window works through: the workbench and the domains it holds, and the person at the window, whose
 // requests go through a session of their own (decided and recorded like an agent's).
 class Studio {
@@ -83,16 +92,26 @@ public:
     // A document's picture at a moment and scale, RGBA8: read in the process from the domain's design — the pixels
     // the request `preview` answers as base64 — and kept while the domain's state, the moment and the scale are the
     // same.
-    [[nodiscard]] std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> picture(std::string_view of, double time, double scale);
+    // `subject` names a designed subject other than the domain the editors open (the asset browser's thumbnails: "asset").
+    [[nodiscard]] std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> picture(std::string_view of, double time, double scale,
+                                                                                                     std::string_view subject = {});
     // The image in a window's store an area draws its picture from: one an area, updated in place when the picture
     // changes (what an editor of a plugin draws a picture with, too).
     [[nodiscard]] mrender::ImageRef image(std::string_view area, mrender::ImageStore& store, const std::shared_ptr<const mrender::raster::Surface>& picture);
+    // A domain that draws its moments in vectors: the preview draws those on the window's device instead of a picture.
+    void draws(std::string_view subject, Drawer drawer);
+    // The designed domain's moment in vectors. Error: it gives none (the preview reads its picture instead), or why not.
+    [[nodiscard]] std::expected<Drawing, std::string> drawing(std::string_view of, double time);
 
-    // What the views follow, each told only when it changes: the layout (its snapshot), the person's selection and
-    // the designed domain's state (its hash).
+    // What the views follow, each told only when it changes: the layout (its snapshot without the areas' states), each
+    // area's state by its id (a preview's moment: moved, only the views that show it are drawn again), the person's
+    // selection and the designed domain's state (its hash).
     omui::Signal<std::string> layout = omui::signal<std::string>("");
+    omui::Signal<std::map<std::string, std::string>> states = omui::signal<std::map<std::string, std::string>>({});
     omui::Signal<std::vector<std::string>> selection = omui::signal<std::vector<std::string>>({});
     omui::Signal<std::uint64_t> state = omui::signal<std::uint64_t>(0);
+    // Every domain's state, hashed together: what a view of another subject than the designed domain follows (assets).
+    omui::Signal<std::uint64_t> domains = omui::signal<std::uint64_t>(0);
     // The agents' level and how many requests wait for the person ("" the workbench governs none): the status bar's.
     omui::Signal<std::string> policy = omui::signal<std::string>("");
     // Read them again: what changed elsewhere — an agent's request on another session — shows. A change the person
@@ -133,6 +152,9 @@ void add_editors(Workbench& workbench);
 [[nodiscard]] omui::Element history(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element participants(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element activity(Studio& studio, const Area& area);
+// The asset browser (`assets`): the project's assets with their thumbnails, kind, licence and where each is used,
+// searched by any of them; an asset not yet reviewed is marked reviewed by a person here (`asset.review`).
+[[nodiscard]] omui::Element assets(Studio& studio, const Area& area);
 
 // A layout a project starts with when it has none: the outline beside the preview of `document`.
 [[nodiscard]] Layout first_layout(std::string_view document);

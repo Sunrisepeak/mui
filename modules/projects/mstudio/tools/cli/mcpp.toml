@@ -47,6 +47,7 @@ mstudio.designer = { path = "../../designer" }
 mcpplibs.os      = "0.4.14"
 # mstudio open: the workbench's window (its editors) over hanim's documents, the application omui runs.
 mstudio.editors  = { path = "../../modules/editors" }
+mstudio.assets   = { path = "../../modules/assets" }  # the project's assets, served beside the documents
 omui.sdk         = { path = "../../../omui/sdk" }
 sunrisepeak.hanim.studio = { path = "../../../hanim/apps/hanim" }
 mlibs.json       = { path = "../../../../base/json" }

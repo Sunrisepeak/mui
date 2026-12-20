@@ -504,6 +504,17 @@ std::expected<agent::Picture, std::string> Documents::preview(const agent::Previ
     return picture;
 }
 
+std::expected<Documents::Drawn, std::string> Documents::drawn(std::string_view of, double time) {
+    if (of.empty()) return std::unexpected(std::string("a directory draws a document at a time: `of` names one (ask `tree`)"));
+    auto studio = held_->studio_of(split(of).document);
+    if (!studio) return std::unexpected(studio.error());
+    auto list = (*studio)->display(seconds(time));
+    if (!list) return std::unexpected(to_text(list.error()));
+    const Document& document = (*studio)->document();
+    return Drawn{.list = *list, .width = static_cast<float>(document.width), .height = static_cast<float>(document.height),
+                 .background = mrender::Color{document.background.r, document.background.g, document.background.b, document.background.a}};
+}
+
 std::expected<std::vector<std::string>, std::string> Documents::at(std::string_view of, double x, double y, double time) {
     if (of.empty()) return std::unexpected(std::string("a directory draws a document at a time: `of` names one (ask `tree`)"));
     const Address split_address = split(of);

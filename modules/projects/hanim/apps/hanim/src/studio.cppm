@@ -250,6 +250,15 @@ public:
     [[nodiscard]] std::expected<meng::agent::DesignTime, std::string> time(std::string_view at) override;
     [[nodiscard]] std::vector<std::string> formats() const override;
     [[nodiscard]] std::expected<meng::agent::Picture, std::string> preview(const meng::agent::PreviewAsk& ask) override;
+    // A moment of a document (`of`) as the vectors it is drawn from, for a window that draws them on its own device
+    // (Meng Studio's preview): its display list at the document's own size — valid until the next call —, its size and
+    // the colour behind it. The same list `preview` rasterises on the CPU.
+    struct Drawn {
+        const mrender::DisplayList* list = nullptr;
+        float width = 0, height = 0;
+        mrender::Color background;
+    };
+    [[nodiscard]] std::expected<Drawn, std::string> drawn(std::string_view of, double time);
     [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
     // The place a document.* request writes: its `node` and `property` (a file and a pointer: none).
     [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override;

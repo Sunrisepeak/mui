@@ -2,6 +2,7 @@
 module mstudio.editors;
 
 import std;
+import mlibs.hash;
 import meng.agent;
 import meng.agent.control;
 import mlibs.json;
@@ -31,6 +32,8 @@ struct Studio::Impl {
     std::map<std::string, Shown, std::less<>> images;
     // The state the history compares with.
     std::optional<Snapshot> marked;
+    // The domains that draw their moments in vectors, by subject.
+    std::map<std::string, Drawer, std::less<>> drawers;
 
     [[nodiscard]] meng::agent::Subject* designed() const {
         for (meng::agent::Subject* subject : domains)
@@ -105,6 +108,16 @@ std::expected<Snapshot, std::string> Studio::snapshot() {
     return out;
 }
 
+void Studio::draws(std::string_view subject, Drawer drawer) { impl_->drawers.insert_or_assign(std::string(subject), std::move(drawer)); }
+
+std::expected<Drawing, std::string> Studio::drawing(std::string_view of, double time) {
+    const meng::agent::Subject* subject = impl_->designed();
+    if (!subject) return std::unexpected(std::string("no domain here is designed"));
+    const auto drawer = impl_->drawers.find(subject->name());
+    if (drawer == impl_->drawers.end()) return std::unexpected(std::format("`{}` gives no vectors: its picture is read", subject->name()));
+    return drawer->second(of, time);
+}
+
 void Studio::mark() {
     if (auto now = snapshot()) impl_->marked = std::move(*now);
 }
@@ -173,10 +186,22 @@ std::map<std::string, std::string> Studio::sources() {
 void Studio::refresh() {
     // Equal values tell no one: a reading that finds nothing changed costs the views nothing.
     omui::batch([&] {
-        layout.set(write_layout(impl_->workbench->layout()));
+        // The layout without its areas' states, and the states apart: a moment moved draws again what shows it alone.
+        const Layout& now = impl_->workbench->layout();
+        Layout bare = now;
+        std::map<std::string, std::string> held;
+        for (const Area* each : areas_of(now)) {
+            held.emplace(each->id, each->state);
+            if (Area* mine = find_area(bare, each->id)) mine->state.clear();
+        }
+        layout.set(write_layout(bare));
+        states.set(std::move(held));
         selection.set(impl_->workbench->selection(person()));
         const meng::agent::Subject* subject = impl_->designed();
         state.set(subject ? subject->state_hash() : 0);
+        std::string all;
+        for (const meng::agent::Subject* each : impl_->domains) all += std::format("{:016x}", each->state_hash());
+        domains.set(mlibs::hash::fnv1a(all));
         const Governance& rule = impl_->workbench->governance();
         std::string said;
         if (rule.levels) said = std::format("agents: {}", meng::agent::control::level_name(rule.levels->level));
@@ -204,12 +229,18 @@ Studio::Reply Studio::ask(std::string_view request) {
     return out;
 }
 
-std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> Studio::picture(std::string_view of, double time, double scale) {
+std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> Studio::picture(std::string_view of, double time, double scale,
+                                                                                         std::string_view named) {
     meng::agent::Subject* subject = impl_->designed();
-    if (!subject) return std::unexpected(std::string("no domain here is designed: nothing has a picture"));
+    if (!named.empty()) {
+        subject = nullptr;
+        for (meng::agent::Subject* each : impl_->domains)
+            if (each->name() == named && each->design()) subject = each;
+    }
+    if (!subject) return std::unexpected(named.empty() ? std::string("no domain here is designed: nothing has a picture") : std::format("no designed subject `{}` here", named));
     const std::uint64_t now = subject->state_hash();
-    // One kept for each document and scale (an editor reads it at its size and at the size it is shown at).
-    const std::string key = std::format("{}@{}", of, scale);
+    // One kept for each subject, document and scale (an editor reads it at its size and at the size it is shown at).
+    const std::string key = std::format("{}/{}@{}", subject->name(), of, scale);
     auto kept = impl_->pictures.find(key);
     if (kept != impl_->pictures.end() && kept->second.state == now && kept->second.time == time) return kept->second.surface;
     auto drawn = subject->design()->preview({.at = std::string(of), .time = time, .format = std::string(meng::agent::rgba8), .scale = scale});

@@ -7,10 +7,16 @@ import meng.agent.control;
 
 export namespace mstudio::cli::ops {
 
-inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_mstudio_open{{
+inline constexpr std::array<meng::agent::control::Parameter, 9> parameters_mstudio_open{{
     {"dir", "path", "the project's directory (here when absent): its documents, and its layout `studio.workbench.xdef.json` when it has one", true},
     {"document", "string", "the document the preview opens when the project has no layout (default: the first)", true},
     {"png", "path", "draw the window once, headless, into this PNG and end", true},
+    {"gpu", "bool", "draw on the GPU (true) or the CPU (false); absent: the program's choice", true},
+    {"position", "string", "where the window opens, X,Y in the screen's coordinates (a second screen's origin to open there)", true},
+    {"agent_name", "string", "the name agents reach the window by (`omui agent … NAME`); absent: the application's id", true},
+    {"agent_dir", "path", "the directory its endpoint is in; absent: this machine's default", true},
+    {"frames", "integer", "end after this many frames (a measured run)", true},
+    {"profile", "path", "write the run's frame profile here when it ends", true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_mstudio_design_sync{{
     {"dir", "path", "the application's directory (here when absent)", true},
@@ -41,7 +47,7 @@ inline constexpr std::array<std::string_view, 1> examples_mstudio_design_film{{
 
 // Meng Studio's commands for Live Design: the design's history carried into git or made a film, and the designer's verbs to a running application and over MCP. To design a running application, start it with Meng Studio in the project (`omui dev`), then drive the designer's verbs (`mstudio agent design.sources <app>`, `mstudio agent design.edit <app> app.ts "<text>"`) or connect an MCP client to `mstudio mcp` (the `design_*` tools beside omui's `ui_*`); the procedure is the designer's catalog, design.ops.xdef.ts. `mstudio describe` and `mstudio find WORDS` reach this catalog.
 inline constexpr std::array<meng::agent::control::CatalogEntry, 4> catalog{{
-    {{"mstudio.open", openas::Effect::reversible, false}, "Meng Studio's workbench on a project: a window of editors over its designed domains — hanim's documents (*.animation.xdef.json): the outline beside the preview —, each gesture a request on the person's record; the workbench and the domains served to agents beside the interface, what an agent changes shown as it happens", parameters_mstudio_open, "json", meng::agent::control::Cost::heavy, "none: it opens a window; each change made in it answers its own `undo`", false, false, false, examples_mstudio_open, "", {}, true},
+    {{"mstudio.open", openas::Effect::reversible, false}, "Meng Studio's workbench on a project: a window of editors over its designed domains — hanim's documents (*.animation.xdef.json): the outline beside the preview; its assets (images, fonts) in the asset browser —, each gesture a request on the person's record; the workbench and the domains served to agents beside the interface, what an agent changes shown as it happens", parameters_mstudio_open, "json", meng::agent::control::Cost::heavy, "none: it opens a window; each change made in it answers its own `undo`", false, false, false, examples_mstudio_open, "", {}, true},
     {{"mstudio.design.sync", openas::Effect::irreversible, false}, "Carries Live Design's history into git: each design commit a commit on design/<branch>, tags as design/<tag> (the work tree untouched); it asks the person first, as it writes references to keep. It answers a record per branch ({branch, design, git, ref}), and `git log design/<branch>` shows the design commits by their actors", parameters_mstudio_design_sync, "json", meng::agent::control::Cost::bounded, "none: delete the design/* references", false, false, false, examples_mstudio_design_sync},
     {{"mstudio.design.film", openas::Effect::irreversible, false}, "The design's history as a film (WebM): each step as it was presented, captioned — the frames made by the development player, encoded by the engine's video toolkit (`meng video render`; without meng the frames stay where they were made, and it says the command). It answers a record per step it ran ({step, command, exit}): `frames`, then `film`", parameters_mstudio_design_film, "json", meng::agent::control::Cost::heavy, "none: delete the film", false, false, false, examples_mstudio_design_film},
     {{"mstudio.mcp", openas::Effect::reversible, false}, "An MCP server on standard input and output: omui's (the ui_* tools, the project's commands) with Live Design's verbs as design_* tools", parameters_mstudio_mcp, "json", meng::agent::control::Cost::heavy, "none needed: it ends when its input does", false, false, false, {}, "", {}, true},
@@ -60,15 +66,15 @@ inline constexpr meng::agent::control::Guide guide{"Meng Studio's commands for L
 // The listing (mstudio.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::cli::ops::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "5428\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "6242\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "mstudio",
   "doc": "Meng Studio's commands for Live Design: the design's history carried into git or made a film, and the designer's verbs to a running application and over MCP. To design a running application, start it with Meng Studio in the project (`omui dev`), then drive the designer's verbs (`mstudio agent design.sources <app>`, `mstudio agent design.edit <app> app.ts \"<text>\"`) or connect an MCP client to `mstudio mcp` (the `design_*` tools beside omui's `ui_*`); the procedure is the designer's catalog, design.ops.xdef.ts. `mstudio describe` and `mstudio find WORDS` reach this catalog.",
   "tools": [
-    {"name": "mstudio.open", "description": "Meng Studio's workbench on a project: a window of editors over its designed domains — hanim's documents (*.animation.xdef.json): the outline beside the preview —, each gesture a request on the person's record; the workbench and the domains served to agents beside the interface, what an agent changes shown as it happens", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "none: it opens a window; each change made in it answers its own `undo`", "undoable": false, "cancellable": false, "result": "json", "terminal": true,
+    {"name": "mstudio.open", "description": "Meng Studio's workbench on a project: a window of editors over its designed domains — hanim's documents (*.animation.xdef.json): the outline beside the preview; its assets (images, fonts) in the asset browser —, each gesture a request on the person's record; the workbench and the domains served to agents beside the interface, what an agent changes shown as it happens", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "none: it opens a window; each change made in it answers its own `undo`", "undoable": false, "cancellable": false, "result": "json", "terminal": true,
      "examples": [{"op":"mstudio.open","dir":"examples/animations"}],
-     "inputSchema": {"type": "object", "properties": {"dir": {"type": "string", "description": "a file or directory path: the project's directory (here when absent): its documents, and its layout `studio.workbench.xdef.json` when it has one"}, "document": {"type": "string", "description": "the document the preview opens when the project has no layout (default: the first)"}, "png": {"type": "string", "description": "a file or directory path: draw the window once, headless, into this PNG and end"}}, "required": []}},
+     "inputSchema": {"type": "object", "properties": {"dir": {"type": "string", "description": "a file or directory path: the project's directory (here when absent): its documents, and its layout `studio.workbench.xdef.json` when it has one"}, "document": {"type": "string", "description": "the document the preview opens when the project has no layout (default: the first)"}, "png": {"type": "string", "description": "a file or directory path: draw the window once, headless, into this PNG and end"}, "gpu": {"type": "boolean", "description": "draw on the GPU (true) or the CPU (false); absent: the program's choice"}, "position": {"type": "string", "description": "where the window opens, X,Y in the screen's coordinates (a second screen's origin to open there)"}, "agent_name": {"type": "string", "description": "the name agents reach the window by (`omui agent … NAME`); absent: the application's id"}, "agent_dir": {"type": "string", "description": "a file or directory path: the directory its endpoint is in; absent: this machine's default"}, "frames": {"type": "integer", "description": "end after this many frames (a measured run)"}, "profile": {"type": "string", "description": "a file or directory path: write the run's frame profile here when it ends"}}, "required": []}},
     {"name": "mstudio.design.sync", "description": "Carries Live Design's history into git: each design commit a commit on design/<branch>, tags as design/<tag> (the work tree untouched); it asks the person first, as it writes references to keep. It answers a record per branch ({branch, design, git, ref}), and `git log design/<branch>` shows the design commits by their actors", "effect": "irreversible", "person": false, "delegated": false, "cost": "bounded", "undo": "none: delete the design/* references", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"mstudio.design.sync"}],
      "inputSchema": {"type": "object", "properties": {"dir": {"type": "string", "description": "a file or directory path: the application's directory (here when absent)"}}, "required": []}},
@@ -90,5 +96,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "5428\0" "" R"lis
 }  // namespace mstudio::cli::ops::carried
 
 export namespace mstudio::cli::ops {
-inline constexpr std::string_view listing{carried::listing + 22, 5428};
+inline constexpr std::string_view listing{carried::listing + 22, 6242};
 }  // namespace mstudio::cli::ops

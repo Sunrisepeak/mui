@@ -9,6 +9,9 @@ import meng.agent;
 import meng.agent.cts;
 import mlibs.json;
 import mlibs.testing;
+import mlibs.image;
+import mcpplibs.os;
+import mstudio.assets;
 import omui.agent;
 import omui.ui.base;
 import openas;
@@ -318,6 +321,55 @@ static UTest cases{"mstudio.editors", [] {
             if (record.contains("\"kind\":\"data\"")) answered = record;
         });
         expect(answered.contains("ui.act") && answered.contains("\"name\":\"you\"")) << answered;
+    };
+
+    test("the asset browser: each asset with its thumbnail, licence and uses; a search; a review is the person's request") = [] {
+        const auto project = std::filesystem::temp_directory_path() / "mstudio-editors-assets";
+        std::error_code ignored;
+        std::filesystem::remove_all(project, ignored);
+        std::filesystem::create_directories(project / "art");
+        std::vector<std::uint8_t> rgba(8 * 8 * 4, 200);
+        const auto png = mlibs::image::encode_png({.rgba = rgba.data(), .width = 8, .height = 8, .stride = 32, .alpha = mlibs::image::Alpha::straight});
+        expect(fatal(png.has_value()));
+        (void)mcpplibs::os::fs::write_atomic(project / "art" / "badge.png", std::string_view(reinterpret_cast<const char*>(png->data()), png->size()));
+        mstudio::assets::Assets kept(project);
+        mstudio::PluginHost plugins;
+        mstudio::Workbench workbench{editors::first_layout(""), plugins};
+        editors::add_editors(workbench);
+        agent::cts::Poster poster;
+        editors::Studio studio(workbench, {&poster, &kept});
+        agent::SubjectSession helper({&kept}, {.actor = {openas::Kind::agent, "helper", {}}});
+        std::string said;
+        helper.request(R"({"op":"asset.import","file":"art/badge.png","license":"CC0-1.0"})", [&](std::string_view record) { said += record; });
+        expect(said.contains("\"exitCode\":0")) << said;
+        omui::Headless headless{[] {
+            omui::HeadlessOptions options;
+            options.size = {800, 480};
+            return options;
+        }()};
+        headless.mount("main", editors::window(studio));
+        expect(studio.ask(R"({"op":"workbench.area.switch","area":"outline","editor":"assets"})").done);
+        studio.refresh();
+        headless.settle();
+        omui::NodeId row{};
+        headless.runtime().walk([&](omui::NodeId node, int) {
+            if (headless.runtime().path(node).ends_with("assets.outline.badge")) row = node;
+        });
+        expect(headless.runtime().valid(row)) << "the badge is listed";
+        bool thumbnail = false, review = false;
+        headless.runtime().walk([&](omui::NodeId node, int) {
+            const std::string path = headless.runtime().path(node);
+            thumbnail = thumbnail || path.ends_with("assets.outline.badge.thumbnail");
+            review = review || path.ends_with("assets.outline.badge.review");
+        });
+        expect(thumbnail && review) << "its picture, and a review not yet given";
+        omui::NodeId button{};
+        headless.runtime().walk([&](omui::NodeId node, int) {
+            if (headless.runtime().path(node).ends_with("assets.outline.badge.review")) button = node;
+        });
+        expect(headless.runtime().perform(button, "activate", omui::Value{}));
+        headless.settle();
+        expect(kept.find("badge")->reviewed) << "reviewed by the person's request";
     };
 
     test("an editor type with no view says so in its area") = [] {

@@ -41,6 +41,8 @@ export default defineProject({
             // the solver core (D-133, D-231): the small tools alone — no UI, game, renderer, GPU, agent kernel or table;
             // what hanim's engine links (hanim's consumer probes hold hanim to that)
             { package: "mlibs.dynamics", only: ["mlibs.dynamics", "mlibs.utils"] },
+            // the state machine kernel (D-358): below every domain, the small tools alone
+            { package: "mlibs.statechart", only: ["mlibs.statechart", "mlibs.utils"] },
         ],
     },
 });

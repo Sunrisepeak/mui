@@ -1,0 +1,230 @@
+// mlibs.statechart:chart — a chart's structure: states in a tree (a compound state has one active child, a parallel
+// state all of its children), typed inputs, events, and transitions between states. Built by `Builder` and checked
+// once; a `Chart` is immutable after.
+//
+//     mlibs::statechart::Builder b;
+//     const auto hovered = b.boolean("hovered");
+//     const auto idle = b.state("idle"), hover = b.state("hover");
+//     b.transition({.from = idle, .to = hover, .when = Condition::is(hovered)});
+//     b.transition({.from = hover, .to = idle, .when = !Condition::is(hovered), .after = flicks(0.1)});
+//     auto chart = b.build();   // std::expected<Chart, Error>
+export module mlibs.statechart:chart;
+
+import std;
+import mlibs.time;
+import mlibs.error;
+
+export namespace mlibs::statechart {
+
+// Instants and durations are exact (mlibs.time's flicks): a run is a function of them, the same on every machine.
+using Flicks = mlibs::time::Flicks;
+
+// Indices into a chart's tables, valid for the chart that made them.
+struct StateId {
+    std::uint16_t index = 0;
+    bool operator==(const StateId&) const = default;
+};
+struct InputId {
+    std::uint16_t index = 0;
+    bool operator==(const InputId&) const = default;
+};
+struct EventId {
+    std::uint16_t index = 0;
+    bool operator==(const EventId&) const = default;
+};
+
+// The chart itself: the root of every state, a compound state whose initial child is its first unless said.
+// A transition from it applies in every state.
+inline constexpr StateId root{0};
+
+enum class StateKind : std::uint8_t { atomic, compound, parallel };
+// A boolean is 0 or 1; a number any finite value; a trigger is 1 for the step it was fired in and 0 otherwise.
+enum class InputKind : std::uint8_t { boolean, number, trigger };
+enum class Compare : std::uint8_t { equal, not_equal, less, less_equal, greater, greater_equal };
+
+enum class Errc : std::uint8_t {
+    unnamed,       // a state, an input or an event without a name
+    name_taken,    // two of one table with one name
+    unknown,       // an id that is not this chart's, or a name it does not have
+    initial,       // an initial child that is not a child, or one given to a parallel state
+    empty,         // a parallel state without regions
+    condition,     // a comparison that cannot hold for its input's kind, or a condition nested too deep
+    dwell,         // a negative dwell
+    too_large,     // more than 65,535 states, inputs or events
+    not_kept,      // an instant before what a recording keeps
+    format,        // a chart's JSON that does not read (the feature `json`)
+};
+
+constexpr mlibs::error::Description describe(Errc code) noexcept {
+    using Kind = mlibs::error::Kind;
+    switch (code) {
+        case Errc::unnamed: return {"statechart.unnamed", Kind::invalid_argument, "a state, an input or an event without a name", "give it a name, unique in its table"};
+        case Errc::name_taken:
+            return {"statechart.name-taken", Kind::invalid_argument, "two states, inputs or events with one name", "rename one: a name is unique among the states, the inputs and the events each"};
+        case Errc::unknown: return {"statechart.unknown", Kind::not_found, "not a state, input or event of this chart", "use an id this chart's builder made, or a name the chart lists"};
+        case Errc::initial:
+            return {"statechart.initial", Kind::invalid_argument, "an initial child that is not one of the state's children, or one given to a parallel state",
+                    "name one of the compound state's children; a parallel state enters all of them"};
+        case Errc::empty: return {"statechart.empty", Kind::invalid_argument, "a parallel state without regions", "give it the regions it runs side by side, or make it an atomic state"};
+        case Errc::condition:
+            return {"statechart.condition", Kind::invalid_argument, "a comparison that cannot hold for its input's kind, or a condition nested deeper than 16",
+                    "compare a number with any comparison, a boolean with equal or not-equal, a trigger only with `fired`; split a deep condition"};
+        case Errc::dwell: return {"statechart.dwell", Kind::invalid_argument, "a negative dwell", "give the time the source must have been active, zero or more"};
+        case Errc::too_large: return {"statechart.too-large", Kind::refused, "more than 65,535 states, inputs or events", "split the chart; a run indexes each table with 16 bits"};
+        case Errc::not_kept:
+            return {"statechart.not-kept", Kind::refused, "an instant before the earliest one the recording keeps",
+                    "seek at or after `earliest()`, or keep more (a longer `Retention::keep`)"};
+        case Errc::format: return {"statechart.format", Kind::invalid_argument, "a chart's JSON that does not read", "correct it at the pointer the message names"};
+    }
+    return {"statechart.?", Kind::internal};
+}
+
+using Error = mlibs::error::Error<Errc>;
+
+// A condition over the inputs: comparisons combined with and, or and not. There is no expression language here: a
+// kernel below every domain compares values (an interface's expressions are the specification's, above it).
+class Condition {
+public:
+    // A term of its postfix program: comparisons push a truth, `all`, `any` and `negate` combine the ones before.
+    struct Term {
+        enum class Op : std::uint8_t { compare, all, any, negate };
+        Op      op = Op::compare;
+        Compare how = Compare::equal;
+        InputId input{};
+        double  value = 0;
+    };
+
+    Condition() = default;  // always true
+    [[nodiscard]] static Condition compare(InputId input, Compare how, double value);
+    // A boolean's value.
+    [[nodiscard]] static Condition is(InputId input, bool value = true);
+    // A trigger fired in this step.
+    [[nodiscard]] static Condition fired(InputId trigger);
+
+    friend Condition operator&&(Condition a, Condition b);
+    friend Condition operator||(Condition a, Condition b);
+    friend Condition operator!(Condition a);
+
+    [[nodiscard]] bool always() const noexcept { return terms_.empty(); }
+    [[nodiscard]] std::span<const Term> terms() const noexcept { return terms_; }
+
+private:
+    [[nodiscard]] static Condition join(Condition a, Condition b, Term::Op op);
+    std::vector<Term> terms_;
+};
+
+// A transition: from a state (the chart's root: from every state) to another, taken when its event is sent (none:
+// as soon as it is enabled), its condition holds and its source has been active for `after`.
+struct Transition {
+    StateId                from{};
+    StateId                to{};
+    std::optional<EventId> on;
+    Condition              when;
+    std::optional<Flicks>  after;
+};
+
+// A duration in seconds as flicks (the nearest).
+[[nodiscard]] inline Flicks flicks(double seconds) noexcept { return mlibs::time::from_seconds(seconds); }
+
+class Builder;
+
+class Chart {
+public:
+    [[nodiscard]] std::size_t states() const noexcept { return states_.size(); }  // the root included
+    [[nodiscard]] std::size_t inputs() const noexcept { return inputs_.size(); }
+    [[nodiscard]] std::size_t events() const noexcept { return events_.size(); }
+    [[nodiscard]] std::span<const Transition> transitions() const noexcept { return transitions_; }
+
+    [[nodiscard]] std::string_view name(StateId state) const noexcept { return states_[state.index].name; }
+    [[nodiscard]] std::string_view name(InputId input) const noexcept { return inputs_[input.index].name; }
+    [[nodiscard]] std::string_view name(EventId event) const noexcept { return events_[event.index]; }
+    [[nodiscard]] std::optional<StateId> state(std::string_view name) const noexcept;
+    [[nodiscard]] std::optional<InputId> input(std::string_view name) const noexcept;
+    [[nodiscard]] std::optional<EventId> event(std::string_view name) const noexcept;
+
+    [[nodiscard]] StateKind kind(StateId state) const noexcept { return states_[state.index].kind; }
+    [[nodiscard]] StateId parent(StateId state) const noexcept { return states_[state.index].parent; }
+    [[nodiscard]] std::span<const StateId> children(StateId state) const noexcept;
+    // A compound state's initial child (the root's included); itself for any other state.
+    [[nodiscard]] StateId initial(StateId state) const noexcept { return states_[state.index].initial; }
+    [[nodiscard]] InputKind kind(InputId input) const noexcept { return inputs_[input.index].kind; }
+    [[nodiscard]] double initial(InputId input) const noexcept { return inputs_[input.index].initial; }
+
+    // The states in document order (depth first, children in the order they were made), the root first; a state's
+    // subtree is the run that starts at it and is `extent(state)` long.
+    [[nodiscard]] std::span<const StateId> order() const noexcept { return order_; }
+    [[nodiscard]] std::uint16_t place(StateId state) const noexcept { return states_[state.index].place; }
+    [[nodiscard]] std::uint16_t extent(StateId state) const noexcept { return states_[state.index].extent; }
+    // Whether `state` is `ancestor` or below it.
+    [[nodiscard]] bool within(StateId state, StateId ancestor) const noexcept {
+        const auto& a = states_[ancestor.index];
+        const std::uint16_t at = states_[state.index].place;
+        return at >= a.place && at < a.place + a.extent;
+    }
+    // The transitions leaving a state, in the order they were given.
+    [[nodiscard]] std::span<const std::uint16_t> leaving(StateId state) const noexcept;
+    // Where a transition's exit and entry stop: the nearest compound ancestor holding both its ends, above its source.
+    [[nodiscard]] StateId domain(std::size_t transition) const noexcept { return domains_[transition]; }
+    // The transitions with a dwell (`after`), in the order they were given.
+    [[nodiscard]] std::span<const std::uint16_t> timed() const noexcept { return timed_; }
+
+private:
+    friend class Builder;
+    struct StateData {
+        std::string   name;
+        StateId       parent{};
+        StateKind     kind = StateKind::atomic;
+        StateId       initial{};
+        std::uint32_t first_child = 0, children = 0;
+        std::uint32_t first_leaving = 0, leaving = 0;
+        std::uint16_t place = 0, extent = 1;
+    };
+    struct InputData {
+        std::string name;
+        InputKind   kind = InputKind::number;
+        double      initial = 0;
+    };
+    std::vector<StateData>     states_;
+    std::vector<StateId>       child_list_;
+    std::vector<InputData>     inputs_;
+    std::vector<std::string>   events_;
+    std::vector<Transition>    transitions_;
+    std::vector<std::uint16_t> leaving_list_;
+    std::vector<StateId>       domains_;
+    std::vector<std::uint16_t> timed_;
+    std::vector<StateId>       order_;
+};
+
+// What makes a chart. Every call is recorded as given; `build` checks the whole and answers the chart or the first
+// problem with its way out.
+class Builder {
+public:
+    Builder();
+    InputId boolean(std::string_view name, bool initial = false);
+    InputId number(std::string_view name, double initial = 0);
+    InputId trigger(std::string_view name);
+    EventId event(std::string_view name);
+    // A state under `parent`: atomic until it has children, then compound.
+    StateId state(std::string_view name, StateId parent = root);
+    // A state whose children are regions, all active while it is.
+    StateId parallel(std::string_view name, StateId parent = root);
+    // A compound state's initial child (its first child when not said).
+    void initial(StateId compound, StateId child);
+    void transition(Transition transition);
+
+    [[nodiscard]] std::expected<Chart, Error> build() const;
+
+private:
+    struct PendingState {
+        std::string            name;
+        StateId                parent{};
+        bool                   parallel = false;
+        std::optional<StateId> initial;
+    };
+    std::vector<PendingState>       states_;
+    std::vector<Chart::InputData>   inputs_;
+    std::vector<std::string>        events_;
+    std::vector<Transition>         transitions_;
+};
+
+}  // namespace mlibs::statechart

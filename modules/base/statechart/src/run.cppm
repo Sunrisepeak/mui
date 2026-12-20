@@ -1,0 +1,104 @@
+// mlibs.statechart:run — a chart running: its active states, its inputs' values and when each state was entered, at
+// an instant. Writes (an input set, a trigger fired, an event sent) happen at the run's present; `advance` moves the
+// present on, taking each dwell that falls due on the way at its own instant. The same writes at the same instants
+// give the same run, bit for bit; nothing allocates once it is made.
+//
+//     mlibs::statechart::Run run(*chart);
+//     run.set(hovered, 1);                   // at the present: enabled transitions taken until none is
+//     run.advance(flicks(0.5));              // half a second on; a dwell due at 0.1 s taken at 0.1 s
+//     run.active(hover);                     // and when: run.entered(hover)
+//
+// Semantics (the statechart's, as SCXML has them): a step takes, for each active atomic state in document order, the
+// first enabled transition leaving it or its nearest ancestor that has one, unless an earlier one exits a state it
+// would; it exits the states below each transition's domain, deepest first, and enters the target's path and its
+// initial descendants (a parallel state's regions all). A transition from the chart (from every state) is not taken
+// while its target is active. An event is taken in one step; after it, and after an input
+// changes, steps without an event follow until none is enabled. A trigger is 1 during the steps of the write that
+// fired it.
+export module mlibs.statechart:run;
+
+import std;
+import :chart;
+
+export namespace mlibs::statechart {
+
+// A transition taken, and when.
+struct Taken {
+    std::uint16_t transition = 0;
+    Flicks        at = 0;
+};
+
+struct RunOptions {
+    // How many taken transitions are kept until `clear_taken`; further ones are counted in `lost()`.
+    std::size_t taken = 256;
+    // The most steps one write takes (a chart whose transitions enable each other forever stops there: `stalled()`).
+    std::size_t steps = 1024;
+};
+
+class Run {
+public:
+    // The chart entered at `start`: its initial configuration, every input at its initial value. The chart outlives
+    // the run.
+    explicit Run(const Chart& chart, Flicks start = 0, RunOptions options = {});
+    // A copy keeps the capacities a run reserves, so a copy (a checkpoint restored) steps without allocating.
+    Run(const Run& other);
+    Run& operator=(const Run& other);
+    Run(Run&&) noexcept = default;
+    Run& operator=(Run&&) noexcept = default;
+    ~Run() = default;
+
+    [[nodiscard]] const Chart& chart() const noexcept { return *chart_; }
+    [[nodiscard]] Flicks now() const noexcept { return now_; }
+    [[nodiscard]] bool active(StateId state) const noexcept { return active_[state.index] != 0; }
+    // When an active state was last entered (for one not active, when it last was).
+    [[nodiscard]] Flicks entered(StateId state) const noexcept { return entered_[state.index]; }
+    [[nodiscard]] double value(InputId input) const noexcept { return values_[input.index]; }
+
+    // An input's value (a boolean's 0 or 1) at the present, and the transitions it enables taken.
+    void set(InputId input, double value) noexcept;
+    // A trigger fired at the present: 1 for the steps this write takes, then 0.
+    void fire(InputId trigger) noexcept;
+    // An event sent at the present: one step that takes it, then the steps without one.
+    void send(EventId event) noexcept;
+    // The present moved on to `to` (no earlier than now): every dwell that falls due before it taken at its instant.
+    void advance(Flicks to) noexcept;
+
+    // The transitions taken since the last `clear_taken`, in order.
+    [[nodiscard]] std::span<const Taken> taken() const noexcept { return taken_; }
+    void clear_taken() noexcept { taken_.clear(); }
+    [[nodiscard]] std::size_t lost() const noexcept { return lost_; }
+    // Whether a write reached `RunOptions::steps` with a transition still enabled (a cycle of enabled transitions).
+    [[nodiscard]] bool stalled() const noexcept { return stalled_; }
+
+    // The run's state as one number (its active states, when each was entered, its values, its present): two runs
+    // with the same writes at the same instants have the same.
+    [[nodiscard]] std::uint64_t digest() const noexcept;
+    // The same state (what `digest` covers), the taken list aside.
+    [[nodiscard]] bool same(const Run& other) const noexcept;
+
+private:
+    void reserve();
+    [[nodiscard]] bool holds(const Condition& condition) const noexcept;
+    [[nodiscard]] bool enabled(std::size_t transition, std::optional<EventId> event) const noexcept;
+    bool step(std::optional<EventId> event) noexcept;
+    void settle() noexcept;
+    void enter(StateId state) noexcept;
+    void enter_default(StateId state) noexcept;
+
+    const Chart*                chart_;
+    RunOptions                  options_;
+    Flicks                      now_ = 0;
+    std::vector<std::uint8_t>   active_;
+    std::vector<Flicks>         entered_;
+    std::vector<double>         values_;
+    std::vector<Taken>          taken_;
+    std::size_t                 lost_ = 0;
+    bool                        stalled_ = false;
+    // Scratch, sized once: a step's transitions, the states it exits, the states left to enter, a target's path.
+    std::vector<std::uint16_t>  selected_;
+    std::vector<std::uint8_t>   exiting_;
+    std::vector<StateId>        pending_;
+    std::vector<StateId>        path_;
+};
+
+}  // namespace mlibs::statechart

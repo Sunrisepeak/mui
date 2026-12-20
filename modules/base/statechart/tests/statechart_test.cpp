@@ -1,0 +1,299 @@
+// mlibs.statechart: a chart's semantics (states, regions, events, triggers, dwells, conditions), its refusals, and a
+// run as a function of its input timeline (replay, seek, branches, retention).
+import std;
+import mcpplibs.mtest;
+import mlibs.statechart;
+
+using namespace mcpplibs::mtest;
+namespace sc = mlibs::statechart;
+using sc::Condition;
+using sc::flicks;
+
+namespace {
+
+// A button: idle ⇄ hover on `hovered`; hover → pressed on the trigger `press`; pressed → hover after 0.2 s.
+struct Button {
+    sc::Chart chart;
+    sc::InputId hovered, press;
+    sc::StateId idle, hover, pressed;
+};
+
+Button button() {
+    sc::Builder b;
+    Button out{};
+    out.hovered = b.boolean("hovered");
+    out.press = b.trigger("press");
+    out.idle = b.state("idle");
+    out.hover = b.state("hover");
+    out.pressed = b.state("pressed");
+    b.transition({.from = out.idle, .to = out.hover, .when = Condition::is(out.hovered)});
+    b.transition({.from = out.hover, .to = out.idle, .when = !Condition::is(out.hovered)});
+    b.transition({.from = out.hover, .to = out.pressed, .when = Condition::fired(out.press)});
+    b.transition({.from = out.pressed, .to = out.hover, .after = flicks(0.2)});
+    auto chart = b.build();
+    expect(chart.has_value()) << (chart ? "" : chart.error().text());
+    out.chart = std::move(*chart);
+    return out;
+}
+
+}  // namespace
+
+UTest cases{"statechart", [] {
+    "a flat chart: a boolean moves it, a trigger fires once, a dwell is taken at its own instant"_test = [] {
+        const Button m = button();
+        sc::Run run(m.chart);
+        expect(run.active(m.idle) && !run.active(m.hover));
+        run.set(m.hovered, 1);
+        expect(run.active(m.hover) && !run.active(m.idle));
+        run.advance(flicks(1.0));
+        run.fire(m.press);
+        expect(run.active(m.pressed) && run.entered(m.pressed) == flicks(1.0));
+        expect(eq(run.value(m.press), 0.0)) << "a trigger is 1 only during its write";
+        run.advance(flicks(1.5));
+        // Back to hover at 1.2 s exactly, though time jumped to 1.5 s.
+        expect(run.active(m.hover) && run.entered(m.hover) == flicks(1.0) + flicks(0.2)) << run.entered(m.hover);
+        expect(eq(run.taken().size(), std::size_t{3}));
+        expect(run.taken()[2].at == flicks(1.2));
+        // A trigger fired where nothing waits for it changes nothing.
+        run.set(m.hovered, 0);
+        run.fire(m.press);
+        expect(run.active(m.idle));
+    };
+
+    "hierarchy: a compound state enters its initial child; an inner transition wins over its parent's"_test = [] {
+        sc::Builder b;
+        const auto go = b.event("go"), back = b.event("back");
+        const auto on = b.state("on"), off = b.state("off");
+        const auto low = b.state("low", on), high = b.state("high", on);
+        b.initial(on, high);
+        b.transition({.from = high, .to = low, .on = go});  // inner: taken first
+        b.transition({.from = on, .to = off, .on = go});    // its parent's: preempted while high is active
+        b.transition({.from = off, .to = on, .on = back});
+        auto chart = b.build();
+        expect(chart.has_value()) << (chart ? "" : chart.error().text());
+        if (!chart) return;
+        sc::Run run(*chart);
+        expect(run.active(on) && run.active(high) && !run.active(low)) << "the initial child, as said";
+        run.send(go);
+        expect(run.active(on) && run.active(low));
+        run.send(go);
+        expect(run.active(off) && !run.active(on) && !run.active(low)) << "low has none for go: its parent's is taken";
+        run.advance(flicks(2));
+        run.send(back);
+        expect(run.active(high) && run.entered(on) == flicks(2) && run.entered(high) == flicks(2));
+    };
+
+    "parallel regions: both active; a transition inside one leaves the other; one out of the state exits both"_test = [] {
+        sc::Builder b;
+        const auto x = b.boolean("x"), y = b.boolean("y");
+        const auto quit = b.event("quit");
+        const auto both = b.parallel("both"), done = b.state("done");
+        const auto left = b.state("left", both), right = b.state("right", both);
+        const auto l0 = b.state("l0", left), l1 = b.state("l1", left);
+        const auto r0 = b.state("r0", right), r1 = b.state("r1", right);
+        b.transition({.from = l0, .to = l1, .when = Condition::is(x)});
+        b.transition({.from = r0, .to = r1, .when = Condition::is(y)});
+        b.transition({.from = both, .to = done, .on = quit});
+        auto chart = b.build();
+        expect(chart.has_value()) << (chart ? "" : chart.error().text());
+        if (!chart) return;
+        sc::Run run(*chart);
+        expect(run.active(l0) && run.active(r0));
+        run.advance(flicks(1));
+        run.set(x, 1);
+        expect(run.active(l1) && run.active(r0) && run.entered(r0) == 0) << "the other region stays as it was";
+        run.set(y, 1);
+        expect(run.active(l1) && run.active(r1));
+        run.send(quit);
+        expect(run.active(done) && !run.active(both) && !run.active(l1) && !run.active(r1));
+    };
+
+    "a transition into a region enters the parallel state's other regions at their initial states"_test = [] {
+        sc::Builder b;
+        const auto jump = b.event("jump");
+        const auto start = b.state("start"), both = b.parallel("both");
+        const auto left = b.state("left", both), right = b.state("right", both);
+        const auto l0 = b.state("l0", left), l1 = b.state("l1", left);
+        const auto r0 = b.state("r0", right);
+        (void)l0;
+        b.transition({.from = start, .to = l1, .on = jump});
+        auto chart = b.build();
+        expect(chart.has_value()) << (chart ? "" : chart.error().text());
+        if (!chart) return;
+        sc::Run run(*chart);
+        run.send(jump);
+        expect(run.active(both) && run.active(left) && run.active(l1) && run.active(right) && run.active(r0) && !run.active(l0));
+    };
+
+    "a transition from the chart applies in every state; numbers compare; and, or and not combine"_test = [] {
+        sc::Builder b;
+        const auto speed = b.number("speed"), grounded = b.boolean("grounded", true);
+        const auto reset = b.event("reset");
+        const auto stand = b.state("stand"), walk = b.state("walk"), run_ = b.state("run"), fall = b.state("fall");
+        b.transition({.from = stand, .to = walk, .when = Condition::compare(speed, sc::Compare::greater, 0.1) && Condition::is(grounded)});
+        b.transition({.from = walk, .to = run_, .when = Condition::compare(speed, sc::Compare::greater_equal, 3)});
+        b.transition({.from = sc::root, .to = fall, .when = !Condition::is(grounded) || Condition::compare(speed, sc::Compare::less, -100)});
+        b.transition({.from = sc::root, .to = stand, .on = reset});
+        auto chart = b.build();
+        expect(chart.has_value()) << (chart ? "" : chart.error().text());
+        if (!chart) return;
+        sc::Run run(*chart);
+        run.set(speed, 5);
+        expect(run.active(run_)) << "stand → walk → run in one write: each enabled transition taken until none is";
+        expect(eq(run.taken().size(), std::size_t{2}));
+        run.set(grounded, 0);
+        expect(run.active(fall) && !run.stalled()) << "from any other state: not again while it is active";
+        run.set(speed, 0);
+        run.set(grounded, 1);
+        run.send(reset);
+        expect(run.active(stand)) << "a reset to stand, which nothing then moves at speed 0";
+    };
+
+    "a condition that never holds, and always"_test = [] {
+        sc::Builder b;
+        const auto a = b.state("a"), c = b.state("c");
+        b.transition({.from = a, .to = c, .when = !Condition{}});
+        auto chart = b.build();
+        expect(chart.has_value());
+        if (!chart) return;
+        sc::Run run(*chart);
+        run.advance(flicks(10));
+        expect(run.active(a)) << "not always is never";
+    };
+
+    "transitions that enable each other forever stop at the bound, said by stalled()"_test = [] {
+        sc::Builder b;
+        const auto a = b.state("a"), c = b.state("c");
+        b.transition({.from = a, .to = c});
+        b.transition({.from = c, .to = a});
+        auto chart = b.build();
+        expect(chart.has_value());
+        if (!chart) return;
+        sc::Run run(*chart, 0, {.taken = 8, .steps = 64});
+        expect(run.stalled());
+        expect(eq(run.taken().size(), std::size_t{8}) && run.lost() > 0) << "the taken list keeps its bound; the rest counted";
+    };
+
+    "every refusal names its code and its way out"_test = [] {
+        const auto refused = [](auto&& make, sc::Errc code) {
+            sc::Builder b;
+            make(b);
+            const auto chart = b.build();
+            expect(!chart.has_value() && chart.error().code == code) << (chart ? "built" : chart.error().text());
+            if (!chart) expect(!chart.error().way().empty() && chart.error().text().starts_with("statechart."));
+        };
+        refused([](sc::Builder& b) { (void)b.state("a"), (void)b.state("a"); }, sc::Errc::name_taken);
+        refused([](sc::Builder& b) { (void)b.state(""); }, sc::Errc::unnamed);
+        refused([](sc::Builder& b) { const auto p = b.state("p"), q = b.state("q"); b.initial(p, q); }, sc::Errc::initial);
+        refused([](sc::Builder& b) { const auto p = b.parallel("p"); (void)b.state("r", p); b.initial(p, sc::StateId{2}); }, sc::Errc::initial);
+        refused([](sc::Builder& b) { (void)b.parallel("p"); }, sc::Errc::empty);
+        refused([](sc::Builder& b) {
+            const auto t = b.trigger("t");
+            const auto a = b.state("a"), c = b.state("c");
+            b.transition({.from = a, .to = c, .when = Condition::compare(t, sc::Compare::greater, 0)});
+        }, sc::Errc::condition);
+        refused([](sc::Builder& b) {
+            const auto on = b.boolean("on");
+            const auto a = b.state("a"), c = b.state("c");
+            b.transition({.from = a, .to = c, .when = Condition::compare(on, sc::Compare::less, 1)});
+        }, sc::Errc::condition);
+        refused([](sc::Builder& b) {
+            const auto a = b.state("a"), c = b.state("c");
+            b.transition({.from = a, .to = c, .after = -1});
+        }, sc::Errc::dwell);
+        refused([](sc::Builder& b) {
+            const auto a = b.state("a");
+            b.transition({.from = a, .to = sc::root});
+        }, sc::Errc::unknown);
+        refused([](sc::Builder& b) {
+            // Nested on its right, each level holds one more truth on the stack: twenty levels pass the bound of 16.
+            const auto n = b.number("n");
+            const auto a = b.state("a"), c = b.state("c");
+            Condition chain = Condition::compare(n, sc::Compare::equal, 0);
+            for (int level = 1; level < 20; ++level) chain = Condition::compare(n, sc::Compare::equal, level) && chain;
+            b.transition({.from = a, .to = c, .when = chain});
+        }, sc::Errc::condition);
+    };
+
+    "a run is a function of its writes: the same writes at the same instants, the same bits"_test = [] {
+        const Button m = button();
+        const auto play = [&] {
+            sc::Run run(m.chart);
+            for (int turn = 0; turn < 200; ++turn) {
+                run.advance(flicks(turn * 0.05));
+                if (turn % 7 == 0) run.set(m.hovered, turn % 14 == 0 ? 1 : 0);
+                if (turn % 5 == 0) run.fire(m.press);
+            }
+            return run.digest();
+        };
+        const auto first = play();
+        expect(first == play());
+    };
+
+    "a recording: any kept instant reached again exactly, forward or back"_test = [] {
+        const Button m = button();
+        sc::Recording recording(m.chart, {.every = 4});
+        sc::Run live(m.chart);
+        std::vector<std::pair<sc::Flicks, std::uint64_t>> seen;
+        for (int turn = 0; turn < 60; ++turn) {
+            const sc::Flicks at = flicks(turn * 0.07);
+            live.advance(at);
+            if (turn % 3 == 0) {
+                const bool on = turn % 6 == 0;
+                live.set(m.hovered, on ? 1 : 0);
+                expect(recording.set(at, m.hovered, on ? 1 : 0).has_value());
+            }
+            if (turn % 4 == 1) {
+                live.fire(m.press);
+                expect(recording.fire(at, m.press).has_value());
+            }
+            seen.emplace_back(at, live.digest());
+        }
+        expect(recording.checkpoints() > 4u);
+        // Back, forward, at random: each instant's run as the live one was there.
+        std::mt19937 order(7);
+        std::vector<std::size_t> visits(seen.size());
+        std::iota(visits.begin(), visits.end(), std::size_t{0});
+        std::ranges::shuffle(visits, order);
+        for (const std::size_t visit : visits) {
+            expect(recording.seek(seen[visit].first).has_value());
+            expect(recording.run().digest() == seen[visit].second) << "at turn " << visit;
+        }
+        // Played forward frame by frame, the taken list is each frame's transitions (those at the instant a seek
+        // back lands on are its replay's, not a frame's).
+        expect(recording.seek(0).has_value());
+        std::size_t taken = 0;
+        for (int frame = 1; frame <= 60; ++frame) {
+            expect(recording.seek(flicks(frame * 0.07)).has_value());
+            taken += recording.run().taken().size();
+        }
+        const auto after_zero = std::ranges::count_if(live.taken(), [](const sc::Taken& one) { return one.at > 0; });
+        expect(eq(taken, static_cast<std::size_t>(after_zero)));
+    };
+
+    "a write before the latest change starts a new branch there"_test = [] {
+        const Button m = button();
+        sc::Recording recording(m.chart, {.every = 2});
+        expect(recording.set(flicks(1), m.hovered, 1).has_value());
+        expect(recording.set(flicks(2), m.hovered, 0).has_value());
+        expect(recording.set(flicks(3), m.hovered, 1).has_value());
+        expect(recording.set(flicks(1.5), m.hovered, 0).has_value());  // the changes at 2 and 3 forgotten
+        expect(eq(recording.changes().size(), std::size_t{2}) && recording.latest() == flicks(1.5));
+        expect(recording.seek(flicks(4)).has_value());
+        expect(recording.run().active(m.idle) && recording.run().entered(m.idle) == flicks(1.5));
+    };
+
+    "retention: what is older than `keep` folds into a checkpoint; a seek before it is refused with its way out"_test = [] {
+        const Button m = button();
+        sc::Recording recording(m.chart, {.keep = flicks(1), .every = 2});
+        for (int turn = 0; turn < 400; ++turn) expect(recording.set(flicks(turn * 0.1), m.hovered, turn % 2).has_value());
+        expect(recording.changes().size() < 20u) << recording.changes().size();
+        expect(recording.earliest() >= flicks(38.9) - flicks(1) - flicks(0.2)) << recording.earliest();
+        const auto refused = recording.seek(flicks(5));
+        expect(!refused && refused.error().code == sc::Errc::not_kept && !refused.error().way().empty());
+        expect(recording.seek(recording.latest()).has_value());
+        expect(recording.run().active(m.idle) || recording.run().active(m.hover));
+        const auto late = recording.set(flicks(1), m.hovered, 1);
+        expect(!late && late.error().code == sc::Errc::not_kept);
+    };
+}};

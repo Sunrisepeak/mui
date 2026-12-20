@@ -1,0 +1,48 @@
+# mlibs.statechart
+
+State machines as a kernel no domain owns: hierarchical and parallel states, typed inputs and conditions over them, events and dwell times. A run is a pure function of its input timeline: any kept instant is reached again exactly, and a replay is the same bit for bit (D-358).
+
+```cpp
+import mlibs.statechart;
+namespace sc = mlibs::statechart;
+
+sc::Builder b;
+const auto hovered = b.boolean("hovered");
+const auto press = b.trigger("press");
+const auto idle = b.state("idle"), hover = b.state("hover"), pressed = b.state("pressed");
+b.transition({.from = idle, .to = hover, .when = sc::Condition::is(hovered)});
+b.transition({.from = hover, .to = idle, .when = !sc::Condition::is(hovered)});
+b.transition({.from = hover, .to = pressed, .when = sc::Condition::fired(press)});
+b.transition({.from = pressed, .to = hover, .after = sc::flicks(0.2)});
+auto chart = b.build();                 // std::expected<Chart, Error>: each refusal with its way out
+
+sc::Recording recording(*chart);        // every instant kept; {.keep = …} bounds it
+recording.set(sc::flicks(1.0), hovered, 1);
+recording.fire(sc::flicks(1.5), press);
+recording.seek(sc::flicks(1.6));        // pressed, entered at 1.5 s
+recording.seek(sc::flicks(1.8));        // hover again, entered at 1.7 s exactly
+recording.seek(sc::flicks(0.5));        // idle: back is as exact as forward
+```
+
+## The model
+
+- **Chart.** States form a tree under the chart's root: a compound state has one active child (its initial one when entered), a parallel state has all of its children (its regions) active. Inputs are booleans, numbers or triggers (1 for the steps of the write that fired it). A transition goes from a state (the root: from every state) to another, on an event or as soon as it is enabled, when its condition holds and its source has been active for its dwell. A condition compares inputs with values and combines comparisons with and, or and not; there is no expression language, so the kernel can sit below every domain.
+- **Run.** Statechart semantics as SCXML has them: a step takes, for each active atomic state in document order, the first enabled transition leaving it or its nearest ancestor that has one, unless an earlier choice exits a state it would; it exits below each transition's domain and enters the target's path and initial descendants. An event is taken in one step, then steps without one follow until none is enabled; a chain that never settles stops at a bound and says so (`stalled()`). `advance(to)` takes each dwell that falls due at its own instant, however far time jumps.
+- **Time.** Instants and durations are flicks (`mlibs.time`): exact integers, so a run at an instant is the same on every machine.
+- **Recording.** A run's input timeline holds only its changes and a checkpoint every so many; a seek restores the nearest checkpoint and replays. With a retention (`keep`), what is older folds into one checkpoint, so a long-running application does not grow without bound; a seek before it is refused with its way out. A write before the latest change starts a new branch. Played forward, a seek's taken list is each frame's transitions.
+
+It does not use `mlibs.simulation`'s timeline: that one steps at a fixed rate and records every step's input, while a chart's time is continuous (a dwell falls due between frames) and only its changes are recorded.
+
+## Agent surface
+
+A chart is data, and a run's state is values: its active states, when each was entered, its inputs, the transitions taken. Domains that build on it (hanim's `machine@1`) serve them through their catalogs, so an agent reads and writes states, transitions and inputs with the same operations a person's editor uses. Every refusal is an `mlibs.error` with its way out.
+
+## Budget
+
+`Run::set`, `fire`, `send`, `advance` and a recording's `seek` allocate nothing once made (the allocation test counts); conditions evaluate on a fixed stack (nesting bounded at 16, checked when built).
+
+## Users
+
+hanim's animation state machines (its `machine` feature) and the skeleton's states built on them.
+
+Run `mcpp test -p mlibs.statechart`.

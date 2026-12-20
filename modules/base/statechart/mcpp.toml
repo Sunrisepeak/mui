@@ -1,0 +1,32 @@
+# mlibs.statechart — state machines as a kernel no domain owns (D-358): hierarchical states, parallel regions,
+# typed inputs and conditions over them, events and dwell times. A run is a pure function of its input timeline:
+# any instant is reached again exactly, and a replay is the same bit for bit. hanim's animation states build on it,
+# and any other domain's may. Reading a chart's structure from JSON is the feature `json`; a domain that declares
+# a kind of data reads that section with it.
+[package]
+namespace   = "mlibs"
+name        = "statechart"
+version     = "0.1.0"
+description = "Statecharts: hierarchical and parallel states, typed inputs and conditions, events, dwell times; a run is a function of its input timeline"
+license     = "Apache-2.0"
+platforms   = ["linux", "macos", "windows", "emscripten"]
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "closure: the state machines every domain runs (an animation's, a game's, an interface's) take the small tools alone, held by mlibs' closure entry, so none of them links another's"
+kind = "module"
+agent = { library = "a chart is data (its JSON), a run's configuration, inputs and taken transitions are values; an agent reads and writes them through its domain's catalog" }
+
+[targets.mlibs-statechart]
+kind = "lib"
+
+[build]
+sources  = ["src/*.cppm", "src/*.cpp"]
+cxxflags = ["-fno-fast-math", "-ffp-contract=off"]  # a condition compares numbers the same way everywhere
+
+[dependencies]
+mlibs.utils = { path = "../utils" }  # mlibs.time (exact instants), mlibs.error (refusals with their way out)
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.6"

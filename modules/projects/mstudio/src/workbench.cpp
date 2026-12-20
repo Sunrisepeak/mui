@@ -257,6 +257,7 @@ std::vector<std::string> Workbench::selection(std::string_view participant) cons
     const auto found = impl_->selections.find(std::string(participant));
     return found == impl_->selections.end() ? std::vector<std::string>{} : found->second;
 }
+std::map<std::string, std::vector<std::string>> Workbench::selections() const { return impl_->selections; }
 void Workbench::govern(Governance governance) { impl_->governance = std::move(governance); }
 const Governance& Workbench::governance() const noexcept { return impl_->governance; }
 

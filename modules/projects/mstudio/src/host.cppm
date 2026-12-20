@@ -35,7 +35,8 @@ enum class PluginState : std::uint8_t {
 
 // What a plugin used while active (the design 2026-12-20 §13.7): the requests its subjects answered, those that
 // ended with an error, the time their code ran (in all, and the longest; an answer given at a later safe point counts
-// the time to its return), and the memory its script's runtime holds now (a built-in's is the program's: 0).
+// the time to its return), and the memory its script's runtime holds (counted when the usage is read; a built-in's is
+// the program's: 0).
 struct PluginUsage {
     std::uint64_t calls = 0, failures = 0;
     double seconds = 0, longest = 0;

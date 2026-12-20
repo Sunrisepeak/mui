@@ -268,6 +268,47 @@ static UTest cases{"mstudio.editors", [] {
         expect(rule.access->grants().empty());
     };
 
+    test("who else is where (O2): another's selection and claim marked by address on the outline's rows and above the preview, said in the tree") = [] {
+        Desk desk;
+        const std::vector<std::string> merges;
+        mstudio::Governance rule{.access = std::make_shared<meng::agent::control::Access>(meng::agent::control::policy_of(meng::agent::control::Level::edit, merges)),
+                                 .levels = std::make_shared<meng::agent::control::Levels>(),
+                                 .approvals = std::make_shared<agent::Approvals>(),
+                                 .claims = std::make_shared<agent::Claims>(),
+                                 .facts = std::make_shared<agent::Facts>(),
+                                 .changes = std::make_shared<agent::Changes>(),
+                                 .clock = [] { return 0.0; }};
+        desk.workbench.govern(rule);
+        desk.studio->share(rule);
+        agent::SubjectSession helper({&desk.workbench, &desk.poster}, {.access = rule.access, .actor = {openas::Kind::agent, "helper", {}}, .facts = rule.facts,
+                                                                       .changes = rule.changes, .claims = rule.claims, .clock = rule.clock, .approvals = rule.approvals,
+                                                                       .levels = rule.levels});
+        std::string answered;
+        helper.request(R"({"op":"workbench.selection.set","addresses":["sky/sun"]})", [&](std::string_view record) { answered += record; });
+        helper.request(R"({"op":"claim","subject":"poster","at":"ground/house","property":"fill","intent":"a warmer roof"})", [&](std::string_view record) { answered += record; });
+        expect(answered.find("\"exitCode\":0") != std::string::npos && !answered.contains("\"kind\":\"error\"")) << answered;
+        desk.studio->refresh();
+        desk.headless.settle();
+        expect(desk.studio->presence_at("sky/sun").size() == 1 && desk.studio->presence_at("ground/house").size() == 1);
+        // The rows' marks, nodes of the tree: who is there and what for.
+        const auto said = [&](std::string_view id) {
+            const omui::NodeId found = desk.node(id);
+            return desk.headless.runtime().valid(found) ? desk.headless.runtime().semantic_node(found).name : std::string("(none)");
+        };
+        expect(said("outline.outline.sky.sun.marks") == "helper is here") << said("outline.outline.sky.sun.marks");
+        expect(said("outline.outline.ground.house.marks") == "helper holds fill · a warmer roof") << said("outline.outline.ground.house.marks");
+        expect(desk.bounds("outline.outline.sky.sun.marks").width > 0 && desk.bounds("outline.outline.ground.house.marks").width > 0) << "drawn beside their rows";
+        expect(said("outline.outline.sky.marks").empty() || said("outline.outline.sky.marks") == "(none)") << "nobody at the sky itself";
+        // Above the preview, everyone inside what it shows (the poster: all of it).
+        expect(said("preview.preview.marks") == "helper is here; helper holds fill · a warmer roof") << said("preview.preview.marks");
+        // The person's own selection is not marked: they know where they are.
+        expect(desk.press("outline.outline.ground"));
+        desk.studio->refresh();
+        expect(desk.studio->presence_at("ground").empty());
+        (void)mlibs::testing::scratch_dir("mstudio-editors");
+        expect(desk.headless.save_png(mlibs::testing::scratch_dir("mstudio-editors") / "presence.png").has_value());
+    };
+
     test("the history: what differs since a state marked, by address, from the structure and properties of the two") = [] {
         Desk desk;
         desk.studio->mark();

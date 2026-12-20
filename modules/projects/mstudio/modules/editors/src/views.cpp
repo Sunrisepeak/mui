@@ -37,6 +37,7 @@ omui::Element outline(Studio& studio, const Area& area) {
     return omui::scroll({.id = "outline." + id_of(area_id), .grow = 1, .padding = omui::Edges(6), .label = "the outline"},
                         {omui::column({.gap = 2}, {omui::dynamic([&studio, area_id, of] {
                              (void)studio.state.get();
+                             (void)studio.presence.get();  // who else is where: marked on their rows
                              const std::vector<std::string>& selected = studio.selection.get();
                              const std::string domain = studio.domain();
                              std::vector<omui::Element> out;
@@ -69,7 +70,10 @@ omui::Element outline(Studio& studio, const Area& area) {
                                                                                 (void)studio.ask(std::format(R"({{"op":"workbench.selection.set","addresses":[{}]}})",
                                                                                                              mlibs::json::quote(address)));
                                                                             },
-                                                                        .label = std::format("{} {}", row.kind, row.label)})}));
+                                                                        .label = std::format("{} {}", row.kind, row.label)}),
+                                                          // The others here: who has it selected, who holds it and what for.
+                                                          omui::presence_marks(studio.presence_at(row.address),
+                                                                               "outline." + id_of(area_id) + "." + id_of(row.address) + ".marks")}));
                              }
                              if (out.empty()) out.push_back(note(std::format("`{}` has no nodes under `{}`.", domain, of), "outline." + id_of(area_id) + ".empty"));
                              return out;
@@ -97,7 +101,15 @@ omui::Element preview(Studio& studio, const Area& area) {
         auto state = mlibs::json::Document::parse(found->second, "state");
         return state ? state->root()["time"].number().value_or(0) : 0.0;
     };
-    return omui::painter(
+    // Above the picture, who else is inside what it shows (their selections and claims), when anyone is.
+    auto marks = omui::dynamic([&studio, area_id, of] {
+        (void)studio.presence.get();
+        std::vector<omui::Element> out;
+        if (auto here = studio.presence_in(of); !here.empty())
+            out.push_back(omui::presence_marks(std::move(here), "preview." + id_of(area_id) + ".marks"));
+        return out;
+    });
+    auto picture = omui::painter(
         {.id = "preview." + id_of(area_id),
          .grow = 1,
          .role = omui::Role::image,
@@ -163,6 +175,7 @@ omui::Element preview(Studio& studio, const Area& area) {
                  context.stop();
                  return true;
              }});
+    return omui::column({.gap = 4, .align = "stretch", .grow = 1}, {std::move(marks), std::move(picture)});
 }
 
 void add_editors(Workbench& workbench) {

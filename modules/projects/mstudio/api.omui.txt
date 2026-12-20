@@ -285,6 +285,7 @@ namespace mstudio {
     [[nodiscard]] std::vector<EditorType> editors() const;
     [[nodiscard]] const Layout& layout() const noexcept;
     [[nodiscard]] std::vector<std::string> selection(std::string_view participant) const;
+    [[nodiscard]] std::map<std::string, std::vector<std::string>> selections() const;
     void on_change(std::function<void(std::string_view operation)> told);
     void govern(Governance governance);
     [[nodiscard]] const Governance& governance() const noexcept;

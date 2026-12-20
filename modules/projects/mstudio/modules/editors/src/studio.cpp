@@ -34,6 +34,15 @@ struct Studio::Impl {
     std::optional<Snapshot> marked;
     // The domains that draw their moments in vectors, by subject.
     std::map<std::string, Drawer, std::less<>> drawers;
+    // Each other participant's colour: the order it came in (kept as others come and go).
+    std::map<std::string, std::size_t, std::less<>> hues;
+    [[nodiscard]] std::size_t hue_of(std::string_view actor) {
+        const auto found = hues.find(actor);
+        if (found != hues.end()) return found->second;
+        const std::size_t next = hues.size() + 1;  // 0 is the theme's `agent`, the first agent's in omui's presence
+        hues.emplace(std::string(actor), next);
+        return next;
+    }
 
     [[nodiscard]] meng::agent::Subject* designed() const {
         for (meng::agent::Subject* subject : domains)
@@ -208,7 +217,44 @@ void Studio::refresh() {
         if (rule.approvals)
             if (const std::size_t waiting = rule.approvals->list({}, true).size(); waiting > 0) said += std::format(" · {} waiting for you", waiting);
         policy.set(said);
+        // Who else is where: the others' selections, then the claims held (each with what for).
+        const std::string me = openas::short_form(impl_->person);
+        const auto short_of = [](const std::string& actor) { return openas::parse(actor) ? openas::short_form(*openas::parse(actor)) : actor; };
+        std::vector<omui::PresenceMark> marks;
+        for (const auto& [participant, addresses] : impl_->workbench->selections()) {
+            const std::string who = short_of(participant);
+            if (who == me) continue;
+            for (const std::string& address : addresses)
+                marks.push_back({.actor = who, .address = address, .property = {}, .intent = {}, .holds = false, .subtree = false, .hue = impl_->hue_of(who)});
+        }
+        // A claim names its part under its subject ("poster/ground/house"); the designed domain's are its addresses.
+        const std::string within = subject ? std::format("{}/", subject->name()) : std::string();
+        if (rule.claims)
+            for (const meng::agent::Claim& claim : rule.claims->held(rule.clock ? rule.clock() : 0)) {
+                const std::string who = short_of(claim.actor);
+                if (who == me) continue;
+                const std::string address = !within.empty() && claim.part.starts_with(within) ? claim.part.substr(within.size()) : claim.part;
+                marks.push_back({.actor = who, .address = address, .property = claim.property, .intent = claim.intent, .holds = true,
+                                 .subtree = claim.subtree, .hue = impl_->hue_of(who)});
+            }
+        presence.set(std::move(marks));
     });
+}
+
+std::vector<omui::PresenceMark> Studio::presence_at(std::string_view address) const {
+    std::vector<omui::PresenceMark> out;
+    for (const omui::PresenceMark& mark : presence.peek()) {
+        // A claim of a part and everything inside it marks what is inside too.
+        if (mark.address == address || (mark.subtree && address.starts_with(mark.address + "/"))) out.push_back(mark);
+    }
+    return out;
+}
+
+std::vector<omui::PresenceMark> Studio::presence_in(std::string_view of) const {
+    std::vector<omui::PresenceMark> out;
+    for (const omui::PresenceMark& mark : presence.peek())
+        if (of.empty() || mark.address == of || mark.address.starts_with(std::string(of) + "/")) out.push_back(mark);
+    return out;
 }
 
 Studio::Reply Studio::ask(std::string_view request) {

@@ -145,6 +145,18 @@ namespace omui {
   [[nodiscard]] std::vector<AgentPresenceState> agent_presence_states(const Services& services, std::string_view actors, std::size_t trail = 3, std::string_view except = {…}, std::size_t limit = 6);
   inline constexpr std::string_view agent_presence_slot = "omui.presence";
   [[nodiscard]] Color agent_ink(const Theme& theme, std::size_t hue);
+  struct PresenceMark {
+    std::string actor;
+    std::string address;
+    std::string property;
+    std::string intent;
+    bool holds = false;
+    bool subtree = false;
+    std::size_t hue = 0;
+    friend bool operator==(const PresenceMark&, const PresenceMark&) = default;
+  };
+  [[nodiscard]] std::string mark_text(const PresenceMark& mark);
+  [[nodiscard]] Element presence_marks(std::vector<PresenceMark> marks, std::string id = {…});
   class AgentPresence : public AgentPresenceContract<AgentPresence> {
     void mounted();
     void prop_changed(AgentPresenceProp p);

@@ -67,7 +67,6 @@ public:
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override {
         const Timed timed(usage_, operation, answer);
         auto result = script_->call(operation, request.document ? request.document->root().dump() : std::string("{}"));
-        usage_->memory = script_->memory();
         if (!result) return answer.fail(openas::error_code::failed, std::format("`{}` threw: {}", operation, result.error()));
         answer.data(*result);
         answer.result();
@@ -445,14 +444,19 @@ std::vector<std::string> PluginHost::declared(std::string_view domain) {
     return impl_->activate_where([&](const Manifest& manifest) { return std::ranges::contains(manifest.domains, domain); });
 }
 
+// A script's memory is read when its usage is: measuring walks its heap, too much to do after every call.
 std::vector<const PluginEntry*> PluginHost::plugins() const {
     std::vector<const PluginEntry*> out;
-    for (const auto& one : impl_->held) out.push_back(&one->entry);
+    for (const auto& one : impl_->held) {
+        if (one->script) one->entry.usage.memory = one->script->memory();
+        out.push_back(&one->entry);
+    }
     return out;
 }
 
 const PluginEntry* PluginHost::find(std::string_view name) const {
-    const Impl::Held* one = impl_->find(name);
+    Impl::Held* one = impl_->find(name);
+    if (one && one->script) one->entry.usage.memory = one->script->memory();
     return one ? &one->entry : nullptr;
 }
 

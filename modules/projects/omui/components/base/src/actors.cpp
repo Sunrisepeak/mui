@@ -407,6 +407,40 @@ Color agent_ink(const Theme& theme, std::size_t hue) {
     return Color::hex(others[(hue - 1) % others.size()]);
 }
 
+std::string mark_text(const PresenceMark& mark) {
+    const std::string_view name = who(mark.actor);
+    if (!mark.holds) return std::format("{} is here", name);
+    return std::format("{} holds{}{}", name, mark.property.empty() ? std::string() : " " + mark.property, mark.intent.empty() ? std::string() : " · " + mark.intent);
+}
+
+Element presence_marks(std::vector<PresenceMark> marks, std::string id) {
+    if (marks.empty()) return box({.id = std::move(id)});
+    std::string said;
+    for (const PresenceMark& mark : marks) said += std::format("{}{}", said.empty() ? "" : "; ", mark_text(mark));
+    std::string words = mark_text(marks.front());
+    if (marks.size() > 1) words += std::format(" +{}", marks.size() - 1);
+    constexpr float dot = 8, step = 11;
+    const float width = step * static_cast<float>(marks.size()) - (step - dot);
+    auto dots = painter({.width = width,
+                         .height = dot,
+                         .role = Role::image,
+                         .paint = [marks](PaintContext& ctx) {
+                             const Rect box = ctx.content;
+                             float x = box.x;
+                             const float y = box.y + (box.height - dot) / 2;
+                             for (const PresenceMark& mark : marks) {
+                                 const Color ink = agent_ink(ctx.theme, mark.hue);
+                                 ctx.list.fill_round_rect({x, y, dot, dot}, CornerRadii::all(dot / 2), mrender::Paint::solid(ink));
+                                 // Only looking: a ring (the inside the surface's colour again).
+                                 if (!mark.holds)
+                                     ctx.list.fill_round_rect({x + 2, y + 2, dot - 4, dot - 4}, CornerRadii::all(dot / 2 - 2), mrender::Paint::solid(ctx.theme.color("surface")));
+                                 x += step;
+                             }
+                         }});
+    return row({.id = std::move(id), .gap = 4, .align = "center", .label = std::move(said)},
+               {std::move(dots), text({.text = std::move(words), .style = "caption", .color = "text_muted"})});
+}
+
 void AgentPresence::mounted() {
     tag_.set_style("caption");
     tag_.set_max_lines(1);

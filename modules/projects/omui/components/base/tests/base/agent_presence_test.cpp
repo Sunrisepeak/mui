@@ -154,6 +154,33 @@ static UTest cases{"ui.base.agent_presence", [] {
         expect(agent_presence_state(rt, "agent:").actor.empty()) << "withdrawn: no one shown";
     };
 
+    "marks by address (the design 2026-12-20, O2): beside what shows any address, a dot an actor in its ink — filled where it holds, a ring where it looks — the words of the first, every mark said in the tree"_test = [] {
+        Headless h(HeadlessOptions{.size = {320, 60}, .fonts = &fonts()});
+        const std::vector<PresenceMark> marks{{.actor = "agent:helper", .address = "bounce/objects/ball", .property = "fill", .intent = "warmer", .holds = true, .hue = 1},
+                                              {.actor = "agent:critic", .address = "bounce/objects/ball", .hue = 2}};
+        expect(eq(mark_text(marks[0]), std::string("helper holds fill · warmer")) && eq(mark_text(marks[1]), std::string("critic is here")));
+        h.mount("main", column({.id = "page", .padding = 12, .background = "surface"}, {presence_marks(marks, "ball.marks"), presence_marks({}, "none")}));
+        h.settle();
+        const auto node = h.tree().node("main/ball.marks");  // the page a plain column: not a node of the tree
+        expect(fatal(node.has_value())) << "the marks are a node of the tree";
+        expect(eq(node->name, std::string("helper holds fill · warmer; critic is here"))) << node->name;
+        // Each actor's ink is on the page, the second's as a ring (its middle the surface's colour).
+        const auto& pixels = h.pixels();
+        const Theme& theme = h.runtime().theme();
+        const auto seen = [&](Color wanted) {
+            const auto bytes = wanted.premultiplied8();
+            const auto near = [](std::uint8_t one, std::uint8_t other) { return std::abs(int(one) - int(other)) <= 3; };
+            for (int y = 0; y < pixels.height(); ++y)
+                for (int x = 0; x < pixels.width(); ++x) {
+                    const auto at = pixels.at(x, y);
+                    if (near(at.r, bytes[0]) && near(at.g, bytes[1]) && near(at.b, bytes[2])) return true;
+                }
+            return false;
+        };
+        expect(seen(agent_ink(theme, 1)) && seen(agent_ink(theme, 2))) << "both inks drawn";
+        expect(!h.tree().node("main/none").has_value() || h.tree().node("main/none")->name.empty()) << "no marks: nothing said";
+    };
+
     "several agents at once (D-160): each its own colour in the order they came, its steps and what it holds — a dashed outline with its name and what for — said in the tree"_test = [] {
         Headless h(HeadlessOptions{.size = {520, 300}, .fonts = &fonts()});
         h.mount("main", stack({.id = "page", .width = 520.0f, .height = 300.0f},

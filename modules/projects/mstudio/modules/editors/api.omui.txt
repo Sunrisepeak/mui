@@ -52,6 +52,9 @@ namespace mstudio::editors {
     omui::Signal<std::uint64_t> state = omui::signal<std::uint64_t>(0);
     omui::Signal<std::uint64_t> domains = omui::signal<std::uint64_t>(0);
     omui::Signal<std::string> policy = omui::signal<std::string>("");
+    omui::Signal<std::vector<omui::PresenceMark>> presence = omui::signal<std::vector<omui::PresenceMark>>({…});
+    [[nodiscard]] std::vector<omui::PresenceMark> presence_at(std::string_view address) const;
+    [[nodiscard]] std::vector<omui::PresenceMark> presence_in(std::string_view of) const;
     void refresh();
     struct Impl;
   };

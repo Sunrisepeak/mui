@@ -59,6 +59,8 @@ public:
     [[nodiscard]] const Layout& layout() const noexcept;
     // What a participant holds selected (an actor as openas writes it).
     [[nodiscard]] std::vector<std::string> selection(std::string_view participant) const;
+    // Every participant's selection, by the participant (an actor as openas writes it): who is where.
+    [[nodiscard]] std::map<std::string, std::vector<std::string>> selections() const;
     // Told after each change, with the operation that made it: what draws the workbench draws it again.
     void on_change(std::function<void(std::string_view operation)> told);
     // What governs the agents here: `workbench.policy.*`, `workbench.stop` and `workbench.participants` act on it.

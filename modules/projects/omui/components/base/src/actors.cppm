@@ -93,6 +93,27 @@ inline constexpr std::string_view agent_presence_slot = "omui.presence";
 // An actor's colour: the theme's `agent` for the first, then hues apart from it, each readable on light and dark.
 [[nodiscard]] Color agent_ink(const Theme& theme, std::size_t hue);
 
+// Another participant at an address of any subject (D-160; the design 2026-12-20, O2): not only an interface node —
+// a document's object (`bounce/objects/ball`), a timeline's step, an asset. What shows that address (an outline's
+// row, a canvas's card, an editor's header) marks it, as the presence marks an interface node: in the actor's ink,
+// filled where it holds the place (a claim, what for said), a ring where it only has it selected.
+struct PresenceMark {
+    std::string actor;     // "agent:helper", as openas writes it
+    std::string address;   // where
+    std::string property;  // held: one property of it ("" all of it)
+    std::string intent;    // what for, as the claim says ("" not said)
+    bool        holds = false;
+    bool        subtree = false;  // held: the address and everything inside it
+    std::size_t hue = 0;   // its colour (agent_ink): the order it came in
+    friend bool operator==(const PresenceMark&, const PresenceMark&) = default;
+};
+// A mark in words: "helper holds value · tuning", "helper is here".
+[[nodiscard]] std::string mark_text(const PresenceMark& mark);
+// The marks of one address beside what shows it: a dot an actor in its ink (drawn with the theme in force), the
+// first one's words after them, "+N" for the rest; its label says every mark (what agents and screen readers read).
+// No marks: an empty element.
+[[nodiscard]] Element presence_marks(std::vector<PresenceMark> marks, std::string id = {});
+
 class AgentPresence : public AgentPresenceContract<AgentPresence> {
 public:
     void mounted();

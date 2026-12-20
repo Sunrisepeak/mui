@@ -111,6 +111,7 @@ export import :showing;
 export import :external;
 export import :timeline;
 export import :path;
+export import :fields;  // a typed value edited the way its type is (a design service's properties)
 
 export namespace omui {
 

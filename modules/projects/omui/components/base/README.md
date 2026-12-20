@@ -95,6 +95,12 @@ rt.mount("main", omui::column({.padding = 16, .gap = 8}, {
 }));
 ```
 
+`field` (`:fields`) edits a typed value with the component suited to its type: a number input for numbers, integers
+and durations (with unit and bounds), a toggle, a colour picker, a select for choices and eases, a combobox for
+references, one number input per component of a vector or rotation, and text for lists and JSON. The value enters and
+leaves as JSON, as a design service's `props` gives it and a property's `write` request takes it, so every domain's
+properties share one set of widgets (design 2026-12-20 §7, O1). A change is reported once committed.
+
 The components are one type list, `omui::BaseComponents`. `register_base_components()` registers all of it, and every
 primitive. `register_base_named<"button", "segmented", "column", …>()` registers only the ones named, of the base
 components and of omui.view's primitives (`register_primitives_named`), chosen at compile time, so the others are not

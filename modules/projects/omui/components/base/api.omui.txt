@@ -94,6 +94,7 @@ export import :showing;
 export import :external;
 export import :timeline;
 export import :path;
+export import :fields;
 namespace omui {
   template <class... Component> struct ComponentList {
   };
@@ -581,6 +582,22 @@ namespace omui {
     [[nodiscard]] const WebPage& page() const noexcept;
     [[nodiscard]] bool in_system_view() const noexcept;
   };
+}
+== omui.ui.base:fields
+namespace omui {
+  struct FieldOptions {
+    std::string id;
+    std::string type = "json";
+    std::string value = "null";
+    std::vector<std::string> values;
+    std::string unit;
+    std::optional<double> minimum, maximum;
+    std::string label;
+    bool disabled = false;
+    std::function<void(std::string)> on_changed;
+  };
+  [[nodiscard]] Element field(FieldOptions options, std::source_location where = std::source_location::current());
+  [[nodiscard]] std::string component_name(std::size_t index, std::size_t size);
 }
 == omui.ui.base:inputs
 namespace omui {

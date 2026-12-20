@@ -392,6 +392,9 @@ void Runtime::Impl::run_layout() {
     for (const NodeId id : overlays)
         if (alive(id)) at(id).overlay_measured = layout.frame(at(id).layout).size();
     stats.laid_out = layout.stats().layouts;
+    // What a layout cost: the nodes laid out, and those whose cached sizes served (where a change spread).
+    mlibs::trace::count("layout.nodes", static_cast<double>(layout.stats().layouts), "frame");
+    mlibs::trace::count("layout.cached", static_cast<double>(layout.stats().cache_hits), "frame");
     dirty |= dirty_paint | dirty_semantics;
     ++semantic_revision;  // bounds moved
     ++semantic_content_revision;  // and what a component says of its size, its rows: all read again

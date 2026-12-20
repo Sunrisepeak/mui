@@ -179,6 +179,11 @@ Size Engine::layout(NodeId node, const Request& request) {
                 ++stats_.cache_hits;
                 return n.cache[i].size;
             }
+        for (const Node::Entry& kept : n.more)
+            if (kept.request.same_constraints(key)) {
+                ++stats_.cache_hits;
+                return kept.size;
+            }
         if (n.performed && n.performed->request.same_constraints(key)) {
             ++stats_.cache_hits;
             return n.performed->size;
@@ -224,10 +229,16 @@ Size Engine::layout(NodeId node, const Request& request) {
     Node::Entry entry{key, size, m.baseline};
     if (request.perform) {
         m.performed = entry;
+    } else if (m.cache_count < Node::cache_slots) {
+        m.cache[m.cache_count++] = entry;
+    } else if (m.more.size() < Node::cache_most - Node::cache_slots) {
+        m.more.push_back(entry);
     } else {
-        m.cache[m.cache_next] = entry;
-        m.cache_next = static_cast<std::uint8_t>((m.cache_next + 1) % Node::cache_slots);
-        if (m.cache_count < Node::cache_slots) ++m.cache_count;
+        // All taken: the oldest of all replaced in turn.
+        const std::size_t at = m.cache_next;
+        if (at < Node::cache_slots) m.cache[at] = entry;
+        else m.more[at - Node::cache_slots] = entry;
+        m.cache_next = static_cast<std::uint8_t>((at + 1) % Node::cache_most);
     }
     return size;
 }

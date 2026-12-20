@@ -48,15 +48,22 @@ struct Engine::Node {
         Size    size;
         float   baseline = 0;
     };
+    // The sizes asked for: most nodes are asked a few ways, kept inline; a container measured more ways (a scroll's
+    // content: its min-content, max-content and offered widths, each intrinsic and not) keeps the rest beside them,
+    // up to `cache_most`, so a layout that asks the same of it again finds every answer (its capacity kept across
+    // invalidations: no allocation once warm).
     static constexpr std::size_t cache_slots = 8;
+    static constexpr std::size_t cache_most = 32;
     std::array<Entry, cache_slots> cache{};
+    std::vector<Entry>             more;
     std::uint8_t                   cache_count = 0;
-    std::uint8_t                   cache_next = 0;
+    std::uint8_t                   cache_next = 0;  // the next to replace once all `cache_most` are taken
     std::optional<Entry>           performed;
 
     void invalidate() noexcept {
         cache_count = 0;
         cache_next = 0;
+        more.clear();
         performed.reset();
     }
 };

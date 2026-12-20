@@ -1,0 +1,295 @@
+// Formulas without a font file: the parser's tree and its addresses, and the layout over a made-up face whose MATH
+// table is a few numbers here (a glyph is its code point; the variants and assemblies are glyphs past U+F0000).
+// The layout with Latin Modern Math and its side-by-side numbers are the HarfBuzz provider's (../harfbuzz/tests).
+import std;
+import mlibs.text;
+import mlibs.text.math;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace text = mlibs::text;
+namespace math = mlibs::text::math;
+
+namespace {
+
+constexpr std::uint32_t paren_large = 0xF0001, paren_huge = 0xF0002;
+constexpr std::uint32_t root_large = 0xF0010, root_bottom = 0xF0012, root_extender = 0xF0013, root_top = 0xF0014;
+constexpr std::uint32_t sum_display = 0xF0020;
+
+// Latin Modern Math's constants, in the table's order (they are only numbers here).
+constexpr std::array<std::int32_t, 56> constants{70,  50,  1300, 1300, 154, 250, 450, 664, 247, 344, 200, 363, 289, 108,
+                                                 250, 160, 344,  56,   200, 111, 167, 600, 444, 677, 345, 686, 120, 280,
+                                                 111, 600, 200,  167,  394, 677, 345, 686, 40,  120, 40,  40,  120, 350,
+                                                 96,  120, 40,   40,   120, 40,  40,  50,  148, 40,  40,  278, -556, 60};
+
+class FakeMath : public text::ShaperMath {
+public:
+    std::int32_t constant(text::MathConstant which) const override { return constants[static_cast<std::size_t>(which)]; }
+    std::int32_t italic_correction(std::uint32_t glyph) const override { return glyph == 0x1D453 ? 90 : 0; }  // 𝑓
+    std::optional<std::int32_t> top_accent_attachment(std::uint32_t glyph) const override {
+        if (glyph == 0x1D44E) return 300;  // 𝑎: right of its middle
+        return std::nullopt;
+    }
+    bool extended_shape(std::uint32_t) const override { return false; }
+    std::int32_t kern(std::uint32_t, text::MathCorner, std::int32_t) const override { return 0; }
+    std::vector<text::GlyphVariant> variants(std::uint32_t glyph, bool vertical) const override {
+        if (!vertical) return {};
+        if (glyph == U'(') return {{U'(', 1000}, {paren_large, 1500}, {paren_huge, 2400}};
+        if (glyph == U'√') return {{U'√', 1000}, {root_large, 1500}};
+        if (glyph == U'∑') return {{U'∑', 1000}, {sum_display, 1400}};
+        return {};
+    }
+    std::optional<text::GlyphAssembly> assembly(std::uint32_t glyph, bool vertical) const override {
+        if (!vertical || glyph != U'√') return std::nullopt;
+        return text::GlyphAssembly{0, {{root_bottom, 0, 200, 600, false}, {root_extender, 200, 200, 400, true}, {root_top, 200, 0, 600, false}}};
+    }
+    std::int32_t min_connector_overlap() const override { return 20; }
+};
+
+class FakeFace : public text::ShaperFace {
+public:
+    explicit FakeFace(bool with_math = true) : with_math_(with_math) {}
+    const text::ShaperMath* math() const override { return with_math_ ? &math_ : nullptr; }
+    std::uint32_t glyph(char32_t code) const override { return code == U'☃' ? 0 : static_cast<std::uint32_t>(code); }
+    text::GlyphBox box(std::uint32_t glyph) const override {
+        switch (glyph) {
+            case U'(': case U')': return {300, 0, 300, -250, 750};
+            case paren_large: return {350, 0, 350, -600, 900};
+            case paren_huge: return {400, 0, 400, -1050, 1350};
+            case U'√': return {600, 0, 600, -200, 800};
+            case root_large: return {650, 0, 650, -700, 800};
+            case root_bottom: case root_extender: case root_top: return {700, 0, 700, 0, glyph == root_extender ? 400 : 600};
+            case U'∑': return {800, 0, 800, -250, 750};
+            case sum_display: return {1100, 0, 1100, -400, 1000};
+            case U'+': case U'=': return {700, 0, 700, -50, 550};
+            case 0x302: return {300, 0, 300, 500, 700};  // a hat over an x-height letter
+            default: return {500, 0, 500, 0, 700};       // a letter or digit on the baseline
+        }
+    }
+    bool covers(char32_t) const override { return true; }
+    std::span<const std::uint8_t> bytes() const override { return {}; }
+    std::size_t held() const override { return 0; }
+
+private:
+    bool     with_math_;
+    FakeMath math_;
+};
+
+// Equal to a thousandth of a pixel: the layout's sums in floats.
+bool near(float actual, float expected) { return std::abs(actual - expected) < 1e-3f; }
+
+math::Formula read(std::string_view latex) {
+    auto formula = math::parse(latex);
+    expect(formula.has_value()) << latex << (formula ? "" : ": " + formula.error().what);
+    return std::move(formula).value_or(math::Formula{});
+}
+
+math::Layout set(const math::Formula& formula, math::Style style = math::Style::display) {
+    static const FakeFace face;
+    auto placed = math::layout(formula, face, 1000, {.size = 100, .style = style});
+    expect(placed.has_value()) << formula.source << (placed ? "" : ": " + placed.error().what);
+    return std::move(placed).value_or(math::Layout{});
+}
+
+const math::NodeBox& box_of(const math::Formula& formula, const math::Layout& placed, std::string_view address) {
+    static const math::NodeBox none;
+    const math::Node* node = formula.find(address);
+    expect(node != nullptr && placed.nodes.size() == formula.nodes.size()) << "no node " << address;
+    return node && placed.nodes.size() == formula.nodes.size() ? placed.nodes[static_cast<std::size_t>(node - formula.nodes.data())] : none;
+}
+
+std::vector<const math::GlyphItem*> glyphs_of(const math::Formula& formula, const math::Layout& placed, std::string_view address) {
+    std::vector<const math::GlyphItem*> out;
+    if (!formula.find(address)) return out;
+    for (const auto& glyph : placed.glyphs)
+        if (glyph.node == formula.find(address)->id) out.push_back(&glyph);
+    return out;
+}
+
+template <typename Item>
+std::vector<std::uint8_t> bytes_of(const std::vector<Item>& items) {
+    std::vector<std::uint8_t> out(items.size() * sizeof(Item));
+    if (!items.empty()) std::memcpy(out.data(), items.data(), out.size());
+    return out;
+}
+
+}  // namespace
+
+UTest cases{"text.math", [] {
+
+    "the tree: nodes by role with addresses, the same address and id for the same structure whatever the text"_test = [] {
+        const auto square = read("x^2"), cube = read("x^3");
+        const math::Node* exponent = square.find("0.sup");
+        expect(exponent != nullptr && exponent->kind == math::Kind::atom && exponent->text == U"2");
+        expect(square.find("0")->kind == math::Kind::scripts && square.find("0.base")->text == U"𝑥") << "letters in math italic";
+        expect(eq(exponent->id, cube.find("0.sup")->id) && cube.find("0.sup")->text == U"3");
+        expect(square.find("0.sub") == nullptr) << "no subscript, no node";
+        const auto braced = read("x^{2}");
+        expect(eq(braced.nodes.size(), square.nodes.size()) && braced.find("0.sup") != nullptr && eq(braced.find("0.sup")->id, exponent->id))
+            << "a group of one is that one";
+        const auto fraction = read(R"(\frac{a+b}{\sqrt[3]{x}})");
+        expect(fraction.find("0.num.1")->text == U"+" && fraction.find("0.num.1")->atom == math::AtomClass::bin);
+        expect(fraction.find("0.den")->kind == math::Kind::radical && fraction.find("0.den.index")->text == U"3");
+        expect(fraction.by_id(fraction.find("0.den.body")->id) == fraction.find("0.den.body"));
+        const auto source = fraction.find("0.den");
+        expect(eq(fraction.source.substr(source->source_begin, source->source_end - source->source_begin), std::string(R"(\sqrt[3]{x})")));
+        const auto matrix = read(R"(\begin{pmatrix} a & b \\ c & d \end{pmatrix})");
+        expect(matrix.find("0")->kind == math::Kind::fenced && matrix.find("0.body")->kind == math::Kind::matrix);
+        expect(matrix.find("0.body.cell.1.0") != nullptr && matrix.find("0.body.cell.1.0")->kind == math::Kind::row);
+    };
+
+    "a refusal names the byte and the way out"_test = [] {
+        const auto unknown = math::parse(R"(a + \foo b)");
+        expect(!unknown && eq(unknown.error().at, std::size_t{4}) && unknown.error().what.contains("foo") && !unknown.error().way.empty());
+        const auto open = math::parse(R"(\frac{a}{b)");
+        expect(!open && !open.error().way.empty()) << (open ? "" : open.error().what);
+        const auto missing = math::parse(R"(\frac{a})");
+        expect(!missing && !missing.error().way.empty());
+        const auto unmatched = math::parse("a}");
+        expect(!unmatched && eq(unmatched.error().at, std::size_t{1}));
+    };
+
+    "the same formula and face lay out to the same bytes"_test = [] {
+        const auto formula = read(R"(\sum_{i=1}^{n} \frac{\hat{a}_i^2}{\sqrt{1+x}} = \left( \begin{bmatrix} 1 & 0 \\ 0 & 1 \end{bmatrix} \right))");
+        const auto first = set(formula), second = set(read(formula.source));
+        expect(bytes_of(first.glyphs) == bytes_of(second.glyphs) && bytes_of(first.rules) == bytes_of(second.rules) &&
+               bytes_of(first.nodes) == bytes_of(second.nodes));
+        expect(first.width > 0 && first.ascent > 0 && first.descent > 0);
+        expect(eq(first.nodes.size(), formula.nodes.size()));
+        for (std::size_t at = 0; at < formula.nodes.size(); ++at) expect(eq(first.nodes[at].node, formula.nodes[at].id)) << formula.nodes[at].address;
+    };
+
+    "a superscript: smaller by the table's percentage, raised by SuperscriptShiftUp, after the base's italic correction"_test = [] {
+        const auto formula = read("f^2");
+        const auto placed = set(formula);
+        const auto exponent = glyphs_of(formula, placed, "0.sup");
+        expect(eq(exponent.size(), std::size_t{1}) && eq(exponent[0]->size, 70.0f)) << "70 %";
+        // max(SuperscriptShiftUp 363, the 2's depth 0 + SuperscriptBottomMin 108): 36.3 px; a single letter drops nothing.
+        expect(eq(exponent[0]->y, -36.3f)) << exponent[0]->y;
+        expect(eq(exponent[0]->x, 50.0f + 9.0f)) << "after 𝑓's advance and its italic correction";
+        const auto cramped = set(read(R"(\sqrt{f^2})"));
+        const auto low = std::ranges::find_if(cramped.glyphs, [](const auto& glyph) { return glyph.glyph == U'2'; });
+        expect(eq(low->y, -28.9f)) << "under a root the style is cramped: SuperscriptShiftUpCramped 289";
+    };
+
+    "both scripts keep SubSuperscriptGapMin between them"_test = [] {
+        const auto formula = read("x_i^2");
+        const auto placed = set(formula);
+        const auto& above = box_of(formula, placed, "0.sup");
+        const auto& below = box_of(formula, placed, "0.sub");
+        const float gap = (below.y - below.ascent) - (above.y + above.descent);
+        expect(gap >= 16.0f - 0.001f) << gap;
+        expect(eq(above.x, below.x)) << "the same left edge without italic correction";
+    };
+
+    "a fraction: its bar on the axis, the numerator above, the denominator below, both centred"_test = [] {
+        const auto formula = read(R"(\frac{a}{b+c})");
+        const auto placed = set(formula);
+        expect(eq(placed.rules.size(), std::size_t{1}));
+        const auto& bar = placed.rules[0];
+        expect(eq(bar.height, 4.0f) && eq(bar.y + bar.height / 2, -25.0f)) << "FractionRuleThickness 40 centred on AxisHeight 250";
+        const auto& top = box_of(formula, placed, "0.num");
+        const auto& bottom = box_of(formula, placed, "0.den");
+        expect(top.y <= -67.7f && top.y + top.descent <= bar.y - 11.9f) << "display shift 677, gap 120 (at 70 %)";
+        expect(bottom.y >= 68.6f && bottom.y - bottom.ascent >= bar.y + bar.height + 11.9f);
+        expect(eq(top.x + top.width / 2, bar.x + bar.width / 2) && eq(bottom.x + bottom.width / 2, bar.x + bar.width / 2));
+        expect(eq(bar.width, bottom.width) && eq(placed.width, bar.width + 2 * 12.0f)) << "null delimiters each side";
+        const auto inline_fraction = set(formula, math::Style::text);
+        expect(inline_fraction.ascent < placed.ascent) << "text style shifts less";
+    };
+
+    "a radical grows by its variants, then by its assembly, its rule over the body"_test = [] {
+        const auto small = set(read(R"(\sqrt{x})"));
+        expect(std::ranges::any_of(small.glyphs, [](const auto& glyph) { return glyph.glyph == U'√'; })) << "x 70 + gap 14.8 + rule 4 < the sign's 100";
+        const auto middle = set(read(R"(\sqrt{\tfrac{a}{b}})"));
+        expect(std::ranges::any_of(middle.glyphs, [](const auto& glyph) { return glyph.glyph == root_large; })) << "a text-style fraction: the 150 variant";
+        const auto formula = read(R"(\sqrt{\frac{\frac{a}{b}}{\frac{c}{d}}})");
+        const auto tall = set(formula);
+        const auto parts = std::ranges::count_if(tall.glyphs, [](const auto& glyph) { return glyph.glyph >= root_bottom && glyph.glyph <= root_top; });
+        expect(parts >= 4) << "an assembly with its extender repeated: " << parts;
+        const auto& rule = *std::ranges::find(tall.rules, formula.find("0")->id, &math::RuleItem::node);
+        const auto& body = box_of(formula, tall, "0.body");
+        expect(eq(rule.x, body.x) && eq(rule.width, body.width));
+        expect(rule.y + rule.height <= body.y - body.ascent - 5.0f + 0.001f) << "RadicalDisplayStyleVerticalGap 148 > 50 at least";
+        const auto top_part = std::ranges::find_if(tall.glyphs, [](const auto& glyph) { return glyph.glyph == root_top; });
+        expect(near(top_part->y - 60.0f, rule.y)) << top_part->y << "the sign's top at the rule's top";
+    };
+
+    "\\left( \\right) take the variant that covers the body around the axis"_test = [] {
+        const auto plain = set(read("(x)"));
+        expect(plain.glyphs.front().glyph == U'(');
+        const auto grown = set(read(R"(\left( \frac{a}{b} \right))"));
+        expect(grown.glyphs.front().glyph == paren_huge) << grown.glyphs.front().glyph;
+        const auto& open = grown.glyphs.front();
+        // The 2400 variant reaches from 135 above its baseline to 105 below; its middle goes on the axis, 25 up.
+        expect(near(((open.y - 135.0f) + (open.y + 105.0f)) / 2, -25.0f)) << open.y;
+        expect(grown.glyphs.back().glyph == U')') << "no variant for `)` in this face: it stays as it is";
+    };
+
+    "a big operator: its display variant in display style, limits above and below; scripts at its side inline"_test = [] {
+        const auto formula = read(R"(\sum_{i=1}^{n} i)");
+        const auto shown = set(formula);
+        const auto sign = glyphs_of(formula, shown, "0");
+        expect(eq(sign.size(), std::size_t{1}) && sign[0]->glyph == sum_display) << "DisplayOperatorMinHeight 1300 → the 1400 variant";
+        const auto& upper = box_of(formula, shown, "0.sup");
+        const auto& lower = box_of(formula, shown, "0.sub");
+        const auto& whole = box_of(formula, shown, "0");
+        expect(upper.y < sign[0]->y - 100.0f && lower.y > sign[0]->y + 40.0f);
+        expect(eq(upper.x + upper.width / 2, whole.x + whole.width / 2) && eq(lower.x + lower.width / 2, whole.x + whole.width / 2));
+        const auto inline_sum = set(formula, math::Style::text);
+        const auto small_sign = glyphs_of(formula, inline_sum, "0");
+        expect(small_sign[0]->glyph == U'∑');
+        expect(box_of(formula, inline_sum, "0.sup").x >= small_sign[0]->x + 80.0f) << "scripts to the right";
+    };
+
+    "an accent centred on its base's attachment point, raised above AccentBaseHeight"_test = [] {
+        const auto formula = read(R"(\hat{a} \hat{b})");
+        const auto placed = set(formula);
+        const auto hat = glyphs_of(formula, placed, "0");
+        expect(eq(hat.size(), std::size_t{1}) && hat[0]->glyph == 0x302);
+        if (hat.size() != 1) return;
+        expect(eq(hat[0]->x + 15.0f, 30.0f)) << "at 𝑎's 300, not its middle 250";
+        const auto hat_b = glyphs_of(formula, placed, "1");
+        const auto base_b = glyphs_of(formula, placed, "1.base");
+        expect(eq(hat_b.size(), std::size_t{1}) && eq(base_b.size(), std::size_t{1}));
+        if (hat_b.size() != 1 || base_b.size() != 1) return;
+        expect(eq(hat_b[0]->x + 15.0f, base_b[0]->x + 25.0f)) << "no attachment point: the middle";
+        expect(eq(hat_b[0]->y, -(70.0f - 45.0f))) << "the base 700 above AccentBaseHeight 450";
+    };
+
+    "spaces between atoms by their classes, none in scripts for a binary operator"_test = [] {
+        const auto formula = read("a+b=c");
+        const auto placed = set(formula);
+        const auto& a = box_of(formula, placed, "0");
+        const auto& plus = box_of(formula, placed, "1");
+        const auto& equals = box_of(formula, placed, "3");
+        const auto& b = box_of(formula, placed, "2");
+        expect(near(plus.x - (a.x + a.width), 400.0f / 18)) << "medium space, 4 mu";
+        expect(near(equals.x - (b.x + b.width), 500.0f / 18)) << "thick space, 5 mu";
+        const auto unary = read("-a");
+        expect(eq(set(unary).nodes[2].x, 50.0f)) << "a leading minus is ordinary: no space";
+        const auto script = read("x^{a+b}");
+        const auto low = set(script);
+        expect(eq(box_of(script, low, "0.sup.1").x - (box_of(script, low, "0.sup.0").x + box_of(script, low, "0.sup.0").width), 0.0f)) << "none in script style";
+    };
+
+    "a matrix: its cells in a grid, columns centred, the whole on the axis"_test = [] {
+        const auto formula = read(R"(\begin{matrix} a & bb \\ cc & d \end{matrix})");
+        const auto placed = set(formula);
+        const auto& a = box_of(formula, placed, "0.cell.0.0");
+        const auto& c = box_of(formula, placed, "0.cell.1.0");
+        const auto& b = box_of(formula, placed, "0.cell.0.1");
+        const auto& d = box_of(formula, placed, "0.cell.1.1");
+        expect(eq(a.x + a.width / 2, c.x + c.width / 2) && eq(b.x + b.width / 2, d.x + d.width / 2));
+        expect(eq(a.y, b.y) && c.y > a.y && eq(c.y, d.y));
+        expect(eq((-placed.ascent + placed.descent) / 2, -25.0f)) << "centred on the axis";
+    };
+
+    "a face without MATH, or without a glyph, is refused with the place and the way out"_test = [] {
+        const FakeFace plain(false);
+        const auto refused = math::layout(read("x"), plain, 1000);
+        expect(!refused && refused.error().what.contains("MATH") && !refused.error().way.empty());
+        const auto missing = math::layout(read(R"(\frac{1}{☃})"), FakeFace{}, 1000);
+        expect(!missing && eq(missing.error().address, std::string("0.den")) && !missing.error().way.empty()) << (missing ? "" : missing.error().address);
+    };
+}};

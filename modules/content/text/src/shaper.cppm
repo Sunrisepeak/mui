@@ -91,6 +91,12 @@ public:
     // The glyph it maps a character to (0: none), and a glyph's box at the face's default instance in design units
     // (what a formula's layout stacks); a shaper without glyphs answers none.
     [[nodiscard]] virtual std::uint32_t glyph(char32_t) const { return 0; }
+    // The glyph for a character in a script (level 1) or a script's script (2): the face's script-style form (its
+    // `ssty` substitution, the optical size TeX's 7 pt and 5 pt fonts give), else the plain one.
+    [[nodiscard]] virtual std::uint32_t script_glyph(char32_t code_point, std::uint8_t level) const {
+        (void)level;
+        return glyph(code_point);
+    }
     [[nodiscard]] virtual GlyphBox box(std::uint32_t) const { return {}; }
     [[nodiscard]] virtual bool covers(char32_t code_point) const = 0;
     [[nodiscard]] virtual std::span<const std::uint8_t> bytes() const = 0;

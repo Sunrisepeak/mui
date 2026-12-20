@@ -39,6 +39,14 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 # D-214): an application carries the scripts it depends on. (It belongs with
 # the HarfBuzz shaper — a terminal draws no font — which a deploy cannot reach
 # from its package: mcpp takes no `..` in `from`.)
+# Formulas (design 2026-12-20 §25.2): a LaTeX subset read into a tree of addressed nodes and laid out by the
+# TeXbook's appendix G with the face's OpenType MATH table, which the shaper's slot reads.
+[features]
+math = { sources = ["src/math/*.cppm", "src/math/*.cpp"] }
+
+[test]
+features = ["math"]
+
 [runtime]
 deploy = [
     { from = "fonts/Inter.ttf", to = "fonts" },
@@ -49,9 +57,9 @@ deploy = [
 mlibs.geom    = { path = "../../base/geom" }
 mlibs.unicode = { path = "../../base/unicode" }
 mlibs.compose = { path = "../../base/compose" }  # the shaper's slot
+mlibs.utils   = { path = "../../base/utils" }    # mlibs.hash: a formula node's id (and geom's already)
 mcpplibs.os     = "0.4.14"
 mcpplibs.mwrap.sheenbidi = "3.0.0"
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"
-mlibs.utils = { path = "../../base/utils" }

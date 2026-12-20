@@ -327,6 +327,7 @@ namespace mlibs::text {
     virtual ~ShaperFace() = default;
     [[nodiscard]] virtual const ShaperMath* math() const;
     [[nodiscard]] virtual std::uint32_t glyph(char32_t) const;
+    [[nodiscard]] virtual std::uint32_t script_glyph(char32_t code_point, std::uint8_t level) const;
     [[nodiscard]] virtual GlyphBox box(std::uint32_t) const;
     [[nodiscard]] virtual bool covers(char32_t code_point) const = 0;
     [[nodiscard]] virtual std::span<const std::uint8_t> bytes() const = 0;
@@ -361,4 +362,72 @@ namespace mlibs::text {
     std::expected<void, compose::Error> install(Grid grid = {…});
     [[nodiscard]] Grid grid() noexcept;
   }
+}
+== mlibs.text.math
+export import mlibs.text;
+namespace mlibs::text::math {
+  enum class Kind : std::uint8_t { row, atom, fraction, scripts, radical, fenced, operator_, accent, matrix, space };
+  enum class AtomClass : std::uint8_t { ord, op, bin, rel, open, close, punct, inner };
+  enum class Style : std::uint8_t { display, text, script, script_script };
+  inline constexpr std::uint32_t no_node = 0xffffffffu;
+  using NodeId = std::uint32_t;
+  struct Node {
+    Kind kind = Kind::row;
+    AtomClass atom = AtomClass::ord;
+    std::u32string text;
+    std::vector<std::uint32_t> children;
+    std::uint32_t parent = no_node;
+    std::string address;
+    NodeId id = 0;
+    std::uint32_t source_begin = 0, source_end = 0;
+    bool limits = false;
+    bool grows = false;
+    bool upright = false;
+    float space = 0;
+    std::uint16_t columns = 0;
+    std::optional<Style> style;
+  };
+  struct Formula {
+    std::vector<Node> nodes;
+    std::uint32_t root = 0;
+    std::string source;
+    [[nodiscard]] const Node* find(std::string_view address) const noexcept;
+    [[nodiscard]] const Node* by_id(NodeId id) const noexcept;
+  };
+  struct ParseError {
+    std::size_t at = 0;
+    std::string what;
+    std::string way;
+  };
+  [[nodiscard]] std::expected<Formula, ParseError> parse(std::string_view latex);
+  struct Options {
+    float size = 32;
+    Style style = Style::display;
+  };
+  struct GlyphItem {
+    NodeId node = 0;
+    std::uint32_t glyph = 0;
+    float x = 0, y = 0;
+    float size = 0;
+  };
+  struct RuleItem {
+    NodeId node = 0;
+    float x = 0, y = 0, width = 0, height = 0;
+  };
+  struct NodeBox {
+    NodeId node = 0;
+    float x = 0, y = 0, width = 0, ascent = 0, descent = 0;
+  };
+  struct Layout {
+    std::vector<GlyphItem> glyphs;
+    std::vector<RuleItem> rules;
+    std::vector<NodeBox> nodes;
+    float width = 0, ascent = 0, descent = 0;
+  };
+  struct LayoutError {
+    std::string what;
+    std::string way;
+    std::string address;
+  };
+  [[nodiscard]] std::expected<Layout, LayoutError> layout(const Formula& formula, const ShaperFace& face, std::uint32_t units_per_em, Options options = {…});
 }

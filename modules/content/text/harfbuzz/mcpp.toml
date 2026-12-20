@@ -44,6 +44,11 @@ compat.harfbuzz = { version = "14.3.0", features = ["no-freetype", "no-unused-ap
 # shaping (`morx`, `kerx`, `trak`) and vertical layout. Faces with OpenType layout — every face this repository ships —
 # shape horizontally as before; a face that has only AAT tables would shape without them. Off unless a program says so.
 no-aat-vertical = { forward = ["compat.harfbuzz/no-aat-vertical"] }
+# Formulas (mlibs.text's `math`): the layout over this shaper's reading of a face's MATH table.
+math = { forward = ["mlibs.text/math"] }
+
+[test]
+features = ["math"]  # tests/formula_test.cpp
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"

@@ -30,6 +30,7 @@ public:
     // Its MATH table, glyphs and their boxes in design units (math.cpp).
     [[nodiscard]] const ShaperMath* math() const override;
     [[nodiscard]] std::uint32_t glyph(char32_t code_point) const override;
+    [[nodiscard]] std::uint32_t script_glyph(char32_t code_point, std::uint8_t level) const override;
     [[nodiscard]] GlyphBox box(std::uint32_t glyph) const override;
 
 private:

@@ -231,6 +231,23 @@ std::uint32_t Face::glyph(char32_t code_point) const {
     return hb_font_get_nominal_glyph(plain(), static_cast<hb_codepoint_t>(code_point), &found) ? found : 0;
 }
 
+// The character shaped alone with `ssty` at the level: the face's alternate for it (its first, `.st`, at 1; its
+// second, `.sts`, at 2), else the nominal glyph.
+std::uint32_t Face::script_glyph(char32_t code_point, std::uint8_t level) const {
+    if (level == 0) return glyph(code_point);
+    hb_buffer_t* buffer = hb_buffer_create();
+    hb_buffer_add_codepoints(buffer, reinterpret_cast<const hb_codepoint_t*>(&code_point), 1, 0, 1);
+    hb_buffer_set_direction(buffer, HB_DIRECTION_LTR);
+    hb_buffer_set_script(buffer, HB_SCRIPT_MATH);  // `math`: where a math face keeps its `ssty`
+    const hb_feature_t script_style{HB_TAG('s', 's', 't', 'y'), level, 0, static_cast<unsigned int>(-1)};
+    hb_shape(plain(), buffer, &script_style, 1);
+    unsigned int count = 0;
+    const hb_glyph_info_t* info = hb_buffer_get_glyph_infos(buffer, &count);
+    const std::uint32_t found = count == 1 ? info[0].codepoint : glyph(code_point);
+    hb_buffer_destroy(buffer);
+    return found;
+}
+
 GlyphBox Face::box(std::uint32_t glyph) const {
     hb_glyph_extents_t extents{};
     GlyphBox out;

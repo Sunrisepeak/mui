@@ -402,3 +402,28 @@ namespace mlibs::geom {
   [[nodiscard]] inline std::expected<Mesh, std::string> common(const Mesh& one, const Mesh& other);
   [[nodiscard]] std::expected<void, std::string> closed(const Mesh& mesh);
 }
+== mlibs.geom.nearest
+namespace mlibs::geom {
+  struct Neighbour {
+    std::size_t index = 0;
+    double distance_squared = 0;
+    friend bool operator==(const Neighbour&, const Neighbour&);
+  };
+  struct NearestOptions {
+    std::size_t leaf_size = 10;
+  };
+  class NearestTree {
+    [[nodiscard]] static std::expected<NearestTree, std::string> build(std::span<const double> points, std::size_t dimensions, NearestOptions options = {…});
+    NearestTree(NearestTree&&) noexcept;
+    NearestTree& operator=(NearestTree&&) noexcept;
+    NearestTree(const NearestTree&) = delete;
+    NearestTree& operator=(const NearestTree&) = delete;
+    ~NearestTree();
+    [[nodiscard]] std::size_t size() const noexcept;
+    [[nodiscard]] std::size_t dimensions() const noexcept;
+    std::size_t nearest(std::span<const double> query, std::span<Neighbour> out) const;
+    [[nodiscard]] std::vector<Neighbour> within(std::span<const double> query, double radius) const;
+    [[nodiscard]] std::uint64_t digest() const noexcept;
+  };
+  std::size_t nearest_by_search(std::span<const double> points, std::size_t dimensions, std::span<const double> query, std::span<Neighbour> out);
+}

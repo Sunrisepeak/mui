@@ -52,6 +52,8 @@ public:
     Workbench(const Workbench&) = delete;
     Workbench& operator=(const Workbench&) = delete;
 
+    // The host of its plugins (what an editor of a plugin's type reads the plugin's view from).
+    [[nodiscard]] PluginHost& plugins() noexcept;
     // A built-in editor type (the generic editors register theirs).
     void add_editor(EditorType type);
     // Built in, then the enabled plugins' contributions.

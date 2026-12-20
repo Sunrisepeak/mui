@@ -58,10 +58,11 @@ struct OwnedCatalog {
 // What bounds a script plugin's operations beyond its manifest: its author, and the host's bound of authors (read
 // at each call: a person may raise or lower an agent's level while it runs).
 struct Authored {
-    std::optional<openas::Actor> author;
+    const PluginEntry* entry = nullptr;  // its author as it is now: an edit through its design makes another
     const std::function<openas::Cap(const openas::Actor&)>* cap = nullptr;
     // Why an operation of this effect is beyond its author, or nothing when it is not.
     [[nodiscard]] std::optional<std::string> beyond(std::string_view plugin, std::string_view operation, openas::Effect effect) const {
+        const auto author = entry && !entry->author().empty() ? openas::parse(entry->author()) : std::nullopt;
         if (!author || !cap || !*cap) return std::nullopt;
         const openas::Cap most = (*cap)(*author);
         if (most.allows(effect)) return std::nullopt;
@@ -83,10 +84,15 @@ public:
     [[nodiscard]] ScriptContext& script() noexcept { return *script_; }
     meng::agent::Capabilities capabilities() const noexcept override { return {.observation = true, .control = true}; }
     std::span<const control::CatalogEntry> operations() const noexcept override { return catalog_->entries; }
+    // Its state's hash: worked out again only after something may have changed it (an operation, a restore), not
+    // each time it is asked (a window asks a few times a second).
     std::uint64_t state_hash() const override {
         if (!keeps_) return 0;
-        const auto saved = script_->save();
-        return saved ? mlibs::hash::Fnv1a{}.str(*saved).value() : 0;
+        if (!hashed_) {
+            const auto saved = script_->save();
+            hashed_ = saved ? mlibs::hash::Fnv1a{}.str(*saved).value() : 0;
+        }
+        return *hashed_;
     }
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override {
         const Timed timed(usage_, operation, answer);
@@ -97,6 +103,7 @@ public:
                                std::format("[{},{}]", meng::agent::way_out(std::format("what `{}` does, each operation with its effect: those within its author's level run", name_),
                                                                            std::format(R"({{"op":"describe","subject":{}}})", meng::agent::json_text(name_))),
                                            meng::agent::way_out("the agents' levels, which a person may raise (`workbench.policy.set`)", R"({"op":"workbench.policy.get"})")));
+        hashed_.reset();
         auto result = script_->call(operation, request.document ? request.document->root().dump() : std::string("{}"));
         if (!result) return answer.fail(openas::error_code::failed, std::format("`{}` threw: {}", operation, result.error()));
         // What it changed, and the request that takes it back, as it says them.
@@ -172,6 +179,7 @@ public:
     std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason) override {
         const auto found = texts.find(state_path());
         if (found == texts.end()) return std::unexpected(std::format("`{}`'s sources are one text, {}", plugin_, state_path()));
+        hashed_.reset();
         if (auto restored = script_->restore(found->second); !restored) return std::unexpected(std::format("`{}` could not take its state back: {}", plugin_, restored.error()));
         return std::string(R"({"state":"restored"})");
     }
@@ -218,6 +226,32 @@ private:
     PluginUsage* usage_;
     Authored authored_;
     bool keeps_ = false, designs_ = false;
+    mutable std::optional<std::uint64_t> hashed_;
+};
+
+// A script plugin's subject as the host serves it: the same one across its reloads — what a session holds stays
+// valid — each request given to the code active now, or answered that it is not active.
+class Stable final : public meng::agent::Subject {
+public:
+    explicit Stable(std::string plugin) : plugin_(std::move(plugin)) {}
+    void hold(ScriptSubject* inner) noexcept {
+        inner_ = inner;
+        if (inner) name_ = std::string(inner->name());
+    }
+    std::string_view name() const noexcept override { return name_.empty() ? std::string_view(plugin_) : std::string_view(name_); }
+    std::string_view interface_name() const noexcept override { return "mstudio.script@1"; }
+    meng::agent::Capabilities capabilities() const noexcept override { return {.observation = true, .control = true}; }
+    std::span<const control::CatalogEntry> operations() const noexcept override { return inner_ ? inner_->operations() : std::span<const control::CatalogEntry>{}; }
+    std::uint64_t state_hash() const override { return inner_ ? inner_->state_hash() : 0; }
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override {
+        if (!inner_) return answer.fail(openas::error_code::failed, std::format("`{}` is not active: enable it (workbench.plugin.enable)", plugin_));
+        inner_->operate(operation, request, answer);
+    }
+    meng::agent::Design* design() noexcept override { return inner_ ? inner_->design() : nullptr; }
+
+private:
+    std::string plugin_, name_;
+    ScriptSubject* inner_ = nullptr;
 };
 
 // A built-in plugin's subject as the host serves it: the same in every way, each operation's call timed into the
@@ -250,7 +284,7 @@ std::string read_text(const std::filesystem::path& file) { return mcpplibs::os::
 
 // A plugin's catalog: its declaration (`<product>.ops.xdef.ts`) evaluated with `defineOps` alone — a plugin lives in
 // a project or a person's directory, in no workspace whose registry mlibs.ops would read — or its snapshot read.
-std::expected<mlibs::ops::Catalog, std::vector<std::string>> plugin_catalog(const std::filesystem::path& file) {
+std::expected<mlibs::ops::Catalog, std::vector<std::string>> read_plugin_catalog(const std::filesystem::path& file) {
     const std::string name = mcpplibs::os::fs::utf8(file.filename());
     if (!name.ends_with(".ts")) return mlibs::ops::read_catalog_file(file);
     // mlibs.ops's kind as its manifest declares it (`kinds = { ops = 2 }`), the one define function a catalog takes.
@@ -282,10 +316,12 @@ struct PluginHost::Impl {
         std::unique_ptr<Plugin> builtin;          // active, built in
         std::vector<std::unique_ptr<Measured>> served;  // its subjects as served: each call timed
         std::unique_ptr<ScriptSubject> script;    // active, a script
+        std::unique_ptr<Stable> stable;           // a script's subject as served: the same across reloads
         std::optional<std::string> kept;          // a script's state, saved across a reload
     };
     HostOptions options;
     std::vector<std::unique_ptr<Held>> held;
+    std::vector<std::function<void(std::string_view, const PluginEntry&)>> listeners;
 
     Held* find(std::string_view name) {
         for (auto& one : held)
@@ -298,6 +334,7 @@ struct PluginHost::Impl {
         mlibs::log::log(trouble ? mlibs::log::Level::warning : mlibs::log::Level::info, category,
                         one.entry.why.empty() ? std::string(what) : std::format("{}: {}", what, one.entry.why), std::source_location::current());
         if (options.told) options.told(what, one.entry);
+        for (const auto& listener : listeners) listener(what, one.entry);
     }
     // Whether a plugin may be enabled here: its interface, and each of its requirements present at a version it admits.
     std::optional<std::string> refusal(const Held& one) {
@@ -368,7 +405,7 @@ struct PluginHost::Impl {
             // Its catalog: what it may serve, each operation within the effects it declares.
             std::optional<mlibs::ops::Catalog> catalog;
             for (const std::string& file : manifest.catalogs) {
-                auto read = plugin_catalog(one.entry.directory / mcpplibs::os::fs::from_utf8(file));
+                auto read = read_plugin_catalog(one.entry.directory / mcpplibs::os::fs::from_utf8(file));
                 if (!read) {
                     std::string said;
                     for (const std::string& problem : read.error()) said += std::format("{}{}", said.empty() ? "" : "; ", problem);
@@ -406,12 +443,12 @@ struct PluginHost::Impl {
                 if (std::ranges::none_of(catalog->operations, [&](const mlibs::ops::Operation& operation) { return operation.name == name; }))
                     return fail(std::format("`{}` defines `{}` and its catalog does not declare it: what a plugin serves is declared first", manifest.name, name));
             std::string subject = catalog->product.empty() ? manifest.name : catalog->product;
-            Authored authored{.author = manifest.author.empty() ? std::nullopt : openas::parse(manifest.author), .cap = &options.author_cap};
-            if (authored.author && options.author_cap)
+            Authored authored{.entry = &one.entry, .cap = &options.author_cap};
+            if (const auto author = one.entry.author().empty() ? std::nullopt : openas::parse(one.entry.author()); author && options.author_cap)
                 for (const std::string& effect : manifest.effects)
-                    if (const auto parsed = openas::parse_effect(effect); parsed && !options.author_cap(*authored.author).allows(*parsed))
+                    if (const auto parsed = openas::parse_effect(effect); parsed && !options.author_cap(*author).allows(*parsed))
                         mlibs::log::log(mlibs::log::Level::warning, std::format("studio.plugin.{}", manifest.name),
-                                        std::format("declares `{}`, beyond its author {}: those of its operations are refused", effect, manifest.author),
+                                        std::format("declares `{}`, beyond its author {}: those of its operations are refused", effect, one.entry.author()),
                                         std::source_location::current());
             one.script = std::make_unique<ScriptSubject>(std::move(subject), manifest.name, std::make_unique<OwnedCatalog>(*catalog), std::move(*script), &one.entry.usage,
                                                          std::move(authored));
@@ -425,6 +462,8 @@ struct PluginHost::Impl {
             }
             one.kept.reset();
             one.entry.usage.memory = one.script->memory();
+            if (!one.stable) one.stable = std::make_unique<Stable>(manifest.name);
+            one.stable->hold(one.script.get());
         }
         one.entry.state = PluginState::active;
         one.entry.why.clear();
@@ -440,6 +479,7 @@ struct PluginHost::Impl {
                 stop(*other);
         one.served.clear();
         one.builtin.reset();
+        if (one.stable) one.stable->hold(nullptr);
         one.script.reset();
         one.entry.usage.memory = 0;
         one.entry.state = PluginState::enabled;
@@ -454,8 +494,15 @@ struct PluginHost::Impl {
         if (!one.entry.directory.empty()) {
             std::vector<std::filesystem::path> files;
             std::error_code error;
-            for (const auto& file : std::filesystem::recursive_directory_iterator(one.entry.directory, error))
-                if (file.is_regular_file(error)) files.push_back(file.path());
+            // What is hidden (a design's history, `.mstudio/`) is not its code.
+            for (auto file = std::filesystem::recursive_directory_iterator(one.entry.directory, error); file != std::filesystem::recursive_directory_iterator();
+                 file.increment(error)) {
+                if (mcpplibs::os::fs::utf8(file->path().filename()).starts_with('.')) {
+                    if (file->is_directory(error)) file.disable_recursion_pending();
+                    continue;
+                }
+                if (file->is_regular_file(error)) files.push_back(file->path());
+            }
             std::ranges::sort(files);
             for (const auto& file : files) hash.str(mcpplibs::os::fs::generic_utf8(file.lexically_relative(one.entry.directory))).str(read_text(file));
         }
@@ -633,6 +680,12 @@ bool PluginHost::changed(std::string_view name) const {
 
 void PluginHost::bound_authors(std::function<openas::Cap(const openas::Actor& author)> cap) { impl_->options.author_cap = std::move(cap); }
 
+void PluginHost::edited(std::string_view name, const openas::Actor& by) {
+    if (Impl::Held* one = impl_->find(name)) one->entry.edited_by = openas::short_form(by);
+}
+
+void PluginHost::on_change(std::function<void(std::string_view what, const PluginEntry& plugin)> told) { impl_->listeners.push_back(std::move(told)); }
+
 std::vector<std::string> PluginHost::opened(std::string_view kind) {
     return impl_->activate_where([&](const Manifest& manifest) {
         return std::ranges::contains(manifest.kinds, kind) ||
@@ -677,7 +730,7 @@ std::vector<meng::agent::Subject*> PluginHost::subjects() {
         Impl::Held* one = impl_->find(name);
         if (!one || one->entry.state != PluginState::active) continue;
         for (const auto& served : one->served) out.push_back(served.get());
-        if (one->script) out.push_back(one->script.get());
+        if (one->script && one->stable) out.push_back(one->stable.get());
     }
     return out;
 }

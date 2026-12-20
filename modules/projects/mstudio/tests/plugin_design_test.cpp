@@ -1,0 +1,169 @@
+// A plugin as a designed subject (the plan's P2): its files are the sources of the subject `plugin`; an agent edits
+// a view through the design service (`props`, then the write it names), the plugin reloaded with its state kept, the
+// session's `undo` putting the file's bytes back; an edit that does not load refused with the files as they were;
+// commits, branches and a switch in its history; the agent who edits it its author, whatever the manifest's file
+// says — its writes refused beyond that agent's level (§13.8) — and an agent's plugin enabled only by a person who is
+// shown its effects; the state's hash read again only after a change.
+import std;
+import mstudio;
+import meng.agent;
+import meng.agent.control;
+import openas;
+import mlibs.json;
+import mcpplibs.mtest;
+import mcpplibs.os;
+
+using namespace mcpplibs::mtest;
+namespace agent = meng::agent;
+
+namespace {
+
+struct Reply {
+    std::string data, code, text;
+    bool done = false;
+};
+
+Reply ask(agent::Session& session, std::string_view line) {
+    Reply out;
+    session.request(line, [&](std::string_view record) {
+        auto parsed = mlibs::json::Document::parse(record, "record");
+        if (!parsed) return;
+        const auto root = parsed->root();
+        const auto kind = root["kind"].text().value_or("");
+        if (kind == "data" && out.data.empty()) out.data = root["data"].dump();
+        if (kind == "error") {
+            out.code = root["code"].text().value_or("");
+            out.text = root["text"].text().value_or("");
+        }
+        if (kind == "result") out.done = root["exitCode"].integer() == 0;
+    });
+    return out;
+}
+
+std::filesystem::path made(std::string_view test, std::string name, std::string author = {}) {
+    const auto root = temp_dir() / std::string(test);
+    std::error_code error;
+    std::filesystem::remove_all(root, error);
+    const auto written = mstudio::write_plugin(root / name, {.name = name, .role = mstudio::Role::view, .tier = mstudio::Tier::script, .author = std::move(author)});
+    expect(written.has_value()) << (written ? "" : written.error());
+    return root / name;
+}
+
+// A plugin held beside a workbench, its files a design.
+struct Held {
+    mstudio::PluginHost host;
+    std::unique_ptr<mstudio::Workbench> workbench;
+    std::unique_ptr<mstudio::PluginDesign> design;
+    std::shared_ptr<meng::agent::control::Levels> levels = std::make_shared<meng::agent::control::Levels>();
+    explicit Held(const std::filesystem::path& directory) {
+        workbench = std::make_unique<mstudio::Workbench>(mstudio::Layout{}, host);
+        workbench->govern({.levels = levels});
+        const auto name = host.discover_plugin(directory);
+        expect(name.has_value());
+        (void)host.enable(*name);
+        expect(host.activate(*name).has_value());
+        design = std::make_unique<mstudio::PluginDesign>(host, *name);
+    }
+    std::vector<agent::Subject*> subjects() {
+        std::vector<agent::Subject*> out{workbench.get(), design.get()};
+        std::ranges::copy(host.subjects(), std::back_inserter(out));
+        return out;
+    }
+};
+
+std::string read(const std::filesystem::path& file) { return mcpplibs::os::fs::read(file).value_or(""); }
+
+}  // namespace
+
+static UTest cases{"mstudio.plugin_design", [] {
+    "an agent edits a view through the design service; the plugin reloaded, its state kept; undo puts the bytes back"_test = [] {
+        const auto directory = made("design-edit", "notes");
+        Held held(directory);
+        auto changes = std::make_shared<agent::Changes>();
+        agent::SubjectSession helper(held.subjects(), {.actor = {openas::Kind::agent, "helper", {}}, .changes = changes});
+        expect(ask(helper, R"({"op":"notes.set","key":"kept","text":"across"})").done);
+        // The tree: its files, `ui` a folder; a view's text and the request that writes it.
+        const Reply tree = ask(helper, R"({"op":"tree","subject":"plugin","depth":2})");
+        expect(tree.done && tree.data.contains(R"("address":"ui")") && tree.data.contains(R"("address":"ui/notes.view.xdef.ts")") && tree.data.contains(R"("kind":"view")"))
+            << tree.data;
+        const Reply props = ask(helper, R"({"op":"props","subject":"plugin","at":"ui/notes.view.xdef.ts"})");
+        auto parsed = mlibs::json::Document::parse(props.data, "props");
+        expect(fatal(props.done && parsed.has_value())) << props.text;
+        const std::string write = parsed->root()["properties"][0]["write"].dump();
+        const std::string before = read(directory / "ui" / "notes.view.xdef.ts");
+        std::string after = before;
+        after.replace(after.find("notes notes"), 11, "notes, edited");
+        std::string request = write;
+        request.replace(request.find(R"({"$value":{}})"), 13, agent::json_text(after));
+        const Reply edited = ask(helper, request);
+        expect(edited.done && edited.data.contains(R"("author":"agent:helper")")) << edited.text;
+        expect(read(directory / "ui" / "notes.view.xdef.ts") == after) << "the file is the text written";
+        expect(held.host.find("notes")->state == mstudio::PluginState::active);
+        expect(ask(helper, R"({"op":"notes.list"})").data.contains(R"({"key":"kept","text":"across"})")) << "reloaded, its state kept";
+        const Reply undone = ask(helper, R"({"op":"undo"})");
+        expect(undone.done) << undone.text;
+        expect(read(directory / "ui" / "notes.view.xdef.ts") == before) << "the bytes back";
+    };
+
+    "an edit that does not load is refused, its files as they were; the history keeps commits, branches and a switch"_test = [] {
+        const auto directory = made("design-history", "notes");
+        Held held(directory);
+        agent::SubjectSession helper(held.subjects(), {.actor = {openas::Kind::agent, "helper", {}}});
+        const std::string code = read(directory / "main.ts");
+        const Reply broken = ask(helper, std::format(R"({{"op":"plugin.edit","path":"main.ts","text":{}}})", agent::json_text(code + "\noperation(\"notes.extra\", () => 1);\n")));
+        expect(broken.code == "failed" && broken.text.contains("does not load") && broken.text.contains("its catalog does not declare")) << broken.text;
+        expect(read(directory / "main.ts") == code && held.host.find("notes")->state == mstudio::PluginState::active) << "nothing changed";
+        expect(ask(helper, R"({"op":"plugin.edit","path":"../outside.ts","text":"x"})").code == "invalid-argument");
+        const Reply first = ask(helper, R"({"op":"plugin.history.commit","message":"as written"})");
+        expect(first.done && first.data.contains(R"("actor":"agent:helper")")) << first.text;
+        expect(ask(helper, R"({"op":"plugin.history.branch","name":"helper/try"})").done);
+        expect(ask(helper, R"({"op":"plugin.history.switch","to":"helper/try"})").done);
+        expect(ask(helper, std::format(R"({{"op":"plugin.edit","path":"notes.cases.xdef.ts","text":{}}})", agent::json_text(read(directory / "notes.cases.xdef.ts") + "// tried\n"))).done);
+        expect(ask(helper, R"({"op":"plugin.history.commit","message":"tried"})").done);
+        const Reply back = ask(helper, R"({"op":"plugin.history.switch","to":"main"})");
+        expect(back.done && !read(directory / "notes.cases.xdef.ts").contains("// tried")) << back.text;
+        const Reply history = ask(helper, R"({"op":"plugin.history"})");
+        expect(history.data.contains(R"("helper/try")") && history.data.contains(R"("head":"main")")) << history.data;
+        expect(std::filesystem::exists(directory / ".mstudio" / "history") && !held.host.changed("notes")) << "its history is no code of it";
+    };
+
+    "the agent who edits it is its author: its writes refused beyond that agent's level; enabling it is a person's"_test = [] {
+        const auto directory = made("design-author", "notes", "person:ana");
+        {
+            Held held(directory);
+            expect(held.host.find("notes")->author() == "person:ana");
+            agent::SubjectSession helper(held.subjects(), {.actor = {openas::Kind::agent, "helper", {}}});
+            expect(ask(helper, std::format(R"({{"op":"plugin.edit","path":"notes.cases.xdef.ts","text":{}}})", agent::json_text(read(directory / "notes.cases.xdef.ts") + "\n"))).done);
+            expect(held.host.find("notes")->author() == "agent:helper") << "not what the file says";
+            held.levels->agents["agent:helper"] = meng::agent::control::Level::observe;
+            agent::SubjectSession person(held.subjects(), {.actor = {openas::Kind::person, "ana", {}}});
+            const Reply refused = ask(person, R"({"op":"notes.set","key":"a","text":"b"})");
+            expect(refused.code == "refused" && refused.text.contains("agent:helper")) << refused.text;
+            expect(ask(helper, R"({"op":"plugin.history.commit","message":"by the helper"})").done);
+        }
+        // Another session (no edit yet): its last commit's agent is still its author; enabling it is a person's decision.
+        mstudio::PluginHost host;
+        mstudio::Workbench workbench(mstudio::Layout{}, host);
+        (void)host.discover_plugin(directory);
+        mstudio::PluginDesign design(host, "notes");
+        expect(host.find("notes")->author() == "agent:helper");
+        agent::SubjectSession agent_session({&workbench}, {.actor = {openas::Kind::agent, "other", {}}});
+        const Reply by_agent = ask(agent_session, R"({"op":"workbench.plugin.enable","name":"notes"})");
+        expect(by_agent.code == "refused" && by_agent.text.contains("person's decision") && by_agent.text.contains("reversible")) << by_agent.text;
+        agent::SubjectSession person({&workbench}, {.actor = {openas::Kind::person, "ana", {}}});
+        const Reply asked = ask(person, R"({"op":"workbench.plugin.enable","name":"notes"})");
+        expect(asked.code == "needs-answer" && asked.text.contains("agent:helper")) << asked.text;
+        expect(ask(person, R"({"op":"workbench.plugin.enable","name":"notes","answer":"yes"})").done);
+    };
+
+    "a script's state hash is read again only after something may have changed it"_test = [] {
+        const auto directory = made("design-hash", "notes");
+        Held held(directory);
+        agent::Subject* script = held.host.subjects().front();
+        const std::uint64_t first = script->state_hash();
+        expect(script->state_hash() == first);
+        agent::SubjectSession person(held.subjects(), {.actor = {openas::Kind::person, "ana", {}}});
+        expect(ask(person, R"({"op":"notes.set","key":"a","text":"b"})").done);
+        expect(script->state_hash() != first) << "an operation made it read again";
+    };
+}};

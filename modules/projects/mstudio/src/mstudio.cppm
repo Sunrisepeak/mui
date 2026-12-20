@@ -8,7 +8,8 @@
 //   :scaffold  a plugin's first files (`mstudio plugin new`), and its cases, `cases@1`
 //   :host      the plugin host: found, enabled, activated by events, built in or scripted
 //   :workbench the workbench as a subject: its layout, selections, plugins and settings, changed by `workbench.*`
-//   :catalog   the workbench's catalog (workbench.ops.xdef.ts, generated)
+//   :plugin_design a plugin as a designed subject: its files its sources, edited and kept in a history (`plugin.*`)
+//   :catalog   the workbench's catalog (workbench.ops.xdef.ts, generated); :plugin_catalog the plugin's (plugin.ops.xdef.ts)
 export module mstudio;
 
 export import :plugin;
@@ -17,5 +18,7 @@ export import :declared;
 export import :script;
 export import :scaffold;
 export import :host;
+export import :plugin_design;
+export import :plugin_catalog;
 export import :workbench;
 export import :catalog;

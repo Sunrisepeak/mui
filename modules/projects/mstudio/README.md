@@ -44,15 +44,18 @@ mount("main", App());
 
 The designer's operations are `design.*` (MCP `design_*` under `mstudio mcp`), served in the application it is linked into at omui's agent endpoint; their names are part of the protocol ([design.ops.xdef.ts](designer/design.ops.xdef.ts)). The command `mstudio` is the subject `mstudio` ([mstudio.ops.xdef.ts](tools/cli/mstudio.ops.xdef.ts)) behind the tool kernel: `describe`, `find`, every command an operation; `mstudio agent design.sources <app>` reaches a running application's design verbs.
 
+The workbench's plugins are made, checked and served from the same command (the design 2026-12-20 §16): `mstudio plugin new NAME --role view|domain|service` writes a script plugin that passes the suite as written — its manifest, its catalog, its code (a write that answers its `undo`, its state kept), an editor's view with explicit node ids, a domain's design, its cases; `mstudio plugin check DIR` runs the suite (`mstudio.plugin.cts`), a JSON record a case, exit 1 when one failed; `mstudio plugin dev DIR` serves it at an endpoint (`mstudio.plugin.<name>`), each change of its files reloading it with its state kept. A plugin an agent wrote names it (`author`): its operations beyond that agent's level are refused, saying so.
+
 ## Packages
 
 | Package | Label | What it is |
 |---|---|---|
-| `mstudio` (this directory's `src/`) | preview | The core, without omui: plugins' manifests (`plugin@1`) and the workbench's layout (`workbench@1`), declared with `mstudio/define`; the plugin host, the workbench and its catalog as the design's slices arrive ([design](docs/design.md)) |
+| `mstudio` (this directory's `src/`) | preview | The core, without omui: plugins' manifests (`plugin@1`), the workbench's layout (`workbench@1`) and a plugin's cases (`cases@1`), declared with `mstudio/define`; a new plugin's template; the plugin host, the workbench and its catalog as the design's slices arrive ([design](docs/design.md)) |
+| [mstudio.plugin.cts](modules/plugin/cts) | preview | The plugin suite: manifest, decided operations, commands headless, undo byte for byte, views' explicit ids, budget, state across a reload, the author's level, the plugin's cases, a domain's design; `mstudio plugin check` runs it |
 | [mstudio.editors](modules/editors) | preview | The generic editors over the design service — the outline, the preview — and the workbench's window; `mstudio open` shows it on a project ([design](docs/design.md#the-editors-and-the-window-mstudioeditors)) |
 | [mstudio.designer](designer) | preview | The designer: `design.*` and its catalog, the history, previews and variants, the timeline, the show; it fills omui's designer slot and passes its suite |
 | [mstudio.workspace](workspace) | experimental | Live Design across domains: an interface's and an animation's documents in one workspace under one history |
-| [mstudio.cli](tools/cli) | preview | The command `mstudio`: `open`, `design sync`, `design film`, `agent`, `mcp` |
+| [mstudio.cli](tools/cli) | preview | The command `mstudio`: `open`, `plugin new`, `plugin check`, `plugin dev`, `design sync`, `design film`, `agent`, `mcp` |
 | [mstudio.player](tools/player) | preview | The development player: omui's player with the designer linked (`mstudio-player --manifest DIR --dev`) |
 | [mstudio.devhost](tools/devhost) | stable | The development host for C++ applications (`mstudio-devhost --project DIR`) |
 | [mstudio.example.live_design](examples/live-design) | stable | A subscription settings page designed live by an agent ([examples](examples/README.md)) |

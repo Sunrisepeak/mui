@@ -41,5 +41,10 @@ namespace mstudio::cli {
 int design_sync(const std::filesystem::path& app, bool json, std::ostream& out, std::ostream& err);
 // mstudio open (open.cpp): the workbench's window on a project's directory, until it closes.
 int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
+// mstudio plugin new | check | dev (plugin.cpp): a plugin's first files; the suite on a plugin's directory, a record a
+// case; the plugin served at an endpoint while it is written, reloaded on a change of its files, its state kept.
+int plugin_new(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
+int plugin_check(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
+int plugin_dev(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
 
 }  // namespace mstudio::cli

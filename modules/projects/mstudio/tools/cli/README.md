@@ -6,6 +6,13 @@
 mstudio open [--dir DIR] [--document NAME] [--png FILE]
                                          the workbench's window on a project: hanim's documents in the outline and the
                                          preview (mstudio.editors), the workbench and the documents served to agents
+mstudio plugin new NAME [--role view|domain|service] [--dir DIR] [--author agent:NAME]
+                                         a script plugin that passes the suite as written: manifest, catalog, code, an
+                                         editor's view with explicit ids, a domain's design, its cases
+mstudio plugin check [DIR]               Meng Studio's plugin suite (mstudio.plugin.cts) on it: a record a case, exit 1
+                                         when one failed, 2 when there is no plugin
+mstudio plugin dev [DIR] [--seconds S]   the plugin served at mstudio.plugin.<name> while it is written: a change of
+                                         its files reloads it, its state kept
 mstudio design sync [--dir DIR]          Live Design's history carried into git as design/<branch>, the work tree untouched
 mstudio design film [--out F] [--branch B] [--fps N] [--seconds S]
                                          the history as a captioned film: the development player makes the frames,
@@ -18,4 +25,4 @@ Every command is an operation of its catalog ([`mstudio.ops.xdef.ts`](mstudio.op
 
 It offers itself to meng (`[package.metadata.meng.contributes] toolkit = { name = "studio", program = "mstudio" }`): `meng studio …` runs it.
 
-Tests: `mcpp test -p mstudio.cli` (design sync into git, the designer's verbs typed, the MCP server's design_* tools and their hints).
+Tests: `mcpp test -p mstudio.cli` (plugin new, check and dev; design sync into git, the designer's verbs typed, the MCP server's design_* tools and their hints).

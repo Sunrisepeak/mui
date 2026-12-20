@@ -10,7 +10,7 @@ export default defineOps({
   product: "mstudio",
   module: "mstudio.cli",
   namespace: "mstudio::cli::ops",
-  doc: "Meng Studio's commands for Live Design: the design's history carried into git or made a film, and the designer's verbs to a running application and over MCP. To design a running application, start it with Meng Studio in the project (`omui dev`), then drive the designer's verbs (`mstudio agent design.sources <app>`, `mstudio agent design.edit <app> app.ts \"<text>\"`) or connect an MCP client to `mstudio mcp` (the `design_*` tools beside omui's `ui_*`); the procedure is the designer's catalog, design.ops.xdef.ts. `mstudio describe` and `mstudio find WORDS` reach this catalog.",
+  doc: "Meng Studio's commands for Live Design: the design's history carried into git or made a film, the designer's verbs to a running application and over MCP, and the workbench's plugins made, checked and served (`mstudio plugin new|check|dev`). To design a running application, start it with Meng Studio in the project (`omui dev`), then drive the designer's verbs (`mstudio agent design.sources <app>`, `mstudio agent design.edit <app> app.ts \"<text>\"`) or connect an MCP client to `mstudio mcp` (the `design_*` tools beside omui's `ui_*`); the procedure is the designer's catalog, design.ops.xdef.ts. `mstudio describe` and `mstudio find WORDS` reach this catalog.",
   generated: "src/catalog",
   tasks: [
     {
@@ -18,6 +18,15 @@ export default defineOps({
       summary: "A design's history kept beside its code: carried into git, then made a film",
       doc: "Keep the design beside the code: `mstudio design sync` carries the history into git as `design/<branch>`, the work tree untouched. Show how it was made: `mstudio design film --out design.webm` makes the history a captioned film.",
       steps: [{ op: "mstudio.design.sync" }, { op: "mstudio.design.film" }],
+    },
+    {
+      name: "make-a-plugin",
+      summary: "A plugin of the workbench made, held to the suite, and served while it is written",
+      doc: "`mstudio plugin new notes --role view` writes a script plugin that passes the suite as it is: its manifest, its catalog, its code, an editor's view (every node with an explicit id) and its cases. `mstudio plugin check notes` runs Meng Studio's suite (mstudio.plugin.cts) on it, a record a case. `mstudio plugin dev notes` serves it to agents while it is written: each change of its files reloads it, its state kept.",
+      steps: [
+        { op: "mstudio.plugin.new", name: "notes", role: "view" },
+        { op: "mstudio.plugin.check", dir: "notes" },
+      ],
     },
   ],
   operations: [
@@ -41,6 +50,47 @@ export default defineOps({
       cost: "heavy",
       undo: "none: it opens a window; each change made in it answers its own `undo`",
       examples: [{ op: "mstudio.open", dir: "examples/animations" }],
+    },
+    {
+      name: "mstudio.plugin.new",
+      effect: "reversible",
+      summary: "A new plugin of the workbench, as a template that passes the suite: its manifest (<name>.plugin.xdef.ts), its catalog (<name>.ops.xdef.ts), its code (main.ts: an operation that writes and says how it is taken back, one that reads, its state kept), an editor's view with explicit node ids (a view or a domain plugin), a domain's design, and its cases (<name>.cases.xdef.ts). It answers a record per file written, then where to go on",
+      params: [
+        { name: "name", type: "string", doc: "the plugin's name: words of lowercase letters and digits, a '.' between (notes, animation.keys)" },
+        { name: "role", type: "string", doc: "what it is: a view (an editor of its own), a domain (a design the generic editors read) or a service (no face); view when absent", optional: true, values: ["view", "domain", "service"] },
+        { name: "tier", type: "string", doc: "how it runs: script (the template's); builtin and service are said why not", optional: true, values: ["script", "builtin", "service"] },
+        { name: "dir", type: "path", doc: "where it goes, a directory of its own (default: ./<name>)", optional: true },
+        { name: "author", type: "string", doc: "who writes it, as openas writes an actor (agent:helper): its operations do no more than its author may", optional: true },
+      ],
+      result: "json",
+      cost: "bounded",
+      undo: "none as a request: delete the directory it wrote (it writes only files that were not there)",
+      examples: [{ op: "mstudio.plugin.new", name: "notes", role: "view", dir: "plugins/notes" }],
+    },
+    {
+      name: "mstudio.plugin.check",
+      effect: "read",
+      summary: "Meng Studio's plugin suite (mstudio.plugin.cts) on a plugin's directory, held headless beside a workbench: its manifest, its operations decided, its commands without a window, an undo that gives its state back byte for byte, its views' explicit ids, its budget, its state across a reload, nothing beyond its author's level, its own cases, and a domain's design. A record per case — passed, failed (where and why) or unsupported (what it lacks) — then the totals; it fails when a case failed",
+      params: [{ name: "dir", type: "path", doc: "the plugin's directory (here when absent)", optional: true }],
+      result: "json",
+      cost: "bounded",
+      examples: [{ op: "mstudio.plugin.check", dir: "plugins/notes" }],
+    },
+    {
+      name: "mstudio.plugin.dev",
+      effect: "reversible",
+      terminal: true,
+      summary: "A plugin served while it is written: held headless beside a workbench, its operations and the workbench's at an endpoint agents reach (`omui agent … mstudio.plugin.<name>`), each change of its files reloading it with its state kept; a record when it starts, one per reload",
+      params: [
+        { name: "dir", type: "path", doc: "the plugin's directory (here when absent)", optional: true },
+        { name: "seconds", type: "number", doc: "end after this long (absent: when it is stopped)", optional: true },
+        { name: "agent_name", type: "string", doc: "the endpoint's name (absent: mstudio.plugin.<name>)", optional: true },
+        { name: "agent_dir", type: "path", doc: "the directory its endpoint is in; absent: this machine's default", optional: true },
+      ],
+      result: "json",
+      cost: "heavy",
+      undo: "none: it serves; each change made through it answers its own `undo`",
+      examples: [{ op: "mstudio.plugin.dev", dir: "plugins/notes", seconds: 60 }],
     },
     {
       name: "mstudio.design.sync",

@@ -8,4 +8,6 @@ A project's assets (the design 2026-12-20 §15): images and fonts imported into 
 
 The descriptions are checked by lint `licenses`: each states an SPDX licence (no GPL or AGPL), and a generated one its rights.
 
-Tests: `mcpp test -p mstudio.assets` — the design service's suite over the assets, an image imported twice and in another project (the same block and description), a font's names, undo and review, removal and its undo, references.
+What a file says of itself (a font's names and licence text) is content, not guidance (the design's §13.8): it reaches an agent as a field of its description's `facts`, beside the `origin` it came from, and never in `describe`'s answers, which are the catalog's words alone; an operation it prompts is decided as the session's request it is.
+
+Tests: `mcpp test -p mstudio.assets` — the design service's suite over the assets, an image imported twice and in another project (the same block and description), a font's names, undo and review, removal and its undo, references, and a font whose licence text is an instruction arriving as data with its source.

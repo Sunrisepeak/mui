@@ -76,11 +76,18 @@ std::expected<Environment, std::string> software() {
         set("OMUI_REQUIRE_GPU", "1");
         return out;
     }
-    if (!install({"mesa-lavapipe", "vulkan-loader"}, 3)) return std::unexpected("lavapipe could not be installed (xlings install mesa-lavapipe vulkan-loader)");
-    auto icd = find_in("mesa-lavapipe", [](const fs::path& path) {
-        const std::string name = os::fs::utf8(path.filename());
-        return name.starts_with("lvp_icd") && name.ends_with(".json");
-    });
+    const auto manifest_of_lavapipe = [] {
+        return find_in("mesa-lavapipe", [](const fs::path& path) {
+            const std::string name = os::fs::utf8(path.filename());
+            return name.starts_with("lvp_icd") && name.ends_with(".json");
+        });
+    };
+    // What is installed already is used as it is: xlings is asked only for what is missing.
+    auto icd = manifest_of_lavapipe();
+    if (!icd || !find_in("vulkan-loader", named(os::is_windows ? "vulkan-1.dll" : "libvulkan.so.1"))) {
+        if (!install({"mesa-lavapipe", "vulkan-loader"}, 3)) return std::unexpected("lavapipe could not be installed (xlings install mesa-lavapipe vulkan-loader)");
+        icd = manifest_of_lavapipe();
+    }
     if (!icd) return std::unexpected("lavapipe's driver manifest (lvp_icd*.json) is not where xlings installs");
     std::optional<fs::path> loader;
     if constexpr (os::is_windows) {

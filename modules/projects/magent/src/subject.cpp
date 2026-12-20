@@ -664,19 +664,52 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     Request decided = request;
     decided.actor = options_.session ? options_.session->attribute(options_.actor) : options_.actor;
     // What a delegated operation runs is decided where it runs, by this session's access too (the stricter wins).
+    // An effect asked about first runs only as the operation itself would: answered yes, or approved (an approval
+    // looked up once a request, so one granted once covers every effect it runs); else it is queued once, as the
+    // operation would be, and the answer waits for its person.
+    struct Asked {
+        std::optional<bool> admitted;          // the request's approval, looked up once
+        std::optional<std::uint64_t> queued;  // the approval it waits for, asked once
+    };
     if (found->delegated && options_.access)
-        decided.refuses = [access = options_.access, levels = options_.levels, session = options_.session, actor = options_.actor,
-                           op = request.op](openas::Effect effect) -> std::optional<std::string> {
-            const auto first = access->decide_with_basis(op, effect, false, actor, session.get(), op);
-            if (first.decision == openas::Decision::refuse) return first.basis;
-            if (levels)
+        decided.may_run = [access = options_.access, levels = options_.levels, session = options_.session, actor = options_.actor,
+                           approvals = options_.approvals, served = std::string(subject->name()), text = std::string(line), again = answered(request),
+                           approval = request["approval"].integer(), agreed = request.answer == "yes", asked = std::make_shared<Asked>(),
+                           op = request.op](openas::Effect effect, std::string_view what, Answer& answer) -> bool {
+            auto decided = access->decide_with_basis(op, effect, false, actor, session.get(), op);
+            if (decided.decision != openas::Decision::refuse && levels)
                 if (const auto own = levels->agents.find(openas::short_form(actor)); own != levels->agents.end()) {
                     const meng::agent::control::Access narrowed(meng::agent::control::policy_of(own->second, levels->merges));
                     const auto second = narrowed.decide_with_basis(op, effect, false, actor, nullptr, op);
-                    if (second.decision == openas::Decision::refuse)
-                        return std::format("the agent's own level {}: {}", meng::agent::control::level_name(own->second), second.basis);
+                    const auto rank = [](openas::Decision one) { return one == openas::Decision::refuse ? 2 : one == openas::Decision::ask ? 1 : 0; };
+                    if (rank(second.decision) > rank(decided.decision))
+                        decided = {.decision = second.decision,
+                                   .basis = std::format("the agent's own level {}: {}", meng::agent::control::level_name(own->second), second.basis)};
                 }
-            return std::nullopt;
+            if (decided.decision == openas::Decision::refuse) {
+                answer.fail(openas::error_code::refused, std::format("{} ({}) is not allowed in this session: {}", what, openas::name(effect), decided.basis),
+                            openas::exit_code::failed, ways({way_out(std::format("what else `{}` can do: a reading or a preview may be allowed", served), describing_subject(served))}));
+                return false;
+            }
+            if (decided.decision == openas::Decision::run || agreed) return true;
+            if (!approvals) {
+                answer.fail(openas::error_code::needs_answer,
+                            std::format("{} ({}) asks its person first ({}): send it again with \"answer\":\"yes\" once they agree", what, openas::name(effect), decided.basis),
+                            openas::exit_code::needs_answer, ways({way_out("the same request, once its person agrees", again)}));
+                return false;
+            }
+            if (!asked->admitted)
+                asked->admitted = approvals->admits(approval ? std::optional<std::uint64_t>(static_cast<std::uint64_t>(*approval)) : std::nullopt, openas::short_form(actor), op);
+            if (*asked->admitted) return true;
+            if (!asked->queued)
+                asked->queued = approvals->ask({.id = 0, .subject = served, .operation = op, .request = text, .actor = actor, .effect = effect,
+                                                .basis = decided.basis, .state = {}, .scope = {}, .by = {}});
+            answer.data(std::format(R"({{"pending":{}}})", *asked->queued));
+            answer.fail(openas::error_code::needs_answer,
+                        std::format("{} ({}) waits for its person's answer: approval {}. Go on with other work; send it again with \"approval\":{} once it is granted",
+                                    what, openas::name(effect), *asked->queued, *asked->queued),
+                        openas::exit_code::needs_answer, ways({way_out("whether it is answered", std::format(R"({{"op":"approvals","approval":{}}})", *asked->queued))}));
+            return false;
         };
     // A change is on record under the number its result carries; a reading only when it failed.
     // … recorded when the answer ends, which a subject may do at a later safe point (an action shown a frame on).

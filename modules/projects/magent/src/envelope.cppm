@@ -30,6 +30,8 @@ export namespace meng::agent {
 // One way out of an error: why it helps, and a request (a JSON object) to send as it is.
 [[nodiscard]] std::string way_out(std::string_view why, std::string_view request);
 
+class Answer;
+
 struct Request {
     std::string op;
     std::string re;      // its `re` as JSON text; empty: it gave none
@@ -37,11 +39,13 @@ struct Request {
     // Who asks, as the session knows them — never what the line claims. A subject records it with what it changes.
     openas::Actor actor{openas::Kind::agent, {}, {}};
     std::shared_ptr<const mlibs::json::Document> document;
-    // For an operation whose effect is what it runs (`delegated`: a node's action, a verb): whether the session
-    // refuses an effect it runs, decided as the operation's own decision was (the session's access and the agent's
-    // own level), and on what basis. A subject that also decides by an access of its own asks this first: the
-    // stricter of the two wins. Empty: no access decides in the session.
-    std::function<std::optional<std::string>(openas::Effect effect)> refuses;
+    // For an operation whose effect is what it runs (`delegated`: a node's action, a verb): whether it may run an
+    // effect, decided as an operation's own decision is (the session's access and the agent's own level; one asked
+    // about first runs answered yes, or approved). When it may not, the answer has ended as that decision ends one
+    // — refused, or waiting for its person's answer (an approval queued where the session keeps them) with the way
+    // on — and the subject returns; `what` names what would have run. A subject that also decides by an access of
+    // its own asks this first: the stricter of the two wins. Empty: no access decides in the session.
+    std::function<bool(openas::Effect effect, std::string_view what, Answer& answer)> may_run;
     // The request's own members, to read its arguments (an absent one is a node that is false).
     [[nodiscard]] mlibs::json::Node operator[](std::string_view key) const { return document->root()[key]; }
 };

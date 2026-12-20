@@ -295,13 +295,14 @@ namespace meng::agent {
 namespace meng::agent {
   [[nodiscard]] std::string json_text(std::string_view text);
   [[nodiscard]] std::string way_out(std::string_view why, std::string_view request);
+  class Answer;
   struct Request {
     std::string op;
     std::string re;
     std::string answer;
     openas::Actor actor{…};
     std::shared_ptr<const mlibs::json::Document> document;
-    std::function<std::optional<std::string>(openas::Effect effect)> refuses;
+    std::function<bool(openas::Effect effect, std::string_view what, Answer& answer)> may_run;
     [[nodiscard]] mlibs::json::Node operator[](std::string_view key) const;
   };
   [[nodiscard]] std::expected<Request, std::string> parse_request(std::string_view line);

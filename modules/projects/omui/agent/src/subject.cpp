@@ -143,13 +143,12 @@ std::expected<std::vector<meng::agent::DesignProperty>, std::string> InterfaceSu
 
 void InterfaceSubject::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
     // What an action or a verb runs is decided by the runtime's access (the protocol's), and first by the session's
-    // that holds this subject, where it has one (Request::refuses): a session that only reads refuses a write.
-    if (request.refuses && !request["dry_run"].boolean().value_or(false)) {
+    // that holds this subject, where it has one (Request::may_run): a session that only reads refuses a write, one
+    // that asks first about it waits for its person.
+    if (request.may_run && !request["dry_run"].boolean().value_or(false)) {
         const auto refused = [&](std::string_view what, Effect effect) {
             // The same four effects in the same order (openas §3.1).
-            const auto basis = request.refuses(static_cast<openas::Effect>(std::to_underlying(effect)));
-            if (basis) answer.fail(openas::error_code::refused, std::format("{} ({}) is not allowed in this session: {}", what, spec::name(effect), *basis));
-            return basis.has_value();
+            return !request.may_run(static_cast<openas::Effect>(std::to_underlying(effect)), what, answer);
         };
         if (operation == "ui.invoke")
             if (const VerbDesc* verb = runtime_.verbs().find(request["verb"].text().value_or("")); verb && refused(std::format("the verb `{}`", verb->name), verb->effect)) return;

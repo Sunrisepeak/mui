@@ -39,6 +39,31 @@ public:
     std::uint64_t asked = 0;
 };
 
+// A subject whose one operation runs what it is asked to (`delegated`, as a node's action is): what it runs is
+// decided where it runs, through Request::may_run.
+class Runner final : public agent::Subject {
+public:
+    std::string_view name() const noexcept override { return "runner"; }
+    std::string_view interface_name() const noexcept override { return "example.runner@1"; }
+    agent::Capabilities capabilities() const noexcept override { return {.observation = true, .control = true}; }
+    std::span<const control::CatalogEntry> operations() const noexcept override {
+        static constexpr std::array<control::CatalogEntry, 1> all{{
+            {{"runner.run", openas::Effect::external, false}, "Run a step: its effect is the step's", {}, "json", control::Cost::instant, "the step's own", false, false, true},
+        }};
+        return all;
+    }
+    control::Guide guide() const noexcept override { return {"A runner.", {}}; }
+    std::uint64_t state_hash() const override { return ran; }
+    void operate(std::string_view, const agent::Request& request, agent::Answer& answer) override {
+        const auto effect = request["step"].text() == "mail" ? openas::Effect::external : openas::Effect::reversible;
+        if (request.may_run && !request.may_run(effect, std::format("the step `{}`", request["step"].text().value_or("")), answer)) return;
+        ++ran;
+        answer.data("{}");
+        answer.result();
+    }
+    std::uint64_t ran = 0;
+};
+
 constexpr std::array<std::string_view, 5> asked{"desk.look", "desk.note", "desk.history.merge", "desk.shred", "desk.mail"};
 
 // Each request's ending under a level: done, needs-answer (asked first) or refused.
@@ -95,6 +120,57 @@ static UTest cases{"agent.levels", [] {
         const agent::Fact first = kept.front();
         auto line = mlibs::json::Document::parse(agent::json_of(first), "fact");
         expect(line.has_value() && line->root()["basis"].text() == first.basis);
+    };
+
+    "a delegated operation's effect is decided where it runs, as the operation's own would be: refused, asked, approved"_test = [] {
+        struct Ended {
+            std::string code, text, data;
+        };
+        const auto run = [](agent::SubjectSession& conversation, std::string_view line) {
+            Ended out{"done", {}, {}};
+            conversation.request(line, [&](std::string_view record) {
+                auto parsed = mlibs::json::Document::parse(record, "record");
+                if (!parsed) return;
+                if (parsed->root()["kind"].text() == "data") out.data = parsed->root()["data"].dump();
+                if (parsed->root()["kind"].text() == "error") out.code = parsed->root()["code"].text().value_or("?"), out.text = record;
+            });
+            return out;
+        };
+        const std::vector<std::string> merges{std::string(control::default_merges)};
+        const openas::Actor helper{openas::Kind::agent, "helper", {}};
+        // At `observe` a reversible step is refused, with its basis.
+        {
+            auto access = std::make_shared<control::Access>(control::policy_of(control::Level::observe, merges));
+            Runner runner;
+            agent::SubjectSession conversation({&runner}, {.access = access, .session = access->open_session(), .actor = helper});
+            const Ended note = run(conversation, R"({"op":"runner.run","step":"note"})");
+            expect(note.code == "refused" && note.text.contains("the step `note` (reversible) is not allowed") && runner.ran == 0) << note.text;
+        }
+        // At `edit` a reversible step runs; an external one asks its person first — never runs unasked.
+        {
+            auto access = std::make_shared<control::Access>(control::policy_of(control::Level::edit, merges));
+            Runner runner;
+            agent::SubjectSession conversation({&runner}, {.access = access, .session = access->open_session(), .actor = helper});
+            expect(run(conversation, R"({"op":"runner.run","step":"note"})").code == "done" && runner.ran == 1);
+            const Ended mail = run(conversation, R"({"op":"runner.run","step":"mail"})");
+            expect(mail.code == "needs-answer" && mail.text.contains("\"answer\":\"yes\"") && runner.ran == 1) << mail.text;
+            expect(run(conversation, R"({"op":"runner.run","step":"mail","answer":"yes"})").code == "done" && runner.ran == 2) << "answered yes: it runs";
+        }
+        // With a book of approvals the step is queued once and the agent goes on; granted, it runs.
+        {
+            auto access = std::make_shared<control::Access>(control::policy_of(control::Level::edit, merges));
+            auto approvals = std::make_shared<agent::Approvals>();
+            Runner runner;
+            agent::SubjectSession conversation({&runner}, {.access = access, .session = access->open_session(), .actor = helper, .approvals = approvals});
+            const Ended mail = run(conversation, R"({"op":"runner.run","step":"mail"})");
+            expect(mail.code == "needs-answer" && mail.data.contains("\"pending\":") && runner.ran == 0) << mail.text;
+            const auto waiting = approvals->list();
+            expect(waiting.size() == 1 && waiting.front().operation == "runner.run" && waiting.front().effect == openas::Effect::external) << waiting.size();
+            if (waiting.size() != 1) return;
+            expect(approvals->answer(waiting.front().id, true, "once", "person:you").has_value());
+            const Ended again = run(conversation, std::format(R"({{"op":"runner.run","step":"mail","approval":{}}})", waiting.front().id));
+            expect(again.code == "done" && runner.ran == 1) << again.text;
+        }
     };
 
     "log keeps an actor's facts alone, and reading another's is itself on record"_test = [] {

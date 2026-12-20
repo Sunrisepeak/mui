@@ -471,6 +471,10 @@ static UTest cases{"mstudio.editors", [] {
         desk.headless.settle();
         expect(near(static_cast<float>(desk.workbench.layout().canvas.x), 40)) << desk.workbench.layout().canvas.x;
         expect(near(desk.bounds("card.tree").x, ground.x + 25));
+        // A card of the canvas itself says it does not hold it (it would hold itself again, without end).
+        expect(fatal(desk.studio->ask(R"({"op":"workbench.canvas.place","editor":"canvas","x":400,"y":0,"w":200,"h":120,"id":"again"})").done));
+        desk.headless.settle();
+        expect(desk.bounds("card.again.self").width > 0);
         // Expanded: an area of the window with the same editor, the card gone.
         expect(desk.press("card.tree.expand"));
         expect(!card_of() && std::ranges::any_of(mstudio::areas_of(desk.workbench.layout()), [](const mstudio::Area* area) { return area->id == "tree"; }));

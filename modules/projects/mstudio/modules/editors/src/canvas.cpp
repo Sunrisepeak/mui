@@ -74,6 +74,10 @@ omui::Element card_view(Studio& studio, const Card& card, const Canvas& view, co
                            (void)studio.ask(std::format(R"({{"op":"workbench.canvas.expand","card":{}}})", mlibs::json::quote(card_id)));
                        }})});
     const Area as_area{.id = card.id, .editor = card.editor, .of = card.of, .state = card.state};
+    // A canvas on a card would hold the canvas again, without end: said instead.
+    omui::Element body = card.editor == "canvas"
+                             ? omui::text({.id = "card." + id + ".self", .text = "A card does not hold the canvas: expand it into an area.", .style = "caption", .color = "text_muted"})
+                             : view_of(card.editor)(studio, as_area);
     const auto plus = [](const omui::Signal<float>& one, const omui::Signal<float>& other) { return omui::derive([one, other] { return one.get() + other.get(); }); };
     omui::Element made = omui::column({.id = "card." + id,
                                        .width = static_cast<float>(card.w),
@@ -87,7 +91,7 @@ omui::Element card_view(Studio& studio, const Card& card, const Canvas& view, co
                                        .scale = zoom,
                                        .clip = true,
                                        .label = std::format("the card {}", card.id)},
-                                      {std::move(title), omui::column({.min_height = 0, .grow = 1}, {view_of(card.editor)(studio, as_area)})});
+                                      {std::move(title), omui::column({.min_height = 0, .grow = 1}, {std::move(body)})});
     // Drawn at the zoom about its middle: placed so that its top left is the canvas point's place on screen.
     const double left = (card.x - view.x) * view.zoom - card.w / 2 * (1 - view.zoom);
     const double top = (card.y - view.y) * view.zoom - card.h / 2 * (1 - view.zoom);

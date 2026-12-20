@@ -446,7 +446,21 @@ namespace mlibs::geom {
     PathData path;
     std::vector<Origin> origins;
     std::vector<Origin> ends;
+    std::vector<std::size_t> contour_starts;
+    std::vector<std::size_t> contour_closes;
   };
   [[nodiscard]] std::expected<Combined, std::string> combine(PathView first, PathView second, Combine2D how, FillRule rule = FillRule::nonzero, OutlineOptions options = {…});
-  [[nodiscard]] double enclosed_area(PathView outline, FillRule rule = FillRule::nonzero);
+  struct Piece {
+    bool traced = true;
+    Origin::Source source = Origin::Source::first;
+    std::size_t verb = 0;
+    double from = 0, to = 1;
+  };
+  struct Restored {
+    PathData path;
+    std::vector<Piece> pieces;
+  };
+  [[nodiscard]] Restored restore_curves(const Combined& combined, PathView first, PathView second);
+  [[nodiscard]] std::expected<Restored, std::string> combine_curves(PathView first, PathView second, Combine2D how, FillRule rule = FillRule::nonzero, OutlineOptions options = {…});
+  [[nodiscard]] double enclosed_area(PathView outline, FillRule rule = FillRule::nonzero, float tolerance = 1.0f / 64);
 }

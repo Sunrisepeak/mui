@@ -51,6 +51,8 @@ std::size_t chords(std::span<const Point2> control, double tolerance) noexcept {
 struct Marked {
     std::vector<Origin> origins;
     std::vector<Point2> points;
+    std::vector<std::size_t> starts,
+        closes;  // each contour's first point, and the verb that closes it
 };
 
 std::expected<clip::Paths64, std::string> flatten(PathView path, Origin::Source source,
@@ -71,26 +73,31 @@ std::expected<clip::Paths64, std::string> flatten(PathView path, Origin::Source 
             return;
         }
         const auto index = static_cast<clip::z_type>(marked.origins.size());
-        marked.origins.push_back({source, verb, t, {}});
+        const auto own = marked.origins.size();
+        marked.origins.push_back({source, verb, t, {own, own, own, own}});
         marked.points.push_back(where);
         contour->emplace_back(static_cast<std::int64_t>(std::llround(where.x / grid)),
                               static_cast<std::int64_t>(std::llround(where.y / grid)), index);
     };
     // A drawing verb after a close begins a new contour at the closed one's start (the paths'
     // rule).
+    const auto open_contour = [&] {
+        out.emplace_back();
+        contour = &out.back();
+        marked.starts.push_back(marked.origins.size());
+        marked.closes.push_back(path.verbs.size());
+    };
     const auto begin_after_close = [&](std::size_t verb) {
         if (contour)
             return;
-        out.emplace_back();
-        contour = &out.back();
+        open_contour();
         add(start, verb, 0);
     };
     for (std::size_t verb = 0; verb < path.verbs.size() && refused.empty(); ++verb) {
         switch (path.verbs[verb]) {
             case PathVerb::move:
                 current = start = at(path.points[point++]);
-                out.emplace_back();
-                contour = &out.back();
+                open_contour();
                 add(current, verb, 0);
                 break;
             case PathVerb::line:
@@ -117,6 +124,8 @@ std::expected<clip::Paths64, std::string> flatten(PathView path, Origin::Source 
                 }
             case PathVerb::close:
                 current = start;
+                if (contour)
+                    marked.closes.back() = verb;
                 contour = nullptr;
                 break;
         }
@@ -182,6 +191,8 @@ std::expected<Combined, std::string> combine(PathView first, PathView second, Co
 
     Combined out;
     out.ends = marked.origins;
+    out.contour_starts = marked.starts;
+    out.contour_closes = marked.closes;
     for (const auto& contour : result) {
         for (std::size_t at = 0; at < contour.size(); ++at) {
             const auto& point = contour[at];
@@ -202,10 +213,10 @@ std::expected<Combined, std::string> combine(PathView first, PathView second, Co
     return out;
 }
 
-double enclosed_area(PathView outline, FillRule rule) {
+double enclosed_area(PathView outline, FillRule rule, float tolerance) {
     constexpr double grid = 1.0 / 4096;
     Marked marked;
-    auto paths = flatten(outline, Origin::Source::first, 1.0 / 64, grid, marked);
+    auto paths = flatten(outline, Origin::Source::first, tolerance, grid, marked);
     if (!paths)
         return 0;
     clip::Clipper64 clipper;

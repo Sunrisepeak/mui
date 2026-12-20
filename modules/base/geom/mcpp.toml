@@ -36,7 +36,7 @@ nearest = { sources = ["src/nearest/*.cppm", "src/nearest/native/*.cpp"] }
 # Outlines of the plane combined (src/outline/, `import mlibs.geom.outline;`): union, difference, intersection and
 # exclusive or under both fill rules, every point of the result traced to its source; Clipper2 (with its Z, a mark
 # a point carries) through mwrap's collection, for the same isolation.
-outline = { sources = ["src/outline/*.cppm", "src/outline/native/*.cpp"] }
+outline = { sources = ["src/outline/*.cppm", "src/outline/*.cpp", "src/outline/native/*.cpp"] }
 
 [feature-deps.boolean]
 mcpplibs.mwrap.manifold = "3.5.5.1"

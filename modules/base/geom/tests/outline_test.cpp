@@ -191,7 +191,7 @@ UTest outline_deterministic{"the same outlines give the same bytes; what is refu
                                 // Pinned: the result on this build is the result on every build
                                 // (the grid decides exactly).
                                 expect(pinned && pinned->path.points.size() == 108 &&
-                                       digest(*pinned) == 0xb293401318a37809ull)
+                                       digest(*pinned) == 0xd6a5dfbbbc7fb909ull)
                                     << std::format("exclusive or of two discs pinned: {} points, "
                                                    "{:016x}",
                                                    pinned ? pinned->path.points.size() : 0,
@@ -209,3 +209,155 @@ UTest outline_deterministic{"the same outlines give the same bytes; what is refu
                                        refused.error().find("too large") != std::string::npos)
                                     << "a coordinate the grid cannot hold";
                             }};
+
+namespace {
+
+std::uint64_t digest(const geom::Restored& restored) {
+    mlibs::hash::Fnv1a hash;
+    for (const auto verb : restored.path.verbs)
+        hash.byte(static_cast<std::uint8_t>(verb));
+    for (const auto& point : restored.path.points)
+        hash.f32(point.x).f32(point.y);
+    for (const auto& piece : restored.pieces)
+        hash.byte(piece.traced ? 1 : 0)
+            .byte(static_cast<std::uint8_t>(piece.source))
+            .u64(piece.verb)
+            .f64(piece.from)
+            .f64(piece.to);
+    return hash.value();
+}
+
+// The cubic `verb` of a path at t, and its start's index among the points.
+std::pair<double, double> cubic_at(const geom::PathData& path, std::size_t verb, double t) {
+    std::size_t first_point = 0;
+    for (std::size_t at = 0; at < verb; ++at)
+        first_point += path.verbs[at] == geom::PathVerb::cubic   ? 3
+                       : path.verbs[at] == geom::PathVerb::close ? 0
+                                                                 : 1;
+    const double u = 1 - t;
+    const auto& p = path.points;
+    return {u * u * u * p[first_point - 1].x + 3 * u * u * t * p[first_point].x +
+                3 * u * t * t * p[first_point + 1].x + t * t * t * p[first_point + 2].x,
+            u * u * u * p[first_point - 1].y + 3 * u * u * t * p[first_point].y +
+                3 * u * t * t * p[first_point + 1].y + t * t * t * p[first_point + 2].y};
+}
+
+}  // namespace
+
+UTest
+    outline_curves_back{"curves restored: each piece the original's part, crossings on both curves",
+                        [] {
+                            const auto disc = circle(0, 0, 10), square = rectangle(5, 5, 20, 20);
+                            // Coarse flattening, then curves back: the area is the curves', not the
+                            // chords'.
+                            const geom::OutlineOptions coarse{.tolerance = 0.25f};
+                            const auto chords = geom::combine(disc.view(), square.view(),
+                                                              geom::Combine2D::intersect,
+                                                              geom::FillRule::nonzero, coarse);
+                            const auto curves =
+                                geom::combine_curves(disc.view(), square.view(),
+                                                     geom::Combine2D::intersect,
+                                                     geom::FillRule::nonzero, coarse);
+                            const auto fine =
+                                geom::combine(disc.view(), square.view(),
+                                              geom::Combine2D::intersect, geom::FillRule::nonzero,
+                                              {.tolerance = 1.0f / 4096});
+                            expect(chords && curves && fine);
+                            if (!chords || !curves || !fine)
+                                return;
+                            const double reference = area(*fine);
+                            const double chord_error = std::abs(area(*chords) - reference);
+                            const double curve_error =
+                                std::abs(geom::enclosed_area(curves->path.view(),
+                                                             geom::FillRule::nonzero, 1.0f / 4096) -
+                                         reference);
+                            expect(chord_error > 0.05 && curve_error < 0.01) << std::
+                                    format("the chords' area off by {}, the restored curves' by {}",
+                                           chord_error, curve_error);
+                            std::size_t cubics = 0, lines = 0;
+                            for (const auto verb : curves->path.verbs) {
+                                if (verb == geom::PathVerb::cubic)
+                                    ++cubics;
+                                if (verb == geom::PathVerb::line)
+                                    ++lines;
+                            }
+                            expect(cubics == 1 && lines == 2 && curves->pieces.size() == 3)
+                                << std::format("an arc and two edges ({} cubics, {} lines)", cubics,
+                                               lines);
+                            // Each piece is traced, and a cubic piece is the original's part: its
+                            // middle is the original at the middle.
+                            std::size_t point = 0;
+                            for (std::size_t verb = 0, piece = 0; verb < curves->path.verbs.size();
+                                 ++verb) {
+                                const auto kind = curves->path.verbs[verb];
+                                if (kind == geom::PathVerb::move) {
+                                    ++point;
+                                    continue;
+                                }
+                                if (kind == geom::PathVerb::close)
+                                    continue;
+                                const auto& traced = curves->pieces[piece++];
+                                expect(traced.traced) << "every piece traced";
+                                if (kind == geom::PathVerb::cubic) {
+                                    const auto& p = curves->path.points;
+                                    const geom::Point a = p[point - 1], b = p[point],
+                                                      c = p[point + 1], d = p[point + 2];
+                                    const double mx = (a.x + 3 * b.x + 3 * c.x + d.x) / 8,
+                                                 my = (a.y + 3 * b.y + 3 * c.y + d.y) / 8;
+                                    const auto [ox, oy] =
+                                        cubic_at(traced.source == geom::Origin::Source::first
+                                                     ? disc
+                                                     : square,
+                                                 traced.verb, (traced.from + traced.to) / 2);
+                                    expect(traced.source == geom::Origin::Source::first &&
+                                           std::abs(mx - ox) < 1e-3 && std::abs(my - oy) < 1e-3)
+                                        << std::format("the arc's middle on the disc's cubic {} "
+                                                       "({}, {} against {}, {})",
+                                                       traced.verb, mx, my, ox, oy);
+                                    // Its ends are the crossings: on the circle, within the grid.
+                                    for (const auto& end : {a, d}) {
+                                        const double radius = std::sqrt(double{end.x} * end.x +
+                                                                        double{end.y} * end.y);
+                                        expect(std::abs(radius - 10) < 2e-3)
+                                            << std::format("an end on the circle ({})", radius);
+                                    }
+                                }
+                                point += kind == geom::PathVerb::cubic ? 3 : 1;
+                            }
+                            const auto again =
+                                geom::combine_curves(disc.view(), square.view(),
+                                                     geom::Combine2D::intersect,
+                                                     geom::FillRule::nonzero, coarse);
+                            expect(again && digest(*again) == digest(*curves)) << "twice the same";
+                        }};
+
+UTest
+    outline_curves_many{"two discs, the four ways: every piece traced, areas the curves'", [] {
+                            const auto one = circle(3.25f, -1.5f, 7.75f), other = circle(-2, 4, 6);
+                            const geom::OutlineOptions coarse{.tolerance = 0.25f};
+                            for (const auto how :
+                                 {geom::Combine2D::unite, geom::Combine2D::subtract,
+                                  geom::Combine2D::intersect, geom::Combine2D::exclude}) {
+                                const auto curves =
+                                    geom::combine_curves(one.view(), other.view(), how,
+                                                         geom::FillRule::nonzero, coarse);
+                                const auto fine = geom::combine(one.view(), other.view(), how,
+                                                                geom::FillRule::nonzero,
+                                                                {.tolerance = 1.0f / 4096});
+                                expect(curves && fine);
+                                if (!curves || !fine)
+                                    continue;
+                                const bool all =
+                                    std::ranges::all_of(curves->pieces, &geom::Piece::traced);
+                                const double error = std::abs(
+                                    geom::enclosed_area(curves->path.view(),
+                                                        geom::FillRule::nonzero, 1.0f / 4096) -
+                                    area(*fine));
+                                std::println("  way {}: {} pieces, area off by {:.6f}",
+                                             static_cast<int>(how), curves->pieces.size(), error);
+                                expect(all && error < 1e-3) << std::
+                                        format("way {}: {} pieces, all traced: {}, area off by {}",
+                                               static_cast<int>(how), curves->pieces.size(), all,
+                                               error);
+                            }
+                        }};

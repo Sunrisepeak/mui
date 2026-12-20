@@ -90,4 +90,67 @@ UTest cases{"geom", [] {
         const auto round = mlibs::geom::measure(std::span<const Cubic>(circle));
         expect(std::abs(round.area - std::numbers::pi * 9) < 1e-2 && std::abs(round.centroid_x - 5) < 1e-6 && std::abs(round.centroid_y + 2) < 1e-6) << std::format("circle area {} at ({}, {})", round.area, round.centroid_x, round.centroid_y);
     };
+    "an arc-length table: lengths summed in order, the parameter at a length, in the plane and in space"_test = [] {
+        struct Flat { double x, y; };
+        struct Deep { double x, y, z; };
+        // A quarter circle of radius 1 by its angle: the length π/2, the parameter proportional to the length.
+        const auto quarter = geom::ArcTable::measure(256, [](double t) { return Flat{std::cos(t * 1.5707963267948966), std::sin(t * 1.5707963267948966)}; });
+        expect(quarter.steps() == 256u && quarter.lengths().front() == 0.0 && quarter.valid());
+        expect(std::abs(quarter.length() - 1.5707963267948966) < 1e-5);
+        for (const double share : {0.1, 0.5, 0.9}) expect(std::abs(quarter.parameter(share * quarter.length()) - share) < 1e-9);
+        expect(quarter.parameter(-1) == 0.0 && quarter.parameter(10) == 1.0);
+        // In space: a line whose parameter runs fast then slow; by length it is even.
+        const auto line = geom::ArcTable::measure(64, [](double t) { return Deep{t * t * 3, 0, -t * t * 4}; });
+        expect(std::abs(line.length() - 5.0) < 1e-12);
+        expect(std::abs(line.parameter(1.25) - 0.5) < 2e-3);
+        expect(!geom::ArcTable::of({0, 2, 1}).has_value() && !geom::ArcTable::of({1, 2}).has_value() && geom::ArcTable::of({0, 1, 1, 3}).has_value());
+        expect(geom::ArcTable{}.parameter(3) == 0.0 && geom::ArcTable{}.length() == 0.0);
+    };
+    "adaptive sampling: every chord within the tolerance of the curve, points where it bends, breaks at poles and gaps, the same points twice"_test = [] {
+        const auto wave = [](double x) { return 40 * std::sin(x) + 3 * std::sin(9 * x); };
+        const auto sampled = geom::sample_function(0, 12, wave, {.tolerance = 0.25});
+        expect(sampled.within && sampled.breaks == 0u && eq(sampled.pieces.size(), std::size_t{1}));
+        // The curve between each two points, at 128 places, against their chord.
+        double worst = 0;
+        for (std::size_t index = 1; index < sampled.points.size(); ++index) {
+            const auto& from = sampled.points[index - 1];
+            const auto& to = sampled.points[index];
+            for (int step = 1; step < 128; ++step) {
+                const double x = from.parameter + (to.parameter - from.parameter) * step / 128;
+                const double across = to.x - from.x, up = to.y - from.y;
+                worst = std::max(worst, std::abs((x - from.x) * up - (wave(x) - from.y) * across) / std::hypot(across, up));
+            }
+        }
+        // Even steps as fine as the finest chord it needed would take this many points.
+        double finest = 12;
+        for (std::size_t index = 1; index < sampled.points.size(); ++index) finest = std::min(finest, sampled.points[index].parameter - sampled.points[index - 1].parameter);
+        std::println("    adaptive: {} points, at most {:.4f} from the curve (probes said {:.4f}); even steps that fine: {}", sampled.points.size(), worst, sampled.worst,
+                     static_cast<int>(12 / finest));
+        expect(worst <= 0.25 + 1e-9) << worst;
+        expect(sampled.points.size() < static_cast<std::size_t>(12 / finest) / 2) << "fewer points than even steps";
+        expect(sampled.points.front().parameter == 0 && sampled.points.back().parameter == 12);
+        // A pole: tan's graph is pieces, each its own; a gap (√x below 0): it begins where it is defined.
+        const auto tangent = geom::sample_function(-4, 4, [](double x) { return std::abs(std::tan(x)) > 50 ? std::nan("") : std::tan(x); });
+        expect(eq(tangent.pieces.size(), std::size_t{3}) && eq(tangent.breaks, std::size_t{2}));
+        const auto root = geom::sample_function(-2, 4, [](double x) { return std::sqrt(x); });
+        expect(eq(root.pieces.size(), std::size_t{1}) && root.points.front().parameter >= 0 && root.points.front().parameter < 1e-6);
+        // A jump (a step function) breaks there.
+        const auto step = geom::sample_function(-1, 1, [](double x) { return x < 0.3 ? 0.0 : 5.0; });
+        expect(eq(step.pieces.size(), std::size_t{2}));
+        // The same points, the same bits; a budget too small says so.
+        const auto again = geom::sample_function(0, 12, wave, {.tolerance = 0.25});
+        expect(again.points.size() == sampled.points.size() &&
+               std::ranges::equal(again.points, sampled.points, [](const auto& one, const auto& other) { return one.x == other.x && one.y == other.y && one.parameter == other.parameter; }));
+        expect(!geom::sample_function(0, 12, wave, {.tolerance = 0.25, .most_points = 20}).within);
+        // In space of a parameter: a circle stays within its tolerance of the circle.
+        struct Flat { double x, y; };
+        const auto circle = geom::sample_curve(0, 6.283185307179586, [](double t) { return Flat{100 * std::cos(t), 100 * std::sin(t)}; }, {.tolerance = 0.1});
+        double sagitta = 0;
+        for (std::size_t index = 1; index < circle.points.size(); ++index) {
+            const auto& from = circle.points[index - 1];
+            const auto& to = circle.points[index];
+            sagitta = std::max(sagitta, 100 - std::hypot((from.x + to.x) / 2, (from.y + to.y) / 2));
+        }
+        expect(sagitta <= 0.1 + 1e-9 && circle.points.size() < 200u) << sagitta << " with " << circle.points.size();
+    };
 }};

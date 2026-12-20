@@ -1,0 +1,58 @@
+== hanim.math
+export import hanim.library;
+namespace hanim::math {
+  struct Range {
+    double from = -5, to = 5, step = 1;
+  };
+  struct Plane {
+    Range x{…}, y{…};
+    Vec2 corner{…};
+    Vec2 size{…};
+    [[nodiscard]] Vec2 to_stage(Vec2 number) const noexcept;
+    [[nodiscard]] Vec2 to_number(Vec2 stage) const noexcept;
+    [[nodiscard]] Vec2 unit() const noexcept;
+  };
+  struct Stroke {
+    Rgba colour{…};
+    double width = 2;
+  };
+  struct AxesOptions {
+    Stroke line{…};
+    double tick = 10;
+    double tip = 12;
+    bool ticks = true;
+  };
+  struct NumberLineOptions {
+    Stroke line{…};
+    double tick = 12;
+    double tip = 12;
+    std::uint32_t minor = 0;
+  };
+  struct PlaneOptions {
+    AxesOptions axes{…};
+    Stroke grid{…};
+    std::uint32_t minor = 1;
+  };
+  struct CurveOptions {
+    Stroke curve{…};
+    double tolerance = 0.25;
+    std::optional<Range> domain;
+    std::size_t most_points = 65536;
+  };
+  struct FieldOptions {
+    double spacing = 1;
+    double longest = 0.8;
+    Rgba weak{…}, strong{…};
+    double width = 2;
+    double head = 7;
+  };
+  enum class MathError : std::uint8_t { empty_range, too_many_ticks, not_finite, budget };
+  [[nodiscard]] constexpr mlibs::error::Description describe(MathError error) noexcept;
+  using MathFailure = mlibs::error::Error<MathError>;
+  [[nodiscard]] std::expected<ObjectDescription, MathFailure> axes(const Plane& plane, AxesOptions options = {…});
+  [[nodiscard]] std::expected<ObjectDescription, MathFailure> number_line(Range range, Vec2 start, double length, NumberLineOptions options = {…});
+  [[nodiscard]] std::expected<ObjectDescription, MathFailure> number_plane(const Plane& plane, PlaneOptions options = {…});
+  [[nodiscard]] std::expected<ObjectDescription, MathFailure> function_graph(const Plane& plane, std::function<double(double)> function, CurveOptions options = {…});
+  [[nodiscard]] std::expected<ObjectDescription, MathFailure> parametric_curve(const Plane& plane, std::function<Vec2(double)> curve, double from, double to, CurveOptions options = {…});
+  [[nodiscard]] std::expected<ObjectDescription, MathFailure> vector_field(const Plane& plane, std::function<Vec2(Vec2)> field, FieldOptions options = {…});
+}

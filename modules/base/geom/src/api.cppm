@@ -3,6 +3,8 @@ export module mlibs.geom.api;
 export import :primitives;
 export import :path;
 export import :measure;
+export import :arc;
+export import :sample;
 export import :rounded;
 export import :solid;
 export import :mesh;

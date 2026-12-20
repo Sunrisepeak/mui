@@ -12,6 +12,26 @@
 - **局限**：a form edits strings, bools, numbers, enums and structs of them (lists and optionals travel through `to_value`, no control edits them); its graph is built apart, in C++26.
 - **毕业条件**：every tier-1 row builds and tests it.
 
+## hanim.scene
+
+包：`sunrisepeak.hanim.scene` · [README](../../modules/projects/hanim/modules/scene/README.md)
+
+- **目标**：every 3D property an animation writes reaches mrender's scene, seekable to the bit, traced from a pixel to its channel.
+- **现状**：node placements (a child within its parent), material parameters and a camera's view from a frame, headless on the CPU reference; the same moment the same bytes, a pixel traced to the part and its channels ([scene_test](../../modules/projects/hanim/modules/scene/tests/scene_test.cpp)).
+- **差距**：morph weights are carried, not drawn (mrender's mesh pass has no morph targets); lights are not bound; one consumer (its test).
+- **局限**：a node is one part; a part's placement is absolute in its parent's (no layering of placements across parts); `frame.at` names the mesh pass's draw, the draw its instance.
+- **毕业条件**：morph targets drawn by mrender's mesh pass, lights bound, a second consumer (Meng Studio's 3D stage), a GPU frame of the same moment held to the CPU reference.
+
+## hanim.math
+
+包：`sunrisepeak.hanim.math` · [README](../../modules/projects/hanim/modules/math/README.md)
+
+- **目标**：the mathematical pictures of an explanatory video (Manim's `Axes`, `NumberPlane`, graphs, fields) as objects of hanim's one engine, seekable to the bit, with formulas that morph by structure.
+- **现状**：six objects headless, drawn by the CPU reference through hanim's bridge ([math_test](../../modules/projects/hanim/modules/math/tests/math_test.cpp)); the graph within its tolerance, broken at poles.
+- **差距**：no labels or formulas yet (F1–F5 wait for HarfBuzz's MATH interface); no 3D; no document kind in the studio (F7).
+- **局限**：a curve's tolerance is checked at its probes (a quarter, 0.38, the middle, three quarters of each chord), not proved; an arrow is a part (a field of 4096 at most).
+- **毕业条件**：formulas and labels, the studio's `graph` documents, a second consumer.
+
 ## meng.particles
 
 包：`meng.particles` · [README](../../modules/projects/meng/kernel/particles/README.md)

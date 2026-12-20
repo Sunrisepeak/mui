@@ -107,6 +107,111 @@ UTest cases{"math.linear", [] {
         static_assert(point(flat, {-2, -1, -1}) == Vec3{-1, -1, 0} && point(flat, {6, 3, -11}) == Vec3{1, 1, 1});
     };
 
+    "slerp: of length 1, both ends exact, the shorter arc, an even angular speed"_test = [] {
+        const Quat from = Quat::about({1, 2, -1}, 0.4f), to = Quat::about({-2, 1, 3}, 2.6f);
+        expect(slerp(from, to, 0.0f) == from && slerp(from, to, 1.0f) == aligned(to, from));
+        const float whole = angle_between(from, to);
+        expect(whole > 0 && whole <= 3.1415927f);
+        // Sixty-four steps: each turns by the same angle, the sum is the whole, every one is of length 1.
+        Quat previous = from;
+        float sum = 0, least = 10, most = 0;
+        for (int step = 1; step <= 64; ++step) {
+            const Quat here = slerp(from, to, static_cast<float>(step) / 64.0f);
+            expect(near_to(dot(here, here), 1.0f, 2e-7f));
+            const float turned = angle_between(previous, here);
+            least = std::min(least, turned), most = std::max(most, turned), sum += turned;
+            previous = here;
+        }
+        expect(near_to(sum, whole, 2e-5f)) << sum << " of " << whole;
+        expect(most - least < 2e-5f) << "even angular speed: " << least << " … " << most;
+        // The shorter arc whichever sign the end is written with: −to is the same rotation, the same way.
+        const Quat negated{-to.x, -to.y, -to.z, -to.w};
+        for (const float share : {0.25f, 0.5f, 0.8f})
+            expect(near_to(rotate(slerp(from, negated, share), {0.3f, 1, -2}), rotate(slerp(from, to, share), {0.3f, 1, -2})));
+        // A quarter turn about z, halfway: an eighth, where the normalised mix is only close.
+        const Quat eighth = slerp(Quat{}, Quat::about({0, 0, 1}, quarter), 0.5f);
+        expect(near_to(rotate(eighth, {1, 0, 0}), {0.70710678f, 0.70710678f, 0}));
+        expect(slerp(from, from, 0.3f) == normalized(from)) << "no arc: no motion";
+    };
+
+    "log and exp: each undoes the other; log is the axis times half the angle"_test = [] {
+        const Quat turn = Quat::about({0, 3, 4}, 1.2f);
+        const Vec3 half = log(turn);
+        expect(near_to(half, Vec3{0, 0.6f * 0.6f, 0.8f * 0.6f}));
+        const Quat back = exp(half);
+        expect(near_to(dot(back, turn), 1.0f, 1e-6f));
+        expect(log(Quat{}) == Vec3{} && exp(Vec3{}) == Quat{});
+        expect(near_to(angle_between(exp(Vec3{0, 0, 3.1415927f * 0.5f}), Quat::about({0, 0, 1}, 3.1415927f)), 0.0f, 1e-5f));
+    };
+
+    "squad: through its keys, of length 1, the angular velocity the same on both sides of a key"_test = [] {
+        const std::array<Quat, 5> keys{Quat{}, Quat::about({0, 0, 1}, 0.9f), Quat::about({1, 1, 0}, 1.4f),
+                                       Quat::about({0, 1, 0}, -0.7f), Quat::about({1, 0, 1}, 2.0f)};
+        std::array<Quat, 5> controls{};
+        for (std::size_t key = 0; key < keys.size(); ++key)
+            controls[key] = squad_control(keys[key == 0 ? 0 : key - 1], keys[key], keys[key + 1 < keys.size() ? key + 1 : key]);
+        const auto at = [&](double time) {  // a key a second
+            const std::size_t index = std::min<std::size_t>(static_cast<std::size_t>(time), keys.size() - 2);
+            return squad(keys[index], controls[index], controls[index + 1], keys[index + 1], static_cast<float>(time - static_cast<double>(index)));
+        };
+        for (std::size_t key = 0; key + 1 < keys.size(); ++key) {
+            expect(at(static_cast<double>(key)) == keys[key]);
+            expect(near_to(angle_between(at(static_cast<double>(key) + 0.999999), keys[key + 1]), 0.0f, 1e-4f));
+        }
+        // On either side of each inner key, the angular velocity (a vector) by a difference over 1/500 s.
+        constexpr double step = 0.002;
+        const auto velocity = [&](double from, double to) { return log(conjugate(at(from)) * aligned(at(to), at(from))) * static_cast<float>(2.0 / (to - from)); };
+        for (const double key : {1.0, 2.0, 3.0}) {
+            const Vec3 before = velocity(key - step, key), after = velocity(key, key + step);
+            expect(length(before - after) < 0.02f * std::max(1.0f, length(after))) << "at key " << key << ": " << length(before) << " → " << length(after);
+        }
+        for (double time = 0; time < 4; time += 0.0625) {
+            const Quat here = at(time);
+            expect(near_to(dot(here, here), 1.0f, 2e-7f));
+        }
+    };
+
+    "a rotation vector's change and the turn it makes: the turn read off two near rotations; each undoes the other"_test = [] {
+        const Vec3 vector{0.7f, -1.1f, 0.4f}, change{0.3f, 0.2f, -0.5f};
+        constexpr float step = 1e-3f;
+        const Quat here = exp(vector * 0.5f), next = exp((vector + change * step) * 0.5f);
+        const Vec3 measured = log(conjugate(here) * next) * (2.0f / step);
+        expect(near_to(turn_of_change(vector, change), measured, 2e-3f));
+        expect(near_to(change_of_turn(vector, turn_of_change(vector, change)), change, 1e-6f));
+        expect(near_to(turn_of_change(Vec3{1e-5f, 0, 0}, change), change, 1e-5f)) << "at no rotation: the same";
+    };
+
+    "decompose: translation, rotation and scale back from a matrix; a mirror as a negative x scale; none for no placement"_test = [] {
+        const Transform placed{.translation = {4, -1, 2.5f}, .rotation = Quat::about({1, 2, -1}, 2.3f), .scale = {1.5f, 0.25f, 3}};
+        const auto parts = decompose(placed.matrix());
+        expect(fatal(parts.has_value()));
+        expect(near_to(parts->translation, placed.translation) && near_to(parts->scale, placed.scale, 2e-6f));
+        expect(near_to(std::abs(dot(parts->rotation, placed.rotation)), 1.0f, 1e-6f));
+        expect(near_to(parts->matrix(), placed.matrix(), 4e-6f));
+        const Mat4 mirrored = placed.matrix() * scaling({1, -2, 1});
+        const auto flipped = decompose(mirrored);
+        expect(fatal(flipped.has_value()));
+        expect(flipped->scale.x < 0 && near_to(flipped->matrix(), mirrored, 4e-6f));
+        expect(!decompose(perspective(1.0f, 1.0f, 0.1f, 10.0f)).has_value() && !decompose(scaling({1, 0, 1})).has_value());
+        expect(decompose(Mat4{})->rotation == Quat{} && decompose(Mat4{})->scale == Vec3{1, 1, 1});
+    };
+
+    "a placement's way: translation and scale by component, the rotation by slerp; both ends exact"_test = [] {
+        const Transform from{.translation = {0, 0, 0}, .rotation = Quat{}, .scale = {1, 1, 1}};
+        const Transform to{.translation = {2, 4, -6}, .rotation = Quat::about({0, 1, 0}, 1.5f), .scale = {3, 1, 0.5f}};
+        expect(mix(from, to, 0.0f).matrix() == from.matrix() && mix(from, to, 1.0f).matrix() == to.matrix());
+        const Transform half = mix(from, to, 0.5f);
+        expect(near_to(half.translation, {1, 2, -3}) && near_to(half.scale, {2, 1, 0.75f}));
+        expect(near_to(angle_between(half.rotation, Quat::about({0, 1, 0}, 0.75f)), 0.0f, 1e-5f));
+    };
+
+    "asin and acos: det's, the ends exact, NaN outside −1 … 1"_test = [] {
+        expect(det::acos(1.0) == 0.0 && det::acos(-1.0) == det::pi && det::asin(1.0) == det::half_pi && det::asin(0.0) == 0.0);
+        for (const double value : {-0.97, -0.5, 0.1, 0.5, 0.999999})
+            expect(std::abs(det::acos(value) - std::acos(value)) < 1e-15 && std::abs(det::asin(value) - std::asin(value)) < 1e-15);
+        expect(det::acos(1.5) != det::acos(1.5) && det::asin(-2.0) != det::asin(-2.0));
+    };
+
     "what is built from an angle is the same bits everywhere: a rotation, a view, the two perspectives"_test = [] {
         const Mat4 turn = rotation(Quat::about({1, 2, 3}, 0.9f));
         const Mat4 clip = perspective(1.1f, 16.0f / 9.0f, 0.1f, 300.0f) * look_at({3, 4, 5}, {0, 1, 0}, {0, 1, 0}) * turn;
@@ -115,5 +220,13 @@ UTest cases{"math.linear", [] {
         expect(eq(bits(turn), std::uint64_t{0xe4190449ec0b86bb}));
         expect(eq(bits(clip), std::uint64_t{0x4990148cfa6edf2e}));
         expect(eq(bits(reversed), std::uint64_t{0x6ce7b24fb31ff330}));
+        // The trigonometric ways: slerp, squad and a decomposition.
+        const Quat from = Quat::about({1, 2, -1}, 0.4f), to = Quat::about({-2, 1, 3}, 2.6f);
+        const Quat inner = squad_control(Quat{}, from, to);
+        mlibs::hash::Fnv1a hash;
+        for (const Quat way : {slerp(from, to, 0.3f), squad(from, inner, to, to, 0.6f), decompose(look_at({3, 4, 5}, {0, 1, 0}, {0, 1, 0}) * turn * scaling({2, 1, 3}))->rotation, exp(log(to))})
+            hash.f32(way.x), hash.f32(way.y), hash.f32(way.z), hash.f32(way.w);
+        std::println("    rotations {:016x}", hash.value());
+        expect(eq(hash.value(), std::uint64_t{0x16e85727310693f3}));
     };
 }};

@@ -120,6 +120,34 @@ struct Quat {
                        from.z + (to.z * side - from.z) * share, from.w + (to.w * side - from.w) * share});
 }
 
+// The same rotation on the side of `toward` (q and −q turn alike): where a way between the two starts its end.
+[[nodiscard]] constexpr Quat aligned(const Quat& rotation, const Quat& toward) noexcept {
+    return dot(rotation, toward) < 0 ? Quat{-rotation.x, -rotation.y, -rotation.z, -rotation.w} : rotation;
+}
+// The spherical way (Shoemake 1985): along the shorter arc at an even angular speed, of length 1. Share 0 is
+// `from` and 1 is `aligned(to, from)`, both exactly; outside 0 … 1 it goes on along the same great circle.
+// Computed in double precision with det::atan2 and det::sin: the same bits everywhere.
+[[nodiscard]] Quat slerp(const Quat& from, const Quat& to, float share) noexcept;
+// The angle the shorter way from one rotation to the other turns by: 0 … π.
+[[nodiscard]] float angle_between(const Quat& from, const Quat& to) noexcept;
+// A rotation of length 1 is exp of a vector: its axis times half its angle. `log` gives that vector (of length
+// 0 … π, the half angle of the rotation as written); `exp` the rotation back, of length 1.
+[[nodiscard]] Vec3 log(const Quat& rotation) noexcept;
+[[nodiscard]] Quat exp(Vec3 half_turn) noexcept;
+// A rotation vector v (axis times angle: the rotation exp(v / 2)) changing at `change` a second turns the
+// rotation at `turn_of_change(v, change)` radians a second about axes of its own frame (the right Jacobian of
+// the rotations' exponential); `change_of_turn` is the inverse. What carries an angular velocity from one
+// chart of rotations to another (a spring retargeted in flight keeps its spin).
+[[nodiscard]] Vec3 turn_of_change(Vec3 rotation_vector, Vec3 change) noexcept;
+[[nodiscard]] Vec3 change_of_turn(Vec3 rotation_vector, Vec3 turn) noexcept;
+// Spherical cubic interpolation (squad, Shoemake 1987) through keys q0 … qn: between `from` and `to`, with the
+// controls `squad_control(previous, key, next)` of each. With evenly spaced keys the angular velocity is the
+// same on both sides of a key (continuous to the first derivative); at the ends a key is its own neighbour.
+// Share 0 is `from` and 1 is `to` on from's side, exactly.
+[[nodiscard]] Quat squad_control(const Quat& before, const Quat& here, const Quat& after) noexcept;
+[[nodiscard]] Quat squad(const Quat& from, const Quat& from_control, const Quat& to_control, const Quat& to,
+                         float share) noexcept;
+
 // Four columns of four: `at(column, row)`. As made: the identity.
 struct Mat4 {
     std::array<float, 16> values{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
@@ -222,6 +250,15 @@ struct Transform {
         return rotate(rotation, scaled(at, scale)) + translation;
     }
 };
+
+// A matrix taken apart into a translation, a rotation and a scale, `matrix()` of which gives it back (to
+// rounding). A mirror is a negative x scale; a shear is not kept (the rotation is read from the columns with
+// their lengths divided out, by Shepperd's method). None where it is no placement: a last row other than
+// (0, 0, 0, 1), a column of length 0, a value not a number.
+[[nodiscard]] std::optional<Transform> decompose(const Mat4& matrix) noexcept;
+// The way between two placements: translation and scale by component, the rotation by `slerp`. Share 0 is
+// `from`, 1 is `to` (its rotation on from's side), exactly.
+[[nodiscard]] Transform mix(const Transform& from, const Transform& to, float share) noexcept;
 
 // The view of a camera at `eye` looking at `target`, `up` roughly up: world to camera (the camera at
 // the origin, looking along −Z). Where `target` is `eye`, or `up` along the line of sight, there is no

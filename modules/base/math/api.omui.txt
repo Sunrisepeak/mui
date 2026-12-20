@@ -45,6 +45,8 @@ namespace mlibs::math::det {
   [[nodiscard]] double cos(double x) noexcept;
   [[nodiscard]] double atan(double x) noexcept;
   [[nodiscard]] double atan2(double y, double x) noexcept;
+  [[nodiscard]] double asin(double x) noexcept;
+  [[nodiscard]] double acos(double x) noexcept;
   [[nodiscard]] double cbrt(double x) noexcept;
   [[nodiscard]] double pow(double x, double y) noexcept;
   [[nodiscard]] double fmod(double x, double y) noexcept;
@@ -88,6 +90,15 @@ namespace mlibs::math {
   [[nodiscard]] inline Quat normalized(const Quat& rotation) noexcept;
   [[nodiscard]] constexpr Vec3 rotate(const Quat& rotation, Vec3 vector) noexcept;
   [[nodiscard]] inline Quat mix(const Quat& from, const Quat& to, float share) noexcept;
+  [[nodiscard]] constexpr Quat aligned(const Quat& rotation, const Quat& toward) noexcept;
+  [[nodiscard]] Quat slerp(const Quat& from, const Quat& to, float share) noexcept;
+  [[nodiscard]] float angle_between(const Quat& from, const Quat& to) noexcept;
+  [[nodiscard]] Vec3 log(const Quat& rotation) noexcept;
+  [[nodiscard]] Quat exp(Vec3 half_turn) noexcept;
+  [[nodiscard]] Vec3 turn_of_change(Vec3 rotation_vector, Vec3 change) noexcept;
+  [[nodiscard]] Vec3 change_of_turn(Vec3 rotation_vector, Vec3 turn) noexcept;
+  [[nodiscard]] Quat squad_control(const Quat& before, const Quat& here, const Quat& after) noexcept;
+  [[nodiscard]] Quat squad(const Quat& from, const Quat& from_control, const Quat& to_control, const Quat& to, float share) noexcept;
   struct Mat4 {
     std::array<float, 16> values{…};
     [[nodiscard]] constexpr float at(std::size_t column, std::size_t row) const noexcept;
@@ -110,6 +121,8 @@ namespace mlibs::math {
     [[nodiscard]] constexpr Mat4 matrix() const noexcept;
     [[nodiscard]] constexpr Vec3 point(Vec3 at) const noexcept;
   };
+  [[nodiscard]] std::optional<Transform> decompose(const Mat4& matrix) noexcept;
+  [[nodiscard]] Transform mix(const Transform& from, const Transform& to, float share) noexcept;
   [[nodiscard]] inline Mat4 look_at(Vec3 eye, Vec3 target, Vec3 up) noexcept;
   [[nodiscard]] inline Mat4 perspective(float vertical, float aspect, float nearest, float farthest) noexcept;
   [[nodiscard]] inline Mat4 perspective_reversed(float vertical, float aspect, float nearest) noexcept;

@@ -261,7 +261,7 @@ tests, not inferred from effect-parameter interpolation.
 | The crossbar of an "H" pulled down and let go on a spring: past its rest and back (selector and deformer) | ![](../media/signature/crossbar.strip.png) |
 | A ball dropped: squashed at each landing, lower each bounce (fall curve, squash) | ![](../media/signature/drop.strip.png) |
 
-**The recipe library (L6).** Forty reusable animations are public ordinary `Program` factories in `hanim::anim` — what a site, a video or a game composes with sequences and parallels. Each lowers at authoring time to relative property writes from the actual pose (so any object, or one part of it, takes it from wherever it is), the group opacity effect, the stroke's trim or the squash channel; no hidden state, clock or runtime.
+**The recipe library (L6).** Forty-one reusable animations are public ordinary `Program` factories in `hanim::anim` — what a site, a video or a game composes with sequences and parallels. Each lowers at authoring time to relative property writes from the actual pose (so any object, or one part of it, takes it from wherever it is), the group opacity effect, the stroke's trim or the squash channel; no hidden state, clock or runtime.
 
 | Kind | Recipes (defaults) |
 |---|---|
@@ -269,7 +269,7 @@ tests, not inferred from effect-parameter interpolation.
 | Exits — from where it stands to a pose of their own, faded out | `fade_out` (0.25 s), `rise_out(24)`, `sink_out(24)`, `slide_out(to {40, 0})`, `pop_out` (`in_back`), `zoom_out`, `spin_out(1.2 rad)`, `fold_out`, `unwrite` (its stroke undrawn, `trim_start` → 1) |
 | Attention — ends where it began | `pulse(factor 1.08)`, `shake(amplitude {8, 0})`, `wobble(0.12 rad)`, `bounce(height 28)` (two hops, the second a third as high), `flash(times 2)`, `heartbeat(1.15)`, `rubber_band`, `swing(0.26 rad)` (each swing less), `tada`, `nudge(by {8, 0})` |
 | Idle loops — `count` courses of `period` (forever by default) | `bob(amplitude 6, 2.4 s)`, `breathe(1.04, 3 s)`, `spin(1.2 s)`, `sway(0.08 rad, 2.4 s)`, `orbit(radius 16, 2 s)`, `blink(1 s)` |
-| Moves | `arc_to(position, bend 0.3)`, `swap(a, b, a_to_b, bend 0.4)` (passing each other on either side), `reorder(objects, offsets, step 0.05 s)` (one after another), `move_through(waypoints)` |
+| Moves | `arc_to(position, bend 0.3)`, `swap(a, b, a_to_b, bend 0.4)` (passing each other on either side), `reorder(objects, offsets, step 0.05 s)` (one after another), `move_through(waypoints)`, `turn(π/2 rad)` (turned about its pivot and left there) |
 | Bodies | `drop(part, offset)` (falls, squashes on landing, bounces lower each time) |
 
 Every recipe takes `anim::RecipeOptions`: `duration` and `easing` (each recipe's own when unset) and an optional stable `part` id (empty: the whole object; `write_in`, `unwrite` and `drop_in` name the part with the stroke or the squash). Rotation and scale use the part's local origin. Bad values (infinite distances, a zero factor, a non-positive period) are refused at preparation with the usual typed errors. `tests/program/recipes_test.cpp` samples every recipe's whole course: where it starts, its middle, where it ends; loops by count; moves by track.

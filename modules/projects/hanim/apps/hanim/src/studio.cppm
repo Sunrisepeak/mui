@@ -94,7 +94,7 @@ enum class StepKind : std::uint8_t {
     fade_out, rise_out, sink_out, slide_out, settle_out, pop_out, zoom_out, spin_out, fold_out, unwrite,
     bounce, flash, heartbeat, rubber_band, swing, tada, nudge,
     bob, breathe, spin, sway, orbit, blink,
-    arc_to, swap, reorder,
+    arc_to, swap, reorder, turn,
     // the world's nodes (3D): placed, turned (to a rotation, or through keys by squad), scaled, coloured; the camera
     place_to, turn_to, turn_through, scale3_to, color3_to, camera_orbit, camera_dolly, camera_look
 };

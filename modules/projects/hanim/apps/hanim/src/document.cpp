@@ -78,7 +78,7 @@ constexpr std::array step_names{
     std::pair{StepKind::spin, std::string_view("spin")},         std::pair{StepKind::sway, std::string_view("sway")},
     std::pair{StepKind::orbit, std::string_view("orbit")},       std::pair{StepKind::blink, std::string_view("blink")},
     std::pair{StepKind::arc_to, std::string_view("arc_to")},     std::pair{StepKind::swap, std::string_view("swap")},
-    std::pair{StepKind::reorder, std::string_view("reorder")},
+    std::pair{StepKind::reorder, std::string_view("reorder")},   std::pair{StepKind::turn, std::string_view("turn")},
     std::pair{StepKind::place_to, std::string_view("place_to")}, std::pair{StepKind::turn_to, std::string_view("turn_to")},
     std::pair{StepKind::turn_through, std::string_view("turn_through")}, std::pair{StepKind::scale3_to, std::string_view("scale3_to")},
     std::pair{StepKind::color3_to, std::string_view("color3_to")}, std::pair{StepKind::camera_orbit, std::string_view("camera_orbit")},

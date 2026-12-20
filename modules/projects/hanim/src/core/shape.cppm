@@ -154,6 +154,12 @@ public:
     // temporary vector. Same progress policy as sample; no mutable scratch.
     [[nodiscard]] std::expected<ShapeCubic, ShapeMorphError>
         sample_segment(double progress, std::size_t segment) const noexcept;
+    // Along a turn (D-360, Turn::frame): the far end brought back by the whole turn, the rest interpolated as above,
+    // then carried by the turn at the frame's progress; the ends exactly. One frame serves every contour of a part.
+    [[nodiscard]] std::expected<std::size_t, ShapeMorphError>
+        sample(const Turn::Frame& turn, std::span<ShapeCubic> output) const noexcept;
+    [[nodiscard]] std::expected<ShapeCubic, ShapeMorphError>
+        sample_segment(const Turn::Frame& turn, std::size_t segment) const noexcept;
 
 private:
     std::vector<ShapeCubic> from_, to_;

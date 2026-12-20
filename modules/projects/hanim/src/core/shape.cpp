@@ -433,4 +433,23 @@ PreparedShapeMorph::sample_segment(double progress, std::size_t segment) const n
                       point_path_.interpolate(a.control2, b.control2, t), point_path_.interpolate(a.end, b.end, t)};
 }
 
+std::expected<std::size_t, ShapeMorphError>
+PreparedShapeMorph::sample(const Turn::Frame& turn, std::span<ShapeCubic> output) const noexcept {
+    if (from_.empty()) return std::unexpected(ShapeMorphError::unprepared);
+    if (!std::isfinite(turn.t)) return std::unexpected(ShapeMorphError::invalid_progress);
+    if (output.size() < from_.size()) return std::unexpected(ShapeMorphError::output_too_small);
+    for (std::size_t i = 0; i < from_.size(); ++i) output[i] = *sample_segment(turn, i);
+    return from_.size();
+}
+
+std::expected<ShapeCubic, ShapeMorphError>
+PreparedShapeMorph::sample_segment(const Turn::Frame& turn, std::size_t segment) const noexcept {
+    if (from_.empty()) return std::unexpected(ShapeMorphError::unprepared);
+    if (!std::isfinite(turn.t)) return std::unexpected(ShapeMorphError::invalid_progress);
+    if (segment >= from_.size()) return std::unexpected(ShapeMorphError::invalid_segment);
+    const auto& a = from_[segment]; const auto& b = to_[segment];
+    return ShapeCubic{turn.interpolate(a.start, b.start, point_path_), turn.interpolate(a.control1, b.control1, point_path_),
+                      turn.interpolate(a.control2, b.control2, point_path_), turn.interpolate(a.end, b.end, point_path_)};
+}
+
 } // namespace hanim

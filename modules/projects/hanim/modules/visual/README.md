@@ -23,6 +23,14 @@ trajectory implementation is added. Text, rectangles, layout and their hit
 policies are unchanged. This option is not yet exposed through MotionSpec,
 script props or the site's interactive gallery.
 
+`Options::turn` turns matched parts (D-360): a matched path's two ends are related
+by the similarity that best carries one onto the other (`hanim::Turn`, fitted over
+all its contours), and the path moves along that similarity raised to the power t —
+every point on an arc about its fixed point, the rest of the difference along
+lines; a moving piece's transform turns likewise (`turned`, its linear part through
+mlibs.math's polar form). `tests/visual/turn_test.cpp` holds a quarter-turned arrow's
+points at their distance from the centre all the way.
+
 The default stays linear. Invalid controls or unrepresentable float geometry
 are reported through `path_morphs()` and the existing unsupported-path fallback.
 Headless CPU tests check changed middle pixels, endpoint equality, actual-pose

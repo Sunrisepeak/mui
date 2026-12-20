@@ -242,6 +242,15 @@ Program nudge(ObjectInput object, Vec2 by, RecipeOptions options) {
                      Program(to(object, {.offset = Vec2{-by.x, -by.y}, .part = t->part}).duration(t->duration * .6).easing(ease::in_out_sine))});
 }
 
+Program turn(ObjectInput object, double radians, RecipeOptions options) {
+    auto t = timing(options, .35, ease::standard);
+    if (!t) return invalid_program(t.error());
+    if (!finite(radians)) return bad_value();
+    auto targets = turned(radians);
+    targets.part = t->part;
+    return change(object, std::move(targets), *t);
+}
+
 // ── Idle loops ──
 
 namespace {
@@ -465,6 +474,7 @@ constexpr std::array catalogue{
     RecipeInfo{"sway", loop, RecipeParam::angle, "degrees", .08, {}, 2.4},
     RecipeInfo{"orbit", loop, RecipeParam::number, "radius", 16, {}, 2},
     RecipeInfo{"blink", loop, RecipeParam::none, {}, 0, {}, 1},
+    RecipeInfo{"turn", move, RecipeParam::angle, "degrees", std::numbers::pi / 2},
 };
 }  // namespace
 
@@ -520,6 +530,7 @@ std::optional<Program> recipe(std::string_view name, ObjectInput object, RecipeV
     if (name == "sway") return sway(std::move(o), n, period, count, options);
     if (name == "orbit") return orbit(std::move(o), n, period, count, options);
     if (name == "blink") return blink(std::move(o), period, count, options);
+    if (name == "turn") return turn(std::move(o), n, options);
     return std::nullopt;
 }
 

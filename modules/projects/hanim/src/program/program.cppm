@@ -457,6 +457,8 @@ struct DropOptions {
                             double count = std::numeric_limits<double>::infinity(), RecipeOptions = {});
 // Moves: along an arc (`bend` of the way's length to its side), two objects
 // exchanging places, several moving to new places one after another.
+// Turned by `radians` about its pivot and left there, its parts along arcs (a disclosure arrow opening, a dial's hand).
+[[nodiscard]] Program turn(ObjectInput object, double radians = std::numbers::pi / 2, RecipeOptions = {});
 [[nodiscard]] Program arc_to(ObjectInput object, Vec2 to, double bend = .3, RecipeOptions = {});
 [[nodiscard]] Program swap(ObjectInput a, ObjectInput b, Vec2 a_to_b, double bend = .4, RecipeOptions = {});
 [[nodiscard]] Program reorder(std::span<const ObjectInput> objects, std::span<const Vec2> offsets,
@@ -480,7 +482,7 @@ struct ScatterOptions {
 // (with the default the function above has, in its units: radians for an
 // angle) and an idle loop's period. One list: a document format reads its
 // parameters from it, a gallery shows it, `recipe` makes any of them.
-enum class RecipeKind : std::uint8_t { entrance, exit, attention, loop };
+enum class RecipeKind : std::uint8_t { entrance, exit, attention, loop, move };  // move: from where it is to a pose it keeps
 enum class RecipeParam : std::uint8_t { none, number, pair, angle, times };
 struct RecipeInfo {
     std::string_view name;

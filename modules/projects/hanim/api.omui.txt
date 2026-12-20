@@ -394,6 +394,29 @@ namespace hanim {
     [[nodiscard]] constexpr PointPath added(PointPath other) const noexcept;
     [[nodiscard]] Vec2 interpolate(Vec2 from, Vec2 to, double progress) const noexcept;
   };
+  struct Similarity {
+    Vec2 a{…}, b{…};
+    [[nodiscard]] constexpr Vec2 operator()(Vec2 x) const noexcept;
+    [[nodiscard]] Similarity inverse() const noexcept;
+  };
+  struct Turn {
+    double angle = 0;
+    double log_scale = 0;
+    int turns = 0;
+    Vec2 pivot{…};
+    Vec2 shift{…};
+    [[nodiscard]] static Turn fit(std::span<const Vec2> from, std::span<const Vec2> to, int turns = 0) noexcept;
+    [[nodiscard]] constexpr bool shift_only() const noexcept;
+    [[nodiscard]] Similarity at(double t) const noexcept;
+    [[nodiscard]] std::optional<Vec2> centre() const noexcept;
+    struct Frame {
+      Similarity carry;
+      Similarity back;
+      double t = 0;
+      [[nodiscard]] Vec2 interpolate(Vec2 from, Vec2 to, const PointPath& path = {…}) const noexcept;
+    };
+    [[nodiscard]] Frame frame(double t) const noexcept;
+  };
   class MotionPath {
     MotionPath& move_to(Vec2 p);
     MotionPath& line_to(Vec2 p);
@@ -583,6 +606,8 @@ namespace hanim {
     [[nodiscard]] std::span<const ShapeCubic> to_cubics() const noexcept;
     [[nodiscard]] std::expected<std::size_t, ShapeMorphError> sample(double progress, std::span<ShapeCubic> output) const noexcept;
     [[nodiscard]] std::expected<ShapeCubic, ShapeMorphError> sample_segment(double progress, std::size_t segment) const noexcept;
+    [[nodiscard]] std::expected<std::size_t, ShapeMorphError> sample(const Turn::Frame& turn, std::span<ShapeCubic> output) const noexcept;
+    [[nodiscard]] std::expected<ShapeCubic, ShapeMorphError> sample_segment(const Turn::Frame& turn, std::size_t segment) const noexcept;
   };
 }
 == hanim.core:time
@@ -1657,6 +1682,7 @@ namespace hanim {
     [[nodiscard]] Program sway(ObjectInput object, double radians = .08, seconds period = seconds(2.4), double count = std::numeric_limits<double>::infinity(), RecipeOptions = {…});
     [[nodiscard]] Program orbit(ObjectInput object, double radius = 16, seconds period = seconds(2), double count = std::numeric_limits<double>::infinity(), RecipeOptions = {…});
     [[nodiscard]] Program blink(ObjectInput object, seconds period = seconds(1), double count = std::numeric_limits<double>::infinity(), RecipeOptions = {…});
+    [[nodiscard]] Program turn(ObjectInput object, double radians = std::numbers::pi / 2, RecipeOptions = {…});
     [[nodiscard]] Program arc_to(ObjectInput object, Vec2 to, double bend = .3, RecipeOptions = {…});
     [[nodiscard]] Program swap(ObjectInput a, ObjectInput b, Vec2 a_to_b, double bend = .4, RecipeOptions = {…});
     [[nodiscard]] Program reorder(std::span<const ObjectInput> objects, std::span<const Vec2> offsets, seconds step = seconds(.05), RecipeOptions = {…});
@@ -1669,7 +1695,7 @@ namespace hanim {
     };
     [[nodiscard]] Program scatter_out(ObjectInput object, const PixelGrid& grid, ScatterOptions = {…}, RecipeOptions = {…});
     [[nodiscard]] Program assemble_in(ObjectInput object, const PixelGrid& grid, ScatterOptions = {…}, RecipeOptions = {…});
-    enum class RecipeKind : std::uint8_t { entrance, exit, attention, loop };
+    enum class RecipeKind : std::uint8_t { entrance, exit, attention, loop, move };
     enum class RecipeParam : std::uint8_t { none, number, pair, angle, times };
     struct RecipeInfo {
       std::string_view name;

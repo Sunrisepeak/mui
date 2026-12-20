@@ -447,4 +447,89 @@ UTest cases{"hanim.shape", [] {
         };
         expect(to_of(0) == 0 && to_of(1) == 2 && to_of(2) == 1) << std::format("the disk with the circle, each stroke with its nearest stroke: {} {} {}", to_of(0), to_of(1), to_of(2));
     };
+    "a turn (D-360): a part turned about a point keeps its distance to it all the way; grown, the distance grows geometrically; the ends exact"_test = [] {
+        const double angle = 100 * std::numbers::pi / 180;
+        const Vec2 centre{5, 3};
+        const auto turned = [&](Vec2 p, double by, double size = 1) {
+            const double c = std::cos(by), s = std::sin(by);
+            return Vec2{centre.x + size * (c * (p.x - centre.x) - s * (p.y - centre.y)), centre.y + size * (s * (p.x - centre.x) + c * (p.y - centre.y))};
+        };
+        const std::vector<Vec2> from{{0, -1}, {-1, 1}, {1, 1}, {0.5, 2}};
+        std::vector<Vec2> to;
+        for (const Vec2 p : from) to.push_back(turned(p, angle));
+        const Turn turn = Turn::fit(from, to);
+        expect(std::abs(turn.angle - angle) < 1e-12 && std::abs(turn.log_scale) < 1e-12) << turn.angle << " " << turn.log_scale;
+        const auto fixed = turn.centre();
+        expect(fixed.has_value() && close(*fixed, centre, 1e-9));
+        double worst = 0, straight_least = 1e9;
+        for (int step = 0; step <= 16; ++step) {
+            const auto frame = turn.frame(step / 16.0);
+            for (std::size_t index = 0; index < from.size(); ++index) {
+                const Vec2 at = frame.interpolate(from[index], to[index]);
+                const double radius = std::hypot(from[index].x - centre.x, from[index].y - centre.y);
+                worst = std::max(worst, std::abs(std::hypot(at.x - centre.x, at.y - centre.y) - radius));
+                const Vec2 line = lerp(from[index], to[index], step / 16.0);
+                straight_least = std::min(straight_least, std::hypot(line.x - centre.x, line.y - centre.y) / radius);
+                if (step == 0) expect(at == from[index]);
+                if (step == 16) expect(at == to[index]) << "the ends exactly";
+            }
+        }
+        expect(worst < 1e-9) << worst;
+        expect(straight_least < 0.7) << "a straight line cuts the corner: " << straight_least;  // cos 50°
+        // Turned and grown 1.5 times: the distance is 1.5^t times as far, the angle t of the way.
+        std::vector<Vec2> grown;
+        for (const Vec2 p : from) grown.push_back(turned(p, angle, 1.5));
+        const Turn spiral = Turn::fit(from, grown);
+        for (int step = 0; step <= 8; ++step) {
+            const double t = step / 8.0;
+            const Vec2 at = spiral.frame(t).interpolate(from[0], grown[0]);
+            const double expected = std::pow(1.5, t) * std::hypot(from[0].x - centre.x, from[0].y - centre.y);
+            expect(std::abs(std::hypot(at.x - centre.x, at.y - centre.y) - expected) < 1e-9) << t;
+            expect(close(at, turned(from[0], angle * t, std::pow(1.5, t)), 1e-9)) << t;
+        }
+    };
+
+    "a turn: nothing turning is a straight shift; whole turns more spin about the pivot; a shape morph samples along one"_test = [] {
+        const std::vector<Vec2> from{{0, 0}, {2, 0}, {2, 1}}, to{{3, 4}, {5, 4}, {5, 5}};
+        const Turn shift = Turn::fit(from, to);
+        expect(shift.shift_only() && !shift.centre().has_value());
+        for (int step = 0; step <= 4; ++step)
+            for (std::size_t index = 0; index < from.size(); ++index)
+                expect(close(shift.frame(step / 4.0).interpolate(from[index], to[index]), lerp(from[index], to[index], step / 4.0), 1e-12));
+        // A whole turn more: the pivot follows the same way, the part spins about it once besides.
+        const Turn once = Turn::fit(from, to, 1);
+        const Vec2 pivot = Turn::fit(from, to).frame(0.5).interpolate(once.pivot, {once.pivot.x + once.shift.x, once.pivot.y + once.shift.y});
+        const Vec2 half = once.frame(0.5).interpolate(from[1], to[1]);
+        expect(close(half, {2 * pivot.x - (from[1].x + 1.5), 2 * pivot.y - (from[1].y + 2)}, 1e-9)) << half.x << " " << half.y;
+        // A triangle turned a quarter about the origin: sampled along the turn, every point keeps its radius.
+        std::array<ShapeSegment, 2> quarter{{ShapeSegment::line({-1, -1}), ShapeSegment::line({-1, 1})}};
+        const auto plan = PreparedShapeMorph::prepare(tri(), {{1, 0}, quarter}, {.align_direction = false, .align_start = false});
+        expect(plan.has_value());
+        if (!plan) return;
+        std::vector<Vec2> ends_from, ends_to;
+        for (const auto& cubic : plan->from_cubics()) ends_from.insert(ends_from.end(), {cubic.start, cubic.control1, cubic.control2});
+        for (const auto& cubic : plan->to_cubics()) ends_to.insert(ends_to.end(), {cubic.start, cubic.control1, cubic.control2});
+        const Turn quarter_turn = Turn::fit(ends_from, ends_to);
+        expect(std::abs(quarter_turn.angle - std::numbers::pi / 2) < 1e-9) << quarter_turn.angle;
+        std::vector<ShapeCubic> out(plan->segment_count());
+        expect(plan->sample(quarter_turn.frame(0.5), out).has_value());
+        for (std::size_t index = 0; index < out.size(); ++index) {
+            const auto& a = plan->from_cubics()[index];
+            expect(std::abs(std::hypot(out[index].start.x, out[index].start.y) - std::hypot(a.start.x, a.start.y)) < 1e-9) << index;
+        }
+        expect(plan->sample(quarter_turn.frame(1), out).has_value());
+        for (std::size_t index = 0; index < out.size(); ++index) expect(out[index].end == plan->to_cubics()[index].end);
+    };
+
+    "a turn: the same bits on every platform (pinned)"_test = [] {
+        const std::vector<Vec2> from{{0.3, -1.2}, {0.8, 0.5}, {-1.1, 0.4}}, to{{2.2, 1.7}, {1.9, 3.1}, {0.4, 2.6}};
+        const auto frame = Turn::fit(from, to, -1).frame(0.37);
+        std::uint64_t mixed = 0;
+        for (std::size_t index = 0; index < from.size(); ++index) {
+            const Vec2 at = frame.interpolate(from[index], to[index]);
+            mixed = mixed * 1000003u ^ std::bit_cast<std::uint64_t>(at.x);
+            mixed = mixed * 1000003u ^ std::bit_cast<std::uint64_t>(at.y);
+        }
+        expect(mixed == 0xe553e91666ebc58dull) << std::format("{:016x}", mixed);  // pinned with GCC 16 on x86-64
+    };
 }};

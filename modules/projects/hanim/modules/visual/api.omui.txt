@@ -214,6 +214,7 @@ namespace hanim::visual {
     std::optional<Travel> travel;
     hanim::PointPath vertex_path;
     hanim::PointPath translation_path;
+    bool turn = false;
     hanim::Ease drop_curve = hanim::Ease::fall(0.45, 2);
     float squash = 0.2f;
     GlyphOutline glyph_outline;
@@ -270,4 +271,5 @@ namespace hanim::visual {
     [[nodiscard]] double travel(double t) const noexcept;
   };
   [[nodiscard]] Affine mix(const Affine& a, const Affine& b, double u) noexcept;
+  [[nodiscard]] Affine turned(const Affine& a, const Affine& b, double u) noexcept;
 }

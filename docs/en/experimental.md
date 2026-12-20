@@ -22,6 +22,16 @@ Packages: `sunrisepeak.hanim.scene` · [README](../../modules/projects/hanim/mod
 - **Limits**: a node is one part; a part's placement is absolute in its parent's (no layering of placements across parts); `frame.at` names the mesh pass's draw, the draw its instance.
 - **Graduation to preview**: morph targets drawn by mrender's mesh pass, lights bound, a second consumer (Meng Studio's 3D stage), a GPU frame of the same moment held to the CPU reference.
 
+## hanim.math
+
+Packages: `sunrisepeak.hanim.math` · [README](../../modules/projects/hanim/modules/math/README.md)
+
+- **Target**: the mathematical pictures of an explanatory video (Manim's `Axes`, `NumberPlane`, graphs, fields) as objects of hanim's one engine, seekable to the bit, with formulas that morph by structure.
+- **Now**: six objects headless, drawn by the CPU reference through hanim's bridge ([math_test](../../modules/projects/hanim/modules/math/tests/math_test.cpp)); the graph within its tolerance, broken at poles.
+- **Gap**: no labels or formulas yet (F1–F5 wait for HarfBuzz's MATH interface); no 3D; no document kind in the studio (F7).
+- **Limits**: a curve's tolerance is checked at its probes (a quarter, 0.38, the middle, three quarters of each chord), not proved; an arrow is a part (a field of 4096 at most).
+- **Graduation to preview**: formulas and labels, the studio's `graph` documents, a second consumer.
+
 ## meng.particles
 
 Packages: `meng.particles` · [README](../../modules/projects/meng/kernel/particles/README.md)

@@ -120,6 +120,7 @@ members = [
     "modules/projects/omui/semantic",
     "modules/projects/hanim/modules/visual",
     "modules/projects/hanim/modules/scene",
+    "modules/projects/hanim/modules/math",
     "modules/projects/hanim/modules/rhi",
     "modules/projects/hanim/apps/hanim",
     "modules/projects/hanim/modules/skeleton",

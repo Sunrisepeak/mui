@@ -5,6 +5,7 @@ export import :primitives;
 export import :path;
 export import :measure;
 export import :arc;
+export import :sample;
 export import :rounded;
 export import :solid;
 export import :mesh;
@@ -297,6 +298,38 @@ namespace mlibs::geom {
     template <class Out> void arc(Out& out, Point from, Point to, Point centre, float sweep);
   }
   template <class Out> void rounded_rect(Out& out, const Rect& r, const CornerRadii& radii);
+}
+== mlibs.geom.api:sample
+namespace mlibs::geom {
+  struct CurvePoint {
+    double x = 0, y = 0;
+    double parameter = 0;
+  };
+  struct SampleOptions {
+    double tolerance = 0.25;
+    std::size_t most_points = 65536;
+    std::uint32_t deepest = 24;
+    std::uint32_t first_steps = 32;
+  };
+  struct SampledCurve {
+    std::vector<CurvePoint> points;
+    std::vector<std::size_t> pieces;
+    double worst = 0;
+    bool within = true;
+    std::size_t breaks = 0;
+  };
+  namespace detail {
+    struct Probe {
+      double x = 0, y = 0;
+      bool finite = false;
+    };
+    template <class Curve> Probe probe(const Curve& at, double parameter);
+    [[nodiscard]] double off_chord(const Probe& from, const Probe& to, const Probe& point) noexcept;
+    [[nodiscard]] double along_chord(const Probe& from, const Probe& to, const Probe& point) noexcept;
+    [[nodiscard]] double chord_length(const Probe& from, const Probe& to) noexcept;
+  }
+  template <class Curve> [[nodiscard]] SampledCurve sample_curve(double from, double to, const Curve& at, SampleOptions options = {…});
+  template <class Function> [[nodiscard]] SampledCurve sample_function(double from, double to, const Function& function, SampleOptions options = {…});
 }
 == mlibs.geom.api:solid
 namespace mlibs::geom {

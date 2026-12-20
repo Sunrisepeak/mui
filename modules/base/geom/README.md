@@ -21,11 +21,18 @@ closed flags and preserves the prior numeric operation order. This low-level
 operation requires valid input and a finite positive tolerance; use the shared
 validator at untrusted boundaries. Its existing 256-chord cap is an approximation
 policy, not a guaranteed error bound at arbitrary scales. Certified adaptive
-subdivision, generated-vertex provenance and 3D mesh conversion remain future work.
+flattening of paths, generated-vertex provenance and 3D mesh conversion remain future work.
 
 `ArcTable` (`:arc`) is a curve's length at even steps of its parameter, in the
 plane or in space, and the parameter back from a length: what moves a thing
 along a curve at the speed asked for (hanim's paths in the plane and in space).
+
+`sample_curve` and `sample_function` (`:sample`) take a curve of the plane to a
+polyline within a stated error: each chord split where the curve leaves it by more
+than the tolerance at its probes (a quarter, 0.38, the middle, three quarters),
+points gathered where it bends, broken where it is not finite or jumps (a pole,
+a gap, a step). Double precision in a fixed order: the same points everywhere
+(hanim.math's graphs).
 
 Rendering, rasterization and text outlines consume this contract; Hanim's
 `import_path` adapter captures its actual controls without polygonizing them.

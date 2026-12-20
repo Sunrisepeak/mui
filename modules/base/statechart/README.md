@@ -31,6 +31,8 @@ recording.seek(sc::flicks(0.5));        // idle: back is as exact as forward
 - **Time.** Instants and durations are flicks (`mlibs.time`): exact integers, so a run at an instant is the same on every machine.
 - **Recording.** A run's input timeline holds only its changes and a checkpoint every so many; a seek restores the nearest checkpoint and replays. With a retention (`keep`), what is older folds into one checkpoint, so a long-running application does not grow without bound; a seek before it is refused with its way out. A write before the latest change starts a new branch. Played forward, a seek's taken list is each frame's transitions.
 
+- **JSON** (the feature `json`, module `mlibs.statechart.json`): `read` takes a chart's structure from its JSON section and `write` gives it back as the same text again; every problem is a `statechart.format` error at its JSON pointer, line and column, with what to write instead. The kernel owns no kind of data: a domain's kind (hanim's `machine@1`) holds the section and reads it with this.
+
 It does not use `mlibs.simulation`'s timeline: that one steps at a fixed rate and records every step's input, while a chart's time is continuous (a dwell falls due between frames) and only its changes are recorded.
 
 ## Agent surface
@@ -39,7 +41,7 @@ A chart is data, and a run's state is values: its active states, when each was e
 
 ## Budget
 
-`Run::set`, `fire`, `send`, `advance` and a recording's `seek` allocate nothing once made (the allocation test counts); conditions evaluate on a fixed stack (nesting bounded at 16, checked when built).
+`Run::set`, `fire`, `send`, `advance` and a recording's `seek` allocate nothing once made (the allocation test counts); conditions evaluate on a fixed stack (nesting bounded at 16, checked when built). A frame's time is measured where a run is driven each frame, with hanim's machine in the common bench suite.
 
 ## Users
 

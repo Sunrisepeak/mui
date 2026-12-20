@@ -28,5 +28,15 @@ cxxflags = ["-fno-fast-math", "-ffp-contract=off"]  # a condition compares numbe
 [dependencies]
 mlibs.utils = { path = "../utils" }  # mlibs.time (exact instants), mlibs.error (refusals with their way out)
 
+[features]
+# A chart's structure read from and written to JSON (module mlibs.statechart.json): what a domain's kind of data holds.
+json = { sources = ["src/json/*.cppm", "src/json/*.cpp"] }
+
+[feature-deps.json]
+mlibs.json = { path = "../json" }
+
+[test]
+features = ["json"]  # tests/json_test.cpp
+
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"

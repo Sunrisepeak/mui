@@ -427,3 +427,26 @@ namespace mlibs::geom {
   };
   std::size_t nearest_by_search(std::span<const double> points, std::size_t dimensions, std::span<const double> query, std::span<Neighbour> out);
 }
+== mlibs.geom.outline
+export import mlibs.geom;
+namespace mlibs::geom {
+  enum class Combine2D : std::uint8_t { unite, subtract, intersect, exclude, };
+  struct OutlineOptions {
+    float tolerance = 1.0f / 64;
+    double grid = 1.0 / 4096;
+  };
+  struct Origin {
+    enum class Source : std::uint8_t { first, second, crossing };
+    Source source = Source::first;
+    std::size_t verb = 0;
+    double t = 0;
+    std::array<std::size_t, 4> ends{…};
+  };
+  struct Combined {
+    PathData path;
+    std::vector<Origin> origins;
+    std::vector<Origin> ends;
+  };
+  [[nodiscard]] std::expected<Combined, std::string> combine(PathView first, PathView second, Combine2D how, FillRule rule = FillRule::nonzero, OutlineOptions options = {…});
+  [[nodiscard]] double enclosed_area(PathView outline, FillRule rule = FillRule::nonzero);
+}

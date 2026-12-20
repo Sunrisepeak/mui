@@ -33,6 +33,11 @@ boolean = { sources = ["src/boolean/*.cppm", "src/boolean/native/*.cpp"] }
 # through mwrap's nanoflann, asked for by what searches (hanim's motion matching), for the same isolation.
 nearest = { sources = ["src/nearest/*.cppm", "src/nearest/native/*.cpp"] }
 
+# Outlines of the plane combined (src/outline/, `import mlibs.geom.outline;`): union, difference, intersection and
+# exclusive or under both fill rules, every point of the result traced to its source; Clipper2 (with its Z, a mark
+# a point carries) through mwrap's collection, for the same isolation.
+outline = { sources = ["src/outline/*.cppm", "src/outline/native/*.cpp"] }
+
 [feature-deps.boolean]
 mcpplibs.mwrap.manifold = "3.5.5.1"
 
@@ -40,8 +45,20 @@ mcpplibs.mwrap.manifold = "3.5.5.1"
 [feature-deps.nearest]
 mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap.git", rev = "3fb4999e0aba4275cc8756c6361f04f93199b74e", features = ["nanoflann"] }
 
+# The collection at its pull request's head until the wrap is released (mcpplibs/mwrap#58).
+[feature-deps.outline]
+mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap.git", rev = "3fb4999e0aba4275cc8756c6361f04f93199b74e", features = ["clipper2", "clipper2-usingz"] }
+
 [test]
-features = ["boolean", "nearest"]
+features = ["boolean", "nearest", "outline"]
+
+# Temporary, until mwrap's wraps are released and their compat descriptors are in mcpp-index (mcpplibs/mwrap#58):
+# compat.clipper2 is read from a checkout of mcpp-index's staging branch beside the repository (git clone --branch
+# mwrap-staging https://github.com/mcpplibs/mcpp-index.git ../.mcpp-staging/mcpp-index). It is read when this member
+# is what is built; a member that depends on it reads its own indices. Before the final CI round the wraps are
+# released and indexed, and this section comes out.
+[indices]
+compat = { path = "../../../../.mcpp-staging/mcpp-index" }
 
 [dependencies]
 mlibs.utils = { path = "../utils" }

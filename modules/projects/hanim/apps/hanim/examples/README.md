@@ -1,6 +1,6 @@
 # hanim.studio examples
 
-Twenty-two animations to take away: each a document (`<name>.animation.xdef.json`) composed from hanim's recipe library, checked and drawn by the tests (`studio_test`: each reads, opens, has an end and moves through it). Copy one, change its shapes and timings, check it with `hanim document.check --file …`, look at it with `hanim document.render --file … --out … --frames 8`. Each strip is that command's output.
+Twenty-three animations to take away: each a document (`<name>.animation.xdef.json`) composed from hanim's recipe library, checked and drawn by the tests (`studio_test`: each reads, opens, has an end and moves through it). Copy one, change its shapes and timings, check it with `hanim document.check --file …`, look at it with `hanim document.render --file … --out … --frames 8`. Each strip is that command's output.
 
 ### attention-button
 
@@ -127,6 +127,12 @@ Success: the disc pops in, the check is written along its outline, the disc puls
 A toast rises in, its icon pulses, it waits, and sinks away (`rise_in`, `pulse`, `wait`, `sink_out`).
 
 ![toast](media/toast.strip.png)
+
+### world-orbit
+
+A 3D stage behind the plane: a crate turns through four keys by squad (`turn_through`), a ball rises, whitens and shrinks (`place_to`, `color3_to`, `scale3_to`) beside a surface y = 0.15 sin 3x cos 3z and the axes, while the camera orbits (`camera_orbit`); the plane's caption stays over it (`world` with box, sphere, surface and axes nodes).
+
+![world-orbit](media/world-orbit.strip.png)
 
 ### typing-indicator
 

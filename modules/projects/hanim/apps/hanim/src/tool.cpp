@@ -258,8 +258,9 @@ void Documents::operate(std::string_view operation, const Request& request, Answ
     if (request["webp"] && (fps < 1 || fps > 120)) return wrong(answer, "`webp` takes frames a second, 1 … 120");
     const auto text = os::fs::read(*where);
     if (!text) return failed(answer, {{"", std::format("cannot read {}: {}", file, text.error().message())}});
-    const auto document = read(*text);
+    auto document = read(*text);
     if (!document) return failed(answer, document.error());
+    document->directory = where->parent_path();
     auto opened = Studio::open(*document);
     if (!opened) return failed(answer, opened.error());
 

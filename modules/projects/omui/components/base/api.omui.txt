@@ -2055,6 +2055,113 @@ namespace omui {
   };
   void register_liquid_glass_components();
 }
+== omui.ui.palette
+export import :commands;
+export import :keymap;
+export import :catalog_palette_contract;
+export import :view;
+== omui.ui.palette:commands
+namespace omui::palette {
+  struct Param {
+    std::string name, type, doc;
+    std::vector<std::string> values;
+    bool optional = false;
+  };
+  struct Command {
+    std::string id;
+    std::string source;
+    std::string operation;
+    std::string title;
+    std::string keywords;
+    std::vector<Param> params;
+    Effect effect = Effect::read;
+    bool person = false;
+    [[nodiscard]] bool asks() const noexcept;
+  };
+  struct Call {
+    std::string source, operation;
+    Value args;
+    std::string answer;
+  };
+  struct Outcome {
+    bool ok = true;
+    std::string text;
+    Value data;
+  };
+  using Runner = std::function<Outcome(const Call&)>;
+  class CommandSet {
+    void add_catalog(std::string source, std::span<const meng::agent::control::CatalogEntry> entries, Runner runner);
+    void add(Command command, Runner runner);
+    void remove(std::string_view source);
+    [[nodiscard]] const std::vector<Command>& commands() const noexcept;
+    [[nodiscard]] const Command* find(std::string_view id) const noexcept;
+    [[nodiscard]] std::vector<const Command*> match(std::string_view words) const;
+    [[nodiscard]] Outcome run(const Command& command, const Value& args, std::string_view answer) const;
+  };
+  [[nodiscard]] CommandSet& command_set(std::string_view name);
+  [[nodiscard]] std::expected<Value, std::string> read_argument(const Param& param, std::string_view text);
+}
+== omui.ui.palette:keymap
+namespace omui::palette {
+  struct Binding {
+    std::string keys;
+    std::string command;
+    std::string when;
+    std::string doc;
+    Chord chord;
+    std::string at;
+  };
+  struct Conflict {
+    std::string keys;
+    std::string when;
+    std::vector<std::string> commands, at;
+  };
+  class Keymap {
+    [[nodiscard]] static std::expected<Keymap, std::vector<std::string>> read(std::string_view json, std::string_view file = "keymap");
+    [[nodiscard]] std::string write() const;
+    void set_name(std::string name);
+    [[nodiscard]] const std::string& name() const noexcept;
+    bool add(std::string keys, std::string command, std::string when = {…}, std::string doc = {…});
+    [[nodiscard]] std::span<const Binding> bindings() const noexcept;
+    [[nodiscard]] std::vector<Conflict> conflicts() const;
+    [[nodiscard]] const Binding* find(Key key, Modifiers modifiers, std::span<const std::string> scopes = {…}) const noexcept;
+    [[nodiscard]] std::vector<std::string> keys_of(std::string_view command) const;
+    [[nodiscard]] Keymap overlaid(const Keymap& overlay) const;
+  };
+  [[nodiscard]] Keymap& keymap(std::string_view name);
+}
+== omui.ui.palette:view
+namespace omui {
+  class CatalogPalette : public CatalogPaletteContract<CatalogPalette> {
+    static constexpr bool overlay = true;
+    [[nodiscard]] Placement placement() const;
+    void mounted();
+    void prop_changed(CatalogPaletteProp p);
+    void style(const Theme& theme, mlibs::layout::Style& s) const;
+    [[nodiscard]] std::vector<Element> compose();
+    void paint(PaintContext& ctx) const;
+    bool on_event(EventContext& ctx, const InputEvent& e);
+    void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
+    [[nodiscard]] std::vector<spec::SemanticNode> virtual_items(std::string_view path) const;
+    [[nodiscard]] std::optional<spec::SemanticNode> virtual_item(std::string_view path, std::string_view key) const;
+    ActResult act_item(ActContext& ctx, std::string_view key, std::string_view action);
+    ActResult show(ActContext& ctx);
+    ActResult dismiss(ActContext& ctx);
+    ActResult set_query(ActContext& ctx, const Value& query);
+    ActResult back(ActContext& ctx);
+    ActResult next(ActContext& ctx);
+    ActResult previous(ActContext& ctx);
+    ActResult accept(ActContext& ctx);
+    ActResult reply(ActContext& ctx, const Value& text);
+    ActResult run(ActContext& ctx, const RunArgs& args);
+    ActResult run_confirmed(ActContext& ctx, const RunConfirmedArgs& args);
+    enum class Step : std::uint8_t { choosing, asking, confirming };
+    [[nodiscard]] Step step() const noexcept;
+    [[nodiscard]] std::vector<std::string> listed() const;
+    [[nodiscard]] const std::string& outcome() const noexcept;
+    [[nodiscard]] std::vector<std::string> conflicts() const;
+  };
+}
 == omui.ui.window
 export import omui.core;
 export import omui.view;

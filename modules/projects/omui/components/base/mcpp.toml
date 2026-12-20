@@ -51,6 +51,24 @@ openlifa.openmui = { path = "../../../../../spec" }  # its registry/: what the c
 # The files of tests/base/ are one program, run a file at a time: one link of the closure for all of them.
 [test]
 programs = "directory"
+features = ["palette"]
+
+# The palette (module omui.ui.palette, src/palette/): any catalog's operations as commands, and keymap@1. Not a
+# default: the catalogs' types (meng.agent.control) and the keymap's reader (mlibs.json, mlibs.xdef) stay out of
+# the closure of an application that wants only the base components.
+[features]
+palette = { sources = ["src/palette/*.cppm", "src/palette/*.cpp"] }
+
+[feature-deps.palette]
+mlibs.json          = { path = "../../../../base/json" }
+mlibs.xdef          = { path = "../../../../base/xdef" }  # a snapshot's format checked first (D-209)
+"meng.agent.control" = { path = "../../../magent/modules/control" }
+openlifa.openas     = "0.2.1"
+
+# The declared data kind this package owns (mlibs.xdef registry, D-209): keymap@1, key bindings as data, read by
+# the palette's `palette::Keymap`.
+[package.metadata.openmui.xdef]
+kinds = { keymap = 1 }
 
 [dev-dependencies]
 mlibs.text.harfbuzz = { path = "../../../../content/text/harfbuzz" }  # the shaper its tests draw text with (mlibs.text's slot)

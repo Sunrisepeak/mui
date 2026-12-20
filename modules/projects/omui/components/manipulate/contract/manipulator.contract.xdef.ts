@@ -15,7 +15,7 @@ export default defineContract({
         type: "any",
         default: [],
         bindable: true,
-        doc: "[{ id, name?, x, y, width, height, locked? }]: the boxes, in the node's own coordinates (the order is the stacking: the last is on top).",
+        doc: "[{ id, name?, x, y, width, height, locked? }]: the boxes, in the node's own coordinates (the order is the stacking: the last is on top); an id is letters, digits, `_`, `-` and `.`, at most 48.",
       },
       selected: { type: "list<string>", default: [], bindable: true, doc: "The ids of the boxes that are chosen." },
       frame: { type: "any", default: null, doc: "{ x, y, width, height }: a box the others snap to and `align` can align to (a page, an artboard); null: none." },
@@ -38,7 +38,7 @@ export default defineContract({
       released: { args: { what: "string", cancelled: "bool" }, doc: "The gesture ended (made its edit, or was cancelled: Escape, a refused edit)." },
     },
     actions: {
-      select: { effect: "reversible", args: { ids: "list<string>", add: "bool" }, doc: "Chooses the boxes with these ids (added to the chosen ones with `add`)." },
+      select: { effect: "reversible", args: { ids: "list<string>", add: "bool" }, doc: "Chooses the boxes with these ids (added to the chosen ones with `add`, else instead of them)." },
       select_all: { effect: "reversible", doc: "Chooses every box that is not locked." },
       select_in: {
         effect: "reversible",
@@ -53,17 +53,17 @@ export default defineContract({
         args: { items: "any", what: "string" },
         doc: "Gives boxes their new places: [{ id, x, y, width, height }], any of the four numbers left out keeping the box's own. Every edit is made of this, and its inverse is this.",
       },
-      move_by: { effect: "reversible", args: { dx: "f64", dy: "f64", ids: "list<string>" }, doc: "Moves the chosen boxes (or the ones named) by dx, dy; locked ones stay." },
-      set_bounds: { effect: "reversible", args: { id: "string", x: "f64", y: "f64", width: "f64", height: "f64" }, doc: "Gives one box its place and size, what is left out kept." },
+      move_by: { effect: "reversible", args: { dx: "f64", dy: "f64", ids: "list<string>" }, doc: "Moves the boxes named in `ids` (the chosen ones when it is empty) by dx, dy; locked ones stay." },
+      set_bounds: { effect: "reversible", args: { id: "string", x: "f64", y: "f64", width: "f64", height: "f64" }, doc: "Gives one box its place and size." },
       resize: {
         effect: "reversible",
         args: { handle: "string", dx: "f64", dy: "f64", keep_ratio: "bool", from_centre: "bool" },
-        doc: "Drags a handle (top_left, top, top_right, right, bottom_right, bottom, bottom_left, left) of the one chosen box by dx, dy, as a hand would, minus the snapping.",
+        doc: "Drags a handle (top_left, top, top_right, right, bottom_right, bottom, bottom_left, left) of the one chosen box by dx, dy as a hand would, minus the snapping; `keep_ratio` holds its proportions, `from_centre` mirrors the opposite edges.",
       },
       align: {
         effect: "reversible",
         args: { edge: "string", to: "string" },
-        doc: "Aligns the chosen boxes' left, centre_x, right, top, centre_y or bottom edge to the same of `to`: the \"selection\" (their union; the default for two or more) or the \"frame\" (the default for one).",
+        doc: "Aligns the chosen boxes' left, centre_x, right, top, centre_y or bottom edge to the same of `to`: the \"selection\" (their union), the \"frame\", or \"auto\": the selection for two or more, the frame for one.",
       },
       distribute: {
         effect: "reversible",

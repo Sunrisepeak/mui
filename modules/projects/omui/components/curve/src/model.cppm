@@ -52,7 +52,7 @@ struct Address {
     std::string curve;
     std::size_t key = 0;
     int         handle = 0;  // 1 or 2
-    friend bool operator==(const Address&, const Address&) noexcept = default;
+    friend bool operator==(const Address& a, const Address& b) noexcept { return a.kind == b.kind && a.curve == b.curve && a.key == b.key && a.handle == b.handle; }
 };
 [[nodiscard]] std::optional<Address> parse_address(std::string_view text);
 [[nodiscard]] std::string            address_of(const Address& address);

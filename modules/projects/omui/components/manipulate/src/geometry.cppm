@@ -11,7 +11,8 @@ export namespace omui::manipulate {
 
 struct Vec {
     double x = 0, y = 0;
-    friend bool operator==(const Vec&, const Vec&) noexcept = default;
+    // Written out: GCC 16.1 crashes on a defaulted comparison here once an importer uses it.
+    friend bool operator==(const Vec& a, const Vec& b) noexcept { return a.x == b.x && a.y == b.y; }
 };
 
 struct Box {
@@ -27,7 +28,7 @@ struct Box {
     [[nodiscard]] bool encloses(const Box& other) const noexcept {
         return other.x >= x && other.y >= y && other.right() <= right() && other.bottom() <= bottom();
     }
-    friend bool operator==(const Box&, const Box&) noexcept = default;
+    friend bool operator==(const Box& a, const Box& b) noexcept { return a.x == b.x && a.y == b.y && a.width == b.width && a.height == b.height; }
 };
 
 // What a box is: an id the editor knows it by, its place, and whether it may move at all.
@@ -75,7 +76,7 @@ struct Line {
     double      at = 0;
     double      from = 0, to = 0;
     std::string source;        // the id of the item it is an edge or centre of; "frame"; "guide"
-    friend bool operator==(const Line&, const Line&) noexcept = default;
+    friend bool operator==(const Line& a, const Line& b) noexcept { return a.axis == b.axis && a.at == b.at && a.from == b.from && a.to == b.to && a.source == b.source; }
 };
 
 struct Targets {
@@ -89,7 +90,7 @@ struct Targets {
 struct Guide {
     Axis   axis = Axis::x;
     double at = 0, from = 0, to = 0;
-    friend bool operator==(const Guide&, const Guide&) noexcept = default;
+    friend bool operator==(const Guide& a, const Guide& b) noexcept { return a.axis == b.axis && a.at == b.at && a.from == b.from && a.to == b.to; }
 };
 
 struct Snapped {
@@ -113,7 +114,7 @@ enum class Align : std::uint8_t { left, centre_x, right, top, centre_y, bottom }
 struct Change {
     std::string id;
     Box         box;
-    friend bool operator==(const Change&, const Change&) noexcept = default;
+    friend bool operator==(const Change& a, const Change& b) noexcept { return a.id == b.id && a.box == b.box; }
 };
 
 // Each unlocked item's box moved so that its edge (or centre) is at the one of `to`; the items that already are, and

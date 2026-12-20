@@ -1,12 +1,13 @@
 == omui.ui.manipulate
 export import :geometry;
+export import :items;
 export import :manipulator_contract;
 export import :view;
 == omui.ui.manipulate:geometry
 namespace omui::manipulate {
   struct Vec {
     double x = 0, y = 0;
-    friend bool operator==(const Vec&, const Vec&) noexcept = default;
+    friend bool operator==(const Vec& a, const Vec& b) noexcept;
   };
   struct Box {
     double x = 0, y = 0, width = 0, height = 0;
@@ -17,7 +18,7 @@ namespace omui::manipulate {
     [[nodiscard]] bool contains(Vec point) const noexcept;
     [[nodiscard]] bool intersects(const Box& other) const noexcept;
     [[nodiscard]] bool encloses(const Box& other) const noexcept;
-    friend bool operator==(const Box&, const Box&) noexcept = default;
+    friend bool operator==(const Box& a, const Box& b) noexcept;
   };
   struct Item {
     std::string id;
@@ -48,7 +49,7 @@ namespace omui::manipulate {
     double at = 0;
     double from = 0, to = 0;
     std::string source;
-    friend bool operator==(const Line&, const Line&) noexcept = default;
+    friend bool operator==(const Line& a, const Line& b) noexcept;
   };
   struct Targets {
     std::vector<Line> lines;
@@ -58,7 +59,7 @@ namespace omui::manipulate {
   struct Guide {
     Axis axis = Axis::x;
     double at = 0, from = 0, to = 0;
-    friend bool operator==(const Guide&, const Guide&) noexcept = default;
+    friend bool operator==(const Guide& a, const Guide& b) noexcept;
   };
   struct Snapped {
     Box box;
@@ -73,7 +74,7 @@ namespace omui::manipulate {
   struct Change {
     std::string id;
     Box box;
-    friend bool operator==(const Change&, const Change&) noexcept = default;
+    friend bool operator==(const Change& a, const Change& b) noexcept;
   };
   [[nodiscard]] std::vector<Change> align(std::span<const Item> items, Align edge, const Box* to = nullptr);
   enum class Spread : std::uint8_t { gaps, centres };
@@ -81,6 +82,13 @@ namespace omui::manipulate {
   enum class Marquee : std::uint8_t { touch, contain };
   [[nodiscard]] std::vector<std::string> inside(std::span<const Item> items, const Box& marquee, Marquee mode = Marquee::touch);
   [[nodiscard]] Box between(Vec a, Vec b) noexcept;
+}
+== omui.ui.manipulate:items
+namespace omui::manipulate {
+  [[nodiscard]] std::expected<std::vector<Item>, std::string> read_items(const Value& items);
+  [[nodiscard]] Value write_items(std::span<const Item> items);
+  [[nodiscard]] Value write_change(std::string_view id, const Box& box);
+  [[nodiscard]] Value write_changes(std::span<const Change> changes);
 }
 == omui.ui.manipulate:view
 namespace omui {

@@ -12,5 +12,6 @@
 export module omui.ui.manipulate;
 
 export import :geometry;
+export import :items;
 export import :manipulator_contract;
 export import :view;

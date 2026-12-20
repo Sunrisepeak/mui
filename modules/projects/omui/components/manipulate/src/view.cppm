@@ -7,6 +7,7 @@ import omui.view;
 import mrender.vector;
 import omui.ui.base;
 import :geometry;
+import :items;
 import :manipulator_contract;
 
 export namespace omui {
@@ -94,7 +95,6 @@ private:
     Gesture                       gesture_;
     std::optional<std::string>    hovered_;
     mutable Size                  drawn_{};
-    mutable std::vector<parts::Label> names_;
 };
 
 }  // namespace omui

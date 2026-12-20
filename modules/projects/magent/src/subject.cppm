@@ -56,6 +56,7 @@ export module meng.agent:subject;
 import std;
 import openas;
 import meng.agent.control;
+import :approvals;
 import :changes;
 import :claims;
 import :design;
@@ -172,6 +173,12 @@ struct SessionOptions {
     // claim over (the design 2026-12-20 §13.2).
     std::shared_ptr<Claims> claims;
     std::function<double()> clock;
+    // Requests that ask a person first, waiting for an answer without blocking (meng.agent:approvals). None: such a
+    // request is answered needs-answer, to be sent again with the person's answer.
+    std::shared_ptr<Approvals> approvals;
+    // Each agent's own level (policy@1's `agents`), narrowing what the access allows it: shared with whoever sets
+    // them (Meng Studio's workbench.policy.set). None: the access alone decides.
+    std::shared_ptr<meng::agent::control::Levels> levels;
     // The conversation's latest data record, as it was sent: what `{"$last": pointer}` reads. None: the
     // session's own. A host that makes a session for each request of one connection gives them the same
     // one, so a request there takes a value from the answer before it as anywhere else.
@@ -225,6 +232,12 @@ private:
     SessionOptions               options_;
     std::shared_ptr<std::string> last_;  // the latest data record of this conversation, as it was sent
     bool                         reverting_ = false;  // sending an `undo`'s request: its batch takes another back
+    std::shared_ptr<Pending>     open_;               // the transaction under way, if one
+    // `begin`, `commit`, `discard`; `approvals`, `approve`.
+    void transaction_request(const Request& request, Answer& answer);
+    void approvals_request(const Request& request, Answer& answer);
+    // The transaction's changes taken back, in reverse, but where another has written since. Answers how many.
+    std::size_t roll_back(Pending& pending);
 };
 
 // A conversation over lines (a pipe, a file, a terminal): each line of `in` a request, each record of its

@@ -1,4 +1,5 @@
 == meng.agent
+export import :approvals;
 export import :changes;
 export import :claims;
 export import :design;
@@ -46,6 +47,29 @@ namespace meng::agent::session {
     [[nodiscard]] static std::expected<Session, std::string> load(const std::filesystem::path& file);
   };
 }
+== meng.agent:approvals
+namespace meng::agent {
+  struct Approval {
+    std::uint64_t id = 0;
+    std::string subject, operation;
+    std::string request;
+    openas::Actor actor{…};
+    openas::Effect effect = openas::Effect::read;
+    std::string basis;
+    enum class State : std::uint8_t { waiting, granted, refused, used } state = State::waiting;
+    std::string scope;
+    std::string by;
+  };
+  [[nodiscard]] std::string_view state_name(Approval::State state) noexcept;
+  [[nodiscard]] std::string json_of(const Approval& approval);
+  class Approvals {
+    std::uint64_t ask(Approval approval);
+    [[nodiscard]] std::vector<Approval> list(std::string_view actor = {…}, bool waiting = false) const;
+    std::expected<Approval, std::string> answer(std::uint64_t id, bool yes, std::string_view scope, std::string_view by);
+    [[nodiscard]] bool admits(std::optional<std::uint64_t> id, std::string_view actor, std::string_view operation);
+    void stop(std::string_view by);
+  };
+}
 == meng.agent:changes
 namespace meng::agent {
   struct Delta {
@@ -60,8 +84,16 @@ namespace meng::agent {
     std::uint64_t fact = 0;
     std::uint64_t batch = 0;
     bool undone = false;
+    bool reviewed = false;
   };
   [[nodiscard]] std::string json_of(const Delta& delta);
+  struct Pending {
+    std::string actor;
+    std::vector<Delta> deltas;
+    std::vector<std::string> undos;
+    std::uint64_t since = 0;
+    std::string taken_by;
+  };
   class Changes {
     explicit Changes(std::size_t capacity = 4096) : capacity_(capacity);
     std::uint64_t publish(std::vector<Delta> batch);
@@ -78,6 +110,11 @@ namespace meng::agent {
     [[nodiscard]] std::optional<Delta> since_by_other(std::uint64_t batch, std::string_view actor) const;
     void mark_undone(std::uint64_t batch);
     void mark_reverting(std::uint64_t batch);
+    void open(const std::shared_ptr<Pending>& pending);
+    void take_over(std::string_view subject, std::string_view address, std::string_view property, std::string_view by);
+    std::size_t review(std::optional<std::uint64_t> batch, std::string_view subject, std::string_view at);
+    void take_over_all(std::string_view by);
+    [[nodiscard]] bool changed_by_other_since(std::uint64_t since, std::string_view actor, std::string_view subject, std::string_view address, std::string_view property) const;
   };
 }
 == meng.agent:claims
@@ -507,6 +544,8 @@ namespace meng::agent {
     std::shared_ptr<Changes> changes;
     std::shared_ptr<Claims> claims;
     std::function<double()> clock;
+    std::shared_ptr<Approvals> approvals;
+    std::shared_ptr<meng::agent::control::Levels> levels;
     std::shared_ptr<std::string> last;
     bool command_line = false;
   };

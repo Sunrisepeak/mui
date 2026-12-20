@@ -370,6 +370,17 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     // `changes`, `undo`: the book of changes, by address; a participant's own last change taken back.
     if (request.op == "changes") return changes_request(request, answer);
     if (request.op == "claim" || request.op == "release") return claim_request(request, answer, request.op == "release");
+    if (request.op == "begin" || request.op == "commit" || request.op == "discard") return transaction_request(request, answer);
+    if (request.op == "approvals" || request.op == "approve") return approvals_request(request, answer);
+    if (request.op == "review") {
+        if (options_.actor.kind != openas::Kind::person)
+            return answer.fail(openas::error_code::refused, "a person reviews what agents changed; an agent reads `changes`", openas::exit_code::failed);
+        const auto batch = request["batch"].integer();
+        const std::size_t marked = options_.changes->review(batch ? std::optional<std::uint64_t>(static_cast<std::uint64_t>(*batch)) : std::nullopt,
+                                                            request["subject"].text().value_or(""), request["at"].text().value_or(""));
+        answer.data(std::format(R"({{"reviewed":{}}})", marked));
+        return answer.result();
+    }
     if (request.op == "undo") return undo_request(request, answer);
     // `find`: what answers an intent, across the subjects.
     if (request.op == "find") {
@@ -493,6 +504,14 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         answer_design(designed->name(), *designed->design(), request, answer);
         return;
     }
+    // A transaction a person took over: dropped (nothing of it left), and this request answered with why.
+    if (open_ && !open_->taken_by.empty()) {
+        const auto pending = std::exchange(open_, nullptr);
+        const std::size_t taken = roll_back(*pending);
+        return answer.fail(openas::error_code::refused,
+                           std::format("your transaction was taken over by {}: its {} change(s) were taken back and nothing of it is left; begin again", pending->taken_by, taken),
+                           openas::exit_code::failed, ways({way_out("what changed since", std::format(R"({{"op":"changes","since":{}}})", pending->since))}));
+    }
     // An operation, by its whole name in a subject's catalog.
     Subject* subject = nullptr;
     const meng::agent::control::CatalogEntry* found = nullptr;
@@ -546,9 +565,35 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         // it can do; what it does this time is decided where it runs, by the same access. Here it is decided as
         // an operation that may be asked at all.
         const openas::Effect effect = found->delegated ? openas::Effect::read : found->operation.effect;
-        const auto decided = options_.access->decide_with_basis(request.op, effect, found->operation.person, options_.actor, options_.session.get(), request.op);
-        const openas::Decision decision = decided.decision;
+        auto decided = options_.access->decide_with_basis(request.op, effect, found->operation.person, options_.actor, options_.session.get(), request.op);
+        // The agent's own level, where one is set, narrows what the access allows (never widens it).
+        if (options_.levels)
+            if (const auto own = options_.levels->agents.find(openas::short_form(options_.actor)); own != options_.levels->agents.end()) {
+                const meng::agent::control::Access narrowed(meng::agent::control::policy_of(own->second, options_.levels->merges));
+                const auto second = narrowed.decide_with_basis(request.op, effect, found->operation.person, options_.actor, nullptr, request.op);
+                const auto rank = [](openas::Decision one) { return one == openas::Decision::refuse ? 2 : one == openas::Decision::ask ? 1 : 0; };
+                if (rank(second.decision) > rank(decided.decision))
+                    decided = {.decision = second.decision, .basis = std::format("the agent's own level {}: {}", meng::agent::control::level_name(own->second), second.basis)};
+            }
+        openas::Decision decision = decided.decision;
         basis = decided.basis;
+        // Asked first: with a book of approvals, queued (the agent goes on) — or run, approved.
+        if (decision == openas::Decision::ask && options_.approvals) {
+            const auto approval = request["approval"].integer();
+            if (options_.approvals->admits(approval ? std::optional<std::uint64_t>(static_cast<std::uint64_t>(*approval)) : std::nullopt, openas::short_form(options_.actor), request.op)) {
+                decision = openas::Decision::run;
+                basis += approval ? std::format("; approved ({})", *approval) : std::string("; approved from now on");
+            } else {
+                const std::uint64_t id = options_.approvals->ask({.id = 0, .subject = std::string(subject->name()), .operation = request.op, .request = std::string(line),
+                                                                  .actor = options_.actor, .effect = found->operation.effect, .basis = basis, .state = {}, .scope = {}, .by = {}});
+                answer.data(std::format(R"({{"pending":{}}})", id));
+                fail(found->operation.effect, openas::error_code::needs_answer,
+                     std::format("`{}` ({}) waits for its person's answer: approval {}. Go on with other work; send it again with \"approval\":{} once it is granted",
+                                 request.op, openas::name(found->operation.effect), id, id),
+                     openas::exit_code::needs_answer, ways({way_out("whether it is answered", std::format(R"({{"op":"approvals","approval":{}}})", id))}));
+                return;
+            }
+        }
         if (decision == openas::Decision::refuse) {
             // What is declared is described whatever is allowed: an agent sees what else there is (a reading, a preview).
             fail(found->operation.effect, openas::error_code::refused, std::format("`{}` is not allowed here: {}", request.op, basis), openas::exit_code::failed,
@@ -623,17 +668,24 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     const bool changes = found->operation.effect != openas::Effect::read;
     const std::uint64_t number = changes ? options_.facts->reserve() : 0;
     answer.fact(number);
-    answer.ended([facts = options_.facts, changes, subject, book = options_.changes, noted = answer.noted(), reverting = reverting_,
+    answer.ended([facts = options_.facts, changes, subject, book = options_.changes, noted = answer.noted(), reverting = reverting_, pending = open_,
                   fact = Fact{.id = number, .subject = std::string(subject->name()), .operation = decided.op, .effect = found->operation.effect, .actor = decided.actor, .outcome = {},
                               .text = {}, .request = std::string(line), .at = {}, .basis = basis}](std::string_view code, std::string_view text) mutable {
-        // What it changed, by address, as one batch: published once it is done.
+        // What it changed, by address: held back in a transaction under way, else published as one batch.
         if (code.empty() && !noted->changes.empty()) {
             std::vector<Delta> batch;
-            for (const auto& change : noted->changes)
+            for (const auto& change : noted->changes) {
                 batch.push_back({.cursor = 0, .subject = fact.subject, .address = change.address, .property = change.property, .kind = change.kind, .value = change.value,
                                  .undo = noted->undo, .actor = fact.actor, .fact = fact.id, .batch = 0, .undone = false});
-            const std::uint64_t published = book->publish(std::move(batch));
-            if (reverting) book->mark_reverting(published);
+                if (fact.actor.kind == openas::Kind::person) book->take_over(fact.subject, change.address, change.property, openas::format(fact.actor));
+            }
+            if (pending) {
+                std::ranges::move(batch, std::back_inserter(pending->deltas));
+                if (!noted->undo.empty()) pending->undos.push_back(noted->undo);
+            } else {
+                const std::uint64_t published = book->publish(std::move(batch));
+                if (reverting) book->mark_reverting(published);
+            }
         }
         if (!changes && code.empty()) return;
         fact.outcome = code.empty() ? std::string("done") : std::string(code);
@@ -700,6 +752,88 @@ void SubjectSession::claim_request(const Request& request, Answer& answer, bool 
     answer.result();
 }
 
+std::size_t SubjectSession::roll_back(Pending& pending) {
+    std::size_t taken = 0;
+    reverting_ = true;
+    for (std::size_t index = pending.undos.size(); index-- > 0;) {
+        // Where another wrote since, theirs stays.
+        const auto touched = std::ranges::any_of(pending.deltas, [&](const Delta& delta) {
+            return delta.undo == pending.undos[index] &&
+                   options_.changes->changed_by_other_since(pending.since, pending.actor, delta.subject, delta.address, delta.property);
+        });
+        if (touched) continue;
+        request(pending.undos[index], [&](std::string_view record) {
+            if (record.contains("\"kind\":\"result\"") && record.contains("\"exitCode\":0")) ++taken;
+        });
+    }
+    reverting_ = false;
+    return taken;
+}
+
+void SubjectSession::transaction_request(const Request& request, Answer& answer) {
+    if (request.op == "begin") {
+        if (open_)
+            return answer.fail(openas::error_code::refused, "a transaction is under way here: `commit` or `discard` it first", openas::exit_code::failed,
+                               ways({way_out("commit it", R"({"op":"commit"})"), way_out("drop it", R"({"op":"discard"})")}));
+        open_ = std::make_shared<Pending>(Pending{.actor = openas::short_form(options_.actor), .deltas = {}, .undos = {}, .since = options_.changes->last(), .taken_by = {}});
+        options_.changes->open(open_);
+        answer.data(std::format(R"({{"since":{}}})", open_->since));
+        return answer.result();
+    }
+    if (!open_)
+        return answer.fail(openas::error_code::not_found, "no transaction is under way here", openas::exit_code::failed, ways({way_out("begin one", R"({"op":"begin"})")}));
+    const auto pending = std::exchange(open_, nullptr);
+    if (request.op == "discard" || !pending->taken_by.empty()) {
+        const std::size_t taken = roll_back(*pending);
+        if (request.op == "discard") {
+            answer.data(std::format(R"({{"discarded":{}}})", taken));
+            return answer.result();
+        }
+        return answer.fail(openas::error_code::refused, std::format("taken over by {}: its {} change(s) were taken back and nothing of it is left", pending->taken_by, taken));
+    }
+    // One batch, one edit in the history: taken back by its requests in reverse.
+    std::string undo = "[";
+    for (std::size_t index = pending->undos.size(); index-- > 0;) undo += std::format("{}{}", undo.size() > 1 ? "," : "", pending->undos[index]);
+    undo += "]";
+    for (Delta& delta : pending->deltas) delta.undo = undo;
+    const std::size_t count = pending->deltas.size();
+    const std::uint64_t batch = options_.changes->publish(std::move(pending->deltas));
+    answer.data(std::format(R"({{"committed":{},"batch":{}}})", count, batch));
+    answer.result();
+}
+
+void SubjectSession::approvals_request(const Request& request, Answer& answer) {
+    if (!options_.approvals)
+        return answer.fail(openas::error_code::not_found, "nothing here waits for a person's answer: a request that asks is answered needs-answer", openas::exit_code::failed);
+    Approvals& book = *options_.approvals;
+    if (request.op == "approvals") {
+        // An agent reads its own; a person reads them all.
+        const std::string whose = options_.actor.kind == openas::Kind::person ? std::string() : openas::short_form(options_.actor);
+        std::string out = "{\"approvals\":[";
+        bool comma = false;
+        for (const Approval& approval : book.list(whose, request["waiting"].boolean().value_or(false))) {
+            if (const auto only = request["approval"].integer(); only && static_cast<std::uint64_t>(*only) != approval.id) continue;
+            out += (comma ? "," : "") + json_of(approval);
+            comma = true;
+        }
+        answer.data(out + "]}");
+        return answer.result();
+    }
+    // `approve`: a person's answer alone (S-10).
+    if (options_.actor.kind != openas::Kind::person)
+        return answer.fail(openas::error_code::refused, "only a person answers an approval: an agent reads them (`approvals`) and goes on with other work", openas::exit_code::failed,
+                           ways({way_out("yours, and whether they are answered", R"({"op":"approvals"})")}));
+    const auto id = request["approval"].integer();
+    const std::string said = request["answer"].text().value_or("");
+    const std::string scope = request["scope"].text().value_or("once");
+    if (!id || (said != "yes" && said != "no") || (scope != "once" && scope != "session" && scope != "always"))
+        return answer.fail(openas::error_code::invalid_argument, "`approve` takes `approval` (its number), `answer` (yes or no) and `scope` (once, session, always)");
+    const auto answered = book.answer(static_cast<std::uint64_t>(*id), said == "yes", scope, openas::format(options_.actor));
+    if (!answered) return answer.fail(openas::error_code::not_found, answered.error());
+    answer.data(json_of(*answered));
+    answer.result();
+}
+
 void SubjectSession::changes_request(const Request& request, Answer& answer) {
     const auto since = static_cast<std::uint64_t>(std::max<std::int64_t>(0, request["since"].integer().value_or(0)));
     const auto limit = static_cast<std::size_t>(std::clamp<std::int64_t>(request["limit"].integer().value_or(200), 1, 1000));
@@ -733,14 +867,24 @@ void SubjectSession::undo_request(const Request&, Answer& answer) {
     if (first.undo.empty())
         return answer.fail(openas::error_code::refused, std::format("`{}`'s change (fact {}) does not say how it is taken back", first.subject, first.fact), openas::exit_code::failed,
                            ways({way_out("the operation's own undo, in its description", std::format(R"({{"op":"log","subject":{}}})", json_text(first.subject)))}));
-    // The request that takes it back, sent as this participant's — decided and recorded as any.
-    bool done = false;
+    // The request that takes it back (a transaction's: its requests, in order), sent as this participant's.
+    std::vector<std::string> lines{first.undo};
+    if (first.undo.starts_with('['))
+        if (auto list = mlibs::json::Document::parse(first.undo, "undo")) {
+            lines.clear();
+            for (const auto& item : list->root().items()) lines.push_back(item.dump());
+        }
+    bool done = true;
     std::string said;
     reverting_ = true;
-    request(first.undo, [&](std::string_view record) {
-        if (record.contains("\"kind\":\"result\"")) done = record.contains("\"exitCode\":0");
-        if (record.contains("\"kind\":\"error\"")) said = std::string(record);
-    });
+    for (const std::string& line : lines) {
+        bool one = false;
+        request(line, [&](std::string_view record) {
+            if (record.contains("\"kind\":\"result\"")) one = record.contains("\"exitCode\":0");
+            if (record.contains("\"kind\":\"error\"")) said = std::string(record);
+        });
+        done = done && one;
+    }
     reverting_ = false;
     if (!done) return answer.fail(openas::error_code::failed, std::format("taking back fact {} failed: {}", first.fact, said));
     book.mark_undone(first.batch);

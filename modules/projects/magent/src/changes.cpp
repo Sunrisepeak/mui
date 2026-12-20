@@ -10,7 +10,8 @@ std::string json_of(const Delta& delta) {
     std::string out = std::format(R"({{"cursor":{},"subject":{},"address":{},"property":{},"kind":{})", delta.cursor, json_text(delta.subject), json_text(delta.address),
                                   json_text(delta.property), json_text(delta.kind));
     if (!delta.value.empty()) out += std::format(",\"value\":{}", delta.value);
-    return out + std::format(R"(,"by":{},"fact":{},"batch":{}{}}})", json_text(openas::short_form(delta.actor)), delta.fact, delta.batch, delta.undone ? ",\"undone\":true" : "");
+    return out + std::format(R"(,"by":{},"fact":{},"batch":{}{},"reviewed":{}}})", json_text(openas::short_form(delta.actor)), delta.fact, delta.batch,
+                             delta.undone ? ",\"undone\":true" : "", delta.reviewed || delta.actor.kind == openas::Kind::person);
 }
 
 namespace {
@@ -87,5 +88,46 @@ void Changes::mark_undone(std::uint64_t batch) {
 }
 
 void Changes::mark_reverting(std::uint64_t batch) { reverting_.insert(batch); }
+
+void Changes::open(const std::shared_ptr<Pending>& pending) {
+    std::erase_if(open_, [](const std::weak_ptr<Pending>& one) { return one.expired(); });
+    open_.push_back(pending);
+}
+
+void Changes::take_over(std::string_view subject, std::string_view address, std::string_view property, std::string_view by) {
+    const auto parsed = openas::parse(by);
+    const std::string taker = parsed ? openas::short_form(*parsed) : std::string(by);
+    for (const auto& weak : open_)
+        if (const auto pending = weak.lock(); pending && pending->taken_by.empty() && pending->actor != taker)
+            for (const Delta& delta : pending->deltas)
+                if (delta.subject == subject && delta.address == address && (delta.property.empty() || property.empty() || delta.property == property)) {
+                    pending->taken_by = std::string(by);
+                    break;
+                }
+}
+
+std::size_t Changes::review(std::optional<std::uint64_t> batch, std::string_view subject, std::string_view at) {
+    std::size_t marked = 0;
+    for (Delta& delta : kept_) {
+        if (delta.reviewed || delta.actor.kind == openas::Kind::person) continue;
+        if (batch ? delta.batch != *batch : ((!subject.empty() && delta.subject != subject) || !in_place(delta.address, at))) continue;
+        delta.reviewed = true;
+        ++marked;
+    }
+    return marked;
+}
+
+void Changes::take_over_all(std::string_view by) {
+    for (const auto& weak : open_)
+        if (const auto pending = weak.lock(); pending && pending->taken_by.empty()) pending->taken_by = std::string(by);
+}
+
+bool Changes::changed_by_other_since(std::uint64_t since, std::string_view actor, std::string_view subject, std::string_view address, std::string_view property) const {
+    for (const Delta& delta : kept_)
+        if (delta.cursor > since && openas::short_form(delta.actor) != actor && delta.subject == subject && delta.address == address &&
+            (delta.property.empty() || property.empty() || delta.property == property))
+            return true;
+    return false;
+}
 
 }  // namespace meng::agent

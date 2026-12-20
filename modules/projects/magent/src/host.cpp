@@ -52,6 +52,14 @@ constexpr std::string_view session_tools[][3] = {
     {"claim", "Hold a place while you work on it (others' writes there wait), or list who holds what",
      R"({"type":"object","properties":{"subject":{"type":"string"},"at":{"type":"string"},"property":{"type":"string"},"intent":{"type":"string"},"seconds":{"type":"number"},"list":{"type":"boolean"}}})"},
     {"release", "Let go of a place you hold", R"({"type":"object","properties":{"subject":{"type":"string"},"at":{"type":"string"},"property":{"type":"string"}}})"},
+    {"begin", "Begin a transaction: your changes apply as they come and are committed as one edit (or discarded, leaving nothing)", R"({"type":"object","properties":{}})"},
+    {"commit", "Commit your transaction: one edit in the history", R"({"type":"object","properties":{}})"},
+    {"discard", "Drop your transaction: its changes taken back", R"({"type":"object","properties":{}})"},
+    {"approvals", "Requests waiting for a person's answer: yours, or all for a person", R"({"type":"object","properties":{"approval":{"type":"integer"},"waiting":{"type":"boolean"}}})"},
+    {"review", "A person marks what agents changed as looked at: a batch, or everything under an address",
+     R"({"type":"object","properties":{"batch":{"type":"integer"},"subject":{"type":"string"},"at":{"type":"string"}}})"},
+    {"approve", "A person's answer to an approval: yes or no, once, for the session or always",
+     R"({"type":"object","properties":{"approval":{"type":"integer"},"answer":{"type":"string","enum":["yes","no"]},"scope":{"type":"string","enum":["once","session","always"]}}})"},
 };
 
 // The first data record's `data` of an answer.

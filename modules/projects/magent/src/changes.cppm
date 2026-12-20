@@ -31,10 +31,22 @@ struct Delta {
     std::uint64_t fact = 0;    // the fact its request is on record as
     std::uint64_t batch = 0;   // the batch it came in: what one request (or one transaction) changed
     bool undone = false;       // taken back since
+    bool reviewed = false;     // a person looked at it (an agent's change; a person's is reviewed as it is made)
 };
 
 // A change as JSON, what `changes` answers.
 [[nodiscard]] std::string json_of(const Delta& delta);
+
+// A transaction under way (`begin` … `commit`): its changes are applied as they come but held back from the book,
+// published as one batch when committed, taken back in reverse when discarded — or when a person writes one of its
+// places meanwhile (taken over: `taken_by` names them).
+struct Pending {
+    std::string actor;               // short form
+    std::vector<Delta> deltas;
+    std::vector<std::string> undos;  // each change's request that takes it back, in the order made
+    std::uint64_t since = 0;         // the book's cursor when it began
+    std::string taken_by;
+};
 
 class Changes {
 public:
@@ -65,12 +77,23 @@ public:
     void mark_undone(std::uint64_t batch);
     // A batch that takes another back: not itself taken back by `undo`.
     void mark_reverting(std::uint64_t batch);
+    // A transaction opened: kept (weakly) so that a person's write can take it over.
+    void open(const std::shared_ptr<Pending>& pending);
+    // A person's write at a place: every open transaction of another actor that changed it is taken over.
+    void take_over(std::string_view subject, std::string_view address, std::string_view property, std::string_view by);
+    // An agent's changes marked as looked at by a person: one batch, or all under an address of a subject. How many.
+    std::size_t review(std::optional<std::uint64_t> batch, std::string_view subject, std::string_view at);
+    // Every open transaction taken over (`stop`): each is dropped at its owner's next request.
+    void take_over_all(std::string_view by);
+    // Whether another than `actor` changed this place after `since` (what a transaction's rollback leaves alone).
+    [[nodiscard]] bool changed_by_other_since(std::uint64_t since, std::string_view actor, std::string_view subject, std::string_view address, std::string_view property) const;
 
 private:
     std::size_t capacity_;
     std::uint64_t last_ = 0, batches_ = 0;
     std::deque<Delta> kept_;
     std::set<std::uint64_t> reverting_;
+    std::vector<std::weak_ptr<Pending>> open_;
 };
 
 }  // namespace meng::agent

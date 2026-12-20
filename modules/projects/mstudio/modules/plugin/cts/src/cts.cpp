@@ -146,15 +146,17 @@ std::string example_of(const control::CatalogEntry& entry) {
     return std::format(R"({{"op":{}}})", agent::json_text(entry.operation.name));
 }
 
-// Every element of a view document's tree with its id ("" when it has none) and where it is.
-void elements(const mlibs::json::Node& node, std::string_view pointer, std::vector<std::pair<std::string, std::string>>& out) {
+// Every element of a view document's tree with its id ("" when it has none) and where it is. An element a loop's
+// body holds is named by its row's key (view documents' own rule: it has no id of its own), as `{key}`.
+void elements(const mlibs::json::Node& node, std::string_view pointer, std::vector<std::pair<std::string, std::string>>& out, bool keyed = false) {
     if (node.is_object()) {
-        if (node["type"].is_string()) out.emplace_back(node["id"].text().value_or(""), std::string(pointer));
+        if (node["type"].is_string()) out.emplace_back(keyed ? std::string("{key}") : node["id"].text().value_or(""), std::string(pointer));
+        const bool loop = node["for"].is_string();
         for (const auto& [key, member] : node.members())
-            if (key != "props" && key != "on" && key != "animate") elements(member, std::format("{}/{}", pointer, key), out);
+            if (key != "props" && key != "on" && key != "animate") elements(member, std::format("{}/{}", pointer, key), out, loop && key == "body");
     } else if (node.is_array()) {
         const auto items = node.items();
-        for (std::size_t index = 0; index < items.size(); ++index) elements(items[index], std::format("{}/{}", pointer, index), out);
+        for (std::size_t index = 0; index < items.size(); ++index) elements(items[index], std::format("{}/{}", pointer, index), out, keyed);
     }
 }
 
@@ -394,7 +396,7 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                          for (const auto& [id, pointer] : found_ids) {
                              ++nodes;
                              check.that(!id.empty(), std::format("`{}` {}: a node of an interface has an explicit id", view, pointer));
-                             if (!id.empty()) check.that(seen.insert(id).second, std::format("`{}` {}: the id `{}` is there twice", view, pointer, id));
+                             if (!id.empty() && id != "{key}") check.that(seen.insert(id).second, std::format("`{}` {}: the id `{}` is there twice", view, pointer, id));
                          }
                      }
                      check.evidence("nodes", std::to_string(nodes));
@@ -527,7 +529,7 @@ std::string report(const mlibs::cts::Tally& tally, const std::filesystem::path& 
     std::string out;
     std::string plugin;
     for (const mlibs::cts::Tally::Entry& entry : tally.cases) {
-        plugin = entry.subject;
+        if (plugin.empty()) plugin = entry.subject;  // the plugin's own cases come first
         std::string failures, missing, evidence;
         for (const mlibs::cts::Failure& failure : entry.failures)
             failures += std::format("{}{{\"where\":{},\"why\":{}}}", failures.empty() ? "" : ",", agent::json_text(failure.where), agent::json_text(failure.why));

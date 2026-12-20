@@ -257,7 +257,21 @@ std::vector<std::string> Workbench::selection(std::string_view participant) cons
     const auto found = impl_->selections.find(std::string(participant));
     return found == impl_->selections.end() ? std::vector<std::string>{} : found->second;
 }
-void Workbench::govern(Governance governance) { impl_->governance = std::move(governance); }
+void Workbench::govern(Governance governance) {
+    impl_->governance = std::move(governance);
+    // A plugin does no more than its author may: an agent's level bounds what the plugins it wrote run without asking
+    // (observe: reading; propose and edit: reversible changes; open: everything declared); a person's, everything.
+    impl_->plugins->bound_authors([levels = impl_->governance.levels](const openas::Actor& author) {
+        if (author.kind == openas::Kind::person || !levels) return openas::Cap{openas::Effect::external};
+        switch (levels->of(author)) {
+            case meng::agent::control::Level::observe: return openas::Cap{openas::Effect::read};
+            case meng::agent::control::Level::propose:
+            case meng::agent::control::Level::edit: return openas::Cap{openas::Effect::reversible};
+            case meng::agent::control::Level::open: return openas::Cap{openas::Effect::external};
+        }
+        return openas::Cap{openas::Effect::read};
+    });
+}
 const Governance& Workbench::governance() const noexcept { return impl_->governance; }
 
 void Workbench::on_change(std::function<void(std::string_view)> told) { impl_->told.push_back(std::move(told)); }

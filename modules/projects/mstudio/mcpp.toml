@@ -19,8 +19,8 @@ agent = { library = "the workbench's catalog `workbench` (with the host), each p
 
 # Declared data this package owns (xdef, D-209): a plugin's manifest and a workbench's layout.
 [package.metadata.openmui.xdef]
-kinds   = { plugin = 1, workbench = 1 }  # a workbench's layout: `workbench`, since `layout` is a showcase's
-modules = { "mstudio/define" = ["plugin", "workbench"] }
+kinds   = { plugin = 1, workbench = 1, cases = 1 }  # a workbench's layout: `workbench`, since `layout` is a showcase's; a plugin's cases
+modules = { "mstudio/define" = ["plugin", "workbench", "cases"] }
 
 [targets.mstudio]
 kind = "lib"

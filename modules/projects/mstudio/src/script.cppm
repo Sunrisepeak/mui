@@ -1,14 +1,20 @@
 // mstudio:script — a script plugin's context (the design 2026-12-20 §10, §13.4: no ambient authority): a QuickJS
 // runtime of its own with the language alone — no files, no network, no processes, no clock, no randomness — bounded
 // in memory, stack and time a call. What it may reach is one function, `request`, which the host answers through
-// the plugin's session, decided like any other request; and what it gives is the operations it defines.
+// the plugin's session, decided like any other request; and what it gives is the operations it defines, its state
+// (kept across a reload, and its sources: what an undo gives back byte for byte) and, a domain's, its design's
+// structure and properties (meng.agent.design@1).
 //
 //     // main.ts of a script plugin
-//     import { operation, request } from "mstudio/plugin";
+//     import { operation, request, state, design } from "mstudio/plugin";
+//     let notes: Array<{ at: string; text: string }> = [];
+//     state(() => notes, (kept) => { notes = kept; });
 //     operation("notes.add", (asked) => {
-//       const tree = request({ op: "tree", subject: "document", depth: 1 });
-//       return { added: asked.text, nodes: tree.data.nodes.length };
+//       notes.push({ at: asked.at, text: asked.text });
+//       // `undo`: the request that takes it back; `changed`: where, as the book of changes keeps it.
+//       return { notes: notes.length, undo: { op: "notes.remove", index: notes.length - 1 }, changed: [{ at: `notes/${notes.length - 1}` }] };
 //     });
+//     design({ children: (address) => […], properties: (address) => […] });  // what a generic editor reads
 export module mstudio:script;
 
 import std;
@@ -41,6 +47,16 @@ public:
     [[nodiscard]] std::expected<std::string, std::string> call(std::string_view operation, std::string_view request);
     // The bytes its runtime holds now (QuickJS's own count): what a plugin's usage says of its memory.
     [[nodiscard]] std::size_t memory() const;
+
+    // Whether it gave its state (`state(save, restore)`), and its design (`design({children, properties, kinds})`).
+    [[nodiscard]] bool keeps_state() const;
+    [[nodiscard]] bool designs() const;
+    // Its state as `save` gives it (JSON); `restore` given such a text. Error: it has none, or what it threw.
+    [[nodiscard]] std::expected<std::string, std::string> save();
+    [[nodiscard]] std::expected<void, std::string> restore(std::string_view json);
+    // A facet of its design asked — `kinds`, `children`, `properties` — with its argument (JSON): what it returned, as
+    // JSON. Error: it has no design or no such facet, or what it threw.
+    [[nodiscard]] std::expected<std::string, std::string> design(std::string_view facet, std::string_view argument);
 
     struct Impl;
 

@@ -5,6 +5,7 @@
 //   :layout    the workbench's layout, `workbench@1`: windows of areas, the canvas and its cards
 //   :declared  the kinds' define module (`mstudio/define`) and their declarations evaluated to snapshots
 //   :script    a script plugin's context: the language alone, and `request` through the plugin's session
+//   :scaffold  a plugin's first files (`mstudio plugin new`), and its cases, `cases@1`
 //   :host      the plugin host: found, enabled, activated by events, built in or scripted
 //   :workbench the workbench as a subject: its layout, selections, plugins and settings, changed by `workbench.*`
 //   :catalog   the workbench's catalog (workbench.ops.xdef.ts, generated)
@@ -14,6 +15,7 @@ export import :plugin;
 export import :layout;
 export import :declared;
 export import :script;
+export import :scaffold;
 export import :host;
 export import :workbench;
 export import :catalog;

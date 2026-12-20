@@ -1,0 +1,42 @@
+# mstudio.plugin.cts — Meng Studio's plugin suite (the design 2026-12-20 §16, the plan's P1): a plugin held headless in
+# a host beside the workbench, and what it must do to be one of the workbench's as cases on mlibs.cts — its manifest,
+# its operations decided, its commands reachable without a window, an undo that gives its state back byte for byte,
+# its views' explicit ids, its budget, its state across a reload, nothing beyond its author's level, its own cases,
+# and a domain's design through meng.agent.cts's suite. `mstudio plugin check` runs it.
+[package]
+namespace   = "mstudio.plugin"
+name        = "cts"
+version     = "0.1.0"
+description = "Meng Studio's plugin suite: a plugin's manifest, operations, undo, views, budget, reload, author and design, as conformance cases"
+license     = "Apache-2.0"
+platforms   = ["linux", "macos", "windows"]
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity); the design's §19
+separate = "suite: it reads views with omui's view documents and the base components, which Meng Studio's core does not take"
+kind = "tool"
+reexports = ["mlibs.cts"]  # what its interface re-exports (lint module-closure; mstudio is its family)
+agent = { library = "the suite `mstudio plugin check` runs: a record a case, through the sessions an agent has" }
+
+[targets.mstudio-plugin-cts]
+kind = "lib"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp"]
+
+[dependencies]
+mstudio        = { path = "../../.." }
+meng.agent     = { path = "../../../../magent" }
+"meng.agent.control" = { path = "../../../../magent/modules/control" }
+"meng.agent.cts" = { path = "../../../../magent/modules/cts" }
+openlifa.openas = "0.2.1"
+mlibs.cts      = { path = "../../../../../base/cts" }
+mlibs.json     = { path = "../../../../../base/json" }
+omui.viewdoc   = { path = "../../../../omui/viewdoc" }
+omui.ui.base   = { path = "../../../../omui/components/base" }  # the components a view names, registered
+omui.lang.ts   = { path = "../../../../omui/lang/ts" }           # a view's `defineView` ("openmui/define") evaluated
+mcpplibs.os    = "0.4.14"
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.6"

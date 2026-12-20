@@ -3,6 +3,7 @@ export import :plugin;
 export import :layout;
 export import :declared;
 export import :script;
+export import :scaffold;
 export import :host;
 export import :workbench;
 export import :catalog;
@@ -98,6 +99,7 @@ namespace mstudio {
     std::function<std::string(const Manifest& plugin, std::string_view request)> request;
     ScriptLimits limits;
     std::function<void(std::string_view what, const PluginEntry& plugin)> told;
+    std::function<openas::Cap(const openas::Actor& author)> author_cap;
   };
   class PluginHost {
     explicit PluginHost(HostOptions options = {…});
@@ -106,11 +108,14 @@ namespace mstudio {
     PluginHost& operator=(const PluginHost&) = delete;
     void add_builtin(Manifest manifest, Builtin make);
     std::vector<Problem> discover(const std::filesystem::path& directory);
+    std::expected<std::string, std::vector<Problem>> discover_plugin(const std::filesystem::path& directory);
     std::expected<void, std::string> enable(std::string_view name);
     std::expected<void, std::string> disable(std::string_view name);
     std::expected<void, std::string> activate(std::string_view name);
     void deactivate(std::string_view name);
     std::expected<void, std::string> reload(std::string_view name);
+    [[nodiscard]] bool changed(std::string_view name) const;
+    void bound_authors(std::function<openas::Cap(const openas::Actor& author)> cap);
     std::vector<std::string> opened(std::string_view kind);
     std::vector<std::string> asked(std::string_view operation);
     std::vector<std::string> declared(std::string_view domain);
@@ -232,10 +237,44 @@ namespace mstudio {
     std::vector<Requirement> requirements;
     std::vector<std::string> effects;
     std::vector<std::string> services;
+    std::string author;
+    std::chrono::milliseconds time_budget{…};
+    std::size_t memory_budget = 0;
     [[nodiscard]] bool has_face() const noexcept;
   };
   [[nodiscard]] std::expected<Manifest, std::vector<Problem>> read_manifest(std::string_view snapshot, std::string_view file);
   [[nodiscard]] std::expected<Manifest, std::vector<Problem>> load_manifest(const std::filesystem::path& file);
+}
+== mstudio:scaffold
+namespace mstudio {
+  struct PluginTemplate {
+    std::string name;
+    Role role = Role::view;
+    Tier tier = Tier::script;
+    std::string author;
+  };
+  struct TemplateFile {
+    std::filesystem::path path;
+    std::string text;
+  };
+  [[nodiscard]] std::expected<std::vector<TemplateFile>, std::string> plugin_template(const PluginTemplate& ask);
+  [[nodiscard]] std::expected<std::vector<std::filesystem::path>, std::string> write_plugin(const std::filesystem::path& directory, const PluginTemplate& ask);
+  struct CaseStep {
+    std::string ask;
+    std::string gives;
+    std::string fails;
+  };
+  struct PluginCase {
+    std::string name;
+    std::vector<CaseStep> steps;
+  };
+  struct PluginCases {
+    std::string address, property, value;
+    std::vector<PluginCase> cases;
+  };
+  [[nodiscard]] std::expected<PluginCases, std::vector<Problem>> read_cases(std::string_view snapshot, std::string_view file);
+  [[nodiscard]] std::expected<PluginCases, std::vector<Problem>> load_cases(const std::filesystem::path& file);
+  [[nodiscard]] bool holds(std::string_view data, std::string_view wanted);
 }
 == mstudio:script
 namespace mstudio {
@@ -252,6 +291,11 @@ namespace mstudio {
     [[nodiscard]] std::vector<std::string> operations() const;
     [[nodiscard]] std::expected<std::string, std::string> call(std::string_view operation, std::string_view request);
     [[nodiscard]] std::size_t memory() const;
+    [[nodiscard]] bool keeps_state() const;
+    [[nodiscard]] bool designs() const;
+    [[nodiscard]] std::expected<std::string, std::string> save();
+    [[nodiscard]] std::expected<void, std::string> restore(std::string_view json);
+    [[nodiscard]] std::expected<std::string, std::string> design(std::string_view facet, std::string_view argument);
     struct Impl;
   };
   inline constexpr std::string_view plugin_module = "mstudio/plugin";

@@ -1,0 +1,44 @@
+// mstudio.plugin.cts — Meng Studio's plugin suite (the design 2026-12-20 §16, the plan's P1): a plugin found in its
+// directory, held headless in a plugin host beside the workbench, and what it must do to be one of the workbench's
+// as conformance cases (mlibs.cts) — passed, failed, or unsupported from what the plugin itself says it has not.
+//
+//     import mstudio.plugin.cts;
+//     mstudio::plugin::cts::declare({.directory = "plugins/notes"});            // mtest's cases: notes/plugin.manifest, …
+//     const auto tally = mstudio::plugin::cts::check("plugins/notes");         // the same cases, counted here
+//     std::println("{}", mstudio::plugin::cts::report(tally, "plugins/notes"));  // a JSON record a case, then the totals
+//
+// A domain plugin's design is also run through meng.agent.cts's design suite (`declare_design`), the node, property
+// and value it writes from the plugin's cases (`cases@1`'s `design`).
+export module mstudio.plugin.cts;
+
+import std;
+export import mlibs.cts;
+export import mstudio;
+
+export namespace mstudio::plugin::cts {
+
+// The contract the cases check, and its version.
+inline constexpr std::string_view contract = "mstudio.plugin@1";
+
+struct PluginProbe {
+    // The plugin's own directory: its manifest (`<name>.plugin.xdef.ts`) inside it, and the files it names.
+    std::filesystem::path directory;
+};
+
+// What a plugin has, as the cases need it: `script`, `writes`, `face`, `state`, `author`, `cases`, `domain`.
+[[nodiscard]] std::vector<std::string> capabilities(const std::filesystem::path& directory);
+
+// Every case against the plugin: mtest's conformance cases `<plugin>/plugin.<case>` (and `<plugin>/design.<case>` for
+// a domain). `who.subject` names it (its manifest's name when none is given).
+void declare(const PluginProbe& probe, mlibs::cts::Against who = {}, std::source_location at = std::source_location::current());
+
+// The same cases run here and counted (a tool's, not mtest's).
+[[nodiscard]] mlibs::cts::Tally check(const std::filesystem::path& directory);
+// A tally as records: one JSON object a line a case ({"case","status","level","failures","missing","evidence"}), then
+// {"plugin","directory","passed","failed","unsupported"}.
+[[nodiscard]] std::string report(const mlibs::cts::Tally& tally, const std::filesystem::path& directory);
+
+// The ids of the cases a plugin may be run through, in the suite's order (the design suite's not among them).
+[[nodiscard]] std::vector<std::string> case_ids();
+
+}  // namespace mstudio::plugin::cts

@@ -24,6 +24,25 @@ globalThis.__mstudioCall = (name, asked) => {
   if (result && typeof result.then === "function") throw new Error(`\`${name}\` answers at once: it returns its data, not a promise`);
   return JSON.stringify(result === undefined ? null : result);
 };
+globalThis.__mstudioKept = null;
+globalThis.__mstudioDesign = null;
+globalThis.__mstudioHook = (which, asked) => {
+  const kept = globalThis.__mstudioKept, design = globalThis.__mstudioDesign;
+  if (which === "save" || which === "restore") {
+    if (!kept) throw new Error("this plugin keeps no state: state(save, restore) gives it");
+    if (which === "restore") { kept.restore(JSON.parse(asked)); return "null"; }
+    const saved = kept.save();
+    return JSON.stringify(saved === undefined ? null : saved);
+  }
+  if (!design) throw new Error("this plugin has no design: design({ children, properties }) gives it");
+  const facet = design[which];
+  if (typeof facet !== "function") {
+    if (which === "kinds") return "[]";
+    throw new Error(`its design has no \`${which}\``);
+  }
+  const answered = facet(JSON.parse(asked));
+  return JSON.stringify(answered === undefined ? null : answered);
+};
 )js";
 
 constexpr std::string_view api = R"js(
@@ -32,6 +51,15 @@ export const operation = (name, handler) => {
   globalThis.__mstudioOperations.set(name, handler);
 };
 export const request = (asked) => JSON.parse(globalThis.__mstudioRequest(JSON.stringify(asked)));
+export const state = (save, restore) => {
+  if (typeof save !== "function" || typeof restore !== "function") throw new TypeError("state(save, restore): two functions — what it keeps, and how it takes it back");
+  globalThis.__mstudioKept = { save, restore };
+};
+export const design = (facets) => {
+  if (!facets || typeof facets.children !== "function" || typeof facets.properties !== "function")
+    throw new TypeError("design({ children, properties }): functions of an address — the nodes inside it, its properties");
+  globalThis.__mstudioDesign = facets;
+};
 )js";
 
 std::string text(JSContext* context, JSValueConst value) {
@@ -217,21 +245,60 @@ std::vector<std::string> ScriptContext::operations() const {
     return out;
 }
 
-std::expected<std::string, std::string> ScriptContext::call(std::string_view operation, std::string_view request) {
-    JSContext* context = impl_->context;
-    impl_->start_clock();
+namespace {
+
+// A global function of the context called with text arguments: what it returned, as text. Error: what it threw.
+std::expected<std::string, std::string> invoke(ScriptContext::Impl& impl, const char* function, std::span<const std::string_view> given) {
+    JSContext* context = impl.context;
+    impl.start_clock();
     JSValue global = JS_GetGlobalObject(context);
-    JSValue call = JS_GetPropertyStr(context, global, "__mstudioCall");
+    JSValue callee = JS_GetPropertyStr(context, global, function);
     JS_FreeValue(context, global);
-    JSValue arguments[2] = {JS_NewStringLen(context, operation.data(), operation.size()), JS_NewStringLen(context, request.data(), request.size())};
-    JSValue result = JS_Call(context, call, JS_UNDEFINED, 2, arguments);
-    JS_FreeValue(context, arguments[0]);
-    JS_FreeValue(context, arguments[1]);
-    JS_FreeValue(context, call);
-    if (JS_IsException(result)) return std::unexpected(impl_->thrown());
+    std::array<JSValue, 2> arguments{JS_UNDEFINED, JS_UNDEFINED};
+    for (std::size_t index = 0; index < given.size() && index < arguments.size(); ++index)
+        arguments[index] = JS_NewStringLen(context, given[index].data(), given[index].size());
+    JSValue result = JS_Call(context, callee, JS_UNDEFINED, static_cast<int>(std::min(given.size(), arguments.size())), arguments.data());
+    for (JSValue argument : arguments) JS_FreeValue(context, argument);
+    JS_FreeValue(context, callee);
+    if (JS_IsException(result)) return std::unexpected(impl.thrown());
     std::string out = text(context, result);
     JS_FreeValue(context, result);
     return out;
+}
+
+bool given(ScriptContext::Impl& impl, std::string_view test) {
+    JSValue value = JS_Eval(impl.context, test.data(), test.size(), "<given>", JS_EVAL_TYPE_GLOBAL);
+    const bool out = !JS_IsException(value) && JS_ToBool(impl.context, value) > 0;
+    if (JS_IsException(value)) (void)impl.thrown();
+    JS_FreeValue(impl.context, value);
+    return out;
+}
+
+}  // namespace
+
+std::expected<std::string, std::string> ScriptContext::call(std::string_view operation, std::string_view request) {
+    const std::array<std::string_view, 2> arguments{operation, request};
+    return invoke(*impl_, "__mstudioCall", arguments);
+}
+
+bool ScriptContext::keeps_state() const { return given(*impl_, "globalThis.__mstudioKept !== null"); }
+bool ScriptContext::designs() const { return given(*impl_, "globalThis.__mstudioDesign !== null"); }
+
+std::expected<std::string, std::string> ScriptContext::save() {
+    const std::array<std::string_view, 2> arguments{"save", "null"};
+    return invoke(*impl_, "__mstudioHook", arguments);
+}
+
+std::expected<void, std::string> ScriptContext::restore(std::string_view json) {
+    const std::array<std::string_view, 2> arguments{"restore", json};
+    auto done = invoke(*impl_, "__mstudioHook", arguments);
+    if (!done) return std::unexpected(done.error());
+    return {};
+}
+
+std::expected<std::string, std::string> ScriptContext::design(std::string_view facet, std::string_view argument) {
+    const std::array<std::string_view, 2> arguments{facet, argument};
+    return invoke(*impl_, "__mstudioHook", arguments);
 }
 
 }  // namespace mstudio

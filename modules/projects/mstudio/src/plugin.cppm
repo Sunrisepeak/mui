@@ -98,6 +98,14 @@ struct Manifest {
     std::vector<Requirement> requirements;  // its manifest's `requires`
     std::vector<std::string> effects;  // openas's: read, reversible, irreversible, external
     std::vector<std::string> services;
+    // Who wrote it, as openas writes an actor (`agent:helper`, `person:ana`); empty: not said. An operation of the
+    // plugin whose effect is beyond what its author may do is refused, saying so (the design 2026-12-20 §13.4, §20
+    // item 15): a plugin an agent wrote does no more than that agent may.
+    std::string author;
+    // What one call of it may take (`budget: { time: "50ms", memory: "8MB" }`): its script's limits, and what
+    // `mstudio plugin check` holds its calls to. Zero: the host's.
+    std::chrono::milliseconds time_budget{0};
+    std::size_t memory_budget = 0;
 
     [[nodiscard]] bool has_face() const noexcept { return !editors.empty() || !panels.empty() || !cards.empty() || !widgets.empty(); }
 };

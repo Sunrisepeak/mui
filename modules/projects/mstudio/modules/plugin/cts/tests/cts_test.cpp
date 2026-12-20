@@ -1,0 +1,109 @@
+// The plugin suite on the plugins `mstudio plugin new` writes (the plan's P1: "a template-generated plugin passes the
+// suite"): the three roles' templates, and one an agent wrote, declared as mtest's conformance cases — every case
+// passed, or unsupported for what the template has not. Then the suite's teeth: a view without ids, a write that
+// says no undo, a write that does not take back what it changed, a plugin beyond its budget, each failing the case
+// that checks it; a manifest that does not read failing the first.
+import std;
+import mstudio;
+import mstudio.plugin.cts;
+import mcpplibs.mtest;
+import mcpplibs.os;
+
+using namespace mcpplibs::mtest;
+namespace suite = mstudio::plugin::cts;
+
+namespace {
+
+std::filesystem::path made(const std::filesystem::path& root, std::string name, mstudio::Role role, std::string author = {}) {
+    std::error_code error;
+    std::filesystem::remove_all(root / name, error);
+    const auto written = mstudio::write_plugin(root / name, {.name = name, .role = role, .tier = mstudio::Tier::script, .author = std::move(author)});
+    if (!written) std::println("{}", written.error());
+    return root / name;
+}
+
+void rewrite(const std::filesystem::path& file, std::string_view from, std::string_view to) {
+    std::string text = mcpplibs::os::fs::read(file).value_or("");
+    if (const auto at = text.find(from); at != std::string::npos) text.replace(at, from.size(), to);
+    (void)mcpplibs::os::fs::write_atomic(file, text);
+}
+
+// The status a tally gives a case ("" when it has none).
+std::string status(const mlibs::cts::Tally& tally, std::string_view id) {
+    for (const auto& entry : tally.cases)
+        if (entry.id == id) return std::string(mlibs::cts::name(entry.status));
+    return {};
+}
+
+std::filesystem::path root() { return std::filesystem::temp_directory_path() / "mstudio-plugin-cts"; }
+
+}  // namespace
+
+static UTest cases{"mstudio.plugin.cts", [] {
+    // The templates as generated, as mtest's cases: <name>/plugin.manifest, …, a domain's design.* too.
+    suite::declare({.directory = made(root(), "notes", mstudio::Role::view)});
+    suite::declare({.directory = made(root(), "keeper", mstudio::Role::domain)});
+    suite::declare({.directory = made(root(), "counter", mstudio::Role::service)});
+    suite::declare({.directory = made(root(), "helper.notes", mstudio::Role::view, "agent:helper")});
+
+    "the templates counted: none failed, and what each lacks unsupported, not passed"_test = [] {
+        for (const auto& [name, role, author] : std::to_array<std::tuple<std::string, mstudio::Role, std::string>>(
+                 {{"view.tally", mstudio::Role::view, ""}, {"domain.tally", mstudio::Role::domain, "agent:maker"}, {"service.tally", mstudio::Role::service, ""}})) {
+            const auto tally = suite::check(made(root() / "counted", name, role, author));
+            // Of the suite's ten plugin.* cases, what the role and the author leave unsupported; the rest passed.
+            const std::size_t lacking = (role == mstudio::Role::service ? 1u : 0u) + (author.empty() ? 1u : 0u);
+            const auto plugin_cases = std::ranges::count_if(tally.cases, [](const auto& entry) { return entry.id.starts_with("plugin."); });
+            const auto plugin_passed =
+                std::ranges::count_if(tally.cases, [](const auto& entry) { return entry.id.starts_with("plugin.") && entry.status == mlibs::cts::Status::passed; });
+            expect(tally.ok() && plugin_cases == 10 && std::size_t(plugin_passed) == 10 - lacking) << name << "\n" << tally.text();
+            expect(status(tally, "plugin.views.ids") == (role == mstudio::Role::service ? "unsupported" : "passed")) << name;
+            expect(status(tally, "plugin.author.excess") == (author.empty() ? "unsupported" : "passed")) << name;
+            if (role == mstudio::Role::domain) {
+                // The design suite: structure, properties, operations and sources it has; preview and time it says it lacks.
+                expect(status(tally, "design.write.inverse") == "passed" && status(tally, "design.changes.follow") == "passed") << tally.text();
+                expect(status(tally, "design.preview.same") == "unsupported" && status(tally, "design.time.spans") == "unsupported") << tally.text();
+            }
+            const std::string said = suite::report(tally, root() / "counted" / name);
+            expect(said.contains(R"("case":"plugin.manifest","status":"passed")") && said.contains(R"("failed":0)")) << said;
+        }
+    };
+
+    "a view without an id fails `plugin.views.ids`, saying where"_test = [] {
+        const auto directory = made(root() / "faults", "anonymous", mstudio::Role::view);
+        rewrite(directory / "ui" / "anonymous.view.xdef.ts", R"(id: "anonymous.more", )", "");
+        const auto tally = suite::check(directory);
+        expect(status(tally, "plugin.views.ids") == "failed") << tally.text();
+        expect(tally.text().contains("explicit id") || tally.text().contains("no id")) << tally.text();
+    };
+
+    "a write that says no undo, and one that takes back less than it changed, fail `plugin.undo.restores`"_test = [] {
+        const auto silent = made(root() / "faults", "silent", mstudio::Role::view);
+        rewrite(silent / "main.ts", "undo: {", "unsaid: {");
+        const auto quiet = suite::check(silent);
+        expect(status(quiet, "plugin.undo.restores") == "failed") << quiet.text();
+        expect(status(quiet, "plugin.cases") == "failed") << "its own case sends the undo too";
+        const auto leaky = made(root() / "faults", "leaky", mstudio::Role::view);
+        rewrite(leaky / "main.ts", "else notes[asked.key] = text;", "else notes[asked.key] = text;\n  notes[`${asked.key}.copy`] = text ?? \"\";");
+        const auto leaked = suite::check(leaky);
+        expect(status(leaked, "plugin.undo.restores") == "failed") << leaked.text();
+    };
+
+    "an operation beyond its budget fails `plugin.budget`; a manifest that does not read fails `plugin.manifest`"_test = [] {
+        const auto slow = made(root() / "faults", "slow", mstudio::Role::service);
+        rewrite(slow / "main.ts", "operation(\"slow.list\", () => (", "operation(\"slow.list\", () => (spin(), ");
+        rewrite(slow / "main.ts", "type Notes", "const spin = () => { let total = 0; for (let index = 0; index < 4e7; ++index) total += index; return total; };\ntype Notes");
+        const auto tally = suite::check(slow);
+        expect(status(tally, "plugin.budget") == "failed") << tally.text();
+        const auto broken = made(root() / "faults", "broken", mstudio::Role::view);
+        rewrite(broken / "broken.plugin.xdef.ts", R"(version: "0.1.0")", R"(version: "one")");
+        const auto unread = suite::check(broken);
+        expect(status(unread, "plugin.manifest") == "failed" && !unread.ok()) << unread.text();
+    };
+
+    "an agent's plugin beyond its level: its writes refused, saying its author"_test = [] {
+        const auto tally = suite::check(made(root() / "faults", "eager", mstudio::Role::view, "agent:eager"));
+        expect(status(tally, "plugin.author.excess") == "passed") << tally.text();
+        const auto said = suite::report(tally, root());
+        expect(said.contains(R"("refused":"1")")) << said;
+    };
+}};

@@ -85,6 +85,9 @@ int operation(std::string_view op, const meng::agent::Arguments& a, std::ostream
     if (name == "design.sync") return design_sync(mcpplibs::os::fs::from_utf8(a.value("dir").value_or(".")), true, out, err);
     if (name == "design.film") return design_film(a, out, err);
     if (name == "open") return open_workbench(a, out, err);
+    if (name == "plugin.new") return plugin_new(a, out, err);
+    if (name == "plugin.check") return plugin_check(a, out, err);
+    if (name == "plugin.dev") return plugin_dev(a, out, err);
     if (name == "mcp") return omui::cli::serve_mcp(a, err, carried);
     err << std::format("`{}` is no operation of mstudio's\n", op);
     return 2;
@@ -114,7 +117,7 @@ void Studio::operate(std::string_view op, const meng::agent::Request& request, m
     if (code != 0) {
         std::string said = err.str();
         while (!said.empty() && said.back() == '\n') said.pop_back();
-        answer.fail(code == 2 ? std::string_view("invalid-argument") : std::string_view("failed"), said.empty() ? std::format("{} ended with {}", op, code) : said);
+        answer.fail(code == 2 ? std::string_view("invalid-argument") : std::string_view("failed"), said.empty() ? std::format("{} ended with {}", op, code) : said, code);
     }
 }
 

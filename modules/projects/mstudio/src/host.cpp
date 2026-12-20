@@ -8,6 +8,7 @@ import meng.agent.control;
 import mlibs.hash;
 import mlibs.json;
 import mlibs.ops;
+import mlibs.ts;
 import mlibs.log;
 import mlibs.trace;
 import mcpplibs.os;
@@ -54,22 +55,129 @@ struct OwnedCatalog {
     }
 };
 
-// A script plugin's operations as a subject: named as its catalog's product, each operation its code's.
-class ScriptSubject final : public meng::agent::Subject {
+// What bounds a script plugin's operations beyond its manifest: its author, and the host's bound of authors (read
+// at each call: a person may raise or lower an agent's level while it runs).
+struct Authored {
+    std::optional<openas::Actor> author;
+    const std::function<openas::Cap(const openas::Actor&)>* cap = nullptr;
+    // Why an operation of this effect is beyond its author, or nothing when it is not.
+    [[nodiscard]] std::optional<std::string> beyond(std::string_view plugin, std::string_view operation, openas::Effect effect) const {
+        if (!author || !cap || !*cap) return std::nullopt;
+        const openas::Cap most = (*cap)(*author);
+        if (most.allows(effect)) return std::nullopt;
+        return std::format("`{}` is {}, and `{}` was written by {}, who may do {} without asking: a plugin does no more than its author may", operation,
+                           openas::name(effect), plugin, openas::short_form(*author), most.effect ? std::format("up to {}", openas::name(*most.effect)) : std::string("nothing"));
+    }
+};
+
+// A script plugin's operations as a subject: named as its catalog's product, each operation its code's. What it
+// keeps (`state`) is its sources; what it designs (`design`) its structure and properties.
+class ScriptSubject final : public meng::agent::Subject, meng::agent::Design, meng::agent::Sources {
 public:
-    ScriptSubject(std::string name, std::unique_ptr<OwnedCatalog> catalog, std::unique_ptr<ScriptContext> script, PluginUsage* usage)
-        : name_(std::move(name)), catalog_(std::move(catalog)), script_(std::move(script)), usage_(usage) {}
+    ScriptSubject(std::string name, std::string plugin, std::unique_ptr<OwnedCatalog> catalog, std::unique_ptr<ScriptContext> script, PluginUsage* usage, Authored authored)
+        : name_(std::move(name)), plugin_(std::move(plugin)), catalog_(std::move(catalog)), script_(std::move(script)), usage_(usage), authored_(std::move(authored)),
+          keeps_(script_->keeps_state()), designs_(script_->designs()) {}
     std::string_view name() const noexcept override { return name_; }
     std::string_view interface_name() const noexcept override { return "mstudio.script@1"; }
     [[nodiscard]] std::size_t memory() const { return script_->memory(); }
+    [[nodiscard]] ScriptContext& script() noexcept { return *script_; }
     meng::agent::Capabilities capabilities() const noexcept override { return {.observation = true, .control = true}; }
     std::span<const control::CatalogEntry> operations() const noexcept override { return catalog_->entries; }
+    std::uint64_t state_hash() const override {
+        if (!keeps_) return 0;
+        const auto saved = script_->save();
+        return saved ? mlibs::hash::Fnv1a{}.str(*saved).value() : 0;
+    }
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override {
         const Timed timed(usage_, operation, answer);
+        const auto entry = std::ranges::find(catalog_->entries, operation, [](const control::CatalogEntry& each) { return each.operation.name; });
+        const openas::Effect effect = entry == catalog_->entries.end() ? openas::Effect::external : entry->operation.effect;
+        if (const auto why = authored_.beyond(plugin_, operation, effect))
+            return answer.fail(openas::error_code::refused, *why, openas::exit_code::failed,
+                               std::format("[{},{}]", meng::agent::way_out(std::format("what `{}` does, each operation with its effect: those within its author's level run", name_),
+                                                                           std::format(R"({{"op":"describe","subject":{}}})", meng::agent::json_text(name_))),
+                                           meng::agent::way_out("the agents' levels, which a person may raise (`workbench.policy.set`)", R"({"op":"workbench.policy.get"})")));
         auto result = script_->call(operation, request.document ? request.document->root().dump() : std::string("{}"));
         if (!result) return answer.fail(openas::error_code::failed, std::format("`{}` threw: {}", operation, result.error()));
+        // What it changed, and the request that takes it back, as it says them.
+        if (auto said = mlibs::json::Document::parse(*result, "answer"); said && said->root().is_object()) {
+            const auto root = said->root();
+            for (const auto& change : root["changed"].items())
+                answer.changed(change["at"].text().value_or(""), change["property"].text().value_or(""), change["kind"].text().value_or("set"),
+                               change["value"] ? change["value"].dump() : std::string());
+            if (root["undo"].is_object() || root["undo"].is_array()) {
+                if (root["changed"].size() == 0) answer.changed("", "", "set");
+                answer.undo(root["undo"].dump());
+            }
+        }
         answer.data(*result);
         answer.result();
+    }
+    meng::agent::Design* design() noexcept override { return keeps_ || designs_ ? this : nullptr; }
+
+    // Its design (meng.agent.design@1): its catalog; its state as its sources; its structure and properties.
+    meng::agent::Facets facets() const noexcept override {
+        return {.sources = keeps_, .operations = true, .structure = designs_, .properties = designs_, .preview = false, .time = false};
+    }
+    meng::agent::Sources* sources() noexcept override { return keeps_ ? this : nullptr; }
+    std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override {
+        auto said = asked("children", address);
+        if (!said) return std::unexpected(said.error());
+        std::vector<meng::agent::DesignNode> out;
+        for (const auto& node : said->root().items())
+            out.push_back({.address = node["address"].text().value_or(""), .kind = node["kind"].text().value_or(""), .label = node["label"].text().value_or(""),
+                           .children = static_cast<std::size_t>(node["children"].integer().value_or(0))});
+        return out;
+    }
+    std::vector<meng::agent::NodeKind> kinds() const override {
+        std::vector<meng::agent::NodeKind> out;
+        if (!designs_) return out;
+        auto said = const_cast<ScriptSubject*>(this)->asked("kinds", "");
+        if (!said) return out;
+        const auto request = [](const mlibs::json::Node& node) { return node.is_object() ? node.dump() : std::string(); };
+        for (const auto& kind : said->root().items())
+            out.push_back({.kind = kind["kind"].text().value_or(""), .summary = kind["summary"].text().value_or(""), .insert = request(kind["insert"]),
+                           .remove = request(kind["remove"]), .move = request(kind["move"])});
+        return out;
+    }
+    std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override {
+        auto said = asked("properties", address);
+        if (!said) return std::unexpected(said.error());
+        std::vector<meng::agent::DesignProperty> out;
+        for (const auto& property : said->root().items()) {
+            const std::string type = property["type"].text().value_or("json");
+            const auto parsed = meng::agent::parse_value_type(type);
+            if (!parsed) return std::unexpected(std::format("`{}`'s property `{}` is of the type `{}`, which meng.agent.design@1 has not", address,
+                                                            property["name"].text().value_or(""), type));
+            out.push_back({.name = property["name"].text().value_or(""),
+                           .type = *parsed,
+                           .value = property["value"] ? property["value"].dump() : std::string("null"),
+                           .values = property["values"].text().value_or(""),
+                           .unit = property["unit"].text().value_or(""),
+                           .minimum = property["minimum"].number(),
+                           .maximum = property["maximum"].number(),
+                           .animatable = property["animatable"].boolean().value_or(false),
+                           .optional = property["optional"].boolean().value_or(false),
+                           .write = property["write"].is_object() ? property["write"].dump() : std::string()});
+        }
+        return out;
+    }
+
+    // Its state as one text, `<plugin>.state.json`: what a design's history and an undo put back.
+    std::map<std::string, std::string> texts() override {
+        std::map<std::string, std::string> out;
+        if (auto saved = script_->save()) out.emplace(state_path(), std::move(*saved));
+        return out;
+    }
+    std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason) override {
+        const auto found = texts.find(state_path());
+        if (found == texts.end()) return std::unexpected(std::format("`{}`'s sources are one text, {}", plugin_, state_path()));
+        if (auto restored = script_->restore(found->second); !restored) return std::unexpected(std::format("`{}` could not take its state back: {}", plugin_, restored.error()));
+        return std::string(R"({"state":"restored"})");
+    }
+    std::string state() override {
+        auto saved = script_->save();
+        return saved ? std::format("{:016x}", mlibs::hash::Fnv1a{}.str(*saved).value()) : std::string();
     }
 
     // A call of a plugin's operation, timed into its usage and a trace span (`studio.plugin`).
@@ -92,10 +200,24 @@ public:
     };
 
 private:
-    std::string name_;
+    std::string state_path() const { return std::format("{}.state.json", plugin_); }
+    // A facet of its design asked of its code, with an address: what it answered, read.
+    std::expected<mlibs::json::Document, std::string> asked(std::string_view facet, std::string_view address) {
+        if (!designs_) return std::unexpected(std::format("`{}` has no design: design({{ children, properties }}) gives it", plugin_));
+        auto said = script_->design(facet, meng::agent::json_text(address));
+        if (!said) return std::unexpected(std::format("`{}`'s {}: {}", plugin_, facet, said.error()));
+        auto read = mlibs::json::Document::parse(*said, std::string(facet));
+        if (!read) return std::unexpected(std::format("`{}`'s {} gave no JSON: {}", plugin_, facet, read.error().message));
+        if (!read->root().is_array()) return std::unexpected(std::format("`{}`'s {} gives a list", plugin_, facet));
+        return std::move(*read);
+    }
+
+    std::string name_, plugin_;
     std::unique_ptr<OwnedCatalog> catalog_;
     std::unique_ptr<ScriptContext> script_;
     PluginUsage* usage_;
+    Authored authored_;
+    bool keeps_ = false, designs_ = false;
 };
 
 // A built-in plugin's subject as the host serves it: the same in every way, each operation's call timed into the
@@ -126,6 +248,19 @@ private:
 
 std::string read_text(const std::filesystem::path& file) { return mcpplibs::os::fs::read(file).value_or(""); }
 
+// A plugin's catalog: its declaration (`<product>.ops.xdef.ts`) evaluated with `defineOps` alone — a plugin lives in
+// a project or a person's directory, in no workspace whose registry mlibs.ops would read — or its snapshot read.
+std::expected<mlibs::ops::Catalog, std::vector<std::string>> plugin_catalog(const std::filesystem::path& file) {
+    const std::string name = mcpplibs::os::fs::utf8(file.filename());
+    if (!name.ends_with(".ts")) return mlibs::ops::read_catalog_file(file);
+    // mlibs.ops's kind as its manifest declares it (`kinds = { ops = 2 }`), the one define function a catalog takes.
+    constexpr std::array<mlibs::ts::DefinedKind, 1> kinds{mlibs::ts::DefinedKind{"ops", 2}};
+    const auto data = mlibs::ts::evaluate(file, {.modules = {{"mlibs/define", mlibs::ts::define_module(kinds)}}});
+    if (!data) return std::unexpected(std::vector<std::string>{std::format("{}: {}", name, data.error().message)});
+    if (data->kind != "ops") return std::unexpected(std::vector<std::string>{std::format("{}: its default export is a `{}`, not defineOps(…) from \"mlibs/define\"", name, data->kind)});
+    return mlibs::ops::read_catalog(data->snapshot(), name);
+}
+
 }  // namespace
 
 std::string_view state_name(PluginState state) noexcept {
@@ -147,6 +282,7 @@ struct PluginHost::Impl {
         std::unique_ptr<Plugin> builtin;          // active, built in
         std::vector<std::unique_ptr<Measured>> served;  // its subjects as served: each call timed
         std::unique_ptr<ScriptSubject> script;    // active, a script
+        std::optional<std::string> kept;          // a script's state, saved across a reload
     };
     HostOptions options;
     std::vector<std::unique_ptr<Held>> held;
@@ -232,7 +368,7 @@ struct PluginHost::Impl {
             // Its catalog: what it may serve, each operation within the effects it declares.
             std::optional<mlibs::ops::Catalog> catalog;
             for (const std::string& file : manifest.catalogs) {
-                auto read = mlibs::ops::read_catalog_file(one.entry.directory / mcpplibs::os::fs::from_utf8(file));
+                auto read = plugin_catalog(one.entry.directory / mcpplibs::os::fs::from_utf8(file));
                 if (!read) {
                     std::string said;
                     for (const std::string& problem : read.error()) said += std::format("{}{}", said.empty() ? "" : "; ", problem);
@@ -251,12 +387,16 @@ struct PluginHost::Impl {
                                                 return said.empty() ? std::string("none") : said;
                                             }()));
             const Manifest copy = manifest;
+            // Its own budget, where it declares one, within the host's limits.
+            ScriptLimits limits = options.limits;
+            if (manifest.time_budget.count() > 0) limits.time = std::min(limits.time, manifest.time_budget);
+            if (manifest.memory_budget > 0) limits.memory_bytes = std::min(limits.memory_bytes, manifest.memory_budget);
             auto script = ScriptContext::open(one.entry.directory / mcpplibs::os::fs::from_utf8(manifest.entry),
                                               [this, copy](std::string_view request) {
                                                   if (!options.request) return std::string(R"({"error":{"code":"refused","text":"this host answers no plugin's requests"}})");
                                                   return options.request(copy, request);
                                               },
-                                              options.limits);
+                                              limits);
             if (!script) return fail(std::format("`{}`: {}", manifest.name, script.error()));
             const auto defined = (*script)->operations();
             for (const mlibs::ops::Operation& operation : catalog->operations)
@@ -266,7 +406,24 @@ struct PluginHost::Impl {
                 if (std::ranges::none_of(catalog->operations, [&](const mlibs::ops::Operation& operation) { return operation.name == name; }))
                     return fail(std::format("`{}` defines `{}` and its catalog does not declare it: what a plugin serves is declared first", manifest.name, name));
             std::string subject = catalog->product.empty() ? manifest.name : catalog->product;
-            one.script = std::make_unique<ScriptSubject>(std::move(subject), std::make_unique<OwnedCatalog>(*catalog), std::move(*script), &one.entry.usage);
+            Authored authored{.author = manifest.author.empty() ? std::nullopt : openas::parse(manifest.author), .cap = &options.author_cap};
+            if (authored.author && options.author_cap)
+                for (const std::string& effect : manifest.effects)
+                    if (const auto parsed = openas::parse_effect(effect); parsed && !options.author_cap(*authored.author).allows(*parsed))
+                        mlibs::log::log(mlibs::log::Level::warning, std::format("studio.plugin.{}", manifest.name),
+                                        std::format("declares `{}`, beyond its author {}: those of its operations are refused", effect, manifest.author),
+                                        std::source_location::current());
+            one.script = std::make_unique<ScriptSubject>(std::move(subject), manifest.name, std::make_unique<OwnedCatalog>(*catalog), std::move(*script), &one.entry.usage,
+                                                         std::move(authored));
+            // What it kept before a reload, given back.
+            if (one.kept && one.script->script().keeps_state()) {
+                if (auto restored = one.script->script().restore(*one.kept); !restored) {
+                    one.script.reset();
+                    one.kept.reset();
+                    return fail(std::format("`{}` could not take its state back after the reload: {}", manifest.name, restored.error()));
+                }
+            }
+            one.kept.reset();
             one.entry.usage.memory = one.script->memory();
         }
         one.entry.state = PluginState::active;
@@ -288,15 +445,24 @@ struct PluginHost::Impl {
         one.entry.state = PluginState::enabled;
         tell("deactivated", one);
     }
-    // A plugin's code, as found: its manifest, its entry and its catalogs.
+    // A plugin's code, as found: its manifest, then every file of its directory (its entry, its catalogs, its views,
+    // the modules they import), by path.
     static std::uint64_t code_of(const Held& one) {
         mlibs::hash::Fnv1a hash;
         hash.str(one.entry.manifest.name).str(version_text(one.entry.manifest.version));
         if (!one.manifest_file.empty()) hash.str(read_text(one.manifest_file));
-        if (!one.entry.manifest.entry.empty()) hash.str(read_text(one.entry.directory / mcpplibs::os::fs::from_utf8(one.entry.manifest.entry)));
-        for (const std::string& catalog : one.entry.manifest.catalogs) hash.str(read_text(one.entry.directory / mcpplibs::os::fs::from_utf8(catalog)));
+        if (!one.entry.directory.empty()) {
+            std::vector<std::filesystem::path> files;
+            std::error_code error;
+            for (const auto& file : std::filesystem::recursive_directory_iterator(one.entry.directory, error))
+                if (file.is_regular_file(error)) files.push_back(file.path());
+            std::ranges::sort(files);
+            for (const auto& file : files) hash.str(mcpplibs::os::fs::generic_utf8(file.lexically_relative(one.entry.directory))).str(read_text(file));
+        }
         return hash.value();
     }
+    // A plugin from its manifest's file: its name, or its problems (a name found twice is one).
+    std::expected<std::string, std::vector<Problem>> add(const std::filesystem::path& file);
     std::vector<std::string> activate_where(const std::function<bool(const Manifest&)>& wanted) {
         std::vector<std::string> out;
         for (auto& one : held)
@@ -331,26 +497,50 @@ std::vector<Problem> PluginHost::discover(const std::filesystem::path& directory
     }
     std::ranges::sort(found);
     for (const auto& file : found) {
+        auto added = impl_->add(file);
+        if (!added) std::ranges::move(added.error(), std::back_inserter(problems));
+    }
+    return problems;
+}
+
+std::expected<std::string, std::vector<Problem>> PluginHost::discover_plugin(const std::filesystem::path& directory) {
+    std::vector<std::filesystem::path> found;
+    std::error_code error;
+    for (const auto& file : std::filesystem::directory_iterator(directory, error)) {
+        const std::string name = mcpplibs::os::fs::utf8(file.path().filename());
+        if (name.ends_with(std::string(manifest_suffix) + ".ts") || name.ends_with(std::string(manifest_suffix) + ".json")) found.push_back(file.path());
+    }
+    if (found.size() != 1)
+        return std::unexpected(std::vector<Problem>{{.pointer = "",
+                                                     .text = std::format("{} holds {} manifests: a plugin's directory holds one, <name>.plugin.xdef.ts",
+                                                                         mcpplibs::os::fs::generic_utf8(directory), found.size()),
+                                                     .hint = "mstudio plugin new <name> writes one"}});
+    return impl_->add(found.front());
+}
+
+std::expected<std::string, std::vector<Problem>> PluginHost::Impl::add(const std::filesystem::path& file) {
+    std::vector<Problem> problems;
+    {
         auto manifest = load_manifest(file);
         if (!manifest) {
             for (Problem problem : manifest.error()) {
                 if (!problem.text.starts_with(mcpplibs::os::fs::utf8(file))) problem.text = std::format("{}: {}", mcpplibs::os::fs::generic_utf8(file), problem.text);
                 problems.push_back(std::move(problem));
             }
-            continue;
+            return std::unexpected(std::move(problems));
         }
-        if (impl_->find(manifest->name)) {
+        if (find(manifest->name)) {
             problems.push_back({.pointer = "/plugin/name", .text = std::format("{}: `{}` is here twice; the first found is kept", mcpplibs::os::fs::generic_utf8(file), manifest->name)});
-            continue;
+            return std::unexpected(std::move(problems));
         }
-        auto one = std::make_unique<Impl::Held>();
+        auto one = std::make_unique<Held>();
         one->entry.manifest = std::move(*manifest);
         one->entry.directory = file.parent_path();
         one->manifest_file = file;
-        one->entry.code = Impl::code_of(*one);
-        impl_->held.push_back(std::move(one));
+        one->entry.code = code_of(*one);
+        held.push_back(std::move(one));
+        return held.back()->entry.manifest.name;
     }
-    return problems;
 }
 
 std::expected<void, std::string> PluginHost::enable(std::string_view name) {
@@ -417,7 +607,14 @@ std::expected<void, std::string> PluginHost::reload(std::string_view name) {
     Impl::Held* one = impl_->find(name);
     if (!one) return std::unexpected(std::format("no plugin `{}` is here", name));
     const bool was_active = one->entry.state == PluginState::active;
+    // Its state, kept for the code that follows (what it was asked to remember survives an edit of its code).
+    if (was_active && one->script && one->script->script().keeps_state()) {
+        auto saved = one->script->script().save();
+        if (!saved) return std::unexpected(std::format("`{}`'s state could not be kept: {}", name, saved.error()));
+        one->kept = std::move(*saved);
+    }
     impl_->stop(*one);
+    one->entry.code = Impl::code_of(*one);  // seen, whether it reads or not: a broken edit is said once
     if (!one->manifest_file.empty()) {
         auto manifest = load_manifest(one->manifest_file);
         if (!manifest) return std::unexpected(to_text(manifest.error()));
@@ -428,6 +625,13 @@ std::expected<void, std::string> PluginHost::reload(std::string_view name) {
     if (one->entry.state == PluginState::failed) one->entry.state = PluginState::enabled;
     return was_active || one->entry.state == PluginState::enabled ? impl_->start(*one) : std::expected<void, std::string>{};
 }
+
+bool PluginHost::changed(std::string_view name) const {
+    const Impl::Held* one = impl_->find(name);
+    return one && !one->manifest_file.empty() && Impl::code_of(*one) != one->entry.code;
+}
+
+void PluginHost::bound_authors(std::function<openas::Cap(const openas::Actor& author)> cap) { impl_->options.author_cap = std::move(cap); }
 
 std::vector<std::string> PluginHost::opened(std::string_view kind) {
     return impl_->activate_where([&](const Manifest& manifest) {

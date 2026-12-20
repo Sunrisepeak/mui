@@ -14,7 +14,7 @@ namespace mstudio {
 namespace {
 
 constexpr std::array plugin_fields = std::to_array<std::string_view>(
-    {"name", "version", "role", "tier", "base", "design", "catalogs", "entry", "contributes", "activation", "requires", "effects", "services"});
+    {"name", "version", "role", "tier", "base", "design", "catalogs", "entry", "contributes", "activation", "requires", "effects", "services", "author", "budget"});
 constexpr std::array contribution_fields = std::to_array<std::string_view>({"editors", "panels", "cards", "widgets", "importers", "exporters", "settings"});
 constexpr std::array activation_fields = std::to_array<std::string_view>({"kinds", "operations", "domains"});
 constexpr std::array places = std::to_array<std::string_view>({"left", "right", "bottom", "floating"});
@@ -64,6 +64,26 @@ struct Reader {
         return out;
     }
 };
+
+// "50ms", "2s"; "8MB", "512KB", "1GB": a budget's amounts.
+std::optional<std::chrono::milliseconds> parse_time(std::string_view text) {
+    double amount = 0;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), amount);
+    if (error != std::errc{} || amount <= 0) return std::nullopt;
+    const std::string_view unit(end, static_cast<std::size_t>(text.data() + text.size() - end));
+    if (unit == "ms") return std::chrono::milliseconds(static_cast<std::int64_t>(std::ceil(amount)));
+    if (unit == "s") return std::chrono::milliseconds(static_cast<std::int64_t>(std::ceil(amount * 1000)));
+    return std::nullopt;
+}
+std::optional<std::size_t> parse_size(std::string_view text) {
+    double amount = 0;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), amount);
+    if (error != std::errc{} || amount <= 0) return std::nullopt;
+    const std::string_view unit(end, static_cast<std::size_t>(text.data() + text.size() - end));
+    const double scale = unit == "KB" ? 1024.0 : unit == "MB" ? 1024.0 * 1024 : unit == "GB" ? 1024.0 * 1024 * 1024 : 0;
+    if (scale == 0) return std::nullopt;
+    return static_cast<std::size_t>(amount * scale);
+}
 
 std::optional<Role> parse_role(std::string_view text) {
     if (text == "domain") return Role::domain;
@@ -181,6 +201,21 @@ std::expected<Manifest, std::vector<Problem>> read_manifest(std::string_view sna
     for (std::size_t index = 0; index < manifest.effects.size(); ++index)
         if (!openas::parse_effect(manifest.effects[index])) reader.add(plugin["effects"][index], "an effect is openas's: read, reversible, irreversible or external");
     manifest.services = reader.texts(plugin["services"], "its services");
+    manifest.author = reader.text(plugin["author"], "its author", false);
+    if (!manifest.author.empty() && !openas::parse(manifest.author))
+        reader.add(plugin["author"], "its author is an actor as openas writes one", "\"agent:helper\", \"person:ana\"");
+    if (const auto budget = plugin["budget"]) {
+        if (!budget.is_object()) reader.add(budget, "its budget is an object", "budget: { time: \"50ms\", memory: \"8MB\" }");
+        reader.fields(budget, std::to_array<std::string_view>({"time", "memory"}), "a budget");
+        if (const std::string time = reader.text(budget["time"], "a call's time", false); !time.empty()) {
+            if (const auto parsed = parse_time(time)) manifest.time_budget = *parsed;
+            else reader.add(budget["time"], "a call's time is a number of ms or s", "\"50ms\"");
+        }
+        if (const std::string memory = reader.text(budget["memory"], "its memory", false); !memory.empty()) {
+            if (const auto parsed = parse_size(memory)) manifest.memory_budget = *parsed;
+            else reader.add(budget["memory"], "its memory is a number of KB, MB or GB", "\"8MB\"");
+        }
+    }
 
     if (const auto contributes = plugin["contributes"]) {
         if (!contributes.is_object()) reader.add(contributes, "its contributions are an object");

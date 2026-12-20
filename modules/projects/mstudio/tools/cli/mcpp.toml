@@ -48,6 +48,8 @@ mcpplibs.os      = "0.4.14"
 # mstudio open: the workbench's window (its editors) over hanim's documents, the application omui runs.
 mstudio.editors  = { path = "../../modules/editors" }
 mstudio.assets   = { path = "../../modules/assets" }  # the project's assets, served beside the documents
+# mstudio plugin new | check | dev: the plugin suite, and through it the core's template and host.
+mstudio.plugin.cts = { path = "../../modules/plugin/cts" }
 omui.sdk         = { path = "../../../omui/sdk" }
 sunrisepeak.hanim.studio = { path = "../../../hanim/apps/hanim" }
 mlibs.json       = { path = "../../../../base/json" }

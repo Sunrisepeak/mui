@@ -1,0 +1,510 @@
+// mstudio.plugin.cts (cts.cppm): a plugin held headless beside a workbench, and the suite's cases on it.
+module mstudio.plugin.cts;
+
+import std;
+import openas;
+import meng.agent;
+import meng.agent.control;
+import meng.agent.cts;
+import mlibs.json;
+import omui.viewdoc;
+import omui.ui.base;
+import omui.lang.ts;
+import mcpplibs.os;
+
+namespace mstudio::plugin::cts {
+
+namespace {
+
+using mlibs::cts::Check;
+using mlibs::cts::Level;
+namespace agent = meng::agent;
+namespace control = meng::agent::control;
+
+// What a session answered to one request.
+struct Reply {
+    std::string data, code, text;
+    std::size_t ways = 0;  // the error's ways out
+    bool done = false;
+};
+
+Reply ask(agent::Session& session, std::string_view line) {
+    Reply out;
+    session.request(line, [&](std::string_view record) {
+        auto parsed = mlibs::json::Document::parse(record, "record");
+        if (!parsed) return;
+        const auto root = parsed->root();
+        const std::string kind = root["kind"].text().value_or("");
+        if (kind == "data" && out.data.empty()) out.data = root["data"].dump();
+        if (kind == "error") {
+            out.code = root["code"].text().value_or("");
+            out.text = root["text"].text().value_or("");
+            out.ways = root["next"].size();
+        }
+        if (kind == "result") out.done = root["exitCode"].integer() == 0;
+    });
+    return out;
+}
+
+std::optional<std::filesystem::path> manifest_in(const std::filesystem::path& directory, std::size_t* count = nullptr) {
+    std::vector<std::filesystem::path> found;
+    std::error_code error;
+    for (const auto& file : std::filesystem::directory_iterator(directory, error)) {
+        const std::string name = mcpplibs::os::fs::utf8(file.path().filename());
+        if (name.ends_with(".plugin.xdef.ts") || name.ends_with(".plugin.xdef.json")) found.push_back(file.path());
+    }
+    if (count) *count = found.size();
+    if (found.size() != 1) return std::nullopt;
+    return found.front();
+}
+
+std::optional<std::filesystem::path> cases_of(const std::filesystem::path& directory, std::string_view name) {
+    for (const std::string_view suffix : {".cases.xdef.ts", ".cases.xdef.json"}) {
+        const auto file = directory / mcpplibs::os::fs::from_utf8(std::format("{}{}", name, suffix));
+        std::error_code error;
+        if (std::filesystem::is_regular_file(file, error)) return file;
+    }
+    return std::nullopt;
+}
+
+// A plugin held headless as the workbench holds one: a plugin host, a workbench beside it (an empty layout), the
+// plugin's own requests answered through a session as its author's — or, when it names none, as a program of its
+// name. Made where it stays (the host's request answers through it).
+struct Desk {
+    std::filesystem::path directory;
+    std::shared_ptr<control::Levels> levels = std::make_shared<control::Levels>();
+    std::unique_ptr<PluginHost> host;
+    std::unique_ptr<Workbench> workbench;
+    std::string name, why;  // why it is not held, when it is not
+
+    explicit Desk(std::filesystem::path where) : directory(std::move(where)) {
+        host = std::make_unique<PluginHost>(HostOptions{.workbench_major = workbench_major,
+                                                        .request = [this](const Manifest& plugin, std::string_view request) { return answered(plugin, request); },
+                                                        .limits = {},
+                                                        .told = {},
+                                                        .author_cap = {}});
+        workbench = std::make_unique<Workbench>(Layout{}, *host);
+        workbench->govern({.access = {}, .levels = levels, .approvals = {}, .claims = {}, .facts = {}, .changes = {}, .clock = {}});
+        auto found = host->discover_plugin(directory);
+        if (!found) {
+            why = to_text(found.error());
+            return;
+        }
+        name = *found;
+        if (auto enabled = host->enable(name); !enabled) {
+            why = enabled.error();
+            return;
+        }
+        if (auto active = host->activate(name); !active) why = active.error();
+    }
+    Desk(const Desk&) = delete;
+    Desk& operator=(const Desk&) = delete;
+
+    [[nodiscard]] bool held() const { return why.empty(); }
+    [[nodiscard]] const PluginEntry* entry() const { return host->find(name); }
+    [[nodiscard]] std::vector<agent::Subject*> subjects() {
+        std::vector<agent::Subject*> out{workbench.get()};
+        std::ranges::copy(host->subjects(), std::back_inserter(out));
+        return out;
+    }
+    // The plugin's own subject (its catalog's).
+    [[nodiscard]] agent::Subject* plugin() {
+        const auto served = host->subjects();
+        return served.empty() ? nullptr : served.front();
+    }
+    // A session as someone: a person by default, every declared operation run (no access decides).
+    [[nodiscard]] std::unique_ptr<agent::SubjectSession> session(openas::Actor actor = {openas::Kind::person, "plugin-check", {}},
+                                                                 std::shared_ptr<const control::Access> access = {}) {
+        return std::make_unique<agent::SubjectSession>(subjects(), agent::SessionOptions{.access = std::move(access), .actor = std::move(actor)});
+    }
+    // What the plugin and the workbench hold now: the plugin's sources, its state's hash, the workbench's sources.
+    [[nodiscard]] std::string snapshot() {
+        std::string out;
+        if (agent::Subject* subject = plugin()) {
+            out += std::format("state {:016x}\n", subject->state_hash());
+            if (auto* design = subject->design(); design && design->sources())
+                for (const auto& [path, text] : design->sources()->texts()) out += std::format("{}\n{}\n", path, text);
+        }
+        for (const auto& [path, text] : workbench->sources().texts()) out += std::format("{}\n{}\n", path, text);
+        return out;
+    }
+
+private:
+    std::string answered(const Manifest& plugin, std::string_view request) {
+        const auto author = plugin.author.empty() ? std::nullopt : openas::parse(plugin.author);
+        auto asking = session(author.value_or(openas::Actor{openas::Kind::program, plugin.name, {}}));
+        const Reply reply = ask(*asking, request);
+        if (!reply.code.empty())
+            return std::format(R"({{"error":{{"code":{},"text":{}}}}})", agent::json_text(reply.code), agent::json_text(reply.text));
+        return std::format(R"({{"data":{}}})", reply.data.empty() ? std::string("null") : reply.data);
+    }
+};
+
+// A request an operation is asked with: its first example, or itself alone.
+std::string example_of(const control::CatalogEntry& entry) {
+    if (!entry.examples.empty()) return std::string(entry.examples.front());
+    return std::format(R"({{"op":{}}})", agent::json_text(entry.operation.name));
+}
+
+// Every element of a view document's tree with its id ("" when it has none) and where it is.
+void elements(const mlibs::json::Node& node, std::string_view pointer, std::vector<std::pair<std::string, std::string>>& out) {
+    if (node.is_object()) {
+        if (node["type"].is_string()) out.emplace_back(node["id"].text().value_or(""), std::string(pointer));
+        for (const auto& [key, member] : node.members())
+            if (key != "props" && key != "on" && key != "animate") elements(member, std::format("{}/{}", pointer, key), out);
+    } else if (node.is_array()) {
+        const auto items = node.items();
+        for (std::size_t index = 0; index < items.size(); ++index) elements(items[index], std::format("{}/{}", pointer, index), out);
+    }
+}
+
+std::vector<std::string> views_of(const Manifest& manifest) {
+    std::vector<std::string> out;
+    for (const auto& editor : manifest.editors) out.push_back(editor.view);
+    for (const auto& panel : manifest.panels) out.push_back(panel.view);
+    for (const auto& card : manifest.cards) out.push_back(card.view);
+    for (const auto& widget : manifest.widgets) out.push_back(widget.view);
+    return out;
+}
+
+// A domain plugin as the design suite takes one: a designed subject that holds its desk, everything its plugin's.
+class HostedDesign final : public agent::DesignSubject {
+public:
+    explicit HostedDesign(const std::filesystem::path& directory) : desk_(std::make_unique<Desk>(directory)) {
+        inner_ = desk_->held() ? desk_->plugin() : nullptr;
+        design_ = inner_ ? inner_->design() : nullptr;
+    }
+    std::string_view name() const noexcept override { return inner_ ? inner_->name() : std::string_view(desk_->name); }
+    std::string_view interface_name() const noexcept override { return inner_ ? inner_->interface_name() : std::string_view("mstudio.script@1"); }
+    agent::Capabilities capabilities() const noexcept override { return inner_ ? inner_->capabilities() : agent::Capabilities{}; }
+    std::span<const control::CatalogEntry> operations() const noexcept override { return inner_ ? inner_->operations() : std::span<const control::CatalogEntry>{}; }
+    std::string_view listing() const noexcept override { return inner_ ? inner_->listing() : std::string_view{}; }
+    control::Guide guide() const noexcept override { return inner_ ? inner_->guide() : control::Guide{}; }
+    std::uint64_t state_hash() const override { return inner_ ? inner_->state_hash() : 0; }
+    void operate(std::string_view operation, const agent::Request& request, agent::Answer& answer) override {
+        if (!inner_) return answer.fail(openas::error_code::failed, std::format("the plugin is not held: {}", desk_->why));
+        inner_->operate(operation, request, answer);
+    }
+    agent::Facets facets() const noexcept override { return design_ ? design_->facets() : agent::Facets{}; }
+    agent::Sources* sources() noexcept override { return design_ ? design_->sources() : nullptr; }
+    std::optional<Place> place_of(const agent::Request& request) const override { return design_ ? design_->place_of(request) : std::nullopt; }
+    std::expected<std::vector<agent::DesignNode>, std::string> children(std::string_view address) override {
+        return design_ ? design_->children(address) : std::unexpected(std::string("no design"));
+    }
+    std::vector<agent::NodeKind> kinds() const override { return design_ ? design_->kinds() : std::vector<agent::NodeKind>{}; }
+    std::expected<std::vector<agent::DesignProperty>, std::string> properties(std::string_view address) override {
+        return design_ ? design_->properties(address) : std::unexpected(std::string("no design"));
+    }
+    std::expected<agent::DesignTime, std::string> time(std::string_view at) override { return design_ ? design_->time(at) : std::unexpected(std::string("no design")); }
+    std::vector<std::string> formats() const override { return design_ ? design_->formats() : std::vector<std::string>{}; }
+    std::expected<agent::Picture, std::string> preview(const agent::PreviewAsk& ask) override {
+        return design_ ? design_->preview(ask) : std::unexpected(std::string("no design"));
+    }
+    std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override {
+        return design_ ? design_->at(of, x, y, time) : std::unexpected(std::string("no design"));
+    }
+
+private:
+    std::unique_ptr<Desk> desk_;
+    agent::Subject* inner_ = nullptr;
+    agent::Design* design_ = nullptr;
+};
+
+void registered() {
+    static std::once_flag once;
+    std::call_once(once, [] { omui::register_base_components(); });
+}
+
+constexpr std::array<std::string_view, 10> ids{"plugin.manifest",     "plugin.activate", "plugin.operations.decided", "plugin.commands.headless", "plugin.undo.restores",
+                                               "plugin.views.ids",    "plugin.budget",   "plugin.reload.state",       "plugin.author.excess",     "plugin.cases"};
+
+}  // namespace
+
+std::vector<std::string> case_ids() { return {ids.begin(), ids.end()}; }
+
+std::vector<std::string> capabilities(const std::filesystem::path& directory) {
+    std::vector<std::string> out;
+    const auto file = manifest_in(directory);
+    if (!file) return out;
+    const auto manifest = load_manifest(*file);
+    if (!manifest) return out;
+    if (manifest->tier == Tier::script) out.emplace_back("script");
+    if (manifest->has_face()) out.emplace_back("face");
+    if (!manifest->author.empty()) out.emplace_back("author");
+    if (manifest->role == Role::domain) out.emplace_back("domain");
+    if (cases_of(directory, manifest->name)) out.emplace_back("cases");
+    if (manifest->tier == Tier::script) {
+        Desk desk(directory);
+        if (agent::Subject* subject = desk.held() ? desk.plugin() : nullptr) {
+            if (std::ranges::any_of(subject->operations(), [](const control::CatalogEntry& entry) { return entry.operation.effect != openas::Effect::read; }))
+                out.emplace_back("writes");
+            if (auto* design = subject->design(); design && design->sources()) out.emplace_back("state");
+        }
+    }
+    return out;
+}
+
+void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_location at) {
+    const std::filesystem::path directory = probe.directory;
+    const auto file = manifest_in(directory);
+    const auto manifest = file ? load_manifest(*file) : std::expected<Manifest, std::vector<Problem>>(std::unexpected(std::vector<Problem>{}));
+    if (who.subject.empty()) who.subject = manifest ? manifest->name : mcpplibs::os::fs::utf8(directory.filename());
+    const std::vector<std::string> has = capabilities(directory);
+    who.has = [has](std::string_view capability) { return std::ranges::contains(has, capability); };
+    const std::string name = manifest ? manifest->name : std::string();
+    const std::string of(contract);
+    mlibs::cts::against(
+        who,
+        [&] {
+            mlibs::cts::declare({.id = "plugin.manifest", .contract = of, .level = Level::semantic, .needs = {}, .body = [directory](Check& check) {
+                                     std::size_t count = 0;
+                                     const auto found = manifest_in(directory, &count);
+                                     if (!check.that(found.has_value(), std::format("one manifest in {} (<name>.plugin.xdef.ts), not {}", mcpplibs::os::fs::generic_utf8(directory), count)))
+                                         return;
+                                     const auto read = load_manifest(*found);
+                                     if (!check.that(read.has_value(), read ? std::string() : std::format("the manifest reads: {}", to_text(read.error())))) return;
+                                     std::vector<std::string> named = read->catalogs;
+                                     if (!read->entry.empty()) named.push_back(read->entry);
+                                     std::ranges::copy(views_of(*read), std::back_inserter(named));
+                                     for (const std::string& each : named) {
+                                         std::error_code error;
+                                         check.that(std::filesystem::is_regular_file(directory / mcpplibs::os::fs::from_utf8(each), error),
+                                                    std::format("the manifest names `{}`, which is not in the plugin's directory", each));
+                                     }
+                                     check.evidence("files", std::to_string(named.size()));
+                                 }},
+                                at);
+            mlibs::cts::declare({.id = "plugin.activate", .contract = of, .level = Level::semantic, .needs = {"script"}, .body = [directory](Check& check) {
+                                     Desk desk(directory);
+                                     if (!check.that(desk.held(), std::format("enabled and activated beside a workbench: {}", desk.why))) return;
+                                     check.that(desk.entry()->state == PluginState::active, "it is active");
+                                     agent::Subject* subject = desk.plugin();
+                                     if (!check.that(subject != nullptr, "it serves a subject")) return;
+                                     check.that(!subject->operations().empty(), "its subject serves its catalog's operations");
+                                     check.evidence("subject", subject->name());
+                                 }},
+                                at);
+            mlibs::cts::declare(
+                {.id = "plugin.operations.decided", .contract = of, .level = Level::semantic, .needs = {"script"}, .body = [directory](Check& check) {
+                     Desk desk(directory);
+                     if (!check.that(desk.held(), std::format("held: {}", desk.why))) return;
+                     agent::Subject* subject = desk.plugin();
+                     control::Policy policy;
+                     policy.cap = openas::Cap{openas::Effect::read};
+                     auto reading = desk.session({openas::Kind::agent, "plugin-check", {}}, std::make_shared<const control::Access>(policy));
+                     std::size_t refused = 0, read = 0;
+                     for (const control::CatalogEntry& entry : subject->operations()) {
+                         const std::string request = example_of(entry);
+                         const Reply reply = ask(*reading, request);
+                         if (entry.operation.effect == openas::Effect::read) {
+                             check.that(reply.code != openas::error_code::refused, std::format("`{}` reads: an agent held to reading is answered ({})", entry.operation.name, reply.text));
+                             ++read;
+                         } else {
+                             check.that(reply.code == openas::error_code::refused, std::format("`{}` is {}: an agent held to reading is refused (got `{}`)", entry.operation.name,
+                                                                                                openas::name(entry.operation.effect), reply.code));
+                             check.that(reply.ways > 0, std::format("`{}`'s refusal carries the ways out", entry.operation.name));
+                             check.that(!entry.undo.empty(), std::format("`{}` changes something and says how it is taken back (its catalog's `undo`)", entry.operation.name));
+                             ++refused;
+                         }
+                     }
+                     check.evidence("decided", std::format("{} read, {} refused", read, refused));
+                 }},
+                at);
+            mlibs::cts::declare(
+                {.id = "plugin.commands.headless", .contract = of, .level = Level::semantic, .needs = {"script"}, .body = [directory](Check& check) {
+                     Desk desk(directory);
+                     if (!check.that(desk.held(), std::format("held: {}", desk.why))) return;
+                     auto person = desk.session();
+                     std::size_t done = 0;
+                     for (const control::CatalogEntry& entry : desk.plugin()->operations()) {
+                         check.that(!entry.examples.empty(), std::format("`{}` shows how it is asked (an example in its catalog)", entry.operation.name));
+                         const Reply reply = ask(*person, example_of(entry));
+                         if (check.that(reply.done, std::format("`{}`'s example is done headless: {}", entry.operation.name, reply.text))) ++done;
+                     }
+                     check.evidence("done", std::to_string(done));
+                 }},
+                at);
+            mlibs::cts::declare(
+                {.id = "plugin.undo.restores", .contract = of, .level = Level::exact, .needs = {"script", "writes"}, .body = [directory](Check& check) {
+                     Desk desk(directory);
+                     if (!check.that(desk.held(), std::format("held: {}", desk.why))) return;
+                     auto person = desk.session();
+                     std::size_t restored = 0;
+                     for (const control::CatalogEntry& entry : desk.plugin()->operations()) {
+                         if (entry.operation.effect == openas::Effect::read) continue;
+                         const std::string before = desk.snapshot();
+                         const Reply changed = ask(*person, example_of(entry));
+                         if (!check.that(changed.done, std::format("`{}`'s example is done: {}", entry.operation.name, changed.text))) continue;
+                         const Reply undone = ask(*person, R"({"op":"undo"})");
+                         check.that(undone.done, std::format("`{}` is taken back by the session's `undo` (its answer's `undo`): {}", entry.operation.name, undone.text));
+                         if (check.that(desk.snapshot() == before, std::format("`{}` taken back: the plugin's state and the workbench's sources byte for byte as before",
+                                                                                entry.operation.name)))
+                             ++restored;
+                     }
+                     check.evidence("restored", std::to_string(restored));
+                 }},
+                at);
+            mlibs::cts::declare(
+                {.id = "plugin.views.ids", .contract = of, .level = Level::semantic, .needs = {"face"}, .body = [directory](Check& check) {
+                     const auto found = manifest_in(directory);
+                     const auto read = found ? load_manifest(*found) : std::expected<Manifest, std::vector<Problem>>(std::unexpected(std::vector<Problem>{}));
+                     if (!check.that(read.has_value(), "the manifest reads")) return;
+                     registered();
+                     std::size_t nodes = 0;
+                     for (const std::string& view : views_of(*read)) {
+                         const auto path = directory / mcpplibs::os::fs::from_utf8(view);
+                         std::string json;
+                         if (view.ends_with(".json")) {
+                             json = mcpplibs::os::fs::read(path).value_or("");
+                         } else {
+                             auto data = omui::lang::ts::evaluate(path);
+                             if (!check.that(data.has_value(), std::format("`{}` evaluates: {}", view, data ? std::string() : data.error().text()))) continue;
+                             if (!check.that(data->kind == "view", std::format("`{}`'s default export is defineView(…) from \"openmui/define\", not a {}", view, data->kind))) continue;
+                             json = data->json;
+                         }
+                         const omui::viewdoc::ReadResult document = omui::viewdoc::read(json, {.file = view});
+                         for (const omui::viewdoc::Diagnostic& diagnostic : document.diagnostics)
+                             if (diagnostic.level == omui::viewdoc::Diagnostic::Level::error || diagnostic.code == "explicit-ids")
+                                 check.that(false, std::format("`{}`: {}", view, diagnostic.text(view)));
+                         auto parsed = mlibs::json::Document::parse(json, view);
+                         if (!check.that(parsed.has_value(), std::format("`{}` is JSON", view))) continue;
+                         std::vector<std::pair<std::string, std::string>> found_ids;
+                         elements(parsed->root()["view"]["root"], "/view/root", found_ids);
+                         std::set<std::string> seen;
+                         for (const auto& [id, pointer] : found_ids) {
+                             ++nodes;
+                             check.that(!id.empty(), std::format("`{}` {}: a node of an interface has an explicit id", view, pointer));
+                             if (!id.empty()) check.that(seen.insert(id).second, std::format("`{}` {}: the id `{}` is there twice", view, pointer, id));
+                         }
+                     }
+                     check.evidence("nodes", std::to_string(nodes));
+                 }},
+                at);
+            mlibs::cts::declare(
+                {.id = "plugin.budget", .contract = of, .level = Level::tolerance, .needs = {"script"}, .body = [directory](Check& check) {
+                     Desk desk(directory);
+                     if (!check.that(desk.held(), std::format("held: {}", desk.why))) return;
+                     auto person = desk.session();
+                     for (int round = 0; round < 3; ++round)
+                         for (const control::CatalogEntry& entry : desk.plugin()->operations()) (void)ask(*person, example_of(entry));
+                     const PluginEntry& entry = *desk.entry();
+                     const ScriptLimits host{};
+                     const double time = static_cast<double>((entry.manifest.time_budget.count() > 0 ? entry.manifest.time_budget : host.time).count());
+                     const std::size_t memory = entry.manifest.memory_budget > 0 ? entry.manifest.memory_budget : host.memory_bytes;
+                     check.that(entry.usage.calls > 0, "its examples were asked");
+                     check.that(entry.usage.longest * 1000 <= time, std::format("its longest call, {:.3f} ms, within its budget of {} ms", entry.usage.longest * 1000, time));
+                     check.that(entry.usage.memory <= memory, std::format("its runtime's memory, {} bytes, within its budget of {}", entry.usage.memory, memory));
+                     check.evidence("longest_ms", std::format("{:.3f}", entry.usage.longest * 1000));
+                     check.evidence("memory_bytes", std::to_string(entry.usage.memory));
+                 }},
+                at);
+            mlibs::cts::declare(
+                {.id = "plugin.reload.state", .contract = of, .level = Level::exact, .needs = {"script", "state"}, .body = [directory](Check& check) {
+                     Desk desk(directory);
+                     if (!check.that(desk.held(), std::format("held: {}", desk.why))) return;
+                     {
+                         auto person = desk.session();
+                         for (const control::CatalogEntry& entry : desk.plugin()->operations())
+                             if (entry.operation.effect != openas::Effect::read) {
+                                 (void)ask(*person, example_of(entry));
+                                 break;
+                             }
+                     }
+                     const std::string before = desk.snapshot();
+                     const auto reloaded = desk.host->reload(desk.name);
+                     if (!check.that(reloaded.has_value(), std::format("it reloads: {}", reloaded ? std::string() : reloaded.error()))) return;
+                     check.that(desk.plugin() != nullptr && desk.snapshot() == before, "reloaded, its state is the one before byte for byte");
+                 }},
+                at);
+            mlibs::cts::declare(
+                {.id = "plugin.author.excess", .contract = of, .level = Level::semantic, .needs = {"script", "author"}, .body = [directory](Check& check) {
+                     Desk desk(directory);
+                     if (!check.that(desk.held(), std::format("held: {}", desk.why))) return;
+                     const auto author = openas::parse(desk.entry()->manifest.author);
+                     if (!check.that(author.has_value(), "its author is an actor")) return;
+                     const bool person_wrote = author->kind == openas::Kind::person;
+                     desk.levels->agents[openas::short_form(*author)] = control::Level::observe;
+                     auto person = desk.session();
+                     std::size_t refused = 0;
+                     for (const control::CatalogEntry& entry : desk.plugin()->operations()) {
+                         const Reply reply = ask(*person, example_of(entry));
+                         if (entry.operation.effect == openas::Effect::read || person_wrote) {
+                             check.that(reply.code != openas::error_code::refused, std::format("`{}` is within its author's level: it runs ({})", entry.operation.name, reply.text));
+                             continue;
+                         }
+                         const bool said = reply.code == openas::error_code::refused && reply.text.contains(openas::short_form(*author)) && reply.ways > 0;
+                         if (check.that(said, std::format("`{}` ({}) is beyond its author at observe: refused, naming its author, with the ways out (got `{}`: {})",
+                                                          entry.operation.name, openas::name(entry.operation.effect), reply.code, reply.text)))
+                             ++refused;
+                     }
+                     check.evidence("refused", std::to_string(refused));
+                 }},
+                at);
+            mlibs::cts::declare(
+                {.id = "plugin.cases", .contract = of, .level = Level::semantic, .needs = {"script", "cases"}, .body = [directory, name](Check& check) {
+                     const auto file = cases_of(directory, name);
+                     if (!check.that(file.has_value(), "its cases are there")) return;
+                     const auto read = load_cases(*file);
+                     if (!check.that(read.has_value(), read ? std::string() : std::format("its cases read: {}", to_text(read.error())))) return;
+                     std::size_t steps = 0;
+                     for (const PluginCase& each : read->cases) {
+                         Desk desk(directory);
+                         if (!check.that(desk.held(), std::format("held: {}", desk.why))) return;
+                         auto person = desk.session();
+                         for (std::size_t index = 0; index < each.steps.size(); ++index) {
+                             const CaseStep& step = each.steps[index];
+                             const Reply reply = ask(*person, step.ask);
+                             const std::string where = std::format("`{}` step {}", each.name, index + 1);
+                             if (!step.fails.empty()) {
+                                 check.that(reply.code == step.fails, std::format("{} fails `{}` (got `{}`: {})", where, step.fails, reply.code, reply.text));
+                             } else {
+                                 check.that(reply.done, std::format("{} is done: {}", where, reply.text));
+                                 if (!step.gives.empty()) check.that(holds(reply.data, step.gives), std::format("{} gives {} (got {})", where, step.gives, reply.data));
+                             }
+                             ++steps;
+                         }
+                     }
+                     check.evidence("steps", std::to_string(steps));
+                 }},
+                at);
+        },
+        at);
+    // A domain's design, through the design suite: the node, property and value its cases name.
+    if (manifest && manifest->role == Role::domain) {
+        agent::cts::DesignProbe design{.make = [directory]() -> std::unique_ptr<agent::DesignSubject> { return std::make_unique<HostedDesign>(directory); }};
+        if (const auto cases = cases_of(directory, manifest->name))
+            if (const auto read = load_cases(*cases)) {
+                design.address = read->address;
+                design.property = read->property;
+                design.value = read->value;
+            }
+        agent::cts::declare_design(design, {.subject = who.subject, .has = {}, .required = {}}, at);
+    }
+}
+
+mlibs::cts::Tally check(const std::filesystem::path& directory) {
+    return mlibs::cts::tally([&] { declare({.directory = directory}); });
+}
+
+std::string report(const mlibs::cts::Tally& tally, const std::filesystem::path& directory) {
+    std::string out;
+    std::string plugin;
+    for (const mlibs::cts::Tally::Entry& entry : tally.cases) {
+        plugin = entry.subject;
+        std::string failures, missing, evidence;
+        for (const mlibs::cts::Failure& failure : entry.failures)
+            failures += std::format("{}{{\"where\":{},\"why\":{}}}", failures.empty() ? "" : ",", agent::json_text(failure.where), agent::json_text(failure.why));
+        for (const std::string& lacked : entry.missing) missing += std::format("{}{}", missing.empty() ? "" : ",", agent::json_text(lacked));
+        for (const auto& [kind, value] : entry.evidence) evidence += std::format("{}{}:{}", evidence.empty() ? "" : ",", agent::json_text(kind), agent::json_text(value));
+        out += std::format(R"({{"case":{},"status":{},"level":{},"failures":[{}],"missing":[{}],"evidence":{{{}}}}})", agent::json_text(entry.id),
+                           agent::json_text(mlibs::cts::name(entry.status)), agent::json_text(mlibs::cts::name(entry.level)), failures, missing, evidence)
+             + "\n";
+    }
+    out += std::format(R"({{"plugin":{},"directory":{},"passed":{},"failed":{},"unsupported":{}}})", agent::json_text(plugin),
+                       agent::json_text(mcpplibs::os::fs::generic_utf8(directory)), tally.count(mlibs::cts::Status::passed), tally.count(mlibs::cts::Status::failed),
+                       tally.count(mlibs::cts::Status::unsupported))
+           + "\n";
+    return out;
+}
+
+}  // namespace mstudio::plugin::cts

@@ -5,11 +5,15 @@
 // operations and what they observe; their requirements are declared and ordered here, a cycle refused.
 //
 // A script plugin serves only what its catalog declares and its code defines, each operation's effect within the
-// effects its manifest declares: a plugin cannot do more than it says. What it asks of the workbench goes through
-// the host's `request`, decided like any other request.
+// effects its manifest declares: a plugin cannot do more than it says — nor more than its author may (an operation
+// beyond its author's level is refused, saying so). What it asks of the workbench goes through the host's
+// `request`, decided like any other request. What its operations change they say (`undo`, `changed`: the session's
+// book of changes and its `undo`); its state (`state(save, restore)`) is its sources and is kept across a reload;
+// a domain's design (`design({children, properties})`) is read as any designed subject's (meng.agent.design@1).
 export module mstudio:host;
 
 import std;
+import openas;
 import meng.agent;
 import :plugin;
 import :script;
@@ -63,6 +67,10 @@ struct HostOptions {
     // for the book of facts. The host logs each under `studio.plugin.<name>` itself, and what it found under
     // `studio.host`; each call of a plugin's operation is a trace span in the category `studio.plugin`.
     std::function<void(std::string_view what, const PluginEntry& plugin)> told;
+    // The most a plugin's author (its manifest's `author`) may do without asking: an operation of the plugin whose
+    // effect is beyond it is refused, with the reason and the ways out. None: the effects its manifest declares alone
+    // bound it. The workbench gives its agents' levels here (Workbench::govern).
+    std::function<openas::Cap(const openas::Actor& author)> author_cap;
 };
 
 class PluginHost {
@@ -77,6 +85,8 @@ public:
     // The plugins of a directory: each a directory of its own holding `<name>.plugin.xdef.ts` (or its snapshot, `.json`).
     // What could not be read is said, each problem where it is; a name found twice is said.
     std::vector<Problem> discover(const std::filesystem::path& directory);
+    // The plugin in this directory (its manifest inside it): its name, or what could not be read.
+    std::expected<std::string, std::vector<Problem>> discover_plugin(const std::filesystem::path& directory);
 
     // Enabled: checked against this host (its workbench interface) and its requirements; activated at once when nothing
     // in particular activates it. Error: why it is refused, and the way out.
@@ -86,8 +96,13 @@ public:
     // Activated now (its requirements first).
     std::expected<void, std::string> activate(std::string_view name);
     void deactivate(std::string_view name);
-    // Read again from where it was found and activated again if it was active: a script's change is served at once.
+    // Read again from where it was found and activated again if it was active: a script's change is served at once,
+    // its state (`state(save, restore)`) kept. Error: why it could not be — read, activated, or its state taken back.
     std::expected<void, std::string> reload(std::string_view name);
+    // Whether what it was found as (its manifest, its entry and its catalogs; its own files beside them) changed since.
+    [[nodiscard]] bool changed(std::string_view name) const;
+    // Its authors' bound, given after the host was made (the workbench's, once it governs).
+    void bound_authors(std::function<openas::Cap(const openas::Actor& author)> cap);
 
     // Events: the enabled plugins each activates, by name.
     std::vector<std::string> opened(std::string_view kind);

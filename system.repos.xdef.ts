@@ -123,12 +123,11 @@ export default defineRepos({
         },
         {
             name: "mstudio",
+            // Its tree here is the repository's, root for root (D-327); `repository/tests` holds the README of
+            // `tests/`, where the evaluations' data lands.
             paths: {
-                "modules/projects/mstudio": "modules",
-                ...root("modules/projects/mstudio"),
-                "modules/projects/mstudio/mstudio.project.xdef.ts": "mstudio.project.xdef.ts",
-                "modules/projects/mstudio/tools": "tools",
-                "modules/projects/mstudio/examples": "examples",
+                "modules/projects/mstudio": "",
+                "modules/projects/mstudio/repository/tests": "tests",
                 "tools/eval": "tests/eval",
             },
         },

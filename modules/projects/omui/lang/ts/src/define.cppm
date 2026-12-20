@@ -15,10 +15,10 @@ export import mlibs.ts;
 export namespace omui::lang::ts {
 
 // The kinds the define functions make (D-157): the spec's formats from "openmui/define", the implementation's
-// from "omui/define".
+// from "omui/define". hanim's (a timeline) come from "hanim/define", its owner's (hanim.timeline:define).
 inline constexpr std::array<std::string_view, 3> spec_kinds{"contract", "native", "view"};
-inline constexpr std::array<std::string_view, 15> omui_kinds{"config",   "theme",  "style",    "motion",   "sound",  "music",      "timeline", "subtitles",
-                                                             "video",    "effect", "behavior", "messages", "matter", "appearance", "world"};
+inline constexpr std::array<std::string_view, 14> omui_kinds{"config", "theme",    "style",    "motion", "sound",      "music", "subtitles",
+                                                             "video",  "effect",   "behavior", "messages", "matter", "appearance", "world"};
 // The foundation's, from "mlibs/define" (their owners mlibs.ops and mlibs.project; D-209): a framework's tool
 // reads them too.
 inline constexpr std::array<std::string_view, 3> foundation_kinds{"ops", "profile", "project"};
@@ -30,7 +30,8 @@ inline constexpr std::array<std::string_view, 20> data_kinds{"contract", "native
 // define function per kind, each giving `{ kind, value }`.
 [[nodiscard]] std::string define_module_source(bool spec);
 
-// The options that let a data module import both define modules (mlibs.ts evaluates it).
+// The options that let a data module import every define module omui's tools read: "openmui/define",
+// "omui/define", hanim's "hanim/define" and the foundation's "mlibs/define" (mlibs.ts evaluates it).
 [[nodiscard]] mlibs::ts::DataOptions data_options(mlibs::ts::DataOptions options = {});
 
 // A data module of omui's formats evaluated: mlibs::ts::evaluate with both define modules.
@@ -44,8 +45,8 @@ inline constexpr std::array<std::string_view, 20> data_kinds{"contract", "native
 [[nodiscard]] std::expected<std::string, std::string> data_text(const std::filesystem::path& file);
 
 // The TypeScript declarations of "omui/define", for type-checking an application's configuration and looks
-// ("openmui/define"'s are the spec's own, spec/stubs/define.d.ts), and of "mlibs/define"'s operation catalogs and
-// project identities.
+// ("openmui/define"'s are the spec's own, spec/stubs/define.d.ts; "hanim/define"'s hanim's), and of
+// "mlibs/define"'s operation catalogs and project identities.
 [[nodiscard]] std::string_view omui_define_types();
 [[nodiscard]] std::string_view foundation_define_types();
 

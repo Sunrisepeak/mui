@@ -14,7 +14,7 @@ namespace fs=mcpplibs::os::fs;
 
 namespace {
 // The timeline as its author writes it: a TypeScript data module, evaluated by the command.
-constexpr std::string_view curve=R"(import { defineTimeline } from "omui/define";
+constexpr std::string_view curve=R"(import { defineTimeline } from "hanim/define";
 
 export default defineTimeline({
   name: "Audition", rate: 60, sample_rate: 48000, size: [384, 256],

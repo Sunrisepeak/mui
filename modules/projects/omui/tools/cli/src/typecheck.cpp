@@ -79,7 +79,7 @@ vd::Diagnostic diagnostic(vd::Diagnostic::Level level, std::string code, std::ui
 std::string hint_of(std::string_view code) {
     if (code == "TS2305" || code == "TS2724")
         return "the builders in `openmui` are the components this application registers (.omui/types/openmui.d.ts lists them)";
-    if (code == "TS2307") return R"(the runtime has "openmui", "openmui:native/<name>", "openmui/define", "omui/define" and files by path)";
+    if (code == "TS2307") return R"(the runtime has "openmui", "openmui:native/<name>", "openmui/define", "omui/define", "hanim/define", "mlibs/define" and files by path)";
     if (code == "TS2353") return "not a property of this component or of every node (NodeProps)";
     return {};
 }

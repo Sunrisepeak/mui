@@ -1,7 +1,8 @@
 # omui.lang.ts — omui's TypeScript over the tool kernel's (mlibs.ts, D-209):
 # omui's data formats (the kinds and the define modules "openmui/define" and
-# "omui/define", with their declarations), the declarations of components and
-# native modules, and the edits of a view's builder calls (Live Design).
+# "omui/define", with their declarations; hanim's "hanim/define" composed),
+# the declarations of components and native modules, and the edits of a
+# view's builder calls (Live Design).
 #
 # A package of its own (D-99): the runtime (omui.lang.js) and the build-time
 # generator (omui-gen) both read omui's TypeScript, and the generator must not
@@ -31,6 +32,7 @@ sources = ["src/*.cppm", "src/*.cpp"]
 mlibs.ts    = { path = "../../../../base/ts" }  # the tool kernel's TypeScript: blanking, evaluation
 mlibs.utils = { path = "../../../../base/utils" }  # mlibs.error: why a call cannot be edited
 mcpplibs.os = "0.4.14"  # a data file read as every platform reads one
+sunrisepeak.hanim = { path = "../../../hanim", default-features = false, features = ["timeline"] }  # "hanim/define": its kinds
 
 [dev-dependencies]
 # Tests are mtest's (D-147).
@@ -42,5 +44,5 @@ mlibs.xdef.tool = { path = "../../../../base/xdef/tool" }  # registry_test: the 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major
 # version, and the define module a data module imports each from (none: only tools write it).
 [package.metadata.openmui.xdef]
-kinds = { contract = 1, native = 1, view = 1, config = 1, theme = 1, style = 1, motion = 1, sound = 1, music = 1, timeline = 1, subtitles = 1, video = 1, behavior = 1, messages = 1, matter = 1, appearance = 1, world = 1, scenario = 1 }
-modules = { "openmui/define" = ["contract", "native", "view"], "omui/define" = ["config", "theme", "style", "motion", "sound", "music", "timeline", "subtitles", "video", "behavior", "messages", "matter", "appearance", "world"] }
+kinds = { contract = 1, native = 1, view = 1, config = 1, theme = 1, style = 1, motion = 1, sound = 1, music = 1, subtitles = 1, video = 1, behavior = 1, messages = 1, matter = 1, appearance = 1, world = 1, scenario = 1 }
+modules = { "openmui/define" = ["contract", "native", "view"], "omui/define" = ["config", "theme", "style", "motion", "sound", "music", "subtitles", "video", "behavior", "messages", "matter", "appearance", "world"] }

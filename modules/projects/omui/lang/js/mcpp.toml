@@ -35,6 +35,7 @@ sources = ["src/native/web/*.cpp"]
 [dependencies]
 omui.lang    = { path = ".." }
 "omui.lang.ts" = { path = "../ts" }
+sunrisepeak.hanim = { path = "../../../hanim", default-features = false, features = ["timeline"] }  # checker/: "hanim/define"'s declarations
 mlibs.ts = { path = "../../../../base/ts" }  # TypeScript blanked (re-exported: what a script binding compiles with)
 omui.abi    = { path = "../../abi" }
 omui.player = { path = "../../player" }

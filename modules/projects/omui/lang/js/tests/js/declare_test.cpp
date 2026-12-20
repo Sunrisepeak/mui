@@ -120,7 +120,7 @@ static UTest cases{"lang.js declare", [] {
         if (!omui::lang::js::typescript().declare) return skip("the TypeScript language declares nothing on the Web (a page type-checks nothing: omui check is the desktop's)");
         const fs::path root = temp_dir() / "app";
         const auto files = declared(root);
-        expect(eq(files.size(), std::size_t{6}));
+        expect(eq(files.size(), std::size_t{7}));
         const std::string api = read(root / ".omui" / "types" / "openmui.d.ts");
         for (const std::string_view part : {"export declare function signal<T>(", "export declare function mount(", "export interface NodeProps {",
                                             "export declare function button(props?: ButtonProps", "export declare function textBox(props?: TextBoxProps",
@@ -129,6 +129,8 @@ static UTest cases{"lang.js declare", [] {
         expect(read(root / ".omui" / "types" / "natives.d.ts").contains(R"(declare module "openmui:native/fuzzy")"));
         expect(read(root / ".omui" / "types" / "openmui-define.d.ts").contains("export declare function defineContract("));
         expect(read(root / ".omui" / "types" / "omui-define.d.ts").contains("export declare function defineConfig("));
+        expect(read(root / ".omui" / "types" / "hanim-define.d.ts").contains("export declare function defineTimeline("));
+        expect(!read(root / ".omui" / "types" / "omui-define.d.ts").contains("defineTimeline")) << "a timeline is hanim's";
         expect(read(root / ".omui" / "types" / "mlibs-define.d.ts").contains("export declare function defineOps("));
         const std::string config = read(root / ".omui" / "types" / "tsconfig.json");
         expect(config.contains(R"("erasableSyntaxOnly": true)") && config.contains(R"("../../**/*.ts")") && config.contains(R"("./openmui.d.ts")")) << config;

@@ -12,9 +12,12 @@
 //           and written back as itself
 //   :direct a show's timeline directed from what each step of a history
 //           changed (FE4): a pure function, its rules data (`direction@1`)
+//   :define the kinds a data module imports from "hanim/define" and their
+//           TypeScript declarations
 export module hanim.timeline;
 
 export import :model;
 export import :edit;
 export import :file;
 export import :direct;
+export import :define;

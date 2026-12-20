@@ -4,6 +4,7 @@ module omui.lang.ts;
 import std;
 import mlibs.ts;
 import mcpplibs.os;
+import hanim.timeline;
 
 namespace omui::lang::ts {
 
@@ -17,6 +18,9 @@ std::string define_module_source(bool spec) {
 mlibs::ts::DataOptions data_options(mlibs::ts::DataOptions options) {
     options.modules.push_back({"openmui/define", define_module_source(true)});
     options.modules.push_back({"omui/define", define_module_source(false)});
+    std::vector<mlibs::ts::DefinedKind> hanim;
+    for (const auto kind : hanim::timeline::define_kinds) hanim.push_back({kind, 1});
+    options.modules.push_back({"hanim/define", mlibs::ts::define_module(hanim)});
     std::vector<mlibs::ts::DefinedKind> foundation;
     for (const auto kind : foundation_kinds) foundation.push_back({kind, 1});
     options.modules.push_back({"mlibs/define", mlibs::ts::define_module(foundation)});
@@ -310,46 +314,8 @@ export interface Music {
 /** `export default defineMusic({ name: "study", tempo: 128, instruments: {…}, …, arrangement: { loop: ["a"] } })`. */
 export declare function defineMusic(piece: Music): Defined<"music">;
 
-// ── timelines and subtitles (hanim.timeline) ──────────────────────────
+// ── subtitles ─────────────────────────────────────────────────────────
 
-/** A time: "90f" (frames), "1.5s", "250ms", "123fl" (flicks), or a number of seconds. */
-export type Time = string | number;
-/** A key of a property: [time, value], or [time, value, ease] ("out_cubic", "cubic-bezier(…)", "hold"). */
-export type Key = [Time, number] | [Time, number, string];
-export interface Clip {
-    name?: string;
-    /** What it shows or plays: a file, "shot:<name>", "line:<id>" … */
-    source?: string;
-    at?: Time;
-    length: Time;
-    /** Where in its source it begins. */
-    in?: Time;
-    speed?: number;
-    level?: number;
-    fade?: { in?: Time; out?: Time; ease?: string };
-    properties?: { name: string; keys: Key[] }[];
-    doc?: string;
-}
-export interface Track {
-    name?: string;
-    kind?: "video" | "audio" | "animation" | "events";
-    muted?: boolean;
-    clips?: Clip[];
-    doc?: string;
-}
-export interface Timeline {
-    doc?: string;
-    name?: string;
-    /** Frames a second, or "30000/1001". */
-    rate?: number | string;
-    sample_rate?: number;
-    /** [width, height]. */
-    size?: [number, number];
-    markers?: { at: Time; name: string }[];
-    tracks?: Track[];
-}
-/** `export default defineTimeline({ name: "promo", rate: 60, tracks: [{ name: "picture", kind: "video", clips: […] }] })`. */
-export declare function defineTimeline(timeline: Timeline): Defined<"timeline">;
 /** A film's lines, each in both languages. */
 export declare function defineSubtitles(subtitles: { doc?: string; lines: { [id: string]: { zh: string; en: string } } }): Defined<"subtitles">;
 

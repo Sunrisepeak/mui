@@ -1,4 +1,4 @@
-import { defineTimeline } from "omui/define";
+import { defineTimeline } from "hanim/define";
 
 export default defineTimeline({
   doc: `The fifteen-second cut: the hook, the unbroken shot through the wall,

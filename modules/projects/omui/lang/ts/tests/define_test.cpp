@@ -3,6 +3,7 @@
 import std;
 import mcpplibs.mtest;
 import omui.lang.ts;
+import hanim.timeline;
 
 using namespace mcpplibs::mtest;
 namespace ts = omui::lang::ts;
@@ -34,7 +35,10 @@ UTest cases{"lang.ts define", [] {
             std::string name(kind);
             name[0] = static_cast<char>(name[0] - 'a' + 'A');
             // D-157, D-209: the spec's formats, the foundation's, the implementation's.
-            const auto from = std::ranges::contains(ts::spec_kinds, kind) ? "openmui" : std::ranges::contains(ts::foundation_kinds, kind) ? "mlibs" : "omui";
+            const auto from = std::ranges::contains(ts::spec_kinds, kind)                ? "openmui"
+                              : std::ranges::contains(ts::foundation_kinds, kind)        ? "mlibs"
+                              : std::ranges::contains(hanim::timeline::define_kinds, kind) ? "hanim"
+                                                                                         : "omui";
             write(dir / "kind.ts", std::format("import {{ define{0} }} from \"{1}/define\";\nexport default define{0}({{ a: 1 }});\n", name, from));
             auto data = ts::evaluate(dir / "kind.ts");
             expect(data && data->kind == kind && data->json == R"({"a":1})") << (data ? data->kind : data.error().text());

@@ -73,8 +73,9 @@ const std::vector<Allowed>& layer_rules() {
             {"ui", with({"ui"})},
             {"host", with({"ui", "host"})},
             {"components", with({"ui", "components"})},
-            // utils: mlibs.error, the error contract every layer answers in; base: mlibs.ts, the tool kernel's TypeScript (D-209)
-            {"lang", {"utils", "base", "spec", "ui", "components", "lang"}},
+            // utils: mlibs.error, the error contract every layer answers in; base: mlibs.ts, the tool kernel's TypeScript (D-209);
+            // gfx: the define modules of the kinds an engine below owns (hanim's "hanim/define"), which omui's tools compose
+            {"lang", {"utils", "base", "gfx", "spec", "ui", "components", "lang"}},
             {"sdk", with({"ui", "host", "components", "sdk"})},
             {"game", with({"ui", "host", "components", "game", "gongfu.core", "gongfu"})},
             {"site", with({"ui", "host", "components", "lang", "sdk", "site"})},  // on omui; nothing of the game layer, which has nothing of it

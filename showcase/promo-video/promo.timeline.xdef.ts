@@ -1,4 +1,4 @@
-import { defineTimeline } from "omui/define";
+import { defineTimeline } from "hanim/define";
 
 export default defineTimeline({
   doc: `openmui's film: sixty seconds at 60 frames a second, 120 beats a minute.

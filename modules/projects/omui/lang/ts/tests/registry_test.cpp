@@ -4,6 +4,7 @@ import std;
 import mcpplibs.mtest;
 import mlibs.xdef.tool;
 import omui.lang.ts;
+import hanim.timeline;
 
 using namespace mcpplibs::mtest;
 
@@ -26,6 +27,8 @@ UTest cases{"lang.ts registry", [] {
         expect(registered("openmui/define") == written(omui::lang::ts::spec_kinds));
         // omui's define module: what its owners register (omui.lang.ts; mrender.effect the effect, the kind it reads).
         expect(registered("omui/define", true) == written(omui::lang::ts::omui_kinds));
+        // hanim's, which omui's tools read: what its owner registers (sunrisepeak.hanim).
+        expect(registered("hanim/define", true) == written(hanim::timeline::define_kinds));
         // The foundation's, which omui's tools read: what its owners register (mlibs.ops, mlibs.project).
         expect(registered("mlibs/define", true) == written(omui::lang::ts::foundation_kinds));
     };

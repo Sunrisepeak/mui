@@ -1731,6 +1731,12 @@ export import :model;
 export import :edit;
 export import :file;
 export import :direct;
+export import :define;
+== hanim.timeline:define
+namespace hanim::timeline {
+  inline constexpr std::array<std::string_view, 1> define_kinds{…};
+  [[nodiscard]] std::string_view define_types();
+}
 == hanim.timeline:direct
 namespace hanim::timeline {
   struct Region {

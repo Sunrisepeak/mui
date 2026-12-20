@@ -68,9 +68,11 @@ meng.agent         = { path = "../magent" }
 mlibs.json          = { path = "../../base/json" }
 openlifa.openas     = "0.2.1"
 
-# The declared data kinds this package owns (mlibs.xdef registry, D-209): the timeline's direction rules.
+# The declared data kinds this package owns (mlibs.xdef registry, D-209): a timeline, from "hanim/define"
+# (hanim.timeline:define); the timeline's direction rules, which only tools write.
 [package.metadata.openmui.xdef]
-kinds = { direction = 1 }
+kinds = { timeline = 1, direction = 1 }
+modules = { "hanim/define" = ["timeline"] }
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"

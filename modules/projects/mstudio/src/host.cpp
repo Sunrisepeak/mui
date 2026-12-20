@@ -713,12 +713,16 @@ std::vector<std::string> PluginHost::order() const {
 
 std::vector<meng::agent::Subject*> PluginHost::subjects() {
     std::vector<meng::agent::Subject*> out;
-    for (const std::string& name : order()) {
-        Impl::Held* one = impl_->find(name);
-        if (!one || one->entry.state != PluginState::active) continue;
-        for (const auto& served : one->served) out.push_back(served.get());
-        if (one->script && one->stable) out.push_back(one->stable.get());
-    }
+    for (const std::string& name : order()) std::ranges::copy(subjects(name), std::back_inserter(out));
+    return out;
+}
+
+std::vector<meng::agent::Subject*> PluginHost::subjects(std::string_view plugin) {
+    std::vector<meng::agent::Subject*> out;
+    Impl::Held* one = impl_->find(plugin);
+    if (!one || one->entry.state != PluginState::active) return out;
+    for (const auto& served : one->served) out.push_back(served.get());
+    if (one->script && one->stable) out.push_back(one->stable.get());
     return out;
 }
 

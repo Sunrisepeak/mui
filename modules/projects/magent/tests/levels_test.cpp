@@ -170,6 +170,9 @@ static UTest cases{"agent.levels", [] {
             expect(approvals->answer(waiting.front().id, true, "once", "person:you").has_value());
             const Ended again = run(conversation, std::format(R"({{"op":"runner.run","step":"mail","approval":{}}})", waiting.front().id));
             expect(again.code == "done" && runner.ran == 1) << again.text;
+            // The agent's own "yes" is no person's answer where there is a book: queued again, not run.
+            const Ended said_yes = run(conversation, R"({"op":"runner.run","step":"mail","answer":"yes"})");
+            expect(said_yes.code == "needs-answer" && said_yes.data.contains("\"pending\":") && runner.ran == 1) << said_yes.text;
         }
     };
 

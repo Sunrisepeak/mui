@@ -27,9 +27,11 @@ struct AnimationDomain final : Plugin {
 };
 
 // hanim's moments in vectors: what the preview draws on the window's device (its display list, no picture read back).
-editors::Drawer animation_drawer(hanim::studio::Documents& documents) {
+// The documents are the plugin's while it is active: asked through what points at them then.
+editors::Drawer animation_drawer(hanim::studio::Documents* const& documents) {
     return [&documents](std::string_view of, double time) -> std::expected<editors::Drawing, std::string> {
-        auto drawn = documents.drawn(of, time);
+        if (!documents) return std::unexpected(std::string("hanim's documents are not active (workbench.plugin.enable hanim.documents)"));
+        auto drawn = documents->drawn(of, time);
         if (!drawn) return std::unexpected(drawn.error());
         return editors::Drawing{.list = drawn->list, .width = drawn->width, .height = drawn->height, .background = drawn->background, .world = std::move(drawn->world)};
     };
@@ -72,12 +74,18 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
         err << std::format("mstudio open: `{}` is no directory: name a project's (`--dir`)\n", mcpplibs::os::fs::utf8(dir));
         return 2;
     }
-    // What a script plugin asks of the workbench is answered by a session over what the window holds, as its author.
-    std::vector<meng::agent::Subject*> held;
+    // What a script plugin asks of the workbench is answered by a session over what the window holds now (the
+    // workbench and the active plugins' subjects, asked at each request: a stopped plugin's are gone), as its author.
+    meng::agent::Subject* bench = nullptr;
+    PluginHost* host = nullptr;
+    hanim::studio::Documents* documents = nullptr;  // the domain plugin's, while it is active
     PluginHost plugins({.workbench_major = workbench_major,
                         .request =
-                            [&held](const Manifest& plugin, std::string_view request) {
+                            [&bench, &host](const Manifest& plugin, std::string_view request) {
                                 const auto author = plugin.author.empty() ? std::nullopt : openas::parse(plugin.author);
+                                std::vector<meng::agent::Subject*> held;
+                                if (bench) held.push_back(bench);
+                                if (host) std::ranges::copy(host->subjects(), std::back_inserter(held));
                                 std::string data, code, text;
                                 meng::agent::SubjectSession(held, {.actor = author.value_or(openas::Actor{openas::Kind::program, plugin.name, {}})})
                                     .request(request, [&](std::string_view record) {
@@ -96,8 +104,11 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
                         .limits = {},
                         .told = {},
                         .author_cap = {}});
+    host = &plugins;
+    plugins.on_change([&documents](std::string_view what, const PluginEntry& plugin) {
+        if (plugin.manifest.name == "hanim.documents" && (what == "deactivated" || what == "disabled")) documents = nullptr;
+    });
     // The one domain plugin: hanim's documents, built in and enabled (nothing in particular activates it: at once).
-    hanim::studio::Documents* documents = nullptr;  // the plugin's, while it is active (all the window's life here)
     plugins.add_builtin(animation_manifest(), [dir, &documents](const Manifest&) {
         auto made = std::make_unique<AnimationDomain>(dir);
         documents = &made->documents;
@@ -140,10 +151,9 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
     }
     Workbench workbench(std::move(layout), plugins);
     editors::add_editors(workbench);
-    held = {&workbench};
-    std::ranges::copy(plugins.subjects(), std::back_inserter(held));
+    bench = &workbench;
     editors::Studio studio(workbench, std::move(domains));
-    if (documents) studio.draws("document", animation_drawer(*documents));
+    studio.draws("document", animation_drawer(documents));
     omui::RunOptions options;
     if (const auto png = arguments.value("png")) {
         options.headless = true;

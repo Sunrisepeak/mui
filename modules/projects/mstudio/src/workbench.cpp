@@ -202,14 +202,18 @@ struct Workbench::Impl {
         open_kinds();
         for (const auto& one : told) one(operation);
     }
-    // What the areas' editors open is opened: a plugin waiting for a kind of data (`timeline`) activates once an area
-    // shows an editor that opens it — the layout's at the start, and each that a change brings.
+    // What the areas' and the canvas's cards' editors open is opened: a plugin waiting for a kind of data (`timeline`)
+    // activates once an area or a card shows an editor that opens it — the layout's at the start, each that a change
+    // brings, and each an editor type added later opens.
     void open_kinds() {
         const std::vector<EditorType> types = editors();
-        for (const Area* area : areas_of(layout))
+        const auto open = [&](std::string_view editor) {
             for (const EditorType& type : types)
-                if (type.id == area->editor)
+                if (type.id == editor)
                     for (const std::string& kind : type.opens) (void)plugins->opened(kind);
+        };
+        for (const Area* area : areas_of(layout)) open(area->editor);
+        for (const Card& card : layout.canvas.cards) open(card.editor);
     }
     [[nodiscard]] std::vector<EditorType> editors() const {
         std::vector<EditorType> out = builtin;
@@ -265,7 +269,9 @@ Workbench::~Workbench() = default;
 
 void Workbench::add_editor(EditorType type) {
     std::erase_if(impl_->builtin, [&](const EditorType& known) { return known.id == type.id; });
+    const bool opens = !type.opens.empty();
     impl_->builtin.push_back(std::move(type));
+    if (opens) impl_->open_kinds();  // an area or card already showing it opens its kinds now
 }
 std::vector<EditorType> Workbench::editors() const { return impl_->editors(); }
 const Layout& Workbench::layout() const noexcept { return impl_->layout; }

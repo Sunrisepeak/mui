@@ -124,6 +124,9 @@ public:
     [[nodiscard]] std::vector<std::string> order() const;
     // The subjects of the active plugins.
     [[nodiscard]] std::vector<meng::agent::Subject*> subjects();
+    // One plugin's, while it is active (none otherwise). A built-in plugin's are made again each time it activates
+    // and gone once it stops: what keeps them keeps the plugin's name and asks again after a change.
+    [[nodiscard]] std::vector<meng::agent::Subject*> subjects(std::string_view plugin);
     // The editor types the enabled plugins contribute (`<id>`), in their order.
     [[nodiscard]] std::vector<std::string> editors() const;
 

@@ -98,6 +98,34 @@ static UTest cases{"studio.design", [] {
         expect(read_text(file) == before) << "three edits undone: the very bytes it had";
     };
 
+    "written behind into a directory named with a trailing separator: read at once, on disk once flushed"_test = [] {
+        const auto directory = fresh("bounce");
+        studio::Documents documents(std::filesystem::path(directory) += std::filesystem::path::preferred_separator);
+        documents.write_behind(true);
+        agent::SubjectSession session({&documents});
+        const auto said = asked(session, R"({"op":"document.set","node":"bounce/objects/ball","property":"fill","value":"#000003"})");
+        expect(said.back().contains("\"exitCode\":0")) << said.back();
+        expect(documents.sources()->texts().at("bounce.animation.xdef.json").contains("#000003")) << "the sources see the edit before the disk";
+        documents.flush();
+        expect(read_text(directory / "bounce.animation.xdef.json").contains(R"("fill": "#000003")"));
+    };
+
+    "a write the disk would not keep stays what readers get, and is tried again: the next settle says why until it can"_test = [] {
+        const auto directory = fresh("bounce");
+        const auto file = directory / "held.animation.xdef.json";
+        std::filesystem::create_directories(file / "inside");  // a directory where the file would be: no write replaces it
+        studio::DocumentWrites writes;
+        writes.write(file, std::string("{}"));
+        writes.flush();
+        expect(writes.read(file) == std::optional<std::string>("{}")) << "its readers have the text";
+        const auto refused = writes.settle(directory);
+        expect(!refused.has_value() && refused.error().contains("held.animation.xdef.json") && refused.error().contains("not on disk yet"))
+            << (refused ? std::string("settled") : refused.error());
+        std::filesystem::remove_all(file);
+        expect(writes.settle(directory).has_value()) << "written once it can be";
+        expect(read_text(file) == "{}");
+    };
+
     "an edit is spliced where it is, and its inverse gives the text back byte for byte"_test = [] {
         const auto replaced = edit::set(document, "/objects/1/fill", R"("#3366ff")");
         expect(replaced.has_value() && replaced->contains(R"("fill": "#3366ff")")) << (replaced ? *replaced : replaced.error());

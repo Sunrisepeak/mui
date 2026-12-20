@@ -129,6 +129,7 @@ namespace mstudio {
     [[nodiscard]] const PluginEntry* find(std::string_view name) const;
     [[nodiscard]] std::vector<std::string> order() const;
     [[nodiscard]] std::vector<meng::agent::Subject*> subjects();
+    [[nodiscard]] std::vector<meng::agent::Subject*> subjects(std::string_view plugin);
     [[nodiscard]] std::vector<std::string> editors() const;
     struct Impl;
   };

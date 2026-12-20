@@ -250,6 +250,7 @@ namespace hanim::studio::edit {
 }
 == hanim.studio:sources
 namespace hanim::studio {
+  [[nodiscard]] std::filesystem::path directory_of(std::filesystem::path given);
   class DocumentWrites {
     DocumentWrites();
     ~DocumentWrites();
@@ -259,10 +260,11 @@ namespace hanim::studio {
     [[nodiscard]] std::optional<std::string> read(const std::filesystem::path& file) const;
     [[nodiscard]] std::map<std::filesystem::path, std::optional<std::string>> pending(const std::filesystem::path& directory) const;
     void flush();
+    std::expected<void, std::string> settle(const std::filesystem::path& directory);
     struct State;
   };
   class DocumentSources final : public meng::agent::Sources {
-    explicit DocumentSources(std::filesystem::path directory, DocumentWrites* writes = nullptr) : directory_(std::move(directory)), writes_(writes);
+    explicit DocumentSources(std::filesystem::path directory, DocumentWrites* writes = nullptr) : directory_(directory_of(std::move(directory))), writes_(writes);
     [[nodiscard]] std::map<std::string, std::string> texts() override;
     [[nodiscard]] std::optional<std::string> text(std::string_view name) const;
     std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;

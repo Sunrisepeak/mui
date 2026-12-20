@@ -59,7 +59,8 @@ omui::Element card_view(Studio& studio, const Card& card, const Canvas& view, co
                  [drag, follow](const omui::Value& args) {
                      if (drag->on) follow(args);
                  }},
-                {"pointer_up", [&studio, drag, follow, shift_x, shift_y, card = card](const omui::Value& args) {
+                {"pointer_up",
+                 [&studio, drag, follow, shift_x, shift_y, card = card](const omui::Value& args) {
                      if (!drag->on) return;
                      follow(args);
                      drag->on = false;
@@ -67,6 +68,11 @@ omui::Element card_view(Studio& studio, const Card& card, const Canvas& view, co
                      shift_x.set(0), shift_y.set(0);
                      if (drag->moved_x != 0 || drag->moved_y != 0)
                          (void)studio.ask(std::format(R"({{"op":"workbench.canvas.move","card":{},"x":{},"y":{}}})", mlibs::json::quote(card.id), x, y));
+                 }},
+                // The hand taken away (the window lost it): the card back where it was, nothing sent.
+                {"pointer_cancel", [drag, shift_x, shift_y](const omui::Value&) {
+                     drag->on = false;
+                     shift_x.set(0), shift_y.set(0);
                  }}}},
         {omui::text({.id = "card." + id + ".name", .text = card.of.empty() ? card.editor : std::format("{} · {}", card.editor, card.of), .style = "caption"}),
          omui::spacer(),
@@ -129,6 +135,10 @@ omui::Element canvas(Studio& studio, const Area& area) {
                      if (moved_x == 0 && moved_y == 0) return;
                      const Canvas& now = studio.workbench().layout().canvas;
                      view_to(now.x - moved_x / now.zoom, now.y - moved_y / now.zoom, now.zoom);
+                 }},
+                {"pointer_cancel", [pan, pan_x, pan_y](const omui::Value&) {
+                     pan->on = false;
+                     pan_x.set(0), pan_y.set(0);
                  }}}});
     absolute(ground, 0, 0);
     ground.prop("right", omui::Source{omui::Value(0.0), {}, {}});

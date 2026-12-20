@@ -18,9 +18,21 @@ namespace mstudio::editors {
 
 struct Studio::Impl {
     Workbench* workbench = nullptr;
-    std::vector<meng::agent::Subject*> domains;
+    // Where each domain comes from, in order: a subject given (whose owner keeps it), or an active plugin's, kept by
+    // the plugin's name — a built-in plugin's subjects are made again when it activates and gone once it stops.
+    struct Origin {
+        meng::agent::Subject* given = nullptr;
+        std::string plugin;
+    };
+    std::vector<Origin> origins;
+    std::vector<meng::agent::Subject*> domains;  // the origins' subjects now (rebuild)
     openas::Actor person;
     std::unique_ptr<meng::agent::SubjectSession> session;
+    bool stale = false;  // the domains changed since the session was made: made again before its next request
+    int asking = 0;      // the person's requests under way
+    // Sessions made again while a request of theirs was under way (a plugin it activated, asked of inside it): kept
+    // until the outermost request returns.
+    std::vector<std::unique_ptr<meng::agent::SubjectSession>> retired;
     // The pictures read, by what they show and their scale: each with the domain's state and the moment it was drawn at.
     struct Drawn {
         std::uint64_t state = 0;
@@ -74,6 +86,42 @@ struct Studio::Impl {
         return next;
     }
 
+    // The domains from their origins, as the plugins are now; the session made again before its next request when
+    // they differ.
+    void rebuild() {
+        std::vector<meng::agent::Subject*> now;
+        for (const Origin& origin : origins) {
+            const std::vector<meng::agent::Subject*> each = origin.given ? std::vector<meng::agent::Subject*>{origin.given} : workbench->plugins().subjects(origin.plugin);
+            for (meng::agent::Subject* subject : each)
+                if (!std::ranges::contains(now, subject)) now.push_back(subject);
+        }
+        if (now == domains) return;
+        domains = std::move(now);
+        stale = true;
+    }
+    // The person's session over the workbench and the domains, sharing the governance's books (or its own).
+    void make_session() {
+        std::vector<meng::agent::Subject*> subjects{workbench};
+        std::ranges::copy(domains, std::back_inserter(subjects));
+        const Governance rule = governance.value_or(Governance{});
+        session = std::make_unique<meng::agent::SubjectSession>(std::move(subjects), meng::agent::SessionOptions{.access = rule.access,
+                                                                                                                 .actor = person,
+                                                                                                                 .facts = rule.facts,
+                                                                                                                 .changes = rule.changes,
+                                                                                                                 .claims = rule.claims,
+                                                                                                                 .clock = rule.clock,
+                                                                                                                 .approvals = rule.approvals,
+                                                                                                                 .levels = rule.levels});
+        stale = false;
+    }
+    meng::agent::SubjectSession& current() {
+        if (stale) {
+            if (asking > 0 && session) retired.push_back(std::move(session));
+            make_session();
+        }
+        return *session;
+    }
+
     [[nodiscard]] meng::agent::Subject* designed() const {
         for (meng::agent::Subject* subject : domains)
             if (subject->design()) return subject;
@@ -92,16 +140,24 @@ struct Studio::Impl {
 
 Studio::Studio(Workbench& workbench, std::vector<meng::agent::Subject*> domains, openas::Actor person) : impl_(std::make_unique<Impl>()) {
     impl_->workbench = &workbench;
-    impl_->domains = std::move(domains);
     impl_->person = std::move(person);
-    std::vector<meng::agent::Subject*> subjects{&workbench};
-    std::ranges::copy(impl_->domains, std::back_inserter(subjects));
-    impl_->session = std::make_unique<meng::agent::SubjectSession>(std::move(subjects), meng::agent::SessionOptions{.actor = impl_->person});
+    // A domain an active plugin serves is kept by the plugin's name; any other as given.
+    for (meng::agent::Subject* each : domains) {
+        std::string owner;
+        for (const PluginEntry* entry : workbench.plugins().plugins())
+            if (std::ranges::contains(workbench.plugins().subjects(entry->manifest.name), each)) owner = entry->manifest.name;
+        if (owner.empty()) impl_->origins.push_back({.given = each, .plugin = {}});
+        else if (std::ranges::none_of(impl_->origins, [&](const Impl::Origin& origin) { return origin.plugin == owner; }))
+            impl_->origins.push_back({.given = nullptr, .plugin = owner});
+    }
+    impl_->rebuild();
+    impl_->make_session();
     // What changes the workbench elsewhere (an agent's request on another session) shows here too, and a plugin
     // reloaded (its design edited) at once.
     workbench.on_change([this](std::string_view operation) { refresh(operation); });
     workbench.plugins().on_change([this, alive = std::weak_ptr<int>(impl_->alive)](std::string_view what, const PluginEntry&) {
         if (!alive.lock() || (what != "reloaded" && what != "activated" && what != "deactivated" && what != "disabled")) return;
+        impl_->rebuild();  // a stopped plugin's subjects are gone: never asked again
         impl_->serve_subjects(this->subjects());
         refresh();
     });
@@ -110,7 +166,7 @@ Studio::Studio(Workbench& workbench, std::vector<meng::agent::Subject*> domains,
 Studio::~Studio() = default;
 
 Workbench& Studio::workbench() noexcept { return *impl_->workbench; }
-meng::agent::SubjectSession& Studio::session() noexcept { return *impl_->session; }
+meng::agent::SubjectSession& Studio::session() noexcept { return impl_->current(); }
 std::string Studio::person() const { return openas::format(impl_->person); }
 
 std::vector<meng::agent::Subject*> Studio::subjects() const {
@@ -212,14 +268,7 @@ std::vector<Difference> differences(const Snapshot& before, const Snapshot& afte
 
 void Studio::share(const Governance& governance) {
     impl_->governance = governance;
-    impl_->session = std::make_unique<meng::agent::SubjectSession>(subjects(), meng::agent::SessionOptions{.access = governance.access,
-                                                                                                         .actor = impl_->person,
-                                                                                                         .facts = governance.facts,
-                                                                                                         .changes = governance.changes,
-                                                                                                         .claims = governance.claims,
-                                                                                                         .clock = governance.clock,
-                                                                                                         .approvals = governance.approvals,
-                                                                                                         .levels = governance.levels});
+    impl_->stale = true;  // made again with the governance's books before the next request
     refresh();
 }
 
@@ -266,9 +315,15 @@ void Studio::Impl::serve_subjects(const std::vector<meng::agent::Subject*>& own)
 }
 
 void Studio::unserve() {
-    if (impl_->services)
+    if (impl_->services) {
         for (meng::agent::Subject* subject : impl_->served) impl_->services->remove_subject(*subject);
+        // What was registered on that runtime answers through this studio: taken back with it.
+        (void)impl_->services->verbs().remove("studio.write");
+        for (const std::string& name : impl_->verbs) (void)impl_->services->verbs().remove(name);
+    }
     impl_->served.clear();
+    impl_->verbs.clear();
+    impl_->services = nullptr;  // nothing more served there (a plugin activating later is not)
 }
 
 void Studio::serve(omui::Services& services) {
@@ -320,15 +375,19 @@ std::string area_model(std::string_view area, std::string_view model) { return s
 
 void Studio::Impl::fill(std::string_view area, PluginShown& shown, Studio& studio, bool again) {
     if (!shown.view || !services) return;
-    // The area's `of` and moment (its state's `time`).
+    // The area's (or the canvas card's) `of` and moment (its state's `time`); one closed since is asked nothing.
     const Layout& now = workbench->layout();
-    const Area* found = nullptr;
+    const std::string* found_of = nullptr;
+    const std::string* found_state = nullptr;
     for (const Area* each : areas_of(now))
-        if (each->id == area) found = each;
-    std::string of = found ? found->of : std::string();
+        if (each->id == area) found_of = &each->of, found_state = &each->state;
+    for (const Card& each : now.canvas.cards)
+        if (each.id == area) found_of = &each.of, found_state = &each.state;
+    if (!found_of) return;
+    std::string of = *found_of;
     double time = 0;
-    if (found && !found->state.empty())
-        if (auto state = mlibs::json::Document::parse(found->state, "state")) time = state->root()["time"].number().value_or(0);
+    if (!found_state->empty())
+        if (auto state = mlibs::json::Document::parse(*found_state, "state")) time = state->root()["time"].number().value_or(0);
     shown.of.set(omui::Value(of));
     shown.moment.set(omui::Value(time));
     const PluginEntry* entry = workbench->plugins().find(shown.plugin);
@@ -405,25 +464,11 @@ omui::Element Studio::plugin_element(const Area& area) {
             });
             if (added) impl_->verbs.insert(name);
         }
-    // The plugin's subjects reached through the person's session (the same subjects across its reloads).
-    bool more = false;
-    for (meng::agent::Subject* subject : impl_->workbench->plugins().subjects())
-        if (std::ranges::any_of(subject->operations(), [&](const auto& operation) { return operation.operation.name.starts_with(entry->manifest.name + "."); }) &&
-            !std::ranges::contains(impl_->domains, subject)) {
-            impl_->domains.push_back(subject);
-            more = true;
-        }
-    if (more) {
-        // The same session again over one subject more: the books it shares are the governance's (or its own).
-        const Governance rule = impl_->governance.value_or(Governance{});
-        impl_->session = std::make_unique<meng::agent::SubjectSession>(subjects(), meng::agent::SessionOptions{.access = rule.access,
-                                                                                                              .actor = impl_->person,
-                                                                                                              .facts = rule.facts,
-                                                                                                              .changes = rule.changes,
-                                                                                                              .claims = rule.claims,
-                                                                                                              .clock = rule.clock,
-                                                                                                              .approvals = rule.approvals,
-                                                                                                              .levels = rule.levels});
+    // The plugin's subjects reached through the person's session, kept by the plugin's name (the session made again
+    // before its next request when that brings a subject more).
+    if (std::ranges::none_of(impl_->origins, [&](const Impl::Origin& origin) { return origin.plugin == entry->manifest.name; })) {
+        impl_->origins.push_back({.given = nullptr, .plugin = entry->manifest.name});
+        impl_->rebuild();
     }
     auto& shown = impl_->plugin_views[area.id];
     const std::filesystem::path file = entry->directory / mcpplibs::os::fs::from_utf8(editor->view);
@@ -552,7 +597,9 @@ std::vector<omui::PresenceMark> Studio::presence_in(std::string_view of) const {
 
 Studio::Reply Studio::ask(std::string_view request) {
     Reply out;
-    impl_->session->request(request, [&](std::string_view record) {
+    meng::agent::SubjectSession& session = impl_->current();
+    ++impl_->asking;
+    session.request(request, [&](std::string_view record) {
         auto parsed = mlibs::json::Document::parse(record, "record");
         if (!parsed) return;
         const auto root = parsed->root();
@@ -564,6 +611,7 @@ Studio::Reply Studio::ask(std::string_view request) {
         }
         if (kind == "result") out.done = root["exitCode"].integer().value_or(-1) == 0;
     });
+    if (--impl_->asking == 0) impl_->retired.clear();
     // A change of a catalog's, or the kernel's own undo (whatever subject it takes back): read again.
     const std::string operation = meng::agent::operation_of(request);
     if (out.done && (operation == "undo" || impl_->changes(operation))) refresh(operation);

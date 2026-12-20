@@ -25,6 +25,12 @@ std::string joined(const std::vector<std::string>& names) {
 
 }  // namespace
 
+std::filesystem::path directory_of(std::filesystem::path given) {
+    std::filesystem::path out = given.lexically_normal();
+    if (!out.has_filename() && out.has_relative_path()) out = out.parent_path();  // `proj/` is `proj`
+    return out;
+}
+
 // ── the writer ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 struct DocumentWrites::State {
@@ -33,6 +39,7 @@ struct DocumentWrites::State {
     std::condition_variable done;
     std::map<std::filesystem::path, std::optional<std::string>> pending;  // the latest text a file is to have
     std::deque<std::filesystem::path> order;                                // the files, in the order written
+    std::map<std::filesystem::path, std::string> failed;                    // a file whose last write failed: why
     std::size_t writing = 0;
 };
 
@@ -52,14 +59,19 @@ DocumentWrites::DocumentWrites() : state_(std::make_shared<State>()) {
             const std::optional<std::string> text = found->second;
             ++state->writing;
             lock.unlock();
-            bool kept = true;
-            if (text) kept = mcpplibs::os::fs::write_atomic(file, *text).has_value();
-            else {
-                std::error_code ignored;
-                std::filesystem::remove(file, ignored);
+            std::string why;
+            if (text) {
+                if (auto written = mcpplibs::os::fs::write_atomic(file, *text); !written) why = written.error().message();
+            } else {
+                std::error_code error;
+                std::filesystem::remove(file, error);
+                if (error) why = error.message();
             }
+            const bool kept = why.empty();
             lock.lock();
             --state->writing;
+            if (kept) state->failed.erase(file);
+            else state->failed.insert_or_assign(file, std::move(why));
             // Taken off unless a newer text came meanwhile (its turn is queued); one not written stays for its readers.
             if (const auto now = state->pending.find(file); kept && now != state->pending.end() && now->second == text) state->pending.erase(now);
             state->done.notify_all();
@@ -102,6 +114,21 @@ void DocumentWrites::flush() {
     std::unique_lock lock(state_->mutex);
     // Done when nothing is queued, nothing is being written, and what stays pending is only what could not be written.
     state_->done.wait(lock, [&] { return state_->order.empty() && state_->writing == 0; });
+}
+
+std::expected<void, std::string> DocumentWrites::settle(const std::filesystem::path& directory) {
+    std::unique_lock lock(state_->mutex);
+    bool again = false;
+    for (const auto& [file, why] : state_->failed)
+        if (file.parent_path() == directory) state_->order.push_back(file), again = true;
+    if (!again) return {};
+    state_->wake.notify_one();  // the writer, in order with whatever is queued before
+    state_->done.wait(lock, [&] { return state_->order.empty() && state_->writing == 0; });
+    for (const auto& [file, why] : state_->failed)
+        if (file.parent_path() == directory)
+            return std::unexpected(std::format("{} is not on disk yet ({}): readers have its latest text; it is written again with the next edit",
+                                               mcpplibs::os::fs::utf8(file), why));
+    return {};
 }
 
 // ── the sources ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -156,6 +183,8 @@ std::expected<std::string, std::string> DocumentSources::apply(const std::map<st
         if (!document) return std::unexpected(std::format("{}: {}", path, to_text(document.error())));
         if (auto opened = Studio::open(*document); !opened) return std::unexpected(std::format("{}: {}", path, to_text(opened.error())));
     }
+    if (writes_)
+        if (auto settled = writes_->settle(directory_); !settled) return std::unexpected(settled.error());
     const auto now = this->texts();
     std::vector<std::string> changed, removed;
     for (const auto& [path, text] : texts) {

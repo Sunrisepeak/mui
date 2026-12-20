@@ -291,7 +291,7 @@ struct Documents::Held {
 
 Documents::Documents() : held_(std::make_unique<Held>()) {}
 Documents::Documents(std::filesystem::path directory) : held_(std::make_unique<Held>()) {
-    held_->directory = std::move(directory);
+    held_->directory = directory.empty() ? std::filesystem::path() : directory_of(std::move(directory));
     held_->sources.emplace(held_->directory);
 }
 Documents::~Documents() = default;
@@ -786,6 +786,9 @@ void Documents::change(std::string_view operation, const agent::Request& request
     if (!opened) return refuse(std::format("{} would not open: {}", file, to_text(opened.error())));
     stage.emplace("document.write", "hanim.studio");
     if (*changed != *text) {
+        // A file an earlier write could not keep is written first: failing still, this edit waits, saying why.
+        if (held_->writes && !held_->directory.empty())
+            if (auto settled = held_->writes->settle(held_->directory); !settled) return answer.fail(openas::error_code::failed, settled.error());
         if (held_->writes && !held_->directory.empty() && path->parent_path() == held_->directory) held_->writes->write(*path, *changed);
         else if (auto written = mcpplibs::os::fs::write_atomic(*path, *changed); !written)
             return answer.fail(openas::error_code::failed, std::format("{}: {}", file, written.error().message()));

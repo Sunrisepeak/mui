@@ -113,12 +113,16 @@ struct Desk {
             return domain;
         });
         expect(fatal(plugins.enable("hanim.documents").has_value()));
+        plugins.on_change([](std::string_view what, const mstudio::PluginEntry& plugin) {
+            if (plugin.manifest.name == "hanim.documents" && (what == "deactivated" || what == "disabled")) made = nullptr;
+        });
         rule.clock = [this] { return now; };
         workbench = std::make_unique<mstudio::Workbench>(editors::first_layout("bounce"), plugins);
         editors::add_editors(*workbench);
         studio = std::make_unique<editors::Studio>(*workbench, plugins.subjects());
         // hanim's moments in vectors, as `mstudio open` gives them: the preview draws them with the window's renderer.
         studio->draws("document", [](std::string_view of, double time) -> std::expected<editors::Drawing, std::string> {
+            if (!made) return std::unexpected(std::string("hanim's documents are not active"));
             auto drawn = made->documents.drawn(of, time);
             if (!drawn) return std::unexpected(drawn.error());
             return editors::Drawing{.list = drawn->list, .width = drawn->width, .height = drawn->height, .background = drawn->background};
@@ -336,6 +340,22 @@ static UTest cases{"mstudio.acceptance", [] {
         std::println("item 14: {} requests from two agents in {} frames while the person dragged; latency p50 {:.2f} ms, p99 {:.2f} ms; the frame p50 {:.2f} ms, "
                      "p99 {:.2f} ms (headless, the CPU reference renderer)",
                      all.size(), frames, p50 * 1000, p99 * 1000, frame_seconds[frame_seconds.size() / 2] * 1000, frame_seconds[frame_seconds.size() * 99 / 100] * 1000);
+    };
+
+    test("the domain plugin disabled and enabled again while shown: the studio holds its subjects by its name, never the old ones") = [] {
+        Desk desk;
+        expect(desk.bounds("outline.outline.bounce").width > 0);
+        expect(fatal(desk.studio->ask(R"({"op":"workbench.plugin.disable","name":"hanim.documents"})").done));
+        desk.headless.settle();
+        expect(desk.studio->domain().empty()) << "no domain while it is off: " << desk.studio->domain();
+        expect(fatal(desk.studio->ask(R"({"op":"workbench.plugin.enable","name":"hanim.documents"})").done));
+        desk.headless.settle();
+        expect(desk.studio->domain() == "document") << desk.studio->domain();
+        expect(desk.bounds("outline.outline.bounce").width > 0) << "its documents in the outline again";
+        // The person's write reaches the documents made anew.
+        expect(desk.studio->ask(R"({"op":"document.set","node":"bounce/objects/ball","property":"rotation","value":45})").done);
+        made->documents.flush();
+        expect(text_of(desk.project).contains(R"("rotation": 45)")) << text_of(desk.project);
     };
 
     test("item 4: the same requests replayed give the same text byte for byte and the same preview pixels") = [] {

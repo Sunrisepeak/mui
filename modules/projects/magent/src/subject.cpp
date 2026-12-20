@@ -703,8 +703,10 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                             openas::exit_code::failed, ways({way_out(std::format("what else `{}` can do: a reading or a preview may be allowed", served), describing_subject(served))}));
                 return false;
             }
-            if (decided.decision == openas::Decision::run || agreed) return true;
+            if (decided.decision == openas::Decision::run) return true;
+            // As the operation's own: "answer":"yes" stands only where there is no book of approvals to queue in.
             if (!approvals) {
+                if (agreed) return true;
                 answer.fail(openas::error_code::needs_answer,
                             std::format("{} ({}) asks its person first ({}): send it again with \"answer\":\"yes\" once they agree", what, openas::name(effect), decided.basis),
                             openas::exit_code::needs_answer, ways({way_out("the same request, once its person agrees", again)}));

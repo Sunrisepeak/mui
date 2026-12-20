@@ -470,6 +470,18 @@ static UTest cases{"mstudio.editors", [] {
         expect(card_of() && near(static_cast<float>(card_of()->x), 60) && near(static_cast<float>(card_of()->y), 50)) << (card_of() ? card_of()->x : -1);
         card = desk.bounds("card.tree");
         expect(near(card.x, ground.x + 60) && near(card.y, ground.y + 50));
+        // A drag the window takes away (cancelled): the card back where it was, nothing sent.
+        {
+            const omui::Rect title = desk.bounds("card.tree.name");
+            const omui::Point at{title.x + title.width / 2, title.y + title.height / 2};
+            const std::string before = mstudio::write_layout(desk.workbench.layout());
+            desk.headless.step({omui::PointerEvent{.kind = omui::PointerKind::down, .position = at, .button = omui::MouseButton::left, .buttons = 1}});
+            desk.headless.step({omui::PointerEvent{.kind = omui::PointerKind::move, .position = {at.x + 30, at.y}, .buttons = 1}});
+            desk.headless.step({omui::PointerEvent{.kind = omui::PointerKind::cancel, .position = {at.x + 30, at.y}}});
+            desk.headless.settle();
+            expect(mstudio::write_layout(desk.workbench.layout()) == before) << "no move sent";
+            expect(near(desk.bounds("card.tree").x, ground.x + 60)) << "drawn where it was";
+        }
         // Nearer: the zoom by a quarter, the card drawn a quarter larger from the same top left of the view.
         expect(desk.press("canvas.preview.nearer"));
         expect(near(static_cast<float>(desk.workbench.layout().canvas.zoom), 1.25f));

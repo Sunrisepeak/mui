@@ -17,15 +17,16 @@ namespace raster = mrender::raster;
 
 namespace {
 
-std::filesystem::path here() { return std::filesystem::path(std::source_location::current().file_name()).parent_path(); }
-
 mlibs::text::FontCollection& fonts() {
     static mlibs::text::FontCollection collection{mlibs::text::harfbuzz::shaper()};
     return collection;
 }
 math::FormulaFont font() {
-    static const auto face = fonts().add_file(here().parent_path().parent_path().parent_path().parent_path().parent_path() / "content" / "text" / "fonts" /
-                                              "math" / "latinmodern-math.otf");
+    // Latin Modern Math as a program has it: installed beside the test by its package (mlibs.text.fonts.math), so
+    // the test reads the same file in this repository alone as inside a larger tree.
+    static const auto file = mlibs::text::FontCollection::default_file("latinmodern-math.otf");
+    expect(fatal(file.has_value())) << "latinmodern-math.otf in the program's fonts/ (the dev-dependency mlibs.text.fonts.math)";
+    static const auto face = fonts().add_file(*file);
     expect(fatal(face.has_value())) << (face ? "" : face.error());
     return {&fonts(), *face};
 }

@@ -10,6 +10,7 @@ import meng.agent;
 import meng.agent.cts;
 import mlibs.image;
 import mlibs.json;
+import mlibs.text;
 import mstudio.assets;
 import openas;
 
@@ -20,7 +21,12 @@ namespace contract = meng::agent::cts;
 
 namespace {
 
-const std::filesystem::path fonts = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path().parent_path().parent_path().parent_path() / "content" / "text" / "fonts";
+// Inter as a program has it: installed beside the test by mlibs.text (this repository alone too).
+std::filesystem::path inter() {
+    const auto file = mlibs::text::FontCollection::default_file("Inter.ttf");
+    expect(fatal(file.has_value())) << "Inter.ttf in the program's fonts/ (mlibs.text installs it)";
+    return *file;
+}
 
 // A project of its own with a 12 × 8 picture in art/logo.png (a red half, a blue half).
 std::filesystem::path project() {
@@ -110,14 +116,14 @@ static UTest cases{"mstudio.assets", [] {
         const Said got = say(at_first, R"({"op":"asset.get","id":"logo"})");
         expect(got.data.contains(R"("license":"CC0-1.0")") && got.data.contains(R"("importer":"mstudio.image@1")")) << got.data;
         // Another file under its id: refused, with the ways on.
-        std::filesystem::copy_file(fonts / "Inter.ttf", first / "art" / "logo.ttf");
+        std::filesystem::copy_file(inter(), first / "art" / "logo.ttf");
         const Said clash = say(at_first, R"({"op":"asset.import","file":"art/logo.ttf","license":"OFL-1.1","id":"logo"})");
         expect(!clash.done && clash.code == "refused" && clash.records.contains("\"next\"")) << clash.records;
     };
 
     "a font: its names and its own licence text read from it, kept as it is"_test = [] {
         const auto where = project();
-        std::filesystem::copy_file(fonts / "Inter.ttf", where / "art" / "Inter.ttf");
+        std::filesystem::copy_file(inter(), where / "art" / "Inter.ttf");
         assets::Assets kept(where);
         agent::SubjectSession session({&kept});
         const Said imported = say(session, R"({"op":"asset.import","file":"art/Inter.ttf","license":"OFL-1.1","id":"body-font"})");
@@ -126,7 +132,7 @@ static UTest cases{"mstudio.assets", [] {
         expect(fatal(description.has_value()));
         expect(description->kind == "font" && description->format == "font/ttf" && description->facts.contains(R"("family":"Inter")")) << description->facts;
         const auto block = kept.store().get(description->hash);
-        expect(block.has_value() && *block == read(fonts / "Inter.ttf")) << "kept as it is";
+        expect(block.has_value() && *block == read(inter())) << "kept as it is";
         expect(!say(session, R"({"op":"asset.import","file":"art/logo.png","license":"","id":"x"})").done) << "an asset says its licence";
     };
 

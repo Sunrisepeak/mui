@@ -122,7 +122,8 @@ std::string read_back(std::string html) {
 // tree has none).
 std::vector<std::pair<std::string, std::string>> documents() {
     std::vector<std::pair<std::string, std::string>> out{{"readme", std::string(readme)}, {"everything", std::string(everything)}};
-    const auto root = std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path().parent_path().parent_path().parent_path().parent_path().parent_path();
+    // REPO-OK: the tree's own pages read where it is one, none when this repository is exported alone (checked below).
+    const auto root = std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path().parent_path().parent_path().parent_path().parent_path().parent_path();  // REPO-OK: as said above
     if (std::filesystem::exists(root / "docs" / "en" / "guide"))
         for (const auto& entry : std::filesystem::recursive_directory_iterator(root / "docs")) {
             if (entry.path().extension() != ".md") continue;

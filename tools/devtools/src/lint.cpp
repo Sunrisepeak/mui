@@ -49,6 +49,7 @@ constexpr Rule all_rules[]{
     {"naming", "no bare `mui`: the owner's name (openmui, omui, a product, mlibs, meng); the system's own files keep theirs"},
     {"exceptions", "no throw / try in runtime and module sources; a native/ unit may catch a library's"},
     {"paths", "no path::string() / generic_string() outside tests: utf8() / generic_utf8()"},
+    {"split", "no path climbs from a file out of its repository, but into a repository beside it: each is exported alone"},
     {"determinism", "deterministic members call no libm transcendental"},
     {"owner", "each capability has one owner (tools/lint/capabilities.owners.xdef.json)"},
     {"toml", "every manifest is TOML (a child dependency's key beside its parent is quoted)"},
@@ -382,7 +383,8 @@ bool own_or_platform_header(std::string_view header) {
 }
 
 void check_source(std::string_view rel, std::string_view text, const Patterns& re, std::span<const Capability> owners,
-                  std::span<const std::string> deterministic, bool systems_own, std::vector<Problem>& problems) {
+                  std::span<const std::string> deterministic, bool systems_own, std::span<const std::string> repositories,
+                  std::vector<Problem>& problems) {
     const std::string code = strip_comments(text);
     const auto lines = lines_of(code);
     const auto raw = lines_of(text);
@@ -465,6 +467,39 @@ void check_source(std::string_view rel, std::string_view text, const Patterns& r
             add("naming", at(no), "bare `mui`; use the owner: openmui (spec), omui (UI), a named product, mlibs or meng");
     }
 
+    // A path a file builds from its own place and climbs out of its repository: exported alone (CI's split lanes, each
+    // repository a workspace of its own) it is not there. A project is a repository (modules/projects/<name>), as are
+    // showcase/, site/ and examples/. What a test reads is its repository's, a repository's beside it (the repositories
+    // below sit beside each other, `lower`: one level up, then a project's name), or what a package installs beside the
+    // program (FontCollection::default_file); `REPO-OK:` and why on the line where another climb is meant.
+    const std::size_t repository_parts = rel.starts_with("modules/projects/") ? 3
+                                         : (rel.starts_with("showcase/") || rel.starts_with("site/") || rel.starts_with("examples/")) ? 1
+                                                                                                                                      : 0;
+    if (repository_parts && parts.size() > repository_parts) {
+        const std::size_t depth = parts.size() - repository_parts - 1;  // the file's directory below its repository's root
+        for (std::size_t index = 0; index < lines.size(); ++index) {
+            const std::string_view line = lines[index];
+            if (!line.contains("parent_path()")) continue;
+            const bool from_file = line.contains("__FILE__") || line.contains("file_name()");
+            if (!from_file && !line.contains("here()")) continue;
+            std::size_t climbs = 0;
+            for (std::size_t at = line.find(".parent_path()"); at != std::string_view::npos; at = line.find(".parent_path()", at + 1)) ++climbs;
+            if (from_file && climbs > 0) --climbs;  // the first takes the file to its directory
+            // Up to the repositories' directory and into one of them: the same place in the tree and exported alone.
+            const std::string_view written = index < raw.size() ? raw[index] : line;  // its literals as written
+            const std::size_t after = written.rfind(".parent_path()");
+            const std::size_t open = after == std::string_view::npos ? after : written.find('"', after);
+            const std::size_t close = open == std::string_view::npos ? open : written.find('"', open + 1);
+            const bool beside = repository_parts == 3 && climbs == depth + 1 && close != std::string_view::npos &&
+                                std::ranges::contains(repositories, written.substr(open + 1, close - open - 1));
+            if (climbs > depth && !beside && !(index < raw.size() && raw[index].contains("REPO-OK:")))
+                add("split", at(index + 1),
+                    std::format("a path climbs {} directories from this file's, {} above its repository ({}): exported alone it is not there; read "
+                                "the repository's own files or what a package installs (FontCollection::default_file)",
+                                climbs, climbs - depth, rel.substr(0, rel.find('/', repository_parts == 3 ? std::string_view("modules/projects/").size() : 0))));
+        }
+    }
+
     const std::string_view top = parts.empty() ? std::string_view{} : parts.front();
     // A project's toolkit (modules/projects/<project>/tools/, plan §4.5) is tool code, as the repository's tools/ is.
     const bool in_toolkit = rel.starts_with("modules/projects/") && rel.contains("/tools/");
@@ -533,6 +568,11 @@ std::vector<Problem> check_sources(const fs::path& root, std::span<const Capabil
                                    const std::function<bool(std::string_view)>& systems_own) {
     static const Patterns patterns;
     const auto files = source_files(root);
+    // The projects, each a repository of its own: what a path may climb into beside its own.
+    std::vector<std::string> repositories;
+    std::error_code missing;
+    for (const auto& entry : fs::directory_iterator(root / "modules" / "projects", missing))
+        if (entry.is_directory()) repositories.push_back(utf8_of(entry.path().filename()));
     // The files are independent: shared out among the machine's threads, each its own list, joined in the files' order.
     const std::size_t workers = std::clamp<std::size_t>(std::thread::hardware_concurrency(), 1, 32);
     std::vector<std::vector<Problem>> found(files.size());
@@ -544,7 +584,7 @@ std::vector<Problem> check_sources(const fs::path& root, std::span<const Capabil
                 for (std::size_t index = next++; index < files.size(); index = next++) {
                     const auto& rel = files[index];
                     const auto text = read_text(root / path_of(rel));
-                    if (text) check_source(rel, *text, patterns, owners, deterministic, systems_own(rel), found[index]);
+                    if (text) check_source(rel, *text, patterns, owners, deterministic, systems_own(rel), repositories, found[index]);
                 }
             });
     }
@@ -875,6 +915,9 @@ int self_test(const fs::path& repository, const fs::path& scratch, std::ostream&
         {"naming", "modules/ui/core/src/a.cpp", "namespace mui { }\n"},
         {"exceptions", "modules/base/hanim/core/src/e.cpp", "void f() { throw 1; }\n"},
         {"paths", "modules/ui/core/src/p.cpp", "std::string f(const std::filesystem::path& p) { return p.string(); }\n"},
+        // a test that reads a file of the tree above its repository (gone when the repository is exported alone)
+        {"split", "modules/projects/x/modules/y/tests/f_test.cpp",
+         "const auto file = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path().parent_path().parent_path() / \"content\";\n"},
         // a member its repository's identity calls deterministic (`lint.deterministic`)
         {.rule = "determinism", .path = "modules/base/math/src/d.cpp", .text = "double f(double x) { return std::sin(x); }\n",
          .files = {{"modules/base/math/math.project.xdef.ts", "import { defineProject } from \"mlibs/define\";\nexport default defineProject({ name: \"math\", "

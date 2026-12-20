@@ -21,7 +21,6 @@ namespace geom = mlibs::geom;
 
 namespace {
 
-std::filesystem::path here() { return std::filesystem::path(std::source_location::current().file_name()).parent_path(); }
 
 struct Drawn {
     math::Formula            formula;
@@ -72,8 +71,10 @@ std::map<std::string, int> terms_in(const Drawn& drawn, std::string_view address
 
 UTest cases{"mrender.text.math", [] {
     static text::FontCollection fonts{text::harfbuzz::shaper()};
-    static const auto face = fonts.add_file(here().parent_path().parent_path().parent_path().parent_path() / "content" / "text" / "fonts" / "math" /
-                                            "latinmodern-math.otf");
+    // Latin Modern Math as a program has it: installed beside the test by mlibs.text.fonts.math (this repository alone too).
+    static const auto file = text::FontCollection::default_file("latinmodern-math.otf");
+    expect(fatal(file.has_value())) << "latinmodern-math.otf in the program's fonts/ (the dev-dependency mlibs.text.fonts.math)";
+    static const auto face = fonts.add_file(*file);
     expect(fatal(face.has_value())) << (face ? "" : face.error());
 
     "a pixel answers the term that drew it: a letter, an exponent, the fraction bar, the radical sign"_test = [] {

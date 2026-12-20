@@ -37,3 +37,4 @@ mcpplibs.os     = "0.4.14"
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"
 meng.agent.cts = { path = "../../../magent/modules/cts" }
+mlibs.text     = { path = "../../../../content/text" }  # Inter, installed beside the tests (a font imported)

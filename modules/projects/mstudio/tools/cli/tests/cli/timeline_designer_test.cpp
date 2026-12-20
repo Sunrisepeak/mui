@@ -22,7 +22,15 @@ namespace editors = mstudio::editors;
 
 namespace {
 
-const std::filesystem::path plugin_source = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path().parent_path().parent_path() / "modules" / "plugins" / "animation";
+// The designer in mstudio's package (`modules/plugins/animation` of it): the package is the repository's root in this
+// tree and its `modules/` in the repository exported alone (system.repos.xdef.ts), where tools/ stays at the root.
+std::filesystem::path plugin_source_of() {
+    const std::filesystem::path repository = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path().parent_path().parent_path();
+    for (const std::filesystem::path& package : {repository, repository / "modules"})
+        if (std::filesystem::exists(package / "modules" / "plugins" / "animation" / "animation.timeline.plugin.xdef.ts")) return package / "modules" / "plugins" / "animation";
+    return repository / "modules" / "plugins" / "animation";
+}
+const std::filesystem::path plugin_source = plugin_source_of();
 
 constexpr std::string_view promo = R"({"$format": "timeline@1", "timeline": {
   "rate": 30,

@@ -49,7 +49,7 @@ constexpr Rule all_rules[]{
     {"naming", "no bare `mui`: the owner's name (openmui, omui, a product, mlibs, meng); the system's own files keep theirs"},
     {"exceptions", "no throw / try in runtime and module sources; a native/ unit may catch a library's"},
     {"paths", "no path::string() / generic_string() outside tests: utf8() / generic_utf8()"},
-    {"split", "no path climbs from a file out of its repository, but into a repository beside it: each is exported alone"},
+    {"split", "no path climbs from a file out of its repository, but into a repository beside it, and none names a place its repository's export moves: each is exported alone"},
     {"determinism", "deterministic members call no libm transcendental"},
     {"owner", "each capability has one owner (tools/lint/capabilities.owners.xdef.json)"},
     {"toml", "every manifest is TOML (a child dependency's key beside its parent is quoted)"},
@@ -918,6 +918,20 @@ int self_test(const fs::path& repository, const fs::path& scratch, std::ostream&
         // a test that reads a file of the tree above its repository (gone when the repository is exported alone)
         {"split", "modules/projects/x/modules/y/tests/f_test.cpp",
          "const auto file = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path().parent_path().parent_path() / \"content\";\n"},
+        // a test that builds a place of its own repository which the export moves (the package to modules/, tools/ at the root)
+        {.rule = "split",
+         .path = "modules/projects/moved/tools/t/tests/t_test.cpp",
+         .text = "const auto file = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path().parent_path() / \"src\" / \"x.cpp\";\n",
+         .also_unexpected = {"readme"},
+         .files = {{"system.repos.xdef.ts", "import { defineRepos } from \"mlibs/devtools\";\nexport default defineRepos({ shared: [], external: { spec: \"https://example.org/spec\" }, "
+                    "repos: [{ name: \"system\", paths: { \"system.repos.xdef.ts\": \"system.repos.xdef.ts\" } }, { name: \"low\", paths: { \"\": \"\" } }, "
+                    "{ name: \"moved\", paths: { \"modules/projects/moved\": \"modules\", \"modules/projects/moved/tools\": \"tools\", "
+                    "\"modules/projects/moved/moved.project.xdef.ts\": \"moved.project.xdef.ts\" } }] });\n"},
+                   {"low.project.xdef.ts", "import { defineProject } from \"mlibs/define\";\nexport default defineProject({ name: \"low\", tier: \"foundation\", "
+                    "layer: 0, repository: \"https://example.org/low\", dependsOn: [\"spec\"] });\n"},
+                   {"modules/projects/moved/moved.project.xdef.ts", "import { defineProject } from \"mlibs/define\";\nexport default defineProject({ name: \"moved\", "
+                    "tier: \"foundation\", layer: 1, repository: \"https://example.org/moved\", dependsOn: [\"low\"] });\n"},
+                   {"modules/projects/moved/src/x.cpp", "module x;\n"}}},
         // a member its repository's identity calls deterministic (`lint.deterministic`)
         {.rule = "determinism", .path = "modules/base/math/src/d.cpp", .text = "double f(double x) { return std::sin(x); }\n",
          .files = {{"modules/base/math/math.project.xdef.ts", "import { defineProject } from \"mlibs/define\";\nexport default defineProject({ name: \"math\", "

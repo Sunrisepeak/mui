@@ -1000,6 +1000,63 @@ std::vector<Problem> check_repos(const Workspace& workspace) {
     for (const auto& edge : pending_repo_cuts)
         if (!pending_seen.contains({edge.from, edge.to}) && workspace.find(edge.from))
             add(std::string(edge.from), std::format("no longer depends on {}: the cut is done ({}); strike it off the pending cuts", edge.to, edge.task));
+    // split: a path a source builds from its own place (`__FILE__`) and the names written after it is one place here
+    // and in its repository exported alone, unless the table moves them apart (a package to modules/, its tools/ at the
+    // root). A climb out of the repository is the source rule's; a place the test makes itself is not checked.
+    const auto up = [](std::string_view path, std::size_t times) -> std::optional<std::string> {
+        std::string out(path);
+        for (std::size_t step = 0; step < times; ++step) {
+            if (out.empty()) return std::nullopt;
+            const auto slash = out.rfind('/');
+            out = slash == std::string::npos ? std::string() : out.substr(0, slash);
+        }
+        return out;
+    };
+    for (const auto& file : every_file(root)) {
+        if (!file.ends_with(".cpp") && !file.ends_with(".cppm")) continue;
+        const auto [at, landing] = place(file);
+        if (at == std::string::npos || at == system) continue;
+        const auto text = read_text(root / path_of(file));
+        if (!text || !text->contains("parent_path()")) continue;
+        std::size_t number = 0;
+        for (const auto part : std::views::split(std::string_view(*text), '\n')) {
+            ++number;
+            const std::string_view line(part.begin(), part.end());
+            if (!line.contains("parent_path()") || !line.contains("__FILE__") || line.contains("REPO-OK:")) continue;
+            std::size_t climbs = 0, last = std::string_view::npos;
+            for (std::size_t found = line.find(".parent_path()"); found != std::string_view::npos; found = line.find(".parent_path()", found + 1)) ++climbs, last = found;
+            if (climbs == 0) continue;
+            --climbs;  // the first takes the file to its directory
+            // The names after it: `/ "a" / "b/c"`.
+            std::string tail;
+            for (std::size_t cursor = last + std::string_view(".parent_path()").size();;) {
+                while (cursor < line.size() && line[cursor] == ' ') ++cursor;
+                if (cursor >= line.size() || line[cursor] != '/') break;
+                ++cursor;
+                while (cursor < line.size() && line[cursor] == ' ') ++cursor;
+                if (cursor >= line.size() || line[cursor] != '"') break;
+                const auto close = line.find('"', cursor + 1);
+                if (close == std::string_view::npos) break;
+                tail += std::format("/{}", line.substr(cursor + 1, close - cursor - 1));
+                cursor = close + 1;
+            }
+            if (tail.empty()) continue;
+            const auto here = up(file, climbs + 1);
+            const auto there = up(landing, climbs + 1);
+            if (!here || !there) continue;
+            const std::string named_here = here->empty() ? tail.substr(1) : *here + tail;
+            const std::string named_there = there->empty() ? tail.substr(1) : *there + tail;
+            std::error_code missing;
+            if (!fs::exists(root / path_of(named_here), missing)) continue;
+            const auto [lands, exported] = place(named_here);
+            if (lands == at && exported == named_there) continue;
+            problems.push_back({"split", std::format("{}:{}", file, number),
+                                std::format("builds `{}` from this file's place: exported alone ({}), that is `{}`, while what it names lands at `{}`{}; "
+                                            "find it where both layouts have it, or read what a package installs",
+                                            named_here, repositories[at].name, named_there, exported,
+                                            lands == at || lands == std::string::npos ? std::string() : std::format(" of {}", repositories[lands].name))});
+        }
+    }
     return problems;
 }
 

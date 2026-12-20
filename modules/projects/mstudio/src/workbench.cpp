@@ -275,6 +275,8 @@ void Workbench::govern(Governance governance) {
 }
 const Governance& Workbench::governance() const noexcept { return impl_->governance; }
 
+PluginHost& Workbench::plugins() noexcept { return *impl_->plugins; }
+
 void Workbench::on_change(std::function<void(std::string_view)> told) { impl_->told.push_back(std::move(told)); }
 meng::agent::Sources& Workbench::sources() noexcept { return *impl_->sources; }
 
@@ -629,16 +631,36 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             const Manifest& manifest = entry->manifest;
             std::string editors;
             for (const EditorContribution& editor : manifest.editors) editors += std::format("{}{{\"id\":{},\"opens\":{}}}", editors.empty() ? "" : ",", json_text(editor.id), strings_json(editor.opens));
-            answer.data(std::format(R"({{"name":{},"version":{},"role":{},"tier":{},"base":{},"design":{},"state":{},"effects":{},"editors":[{}],"kinds":{},"operations":{},"code":"{:016x}","usage":{}}})",
+            answer.data(std::format(R"({{"name":{},"version":{},"role":{},"tier":{},"base":{},"design":{},"state":{},"author":{},"effects":{},"editors":[{}],"kinds":{},"operations":{},"code":"{:016x}","usage":{}}})",
                                     json_text(manifest.name), json_text(version_text(manifest.version)), json_text(role_name(manifest.role)), json_text(tier_name(manifest.tier)),
-                                    json_text(manifest.base), json_text(manifest.design), json_text(state_name(entry->state)), strings_json(manifest.effects), editors,
-                                    strings_json(manifest.kinds), strings_json(manifest.operations), entry->code, usage_json(entry->usage)));
+                                    json_text(manifest.base), json_text(manifest.design), json_text(state_name(entry->state)), json_text(entry->author()),
+                                    strings_json(manifest.effects), editors, strings_json(manifest.kinds), strings_json(manifest.operations), entry->code,
+                                    usage_json(entry->usage)));
             return answer.result();
         }
         const PluginState was = entry->state;
         std::expected<void, std::string> done;
         std::string undo = "null";
         if (operation == "workbench.plugin.enable") {
+            // A plugin an agent wrote is enabled by a person, who is shown what it declares it may do (the design
+            // 2026-12-20 §13.8): the agent's own dev session runs it; handing it to the workbench is not the agent's call.
+            if (const auto author = entry->author().empty() ? std::nullopt : openas::parse(entry->author());
+                author && author->kind != openas::Kind::person && was == PluginState::found) {
+                const std::string effects = strings_json(entry->manifest.effects);
+                const std::string again = std::format(R"({{"op":"workbench.plugin.enable","name":{},"answer":"yes"}})", json_text(name));
+                if (request.actor.kind != openas::Kind::person)
+                    return answer.fail(openas::error_code::refused,
+                                       std::format("`{}` was written by {} and declares the effects {}: enabling it is a person's decision", name,
+                                                   openas::short_form(*author), effects),
+                                       openas::exit_code::failed,
+                                       std::format("[{},{}]", meng::agent::way_out("what it declares, for the person to read", std::format(R"({{"op":"workbench.plugin.describe","name":{}}})", json_text(name))),
+                                                   meng::agent::way_out("the request a person sends, once they agree", again)));
+                if (request.answer != "yes")
+                    return answer.fail(openas::error_code::needs_answer,
+                                       std::format("`{}` was written by {} and declares the effects {}: send it again with \"answer\":\"yes\" to enable it", name,
+                                                   openas::short_form(*author), effects),
+                                       openas::exit_code::needs_answer, std::format("[{}]", meng::agent::way_out("the same request, agreed", again)));
+            }
             done = impl.plugins->enable(name);
             if (was == PluginState::found) undo = std::format(R"({{"op":"workbench.plugin.disable","name":{}}})", json_text(name));
         } else if (operation == "workbench.plugin.disable") {

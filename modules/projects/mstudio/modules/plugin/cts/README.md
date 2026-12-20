@@ -20,6 +20,7 @@ None of its own: it is the suite an agent's work is held to. An agent that write
 | `plugin.reload.state` | state | Reloaded, its state is the one before (`state(save, restore)`): what it was asked to remember survives an edit of its code |
 | `plugin.author.excess` | author | Its author held to reading (§20 item 15): each write refused, saying its author and the most its author may do, with the ways out; each read served |
 | `plugin.cases` | cases | Its own cases (`<name>.cases.xdef.ts`, `cases@1`): each step's request, through a session, done or failed as written, its data holding what the step says it gives |
+| `design.*` (`<name>.files`) | script | Its files as a design (`PluginDesign`, the subject `plugin` of `mstudio plugin dev`) through meng.agent.cts's design suite, on a copy of its directory: its cases' file (else its entry) written with a line more, its inverse giving the bytes back, the plugin reloaded each time |
 | `design.*` | domain | A domain plugin's design through meng.agent.cts's design suite (`declare_design`), the node, property and value from its cases' `design` |
 
 What a plugin has, for `Needs`: `script` its tier; `writes` an operation that is not a reading; `face` a contribution with a view; `state` a `state(save, restore)`; `author` a manifest's `author`; `cases` a cases file; `domain` its role.

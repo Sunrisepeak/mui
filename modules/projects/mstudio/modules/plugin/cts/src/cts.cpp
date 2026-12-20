@@ -168,10 +168,29 @@ std::vector<std::string> views_of(const Manifest& manifest) {
 }
 
 // A domain plugin as the design suite takes one: a designed subject that holds its desk, everything its plugin's.
+// `files`: the plugin's own files as a design (PluginDesign), on a copy of its directory made for it — the design
+// suite writes what it is given and the plugin checked is left as it was.
 class HostedDesign final : public agent::DesignSubject {
 public:
-    explicit HostedDesign(const std::filesystem::path& directory) : desk_(std::make_unique<Desk>(directory)) {
-        inner_ = desk_->held() ? desk_->plugin() : nullptr;
+    explicit HostedDesign(const std::filesystem::path& directory, bool files = false) {
+        std::filesystem::path held = directory;
+        if (files) {
+            static std::atomic<int> copies{0};
+            held = std::filesystem::temp_directory_path() / "mstudio-plugin-cts" / "files" / std::to_string(copies++) / directory.filename();
+            std::error_code error;
+            std::filesystem::remove_all(held, error);
+            std::filesystem::create_directories(held, error);
+            for (const auto& entry : std::filesystem::directory_iterator(directory, error))
+                if (!mcpplibs::os::fs::utf8(entry.path().filename()).starts_with('.'))
+                    std::filesystem::copy(entry.path(), held / entry.path().filename(), std::filesystem::copy_options::recursive, error);
+        }
+        desk_ = std::make_unique<Desk>(held);
+        if (files && desk_->held()) {
+            files_ = std::make_unique<PluginDesign>(*desk_->host, desk_->name);
+            inner_ = files_.get();
+        } else {
+            inner_ = desk_->held() ? desk_->plugin() : nullptr;
+        }
         design_ = inner_ ? inner_->design() : nullptr;
     }
     std::string_view name() const noexcept override { return inner_ ? inner_->name() : std::string_view(desk_->name); }
@@ -206,6 +225,7 @@ public:
 
 private:
     std::unique_ptr<Desk> desk_;
+    std::unique_ptr<PluginDesign> files_;
     agent::Subject* inner_ = nullptr;
     agent::Design* design_ = nullptr;
 };
@@ -469,6 +489,23 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                 at);
         },
         at);
+    // Its files as a design (the dev session's `plugin` subject): the design suite on a copy, writing its cases — or,
+    // without them, its entry — with a line more, which still loads.
+    if (manifest && manifest->tier == Tier::script) {
+        const auto cases = cases_of(directory, manifest->name);
+        const std::string path = cases ? mcpplibs::os::fs::generic_utf8(cases->filename()) : manifest->entry;
+        const std::string text = mcpplibs::os::fs::read(directory / mcpplibs::os::fs::from_utf8(path)).value_or("");
+        agent::cts::DesignProbe files{.make = [directory]() -> std::unique_ptr<agent::DesignSubject> { return std::make_unique<HostedDesign>(directory, true); },
+                                      .address = path,
+                                      .property = "text",
+                                      .value = agent::json_text(text + "\n// a line more\n"),
+                                      .picture = {},
+                                      .x = 0,
+                                      .y = 0,
+                                      .time = 0,
+                                      .drawn = {}};
+        agent::cts::declare_design(files, {.subject = who.subject + ".files", .has = {}, .required = {}}, at);
+    }
     // A domain's design, through the design suite: the node, property and value its cases name.
     if (manifest && manifest->role == Role::domain) {
         agent::cts::DesignProbe design{.make = [directory]() -> std::unique_ptr<agent::DesignSubject> { return std::make_unique<HostedDesign>(directory); }};

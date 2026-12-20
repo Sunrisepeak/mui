@@ -55,6 +55,10 @@ struct PluginEntry {
     std::uint64_t code = 0;     // a hash of what it is: its manifest, its entry and its catalogs as found
     bool builtin = false;
     PluginUsage usage;
+    // Who last changed it through its design (a dev session's attributed actor, as openas writes one): its author
+    // from then on, whatever its manifest's file says (the design 2026-12-20 §13.8). Empty: its manifest's `author`.
+    std::string edited_by;
+    [[nodiscard]] const std::string& author() const noexcept { return edited_by.empty() ? manifest.author : edited_by; }
 };
 
 struct HostOptions {
@@ -103,6 +107,11 @@ public:
     [[nodiscard]] bool changed(std::string_view name) const;
     // Its authors' bound, given after the host was made (the workbench's, once it governs).
     void bound_authors(std::function<openas::Cap(const openas::Actor& author)> cap);
+    // Who changed a plugin through its design (its design subject's edits): its author from now on.
+    void edited(std::string_view name, const openas::Actor& by);
+    // Told, beside HostOptions::told, what happened to a plugin ("activated", "reloaded" …): what shows a plugin's
+    // view reads it again. Kept for the host's life.
+    void on_change(std::function<void(std::string_view what, const PluginEntry& plugin)> told);
 
     // Events: the enabled plugins each activates, by name.
     std::vector<std::string> opened(std::string_view kind);

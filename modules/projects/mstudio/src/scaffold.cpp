@@ -15,7 +15,8 @@ namespace {
 bool plugin_name(std::string_view name) {
     if (name.empty() || name.front() == '.' || name.back() == '.' || name.contains("..")) return false;
     if (!(name.front() >= 'a' && name.front() <= 'z')) return false;
-    return std::ranges::all_of(name, [](char letter) { return (letter >= 'a' && letter <= 'z') || (letter >= '0' && letter <= '9') || letter == '.' || letter == '-'; });
+    // Its operations are verbs a view's button invokes: words of lowercase letters and digits.
+    return std::ranges::all_of(name, [](char letter) { return (letter >= 'a' && letter <= 'z') || (letter >= '0' && letter <= '9') || letter == '.'; });
 }
 
 // `{{name}}` and the like put in.
@@ -153,7 +154,11 @@ export default defineView({
           type: "row",
           id: "{{id}}.actions",
           props: { gap: 8 },
-          children: [{ type: "button", id: "{{id}}.more", props: { text: "Show more" }, on: { activated: [{ set: "shown", expr: "shown + 1" }] } }],
+          children: [
+            { type: "button", id: "{{id}}.more", props: { text: "Show more" }, on: { activated: [{ set: "shown", expr: "shown + 1" }] } },
+            // The plugin's own operation, sent as the person's request through the workbench's session.
+            { type: "button", id: "{{id}}.add", props: { text: "Add a note" }, on: { activated: [{ verb: "{{name}}.set", args: { key: "'from-view'", text: "'Added'" } }] } },
+          ],
         },
       ],
     },

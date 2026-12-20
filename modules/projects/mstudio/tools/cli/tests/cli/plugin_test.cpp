@@ -110,6 +110,13 @@ static UTest cases{"mstudio.plugin", [] {
             std::this_thread::sleep_for(std::chrono::milliseconds(600));
             const std::string listed = asked(*connection, R"({"op":"served.list"})");
             expect(listed.contains(R"({"key":"kept","text":"across"})") && !listed.contains("gone")) << listed;
+            // Its files as a design: the agent's edit put in by a reload (its state kept), and the agent its author.
+            const std::string sources = asked(*connection, R"({"op":"plugin.sources"})");
+            expect(sources.contains(R"("path":"served.plugin.xdef.ts")") && sources.contains(R"("kind":"view")")) << sources;
+            const std::string edited = asked(*connection, std::format(R"({{"op":"plugin.edit","path":"served.cases.xdef.ts","text":{}}})",
+                                                                      meng::agent::json_text(mcpplibs::os::fs::read(directory / "served.cases.xdef.ts").value_or("") + "// by an agent\n")));
+            expect(edited.contains(R"("exitCode":0)") && edited.contains(R"("author":"agent")")) << edited;
+            expect(asked(*connection, R"({"op":"served.list"})").contains(R"({"key":"kept","text":"across"})")) << "the edit reloaded it, its state kept";
         }
         running.join();
         expect(eq(served.code, 0)) << served.err;

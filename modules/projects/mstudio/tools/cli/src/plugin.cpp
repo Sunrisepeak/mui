@@ -56,7 +56,7 @@ private:
 
 }  // namespace
 
-int plugin_new(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err) {
+int plugin_new(const meng::agent::Arguments& arguments, const openas::Actor& actor, std::ostream& out, std::ostream& err) {
     const std::string name = arguments.value("name").value_or("");
     const auto role = role_of(arguments.value("role").value_or("view"));
     const auto tier = tier_of(arguments.value("tier").value_or("script"));
@@ -65,7 +65,9 @@ int plugin_new(const meng::agent::Arguments& arguments, std::ostream& out, std::
         return 2;
     }
     const std::filesystem::path directory = mcpplibs::os::fs::from_utf8(arguments.value("dir").value_or(name));
-    auto written = write_plugin(directory, {.name = name, .role = *role, .tier = *tier, .author = arguments.value("author").value_or("")});
+    // Who writes it: an agent that asks is its author (never another named for it); a person names one or none.
+    const std::string author = actor.kind != openas::Kind::person ? openas::short_form(actor) : arguments.value("author").value_or("");
+    auto written = write_plugin(directory, {.name = name, .role = *role, .tier = *tier, .author = author});
     if (!written) {
         err << std::format("mstudio plugin new: {}\n", written.error());
         return 1;
@@ -100,9 +102,11 @@ int plugin_dev(const meng::agent::Arguments& arguments, std::ostream& out, std::
     }
     // The plugin held as the workbench holds one: a host beside a workbench; what it asks answered as its author's.
     std::unique_ptr<Workbench> workbench;
+    std::unique_ptr<PluginDesign> design;  // the plugin as a designed subject: its files its sources, with a history
     PluginHost* held = nullptr;
     const auto subjects = [&] {
         std::vector<meng::agent::Subject*> out_subjects{workbench.get()};
+        if (design) out_subjects.push_back(design.get());
         std::ranges::copy(held->subjects(), std::back_inserter(out_subjects));
         return out_subjects;
     };
@@ -144,6 +148,7 @@ int plugin_dev(const meng::agent::Arguments& arguments, std::ostream& out, std::
         err << std::format("mstudio plugin dev: {}\n", active.error());
         return 1;
     }
+    design = std::make_unique<PluginDesign>(host, name);
     // Served to agents: a session a connection, made anew for each request over what is served now.
     meng::agent::EndpointOptions options{.name = arguments.value("agent_name").value_or(std::format("mstudio.plugin.{}", name)),
                                          .directory = arguments.value("agent_dir") ? mcpplibs::os::fs::from_utf8(*arguments.value("agent_dir"))
@@ -161,8 +166,8 @@ int plugin_dev(const meng::agent::Arguments& arguments, std::ostream& out, std::
         return 1;
     }
     std::string served;
-    for (meng::agent::Subject* subject : held->subjects()) served += std::format("{}{}", served.empty() ? "" : ",", json_text(subject->name()));
-    out << std::format(R"({{"plugin":{},"dir":{},"endpoint":{},"subjects":[{}],"reloads":"on a change of its files, its state kept"}})", json_text(name),
+    for (meng::agent::Subject* subject : subjects()) served += std::format("{}{}", served.empty() ? "" : ",", json_text(subject->name()));
+    out << std::format(R"({{"plugin":{},"dir":{},"endpoint":{},"subjects":[{}],"reloads":"on a change of its files, its state kept","design":"plugin.* edits its files, kept in a history"}})", json_text(name),
                        json_text(mcpplibs::os::fs::generic_utf8(directory)), json_text(endpoint.name()), served)
         << std::endl;
     // Its safe point: requests served, and its files looked at; a change reloads it, its state kept.

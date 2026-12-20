@@ -17,10 +17,20 @@ addToLibrary({
   $omuiScripts__deps: ['$UTF8ToString', '$stringToNewUTF8', '$getWasmTableEntry', 'free'],
   $omuiScripts: {
     scripts: {},
-    // A module's text as a URL the engine imports (data:, which a page and node both take; the same text is the same
-    // module, so every module a script imports shares its `openmui`).
+    // A module's text as a URL the engine imports. The same text is the same URL, so the same module — what the page
+    // keeps by it — and every module a script imports shares its `openmui`; a module changed is new text and a module
+    // evaluated again. On a page a Blob URL: short, whatever the module's size — a data: URL is the text itself, and a
+    // script imports the prelude by its URL, so each module carried the prelude's whole text again, encoded once more,
+    // in every URL the page kept. Where there is no Blob URL to import (node), data:. (Decided when it runs, not when
+    // the library is linked: a value here is evaluated by the linker, in node.)
     // encodeURIComponent leaves ' ( ) unescaped: a module imported with single quotes would end at the first.
     url: function (text) {
+      if (typeof Blob === 'function' && typeof URL === 'function' && typeof URL.createObjectURL === 'function' && (typeof window !== 'undefined' || typeof importScripts === 'function')) {
+        var known = (omuiScripts.blobs = omuiScripts.blobs || new Map());
+        var url = known.get(text);
+        if (!url) known.set(text, url = URL.createObjectURL(new Blob([text], { type: 'text/javascript' })));
+        return url;
+      }
       return 'data:text/javascript;charset=utf-8,' + encodeURIComponent(text).replace(/['()]/g, function (c) { return '%' + c.charCodeAt(0).toString(16).toUpperCase(); });
     },
     // The program's answer to one of the table's natives: its value, or thrown.
@@ -33,6 +43,13 @@ addToLibrary({
       _free(answered);
       if (envelope.e !== undefined) throw new Error(envelope.e);
       return envelope.v;
+    },
+    // The program waiting for a run (omui_script_wait) goes on: its pause ends.
+    wake: function (s, run) {
+      var waiting = s.waiters[run];
+      if (!waiting) return;
+      delete s.waiters[run];
+      waiting.forEach(function (resolve) { resolve(1); });
     },
     keep: function (s, f) { var id = s.next++; s.functions.set(id, f); return id; },
     // A module's name in the page's stack traces, as QuickJS names it (a data: URL has none of its own): where an
@@ -77,7 +94,7 @@ addToLibrary({
 
   omui_script_begin__deps: ['$omuiScripts', '$UTF8ToString'],
   omui_script_begin: function (id, prelude, dispatch, settled) {
-    var s = { id: id, dispatch: dispatch, settled: settled, functions: new Map(), next: 1, modules: new Map() };
+    var s = { id: id, dispatch: dispatch, settled: settled, functions: new Map(), next: 1, modules: new Map(), waiters: {} };
     globalThis.__omuiScripts = globalThis.__omuiScripts || {};
     globalThis.__omuiScripts[id] = omuiScripts.table(s);
     // The prelude reads its table from the realm; on the page every script has its own.
@@ -93,6 +110,7 @@ addToLibrary({
     var settle = function (ok, text) {
       if (!omuiScripts.scripts[id]) return;  // ended meanwhile
       getWasmTableEntry(s.settled)(id, run, ok ? 1 : 0, stringToNewUTF8(text));
+      omuiScripts.wake(s, run);  // a program waiting for this run goes on
     };
     var url;
     try {
@@ -153,6 +171,21 @@ addToLibrary({
 #endif
   },
 
+  // The program waits until a run has settled — one pause for the whole of it, where `omui_script_pause` is a moment
+  // and a program waiting by it wakes again and again (each wake is the whole stack unwound and wound again): 1 after
+  // it settled, 0 where the script has gone, -1 where this program cannot wait (built without -sASYNCIFY).
+  omui_script_wait__deps: ['$omuiScripts'],
+  omui_script_wait__async: 'auto',
+  omui_script_wait: function (id, run) {
+#if ASYNCIFY
+    var s = omuiScripts.scripts[id];
+    if (!s) return 0;
+    return new Promise(function (resolve) { (s.waiters[run] = s.waiters[run] || []).push(resolve); });
+#else
+    return -1;
+#endif
+  },
+
   omui_script_release__deps: ['$omuiScripts'],
   omui_script_release: function (id, fn) {
     var s = omuiScripts.scripts[id];
@@ -164,6 +197,7 @@ addToLibrary({
     var s = omuiScripts.scripts[id];
     if (!s) return;
     delete omuiScripts.scripts[id];
+    for (var run in s.waiters) omuiScripts.wake(s, run);  // a program still waiting for a run is let go
     if (globalThis.__omuiScripts) delete globalThis.__omuiScripts[id];
   },
 });

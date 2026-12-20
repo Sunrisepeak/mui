@@ -24,6 +24,7 @@ char* omui_script_call(int script, int function, const char* argument, int parse
 void  omui_script_release(int script, int function);
 void  omui_script_end(int script);
 int   omui_script_pause();
+int   omui_script_wait(int script, int run);
 int   omui_script_can_pause();
 }
 
@@ -264,7 +265,11 @@ Result<void> Script::reload_now(std::string code, std::string name) {
     if (dispatching > 0)
         return std::unexpected(Error{abi::OMUI_ERROR_REFUSED, "the script is still running (a native it called is answering); try again when it is done"});
     std::future<Result<void>> done = reload(std::move(code), std::move(name));
-    while (done.wait_for(std::chrono::seconds(0)) != std::future_status::ready) (void)let_page_run();
+    // One pause until the run has settled (the page's import(), a few macrotasks): not a moment after a moment — each
+    // is the whole stack unwound and wound again (a hundred reloads were fourteen hundred of them).
+    const int run = impl_->next_run - 1;
+    while (done.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+        if (omui_script_wait(impl_->id, run) != 1) (void)let_page_run();
     return done.get();
 }
 

@@ -171,6 +171,16 @@ UTest cases{"math.linear", [] {
         }
     };
 
+    "a rotation vector's change and the turn it makes: the turn read off two near rotations; each undoes the other"_test = [] {
+        const Vec3 vector{0.7f, -1.1f, 0.4f}, change{0.3f, 0.2f, -0.5f};
+        constexpr float step = 1e-3f;
+        const Quat here = exp(vector * 0.5f), next = exp((vector + change * step) * 0.5f);
+        const Vec3 measured = log(conjugate(here) * next) * (2.0f / step);
+        expect(near_to(turn_of_change(vector, change), measured, 2e-3f));
+        expect(near_to(change_of_turn(vector, turn_of_change(vector, change)), change, 1e-6f));
+        expect(near_to(turn_of_change(Vec3{1e-5f, 0, 0}, change), change, 1e-5f)) << "at no rotation: the same";
+    };
+
     "decompose: translation, rotation and scale back from a matrix; a mirror as a negative x scale; none for no placement"_test = [] {
         const Transform placed{.translation = {4, -1, 2.5f}, .rotation = Quat::about({1, 2, -1}, 2.3f), .scale = {1.5f, 0.25f, 3}};
         const auto parts = decompose(placed.matrix());

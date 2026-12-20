@@ -134,6 +134,12 @@ struct Quat {
 // 0 … π, the half angle of the rotation as written); `exp` the rotation back, of length 1.
 [[nodiscard]] Vec3 log(const Quat& rotation) noexcept;
 [[nodiscard]] Quat exp(Vec3 half_turn) noexcept;
+// A rotation vector v (axis times angle: the rotation exp(v / 2)) changing at `change` a second turns the
+// rotation at `turn_of_change(v, change)` radians a second about axes of its own frame (the right Jacobian of
+// the rotations' exponential); `change_of_turn` is the inverse. What carries an angular velocity from one
+// chart of rotations to another (a spring retargeted in flight keeps its spin).
+[[nodiscard]] Vec3 turn_of_change(Vec3 rotation_vector, Vec3 change) noexcept;
+[[nodiscard]] Vec3 change_of_turn(Vec3 rotation_vector, Vec3 turn) noexcept;
 // Spherical cubic interpolation (squad, Shoemake 1987) through keys q0 … qn: between `from` and `to`, with the
 // controls `squad_control(previous, key, next)` of each. With evenly spaced keys the angular velocity is the
 // same on both sides of a key (continuous to the first derivative); at the ends a key is its own neighbour.

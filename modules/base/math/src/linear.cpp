@@ -73,6 +73,53 @@ Quat exp(Vec3 half_turn) noexcept {
     return narrow({x * scale, y * scale, z * scale, det::cos(angle)});
 }
 
+namespace {
+struct Wide3 {
+    double x = 0, y = 0, z = 0;
+};
+Wide3 cross_of(const Wide3& one, const Wide3& other) noexcept {
+    return {one.y * other.z - one.z * other.y, one.z * other.x - one.x * other.z, one.x * other.y - one.y * other.x};
+}
+// v × w and v × (v × w) weighed: w + first·(v × w) + second·(v × (v × w)).
+Vec3 weighed(Vec3 rotation_vector, Vec3 along, double first, double second) noexcept {
+    const Wide3 axis{rotation_vector.x, rotation_vector.y, rotation_vector.z}, vector{along.x, along.y, along.z};
+    const Wide3 once = cross_of(axis, vector), twice = cross_of(axis, once);
+    return {static_cast<float>(vector.x + first * once.x + second * twice.x),
+            static_cast<float>(vector.y + first * once.y + second * twice.y),
+            static_cast<float>(vector.z + first * once.z + second * twice.z)};
+}
+double square_angle(Vec3 rotation_vector) noexcept {
+    const double x = rotation_vector.x, y = rotation_vector.y, z = rotation_vector.z;
+    return x * x + y * y + z * z;
+}
+}  // namespace
+
+// J_r(v) = I − (1 − cos θ)/θ² [v]× + (θ − sin θ)/θ³ [v]×²; below θ = 1e-3 by the series' first two terms.
+Vec3 turn_of_change(Vec3 rotation_vector, Vec3 change) noexcept {
+    const double square = square_angle(rotation_vector);
+    double first = 0, second = 0;
+    if (square < 1e-6) {
+        first = -(0.5 - square / 24.0), second = 1.0 / 6.0 - square / 120.0;
+    } else {
+        const double angle = std::sqrt(square);
+        first = -(1.0 - det::cos(angle)) / square, second = (angle - det::sin(angle)) / (square * angle);
+    }
+    return weighed(rotation_vector, change, first, second);
+}
+
+// J_r(v)⁻¹ = I + ½[v]× + (1/θ² − (1 + cos θ)/(2θ sin θ)) [v]×²; below θ = 1e-3 by the series.
+Vec3 change_of_turn(Vec3 rotation_vector, Vec3 turn) noexcept {
+    const double square = square_angle(rotation_vector);
+    double second = 0;
+    if (square < 1e-6) {
+        second = 1.0 / 12.0 + square / 720.0;
+    } else {
+        const double angle = std::sqrt(square);
+        second = 1.0 / square - (1.0 + det::cos(angle)) / (2.0 * angle * det::sin(angle));
+    }
+    return weighed(rotation_vector, turn, 0.5, second);
+}
+
 Quat squad_control(const Quat& before, const Quat& here, const Quat& after) noexcept {
     const Quat back = conjugate(here);
     const Vec3 ahead = log(back * aligned(after, here)), behind = log(back * aligned(before, here));

@@ -199,7 +199,7 @@ namespace hanim {
     seconds delay{…};
     [[nodiscard]] seconds total() const noexcept;
     [[nodiscard]] T value(seconds t) const;
-    [[nodiscard]] lanes_of<T> velocity(seconds t) const;
+    [[nodiscard]] velocity_of<T> velocity(seconds t) const;
   };
   template <Animatable T> struct Key {
     seconds time{…};
@@ -252,7 +252,7 @@ namespace hanim {
   template <Animatable T> struct Spring {
     T from{…};
     T to{…};
-    lanes_of<T> initial_velocity{…};
+    velocity_of<T> initial_velocity{…};
     SpringParams params{…};
     Rest rest{…};
     seconds start{…};
@@ -273,7 +273,7 @@ namespace hanim {
   };
   template <Animatable T> struct Decay {
     T from{…};
-    lanes_of<T> velocity{…};
+    velocity_of<T> velocity{…};
     DecayParams params{…};
     seconds start{…};
     [[nodiscard]] T value(seconds t) const;
@@ -284,16 +284,17 @@ namespace hanim {
     explicit Motion(T initial = T{…}) : initial_(lanes<T>::to(initial));
     Motion& spring_to(seconds t, const T& target, SpringParams p = springs::standard, Rest rest = {…});
     Motion& tween_to(seconds t, const T& target, seconds duration, Ease e = ease::out_cubic);
-    Motion& decay(seconds t, const lanes_of<T>& impulse = {…}, DecayParams p = {…});
+    Motion& decay(seconds t, const velocity_of<T>& impulse = {…}, DecayParams p = {…});
     Motion& jump(seconds t, const T& value);
     [[nodiscard]] T value(seconds t) const;
-    [[nodiscard]] lanes_of<T> velocity(seconds t) const;
+    [[nodiscard]] velocity_of<T> velocity(seconds t) const;
     [[nodiscard]] T target() const;
     [[nodiscard]] seconds settle_time(seconds t) const;
     [[nodiscard]] bool settled(seconds t) const;
     void forget_before(seconds t);
     [[nodiscard]] std::size_t segments() const noexcept;
   };
+  template <Animatable T> requires Curved<T> class Motion<T> {…};
   template <Animatable T> [[nodiscard]] T sample(const Tween<T>& a, seconds t);
   template <Animatable T> [[nodiscard]] T sample(const Track<T>& a, seconds t);
   template <Animatable T> [[nodiscard]] T sample(const Spring<T>& a, seconds t);
@@ -349,6 +350,35 @@ namespace hanim {
     };
     [[nodiscard]] Pose at(double u) const noexcept;
     [[nodiscard]] Vec2 point(double u) const noexcept;
+  };
+  class MotionPath3D {
+    explicit MotionPath3D(Vec3 up = {…}) : up_(up);
+    MotionPath3D& move_to(Vec3 p);
+    MotionPath3D& line_to(Vec3 p);
+    MotionPath3D& quad_to(Vec3 control, Vec3 p);
+    MotionPath3D& cubic_to(Vec3 c1, Vec3 c2, Vec3 p);
+    MotionPath3D& close();
+    [[nodiscard]] double length() const noexcept;
+    [[nodiscard]] bool empty() const noexcept;
+    [[nodiscard]] std::size_t segment_count() const noexcept;
+    static constexpr int arc_samples_per_segment = 32;
+    struct Pose {
+      Vec3 position;
+      Vec3 tangent;
+      Rotation orientation;
+    };
+    [[nodiscard]] Pose at(double u) const noexcept;
+    [[nodiscard]] Vec3 point(double u) const noexcept;
+    [[nodiscard]] Placement placement(double u) const noexcept;
+  };
+  struct PathCourse {
+    std::shared_ptr<const MotionPath3D> path;
+    seconds duration{…};
+    Ease ease = ease::linear;
+    seconds delay{…};
+    [[nodiscard]] seconds total() const noexcept;
+    [[nodiscard]] double progress(seconds t) const noexcept;
+    [[nodiscard]] Placement value(seconds t) const noexcept;
   };
 }
 == hanim.core:presence
@@ -586,6 +616,14 @@ namespace hanim {
   template <class T> struct lanes;
   template <class T> concept Animatable = requires(const T& v, const std::array<double, lanes<T>::count>& a) {…};
   template <Animatable T> using lanes_of = std::array<double, lanes<T>::count>;
+  template <class T> struct geodesic {
+  };
+  template <class T> concept Curved = Animatable<T> && requires {…};
+  template <class T> struct tangent_size : std::integral_constant<int, lanes<T>::count> {
+  };
+  template <Curved T> struct tangent_size<T> : std::integral_constant<int, geodesic<T>::count> {
+  };
+  template <Animatable T> using velocity_of = std::array<double, tangent_size<T>::value>;
   template <Animatable T> [[nodiscard]] T lerp(const T& a, const T& b, double t);
   template <> struct lanes<double> {
     static constexpr int count = 1;
@@ -665,6 +703,34 @@ namespace hanim {
     static constexpr int count = 6;
     static constexpr std::array<double, 6> to(const Transform2D& t) noexcept;
     static constexpr Transform2D from(const std::array<double, 6>& a) noexcept;
+  };
+  using Rotation = ::mlibs::math::Quat;
+  using Placement = ::mlibs::math::Transform;
+  template <> struct lanes<Rotation> {
+    static constexpr int count = 4;
+    static constexpr std::array<double, 4> to(const Rotation& q) noexcept;
+    static constexpr Rotation from(const std::array<double, 4>& a) noexcept;
+  };
+  template <> struct lanes<Placement> {
+    static constexpr int count = 10;
+    static constexpr std::array<double, 10> to(const Placement& p) noexcept;
+    static constexpr Placement from(const std::array<double, 10>& a) noexcept;
+  };
+  template <> struct geodesic<Rotation> {
+    static constexpr int count = 3;
+    [[nodiscard]] static Rotation mix(const Rotation& from, const Rotation& to, double share) noexcept;
+    [[nodiscard]] static std::array<double, 3> chart(const Rotation& base, const Rotation& value) noexcept;
+    [[nodiscard]] static Rotation place(const Rotation& base, const std::array<double, 3>& coordinates) noexcept;
+    [[nodiscard]] static std::array<double, 3> rate(const std::array<double, 3>& coordinates, const std::array<double, 3>& change) noexcept;
+    [[nodiscard]] static std::array<double, 3> change(const std::array<double, 3>& coordinates, const std::array<double, 3>& rate) noexcept;
+  };
+  template <> struct geodesic<Placement> {
+    static constexpr int count = 9;
+    [[nodiscard]] static Placement mix(const Placement& from, const Placement& to, double share) noexcept;
+    [[nodiscard]] static std::array<double, 9> chart(const Placement& base, const Placement& value) noexcept;
+    [[nodiscard]] static Placement place(const Placement& base, const std::array<double, 9>& coordinates) noexcept;
+    [[nodiscard]] static std::array<double, 9> rate(const std::array<double, 9>& coordinates, const std::array<double, 9>& change) noexcept;
+    [[nodiscard]] static std::array<double, 9> change(const std::array<double, 9>& coordinates, const std::array<double, 9>& rate) noexcept;
   };
 }
 == hanim.effect

@@ -4,6 +4,7 @@ export import mlibs.geom.api;
 export import :primitives;
 export import :path;
 export import :measure;
+export import :arc;
 export import :rounded;
 export import :solid;
 export import :mesh;
@@ -11,6 +12,21 @@ export import :stored;
 export import :model;
 export import :bvh;
 export import :walk;
+== mlibs.geom.api:arc
+namespace mlibs::geom {
+  template <class Point> concept PlanePoint = requires(const Point& point) {…};
+  template <PlanePoint Point> [[nodiscard]] double distance_between(const Point& from, const Point& to) noexcept;
+  class ArcTable {
+    ArcTable() = default;
+    template <class Curve> requires PlanePoint<std::invoke_result_t<const Curve&, double>> [[nodiscard]] static ArcTable measure(std::size_t steps, const Curve& point_at);
+    [[nodiscard]] static std::optional<ArcTable> of(std::vector<double> lengths);
+    [[nodiscard]] double length() const noexcept;
+    [[nodiscard]] std::size_t steps() const noexcept;
+    [[nodiscard]] std::span<const double> lengths() const noexcept;
+    [[nodiscard]] double parameter(double distance) const noexcept;
+    [[nodiscard]] bool valid() const noexcept;
+  };
+}
 == mlibs.geom.api:bvh
 namespace mlibs::geom {
   [[nodiscard]] constexpr bool overlap(const Box3& one, const Box3& other) noexcept;

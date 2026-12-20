@@ -90,4 +90,20 @@ UTest cases{"geom", [] {
         const auto round = mlibs::geom::measure(std::span<const Cubic>(circle));
         expect(std::abs(round.area - std::numbers::pi * 9) < 1e-2 && std::abs(round.centroid_x - 5) < 1e-6 && std::abs(round.centroid_y + 2) < 1e-6) << std::format("circle area {} at ({}, {})", round.area, round.centroid_x, round.centroid_y);
     };
+    "an arc-length table: lengths summed in order, the parameter at a length, in the plane and in space"_test = [] {
+        struct Flat { double x, y; };
+        struct Deep { double x, y, z; };
+        // A quarter circle of radius 1 by its angle: the length π/2, the parameter proportional to the length.
+        const auto quarter = geom::ArcTable::measure(256, [](double t) { return Flat{std::cos(t * 1.5707963267948966), std::sin(t * 1.5707963267948966)}; });
+        expect(quarter.steps() == 256u && quarter.lengths().front() == 0.0 && quarter.valid());
+        expect(std::abs(quarter.length() - 1.5707963267948966) < 1e-5);
+        for (const double share : {0.1, 0.5, 0.9}) expect(std::abs(quarter.parameter(share * quarter.length()) - share) < 1e-9);
+        expect(quarter.parameter(-1) == 0.0 && quarter.parameter(10) == 1.0);
+        // In space: a line whose parameter runs fast then slow; by length it is even.
+        const auto line = geom::ArcTable::measure(64, [](double t) { return Deep{t * t * 3, 0, -t * t * 4}; });
+        expect(std::abs(line.length() - 5.0) < 1e-12);
+        expect(std::abs(line.parameter(1.25) - 0.5) < 2e-3);
+        expect(!geom::ArcTable::of({0, 2, 1}).has_value() && !geom::ArcTable::of({1, 2}).has_value() && geom::ArcTable::of({0, 1, 1, 3}).has_value());
+        expect(geom::ArcTable{}.parameter(3) == 0.0 && geom::ArcTable{}.length() == 0.0);
+    };
 }};

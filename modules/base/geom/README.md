@@ -23,6 +23,10 @@ validator at untrusted boundaries. Its existing 256-chord cap is an approximatio
 policy, not a guaranteed error bound at arbitrary scales. Certified adaptive
 subdivision, generated-vertex provenance and 3D mesh conversion remain future work.
 
+`ArcTable` (`:arc`) is a curve's length at even steps of its parameter, in the
+plane or in space, and the parameter back from a length: what moves a thing
+along a curve at the speed asked for (hanim's paths in the plane and in space).
+
 Rendering, rasterization and text outlines consume this contract; Hanim's
 `import_path` adapter captures its actual controls without polygonizing them.
 Object identity/revision belongs to the source host. Source command indices do

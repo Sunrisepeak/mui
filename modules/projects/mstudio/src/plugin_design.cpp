@@ -223,26 +223,44 @@ void PluginDesign::operate(std::string_view operation, const meng::agent::Reques
         return answer.result();
     }
     if (operation == "plugin.edit") {
-        const std::string path = request["path"].text().value_or("");
-        if (!inside(path))
-            return answer.fail(openas::error_code::invalid_argument, std::format("`{}` is no path inside the plugin's directory", path), openas::exit_code::failed,
+        // One file (`path`, `text`) or several at once (`files`: path → text, null taking one out): what has to change
+        // together — a catalog and the code that defines it — put in by one reload, one change, one undo.
+        std::vector<std::pair<std::string, std::optional<std::string>>> wanted;
+        if (request["files"].is_object()) {
+            for (const auto& [path, text] : request["files"].members()) wanted.emplace_back(path, text.is_null() ? std::nullopt : text.text());
+        } else {
+            wanted.emplace_back(request["path"].text().value_or(""), request["text"].text());
+        }
+        if (wanted.empty())
+            return answer.fail(openas::error_code::invalid_argument, "`plugin.edit` names a file (`path`, `text`) or several (`files`)", openas::exit_code::failed,
                                std::format("[{}]", meng::agent::way_out("its files", R"({"op":"plugin.sources"})")));
-        const auto text = request["text"].text();
+        for (const auto& [path, text] : wanted)
+            if (!inside(path))
+                return answer.fail(openas::error_code::invalid_argument, std::format("`{}` is no path inside the plugin's directory", path), openas::exit_code::failed,
+                                   std::format("[{}]", meng::agent::way_out("its files", R"({"op":"plugin.sources"})")));
         auto texts = impl.read();
-        const auto found = texts.find(path);
-        const std::string before = found == texts.end() ? std::string("null") : json_text(found->second);
-        if (text) texts[path] = *text;
-        else if (found != texts.end()) texts.erase(found);
+        std::string befores;
+        for (const auto& [path, text] : wanted) {
+            const auto found = texts.find(path);
+            befores += std::format("{}{}:{}", befores.empty() ? "" : ",", json_text(path), found == texts.end() ? std::string("null") : json_text(found->second));
+            if (text) texts[path] = *text;
+            else if (found != texts.end()) texts.erase(found);
+        }
+        const std::string first = wanted.front().first;
         auto put = impl.put(texts);
         if (!put)
             return answer.fail(openas::error_code::failed, put.error(), openas::exit_code::failed,
-                               std::format("[{}]", meng::agent::way_out("the file as it is, to edit again", std::format(R"({{"op":"props","subject":"plugin","at":{}}})", json_text(path)))));
+                               std::format("[{}]", meng::agent::way_out("the file as it is, to edit again", std::format(R"({{"op":"props","subject":"plugin","at":{}}})", json_text(first)))));
         // Who edits it is its author from now on (the session's actor, never what a file says).
         impl.host->edited(impl.name, request.actor);
-        const std::string undo = std::format(R"({{"op":"plugin.edit","path":{},"text":{}}})", json_text(path), before);
-        answer.changed(path, "text", text ? (before == "null" ? "insert" : "set") : "remove", text ? json_text(*text) : std::string("null"));
+        const std::string undo = std::format(R"({{"op":"plugin.edit","files":{{{}}}}})", befores);
+        std::string paths;
+        for (const auto& [path, text] : wanted) {
+            answer.changed(path, "text", text ? "set" : "remove", text ? json_text(*text) : std::string("null"));
+            paths += std::format("{}{}", paths.empty() ? "" : ",", json_text(path));
+        }
         answer.undo(undo);
-        answer.data(std::format(R"({{"path":{},"author":{},"put":{},"undo":{}}})", json_text(path), json_text(impl.host->find(impl.name)->author()), *put, undo));
+        answer.data(std::format(R"({{"paths":[{}],"author":{},"put":{},"undo":{}}})", paths, json_text(impl.host->find(impl.name)->author()), *put, undo));
         return answer.result();
     }
     const auto named = std::ranges::find(history_operations, operation, &std::pair<std::string_view, std::string_view>::first);

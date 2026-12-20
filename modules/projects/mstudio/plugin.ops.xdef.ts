@@ -34,10 +34,11 @@ export default defineOps({
     {
       name: "plugin.edit",
       effect: "reversible",
-      summary: "Writes one of the plugin's files and reloads the plugin, its state kept — or, when it does not load, puts the file back and says why, nothing changed. The editor becomes its author",
+      summary: "Writes one of the plugin's files (or several at once) and reloads the plugin, its state kept — or, when it does not load, puts the file back and says why, nothing changed. The editor becomes its author",
       params: [
-        { name: "path", type: "string", doc: "the file, inside the plugin's directory (ui/notes.view.xdef.ts)" },
+        { name: "path", type: "string", doc: "the file, inside the plugin's directory (ui/notes.view.xdef.ts)", optional: true },
         { name: "text", type: "string", doc: "its whole new text; null takes the file out", optional: true },
+        { name: "files", type: "json", doc: "several files at once, path → text (null takes one out): a catalog and the code that defines it change together", optional: true },
       ],
       result: "json",
       cost: "bounded",

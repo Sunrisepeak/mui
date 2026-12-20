@@ -47,8 +47,16 @@ struct Studio::Impl {
         std::uint64_t code = 0;
         std::optional<omui::viewdoc::View> view;
         std::string error;
+        // What the view is given: the area's `of` and moment (its provided signals), and the rows of each model it
+        // declares, read from the plugin's operation of that name — read again when they would differ.
+        omui::Signal<omui::Value> of = omui::signal<omui::Value>(omui::Value(std::string()));
+        omui::Signal<omui::Value> moment = omui::signal<omui::Value>(omui::Value(0.0));
+        std::string read;  // what the rows were read for: the plugin's code, the domains' states, of, moment
     };
+    // Reads a plugin view's models again when what they were read for changed (or always, `again`).
+    void fill(std::string_view area, PluginShown& shown, Studio& studio, bool again);
     std::map<std::string, PluginShown, std::less<>> plugin_views;
+    std::uint64_t domains_state = 0;  // the domains' states as the last refresh read them
     std::set<std::string, std::less<>> verbs;
     std::shared_ptr<int> alive = std::make_shared<int>(0);  // what the host's listener checks: this studio is still here
     std::optional<Governance> governance;                  // what the person's session shares (share), kept to make it again
@@ -244,6 +252,76 @@ void Studio::serve(omui::Services& services) {
     // The components a plugin's view document names: the base set, found by name.
     static std::once_flag registered;
     std::call_once(registered, [] { omui::register_base_components(); });
+    // `studio.write`: what a plugin's view writes — a property the design service gives for a node, with a new value,
+    // sent as the person's request (the write the property names, nothing else: a view cannot send another request
+    // as the person). The person at the window only.
+    if (!services.verbs().find("studio.write"))
+        (void)services.verbs().add({.name = "studio.write",
+                                    .summary = "Write a property of a designed node, as its design service says it is written",
+                                    .effect = omui::Effect::reversible,
+                                    .answer = {},
+                                    .args = {{"subject", "string"}, {"at", "string"}, {"property", "string"}, {"value", "any"}},
+                                    .person = true,
+                                    .undoable = false},
+                                   [this](const omui::Value& args) -> omui::VerbResult {
+                                       const auto text = [&](std::string_view key) {
+                                           const omui::Value* given = args.get(key);
+                                           return given && given->type() == omui::Value::Type::text ? std::string(given->as_string()) : std::string();
+                                       };
+                                       const std::string subject = text("subject"), at = text("at"), property = text("property");
+                                       const omui::Value* value = args.get("value");
+                                       const Reply props = ask(std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::json::quote(subject), mlibs::json::quote(at)));
+                                       auto parsed = mlibs::json::Document::parse(props.data.empty() ? std::string_view("{}") : std::string_view(props.data), "props");
+                                       std::string write;
+                                       if (parsed)
+                                           for (const auto& each : parsed->root()["properties"].items())
+                                               if (each["name"].text() == property && each["write"].is_object()) write = each["write"].dump();
+                                       if (write.empty())
+                                           return std::unexpected(omui::Failure(std::format("`{}` of `{}` ({}) is not written by a request here: {}", property, at, subject,
+                                                                                            props.done ? "read only" : props.text)));
+                                       const std::string place = R"({"$value":{}})";
+                                       const auto where = write.find(place);
+                                       if (where == std::string::npos) return std::unexpected(omui::Failure(std::format("`{}`'s write has no place for its value", property)));
+                                       write.replace(where, place.size(), value ? value->json() : std::string("null"));
+                                       const Reply done = ask(write);
+                                       if (!done.done) return std::unexpected(omui::Failure(done.text.empty() ? done.code : done.text));
+                                       auto data = omui::parse_json(done.data.empty() ? std::string_view("null") : std::string_view(done.data));
+                                       return data ? std::move(*data) : omui::Value{};
+                                   });
+}
+
+void Studio::Impl::fill(std::string_view area, PluginShown& shown, Studio& studio, bool again) {
+    if (!shown.view || !services) return;
+    // The area's `of` and moment (its state's `time`).
+    const Layout& now = workbench->layout();
+    const Area* found = nullptr;
+    for (const Area* each : areas_of(now))
+        if (each->id == area) found = each;
+    std::string of = found ? found->of : std::string();
+    double time = 0;
+    if (found && !found->state.empty())
+        if (auto state = mlibs::json::Document::parse(found->state, "state")) time = state->root()["time"].number().value_or(0);
+    shown.of.set(omui::Value(of));
+    shown.moment.set(omui::Value(time));
+    const PluginEntry* entry = workbench->plugins().find(shown.plugin);
+    const std::string read = std::format("{:016x}|{:016x}|{}|{}", entry ? entry->code : 0, domains_state, of, time);
+    if (!again && read == shown.read) return;
+    shown.read = read;
+    // Each model it declares: the rows of the plugin's read of that name, asked with what the area shows.
+    for (const auto& [model, type] : shown.view->document().models) {
+        const Reply rows = studio.ask(std::format(R"({{"op":{},"of":{},"time":{}}})", mlibs::json::quote(std::format("{}.{}", shown.plugin, model)), mlibs::json::quote(of), time));
+        auto parsed = omui::parse_json(rows.data.empty() ? std::string_view("[]") : std::string_view(rows.data));
+        std::vector<omui::Row> made;
+        if (parsed) {
+            const omui::Value* list = parsed->get("rows") ? parsed->get("rows") : &*parsed;
+            if (list->list())
+                for (const omui::Value& row : *list->list())
+                    if (const omui::Value* key = row.get("key"); key && key->type() == omui::Value::Type::text) made.push_back({std::string(key->as_string()), row});
+        }
+        omui::Model& target = services->model(model);
+        target.clear();
+        if (!made.empty()) (void)target.push(std::move(made));
+    }
 }
 
 omui::Element Studio::plugin_view(const Area& area) {
@@ -316,10 +394,18 @@ omui::Element Studio::plugin_element(const Area& area) {
         shown = {.plugin = entry->manifest.name, .file = editor->view, .code = entry->code, .view = std::nullopt, .error = {}};
         auto json = view_json(file);
         if (!json) return why(std::format("`{}`'s view does not read: {}", entry->manifest.name, json.error()));
-        auto loaded = omui::viewdoc::View::load(*impl_->services, *json, {.file = editor->view, .provide = {}});
+        // The area's `of` and moment, to a document that declares them `"provided": true`.
+        Impl::PluginShown* held = &shown;
+        auto loaded = omui::viewdoc::View::load(*impl_->services, *json,
+                                                {.file = editor->view, .provide = [held](std::string_view name) -> std::optional<omui::Signal<omui::Value>> {
+                                                     if (name == "of") return held->of;
+                                                     if (name == "moment") return held->moment;
+                                                     return std::nullopt;
+                                                 }});
         if (!loaded) return why(std::format("`{}`'s view does not read: {}", entry->manifest.name, said(loaded.error(), editor->view)));
         shown.view.emplace(std::move(*loaded));
     }
+    impl_->fill(area.id, shown, *this, false);
     return omui::column({.id = id, .min_height = 0, .grow = 1}, {shown.view->element()});
 }
 
@@ -348,6 +434,17 @@ void Studio::refresh(std::string_view operation) {
         shown.error = reloaded ? std::string() : said(reloaded.error(), shown.file);
     }
     stage.reset();
+    // The domains' states, read once a refresh (a plugin view's rows and the window both follow them).
+    std::uint64_t designed_state = 0;
+    if (domains_too) {
+        const mlibs::trace::Span hashed("studio.refresh.domains", "mstudio.editors");
+        const meng::agent::Subject* subject = impl_->designed();
+        designed_state = subject ? subject->state_hash() : 0;
+        std::string all;
+        for (const meng::agent::Subject* each : impl_->domains) all += std::format("{:016x}", each->state_hash());
+        impl_->domains_state = mlibs::hash::fnv1a(all);
+    }
+    for (auto& [area, shown] : impl_->plugin_views) impl_->fill(area, shown, *this, false);
     // Equal values tell no one: a reading that finds nothing changed costs the views nothing.
     omui::batch([&] {
         // The layout without its areas' states, and the states apart: a moment moved draws again what shows it alone.
@@ -363,11 +460,8 @@ void Studio::refresh(std::string_view operation) {
         selection.set(impl_->workbench->selection(person()));
         const meng::agent::Subject* subject = impl_->designed();
         if (domains_too) {
-            const mlibs::trace::Span hashed("studio.refresh.domains", "mstudio.editors");
-            state.set(subject ? subject->state_hash() : 0);
-            std::string all;
-            for (const meng::agent::Subject* each : impl_->domains) all += std::format("{:016x}", each->state_hash());
-            domains.set(mlibs::hash::fnv1a(all));
+            state.set(designed_state);
+            domains.set(impl_->domains_state);
         }
         const Governance& rule = impl_->workbench->governance();
         std::string said;
@@ -430,7 +524,9 @@ Studio::Reply Studio::ask(std::string_view request) {
         }
         if (kind == "result") out.done = root["exitCode"].integer().value_or(-1) == 0;
     });
-    if (out.done && impl_->changes(meng::agent::operation_of(request))) refresh(meng::agent::operation_of(request));
+    // A change of a catalog's, or the kernel's own undo (whatever subject it takes back): read again.
+    const std::string operation = meng::agent::operation_of(request);
+    if (out.done && (operation == "undo" || impl_->changes(operation))) refresh(operation);
     return out;
 }
 

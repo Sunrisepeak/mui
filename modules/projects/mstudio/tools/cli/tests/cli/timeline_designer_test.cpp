@@ -1,0 +1,243 @@
+// The second acceptance (the design 2026-12-20 §20 items 6, 7, 15) over the timeline designer, the plugin an agent wrote
+// live (modules/plugins/animation): the designer drawn in the editors over hanim's `timeline` subject, headless —
+// one drag of a clip's start is one edit (one `timeline.edit` in the kernel's book of changes) and the person's `undo`
+// gives the timeline's file its bytes back (item 7); an agent edits the designer's view through the plugin's design and
+// the next settle shows it, its undo putting the view's bytes back (item 6); the plugin's write beyond its author's
+// level refused, saying so (item 15); and `mstudio plugin check` passes on it.
+import std;
+import mcpplibs.mtest;
+import mcpplibs.os;
+import meng.agent;
+import meng.agent.control;
+import mlibs.json;
+import openas;
+import omui.host.headless;
+import mstudio.editors;
+import mstudio.cli;
+import hanim.timeline.tool;
+
+using namespace mcpplibs::mtest;
+namespace agent = meng::agent;
+namespace editors = mstudio::editors;
+
+namespace {
+
+const std::filesystem::path plugin_source = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path().parent_path().parent_path() / "modules" / "plugins" / "animation";
+
+constexpr std::string_view promo = R"({"$format": "timeline@1", "timeline": {
+  "rate": 30,
+  "tracks": [
+    {"name": "picture", "kind": "video", "clips": [
+      {"name": "title", "source": "title.view.xdef.json", "at": "0f", "length": "2s"},
+      {"name": "fight", "source": "fight", "at": "2s", "length": "90f"}
+    ]}
+  ]
+}})";
+
+struct Reply {
+    std::string data, code, text;
+    bool done = false;
+};
+
+Reply ask(agent::Session& session, std::string_view line) {
+    Reply out;
+    session.request(line, [&](std::string_view record) {
+        auto parsed = mlibs::json::Document::parse(record, "record");
+        if (!parsed) return;
+        const auto root = parsed->root();
+        const auto kind = root["kind"].text().value_or("");
+        if (kind == "data" && out.data.empty()) out.data = root["data"].dump();
+        if (kind == "error") {
+            out.code = root["code"].text().value_or("");
+            out.text = root["text"].text().value_or("");
+        }
+        if (kind == "result") out.done = root["exitCode"].integer() == 0;
+    });
+    return out;
+}
+
+std::string read(const std::filesystem::path& file) { return mcpplibs::os::fs::read(file).value_or(""); }
+
+// A project with the promo's timeline, and the designer copied beside it (its files, not its history).
+struct Project {
+    std::filesystem::path root, plugin, timeline;
+    explicit Project(std::string_view name) {
+        root = std::filesystem::temp_directory_path() / "mstudio-timeline-designer" / std::string(name);
+        std::error_code error;
+        std::filesystem::remove_all(root, error);
+        std::filesystem::create_directories(root / "plugins", error);
+        plugin = root / "plugins" / "animation";
+        std::filesystem::create_directories(plugin, error);
+        for (const auto& entry : std::filesystem::directory_iterator(plugin_source, error))
+            if (!mcpplibs::os::fs::utf8(entry.path().filename()).starts_with('.'))
+                std::filesystem::copy(entry.path(), plugin / entry.path().filename(), std::filesystem::copy_options::recursive, error);
+        timeline = root / "promo.timeline.xdef.json";
+        (void)mcpplibs::os::fs::write_atomic(timeline, promo);
+    }
+};
+
+// The workbench's window over the project: hanim's timelines designed, the designer in an area showing `promo` at 1 s.
+struct Window {
+    std::vector<agent::Subject*> held;
+    mstudio::PluginHost host{{.workbench_major = mstudio::workbench_major,
+                              .request = [this](const mstudio::Manifest& plugin, std::string_view request) { return answered(plugin, request); },
+                              .limits = {},
+                              .told = {},
+                              .author_cap = {}}};
+    hanim::timeline::tool::Timelines timelines;
+    std::unique_ptr<mstudio::Workbench> workbench;
+    std::unique_ptr<mstudio::PluginDesign> design;
+    std::unique_ptr<editors::Studio> studio;
+    std::shared_ptr<meng::agent::control::Levels> levels = std::make_shared<meng::agent::control::Levels>();
+    omui::Headless headless{[] {
+        omui::HeadlessOptions options;
+        options.size = {720, 360};
+        return options;
+    }()};
+
+    explicit Window(const Project& project) : timelines(project.root) {
+        const auto name = host.discover_plugin(project.plugin);
+        expect(fatal(name.has_value())) << (name ? "" : mstudio::to_text(name.error()));
+        mstudio::Layout layout;
+        mstudio::LayoutNode area;
+        area.kind = mstudio::LayoutNode::Kind::area;
+        area.area = {.id = "designer", .editor = "animation-timeline", .of = "promo", .state = R"({"time":1})"};
+        layout.home = "designer";
+        layout.windows.push_back({.id = "main", .title = "Meng Studio", .root = std::move(area)});
+        workbench = std::make_unique<mstudio::Workbench>(std::move(layout), host);
+        editors::add_editors(*workbench);
+        (void)host.enable(*name);
+        expect(fatal(host.opened("timeline") == std::vector<std::string>{*name})) << "a timeline opened activates it";
+        design = std::make_unique<mstudio::PluginDesign>(host, *name);
+        held = {workbench.get(), &timelines};
+        std::ranges::copy(host.subjects(), std::back_inserter(held));
+        studio = std::make_unique<editors::Studio>(*workbench, std::vector<agent::Subject*>{&timelines});
+        editors::attach(*studio, headless.runtime());
+        headless.mount("main", editors::window(*studio));
+        headless.settle();
+    }
+    ~Window() { editors::detach(*studio, headless.runtime()); }
+
+    std::string answered(const mstudio::Manifest& plugin, std::string_view request) {
+        const auto author = plugin.author.empty() ? std::nullopt : openas::parse(plugin.author);
+        agent::SubjectSession session(held, {.actor = author.value_or(openas::Actor{openas::Kind::program, plugin.name, {}})});
+        const Reply reply = ask(session, request);
+        if (!reply.code.empty()) return std::format(R"({{"error":{{"code":{},"text":{}}}}})", agent::json_text(reply.code), agent::json_text(reply.text));
+        return std::format(R"({{"data":{}}})", reply.data.empty() ? std::string("null") : reply.data);
+    }
+    omui::NodeId node(std::string_view tail) {
+        omui::Runtime& runtime = headless.runtime();
+        std::vector<omui::NodeId> stack{runtime.root()};
+        while (!stack.empty()) {
+            const omui::NodeId at = stack.back();
+            stack.pop_back();
+            if (runtime.path(at).ends_with(tail)) return at;
+            std::ranges::copy(runtime.children(at), std::back_inserter(stack));
+        }
+        return {};
+    }
+    std::string text(std::string_view tail) {
+        const omui::NodeId found = node(tail);
+        if (!headless.runtime().valid(found)) return "(none)";
+        const omui::Value value = headless.runtime().get(found, "text");
+        return value.type() == omui::Value::Type::text ? std::string(value.as_string()) : std::string("(not text)");
+    }
+    double number(std::string_view tail) {
+        const omui::NodeId found = node(tail);
+        if (!headless.runtime().valid(found)) return -1;
+        const omui::Value value = headless.runtime().get(found, "value");
+        return value.is_number() ? value.as_double() : -1;
+    }
+    // A person's drag across a node: down at its middle, moved `pixels` to the right in steps, up.
+    bool drag(std::string_view tail, float pixels) {
+        const omui::NodeId found = node(tail);
+        if (!headless.runtime().valid(found)) return false;
+        const omui::Rect box = headless.runtime().drawn_bounds(found);
+        const omui::Point at{box.x + box.width / 2, box.y + box.height / 2};
+        headless.step({omui::PointerEvent{.kind = omui::PointerKind::down, .position = at, .button = omui::MouseButton::left, .buttons = 1}});
+        for (float moved = 4; moved <= pixels; moved += 4)
+            headless.step({omui::PointerEvent{.kind = omui::PointerKind::move, .position = {at.x + moved, at.y}, .buttons = 1}});
+        headless.step({omui::PointerEvent{.kind = omui::PointerKind::up, .position = {at.x + pixels, at.y}, .button = omui::MouseButton::left}});
+        headless.settle();
+        return true;
+    }
+};
+
+// The kernel's changes of a subject, as the person's session reads them: each batch's operation, once.
+std::vector<std::string> batches(editors::Studio& studio, std::string_view subject) {
+    const auto read = studio.ask(std::format(R"({{"op":"changes","subject":{},"since":0}})", agent::json_text(subject)));
+    std::vector<std::string> out;
+    std::set<std::int64_t> seen;
+    if (auto parsed = mlibs::json::Document::parse(read.data.empty() ? std::string_view("{}") : std::string_view(read.data), "changes"))
+        for (const auto& change : parsed->root()["changes"].items())
+            if (seen.insert(change["batch"].integer().value_or(-1)).second) out.push_back(change["fact"].dump());
+    return out;
+}
+
+}  // namespace
+
+static UTest cases{"mstudio.timeline_designer", [] {
+    "item 7: one drag of a clip's start is one timeline.edit; the person's undo gives the file its bytes back"_test = [] {
+        const Project project("drag");
+        Window window(project);
+        expect(window.text("timeline.title") == "promo at 1 s") << window.text("timeline.title") << " — " << window.text("area.designer.missing");
+        expect(window.number("clip1/at") == 2.0 && window.text("clip0/playing") == "playing" && window.text("clip1/playing").empty())
+            << window.number("clip1/at") << " " << window.text("clip0/playing");
+        const std::string before = read(project.timeline);
+        expect(fatal(window.drag("clip1/at", 24)));
+        const std::string after = read(project.timeline);
+        expect(after != before) << "the drag wrote the timeline";
+        expect(window.number("clip1/at") > 2.0) << "the row shows where the clip starts now: " << window.number("clip1/at");
+        const auto made = batches(*window.studio, "timeline");
+        expect(made.size() == 1) << "one drag, one edit: " << made.size();
+        const auto facts = window.studio->ask(R"({"op":"log","subject":"timeline"})");
+        expect(facts.data.contains(R"("operation":"timeline.edit")") && facts.data.contains(R"("by":{"kind":"person")")) << facts.data;
+        const auto undone = window.studio->ask(R"({"op":"undo"})");
+        expect(undone.done) << undone.text;
+        expect(read(project.timeline) == before) << "its bytes back";
+        window.headless.settle();
+        expect(window.number("clip1/at") == 2.0) << window.number("clip1/at");
+    };
+
+    "item 6: an agent edits the designer's view through its design; the next settle shows it; undo puts the bytes back"_test = [] {
+        const Project project("view");
+        Window window(project);
+        agent::SubjectSession helper({window.design.get()}, {.actor = {openas::Kind::agent, "claude", {}}});
+        const auto file = project.plugin / "ui" / "animation-timeline.view.xdef.ts";
+        const std::string before = read(file);
+        std::string after = before;
+        after.replace(after.find("'{} at {} s'"), 12, "'{} · {} s'");
+        const Reply props = ask(helper, R"({"op":"props","subject":"plugin","at":"ui/animation-timeline.view.xdef.ts"})");
+        auto parsed = mlibs::json::Document::parse(props.data, "props");
+        expect(fatal(props.done && parsed.has_value())) << props.text;
+        std::string request = parsed->root()["properties"][0]["write"].dump();
+        request.replace(request.find(R"({"$value":{}})"), 13, agent::json_text(after));
+        expect(fatal(ask(helper, request).done));
+        window.headless.settle();
+        expect(window.text("timeline.title") == "promo · 1 s") << window.text("timeline.title");
+        expect(ask(helper, R"({"op":"undo"})").done);
+        expect(read(file) == before);
+        window.headless.settle();
+        expect(window.text("timeline.title") == "promo at 1 s") << window.text("timeline.title");
+    };
+
+    "item 15: the designer's write beyond its author's level is refused, saying so; within it, it runs"_test = [] {
+        const Project project("author");
+        Window window(project);
+        window.workbench->govern({.levels = window.levels});
+        const std::string author = window.host.find("animation.timeline")->author();
+        expect(author.starts_with("agent:")) << author;
+        window.levels->agents[author] = meng::agent::control::Level::observe;
+        const auto refused = window.studio->ask(R"({"op":"animation.timeline.snap","frames":5})");
+        expect(refused.code == "refused" && refused.text.contains(author) && refused.text.contains("up to read")) << refused.text;
+        expect(window.studio->ask(R"({"op":"animation.timeline.clips","of":"promo","time":1})").done) << "its reading runs";
+        window.levels->agents[author] = meng::agent::control::Level::edit;
+        expect(window.studio->ask(R"({"op":"animation.timeline.snap","frames":5})").done) << "raised by a person: it runs";
+    };
+
+    "mstudio plugin check passes on the designer as it is in the repository"_test = [] {
+        std::ostringstream out, err;
+        const int code = mstudio::cli::run(std::vector<std::string>{"mstudio", "plugin", "check", mcpplibs::os::fs::utf8(plugin_source)}, out, err);
+        expect(eq(code, 0) && out.str().contains(R"("failed":0)")) << out.str() << err.str();
+    };
+}};

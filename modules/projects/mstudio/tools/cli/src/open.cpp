@@ -3,6 +3,7 @@
 module mstudio.cli;
 
 import std;
+import openas;
 import mcpplibs.os;
 import mlibs.json;
 import mstudio.editors;
@@ -71,8 +72,31 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
         err << std::format("mstudio open: `{}` is no directory: name a project's (`--dir`)\n", mcpplibs::os::fs::utf8(dir));
         return 2;
     }
+    // What a script plugin asks of the workbench is answered by a session over what the window holds, as its author.
+    std::vector<meng::agent::Subject*> held;
+    PluginHost plugins({.workbench_major = workbench_major,
+                        .request =
+                            [&held](const Manifest& plugin, std::string_view request) {
+                                const auto author = plugin.author.empty() ? std::nullopt : openas::parse(plugin.author);
+                                std::string data, code, text;
+                                meng::agent::SubjectSession(held, {.actor = author.value_or(openas::Actor{openas::Kind::program, plugin.name, {}})})
+                                    .request(request, [&](std::string_view record) {
+                                        auto parsed = mlibs::json::Document::parse(record, "record");
+                                        if (!parsed) return;
+                                        const auto root = parsed->root();
+                                        if (root["kind"].text() == "data" && data.empty()) data = root["data"].dump();
+                                        if (root["kind"].text() == "error") {
+                                            code = root["code"].text().value_or("");
+                                            text = root["text"].text().value_or("");
+                                        }
+                                    });
+                                if (!code.empty()) return std::format(R"({{"error":{{"code":{},"text":{}}}}})", mlibs::json::quote(code), mlibs::json::quote(text));
+                                return std::format(R"({{"data":{}}})", data.empty() ? std::string("null") : data);
+                            },
+                        .limits = {},
+                        .told = {},
+                        .author_cap = {}});
     // The one domain plugin: hanim's documents, built in and enabled (nothing in particular activates it: at once).
-    PluginHost plugins;
     hanim::studio::Documents* documents = nullptr;  // the plugin's, while it is active (all the window's life here)
     plugins.add_builtin(animation_manifest(), [dir, &documents](const Manifest&) {
         auto made = std::make_unique<AnimationDomain>(dir);
@@ -88,6 +112,13 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
     if (auto enabled = plugins.enable("mstudio.assets"); !enabled) {
         err << std::format("mstudio open: {}\n", enabled.error());
         return 1;
+    }
+    // The script plugins of a directory (`--plugins`), each enabled (what activates it, activates it).
+    if (const auto given = arguments.value("plugins")) {
+        for (const Problem& problem : plugins.discover(mcpplibs::os::fs::from_utf8(*given))) err << std::format("mstudio open: {}\n", problem.text);
+        for (const PluginEntry* entry : plugins.plugins())
+            if (!entry->builtin)
+                if (auto enabled = plugins.enable(entry->manifest.name); !enabled) err << std::format("mstudio open: {}\n", enabled.error());
     }
     std::vector<meng::agent::Subject*> domains = plugins.subjects();
     meng::agent::Design* design = domains.empty() ? nullptr : domains.front()->design();
@@ -109,6 +140,8 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
     }
     Workbench workbench(std::move(layout), plugins);
     editors::add_editors(workbench);
+    held = {&workbench};
+    std::ranges::copy(plugins.subjects(), std::back_inserter(held));
     editors::Studio studio(workbench, std::move(domains));
     if (documents) studio.draws("document", animation_drawer(*documents));
     omui::RunOptions options;

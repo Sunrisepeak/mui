@@ -38,6 +38,7 @@ export default defineOps({
       params: [
         { name: "dir", type: "path", doc: "the project's directory (here when absent): its documents, and its layout `studio.workbench.xdef.json` when it has one", optional: true },
         { name: "document", type: "string", doc: "the document the preview opens when the project has no layout (default: the first)", optional: true },
+        { name: "plugins", type: "path", doc: "a directory of script plugins (each a directory with its <name>.plugin.xdef.ts): found and enabled; an area of a type one contributes draws its view (the timeline designer: modules/plugins)", optional: true },
         { name: "png", type: "path", doc: "draw the window once, headless, into this PNG and end", optional: true },
         { name: "gpu", type: "bool", doc: "draw on the GPU (true) or the CPU (false); absent: the program's choice", optional: true },
         { name: "position", type: "string", doc: "where the window opens, X,Y in the screen's coordinates (a second screen's origin to open there)", optional: true },

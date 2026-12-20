@@ -47,7 +47,14 @@ public:
         options_.changes = std::make_shared<meng::agent::Changes>();
         options_.last = std::make_shared<std::string>();
     }
-    void request(std::string_view line, const meng::agent::Reply& reply) override { meng::agent::SubjectSession(subjects_(), options_).request(line, reply); }
+    // An agent names itself (`"actor":"agent:helper"`) and is that agent from then on: in a dev session every agent has
+    // the control the project gives agents, and a name is who authors what it edits. A line never makes it a person.
+    void request(std::string_view line, const meng::agent::Reply& reply) override {
+        if (auto parsed = mlibs::json::Document::parse(line, "request"))
+            if (const auto claimed = openas::parse(parsed->root()["actor"].text().value_or("")); claimed && claimed->kind == openas::Kind::agent)
+                options_.actor = *claimed;
+        meng::agent::SubjectSession(subjects_(), options_).request(line, reply);
+    }
 
 private:
     std::function<std::vector<meng::agent::Subject*>()> subjects_;
@@ -66,7 +73,11 @@ int plugin_new(const meng::agent::Arguments& arguments, const openas::Actor& act
     }
     const std::filesystem::path directory = mcpplibs::os::fs::from_utf8(arguments.value("dir").value_or(name));
     // Who writes it: an agent that asks is its author (never another named for it); a person names one or none.
-    const std::string author = actor.kind != openas::Kind::person ? openas::short_form(actor) : arguments.value("author").value_or("");
+    // `--actor agent:NAME` on a command line: an agent typed it.
+    const auto said = openas::parse(arguments.value("actor").value_or(""));
+    const std::string author = actor.kind != openas::Kind::person         ? openas::short_form(actor)
+                               : said && said->kind == openas::Kind::agent ? openas::short_form(*said)
+                                                                            : arguments.value("author").value_or("");
     auto written = write_plugin(directory, {.name = name, .role = *role, .tier = *tier, .author = author});
     if (!written) {
         err << std::format("mstudio plugin new: {}\n", written.error());

@@ -54,4 +54,38 @@ static UTest cases{"hanim.studio.sources", [] {
         const auto stray = sources->apply({{"notes.txt", "hello"}}, meng::agent::Sources::Reason::edit);
         expect(!stray && stray.error().contains("no animation document")) << "only the directory's animation documents";
     };
+
+    "written behind, a document reads as its latest write while the writer lands it (found on Windows, run 50647708199)"_test = [] {
+        // The writer takes a text off what waits only once it is on disk; a reader that read the disk before looking
+        // at what waits could miss a write landing in between — the text before it, or (Windows, a file being
+        // replaced) none. Many writes, each read after a wait swept across the end of the writer's turn (0.6 to 1.4
+        // times a write's measured length), where it lands the text.
+        const auto directory = temp_dir() / "documents-behind";
+        std::error_code error;
+        std::filesystem::remove_all(directory, error);
+        std::filesystem::create_directories(directory, error);
+        const auto file = directory / "bounce.animation.xdef.json";
+        (void)mcpplibs::os::fs::write_atomic(file, bounce());
+        hanim::studio::DocumentWrites writes;
+        hanim::studio::DocumentSources sources(directory, &writes);
+        const auto began = std::chrono::steady_clock::now();
+        for (int turn = 0; turn < 20; ++turn) {
+            writes.write(file, bounce());
+            writes.flush();
+        }
+        const auto length = (std::chrono::steady_clock::now() - began) / 20;
+        int stale = 0;
+        for (int turn = 0; turn < 3000; ++turn) {
+            const std::string text = bounce() + std::format("\n// {}", turn);
+            writes.write(file, text);
+            const auto until = std::chrono::steady_clock::now() + length * (60 + turn % 80) / 100;
+            while (std::chrono::steady_clock::now() < until) {
+            }
+            const auto now = sources.texts();
+            if (const auto found = now.find("bounce.animation.xdef.json"); found == now.end() || found->second != text) ++stale;
+        }
+        writes.flush();
+        expect(eq(stale, 0)) << "every read gives the latest write, landed or waiting";
+        expect(eq(mcpplibs::os::fs::read(file).value_or(""), bounce() + "\n// 2999")) << "the last write on disk";
+    };
 }};

@@ -134,6 +134,10 @@ std::expected<void, std::string> DocumentWrites::settle(const std::filesystem::p
 // ── the sources ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 std::map<std::string, std::string> DocumentSources::texts() {
+    // What waits is taken before the disk is read: the writer takes a text off what waits only once it is on disk,
+    // so a write landing during the read is either in this list or already read. Taken after, such a write is in
+    // neither — the read had the text before it (or, on Windows while the file is replaced, none).
+    auto waiting = writes_ ? writes_->pending(directory_) : std::map<std::filesystem::path, std::optional<std::string>>{};
     std::map<std::string, std::string> out;
     std::error_code error;
     for (const auto& entry : std::filesystem::directory_iterator(directory_, error)) {
@@ -143,7 +147,7 @@ std::map<std::string, std::string> DocumentSources::texts() {
     }
     // What is written and not on disk yet is what the documents are.
     if (writes_)
-        for (auto& [file, text] : writes_->pending(directory_)) {
+        for (auto& [file, text] : waiting) {
             const std::string name = utf8_name(file);
             if (!name.ends_with(suffix)) continue;
             if (text) out.insert_or_assign(name, std::move(*text));

@@ -106,9 +106,12 @@ bool same_contours(const std::vector<Contour>& left, const std::vector<Contour>&
 
 }  // namespace
 
-std::string term_part(std::string_view address) { return address.empty() ? std::string("formula") : std::format("formula.{}", address); }
+std::string term_part(std::string_view address, std::string_view root) {
+    return address.empty() ? std::string(root) : std::format("{}.{}", root, address);
+}
 
 std::expected<Typeset, FormulaFailure> typeset(std::string_view latex, FormulaFont font, FormulaOptions options) {
+    if (options.root.empty()) return std::unexpected(failure(FormulaError::no_font, "an empty root id"));
     if (!font.fonts || !std::isfinite(options.size) || !(options.size > 0) || !std::isfinite(options.outline) || options.outline < 0)
         return std::unexpected(failure(FormulaError::no_font));
     auto tree = text_math::parse(latex);
@@ -127,8 +130,8 @@ std::expected<Typeset, FormulaFailure> typeset(std::string_view latex, FormulaFo
     for (std::size_t index = 0; index < out.tree.nodes.size(); ++index) {
         const auto& node = out.tree.nodes[index];
         PartDescription part;
-        part.id = term_part(node.address);
-        if (node.parent != text_math::no_node) part.parent = term_part(out.tree.nodes[node.parent].address);
+        part.id = term_part(node.address, options.root);
+        if (node.parent != text_math::no_node) part.parent = term_part(out.tree.nodes[node.parent].address, options.root);
         part.local = local_of(out, index);
         auto contours = contours_of(out, index, font);
         if (!contours) return std::unexpected(contours.error());
@@ -162,7 +165,7 @@ std::expected<Program, FormulaFailure> write_terms(ObjectInput object, const Typ
     std::vector<Program> tracks;
     std::size_t turn = 0;
     for (const auto& address : terms(formula)) {
-        const auto target = part(object, term_part(address));
+        const auto target = part(object, term_part(address, formula.options.root));
         // Nothing shown until its turn; then drawn along, filled as the outline recedes.
         tracks.push_back(sequence({Program(anim::to(target, ch::trim_end = 0.0, ch::fill = faded(ink)).duration(seconds(0))),
                                    wait(seconds(options.step.count() * static_cast<double>(turn))),
@@ -256,8 +259,8 @@ std::expected<Matched, FormulaFailure> match(const Typeset& from, const Typeset&
             start = copy_of(to, *in_to, false), end = copy_of(to, *in_to, true);
         }
         const auto parent = parent_of(key);
-        start.id = end.id = term_part(key);
-        start.parent = end.parent = parent ? term_part(keys[*parent]) : std::string();
+        start.id = end.id = term_part(key, from.options.root);
+        start.parent = end.parent = parent ? term_part(keys[*parent], from.options.root) : std::string();
         const Vec2 start_parent = parent ? at_start[*parent] : Vec2{}, end_parent = parent ? at_end[*parent] : Vec2{};
         start.local = {.tx = at_start[k].x - start_parent.x, .ty = at_start[k].y - start_parent.y};
         end.local = {.tx = at_end[k].x - end_parent.x, .ty = at_end[k].y - end_parent.y};

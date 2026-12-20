@@ -184,6 +184,7 @@ members = [
     "tests/bench",
     "tests/bench/competitors",
     "tests/bench/competitors/apps",
+    "tests/bench/competitors/formula",
     "modules/projects/omui/cts",
     "tests/size/terminal",
     "tests/size/terminal-agent",

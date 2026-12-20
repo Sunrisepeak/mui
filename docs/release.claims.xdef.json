@@ -115,6 +115,32 @@
       ],
       "date": "2026-11-27",
       "hardware": "speak-pc-32t (the development machine), headless Chromium 159 on Lighthouse's mobile profile (1.6 Mbps, 150 ms, the processor slowed 4×); five alternating rounds, 1-minute load 6–8"
+    },
+    {
+      "id": "text.formula-layout",
+      "where": "modules/content/text/README.md",
+      "says": "formulas in Latin Modern Math beside XeTeX's plain format in Computer Modern on a 16-formula corpus: width off by 0.034 em on average (worst 0.310), height 0.033 (0.186), depth 0.027 (0.191); beside KaTeX's height and depth 0.044 (0.189)",
+      "kind": "quality",
+      "evidence": [
+        {
+          "test": "the corpus laid out twice: the same bytes; and its numbers beside XeTeX's and KaTeX's"
+        }
+      ],
+      "date": "2026-12-20",
+      "hardware": "speak-pc-32t (the development machine); XeTeX 3.141592653-2.6-0.999995 (TeX Live 2023), KaTeX 0.16.47"
+    },
+    {
+      "id": "hanim.formula-playback",
+      "where": "modules/projects/hanim/modules/math/README.md",
+      "says": "a frame of x² + 1 → x³ + 1 at 854 × 480 on one CPU thread in 1/13 of Manim's time (Cairo, TransformMatchingTex): 0.114 ms against 0.948 ms, ahead",
+      "kind": "speed",
+      "evidence": [
+        {
+          "ledger": "playback.formula-morph.median_ms"
+        }
+      ],
+      "date": "2026-12-20",
+      "hardware": "speak-pc-32t (the development machine: 32 threads), 15 alternating rounds, 1-minute load 47–51 (shared)"
     }
   ]
 }

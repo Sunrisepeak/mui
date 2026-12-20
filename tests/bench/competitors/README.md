@@ -40,6 +40,17 @@ What it says: on the Web, in the same JavaScript engine, hanim's interactive mod
 
 What it does not say: a browser's frame (node has no page, layout or paint; both sides write numbers, neither styles an element) — a page-level comparison, both driving 1000 elements' transforms, is next. Springs and an elastic ease are not the same curve; the work per value (a closed-form spring against an ease) is of the same order.
 
+## A formula animation: hanim and Manim
+
+[`formula/src/formula.cpp`](formula) (package `showcase.bench.formula`, native only: it sets formulas) ↔ `py/formula.py`: x² + 1 → x³ + 1 over one second at 60 frames a second into 854 × 480 on one CPU thread, the formula 264 px wide in both. hanim: mlibs.text sets both formulas in Latin Modern Math, hanim.math matches them by structure, the engine is sought, the frame recorded and drawn by mrender's CPU renderer. Manim Community 0.19.0: `TransformMatchingTex` between two `MathTex` (LaTeX and dvisvgm), its Cairo renderer, nothing written to a movie; its frame's clock runs from one frame handed to the file writer to the next (the animation interpolated, drawn, read back). Setting the formulas is timed apart (`setup_ms`; Manim's warm, its LaTeX cached). Frame 30 of each is written for a look (`DIR/formula-morph.{hanim,manim}.rgba`): hanim's x stays and only the exponent changes; Manim matches its parts as strings, so `x^2` and `x^3` differ and the x fades out and in with them.
+
+| 2026-12-20, one machine shared (1-minute load 47–51 on 32 threads), 15 rounds alternating (medians of the rounds) | median frame | p95 | setting the two formulas |
+|---|---:|---:|---:|
+| hanim (release, GCC 16) | **0.114 ms** | 0.120 | 1.0 ms |
+| Manim 0.19.0, Cairo | 0.948 ms | 1.199 | 10.3 ms |
+
+What it says: hanim draws a frame of this animation in 1/13 of Manim's time (ledger: `playback.formula-morph.median_ms`, ahead, 13.3× [8.24, 13.6]). Manim needs LaTeX and dvisvgm beside it: here the system's TeX Live 2023 with a LaTeX format built for the run (`TEXMF`, `TEXFORMATS` set), which `bench competitors` expects present. What it does not say: Manim's OpenGL renderer, or a movie encoded (both write frames only).
+
 ## Lottie playback: the same animation, three players
 
 `src/lottie.cpp` ↔ `py/lottie.py`: 200 rounded rectangles, each moving through three places, turning, scaling and fading on the same cubic-bezier eases (easeInOutCubic), 2 s at 60 frames a second on a 512 × 512 stage — made from a seed and written as a Lottie file, which ThorVG and rlottie play; hanim plays the same values as its own objects and programs (the engine sought, the frame recorded as a display list, mrender's CPU renderer). Every frame is drawn whole on one thread, visited in a scrambled order (frame 37·k mod 120: a seek each time), the clock round the seek and the drawing; frame 60 of each is compared with hanim's (`omui-bench-lottie --compare`). `omui-bench-lottie --out DIR --phases` says where hanim's frame goes: the seek and evaluation, the display list recorded, mrender's drawing.

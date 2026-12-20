@@ -241,4 +241,28 @@ Mesh cylinder(float radius, float height, std::uint32_t sectors) {
     return mesh;
 }
 
+Mesh surface(const std::function<float(float x, float z)>& height, Vec2 x_range, Vec2 z_range, std::uint32_t across, std::uint32_t along) {
+    Mesh mesh;
+    across = std::max(across, 1u), along = std::max(along, 1u);
+    // The top, then the same corners again for the underside (their normals the other way).
+    for (int side = 0; side < 2; ++side)
+        for (std::uint32_t row = 0; row <= along; ++row)
+            for (std::uint32_t column = 0; column <= across; ++column) {
+                const float u = static_cast<float>(column) / static_cast<float>(across), v = static_cast<float>(row) / static_cast<float>(along);
+                const float x = x_range.x + (x_range.y - x_range.x) * u, z = z_range.x + (z_range.y - z_range.x) * v;
+                const float y = height(x, z);
+                mesh.positions.push_back({x, std::isfinite(y) ? y : 0.0f, z});
+                mesh.uvs.push_back({u, v});
+            }
+    const std::uint32_t stride = across + 1, under = stride * (along + 1);
+    for (std::uint32_t row = 0; row < along; ++row)
+        for (std::uint32_t column = 0; column < across; ++column) {
+            const std::uint32_t corner = row * stride + column;
+            quad(mesh, corner, corner + stride, corner + stride + 1, corner + 1);
+            quad(mesh, under + corner, under + corner + 1, under + corner + stride + 1, under + corner + stride);
+        }
+    compute_normals(mesh);
+    return mesh;
+}
+
 }  // namespace mlibs::geom

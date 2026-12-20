@@ -323,3 +323,195 @@ std::expected<ObjectDescription, MathFailure> vector_field(const Plane& plane, s
 }
 
 }  // namespace hanim::math
+
+namespace hanim::math {
+
+namespace {
+
+// An expression's tree: a node an operation on the ones before it.
+struct Term {
+    enum class Kind : std::uint8_t { number, x, y, add, subtract, multiply, divide, power, negate, call } kind = Kind::number;
+    double value = 0;
+    std::size_t left = 0, right = 0;
+    double (*function)(double) = nullptr;
+};
+
+class ExpressionReader {
+public:
+    ExpressionReader(std::string_view text, bool two) : text_(text), two_(two) {}
+    std::expected<std::vector<Term>, MathFailure> read() {
+        const auto root = sum();
+        if (!root) return std::unexpected(root.error());
+        skip();
+        if (at_ < text_.size()) return std::unexpected(fail("an operator or the end"));
+        return std::move(terms_);
+    }
+
+private:
+    using Made = std::expected<std::size_t, MathFailure>;
+    MathFailure fail(std::string_view expected) const {
+        return {.code = MathError::expression, .where = std::format("`{}` at character {}: {} expected", text_, at_, expected)};
+    }
+    void skip() {
+        while (at_ < text_.size() && (text_[at_] == ' ' || text_[at_] == '\t')) ++at_;
+    }
+    std::size_t add(Term term) {
+        terms_.push_back(term);
+        return terms_.size() - 1;
+    }
+    Made sum() {
+        auto left = product();
+        if (!left) return left;
+        while (true) {
+            skip();
+            if (at_ >= text_.size() || (text_[at_] != '+' && text_[at_] != '-')) return left;
+            const bool plus = text_[at_++] == '+';
+            auto right = product();
+            if (!right) return right;
+            left = add({plus ? Term::Kind::add : Term::Kind::subtract, 0, *left, *right});
+        }
+    }
+    Made product() {
+        auto left = signed_power();
+        if (!left) return left;
+        while (true) {
+            skip();
+            if (at_ >= text_.size()) return left;
+            const char here = text_[at_];
+            const bool times = here == '*', divided = here == '/';
+            // A number, a name or a parenthesis right after: multiplied (2x, 3sin(x), (x+1)(x-1)).
+            const bool implicit = here == '(' || std::isalpha(static_cast<unsigned char>(here));
+            if (!times && !divided && !implicit) return left;
+            if (!implicit) ++at_;
+            auto right = signed_power();
+            if (!right) return right;
+            left = add({divided ? Term::Kind::divide : Term::Kind::multiply, 0, *left, *right});
+        }
+    }
+    Made signed_power() {
+        skip();
+        if (at_ < text_.size() && (text_[at_] == '-' || text_[at_] == '+')) {
+            const bool minus = text_[at_++] == '-';
+            auto inner = signed_power();
+            if (!inner || !minus) return inner;
+            return add({Term::Kind::negate, 0, *inner, 0});
+        }
+        auto base = atom();
+        if (!base) return base;
+        skip();
+        if (at_ < text_.size() && text_[at_] == '^') {
+            ++at_;
+            auto exponent = signed_power();
+            if (!exponent) return exponent;
+            return add({Term::Kind::power, 0, *base, *exponent});
+        }
+        return base;
+    }
+    Made atom() {
+        skip();
+        if (at_ >= text_.size()) return std::unexpected(fail("a number, x, a function or `(`"));
+        const char here = text_[at_];
+        if (here == '(') {
+            ++at_;
+            auto inner = sum();
+            if (!inner) return inner;
+            skip();
+            if (at_ >= text_.size() || text_[at_] != ')') return std::unexpected(fail("`)`"));
+            ++at_;
+            return inner;
+        }
+        if (std::isdigit(static_cast<unsigned char>(here)) || here == '.') {
+            double value = 0;
+            const auto [end, error] = std::from_chars(text_.data() + at_, text_.data() + text_.size(), value);
+            if (error != std::errc{}) return std::unexpected(fail("a number"));
+            at_ = static_cast<std::size_t>(end - text_.data());
+            return add({Term::Kind::number, value});
+        }
+        if (!std::isalpha(static_cast<unsigned char>(here))) return std::unexpected(fail("a number, x, a function or `(`"));
+        const std::size_t begin = at_;
+        while (at_ < text_.size() && std::isalpha(static_cast<unsigned char>(text_[at_]))) ++at_;
+        const std::string_view name = text_.substr(begin, at_ - begin);
+        if (name == "x") return add({Term::Kind::x});
+        if (name == "y" && two_) return add({Term::Kind::y});
+        if (name == "pi") return add({Term::Kind::number, std::numbers::pi});
+        if (name == "e") return add({Term::Kind::number, std::numbers::e});
+        constexpr std::array<std::pair<std::string_view, double (*)(double)>, 17> functions{{
+            {"sin", [](double v) { return std::sin(v); }},   {"cos", [](double v) { return std::cos(v); }},   {"tan", [](double v) { return std::tan(v); }},
+            {"asin", [](double v) { return std::asin(v); }}, {"acos", [](double v) { return std::acos(v); }}, {"atan", [](double v) { return std::atan(v); }},
+            {"sinh", [](double v) { return std::sinh(v); }}, {"cosh", [](double v) { return std::cosh(v); }}, {"tanh", [](double v) { return std::tanh(v); }},
+            {"exp", [](double v) { return std::exp(v); }},   {"log", [](double v) { return std::log(v); }},   {"ln", [](double v) { return std::log(v); }},
+            {"sqrt", [](double v) { return std::sqrt(v); }}, {"abs", [](double v) { return std::abs(v); }},   {"floor", [](double v) { return std::floor(v); }},
+            {"ceil", [](double v) { return std::ceil(v); }}, {"log10", [](double v) { return std::log10(v); }},
+        }};
+        const auto found = std::ranges::find(functions, name, &std::pair<std::string_view, double (*)(double)>::first);
+        if (found == functions.end()) {
+            at_ = begin;
+            return std::unexpected(fail(std::format("{}, pi, e or a function (sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs floor ceil)", two_ ? "x, y" : "x")));
+        }
+        skip();
+        if (at_ >= text_.size() || text_[at_] != '(') return std::unexpected(fail(std::format("`(` after {}", name)));
+        ++at_;
+        auto inner = sum();
+        if (!inner) return inner;
+        skip();
+        if (at_ >= text_.size() || text_[at_] != ')') return std::unexpected(fail("`)`"));
+        ++at_;
+        return add({Term::Kind::call, 0, *inner, 0, found->second});
+    }
+
+    std::string_view  text_;
+    bool              two_ = false;
+    std::size_t       at_ = 0;
+    std::vector<Term> terms_;
+};
+
+double evaluate(const std::vector<Term>& terms, std::size_t index, double x, double y) {
+    const Term& term = terms[index];
+    switch (term.kind) {
+        case Term::Kind::number: return term.value;
+        case Term::Kind::x: return x;
+        case Term::Kind::y: return y;
+        case Term::Kind::add: return evaluate(terms, term.left, x, y) + evaluate(terms, term.right, x, y);
+        case Term::Kind::subtract: return evaluate(terms, term.left, x, y) - evaluate(terms, term.right, x, y);
+        case Term::Kind::multiply: return evaluate(terms, term.left, x, y) * evaluate(terms, term.right, x, y);
+        case Term::Kind::divide: return evaluate(terms, term.left, x, y) / evaluate(terms, term.right, x, y);
+        case Term::Kind::power: return std::pow(evaluate(terms, term.left, x, y), evaluate(terms, term.right, x, y));
+        case Term::Kind::negate: return -evaluate(terms, term.left, x, y);
+        case Term::Kind::call: return term.function(evaluate(terms, term.left, x, y));
+    }
+    return std::numeric_limits<double>::quiet_NaN();
+}
+
+}  // namespace
+
+std::expected<Function, MathFailure> function_of(std::string_view text) {
+    auto terms = ExpressionReader(text, false).read();
+    if (!terms) return std::unexpected(terms.error());
+    auto shared = std::make_shared<const std::vector<Term>>(std::move(*terms));
+    return Function([shared](double x) { return evaluate(*shared, shared->size() - 1, x, 0); });
+}
+
+std::expected<Function2, MathFailure> function2_of(std::string_view text) {
+    auto terms = ExpressionReader(text, true).read();
+    if (!terms) return std::unexpected(terms.error());
+    auto shared = std::make_shared<const std::vector<Term>>(std::move(*terms));
+    return Function2([shared](double x, double y) { return evaluate(*shared, shared->size() - 1, x, y); });
+}
+
+mlibs::geom::Mesh axes_mesh(double length, double radius) {
+    namespace linear = mlibs::math;
+    const auto one = [&](linear::Quat turn, linear::Vec4 colour) {
+        mlibs::geom::Mesh rod = mlibs::geom::cylinder(static_cast<float>(radius), static_cast<float>(2 * length), 12);
+        rod.colours.assign(rod.positions.size(), colour);
+        mlibs::geom::Mesh placed;
+        (void)mlibs::geom::append(placed, rod, linear::rotation(turn));
+        return placed;
+    };
+    constexpr float quarter = 1.5707963267948966f;
+    mlibs::geom::Mesh out = one(linear::Quat::about({0, 0, 1}, -quarter), {0.95f, 0.3f, 0.25f, 1});  // x, red
+    (void)mlibs::geom::append(out, one({}, {0.35f, 0.85f, 0.35f, 1}), linear::Mat4{});                // y, green
+    (void)mlibs::geom::append(out, one(linear::Quat::about({1, 0, 0}, quarter), {0.3f, 0.5f, 0.95f, 1}), linear::Mat4{});  // z, blue
+    return out;
+}
+
+}  // namespace hanim::math

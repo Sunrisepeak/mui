@@ -1,6 +1,6 @@
 # 领先度：和最强的比
 
-每个指标都是我们对最强竞品，在同一台机器、同一个作业里交替测量；判定看比值的 95% 区间：低于 0.95× 为落后，到 1.2× 为持平，1.2× 起为领先，10× 起或竞品做不到为远超。落后的照样列在这里；没有设备测的如实写明。由领先度台账生成（2026-11-27）。
+每个指标都是我们对最强竞品，在同一台机器、同一个作业里交替测量；判定看比值的 95% 区间：低于 0.95× 为落后，到 1.2× 为持平，1.2× 起为领先，10× 起或竞品做不到为远超。落后的照样列在这里；没有设备测的如实写明。由领先度台账生成（2026-12-20）。
 
 ## 指标
 
@@ -14,6 +14,7 @@
 | hanim | `motion.playback.ms` | — | rive, lottie-web | — | 计划中 |
 | hanim | `motion.gpu.morph-1m.ms` | — | hanim-cpu | — | 待真机验证 |
 | hanim | `playback.lottie-200.median_ms` | hanim 2.099 | thorvg 1.666 | 0.79× [0.79, 0.80] | **behind** |
+| hanim | `playback.formula-morph.median_ms` | hanim 0.114 | manim 0.948 | 13.33× [8.24, 13.62] | **ahead** |
 | mrender | `raster.fills-1000.median_ms` | mrender 18.158 | skia 23.147 | 1.27× [1.25, 1.28] | **ahead** |
 | mrender | `raster.gradients-200.median_ms` | mrender 11.723 | skia 11.632 | 0.99× [0.99, 1.00] | **par** |
 | mrender | `raster.small-5000.median_ms` | mrender 3.867 | resvg 12.905 | 3.35× [3.34, 3.38] | **ahead** |

@@ -14,6 +14,7 @@ export module hanim.math;
 
 import std;
 import mlibs.error;
+import mlibs.geom;
 export import hanim.library;
 export import :formula;
 
@@ -70,18 +71,30 @@ struct FieldOptions {
     double head = 7;          // an arrow's head, pixels
 };
 
-enum class MathError : std::uint8_t { empty_range, too_many_ticks, not_finite, budget };
+enum class MathError : std::uint8_t { empty_range, too_many_ticks, not_finite, budget, expression };
 [[nodiscard]] constexpr mlibs::error::Description describe(MathError error) noexcept {
     using Kind = mlibs::error::Kind;
     switch (error) {
         case MathError::empty_range: return {"hanim.math.empty-range", Kind::invalid_argument, "a range whose end is not after its start, or a step that is not above 0", "give from < to and a step above 0, all finite"};
         case MathError::too_many_ticks: return {"hanim.math.too-many-ticks", Kind::refused, "more ticks, lines or arrows than a picture holds (4096 an axis)", "make the step larger, or the range shorter"};
         case MathError::not_finite: return {"hanim.math.not-finite", Kind::invalid_argument, "a plane, a size or an option that is not finite or not above 0", "give the plane a finite corner and a size above 0, and finite options"};
+        case MathError::expression: return {"hanim.math.expression", Kind::invalid_argument, "a function of x outside what is read: numbers, x, pi, e, + - * / ^, parentheses and sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs floor ceil", "correct it where `where` says (the character and what was expected)"};
         case MathError::budget: return {"hanim.math.budget", Kind::refused, "a curve that needs more points than its budget at its tolerance", "raise most_points, loosen the tolerance, or shorten the domain"};
     }
     return {"hanim.math.?", Kind::internal};
 }
 using MathFailure = mlibs::error::Error<MathError>;
+
+// A function of x read from text (what a document says): `3*sin(x)*exp(-0.08*x^2)`, `2x + 1`, `tan(x)`. A
+// number before a letter or a parenthesis multiplies it; ^ binds tighter than a sign before it (-x^2 is -(x^2)).
+using Function = std::function<double(double)>;
+[[nodiscard]] std::expected<Function, MathFailure> function_of(std::string_view text);
+// A function of x and y the same way (`sin(x)*cos(y)`): a surface's height (mlibs.geom's `surface`).
+using Function2 = std::function<double(double, double)>;
+[[nodiscard]] std::expected<Function2, MathFailure> function2_of(std::string_view text);
+// Three axes in space as one mesh about the origin, each a rod from −length to +length coloured by its corners
+// (x red, y green, z blue), for a 3D stage's coordinate system.
+[[nodiscard]] mlibs::geom::Mesh axes_mesh(double length = 2, double radius = 0.015);
 
 // x and y axes through the plane's origin (or its nearest edge), tipped with arrows, ticked at the ranges' steps:
 // parts `axes` (the root), `axis.x`, `axis.y`, `tip.x`, `tip.y`, `ticks.x`, `ticks.y`.

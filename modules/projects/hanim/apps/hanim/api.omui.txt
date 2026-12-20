@@ -14,7 +14,20 @@ namespace hanim::studio {
   };
   using Problems = std::vector<Problem>;
   [[nodiscard]] std::string to_text(const Problems& problems);
-  enum class ShapeKind : std::uint8_t { rect, circle, ellipse, polygon, star, path };
+  enum class ShapeKind : std::uint8_t { rect, circle, ellipse, polygon, star, path, formula, graph };
+  struct GraphRange {
+    double from = -5, to = 5, step = 1;
+  };
+  struct GraphFunction {
+    std::string y;
+    Rgba color{…};
+  };
+  struct GraphSpec {
+    GraphRange x{…}, y{…};
+    Vec2 size{…};
+    std::vector<GraphFunction> functions;
+    bool grid = false;
+  };
   struct ShapeSpec {
     ShapeKind kind = ShapeKind::rect;
     Vec2 size{…};
@@ -23,6 +36,8 @@ namespace hanim::studio {
     int count = 5;
     std::vector<Vec2> points;
     std::string data;
+    double font_size = 48;
+    GraphSpec graph;
   };
   struct ObjectSpec {
     std::string id;

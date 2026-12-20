@@ -5,6 +5,7 @@
 // through hanim's bridge to mrender (the evidence images), and every refusal names its way out.
 import std;
 import hanim.math;
+import mlibs.geom;
 import hanim.render.vector;
 import mrender.raster;
 import mlibs.image;
@@ -183,5 +184,31 @@ UTest cases{"hanim.math", [] {
         expect(!budget && budget.error().code == math::MathError::budget);
         for (const auto code : {math::MathError::empty_range, math::MathError::too_many_ticks, math::MathError::not_finite, math::MathError::budget})
             expect(!math::describe(code).way.empty() && math::describe(code).name.starts_with("hanim.math."));
+    };
+    "a function of x read from text, and a refusal at its character"_test = [] {
+        const auto wave = math::function_of("3*sin(x)*exp(-0.08*x^2)");
+        expect(fatal(wave.has_value()));
+        for (const double x : {-2.0, 0.0, 0.7, 3.0}) expect(std::abs((*wave)(x) - 3 * std::sin(x) * std::exp(-0.08 * x * x)) < 1e-12) << x;
+        const auto implicit = math::function_of("2x + (x+1)(x-1) - -x^2");
+        expect(fatal(implicit.has_value()));
+        expect(eq((*implicit)(3.0), 2 * 3.0 + 4.0 * 2.0 + 9.0)) << "2x, a product of parentheses, and -x^2 as -(x^2)";
+        expect(eq((*math::function_of("pi"))(0.0), pi));
+        const auto refused = math::function_of("sin(x");
+        expect(!refused && refused.error().code == math::MathError::expression && refused.error().where.contains("character 5")) << (refused ? "" : refused.error().where);
+        expect(!math::function_of("cot(x)") && !math::function_of("x +") && !math::function_of(""));
+        const auto ripple = math::function2_of("sin(x)*cos(y)");
+        expect(fatal(ripple.has_value()));
+        expect(std::abs((*ripple)(0.5, 1.5) - std::sin(0.5) * std::cos(1.5)) < 1e-15);
+        expect(!math::function_of("x*y") && math::function_of("x*y").error().where.contains("character 2")) << "y is not a variable of one";
+    };
+
+    "three axes in space as one mesh, each coloured by its corners"_test = [] {
+        const auto axes = math::axes_mesh(2, 0.02);
+        expect(mlibs::geom::check(axes).has_value() && eq(axes.colours.size(), axes.positions.size()));
+        const auto box = mlibs::geom::bounds(axes);
+        expect(std::abs(box.high.x - 2) < 1e-5f && std::abs(box.low.y + 2) < 1e-5f && std::abs(box.high.z - 2) < 1e-5f) << "each rod from −2 to 2";
+        std::size_t red = 0, green = 0, blue = 0;
+        for (const auto& colour : axes.colours) red += colour.x > 0.9f, green += colour.y > 0.8f, blue += colour.z > 0.9f;
+        expect(red > 0 && red == green && green == blue) << "three rods alike";
     };
 }};

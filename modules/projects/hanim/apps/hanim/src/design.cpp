@@ -11,6 +11,7 @@ import meng.agent;
 import mlibs.json;
 import mlibs.hash;
 import mcpplibs.os;
+import mlibs.text.math;
 
 namespace hanim::studio {
 
@@ -55,17 +56,65 @@ std::optional<std::size_t> number_of(std::string_view word) {
 // What a node is in its document: its JSON pointer, and what kind of node.
 struct Located {
     std::string pointer;  // "" the document; "/objects" the objects; "/objects/1"; "/program/items/2"
-    std::string kind;     // document, objects, object, step
+    std::string kind;     // document, objects, object, step; a formula's term, a graph's axes or function
+    std::string term;     // a term's address in its formula's tree ("0.sup")
 };
+
+// A formula object's tree, read from its LaTeX (no font needed).
+std::expected<mlibs::text::math::Formula, std::string> formula_tree(mlibs::json::Node object) {
+    const auto latex = object["shape"]["formula"]["latex"].text();
+    if (!latex) return std::unexpected(std::string("the formula has no `latex`"));
+    auto tree = mlibs::text::math::parse(*latex);
+    if (!tree) return std::unexpected(std::format("its LaTeX stops at byte {}: {}", tree.error().at, tree.error().what));
+    return std::move(*tree);
+}
+std::string term_label(const mlibs::text::math::Node& node) {
+    constexpr std::array<std::string_view, 10> kinds{"row", "atom", "fraction", "scripts", "radical", "fenced", "operator", "accent", "matrix", "space"};
+    std::string out(kinds[static_cast<std::size_t>(node.kind)]);
+    if (!node.text.empty() && node.kind != mlibs::text::math::Kind::fenced) {
+        out += " ";
+        for (const char32_t code : node.text) {
+            // UTF-8 of each character.
+            if (code < 0x80) out += static_cast<char>(code);
+            else if (code < 0x800) out += static_cast<char>(0xC0 | (code >> 6)), out += static_cast<char>(0x80 | (code & 0x3F));
+            else if (code < 0x10000)
+                out += static_cast<char>(0xE0 | (code >> 12)), out += static_cast<char>(0x80 | ((code >> 6) & 0x3F)), out += static_cast<char>(0x80 | (code & 0x3F));
+            else
+                out += static_cast<char>(0xF0 | (code >> 18)), out += static_cast<char>(0x80 | ((code >> 12) & 0x3F)), out += static_cast<char>(0x80 | ((code >> 6) & 0x3F)),
+                    out += static_cast<char>(0x80 | (code & 0x3F));
+        }
+    }
+    return out;
+}
 std::expected<Located, std::string> locate(mlibs::json::Node root, const Address& address) {
     const auto& inside = address.inside;
     if (inside.empty()) return Located{"", "document"};
     if (inside.front() == "objects") {
         if (inside.size() == 1) return Located{"/objects", "objects"};
-        if (inside.size() > 2) return std::unexpected(std::string("an object has no nodes inside it"));
         const auto objects = root["objects"].items();
-        for (std::size_t index = 0; index < objects.size(); ++index)
-            if (objects[index]["id"].text() == inside[1]) return Located{std::format("/objects/{}", index), "object"};
+        for (std::size_t index = 0; index < objects.size(); ++index) {
+            if (objects[index]["id"].text() != inside[1]) continue;
+            const std::string pointer = std::format("/objects/{}", index);
+            if (inside.size() == 2) return Located{pointer, "object"};
+            // Inside a formula: a term by its address; inside a graph: its axes, a function.
+            if (inside.size() > 3) return std::unexpected(std::format("`{}`: a term or a graph's part is named in one word (`0.sup`, `axes`, `function.1`)", inside[1]));
+            if (objects[index]["shape"]["formula"].is_object()) {
+                auto tree = formula_tree(objects[index]);
+                if (!tree) return std::unexpected(tree.error());
+                if (!tree->find(inside[2]) || inside[2].empty()) return std::unexpected(std::format("the formula `{}` has no term `{}` (ask `tree`)", inside[1], inside[2]));
+                return Located{pointer, "term", inside[2]};
+            }
+            if (objects[index]["shape"]["graph"].is_object()) {
+                const auto graph = objects[index]["shape"]["graph"];
+                if (inside[2] == "axes") return Located{pointer + "/shape/graph", "axes"};
+                if (inside[2].starts_with("function.")) {
+                    const auto number = number_of(std::string_view(inside[2]).substr(9));
+                    if (number && *number < graph["functions"].size()) return Located{std::format("{}/shape/graph/functions/{}", pointer, *number), "function"};
+                }
+                return std::unexpected(std::format("the graph `{}` has no part `{}` (axes, function.<k>)", inside[1], inside[2]));
+            }
+            return std::unexpected(std::string("a shape has no nodes inside it"));
+        }
         return std::unexpected(std::format("`{}` has no object `{}`", address.document, inside[1]));
     }
     if (inside.front() != "program") return std::unexpected(std::format("`{}` is no part of a document (objects, program)", inside.front()));
@@ -265,8 +314,34 @@ std::expected<std::vector<DesignNode>, std::string> Documents::children(std::str
         for (const auto& object : root["objects"].items()) {
             const std::string id = object["id"].text().value_or("?");
             const auto shape = object["shape"].members();
+            std::size_t inner = 0;
+            if (object["shape"]["formula"].is_object())
+                if (auto tree = formula_tree(object)) inner = tree->nodes.front().children.size();
+            if (object["shape"]["graph"].is_object()) inner = 1 + object["shape"]["graph"]["functions"].size();
             out.push_back({.address = std::format("{}/{}", base, id), .kind = "object",
-                           .label = std::format("{} ({})", id, shape.empty() ? std::string("?") : shape.front().first), .children = 0});
+                           .label = std::format("{} ({})", id, shape.empty() ? std::string("?") : shape.front().first), .children = inner});
+        }
+    } else if (located->kind == "object" || located->kind == "term") {
+        const auto object = root.at(located->pointer);
+        const std::string object_address = located->kind == "term" ? base.substr(0, base.rfind('/')) : base;
+        if (object["shape"]["formula"].is_object()) {
+            auto tree = formula_tree(object);
+            if (!tree) return std::unexpected(tree.error());
+            const auto* node = located->kind == "term" ? tree->find(located->term) : &tree->nodes.front();
+            for (const auto child : node->children) {
+                if (child == mlibs::text::math::no_node) continue;
+                const auto& term = tree->nodes[child];
+                std::size_t grand = 0;
+                for (const auto inner : term.children) grand += inner != mlibs::text::math::no_node;
+                out.push_back({.address = std::format("{}/{}", object_address, term.address), .kind = "term", .label = term_label(term), .children = grand});
+            }
+        } else if (object["shape"]["graph"].is_object()) {
+            const auto graph = object["shape"]["graph"];
+            out.push_back({.address = base + "/axes", .kind = "axes", .label = graph["grid"].boolean().value_or(false) ? "number plane" : "axes", .children = 0});
+            const auto functions = graph["functions"].items();
+            for (std::size_t index = 0; index < functions.size(); ++index)
+                out.push_back({.address = std::format("{}/function.{}", base, index), .kind = "function",
+                               .label = std::format("y = {}", functions[index]["y"].text().value_or("?")), .children = 0});
         }
     } else if (located->kind == "step") {
         const auto step = root.at(located->pointer);
@@ -285,6 +360,9 @@ std::vector<agent::NodeKind> Documents::kinds() const {
         {.kind = "object", .summary = "a shape with a fill or a stroke, where it stands",
          .remove = R"({"op":"document.remove","node":{"$address":{}}})",
          .move = R"({"op":"document.move","node":{"$address":{}},"into":{"$parent":{}},"index":{"$index":{}}})"},
+        {.kind = "term", .summary = "a term of a formula, by its address in the formula's tree (`0.sup`): its LaTeX written in place"},
+        {.kind = "axes", .summary = "a graph's axes (or number plane): its ranges, its size, its grid"},
+        {.kind = "function", .summary = "a function a graph draws: y of x, its colour"},
         {.kind = "step", .summary = "a step of the program: a recipe or a move, or steps composed in a sequence, a parallel, a stagger or a loop",
          .insert = R"({"op":"document.insert","node":{"$parent":{}},"index":{"$index":{}},"value":{"do":"wait","duration":0.5}})",
          .remove = R"({"op":"document.remove","node":{"$address":{}}})",
@@ -311,6 +389,31 @@ std::expected<std::vector<DesignProperty>, std::string> Documents::properties(st
     }
     if (located->kind == "objects") return out;
     const auto node = root.at(located->pointer);
+    if (located->kind == "term") {
+        auto tree = formula_tree(node);
+        if (!tree) return std::unexpected(tree.error());
+        const auto* term = tree->find(located->term);
+        const std::string source = tree->source.substr(term->source_begin, term->source_end - term->source_begin);
+        out.push_back({.name = "latex", .type = ValueType::text, .value = agent::json_text(source), .write = set_request(address, "latex")});
+        out.push_back({.name = "kind", .type = ValueType::text, .value = agent::json_text(term_label(*term))});
+        return out;
+    }
+    if (located->kind == "axes") {
+        for (const std::string_view key : {"x", "y", "size", "grid"}) {
+            DesignProperty property = member_property(address, key, key, node[key]);
+            if (!node[key]) property.optional = true, property.type = key == "grid" ? ValueType::boolean : ValueType::vector;
+            out.push_back(std::move(property));
+        }
+        return out;
+    }
+    if (located->kind == "function") {
+        out.push_back(member_property(address, "y", "y", node["y"]));
+        DesignProperty color = member_property(address, "color", "color", node["color"]);
+        color.optional = !node["color"];
+        color.type = ValueType::color;
+        out.push_back(std::move(color));
+        return out;
+    }
     if (located->kind == "object") {
         out.push_back(member_property(address, "id", "id", node["id"], false));
         // The shape: its kind, then each of its numbers (`shape/rect/size`, or `shape/circle` itself).
@@ -433,6 +536,7 @@ void Documents::change(std::string_view operation, const agent::Request& request
     std::string file, pointer;
     const auto node = request["node"].text();
     std::optional<mlibs::json::Document> parsed;
+    std::optional<std::string> term_source;  // a term written: the formula's whole LaTeX after it
     if (node) {
         if (held_->directory.empty()) return refuse("`node` names a node of a designed subject: give `file` and `pointer` here");
         const Address split_address = split(*node);
@@ -453,7 +557,19 @@ void Documents::change(std::string_view operation, const agent::Request& request
         if (operation == "document.set") {
             const auto property = request["property"].text();
             if (!property || property->empty()) return refuse("`node` is given with `property`, the name `props` gives");
-            pointer += "/" + *property;
+            if (located->kind == "term") {
+                // A term's LaTeX written in place: the formula's source with the term's bytes replaced.
+                if (*property != "latex") return refuse("a term's property is `latex` (its own LaTeX)");
+                const auto value = request["value"].text();
+                if (!value) return refuse("a term's `latex` is a string: the term's own LaTeX (`3`, `\\frac{1}{2}`)");
+                auto tree = formula_tree(document->root().at(pointer));
+                if (!tree) return refuse(tree.error());
+                const auto* term = tree->find(located->term);
+                term_source = tree->source.substr(0, term->source_begin) + *value + tree->source.substr(term->source_end);
+                pointer += "/shape/formula/latex";
+            } else {
+                pointer += "/" + *property;
+            }
         }
         parsed = std::move(*document);
     } else {
@@ -473,8 +589,9 @@ void Documents::change(std::string_view operation, const agent::Request& request
     if (operation == "document.set") {
         const auto value = request["value"];
         if (!value) return refuse("`document.set` needs `value` (null: an optional member taken out)");
-        changed = edit::set(*text, pointer, value.dump());
-        said = std::format(R"({{"file":{},"pointer":{},"before":{},"value":{}}})", agent::json_text(file), agent::json_text(pointer), before, value.dump());
+        const std::string written = term_source ? agent::json_text(*term_source) : value.dump();
+        changed = edit::set(*text, pointer, written);
+        said = std::format(R"({{"file":{},"pointer":{},"before":{},"value":{}}})", agent::json_text(file), agent::json_text(pointer), before, written);
     } else if (operation == "document.insert") {
         const auto value = request["value"];
         if (!value) return refuse("`document.insert` needs `value`: the object or step");
@@ -535,7 +652,7 @@ void Documents::change(std::string_view operation, const agent::Request& request
     const auto parent_of = [](std::string_view at) { return std::string(at.substr(0, at.rfind('/'))); };
     const auto index_of = [](std::string_view at) { return std::string(at.substr(at.rfind('/') + 1)); };
     if (operation == "document.set") {
-        answer.changed(where, node ? request["property"].text().value_or("") : pointer, "set", request["value"].dump());
+        answer.changed(where, node ? request["property"].text().value_or("") : pointer, "set", term_source ? agent::json_text(*term_source) : request["value"].dump());
         answer.undo(std::format(R"({{"op":"document.set",{},"value":{}}})", in_file(pointer), before));
     } else if (operation == "document.insert") {
         const std::string at = edit_pointer_of(said);

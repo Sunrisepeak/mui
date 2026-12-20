@@ -5,6 +5,8 @@ module hanim.studio;
 
 import std;
 import nlohmann.json;
+import mlibs.text.math;
+import hanim.math;
 
 namespace hanim::studio {
 
@@ -140,7 +142,7 @@ public:
     ShapeSpec shape(const Json& value, const std::string& where) {
         ShapeSpec result;
         if (!value.is_object() || value.size() != 1) {
-            problem(where, "one shape: {\"rect\": [w, h]}, {\"circle\": r}, {\"ellipse\": [rx, ry]}, {\"polygon\": [[x, y], …]}, {\"star\": {…}} or {\"path\": \"M…\"}");
+            problem(where, "one shape: {\"rect\": [w, h]}, {\"circle\": r}, {\"ellipse\": [rx, ry]}, {\"polygon\": [[x, y], …]}, {\"star\": {…}}, {\"path\": \"M…\"}, {\"formula\": {…}} or {\"graph\": {…}}");
             return result;
         }
         const auto first = value.begin();
@@ -193,8 +195,72 @@ public:
                 result.inner = body.contains("inner") ? number(body["inner"], at + "/inner", 0.01, 1e5).value_or(result.radius / 2) : result.radius / 2;
                 if (result.inner >= result.radius) problem(at + "/inner", "a star's inner radius is less than its outer");
             }
+        } else if (kind == "formula") {
+            result.kind = ShapeKind::formula;
+            if (!body.is_object()) {
+                problem(at, "a formula is {\"latex\": \"x^2\", \"size\": 48}");
+            } else {
+                keys(body, at, {"latex", "size"});
+                if (auto latex = body.contains("latex") ? text(body["latex"], at + "/latex") : std::optional<std::string>()) {
+                    result.data = *latex;
+                    if (const auto read = mlibs::text::math::parse(result.data); !read)
+                        problem(at + "/latex", std::format("at byte {}: {} ({})", read.error().at, read.error().what, read.error().way));
+                } else if (!body.contains("latex")) {
+                    problem(at, "a formula has its `latex`");
+                }
+                if (body.contains("size")) result.font_size = number(body["size"], at + "/size", 1, 2000).value_or(48);
+            }
+        } else if (kind == "graph") {
+            result.kind = ShapeKind::graph;
+            if (!body.is_object()) {
+                problem(at, "a graph is {\"x\": [from, to, step], \"y\": […], \"size\": [w, h], \"functions\": [{\"y\": \"sin(x)\"}]}");
+            } else {
+                keys(body, at, {"x", "y", "size", "functions", "grid"});
+                const auto range = [&](std::string_view key, GraphRange& into) {
+                    if (!body.contains(key)) return;
+                    const std::string here = std::format("{}/{}", at, key);
+                    const auto& value = body[std::string(key)];
+                    if (!value.is_array() || value.size() != 3) return problem(here, "a range is [from, to, step]");
+                    const auto from = number(value[0], here + "/0", -1e6, 1e6), to = number(value[1], here + "/1", -1e6, 1e6), step = number(value[2], here + "/2", 1e-6, 1e6);
+                    if (!from || !to || !step) return;
+                    if (!(*from < *to)) return problem(here, "a range goes from a number to a larger one");
+                    if ((*to - *from) / *step > 4096) return problem(here + "/2", "at most 4096 ticks: a larger step");
+                    into = {*from, *to, *step};
+                };
+                range("x", result.graph.x);
+                range("y", result.graph.y);
+                if (body.contains("size")) result.graph.size = pair(body["size"], at + "/size", 1, 1e5).value_or(result.graph.size);
+                if (body.contains("grid")) {
+                    if (!body["grid"].is_boolean()) problem(at + "/grid", "true or false");
+                    else result.graph.grid = body["grid"].get<bool>();
+                }
+                if (body.contains("functions")) {
+                    const auto& functions = body["functions"];
+                    if (!functions.is_array()) {
+                        problem(at + "/functions", "functions are [{\"y\": \"sin(x)\", \"color\": \"#f5c542\"}, …]");
+                    } else {
+                        for (std::size_t index = 0; index < functions.size(); ++index) {
+                            const std::string here = std::format("{}/functions/{}", at, index);
+                            const auto& function = functions[index];
+                            if (!function.is_object() || !function.contains("y")) {
+                                problem(here, "a function is {\"y\": \"sin(x)\", \"color\": \"#f5c542\"}");
+                                continue;
+                            }
+                            keys(function, here, {"y", "color"});
+                            GraphFunction made;
+                            if (auto y = text(function["y"], here + "/y")) {
+                                made.y = *y;
+                                if (const auto read = hanim::math::function_of(made.y); !read) problem(here + "/y", read.error().where);
+                            }
+                            if (function.contains("color"))
+                                if (auto color_of = color(function["color"], here + "/color")) made.color = *color_of;
+                            result.graph.functions.push_back(std::move(made));
+                        }
+                    }
+                }
+            }
         } else {
-            problem(at, std::format("`{}` is not a shape (rect, circle, ellipse, polygon, star, path)", kind));
+            problem(at, std::format("`{}` is not a shape (rect, circle, ellipse, polygon, star, path, formula, graph)", kind));
         }
         return result;
     }
@@ -231,6 +297,7 @@ public:
             }
         }
         if (!result.fill && !result.stroke) problem(where, "an object has a fill, a stroke or both");
+        if (result.shape.kind == ShapeKind::formula && !result.fill) problem(where, "a formula has a fill: its ink");
         if (value.contains("at")) result.at = pair(value["at"], where + "/at", -1e5, 1e5).value_or(Vec2{});
         if (value.contains("rotation")) result.rotation = number(value["rotation"], where + "/rotation", -36000, 36000).value_or(0) * degrees;
         if (value.contains("scale")) result.scale = scale(value["scale"], where + "/scale").value_or(Vec2{1, 1});

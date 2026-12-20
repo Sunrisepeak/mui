@@ -36,6 +36,12 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 # `timeline`: the subject `timeline` edits hanim.timeline's files.
 sunrisepeak.hanim = { path = "../..", features = ["agent", "timeline"] }
 "sunrisepeak.hanim.visual" = { path = "../../modules/visual" }  # hanim.render.vector, the bridge to mrender (modules/visual)
+# Documents' formulas and graphs (§25.5 F7): hanim.math's objects, mlibs.text's formulas set in Latin Modern Math
+# (deployed beside the program by its font pack) through HarfBuzz.
+"sunrisepeak.hanim.math" = { path = "../../modules/math" }
+mlibs.text = { path = "../../../../content/text", features = ["math"] }
+"mlibs.text.harfbuzz" = { path = "../../../../content/text/harfbuzz" }
+"mlibs.text.fonts.math" = { path = "../../../../content/text/fonts/math" }
 # The hanim command writes frames as SVG (mrender.vector.svg).
 mrender.vector = { path = "../../../mrender/vector" }
 mrender.raster = { path = "../../../mrender/raster" }

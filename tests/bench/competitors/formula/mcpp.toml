@@ -1,0 +1,36 @@
+# showcase.bench.formula — our side of the formula animation beside Manim's (py/formula.py): hanim and mrender
+# playing x² + 1 → x³ + 1 morphed by structure, frame after frame on one CPU thread. A package of its own: it sets
+# formulas (mlibs.text's math through HarfBuzz, Latin Modern Math), which the Web's competitor programs do not take.
+#
+#   showcase-devtools bench competitors      runs it beside Manim
+[package]
+namespace   = "showcase.bench"
+name        = "formula"
+version     = "0.1.0"
+description = "hanim's side of the formula animation compared with Manim's: a formula morphed by structure, drawn frame by frame on the CPU"
+license     = "Apache-2.0"
+platforms   = ["linux", "macos", "windows"]
+
+[package.metadata.openmui]
+maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "product: a competitor benchmark whose dependencies (formulas, HarfBuzz, a math font) the Web's benchmarks do not take"
+kind = "tool"
+
+[targets.omui-bench-formula]
+kind = "bin"
+main = "src/formula.cpp"
+
+[build]
+cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
+
+[dependencies]
+mcpplibs.cmdline = "0.7.0"
+sunrisepeak.hanim = { path = "../../../../modules/projects/hanim" }
+"sunrisepeak.hanim.math" = { path = "../../../../modules/projects/hanim/modules/math" }
+"sunrisepeak.hanim.visual" = { path = "../../../../modules/projects/hanim/modules/visual" }  # hanim.render.vector
+mrender.vector = { path = "../../../../modules/projects/mrender/vector" }
+mrender.raster = { path = "../../../../modules/projects/mrender/raster" }
+mlibs.geom = { path = "../../../../modules/base/geom" }
+mlibs.text = { path = "../../../../modules/content/text", features = ["math"] }
+"mlibs.text.harfbuzz" = { path = "../../../../modules/content/text/harfbuzz" }
+"mlibs.text.fonts.math" = { path = "../../../../modules/content/text/fonts/math" }

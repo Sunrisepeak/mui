@@ -136,6 +136,16 @@ UTest cases{"geom.solid", [] {
         expect(eq(bits(can), std::uint64_t{0x387d388bf3ec6a0c}));
     };
 
+    "a surface over x and z: its heights the function's, its top facing up and its back down, checked"_test = [] {
+        const geom::Mesh saddle = geom::surface([](float x, float z) { return x * z; }, {-1, 1}, {-2, 2}, 8, 4);
+        expect(geom::check(saddle).has_value());
+        expect(eq(saddle.positions.size(), std::size_t{2 * 9 * 5}) && eq(saddle.triangles(), std::size_t{2 * 2 * 8 * 4}));
+        expect(saddle.positions[0] == Vec3{-1, 2, -2} && saddle.positions[8] == Vec3{1, -2, -2}) << "y = x·z at the corners";
+        expect(saddle.normals[2 * 9 + 4].y > 0.99f && saddle.normals[45 + 2 * 9 + 4].y < -0.99f) << "the middle: up on the top, down underneath";
+        const geom::Mesh holed = geom::surface([](float x, float) { return 1 / x; }, {-1, 1}, {0, 1}, 2, 1);
+        expect(std::ranges::all_of(holed.positions, [](Vec3 position) { return std::isfinite(position.y); })) << "1/0 is 0 there";
+    };
+
     "a mesh that is wrong is refused, and says what: attributes not one a position, an index beyond, not a number"_test = [] {
         geom::Mesh mesh = geom::box({1, 1, 1});
         mesh.normals.pop_back();

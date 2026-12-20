@@ -126,6 +126,7 @@ namespace mlibs::geom {
   [[nodiscard]] Mesh sheet(float width, float depth, std::uint32_t across = 1, std::uint32_t along = 1);
   [[nodiscard]] Mesh sphere(float radius, std::uint32_t rings = 16, std::uint32_t sectors = 32);
   [[nodiscard]] Mesh cylinder(float radius, float height, std::uint32_t sectors = 32);
+  [[nodiscard]] Mesh surface(const std::function<float(float x, float z)>& height, Vec2 x_range, Vec2 z_range, std::uint32_t across = 32, std::uint32_t along = 32);
 }
 == mlibs.geom.api:model
 namespace mlibs::geom {

@@ -62,6 +62,17 @@ std::expected<int, std::string> competitors(const fs::path& root, const Options&
     if (auto done = step(mcpplibs::os::fs::utf8(work / "py" / "bin" / "pip"), {"install", "--quiet", "-r", mcpplibs::os::fs::utf8(here / "py" / "requirements.txt")}); !done)
         return std::unexpected(done.error());
 
+    // Manim, for the formula animation: in an environment of its own (its wheels build against the system's Cairo
+    // and Pango), and it sets formulas with the system's LaTeX and dvisvgm. Where either is missing the pair is left
+    // out and said so, the other metrics measured as before.
+    const fs::path manim_python = work / "manim" / "bin" / "python";
+    bool manim = fs::exists(manim_python);
+    if (!manim && run::output(root, "latex", {"--version"}) && run::output(root, "dvisvgm", {"--version"})) {
+        manim = step("python3", {"-m", "venv", mcpplibs::os::fs::utf8(work / "manim")}) &&
+                step(mcpplibs::os::fs::utf8(work / "manim" / "bin" / "pip"), {"install", "--quiet", "-r", mcpplibs::os::fs::utf8(here / "py" / "formula-requirements.txt")});
+    }
+    if (!manim) std::cout << "manim: not installed here (it needs LaTeX, dvisvgm, Cairo and Pango): the formula animation is left out\n" << std::flush;
+
     // Our side, release, natively and for the Web (within the machine's share, AGENTS §5): the products as mcpp reports them.
     std::map<std::string, std::string> program;
     for (const std::vector<std::string>& target : {std::vector<std::string>{}, std::vector<std::string>{"--target", "wasm32-emscripten"}}) {
@@ -72,12 +83,19 @@ std::expected<int, std::string> competitors(const fs::path& root, const Options&
         for (const auto& artifact : *built)
             if (artifact.kind == "bin") program[mcpplibs::os::fs::utf8(artifact.path.filename())] = mcpplibs::os::fs::utf8(artifact.path);
     }
-    for (const std::string_view name : {"omui-bench-motion", "omui-bench-vector", "omui-bench-markdown", "omui-bench-lottie", "omui-bench-motion.js", "omui-bench-markdown.js"})
+    // The formula animation's side sets formulas (HarfBuzz, a math font): a package of its own, native only.
+    if (const auto built = run::build(root, {"-p", "showcase.bench.formula", "--profile", "release"}); !built) return std::unexpected(built.error());
+    else
+        for (const auto& artifact : *built)
+            if (artifact.kind == "bin") program[mcpplibs::os::fs::utf8(artifact.path.filename())] = mcpplibs::os::fs::utf8(artifact.path);
+    for (const std::string_view name : {"omui-bench-motion", "omui-bench-vector", "omui-bench-markdown", "omui-bench-lottie", "omui-bench-formula", "omui-bench-motion.js", "omui-bench-markdown.js"})
         if (!program.contains(std::string(name))) return std::unexpected(std::format("the build reported no {}", name));
     const fs::path corpus_path = work / "markdown.corpus.md";
     if (!(std::ofstream(corpus_path, std::ios::binary) << corpus(root))) return std::unexpected("the markdown corpus cannot be written");
     const std::string corpus_text = mcpplibs::os::fs::utf8(corpus_path), vector_dir = mcpplibs::os::fs::utf8(work / "vector"),
                       lottie_dir = mcpplibs::os::fs::utf8(work / "lottie"), lottie_players = mcpplibs::os::fs::utf8(here / "py" / "lottie.py"),
+                      formula_dir = mcpplibs::os::fs::utf8(work / "formula"), formula_player = mcpplibs::os::fs::utf8(here / "py" / "formula.py"),
+                      manim_text = mcpplibs::os::fs::utf8(manim_python),
                       python_text = mcpplibs::os::fs::utf8(python);
     const auto node = run::output(root, "node", {"--version"});
     std::cout << std::format("node {}, {} threads\n", node.value_or("?"), std::thread::hardware_concurrency()) << std::flush;
@@ -102,10 +120,12 @@ std::expected<int, std::string> competitors(const fs::path& root, const Options&
                  {program["omui-bench-lottie"], {"--out", lottie_dir}, {}},
                  {python_text, {"-I", lottie_players, lottie_dir}, {}},
                  {program["omui-bench-lottie"], {"--compare", lottie_dir}, {}},
+                 {program["omui-bench-formula"], {"--out", formula_dir}, {}},
              }) {
             auto done = run::program(root, name, args, {.cwd = cwd, .shown = true});
             all &= done && done->status == 0;
         }
+        if (manim) all &= said("formula, manim: ", manim_text, {"-I", formula_player, formula_dir});
         all &= said("markdown, native: ", program["omui-bench-markdown"], {corpus_text});
         all &= said("markdown, wasm:   ", "node", {program["omui-bench-markdown.js"], corpus_text});
         auto done = run::program(root, "node", {"markdown.mjs", mcpplibs::os::fs::utf8(corpus_path.filename())}, {.cwd = work, .shown = true});
@@ -120,7 +140,7 @@ std::expected<int, std::string> competitors(const fs::path& root, const Options&
         std::string series, series_field, key, program;
         std::vector<std::string> args;
     };
-    const std::vector<Sample> sides{
+    std::vector<Sample> sides{
         {"hanim-native", "", "drive-1000", program["omui-bench-motion"], {"--json"}},
         {"hanim-wasm", "", "drive-1000", "node", {program["omui-bench-motion.js"], "--json"}},
         {"gsap", "", "drive-1000", "node", {mcpplibs::os::fs::utf8(work / "gsap-1000.mjs"), "--json"}},
@@ -131,7 +151,9 @@ std::expected<int, std::string> competitors(const fs::path& root, const Options&
         {"lottie", "player", "lottie-200", python_text, {"-I", lottie_players, lottie_dir, "--runs", "3"}},
         {"mlibs.markdown-wasm", "", "markdown", "node", {program["omui-bench-markdown.js"], corpus_text, "--runs", "5", "--json"}},
         {"markdown-competitors", "name", "markdown", "node", {mcpplibs::os::fs::utf8(work / "markdown.mjs"), corpus_text, "--runs", "5"}},
+        {"hanim", "", "formula-morph", program["omui-bench-formula"], {"--out", formula_dir, "--runs", "3"}},
     };
+    if (manim) sides.push_back({"manim", "player", "formula-morph", manim_text, {"-I", formula_player, formula_dir, "--runs", "3"}});
     for (int round = 1; round <= options.rounds; ++round) {
         std::cout << std::format("round {} of {}\n", round, options.rounds) << std::flush;
         for (const auto& side : sides) {

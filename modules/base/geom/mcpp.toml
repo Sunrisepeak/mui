@@ -29,11 +29,19 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 # shares carries no third-party code (D-99: dependency isolation, as a feature since RC1.5).
 boolean = { sources = ["src/boolean/*.cppm", "src/boolean/native/*.cpp"] }
 
+# The nearest points in any number of dimensions (src/nearest/, `import mlibs.geom.nearest;`): a k-d tree
+# through mwrap's nanoflann, asked for by what searches (hanim's motion matching), for the same isolation.
+nearest = { sources = ["src/nearest/*.cppm", "src/nearest/native/*.cpp"] }
+
 [feature-deps.boolean]
 mcpplibs.mwrap.manifold = "3.5.5.1"
 
+# The collection at its pull request's head until the wrap is released (mcpplibs/mwrap#58).
+[feature-deps.nearest]
+mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap.git", rev = "3fb4999e0aba4275cc8756c6361f04f93199b74e", features = ["nanoflann"] }
+
 [test]
-features = ["boolean"]
+features = ["boolean", "nearest"]
 
 [dependencies]
 mlibs.utils = { path = "../utils" }

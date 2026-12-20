@@ -134,6 +134,27 @@ namespace mlibs::image {
   };
   [[nodiscard]] Image normal_map(const Image& img, NormalOptions options = {…});
 }
+== mlibs.image.gif
+export import mlibs.image;
+namespace mlibs::image {
+  struct Palette {
+    std::vector<std::array<std::uint8_t, 3>> colours;
+    bool transparent = false;
+    [[nodiscard]] std::size_t nearest(std::array<std::uint8_t, 3> rgb) const noexcept;
+    friend bool operator==(const Palette&, const Palette&);
+  };
+  struct GifOptions {
+    std::uint16_t delay_num = 1, delay_den = 12;
+    std::uint32_t loops = 0;
+    std::uint8_t opaque = 128;
+    std::size_t colours = 256;
+  };
+  [[nodiscard]] std::expected<Palette, std::string> gif_palette(std::span<const View> frames, GifOptions options = {…});
+  [[nodiscard]] std::expected<std::vector<std::uint8_t>, std::string> encode_gif(std::span<const View> frames, GifOptions options = {…});
+  [[nodiscard]] std::expected<void, std::string> save_gif(const std::filesystem::path& file, std::span<const View> frames, GifOptions options = {…});
+  [[nodiscard]] std::expected<Animation, std::string> decode_gif(std::span<const std::uint8_t> bytes);
+  [[nodiscard]] std::expected<Animation, std::string> load_gif(const std::filesystem::path& file);
+}
 == mlibs.image.ktx2
 namespace mlibs::image {
   enum class Ktx2Codec : std::uint8_t { etc1s, uastc, astc, xuastc, hdr, };

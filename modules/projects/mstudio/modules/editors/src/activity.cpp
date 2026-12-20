@@ -31,9 +31,27 @@ omui::Element history(Studio& studio, const Area& area) {
         (void)studio.layout.get();
         std::vector<omui::Element> out;
         // Taking back one's own last change: the kernel's `undo`, refused (and said) when another changed the place since.
-        out.push_back(omui::button({.id = base + ".undo", .text = "Undo my last change", .variant = omui::ButtonVariant::secondary, .on_activated = [&studio] {
-                                       (void)studio.ask(R"({"op":"undo"})");
-                                   }}));
+        out.push_back(omui::row({.gap = 6}, {omui::button({.id = base + ".undo", .text = "Undo my last change", .variant = omui::ButtonVariant::secondary, .on_activated = [&studio] {
+                                                               (void)studio.ask(R"({"op":"undo"})");
+                                                           }}),
+                                             omui::button({.id = base + ".mark", .text = "Mark this state", .variant = omui::ButtonVariant::ghost, .on_activated = [&studio] {
+                                                               studio.mark();
+                                                               studio.refresh();
+                                                           }})}));
+        // What differs since the state marked, by address: read from the structure and properties of the two states.
+        const std::vector<Difference> differ = studio.since_mark();
+        if (!differ.empty()) {
+            std::vector<omui::Element> rows{omui::text({.text = std::format("Since the mark: {} difference{}", differ.size(), differ.size() == 1 ? "" : "s"), .style = "label"})};
+            for (std::size_t index = 0; index < differ.size() && index < 200; ++index) {
+                const Difference& one = differ[index];
+                const std::string line = one.kind == Difference::Kind::added     ? std::format("+ {} ({})", one.address, one.after)
+                                         : one.kind == Difference::Kind::removed ? std::format("− {} ({})", one.address, one.before)
+                                         : one.kind == Difference::Kind::retyped ? std::format("~ {}: {} → {}", one.address, one.before, one.after)
+                                                                                 : std::format("~ {} · {}: {} → {}", one.address, one.property, one.before, one.after);
+                rows.push_back(omui::text({.id = std::format("{}.differs.{}", base, index), .text = line, .style = "code", .color = "text"}));
+            }
+            out.push_back(omui::column({.id = base + ".differs", .padding = omui::Edges(6), .gap = 2, .background = "surface_variant", .radius = 6}, std::move(rows)));
+        }
         const auto read = data_of(studio.ask(R"({"op":"changes","since":0,"limit":500})"));
         if (!read || read->root()["changes"].size() == 0) {
             out.push_back(said("Nothing has changed yet.", base + ".empty"));

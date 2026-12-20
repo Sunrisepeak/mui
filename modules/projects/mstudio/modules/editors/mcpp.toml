@@ -38,3 +38,5 @@ mrender.raster = { path = "../../../mrender/raster" }
 mcpplibs.mtest = "0.11.6"
 omui.host.headless = { path = "../../../omui/host/headless" }
 meng.agent.cts = { path = "../../../magent/modules/cts" }
+# editors_test: an interface opened in the same editors (the design's §20 item 16).
+omui.agent = { path = "../../../omui/agent" }

@@ -22,6 +22,25 @@ import openas;
 
 export namespace mstudio::editors {
 
+// A designed domain's state as its facets answer it — each node by its address, its kind and its properties'
+// values (JSON) — read in the process at the owner's safe point, as a picture is (Studio::picture).
+struct Snapshot {
+    struct Node {
+        std::string kind;
+        std::map<std::string, std::string> values;
+    };
+    std::map<std::string, Node> nodes;
+};
+// What differs between two states at one address: a node added or removed, its kind changed, or a property's value
+// changed (`before` and `after` as JSON, "null" where it had none). In the order of the addresses, then properties.
+struct Difference {
+    enum class Kind : std::uint8_t { added, removed, retyped, changed };
+    std::string address;
+    Kind kind = Kind::changed;
+    std::string property, before, after;
+};
+[[nodiscard]] std::vector<Difference> differences(const Snapshot& before, const Snapshot& after);
+
 // What the window works through: the workbench and the domains it holds, and the person at the window, whose
 // requests go through a session of their own (decided and recorded like an agent's).
 class Studio {
@@ -53,6 +72,12 @@ public:
     [[nodiscard]] std::map<std::string, std::string> sources();
     // The designed subject the editors open: the first of the domains that is designed ("" none).
     [[nodiscard]] std::string domain() const;
+    // The designed domain's state now (its structure and properties). Error: no domain here has a structure.
+    [[nodiscard]] std::expected<Snapshot, std::string> snapshot();
+    // The state the history compares with: now. Until marked, the state when the history first asked.
+    void mark();
+    // What differs between the state marked and now, by address (the history's differences).
+    [[nodiscard]] std::vector<Difference> since_mark();
     // The person, as openas writes an actor ("person:you").
     [[nodiscard]] std::string person() const;
     // A document's picture at a moment and scale, RGBA8: read in the process from the domain's design — the pixels
@@ -89,8 +114,9 @@ using EditorView = std::function<omui::Element(Studio& studio, const Area& area)
 // `properties` (`properties`: the area's node or the person's selection, each property edited the way its type is,
 // and written by the request the facet gives for it), `timeline` (`time`: a document's spans on one scale and its
 // moment, which moves the document's previews), `operations` (`operations`: the domain's catalog, an operation a form
-// sent as the person's request) and `source` (`sources`: the domain's sources as text, read only); `history` (the
-// book of changes by batch, an agent's marked until a person reviews it, one's own last change taken back),
+// sent as the person's request) and `source` (`sources`: the domain's sources as text, read only); `history` (what
+// differs since a state marked, by address, from the structure and properties of the two states; the book of
+// changes by batch, an agent's marked until a person reviews it; one's own last change taken back),
 // `participants` (who is here, each agent's level, what waits for the person's answer, a stop for all) and
 // `activity` (the book of facts, each with the basis it was decided on).
 void add_editors(Workbench& workbench);

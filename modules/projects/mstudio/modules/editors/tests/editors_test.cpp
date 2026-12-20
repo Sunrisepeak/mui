@@ -9,6 +9,8 @@ import meng.agent;
 import meng.agent.cts;
 import mlibs.json;
 import mlibs.testing;
+import omui.agent;
+import omui.ui.base;
 import openas;
 import mcpplibs.mtest;
 
@@ -21,6 +23,7 @@ namespace {
 struct Desk {
     mstudio::PluginHost plugins;
     agent::cts::Poster poster;
+    agent::Subject* domain = &poster;
     // The poster is one picture: its preview names no document ("").
     mstudio::Workbench workbench{editors::first_layout(""), plugins};
     std::unique_ptr<editors::Studio> studio;
@@ -29,9 +32,11 @@ struct Desk {
         options.size = {800, 480};
         return options;
     }()};
-    Desk() {
+    // The poster's editors, or another designed domain's.
+    explicit Desk(agent::Subject* other = nullptr) {
+        if (other) domain = other;
         editors::add_editors(workbench);
-        studio = std::make_unique<editors::Studio>(workbench, std::vector<agent::Subject*>{&poster});
+        studio = std::make_unique<editors::Studio>(workbench, std::vector<agent::Subject*>{domain});
         headless.mount("main", editors::window(*studio));
         headless.settle();
     }
@@ -258,6 +263,61 @@ static UTest cases{"mstudio.editors", [] {
         rule.access->give({{openas::Kind::agent, "helper", {}}, openas::Effect::external, {"*"}});
         expect(desk.press("workbench.stop"));
         expect(rule.access->grants().empty());
+    };
+
+    test("the history: what differs since a state marked, by address, from the structure and properties of the two") = [] {
+        Desk desk;
+        desk.studio->mark();
+        agent::SubjectSession helper({&desk.poster}, {.actor = {openas::Kind::agent, "helper", {}}});
+        std::string answered;
+        helper.request(R"({"op":"poster.set","at":"sky/sun","property":"fill","value":"#3366ff"})", [&](std::string_view record) { answered += record; });
+        helper.request(R"({"op":"poster.remove","at":"ground/house"})", [&](std::string_view record) { answered += record; });
+        const auto differ = desk.studio->since_mark();
+        const auto fill = std::ranges::find_if(differ, [](const editors::Difference& one) { return one.address == "sky/sun" && one.property == "fill"; });
+        expect(fill != differ.end() && fill->after == R"("#3366ff")" && fill->before != fill->after) << answered;
+        expect(std::ranges::any_of(differ, [](const editors::Difference& one) { return one.address == "ground/house" && one.kind == editors::Difference::Kind::removed; }))
+            << "the house removed";
+        expect(std::ranges::count_if(differ, [](const editors::Difference& one) { return one.address == "sky"; }) == 0) << "what did not change is not listed";
+        expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"history","beside":"preview","side":"bottom","id":"hist"})").done);
+        desk.studio->refresh();
+        desk.headless.settle();
+        expect(desk.bounds("history.hist.differs").height > 0) << "the history lists them";
+        expect(desk.press("history.hist.mark"));
+        expect(desk.studio->since_mark().empty()) << "marked again: nothing differs";
+    };
+
+    test("an interface opens in the same editors: its nodes in the outline, a slider's value set from the properties (§20.16)") = [] {
+        // An application's settings page, served as omui serves it (InterfaceSubject: structure, properties, operations).
+        omui::register_base_components();
+        omui::Headless app{[] {
+            omui::HeadlessOptions options;
+            options.size = {320, 200};
+            return options;
+        }()};
+        auto access = std::make_shared<omui::AgentAccess>();
+        access->set_policy({.mode = omui::AgentMode::development, .source = "editors-test"});
+        app.runtime().set_agent_access(std::move(access));
+        app.mount("main", omui::column({.padding = 8, .gap = 8}, {omui::toggle({.id = "dark", .label = "Dark"}), omui::slider({.id = "volume", .max = 100.0, .value = 20.0})}));
+        app.settle();
+        omui::agent::Protocol protocol(app.runtime(), omui::agent::ProtocolOptions{.app = "settings", .default_actor = "agent:nobody"});
+        omui::agent::InterfaceSubject interface(app.runtime(), protocol);
+        Desk desk(&interface);
+        for (const std::string_view id : {"outline.outline.main", "outline.outline.main.dark", "outline.outline.main.volume"})
+            expect(desk.bounds(id).width > 0) << id;
+        expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"properties","beside":"preview","side":"right","id":"props"})").done);
+        expect(desk.press("outline.outline.main.volume"));
+        expect(desk.bounds("properties.props.value").width > 0 && desk.bounds("properties.props.max").width > 0);
+        // The person sets the value in the panel: the request the facet gave (`ui.act`'s `set_value`), on the person's record.
+        expect(desk.headless.runtime().perform(desk.node("properties.props.value"), "set_value", omui::Value{}.set("value", 60.0)));
+        desk.headless.settle();
+        app.settle();
+        const double now = app.runtime().get(app.runtime().find("main/volume"), "value").as_double();
+        expect(now == 60.0) << std::format("the slider's value: {}", now);
+        std::string answered;
+        desk.studio->session().request(R"({"op":"log","subject":"ui"})", [&](std::string_view record) {
+            if (record.contains("\"kind\":\"data\"")) answered = record;
+        });
+        expect(answered.contains("ui.act") && answered.contains("\"name\":\"you\"")) << answered;
     };
 
     test("an editor type with no view says so in its area") = [] {

@@ -1,6 +1,6 @@
-# Meng Studio：通用编辑器底座与插件系统（第三版，D-329–D-354）
+# Meng Studio：通用编辑器底座与插件系统（第三版，D-329–D-355）
 
-状态：草案第三版，待 review（2026-12-20）。第一版定了底座、工作台、插件三档与窗口归属；第二版并入同日讨论的五项：Meng Studio 的两层身份与通用编辑、设计服务协议 `meng.agent.design@1`、参与者与并发模型、资产体系、角色模型，并附多视角自我 review（§21.1）；第三版是第二轮自我 review（§21.2：人与 Agent 的对等、授权、审计、可观察、全开档、面向 Agent 时代）的结果：单一写路径、对等与仲裁、授权模型与全开档、审计、可观察、生成物与内容、审阅面（D-342–D-349，§13）；六项取舍及其理由（D-350，§22.1）；实施拆分与任务依赖（D-351，§24）；第三轮综合 review（§21.3）；hanim 的引擎能力补齐：公式与数学图形、三维动画（D-352–D-354，§25）。它是 Live Design 通用底座（[D-160](2026-11-10-live-design-general-foundation-design.md)）L5（工作区与画布）与 L6（领域适配器）的产品化，不另起内核。
+状态：草案第三版，待 review（2026-12-20）。第一版定了底座、工作台、插件三档与窗口归属；第二版并入同日讨论的五项：Meng Studio 的两层身份与通用编辑、设计服务协议 `meng.agent.design@1`、参与者与并发模型、资产体系、角色模型，并附多视角自我 review（§21.1）；第三版是第二轮自我 review（§21.2：人与 Agent 的对等、授权、审计、可观察、全开档、面向 Agent 时代）的结果：单一写路径、对等与仲裁、授权模型与全开档、审计、可观察、生成物与内容、审阅面（D-342–D-349，§13）；六项取舍及其理由（D-350，§22.1）；实施拆分与任务依赖（D-351，§24）；第三轮综合 review（§21.3）；hanim 的引擎能力补齐：公式与数学图形、三维动画（D-352–D-354，§25）；第三方依赖一律以模块方式使用（D-355，§25.6）。它是 Live Design 通用底座（[D-160](2026-11-10-live-design-general-foundation-design.md)）L5（工作区与画布）与 L6（领域适配器）的产品化，不另起内核。
 
 ## 0. 摘要
 
@@ -754,7 +754,8 @@ mstudio/
 | D-351 | 实施拆分（§24）：K（magent）、H（hanim）、U 与 O（omui）、S、E、P、R（mstudio）共 31 个任务与一个验收任务；`design@1` 的套件自带样例领域；界面领域是第二个领域；按四个切片（看、改、同时、管）纵向推进到第一验收；每个切片自下而上切出一次；`policy@1` 归 `meng.agent.control`；资产的块存储先归 mstudio |
 | D-352 | 公式与数学图形（§25.2）：公式是带稳定标识的结构树；结构树、LaTeX 子集与排版（TeXbook 附录 G + OpenType MATH）在 `mlibs.text` 的 feature `math`；MATH 表经塑形槽位由 HarfBuzz 读取，`compat.harfbuzz` 加 `math` 开关；数学字体是字体包（Latin Modern Math）；绘制在 `mrender.text`；公式动画与数学图形在 `hanim.math`（content 层）；采样在 `mlibs.geom` |
 | D-353 | 三维动画（§25.3）：slerp、squad 与变换的分解在 `mlibs.math`；旋转值、三维变换值与三维路径在 hanim 核心；相机配方与权重、材质参数的通道在 hanim；桥 `hanim.scene` 把通道绑定到 mrender 的场景节点；骨骼改用同一份插值 |
-| D-354 | 实施（§25.5）：F1–F7、T1–T5 共 12 个任务，约 24 个检查点；与 K、S、E 线包不相交，由一个子 Agent 在自己的 worktree 里推进，经 H1 汇合；验收 17–20 |
+| D-354 | 实施（§25.5）：F1–F7、T1–T5、W1–W4 共 16 个任务，约 28 个检查点；与 K、S、E 线包不相交，由一个子 Agent 在自己的 worktree 里推进，经 H1 汇合；验收 17–20 |
+| D-355 | 第三方依赖一律以模块方式使用（§25.6）：源码不包含第三方头文件（平台 SDK 与编译器内建头文件除外，限 `native/` 分区）；成员不直接写 `compat.*`，构建开关是 wrap 的 feature；缺的模块按 mwrap 的规范加入集合包 `mcpplibs/mwrap`，或作为独立的 `<库>-m` 仓库；一个库一个 wrap；lint `thirdparty` 检查 |
 
 ## 24. 实施拆分与任务依赖（D-351）
 
@@ -894,7 +895,7 @@ omui      O1 ──► E2        O2 ──► E7
 2. `mcpplibs.mwrap.harfbuzz` 增加转发的 feature `no-freetype`、`no-unused-api`、`math`；
 3. `mlibs.text.harfbuzz` 只依赖 wrap，不再直接写 compat（`omui.host.sdl3` 对 `compat.sdl3` 做同样的收敛）。
 
-只有排公式的程序携带 MATH 的代码，其余程序的体积不变（D-247），体积差实测后登记。上游的改动按 mwrap 的流程发布，再在本仓库引用（AGENTS §5）。备选：上游不能及时发布时，从字体的表数据（`hb_face_reference_table`，不受该开关影响）直接读取 MATH 表，槽位的接口不变。集合包 `mcpplibs.mwrap` 暂不替换各库的 wrap：仓库用到的 acl、cgltf、meshoptimizer、sdl3、recastnavigation、jolt、md4c、manifold、basis_universal、libjpeg_turbo 不在其中，且它的版本对所有库同时变化；重启条件是它覆盖这些库。
+只有排公式的程序携带 MATH 的代码，其余程序的体积不变（D-247），体积差实测后登记。上游的改动按 mwrap 的流程发布，再在本仓库引用（AGENTS §5）。备选：上游不能及时发布时，从字体的表数据（`hb_face_reference_table`，不受该开关影响）直接读取 MATH 表，槽位的接口不变。依赖以模块方式使用的总规则见 §25.6。
 
 ### 25.3 三维动画（D-353）
 
@@ -923,7 +924,7 @@ omui      O1 ──► E2        O2 ──► E7
 
 | 任务 | 仓库（包） | 内容 | 依赖 | 大小 | 完成的证据 |
 |---|---|---|---|---|---|
-| F1 | mcpp-index（`compat.harfbuzz`）、`harfbuzz-m`、mlibs（`mlibs.text.harfbuzz`、`mlibs.text`） | `math` 开关与转发；塑形槽位的数学查询；`mlibs.text.harfbuzz` 不再直接写 compat | — | S | 数学字体的常数与变体可读；不带 `math` 的程序体积不变 |
+| F1 | mlibs（`mlibs.text.harfbuzz`、`mlibs.text`） | 塑形槽位的数学查询，由 HarfBuzz 的提供者实现 | W1 | S | 数学字体的常数与变体可读；不带 `math` 的程序体积不变 |
 | F2 | mlibs（`mlibs.text` 的 feature `math`） | 结构树、LaTeX 子集、排版（附录 G + MATH） | F1、F3 | L | 一组公式两次排版逐字节相同；版面与 KaTeX、XeTeX 并排 |
 | F3 | mlibs（`mlibs.text` 的 `fonts/math`） | Latin Modern Math 与许可 | — | S | lint `licenses` |
 | F4 | mrender（`mrender.text` 的 feature `math`） | 画排好的公式，每项带节点标识 | F2 | S | 点一个像素得到那一项 |
@@ -935,16 +936,32 @@ omui      O1 ──► E2        O2 ──► E7
 | T3 | hanim（配方） | 相机的环绕、推拉、跟随、注视；权重与材质参数的通道 | T2 | M | 配方的用例 |
 | T4 | hanim（`hanim.scene`） | 绑定 mrender 场景的节点；任意时刻逐位相同；`frame.at` 到对象与通道 | T3 | M | 验收 19 |
 | T5 | hanim（`hanim.studio`）、mlibs（`mlibs.geom`） | 文档的三维舞台；曲面与三维坐标系；结构与属性侧面里的三维节点 | T4、H1、F6 | M | 验收 20 |
+| W1 | mwrap（集合包或 `harfbuzz-m`）、mcpp-index（`compat.harfbuzz`）、mlibs（`mlibs.text.harfbuzz`） | HarfBuzz 的开关作为 wrap 的 feature（`no-freetype`、`no-unused-api`、`math`）；`mlibs.text.harfbuzz` 只写 wrap | — | S | 构建与体积不变；`math` 打开时 MATH 接口可用 |
+| W2 | mwrap（`sdl3`）、omui（`omui.host.sdl3`） | SDL3 的开关作为 wrap 的 feature；`omui.host.sdl3` 只写 wrap | — | S | 宿主的用例 |
+| W3 | mwrap（集合包加 `taskflow`）、omui（`omui.core`） | taskflow 以模块使用，`omui.core` 的线程池不再包含它的头文件 | — | S | 线程池的用例 |
+| W4 | mlibs（`mlibs-devtools` 的 lint `thirdparty`） | 成员直接写 `compat.*`、包含第三方头文件、同一个库有两个 wrap，均报出；平台 SDK 与编译器内建头文件在 `native/` 分区内允许 | W1–W3 | S | lint 0；自检用例 |
 
-合计约 24 个检查点（F 约 15 个，T 约 9 个），全部任务合计约 91 个。
+合计约 28 个检查点（F 约 15 个，T 约 9 个，W 约 4 个），全部任务合计约 95 个。
 
 ```
-F1 ─► F2 ─► F4 ─► F5 ─┐
-F3 ──┘                ├─► F7（+H1）
-F6 ───────────────────┘
+W1 ─► F1 ─► F2 ─► F4 ─► F5 ─┐
+F3 ────────┘                ├─► F7（+H1）
+F6 ─────────────────────────┘
 T1 ─► T2 ─► T3 ─► T4 ─► T5（+H1、F6）
+W1、W2、W3 ─► W4
 ```
 
-- **推进**：F 线与 T 线和 mstudio 的 K、S、E 线包不相交，由一个子 Agent 在自己的 worktree 里按 F、T 的顺序推进（2026-12-20 的目标允许最多一个子 Agent）；两条线只在 F7、T5 与 H1 汇合，H1 在切片 1 完成。
-- **跨仓库的切出**：同 §24.5，自下而上：mlibs → mrender → hanim。F1 的上游发布（mcpp-index 与 `harfbuzz-m`）是对外的改动，发布前经人确认。
+- **推进**：F、T、W 三条线和 mstudio 的 K、S、E 线包不相交，由一个子 Agent 在自己的 worktree 里按 T、W、F 的顺序推进（T 没有外部依赖，先做；W1 是 F1 的前提）（2026-12-20 的目标允许最多一个子 Agent）；F、T 两条线只在 F7、T5 与 H1 汇合，H1 在切片 1 完成。
+- **跨仓库的切出**：同 §24.5，自下而上：mlibs → mrender → hanim。W 线的上游改动（mwrap、mcpp-index）按 mwrap 的流程发布：仓库 CI 全过、打标签、GitCode 镜像、mcpp-index 的 PR 合入后，本仓库再引用（2026-12-20 已同意按 mwrap 规范把缺的模块加入 mwrap 或独立的 `-m` 仓库）。
 - **时间不够时**：先顺延 F6 的向量场与 T5 的曲面；F1–F5、T1–T4 不顺延。
+
+### 25.6 第三方依赖一律以模块方式使用（D-355）
+
+规则（扩展 D-83 与 lint `thirdparty`）：
+
+1. **只经模块使用**：第三方的 C 与 C++ 库都以模块导入（`import mcpplibs.mwrap.<库>;`，或上游自己的原生模块，如 `import nlohmann.json;`），本仓库的源码不包含它们的头文件。平台 SDK（Android、Emscripten、Win32 等）与编译器内建头文件（`<immintrin.h>`、`<cpuid.h>`）不是第三方库，留在平台归属者的 `native/` 分区里。
+2. **成员不直接写 `compat.*`**：`compat.<库>` 是上游源码与构建配方，`mcpplibs.mwrap` 是其上的模块接口。构建开关是 wrap 的 feature，由 wrap 转发给 compat（`mcpplibs.mwrap.libwebp` 的 `demux`、`mux` 是先例）。
+3. **缺的模块按 mwrap 的规范补上**（`spec/mwrap.md`）：优先加入集合包 `mcpplibs/mwrap`（一个库一个 feature，子开关写作 `<库>-<名>`，上游源码在 `upstreams/<库>`）；上游的发布节奏或体积不宜与集合包共用一个版本时，作为独立的 `mcpplibs/<库>-m` 仓库。两种都是 `mcpplibs.mwrap` 命名空间下的官方 wrap。
+4. **一个库一个 wrap**：同一个库在整个系统里只经一个 wrap 使用。已有的独立 `-m` wrap 不为迁移而迁移；需要改动（加开关、升级上游）时，若集合包已有同一个库，就改用集合包。
+
+现状（2026-12-20）：经独立 wrap 使用的库 20 余个；直接写 compat 的两处（`mlibs.text.harfbuzz` 为了 `no-freetype` 与 `no-unused-api`，`omui.host.sdl3` 为了 SDL3 的开关）；以头文件使用的第三方库一个（`omui.core` 的 taskflow）。W1–W4 把这三处收敛，并由 lint 保持。

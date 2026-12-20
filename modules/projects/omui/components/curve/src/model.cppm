@@ -45,7 +45,7 @@ struct Vec {
 [[nodiscard]] Value write(std::span<const Curve> curves);
 
 // ── Addresses ──
-// `id` (the curve), `id/k1` (its second key), `id/h1.2` (the second control of the easing after its second key).
+// `id` (the curve), `id.k1` (its second key), `id.h1.2` (the second control of the easing after its second key).
 struct Address {
     enum class Kind : std::uint8_t { curve, key, handle };
     Kind        kind = Kind::curve;
@@ -73,6 +73,15 @@ struct Address {
 // The control's place in its square for a position in the curves' units; none when the stretch has no time or no
 // change to measure it against.
 [[nodiscard]] std::optional<Vec> handle_square(const Key& from, const Key& to, Vec position) noexcept;
+
+// A cubic Bézier easing cut at a fraction of its time: the easing up to there and the easing after it, each in its own
+// square, so that the two draw the line the one drew; and the eased progress at the cut (where the new key's value
+// lies). None for an easing that is not a cubic Bézier, a cut at either end or a stretch whose progress is 0 or 1 there.
+struct Split {
+    hanim::Ease before, after;
+    double      progress = 0;
+};
+[[nodiscard]] std::optional<Split> split_bezier(const hanim::Ease& ease, double along) noexcept;
 
 // ── Reading a curve ──
 // Its value at a time: the first key's before it, the last's after it.

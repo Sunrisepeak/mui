@@ -28,7 +28,8 @@ std::expected<std::vector<Curve>, std::string> read(const Value& curves) {
         const Value* id = one.get("id");
         if (!id || id->as_string().empty()) return std::unexpected(place(index, "id") + ": every curve has an id");
         curve.id = std::string(id->as_string());
-        if (curve.id.contains('/')) return std::unexpected(place(index, "id") + ": an id has no '/' (it is the first part of an address)");
+        if (!std::ranges::all_of(curve.id, [](char letter) { return std::isalnum(static_cast<unsigned char>(letter)) || letter == '_' || letter == '-'; }) || curve.id.size() > 48)
+            return std::unexpected(place(index, "id") + ": an id is letters, digits, `_` and `-` (at most 48): it is the first part of an item's address (`ease.k1`)");
         if (std::ranges::any_of(out, [&](const Curve& before) { return before.id == curve.id; }))
             return std::unexpected(place(index, "id") + std::format(": `{}` is the id of another curve", curve.id));
         if (const Value* name = one.get("name")) curve.name = std::string(name->as_string());
@@ -86,19 +87,21 @@ Value write(std::span<const Curve> curves) {
 std::optional<Address> parse_address(std::string_view text) {
     if (text.empty()) return std::nullopt;
     Address address;
-    const auto slash = text.find('/');
-    address.curve = std::string(text.substr(0, slash));
-    if (slash == std::string_view::npos) return address;
-    std::string_view rest = text.substr(slash + 1);
+    const auto dot = text.find('.');
+    address.curve = std::string(text.substr(0, dot));
+    if (address.curve.empty()) return std::nullopt;
+    if (dot == std::string_view::npos) return address;
+    std::string_view rest = text.substr(dot + 1);
     if (rest.size() < 2 || (rest[0] != 'k' && rest[0] != 'h')) return std::nullopt;
     const bool handle = rest[0] == 'h';
     rest.remove_prefix(1);
-    const auto dot = rest.find('.');
-    if (handle != (dot != std::string_view::npos)) return std::nullopt;
-    const std::string_view digits = rest.substr(0, dot);
-    if (std::from_chars(digits.data(), digits.data() + digits.size(), address.key).ec != std::errc{}) return std::nullopt;
+    const auto point = rest.find('.');
+    if (handle != (point != std::string_view::npos)) return std::nullopt;
+    const std::string_view digits = rest.substr(0, point);
+    const auto parsed = std::from_chars(digits.data(), digits.data() + digits.size(), address.key);
+    if (parsed.ec != std::errc{} || parsed.ptr != digits.data() + digits.size()) return std::nullopt;
     if (handle) {
-        const std::string_view which = rest.substr(dot + 1);
+        const std::string_view which = rest.substr(point + 1);
         if (which != "1" && which != "2") return std::nullopt;
         address.handle = which == "1" ? 1 : 2;
     }
@@ -106,8 +109,8 @@ std::optional<Address> parse_address(std::string_view text) {
     return address;
 }
 
-std::string key_address(std::string_view curve, std::size_t key) { return std::format("{}/k{}", curve, key); }
-std::string handle_address(std::string_view curve, std::size_t key, int handle) { return std::format("{}/h{}.{}", curve, key, handle); }
+std::string key_address(std::string_view curve, std::size_t key) { return std::format("{}.k{}", curve, key); }
+std::string handle_address(std::string_view curve, std::size_t key, int handle) { return std::format("{}.h{}.{}", curve, key, handle); }
 
 std::string address_of(const Address& address) {
     switch (address.kind) {
@@ -150,6 +153,31 @@ std::optional<Vec> handle_square(const Key& from, const Key& to, Vec position) n
     const double time = to.at - from.at, change = to.value - from.value;
     if (!(time > 1e-12) || !(std::abs(change) > 1e-12)) return std::nullopt;
     return Vec{(position.x - from.at) / time, (position.y - from.value) / change};
+}
+
+std::optional<Split> split_bezier(const hanim::Ease& ease, double along) noexcept {
+    const auto bezier = bezier_of(ease);
+    if (!bezier || !(along > 0) || !(along < 1)) return std::nullopt;
+    const auto time_at = [&](double t) {  // x(t): monotone for controls within 0 to 1
+        const double u = 1 - t;
+        return 3 * u * u * t * (*bezier)[0] + 3 * u * t * t * (*bezier)[2] + t * t * t;
+    };
+    double low = 0, high = 1;
+    for (int step = 0; step < 64; ++step) {
+        const double middle = (low + high) / 2;
+        (time_at(middle) < along ? low : high) = middle;
+    }
+    const double t = (low + high) / 2;
+    const auto lerp = [&](Vec a, Vec b) { return Vec{a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t}; };
+    const Vec p0{0, 0}, p1{(*bezier)[0], (*bezier)[1]}, p2{(*bezier)[2], (*bezier)[3]}, p3{1, 1};
+    const Vec p01 = lerp(p0, p1), p12 = lerp(p1, p2), p23 = lerp(p2, p3), p012 = lerp(p01, p12), p123 = lerp(p12, p23), cut = lerp(p012, p123);
+    const double rest_x = 1 - cut.x, rest_y = 1 - cut.y;
+    if (!(std::abs(cut.y) > 1e-9) || !(std::abs(rest_y) > 1e-9) || !(cut.x > 1e-9) || !(rest_x > 1e-9)) return std::nullopt;
+    Split out;
+    out.before = hanim::Ease::bezier(p01.x / cut.x, p01.y / cut.y, p012.x / cut.x, p012.y / cut.y);
+    out.after = hanim::Ease::bezier((p123.x - cut.x) / rest_x, (p123.y - cut.y) / rest_y, (p23.x - cut.x) / rest_x, (p23.y - cut.y) / rest_y);
+    out.progress = cut.y;
+    return out;
 }
 
 // ── Reading ──

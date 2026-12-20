@@ -21,7 +21,7 @@ export default defineContract({
         type: "string",
         default: "",
         bindable: true,
-        doc: "What is chosen: a curve (`id`), one of its keys (`id/k1`) or a handle of the easing after a key (`id/h1.1`, `id/h1.2`); empty: nothing.",
+        doc: "What is chosen: a curve (`id`), one of its keys (`id.k1`) or a handle of the easing after a key (`id.h1.1`, `id.h1.2`); empty: nothing.",
       },
       x_min: { type: "f64", default: -0.05, bindable: true, doc: "The left edge of the view, in the curves' own units." },
       x_max: { type: "f64", default: 1.05, bindable: true, doc: "The right edge." },
@@ -39,6 +39,7 @@ export default defineContract({
     },
     actions: {
       select: { effect: "reversible", args: { item: "string" }, doc: "Chooses a curve, a key or a handle by its address (empty: nothing)." },
+      deselect: { effect: "reversible", doc: "Chooses nothing." },
       move_key: {
         effect: "reversible",
         args: { curve: "string", key: "i32", at: "f64", value: "f64" },
@@ -61,13 +62,20 @@ export default defineContract({
       },
       add_key: {
         effect: "reversible",
-        args: { curve: "string", at: "f64", value: "f64", ease: "string", index: "i32" },
-        doc: "Adds a key (`index`, when given, says where among keys of the same time), the easing it splits kept before it and `ease` (default: linear) after it; with no arguments, half-way along the easing after the chosen key.",
+        args: { curve: "string", at: "f64" },
+        doc: "Adds a key on a curve at a time, on the line (a cubic Bézier easing it falls in is split exactly, the line staying where it was; any other easing is kept before it and the new one is linear); `move_key` then puts it elsewhere.",
       },
+      insert_key: { effect: "reversible", doc: "Adds a key half-way along the easing after the chosen key." },
       remove_key: {
         effect: "reversible",
         args: { curve: "string", key: "i32" },
-        doc: "Takes a key out (the chosen one when none is named), the easing before it now running to the key after; a curve keeps two keys at least.",
+        doc: "Takes a key out, the easing before it now running to the key after; a curve keeps two keys at least.",
+      },
+      delete_key: { effect: "reversible", doc: "Takes the chosen key out." },
+      set_keys: {
+        effect: "reversible",
+        args: { curve: "string", keys: "any" },
+        doc: "Replaces a curve's keys ([{ at, value, ease? }], by time, two at least): what takes back adding and removing a key exactly.",
       },
       next_item: { effect: "reversible", doc: "Chooses the next key or handle of the chosen curve (the first when none is chosen)." },
       previous_item: { effect: "reversible", doc: "Chooses the one before." },
@@ -82,7 +90,7 @@ export default defineContract({
       pan: { effect: "reversible", args: { dx: "f64", dy: "f64" }, doc: "Moves the view by dx, dy (in the curves' units)." },
       fit: { effect: "reversible", doc: "Shows every key and handle of every curve, with room round them." },
     },
-    keys: { PageUp: "previous_curve", PageDown: "next_curve", Delete: "remove_key", Backspace: "remove_key", Insert: "add_key", "0": "fit", Escape: "select" },
+    keys: { PageUp: "previous_curve", PageDown: "next_curve", Delete: "delete_key", Backspace: "delete_key", Insert: "insert_key", "0": "fit", Escape: "deselect" },
     parts: { grid: {}, curve: {}, key: {}, handle: {}, stem: {}, axis: {} },
   },
 });

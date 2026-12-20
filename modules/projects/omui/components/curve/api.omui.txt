@@ -39,6 +39,11 @@ namespace omui::curve {
   [[nodiscard]] hanim::Ease with_handle(const hanim::Ease& ease, int handle, double x, double y) noexcept;
   [[nodiscard]] std::optional<Vec> handle_position(const Key& from, const Key& to, int handle) noexcept;
   [[nodiscard]] std::optional<Vec> handle_square(const Key& from, const Key& to, Vec position) noexcept;
+  struct Split {
+    hanim::Ease before, after;
+    double progress = 0;
+  };
+  [[nodiscard]] std::optional<Split> split_bezier(const hanim::Ease& ease, double along) noexcept;
   [[nodiscard]] double value_at(const Curve& curve, double time) noexcept;
   struct Extent {
     Vec low{…};
@@ -69,7 +74,11 @@ namespace omui {
     ActResult set_ease(ActContext& ctx, const SetEaseArgs& args);
     ActResult to_bezier(ActContext& ctx, const ToBezierArgs& args);
     ActResult add_key(ActContext& ctx, const AddKeyArgs& args);
+    ActResult insert_key(ActContext& ctx);
     ActResult remove_key(ActContext& ctx, const RemoveKeyArgs& args);
+    ActResult delete_key(ActContext& ctx);
+    ActResult deselect(ActContext& ctx);
+    ActResult set_keys(ActContext& ctx, const SetKeysArgs& args);
     ActResult next_item(ActContext& ctx);
     ActResult previous_item(ActContext& ctx);
     ActResult next_curve(ActContext& ctx);

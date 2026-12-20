@@ -1,0 +1,169 @@
+// The workbench headless (the plan's S4): every change of its catalog takes effect and its `undo`, sent as it is,
+// gives the layout back byte for byte; areas opened as tabs and splits, moved, switched and closed; cards placed,
+// expanded into areas and areas collapsed into cards; a participant's selection their own; plugins and their
+// settings through the catalog; an editor no plugin contributes refused; and the agent contract's suite on it.
+import std;
+import mstudio;
+import meng.agent.cts;
+import meng.agent.control;
+import openas;
+import mlibs.json;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace agent = meng::agent;
+
+namespace {
+
+const std::filesystem::path data = std::filesystem::path(__FILE__).parent_path() / "data";
+
+struct Desk {
+    mstudio::PluginHost plugins;
+    std::unique_ptr<mstudio::Workbench> workbench;
+    std::unique_ptr<agent::SubjectSession> session;
+    explicit Desk(openas::Actor actor = {openas::Kind::person, "ana", {}}) {
+        (void)plugins.discover(data / "plugins");
+        workbench = std::make_unique<mstudio::Workbench>(*mstudio::load_layout(data / "studio.workbench.xdef.ts"), plugins);
+        for (const std::string_view editor : {"outline", "properties", "preview", "source", "timeline", "operations"})
+            workbench->add_editor({.id = std::string(editor), .opens = {"design"}, .plugin = {}});
+        session = std::make_unique<agent::SubjectSession>(std::vector<agent::Subject*>{workbench.get()}, agent::SessionOptions{.actor = actor});
+    }
+    // What a request answered: its data (JSON), or its error's text.
+    struct Reply {
+        std::string data, error;
+        bool done = false;
+    };
+    Reply ask(std::string_view line) {
+        Reply out;
+        session->request(line, [&](std::string_view record) {
+            auto parsed = mlibs::json::Document::parse(record, "record");
+            if (!parsed) return;
+            const auto kind = parsed->root()["kind"].text().value_or("");
+            if (kind == "data") out.data = parsed->root()["data"].dump();
+            if (kind == "error") out.error = parsed->root()["text"].text().value_or("");
+            if (kind == "result") out.done = parsed->root()["exitCode"].integer() == 0;
+        });
+        return out;
+    }
+    std::string layout() { return mstudio::write_layout(workbench->layout()); }
+    // The change, then its undo: the layout before, byte for byte.
+    bool takes_back(std::string_view change, std::string* said = nullptr) {
+        const std::string before = layout();
+        const Reply changed = ask(change);
+        if (said) *said = changed.done ? changed.data : changed.error;
+        if (!changed.done || layout() == before) return false;
+        auto parsed = mlibs::json::Document::parse(changed.data, "answer");
+        if (!parsed) return false;
+        return ask(parsed->root()["undo"].dump()).done && layout() == before;
+    }
+};
+
+std::vector<std::string> ids(const mstudio::Layout& layout) {
+    std::vector<std::string> out;
+    for (const mstudio::Area* area : mstudio::areas_of(layout)) out.push_back(area->id);
+    return out;
+}
+
+}  // namespace
+
+static UTest cases{"mstudio.workbench", [] {
+    meng::agent::cts::Probe probe{.make = [] {
+                                      static std::vector<std::unique_ptr<Desk>> kept;
+                                      kept.push_back(std::make_unique<Desk>());
+                                      struct Borrowed final : agent::Subject {
+                                          mstudio::Workbench& held;
+                                          explicit Borrowed(mstudio::Workbench& workbench) : held(workbench) {}
+                                          std::string_view name() const noexcept override { return held.name(); }
+                                          std::string_view interface_name() const noexcept override { return held.interface_name(); }
+                                          agent::Capabilities capabilities() const noexcept override { return held.capabilities(); }
+                                          std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return held.operations(); }
+                                          meng::agent::control::Guide guide() const noexcept override { return held.guide(); }
+                                          std::string_view listing() const noexcept override { return held.listing(); }
+                                          std::uint64_t state_hash() const override { return held.state_hash(); }
+                                          void operate(std::string_view operation, const agent::Request& request, agent::Answer& answer) override { held.operate(operation, request, answer); }
+                                      };
+                                      return std::make_unique<Borrowed>(*kept.back()->workbench);
+                                  },
+                                  .read = R"({"op":"workbench.layout.get"})",
+                                  .change = R"({"op":"workbench.canvas.view","zoom":2})"};
+    meng::agent::cts::declare(probe, {.subject = "mstudio.workbench"});
+
+    "every change taken back by its undo, the layout byte for byte as it was"_test = [] {
+        Desk bench;
+        std::string said;
+        for (const std::string_view change : {
+                 R"({"op":"workbench.area.open","editor":"timeline","beside":"preview","side":"bottom"})",
+                 R"({"op":"workbench.area.open","editor":"operations","beside":"source","side":"tab"})",
+                 R"({"op":"workbench.area.open","editor":"properties","beside":"outline","side":"left","id":"more"})",
+                 R"({"op":"workbench.area.close","area":"source"})",
+                 R"({"op":"workbench.area.switch","area":"preview","editor":"timeline"})",
+                 R"({"op":"workbench.area.move","area":"properties","beside":"outline","side":"bottom"})",
+                 R"({"op":"workbench.area.state","area":"preview","state":{"time":0.5}})",
+                 R"({"op":"workbench.canvas.place","editor":"preview","of":"bounce","x":10,"y":20})",
+                 R"({"op":"workbench.canvas.move","card":"bounce-card","x":600})",
+                 R"({"op":"workbench.canvas.remove","card":"bounce-card"})",
+                 R"({"op":"workbench.canvas.expand","card":"bounce-card","beside":"outline","side":"right"})",
+                 R"({"op":"workbench.canvas.collapse","area":"properties","x":0,"y":400})",
+                 R"({"op":"workbench.layout.reset"})",
+             }) {
+            if (change.contains("layout.reset")) (void)bench.ask(R"({"op":"workbench.area.close","area":"outline"})");
+            expect(bench.takes_back(change, &said)) << change << " → " << said;
+        }
+    };
+
+    "areas: a tab group made and unmade, a split in a split of the same direction, the last area kept"_test = [] {
+        Desk bench;
+        expect(bench.ask(R"({"op":"workbench.area.open","editor":"timeline","beside":"outline","side":"tab"})").done);
+        const auto& root = bench.workbench->layout().windows[0].root;
+        expect(root.children[0].kind == mstudio::LayoutNode::Kind::tabs && root.children[0].active == 1);
+        expect(bench.ask(R"({"op":"workbench.area.close","area":"timeline"})").done && root.children[0].kind == mstudio::LayoutNode::Kind::area);
+        expect(bench.ask(R"({"op":"workbench.area.open","editor":"timeline","beside":"properties","side":"right"})").done);
+        expect(eq(root.children.size(), std::size_t{4}) && root.sizes.back() == root.sizes[2]) << "a row in a row: one row, the share split";
+        Desk single;
+        (void)single.ask(R"({"op":"workbench.layout.set","layout":{"$format":"workbench@1","workbench":{"windows":[{"id":"main","root":{"area":"only","editor":"outline"}}]}}})");
+        const auto last = single.ask(R"({"op":"workbench.area.close","area":"only"})");
+        expect(!last.done && last.error.contains("last area")) << last.error;
+    };
+
+    "a card and an area are one editor placed two ways: expanded and collapsed, its state kept"_test = [] {
+        Desk bench;
+        expect(bench.ask(R"({"op":"workbench.area.state","area":"preview","state":{"time":1.5}})").done);
+        expect(bench.ask(R"({"op":"workbench.canvas.collapse","area":"preview","x":100,"y":50})").done);
+        const auto& cards = bench.workbench->layout().canvas.cards;
+        expect(cards.back().id == "preview" && cards.back().state == R"({"time":1.5})" && cards.back().of == "bounce");
+        expect(!std::ranges::contains(ids(bench.workbench->layout()), "preview"));
+        expect(bench.ask(R"({"op":"workbench.canvas.expand","card":"preview","beside":"source","side":"tab"})").done);
+        expect(std::ranges::contains(ids(bench.workbench->layout()), "preview") && mstudio::find_area(const_cast<mstudio::Layout&>(bench.workbench->layout()), "preview")->state == R"({"time":1.5})");
+    };
+
+    "an editor no plugin contributes is refused, with where to look; a malformed layout is refused whole"_test = [] {
+        Desk bench;
+        const auto unknown = bench.ask(R"({"op":"workbench.area.open","editor":"curves"})");
+        expect(!unknown.done && unknown.error.contains("workbench.editors")) << unknown.error;
+        const auto bad = bench.ask(R"({"op":"workbench.layout.set","layout":{"$format":"workbench@1","workbench":{"windows":[{"id":"main","root":{"split":"row","children":[]}}]}}})");
+        expect(!bad.done && bad.error.contains("two children")) << bad.error;
+        const auto missing = bench.ask(R"({"op":"workbench.area.close","area":"nowhere"})");
+        expect(!missing.done && missing.error.contains("no area `nowhere`"));
+    };
+
+    "a participant's selection is their own"_test = [] {
+        Desk ana({openas::Kind::person, "ana", {}});
+        agent::SubjectSession agent_session({ana.workbench.get()}, {.actor = {openas::Kind::agent, "ada", {}}});
+        expect(ana.ask(R"({"op":"workbench.selection.set","addresses":["bounce/objects/ball"]})").done);
+        agent_session.request(R"({"op":"workbench.selection.set","addresses":["bounce/program/0"]})", [](std::string_view) {});
+        expect(ana.workbench->selection("person:ana") == std::vector<std::string>{"bounce/objects/ball"});
+        expect(ana.workbench->selection("agent:ada") == std::vector<std::string>{"bounce/program/0"});
+        expect(ana.ask(R"({"op":"workbench.selection.get","participant":"agent:ada"})").data.contains("bounce/program/0"));
+    };
+
+    "plugins and their settings through the catalog: enabled, listed with their state, a setting typed"_test = [] {
+        Desk bench;
+        const auto enabled = bench.ask(R"({"op":"workbench.plugin.enable","name":"notes"})");
+        expect(enabled.done && enabled.data.contains(R"("state":"enabled")") && enabled.data.contains("workbench.plugin.disable")) << enabled.data;
+        const auto listed = bench.ask(R"({"op":"workbench.plugin.list"})");
+        expect(listed.data.contains(R"("name":"notes")") && listed.data.contains(R"("name":"broken")") == false) << listed.data;
+        const auto refused = bench.ask(R"({"op":"workbench.plugin.enable","name":"greedy"})");
+        expect(!refused.done && refused.error.contains("does no more than it says")) << refused.error;
+        expect(bench.ask(R"({"op":"workbench.settings.get"})").data == R"({"settings":[]})") << "notes declares none";
+    };
+}};

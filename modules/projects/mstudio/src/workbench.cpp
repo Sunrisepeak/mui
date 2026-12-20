@@ -1,0 +1,526 @@
+// mstudio:workbench (workbench.cppm): the workbench's layout, selections, plugins and settings, changed by its catalog.
+module mstudio;
+
+import std;
+import openas;
+import meng.agent;
+import meng.agent.control;
+import mlibs.json;
+import mlibs.hash;
+
+namespace mstudio {
+
+using meng::agent::json_text;
+
+// ── arrange: the layout's tree, changed ──
+
+namespace arrange {
+
+std::optional<Side> parse_side(std::string_view text) noexcept {
+    if (text == "tab") return Side::tab;
+    if (text == "left") return Side::left;
+    if (text == "right") return Side::right;
+    if (text == "top") return Side::top;
+    if (text == "bottom") return Side::bottom;
+    return std::nullopt;
+}
+
+namespace {
+
+// Where an area is: the node that holds it (the area itself, or the tab group it is a tab of), its parent and place.
+struct Found {
+    LayoutNode* node = nullptr;
+    LayoutNode* parent = nullptr;  // none: the window's root
+    std::size_t index = 0;         // in the parent
+    std::optional<std::size_t> tab;
+    Window* window = nullptr;
+};
+
+bool search(LayoutNode& node, LayoutNode* parent, std::size_t index, std::string_view id, Found& found) {
+    if (node.kind == LayoutNode::Kind::area && node.area.id == id) {
+        found.node = &node, found.parent = parent, found.index = index;
+        return true;
+    }
+    if (node.kind == LayoutNode::Kind::tabs) {
+        for (std::size_t tab = 0; tab < node.children.size(); ++tab)
+            if (node.children[tab].area.id == id) {
+                found.node = &node, found.parent = parent, found.index = index, found.tab = tab;
+                return true;
+            }
+        return false;
+    }
+    for (std::size_t child = 0; child < node.children.size(); ++child)
+        if (search(node.children[child], &node, child, id, found)) return true;
+    return false;
+}
+
+std::optional<Found> find(Layout& layout, std::string_view id) {
+    for (Window& window : layout.windows) {
+        Found found;
+        found.window = &window;
+        if (search(window.root, nullptr, 0, id, found)) return found;
+    }
+    return std::nullopt;
+}
+
+LayoutNode area_node(Area area) {
+    LayoutNode node;
+    node.kind = LayoutNode::Kind::area;
+    node.area = std::move(area);
+    return node;
+}
+
+}  // namespace
+
+std::expected<void, std::string> place(Layout& layout, std::string_view beside, Area area, Side side) {
+    auto found = find(layout, beside);
+    if (!found) return std::unexpected(std::format("no area `{}` is here (ask workbench.layout.get)", beside));
+    LayoutNode& target = *found->node;
+    if (side == Side::tab) {
+        if (target.kind == LayoutNode::Kind::tabs) {
+            target.children.push_back(area_node(std::move(area)));
+            target.active = target.children.size() - 1;
+        } else {
+            LayoutNode tabs;
+            tabs.kind = LayoutNode::Kind::tabs;
+            tabs.children = {area_node(target.area), area_node(std::move(area))};
+            tabs.active = 1;
+            target = std::move(tabs);
+        }
+        return {};
+    }
+    const bool row = side == Side::left || side == Side::right;
+    const bool before = side == Side::left || side == Side::top;
+    if (found->parent && found->parent->kind == LayoutNode::Kind::split && found->parent->row == row) {
+        LayoutNode& split = *found->parent;
+        const std::size_t at = found->index;
+        const double share = split.sizes[at] / 2;
+        split.sizes[at] = share;
+        const std::size_t place_at = before ? at : at + 1;
+        split.children.insert(split.children.begin() + static_cast<std::ptrdiff_t>(place_at), area_node(std::move(area)));
+        split.sizes.insert(split.sizes.begin() + static_cast<std::ptrdiff_t>(place_at), share);
+        return {};
+    }
+    LayoutNode split;
+    split.kind = LayoutNode::Kind::split;
+    split.row = row;
+    split.sizes = {1, 1};
+    LayoutNode moved = std::move(target);
+    split.children = before ? std::vector{area_node(std::move(area)), std::move(moved)} : std::vector{std::move(moved), area_node(std::move(area))};
+    target = std::move(split);
+    return {};
+}
+
+std::expected<Area, std::string> take(Layout& layout, std::string_view id) {
+    auto found = find(layout, id);
+    if (!found) return std::unexpected(std::format("no area `{}` is here (ask workbench.layout.get)", id));
+    LayoutNode& node = *found->node;
+    if (found->tab) {
+        Area area = std::move(node.children[*found->tab].area);
+        node.children.erase(node.children.begin() + static_cast<std::ptrdiff_t>(*found->tab));
+        if (node.children.size() == 1) {
+            Area last = std::move(node.children.front().area);
+            node = area_node(std::move(last));
+        } else if (node.active >= node.children.size() || node.active > *found->tab || node.active == *found->tab) {
+            node.active = node.active > 0 && node.active >= *found->tab ? node.active - 1 : 0;
+        }
+        return area;
+    }
+    if (!found->parent) return std::unexpected(std::format("`{}` is its window's last area: switch it to another editor instead", id));
+    Area area = std::move(node.area);
+    LayoutNode& split = *found->parent;
+    split.children.erase(split.children.begin() + static_cast<std::ptrdiff_t>(found->index));
+    split.sizes.erase(split.sizes.begin() + static_cast<std::ptrdiff_t>(found->index));
+    if (split.children.size() == 1) {
+        LayoutNode only = std::move(split.children.front());
+        split = std::move(only);
+    }
+    return area;
+}
+
+}  // namespace arrange
+
+// ── the workbench ──
+
+namespace {
+
+std::string strip(std::string text) {
+    while (!text.empty() && (text.back() == '\n' || text.back() == ' ')) text.pop_back();
+    return text;
+}
+
+std::string strings_json(const std::vector<std::string>& texts) {
+    std::string out = "[";
+    for (const std::string& text : texts) out += std::format("{}{}", out.size() > 1 ? "," : "", json_text(text));
+    return out + "]";
+}
+
+class LayoutSources final : public meng::agent::Sources {
+public:
+    explicit LayoutSources(std::function<Layout&()> layout, std::function<void()> changed) : layout_(std::move(layout)), changed_(std::move(changed)) {}
+    std::map<std::string, std::string> texts() override { return {{"studio.workbench.xdef.json", write_layout(layout_())}}; }
+    std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason) override {
+        const auto text = texts.find("studio.workbench.xdef.json");
+        if (text == texts.end()) return std::unexpected(std::string("a workbench's sources are studio.workbench.xdef.json"));
+        auto read = read_layout(text->second, "studio.workbench.xdef.json");
+        if (!read) return std::unexpected(to_text(read.error()));
+        const bool same = write_layout(*read) == write_layout(layout_());
+        layout_() = std::move(*read);
+        if (!same) changed_();
+        return std::format(R"({{"changed":{}}})", same ? "[]" : R"(["studio.workbench.xdef.json"])");
+    }
+    std::string state() override { return std::format("{:016x}", mlibs::hash::fnv1a(write_layout(layout_()))); }
+
+private:
+    std::function<Layout&()> layout_;
+    std::function<void()> changed_;
+};
+
+}  // namespace
+
+struct Workbench::Impl {
+    Layout project, layout;
+    PluginHost* plugins = nullptr;
+    std::vector<EditorType> builtin;
+    std::map<std::string, std::vector<std::string>> selections;  // by participant
+    std::map<std::string, std::string> settings;                 // `<plugin>.<name>` → its value as JSON, once set
+    std::vector<std::function<void(std::string_view)>> told;
+    std::unique_ptr<LayoutSources> sources;
+
+    void changed(std::string_view operation) {
+        for (const auto& one : told) one(operation);
+    }
+    [[nodiscard]] std::vector<EditorType> editors() const {
+        std::vector<EditorType> out = builtin;
+        for (const PluginEntry* entry : plugins->plugins()) {
+            if (entry->state != PluginState::enabled && entry->state != PluginState::active) continue;
+            for (const EditorContribution& editor : entry->manifest.editors)
+                if (std::ranges::none_of(out, [&](const EditorType& known) { return known.id == editor.id; }))
+                    out.push_back({.id = editor.id, .opens = editor.opens, .plugin = entry->manifest.name});
+        }
+        return out;
+    }
+    [[nodiscard]] std::vector<std::string> editor_ids() const {
+        std::vector<std::string> out;
+        for (const EditorType& type : editors()) out.push_back(type.id);
+        return out;
+    }
+    [[nodiscard]] bool taken(std::string_view id) const {
+        return std::ranges::any_of(areas_of(layout), [&](const Area* area) { return area->id == id; }) ||
+               std::ranges::any_of(layout.canvas.cards, [&](const Card& card) { return card.id == id; });
+    }
+    [[nodiscard]] std::string fresh_id(std::string_view wanted) const {
+        std::string id(wanted);
+        for (int counter = 2; taken(id); ++counter) id = std::format("{}-{}", wanted, counter);
+        return id;
+    }
+    // The settings the enabled plugins declare, with their values (set, or their defaults).
+    [[nodiscard]] std::vector<std::pair<std::string, std::pair<std::string, std::string>>> declared_settings() const {
+        std::vector<std::pair<std::string, std::pair<std::string, std::string>>> out;  // name → (type, value)
+        for (const PluginEntry* entry : plugins->plugins()) {
+            if (entry->state != PluginState::enabled && entry->state != PluginState::active) continue;
+            for (const Setting& setting : entry->manifest.settings) {
+                const std::string name = std::format("{}.{}", entry->manifest.name, setting.name);
+                const auto set = settings.find(name);
+                out.push_back({name, {setting.type, set == settings.end() ? setting.value : set->second}});
+            }
+        }
+        return out;
+    }
+};
+
+Workbench::Workbench(Layout project, PluginHost& plugins) : impl_(std::make_unique<Impl>()) {
+    impl_->project = project;
+    impl_->layout = std::move(project);
+    impl_->plugins = &plugins;
+    impl_->sources = std::make_unique<LayoutSources>([this]() -> Layout& { return impl_->layout; }, [this] { impl_->changed("sources"); });
+}
+Workbench::~Workbench() = default;
+
+void Workbench::add_editor(EditorType type) {
+    std::erase_if(impl_->builtin, [&](const EditorType& known) { return known.id == type.id; });
+    impl_->builtin.push_back(std::move(type));
+}
+std::vector<EditorType> Workbench::editors() const { return impl_->editors(); }
+const Layout& Workbench::layout() const noexcept { return impl_->layout; }
+std::vector<std::string> Workbench::selection(std::string_view participant) const {
+    const auto found = impl_->selections.find(std::string(participant));
+    return found == impl_->selections.end() ? std::vector<std::string>{} : found->second;
+}
+void Workbench::on_change(std::function<void(std::string_view)> told) { impl_->told.push_back(std::move(told)); }
+meng::agent::Sources& Workbench::sources() noexcept { return *impl_->sources; }
+
+std::span<const meng::agent::control::CatalogEntry> Workbench::operations() const noexcept { return catalog::catalog; }
+meng::agent::control::Guide Workbench::guide() const noexcept { return catalog::guide; }
+std::string_view Workbench::listing() const noexcept { return catalog::listing; }
+
+std::uint64_t Workbench::state_hash() const {
+    mlibs::hash::Fnv1a hash;
+    hash.str(write_layout(impl_->layout));
+    for (const auto& [participant, addresses] : impl_->selections) {
+        hash.str(participant);
+        for (const std::string& address : addresses) hash.str(address);
+    }
+    for (const auto& [name, value] : impl_->settings) hash.str(name).str(value);
+    return hash.value();
+}
+
+void Workbench::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
+    Impl& impl = *impl_;
+    const std::string before = strip(write_layout(impl.layout));
+    const auto lookup_ways = meng::agent::way_out("the layout, its areas and cards by id", R"({"op":"workbench.layout.get"})");
+    const auto missing = [&](std::string text) { answer.fail(openas::error_code::not_found, text, openas::exit_code::failed, std::format("[{}]", lookup_ways)); };
+    const auto wrong = [&](std::string text) { answer.fail(openas::error_code::invalid_argument, text); };
+    // A change of the layout: answered with what it made and the request that puts the layout before back.
+    const auto laid = [&](std::string members) {
+        const std::string undo = std::format(R"({{"op":"workbench.layout.set","layout":{}}})", before);
+        answer.data(std::format("{{{}{}\"undo\":{}}}", members, members.empty() ? "" : ",", undo));
+        answer.result();
+        impl.changed(operation);
+    };
+    const auto known_editor = [&](std::string_view editor) -> bool {
+        if (std::ranges::contains(impl.editor_ids(), editor)) return true;
+        wrong(std::format("`{}` is no editor type here: ask workbench.editors (a plugin that contributes it may be disabled)", editor));
+        return false;
+    };
+    const std::string participant = openas::format(request.actor);
+
+    if (operation == "workbench.layout.get") {
+        answer.data(before);
+        return answer.result();
+    }
+    if (operation == "workbench.layout.set") {
+        const auto given = request["layout"];
+        auto read = read_layout(given.dump(), "layout");
+        if (!read) return wrong(to_text(read.error()));
+        if (const auto problems = check_editors(*read, impl.editor_ids()); !problems.empty()) return wrong(to_text(problems));
+        impl.layout = std::move(*read);
+        return laid("");
+    }
+    if (operation == "workbench.layout.reset") {
+        impl.layout = impl.project;
+        return laid("");
+    }
+    if (operation == "workbench.editors") {
+        std::string out = "{\"editors\":[";
+        bool comma = false;
+        for (const EditorType& type : impl.editors()) {
+            out += std::format("{}{{\"id\":{},\"opens\":{},\"plugin\":{}}}", comma ? "," : "", json_text(type.id), strings_json(type.opens), json_text(type.plugin));
+            comma = true;
+        }
+        answer.data(out + "]}");
+        return answer.result();
+    }
+    if (operation == "workbench.area.open" || operation == "workbench.area.move") {
+        const auto side = arrange::parse_side(request["side"].text().value_or("tab"));
+        if (!side) return wrong("`side` is tab, left, right, top or bottom");
+        std::string beside = request["beside"].text().value_or("");
+        Area area;
+        if (operation == "workbench.area.open") {
+            const std::string editor = request["editor"].text().value_or("");
+            if (!known_editor(editor)) return;
+            area = {.id = impl.fresh_id(request["id"].text().value_or(editor)), .editor = editor, .of = request["of"].text().value_or(""), .state = {}};
+        } else {
+            const std::string moved = request["area"].text().value_or("");
+            if (moved == beside) return wrong("an area is not moved beside itself");
+            auto taken = arrange::take(impl.layout, moved);
+            if (!taken) return missing(taken.error());
+            area = std::move(*taken);
+        }
+        if (beside.empty()) {
+            const auto areas = areas_of(impl.layout);
+            if (areas.empty()) return wrong("the layout has no area to open beside: workbench.layout.set first");
+            beside = areas.front()->id;
+        }
+        const std::string id = area.id;
+        if (auto placed = arrange::place(impl.layout, beside, std::move(area), *side); !placed) {
+            (void)read_layout(before, "before").transform([&](Layout restored) { impl.layout = std::move(restored); return 0; });
+            return missing(placed.error());
+        }
+        return laid(std::format("\"area\":{}", json_text(id)));
+    }
+    if (operation == "workbench.area.close") {
+        const std::string id = request["area"].text().value_or("");
+        auto taken = arrange::take(impl.layout, id);
+        if (!taken) return taken.error().contains("last area") ? wrong(taken.error()) : missing(taken.error());
+        return laid(std::format("\"closed\":{}", json_text(id)));
+    }
+    if (operation == "workbench.area.switch" || operation == "workbench.area.state") {
+        const std::string id = request["area"].text().value_or("");
+        Area* area = find_area(impl.layout, id);
+        if (!area) return missing(std::format("no area `{}` is here", id));
+        if (operation == "workbench.area.switch") {
+            const std::string editor = request["editor"].text().value_or("");
+            if (!known_editor(editor)) return;
+            area->editor = editor;
+            area->state.clear();
+            if (const auto of = request["of"].text()) area->of = *of;
+        } else {
+            area->state = request["state"].dump();
+        }
+        return laid(std::format("\"area\":{}", json_text(id)));
+    }
+    if (operation == "workbench.canvas.place") {
+        const std::string editor = request["editor"].text().value_or("");
+        if (!known_editor(editor)) return;
+        Card card{.id = impl.fresh_id(request["id"].text().value_or(std::format("{}-card", editor))), .editor = editor, .of = request["of"].text().value_or(""), .state = {}};
+        card.x = request["x"].number().value_or(0);
+        card.y = request["y"].number().value_or(0);
+        card.w = request["w"].number().value_or(card.w);
+        card.h = request["h"].number().value_or(card.h);
+        if (!(card.w > 0 && card.h > 0)) return wrong("a card's width and height are more than 0");
+        const std::string id = card.id;
+        impl.layout.canvas.cards.push_back(std::move(card));
+        return laid(std::format("\"card\":{}", json_text(id)));
+    }
+    if (operation == "workbench.canvas.move" || operation == "workbench.canvas.remove" || operation == "workbench.canvas.expand") {
+        const std::string id = request["card"].text().value_or("");
+        auto& cards = impl.layout.canvas.cards;
+        const auto card = std::ranges::find(cards, id, &Card::id);
+        if (card == cards.end()) return missing(std::format("no card `{}` is on the canvas", id));
+        if (operation == "workbench.canvas.move") {
+            card->x = request["x"].number().value_or(card->x);
+            card->y = request["y"].number().value_or(card->y);
+            card->w = request["w"].number().value_or(card->w);
+            card->h = request["h"].number().value_or(card->h);
+            if (!(card->w > 0 && card->h > 0)) return wrong("a card's width and height are more than 0");
+            return laid(std::format("\"card\":{}", json_text(id)));
+        }
+        if (operation == "workbench.canvas.remove") {
+            cards.erase(card);
+            return laid(std::format("\"removed\":{}", json_text(id)));
+        }
+        // Expanded: the same editor and its state, placed in the window as an area.
+        const auto side = arrange::parse_side(request["side"].text().value_or("right"));
+        if (!side) return wrong("`side` is tab, left, right, top or bottom");
+        std::string beside = request["beside"].text().value_or("");
+        const auto areas = areas_of(impl.layout);
+        if (beside.empty() && !areas.empty()) beside = areas.front()->id;
+        Area area{.id = card->id, .editor = card->editor, .of = card->of, .state = card->state};
+        cards.erase(card);
+        if (auto placed = arrange::place(impl.layout, beside, std::move(area), *side); !placed) {
+            (void)read_layout(before, "before").transform([&](Layout restored) { impl.layout = std::move(restored); return 0; });
+            return missing(placed.error());
+        }
+        return laid(std::format("\"area\":{}", json_text(id)));
+    }
+    if (operation == "workbench.canvas.collapse") {
+        const std::string id = request["area"].text().value_or("");
+        auto taken = arrange::take(impl.layout, id);
+        if (!taken) return taken.error().contains("last area") ? wrong(taken.error()) : missing(taken.error());
+        Card card{.id = taken->id, .editor = taken->editor, .of = taken->of, .state = taken->state};
+        card.x = request["x"].number().value_or(0);
+        card.y = request["y"].number().value_or(0);
+        impl.layout.canvas.cards.push_back(std::move(card));
+        return laid(std::format("\"card\":{}", json_text(id)));
+    }
+    if (operation == "workbench.canvas.view") {
+        Canvas& canvas = impl.layout.canvas;
+        const std::string undo = std::format(R"({{"op":"workbench.canvas.view","x":{},"y":{},"zoom":{}}})", canvas.x, canvas.y, canvas.zoom);
+        const double zoom = request["zoom"].number().value_or(canvas.zoom);
+        if (!(zoom > 0)) return wrong("the zoom is more than 0");
+        canvas.x = request["x"].number().value_or(canvas.x);
+        canvas.y = request["y"].number().value_or(canvas.y);
+        canvas.zoom = zoom;
+        answer.data(std::format(R"({{"x":{},"y":{},"zoom":{},"undo":{}}})", canvas.x, canvas.y, canvas.zoom, undo));
+        answer.result();
+        return impl.changed(operation);
+    }
+    if (operation == "workbench.selection.get") {
+        const std::string whose = request["participant"].text().value_or(participant);
+        answer.data(std::format(R"({{"participant":{},"addresses":{}}})", json_text(whose), strings_json(selection(whose))));
+        return answer.result();
+    }
+    if (operation == "workbench.selection.set") {
+        std::vector<std::string> addresses;
+        for (const auto& item : request["addresses"].items()) {
+            if (!item.is_string()) return wrong("`addresses` is a list of addresses, as tree gives them");
+            addresses.push_back(*item.text());
+        }
+        const std::string undo = std::format(R"({{"op":"workbench.selection.set","addresses":{}}})", strings_json(selection(participant)));
+        impl.selections[participant] = addresses;
+        answer.data(std::format(R"({{"participant":{},"addresses":{},"undo":{}}})", json_text(participant), strings_json(addresses), undo));
+        answer.result();
+        return impl.changed(operation);
+    }
+    if (operation == "workbench.plugin.list") {
+        std::string out = "{\"plugins\":[";
+        bool comma = false;
+        for (const PluginEntry* entry : impl.plugins->plugins()) {
+            out += std::format("{}{{\"name\":{},\"version\":{},\"role\":{},\"tier\":{},\"state\":{},\"code\":\"{:016x}\"{}}}", comma ? "," : "", json_text(entry->manifest.name),
+                               json_text(version_text(entry->manifest.version)), json_text(role_name(entry->manifest.role)), json_text(tier_name(entry->manifest.tier)),
+                               json_text(state_name(entry->state)), entry->code, entry->why.empty() ? std::string() : std::format(",\"why\":{}", json_text(entry->why)));
+            comma = true;
+        }
+        answer.data(out + "]}");
+        return answer.result();
+    }
+    if (operation == "workbench.plugin.describe" || operation == "workbench.plugin.enable" || operation == "workbench.plugin.disable" ||
+        operation == "workbench.plugin.reload") {
+        const std::string name = request["name"].text().value_or("");
+        const PluginEntry* entry = impl.plugins->find(name);
+        if (!entry)
+            return answer.fail(openas::error_code::not_found, std::format("no plugin `{}` is here", name), openas::exit_code::failed,
+                               std::format("[{}]", meng::agent::way_out("the plugins here", R"({"op":"workbench.plugin.list"})")));
+        if (operation == "workbench.plugin.describe") {
+            const Manifest& manifest = entry->manifest;
+            std::string editors;
+            for (const EditorContribution& editor : manifest.editors) editors += std::format("{}{{\"id\":{},\"opens\":{}}}", editors.empty() ? "" : ",", json_text(editor.id), strings_json(editor.opens));
+            answer.data(std::format(R"({{"name":{},"version":{},"role":{},"tier":{},"base":{},"design":{},"state":{},"effects":{},"editors":[{}],"kinds":{},"operations":{},"code":"{:016x}"}})",
+                                    json_text(manifest.name), json_text(version_text(manifest.version)), json_text(role_name(manifest.role)), json_text(tier_name(manifest.tier)),
+                                    json_text(manifest.base), json_text(manifest.design), json_text(state_name(entry->state)), strings_json(manifest.effects), editors,
+                                    strings_json(manifest.kinds), strings_json(manifest.operations), entry->code));
+            return answer.result();
+        }
+        const PluginState was = entry->state;
+        std::expected<void, std::string> done;
+        std::string undo = "null";
+        if (operation == "workbench.plugin.enable") {
+            done = impl.plugins->enable(name);
+            if (was == PluginState::found) undo = std::format(R"({{"op":"workbench.plugin.disable","name":{}}})", json_text(name));
+        } else if (operation == "workbench.plugin.disable") {
+            done = impl.plugins->disable(name);
+            if (was == PluginState::enabled || was == PluginState::active) undo = std::format(R"({{"op":"workbench.plugin.enable","name":{}}})", json_text(name));
+        } else {
+            done = impl.plugins->reload(name);
+        }
+        if (!done) return answer.fail(openas::error_code::failed, done.error());
+        answer.data(std::format(R"({{"name":{},"state":{},"undo":{}}})", json_text(name), json_text(state_name(impl.plugins->find(name)->state)), undo));
+        answer.result();
+        return impl.changed(operation);
+    }
+    if (operation == "workbench.settings.get") {
+        const auto wanted = request["name"].text();
+        std::string out = "{\"settings\":[";
+        bool comma = false;
+        for (const auto& [name, typed] : impl.declared_settings()) {
+            if (wanted && *wanted != name) continue;
+            out += std::format("{}{{\"name\":{},\"type\":{},\"value\":{}}}", comma ? "," : "", json_text(name), json_text(typed.first), typed.second);
+            comma = true;
+        }
+        answer.data(out + "]}");
+        return answer.result();
+    }
+    if (operation == "workbench.settings.set") {
+        const std::string name = request["name"].text().value_or("");
+        const auto settings = impl.declared_settings();
+        const auto setting = std::ranges::find(settings, name, &std::pair<std::string, std::pair<std::string, std::string>>::first);
+        if (setting == settings.end()) return missing(std::format("no setting `{}` is here: ask workbench.settings.get", name));
+        const auto value = request["value"];
+        const std::string& type = setting->second.first;
+        const bool fits = type == "boolean" ? value.is_boolean()
+                          : type == "integer" ? value.is_integer()
+                          : type == "number" || type == "duration" ? value.is_number() && (type != "duration" || *value.number() >= 0)
+                          : type == "text" || type == "color" || type == "choice" || type == "reference" ? value.is_string()
+                                                                                                    : true;
+        if (!fits) return wrong(std::format("`{}` is a {}: {} is not one", name, type, value.dump()));
+        const std::string undo = std::format(R"({{"op":"workbench.settings.set","name":{},"value":{}}})", json_text(name), setting->second.second);
+        impl.settings[name] = value.dump();
+        answer.data(std::format(R"({{"name":{},"value":{},"undo":{}}})", json_text(name), value.dump(), undo));
+        answer.result();
+        return impl.changed(operation);
+    }
+    answer.fail(openas::error_code::not_found, std::format("`{}` is not served here", operation));
+}
+
+}  // namespace mstudio

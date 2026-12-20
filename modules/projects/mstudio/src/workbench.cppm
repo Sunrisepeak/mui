@@ -1,0 +1,73 @@
+// mstudio:workbench — the workbench as a subject (the design 2026-12-20 §8, §11.2, the plan's S4): its layout — windows
+// of areas, the canvas and its cards —, each participant's selection, the plugins and the settings, changed only by
+// the operations of its catalog (`workbench.*`, workbench.ops.xdef.ts), whoever sends them: a person's gesture in the
+// workbench's window is the same request an agent sends. Every change answers with `undo`, the request that takes it
+// back; the layout is also sources (`studio.workbench.xdef.json`), so a design's history keeps it with the domains'.
+//
+// It draws nothing: the window that shows it, and its editors, are omui's (modules/editors, the `mstudio` command).
+export module mstudio:workbench;
+
+import std;
+import meng.agent;
+import meng.agent.control;
+import :plugin;
+import :layout;
+import :host;
+
+export namespace mstudio {
+
+// An editor type the workbench knows: its id, the kinds of data it opens, and whose it is (empty: built in).
+struct EditorType {
+    std::string id;
+    std::vector<std::string> opens;
+    std::string plugin;
+};
+
+class Workbench final : public meng::agent::Subject {
+public:
+    // Over a project's layout (what `workbench.layout.reset` goes back to) and the host of its plugins (kept by
+    // reference: it outlives the workbench).
+    Workbench(Layout project, PluginHost& plugins);
+    ~Workbench() override;
+    Workbench(const Workbench&) = delete;
+    Workbench& operator=(const Workbench&) = delete;
+
+    // A built-in editor type (the generic editors register theirs).
+    void add_editor(EditorType type);
+    // Built in, then the enabled plugins' contributions.
+    [[nodiscard]] std::vector<EditorType> editors() const;
+    [[nodiscard]] const Layout& layout() const noexcept;
+    // What a participant holds selected (an actor as openas writes it).
+    [[nodiscard]] std::vector<std::string> selection(std::string_view participant) const;
+    // Told after each change, with the operation that made it: what draws the workbench draws it again.
+    void on_change(std::function<void(std::string_view operation)> told);
+    // The layout as a design's sources: `studio.workbench.xdef.json`.
+    [[nodiscard]] meng::agent::Sources& sources() noexcept;
+
+    [[nodiscard]] std::string_view name() const noexcept override { return "workbench"; }
+    [[nodiscard]] std::string_view interface_name() const noexcept override { return workbench_interface; }
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override { return {.observation = true, .control = true}; }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
+    [[nodiscard]] std::string_view listing() const noexcept override;
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+
+    struct Impl;
+
+private:
+    std::unique_ptr<Impl> impl_;
+};
+
+// The layout's tree, changed (what the operations do, for any client that edits a layout).
+namespace arrange {
+enum class Side : std::uint8_t { tab, left, right, top, bottom };
+[[nodiscard]] std::optional<Side> parse_side(std::string_view text) noexcept;
+// `area` placed beside the area `beside`: with it as a tab, or split on a side. Error: no such area.
+[[nodiscard]] std::expected<void, std::string> place(Layout& layout, std::string_view beside, Area area, Side side);
+// The area `id` taken out (a tab group or a split left with one takes its place). Error: no such area, or it is
+// its window's last.
+[[nodiscard]] std::expected<Area, std::string> take(Layout& layout, std::string_view id);
+}  // namespace arrange
+
+}  // namespace mstudio

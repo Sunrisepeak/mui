@@ -4,6 +4,58 @@ export import :layout;
 export import :declared;
 export import :script;
 export import :host;
+export import :workbench;
+export import :catalog;
+== mstudio:catalog
+namespace mstudio::catalog {
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_layout_set{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_workbench_area_open{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_area_close{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_area_switch{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_area_move{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workbench_area_state{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_workbench_canvas_place{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_workbench_canvas_move{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_canvas_remove{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_canvas_view{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_canvas_expand{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_canvas_collapse{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_selection_get{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_selection_set{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_plugin_describe{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_plugin_enable{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_plugin_disable{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_plugin_reload{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_settings_get{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workbench_settings_set{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_layout_get{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_layout_set{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_area_open{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_area_close{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_area_switch{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_area_move{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_area_state{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_place{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_move{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_remove{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_view{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_expand{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_collapse{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_editors{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_selection_set{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_describe{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_enable{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_disable{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_reload{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_settings_set{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 24> catalog{…};
+  inline constexpr std::array<std::string_view, 3> steps_lay_out_the_workbench{…};
+  inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace mstudio::catalog {
+  inline constexpr std::string_view listing{…};
+}
 == mstudio:declared
 namespace mstudio {
   inline constexpr std::string_view define_name = "mstudio/define";
@@ -188,4 +240,39 @@ namespace mstudio {
     struct Impl;
   };
   inline constexpr std::string_view plugin_module = "mstudio/plugin";
+}
+== mstudio:workbench
+namespace mstudio {
+  struct EditorType {
+    std::string id;
+    std::vector<std::string> opens;
+    std::string plugin;
+  };
+  class Workbench final : public meng::agent::Subject {
+    Workbench(Layout project, PluginHost& plugins);
+    ~Workbench() override;
+    Workbench(const Workbench&) = delete;
+    Workbench& operator=(const Workbench&) = delete;
+    void add_editor(EditorType type);
+    [[nodiscard]] std::vector<EditorType> editors() const;
+    [[nodiscard]] const Layout& layout() const noexcept;
+    [[nodiscard]] std::vector<std::string> selection(std::string_view participant) const;
+    void on_change(std::function<void(std::string_view operation)> told);
+    [[nodiscard]] meng::agent::Sources& sources() noexcept;
+    [[nodiscard]] std::string_view name() const noexcept override;
+    [[nodiscard]] std::string_view interface_name() const noexcept override;
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
+    [[nodiscard]] std::string_view listing() const noexcept override;
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+    struct Impl;
+  };
+  namespace arrange {
+    enum class Side : std::uint8_t { tab, left, right, top, bottom };
+    [[nodiscard]] std::optional<Side> parse_side(std::string_view text) noexcept;
+    [[nodiscard]] std::expected<void, std::string> place(Layout& layout, std::string_view beside, Area area, Side side);
+    [[nodiscard]] std::expected<Area, std::string> take(Layout& layout, std::string_view id);
+  }
 }

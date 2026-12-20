@@ -1,0 +1,136 @@
+// The workbench's operations (the design 2026-12-20 §11.2, the plan's S4): Meng Studio's own catalog, the subject
+// `workbench` — the layout, areas and the canvas's cards, what each participant selects and looks at, the plugins,
+// the settings. A person's gesture in the workbench and an agent's request are the same operations, decided and
+// recorded alike; every change answers with the request that takes it back (`undo`). ops-gen makes the table
+// (src/catalog/catalog.cppm) and the listings (workbench.ops.json, workbench.ops.md). Effects are openas's.
+import { defineOps } from "mlibs/define";
+
+export default defineOps({
+  product: "workbench",
+  module: "mstudio",
+  namespace: "mstudio::catalog",
+  doc: "Meng Studio's workbench: its layout (windows of areas, each an editor of a type, and the canvas with its cards), each participant's selection and view, the plugins and the settings. Every editor is a plugin; every change of the workbench is one of these operations, made by a person's gesture or an agent's request alike, and answers with `undo`: the request that takes it back.",
+  generated: "src/catalog",
+  operations: [
+    { name: "workbench.layout.get", effect: "read", summary: "The layout as it is: windows of splits, tab groups and areas (each an editor of a type, what it shows and its state), the home, the canvas's cards and view", result: "json" },
+    {
+      name: "workbench.layout.set", effect: "reversible", summary: "Put a whole layout in place (its snapshot, `workbench@1`), each editor a type known here", result: "json", cost: "frame",
+      params: [{ name: "layout", type: "json", doc: "{\"$format\":\"workbench@1\",\"workbench\":{…}}, as workbench.layout.get answers it" }],
+      undo: "the answer's `undo`: workbench.layout.set with the layout before",
+      examples: [{ op: "workbench.layout.set", layout: { $format: "workbench@1", workbench: { home: "canvas", windows: [{ id: "main", root: { area: "outline", editor: "outline" } }] } } }],
+    },
+    { name: "workbench.layout.reset", effect: "reversible", summary: "The project's layout again, without what was laid over it", result: "json", cost: "frame", undo: "the answer's `undo`" },
+    {
+      name: "workbench.area.open", effect: "reversible", summary: "Open an editor in an area: as a tab beside an area, or split beside it on one side", result: "json", cost: "frame",
+      params: [
+        { name: "editor", type: "string", doc: "an editor type, as workbench.editors lists them" },
+        { name: "of", type: "string", doc: "what it shows: a node's address or a document", optional: true },
+        { name: "beside", type: "string", doc: "the area it goes beside (none: the first area of the main window)", optional: true },
+        { name: "side", type: "string", doc: "tab (with it), or a side to split on", values: ["tab", "left", "right", "top", "bottom"], optional: true },
+        { name: "id", type: "string", doc: "its id (none: one is made from the editor's)", optional: true },
+      ],
+      undo: "workbench.area.close of the answer's `area`",
+      examples: [{ op: "workbench.area.open", editor: "properties", of: "bounce/objects/ball", side: "right" }],
+    },
+    {
+      name: "workbench.area.close", effect: "reversible", summary: "Close an area; a split or a tab group left with one takes its place", result: "json", cost: "frame",
+      params: [{ name: "area", type: "string", doc: "the area's id" }], undo: "the answer's `undo`", examples: [{ op: "workbench.area.close", area: "properties" }],
+    },
+    {
+      name: "workbench.area.switch", effect: "reversible", summary: "Make an area another type of editor, keeping where it is (Blender's editor switch)", result: "json", cost: "frame",
+      params: [{ name: "area", type: "string" }, { name: "editor", type: "string", doc: "an editor type" }, { name: "of", type: "string", optional: true }],
+      undo: "the answer's `undo`", examples: [{ op: "workbench.area.switch", area: "preview", editor: "timeline" }],
+    },
+    {
+      name: "workbench.area.move", effect: "reversible", summary: "Move an area beside another: as a tab with it, or split on a side", result: "json", cost: "frame",
+      params: [{ name: "area", type: "string" }, { name: "beside", type: "string" }, { name: "side", type: "string", values: ["tab", "left", "right", "top", "bottom"], optional: true }],
+      undo: "the answer's `undo`", examples: [{ op: "workbench.area.move", area: "properties", beside: "outline", side: "bottom" }],
+    },
+    {
+      name: "workbench.area.state", effect: "reversible", summary: "Set an area's editor state (what it keeps: a scroll, a time, an expanded node)", result: "json", cost: "instant",
+      params: [{ name: "area", type: "string" }, { name: "state", type: "json" }],
+      undo: "the answer's `undo`", examples: [{ op: "workbench.area.state", area: "preview", state: { time: 0.5 } }],
+    },
+    {
+      name: "workbench.canvas.place", effect: "reversible", summary: "Place a card on the canvas: an editor of a type showing something, where and how large", result: "json", cost: "frame",
+      params: [
+        { name: "editor", type: "string" }, { name: "of", type: "string", optional: true },
+        { name: "x", type: "number", optional: true }, { name: "y", type: "number", optional: true }, { name: "w", type: "number", optional: true }, { name: "h", type: "number", optional: true },
+        { name: "id", type: "string", optional: true },
+      ],
+      undo: "workbench.canvas.remove of the answer's `card`", examples: [{ op: "workbench.canvas.place", editor: "preview", of: "bounce", x: 0, y: 0, w: 480, h: 320 }],
+    },
+    {
+      name: "workbench.canvas.move", effect: "reversible", summary: "Move or resize a card", result: "json", cost: "instant",
+      params: [{ name: "card", type: "string" }, { name: "x", type: "number", optional: true }, { name: "y", type: "number", optional: true }, { name: "w", type: "number", optional: true }, { name: "h", type: "number", optional: true }],
+      undo: "the answer's `undo`", examples: [{ op: "workbench.canvas.move", card: "bounce-card", x: 600 }],
+    },
+    {
+      name: "workbench.canvas.remove", effect: "reversible", summary: "Take a card off the canvas", result: "json", cost: "instant",
+      params: [{ name: "card", type: "string" }], undo: "the answer's `undo`", examples: [{ op: "workbench.canvas.remove", card: "bounce-card" }],
+    },
+    {
+      name: "workbench.canvas.view", effect: "reversible", summary: "Where the canvas looks and how near: its top left point and zoom", result: "json", cost: "instant",
+      params: [{ name: "x", type: "number", optional: true }, { name: "y", type: "number", optional: true }, { name: "zoom", type: "number", optional: true }],
+      undo: "the answer's `undo`", examples: [{ op: "workbench.canvas.view", zoom: 2 }],
+    },
+    {
+      name: "workbench.canvas.expand", effect: "reversible", summary: "A card becomes an area — the same editor and its state, placed in the window — and leaves the canvas", result: "json", cost: "frame",
+      params: [{ name: "card", type: "string" }, { name: "beside", type: "string", optional: true }, { name: "side", type: "string", values: ["tab", "left", "right", "top", "bottom"], optional: true }],
+      undo: "the answer's `undo`", examples: [{ op: "workbench.canvas.expand", card: "bounce-card", side: "right" }],
+    },
+    {
+      name: "workbench.canvas.collapse", effect: "reversible", summary: "An area becomes a card on the canvas — the same editor and its state — and leaves the window", result: "json", cost: "frame",
+      params: [{ name: "area", type: "string" }, { name: "x", type: "number", optional: true }, { name: "y", type: "number", optional: true }],
+      undo: "the answer's `undo`", examples: [{ op: "workbench.canvas.collapse", area: "preview", x: 0, y: 400 }],
+    },
+    { name: "workbench.editors", effect: "read", summary: "The editor types here: built in and contributed by enabled plugins, each with the kinds it opens", result: "json" },
+    {
+      name: "workbench.selection.get", effect: "read", summary: "A participant's selection: the addresses it holds (none: your own)", result: "json",
+      params: [{ name: "participant", type: "string", doc: "whose: an actor as openas writes it (none: yours)", optional: true }],
+    },
+    {
+      name: "workbench.selection.set", effect: "reversible", summary: "Your selection: the addresses you hold (each participant has one of their own)", result: "json", cost: "instant",
+      params: [{ name: "addresses", type: "json", doc: "a list of addresses, as tree gives them" }],
+      undo: "the answer's `undo`", examples: [{ op: "workbench.selection.set", addresses: ["bounce/objects/ball"] }],
+    },
+    { name: "workbench.plugin.list", effect: "read", summary: "The plugins here: each one's name, version, role, tier, state, why it is refused or failed, its code's hash", result: "json" },
+    {
+      name: "workbench.plugin.describe", effect: "read", summary: "One plugin whole: its manifest, its contributions and effects, its state", result: "json",
+      params: [{ name: "name", type: "string" }], examples: [{ op: "workbench.plugin.describe", name: "notes" }],
+    },
+    {
+      name: "workbench.plugin.enable", effect: "reversible", summary: "Enable a plugin: checked against this host and its requirements, activated by what names it", result: "json", cost: "bounded",
+      params: [{ name: "name", type: "string" }], undo: "workbench.plugin.disable", examples: [{ op: "workbench.plugin.enable", name: "notes" }],
+    },
+    {
+      name: "workbench.plugin.disable", effect: "reversible", summary: "Disable a plugin, and those that require it", result: "json", cost: "bounded",
+      params: [{ name: "name", type: "string" }], undo: "workbench.plugin.enable", examples: [{ op: "workbench.plugin.disable", name: "notes" }],
+    },
+    {
+      name: "workbench.plugin.reload", effect: "reversible", summary: "Read a plugin again from where it was found and serve its change at once", result: "json", cost: "bounded",
+      params: [{ name: "name", type: "string" }], undo: "none: what it reads is its files; their history takes it back", examples: [{ op: "workbench.plugin.reload", name: "notes" }],
+    },
+    {
+      name: "workbench.settings.get", effect: "read", summary: "The settings: each plugin's typed settings with their values (`<plugin>.<name>`)", result: "json",
+      params: [{ name: "name", type: "string", optional: true }],
+    },
+    {
+      name: "workbench.settings.set", effect: "reversible", summary: "Set a setting to a value of its type", result: "json", cost: "instant",
+      params: [{ name: "name", type: "string", doc: "<plugin>.<setting>" }, { name: "value", type: "json" }],
+      undo: "the answer's `undo`", examples: [{ op: "workbench.settings.set", name: "animation.timeline.snap", value: 0.0333 }],
+    },
+  ],
+  tasks: [
+    {
+      name: "lay-out-the-workbench",
+      summary: "See the layout, open a properties editor beside the preview, and take it back",
+      doc: "workbench.layout.get shows the areas and cards by id; an area or a card is addressed by its id wherever it is. Each change answers `undo`, the request that takes it back: send it as it is.",
+      steps: [
+        { op: "workbench.layout.get" },
+        { op: "workbench.editors" },
+        { op: "workbench.area.open", editor: "properties", side: "right" },
+      ],
+    },
+  ],
+});

@@ -26,7 +26,7 @@ modules = { "mstudio/define" = ["plugin", "workbench"] }
 kind = "lib"
 
 [build]
-sources = ["src/*.cppm", "src/*.cpp", "src/native/quickjs/*.cpp"]  # native/: the one unit that speaks QuickJS (D-83)
+sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm", "src/native/quickjs/*.cpp"]  # native/: the one unit that speaks QuickJS (D-83)
 
 [dependencies]
 meng.agent     = { path = "../magent" }

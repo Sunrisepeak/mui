@@ -379,6 +379,12 @@ std::expected<agent::DesignTime, std::string> Documents::time(std::string_view a
 
 std::vector<std::string> Documents::formats() const { return {std::string(agent::rgba8)}; }
 
+std::optional<agent::Design::Place> Documents::place_of(const agent::Request& request) const {
+    const auto node = request["node"].text();
+    if (!node || request.op == "document.insert") return std::nullopt;
+    return Place{.address = *node, .property = request["property"].text().value_or("")};
+}
+
 std::expected<agent::Picture, std::string> Documents::preview(const agent::PreviewAsk& ask) {
     if (ask.at.empty()) return std::unexpected(std::string("a directory draws a document at a time: `at` names one (ask `tree`)"));
     const Address split_address = split(ask.at);
@@ -412,6 +418,14 @@ std::expected<std::vector<std::string>, std::string> Documents::at(std::string_v
     for (const Governing& governing : (*studio)->at(seconds(time), id)) out.push_back(address_of(split_address.document, governing.where));
     return out;
 }
+
+namespace {
+// The pointer an insert's answer names (`said`'s "pointer").
+std::string edit_pointer_of(std::string_view said) {
+    auto parsed = mlibs::json::Document::parse(said, "said");
+    return parsed ? parsed->root()["pointer"].text().value_or("") : std::string();
+}
+}  // namespace
 
 void Documents::change(std::string_view operation, const agent::Request& request, agent::Answer& answer) {
     const auto refuse = [&](std::string_view text) { answer.fail(openas::error_code::invalid_argument, text); };
@@ -515,6 +529,29 @@ void Documents::change(std::string_view operation, const agent::Request& request
     if (*changed != *text)
         if (auto written = mcpplibs::os::fs::write_atomic(*path, *changed); !written)
             return answer.fail(openas::error_code::failed, std::format("{}: {}", file, written.error().message()));
+    // What changed, by address (H3), and the request that takes it back: the book of changes keeps both.
+    const std::string where = node ? *node : stem_of(file);
+    const auto in_file = [&](std::string_view at) { return std::format(R"("file":{},"pointer":{})", agent::json_text(file), agent::json_text(at)); };
+    const auto parent_of = [](std::string_view at) { return std::string(at.substr(0, at.rfind('/'))); };
+    const auto index_of = [](std::string_view at) { return std::string(at.substr(at.rfind('/') + 1)); };
+    if (operation == "document.set") {
+        answer.changed(where, node ? request["property"].text().value_or("") : pointer, "set", request["value"].dump());
+        answer.undo(std::format(R"({{"op":"document.set",{},"value":{}}})", in_file(pointer), before));
+    } else if (operation == "document.insert") {
+        const std::string at = edit_pointer_of(said);
+        answer.changed(where, {}, "insert");
+        answer.undo(std::format(R"({{"op":"document.remove",{}}})", in_file(at)));
+    } else if (operation == "document.remove") {
+        answer.changed(where, {}, "remove");
+        answer.undo(std::format(R"({{"op":"document.insert","file":{},"pointer":{},"index":{},"value":{}}})", agent::json_text(file), agent::json_text(parent_of(pointer)),
+                                index_of(pointer), before));
+    } else if (operation == "document.move") {
+        auto moved = mlibs::json::Document::parse(said, "said");
+        const std::string to = moved ? moved->root()["to"].text().value_or("") : std::string();
+        const std::int64_t index = moved ? moved->root()["index"].integer().value_or(0) : 0;
+        answer.changed(where, {}, "move");
+        answer.undo(std::format(R"({{"op":"document.move",{},"to":{},"index":{}}})", in_file(std::format("{}/{}", to, index)), agent::json_text(parent_of(pointer)), index_of(pointer)));
+    }
     answer.data(said);
     answer.result();
 }

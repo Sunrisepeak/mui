@@ -231,6 +231,8 @@ public:
     [[nodiscard]] std::vector<std::string> formats() const override;
     [[nodiscard]] std::expected<meng::agent::Picture, std::string> preview(const meng::agent::PreviewAsk& ask) override;
     [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
+    // The place a document.* request writes: its `node` and `property` (a file and a pointer: none).
+    [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override;
 
     struct Held;
 

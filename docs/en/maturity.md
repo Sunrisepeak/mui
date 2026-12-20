@@ -23,7 +23,7 @@ A capability below its package's label is marked in its project's feature table 
 | examples | 11 | 0 | 0 |
 | magent | 4 | 0 | 0 |
 | build plugins (mcpp) | 1 | 0 | 0 |
-| mstudio | 2 | 4 | 1 |
+| mstudio | 2 | 5 | 1 |
 | oweb | 0 | 5 | 0 |
 | works (showcase) | 0 | 11 | 5 |
 | site | 0 | 2 | 0 |
@@ -231,6 +231,7 @@ A capability below its package's label is marked in its project's feature table 
 
 | Package | Directory | Label |
 |---|---|---|
+| `mstudio` | [modules/projects/mstudio](../../modules/projects/mstudio) | preview |
 | `mstudio.designer` | [modules/projects/mstudio/designer](../../modules/projects/mstudio/designer) | preview |
 | `mstudio.workspace` | [modules/projects/mstudio/workspace](../../modules/projects/mstudio/workspace) | experimental |
 | `mstudio.cli` | [modules/projects/mstudio/tools/cli](../../modules/projects/mstudio/tools/cli) | preview |

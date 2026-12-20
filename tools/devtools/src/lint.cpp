@@ -42,7 +42,7 @@ constexpr Rule all_rules[]{
     {"macros", "no #define in our sources (spec/include/openmui.h is the one exception)"},
     {"headers", "no header files but openmui.h; #include only in native/ units"},
     {"platform", "no operating-system header, environment or process access: through mcpplibs.os"},
-    {"thirdparty", "a wrapped C library (mcpplibs.mwrap.*) only in a native/ unit (D-83)"},
+    {"thirdparty", "a wrapped C library (mcpplibs.mwrap.*) only in a native/ unit (D-83); no third-party header, no compat.* in a manifest, one wrap a library (D-355)"},
     {"legacy-import", "no removed forwarder, Lua or Python binding, omui:: alias of another owner, or the engine's old name (D-106, D-138, D-234)"},
     {"testing", "mlibs.testing only in test programs (tests/)"},
     {"cmdline", "a program's command line declared with mcpplibs.cmdline, never scanned by hand (D-56)"},
@@ -359,6 +359,28 @@ struct Patterns {
         R"(\bstd::(exp|exp2|expm1|log|log2|log10|log1p|pow|sin|cos|tan|asin|acos|atan|atan2|sinh|cosh|tanh|cbrt|hypot|lerp)\s*\()"};
 };
 
+// Whether a header may be included (in a native/ unit, the headers rule says): the standard library's (C++'s names
+// have no suffix, C's are the standard's), the compiler's intrinsics and a platform's SDK — never a third-party
+// library's, which is a module (D-355). openmui.h is the repository's own.
+bool own_or_platform_header(std::string_view header) {
+    static constexpr std::array<std::string_view, 24> c_standard{
+        "assert.h", "complex.h", "ctype.h", "errno.h", "fenv.h", "float.h", "inttypes.h", "iso646.h", "limits.h", "locale.h", "math.h", "setjmp.h",
+        "signal.h", "stdalign.h", "stdarg.h", "stdbool.h", "stddef.h", "stdint.h", "stdio.h", "stdlib.h", "string.h", "time.h", "uchar.h", "wchar.h"};
+    static constexpr std::array<std::string_view, 18> intrinsics{
+        "immintrin.h", "x86intrin.h", "xmmintrin.h", "emmintrin.h", "pmmintrin.h", "tmmintrin.h", "smmintrin.h", "nmmintrin.h", "wmmintrin.h",
+        "avxintrin.h", "intrin.h", "cpuid.h", "arm_neon.h", "arm_acle.h", "arm_sve.h", "wasm_simd128.h", "sys/auxv.h", "x86gprintrin.h"};
+    static constexpr std::array<std::string_view, 16> platform_prefixes{
+        "android/", "emscripten/", "sys/", "mach/", "linux/", "CoreFoundation/", "CoreGraphics/", "Cocoa/", "AppKit/", "UIKit/", "Foundation/",
+        "objc/", "Metal/", "QuartzCore/", "IOKit/", "ApplicationServices/"};
+    static constexpr std::array<std::string_view, 14> platform_headers{
+        "jni.h", "emscripten.h", "windows.h", "winsock2.h", "winsock.h", "ws2tcpip.h", "shellapi.h", "shlobj.h", "dwmapi.h", "unistd.h", "pthread.h",
+        "dlfcn.h", "fcntl.h", "poll.h"};
+    if (header == "openmui.h") return true;
+    if (!header.contains('.') && !header.contains('/')) return true;  // <string>, <cstdio>
+    if (std::ranges::contains(c_standard, header) || std::ranges::contains(intrinsics, header) || std::ranges::contains(platform_headers, header)) return true;
+    return std::ranges::any_of(platform_prefixes, [&](std::string_view prefix) { return header.starts_with(prefix); });
+}
+
 void check_source(std::string_view rel, std::string_view text, const Patterns& re, std::span<const Capability> owners,
                   std::span<const std::string> deterministic, bool systems_own, std::vector<Problem>& problems) {
     const std::string code = strip_comments(text);
@@ -388,6 +410,14 @@ void check_source(std::string_view rel, std::string_view text, const Patterns& r
             if (match_start(stripped, re.os_header)) add("platform", at(no), "an operating-system header; use mcpplibs.os");
             if (match_start(stripped, re.include) && !in_native && !is_the_header)
                 add("headers", at(no), "#include outside a native/ unit; import a module instead");
+            // A competitor's program (tests/bench/competitors) is that framework's own code, as it is written.
+            if (match_start(stripped, re.include) && !is_the_header && !rel.starts_with("tests/bench/competitors/")) {
+                const auto open = stripped.find_first_of("<\"");
+                const auto close = open == std::string_view::npos ? open : stripped.find_first_of(">\"", open + 1);
+                if (close != std::string_view::npos && !own_or_platform_header(stripped.substr(open + 1, close - open - 1)))
+                    add("thirdparty", at(no), std::format("#include <{}>: a third-party library only as a module (import its wrap, D-355)",
+                                                          stripped.substr(open + 1, close - open - 1)));
+            }
         }
         if ((line.contains("getenv") || line.contains("system") || line.contains("_Exit")) && search(line, re.environment))
             add("platform", at(no), "environment and process access go through mcpplibs.os (env, process)");
@@ -648,6 +678,7 @@ std::vector<Problem> run_with(const fs::path& root, std::span<const std::string>
         checked("repositories", check_repos(workspace));
         checked("layout", check_layout(workspace));
         checked("licences", check_licences(workspace));
+        checked("wraps", check_wraps(workspace));
         checked("platforms", check_platforms(workspace));
         checked("pins", check_pins(workspace));
         checked("closures", check_closures(workspace, closures));
@@ -858,10 +889,18 @@ int self_test(const fs::path& repository, const fs::path& scratch, std::ostream&
         {"legacy-import", "modules/ui/core/src/t.cpp", "module x;\nimport xtools;\n"},
         {"legacy-import", "modules/ui/core/src/d.cpp", "module x;\nimport omui.designer;\n"},
         {"thirdparty", "modules/base/hanim/core/src/w.cpp", "module x;\nimport mcpplibs.mwrap.md4c;\n"},
+        // D-355: a third-party header, even in a native/ unit; a member naming compat.*, by a dependency and by a feature's
+        // forward; one library through two wraps
+        {"thirdparty", "modules/ui/core/src/native/h.cpp", "module;\n#include <taskflow/taskflow.hpp>\nmodule x;\n"},
+        {.rule = "thirdparty", .dependencies = {{"modules/ui/core", "[dependencies]\ncompat.harfbuzz = \"14.3.0\"\n"}}, .also_unexpected = {"licenses"}},
+        {.rule = "thirdparty", .dependencies = {{"modules/ui/core", "[features]\nlean = { forward = [\"compat.sdl3/no-hidapi\"] }\n"}}},
+        {.rule = "thirdparty", .dependencies = {{"modules/ui/core", "[dependencies]\nmcpplibs.mwrap.harfbuzz = \"14.3.0\"\n"},
+                                                {"modules/gfx/hanim", "[dependencies]\nmcpplibs.mwrap = { version = \"2026.12.20.1\", features = [\"harfbuzz-math\"] }\n"}},
+         .also_unexpected = {"licenses"}},
         // the manifests'
         {"toml", "modules/ui/core/mcpp.toml", "[package]\nnamespace = \"omui\"\nname = \"core\"\n[dependencies]\na.b = \"1\"\na.b.c = \"2\"\n"},
         {"members", "modules/stray/mcpp.toml", "[package]\nname = \"stray\"\nversion = \"0.1.0\"\n"},
-        {.rule = "manifest", .dependencies = {{"modules/ui/core", "[dependencies.compat]\nsdl3 = \"3.4.18\"\n"}}},
+        {.rule = "manifest", .dependencies = {{"modules/ui/core", "[dependencies.compat]\nsdl3 = \"3.4.18\"\n"}}, .also_unexpected = {"thirdparty"}},
         // a member that inherits what the root's table does not name (and an entry of it no member inherits)
         {.rule = "manifest", .dependencies = {{"modules/ui/core", "[dependencies]\nns.os.workspace = true\n"}},
          .root_prefix = "[workspace.dependencies]\nns.kernel = \"1.0.0\"\n"},

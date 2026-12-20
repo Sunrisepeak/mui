@@ -118,6 +118,8 @@ public:
     omui::Signal<std::map<std::string, std::string>> states = omui::signal<std::map<std::string, std::string>>({});
     omui::Signal<std::vector<std::string>> selection = omui::signal<std::vector<std::string>>({});
     omui::Signal<std::uint64_t> state = omui::signal<std::uint64_t>(0);
+    // The plugins' states and code, hashed together: what a plugin's view follows (enabled, disabled, reloaded).
+    omui::Signal<std::uint64_t> plugins = omui::signal<std::uint64_t>(0);
     // Every domain's state, hashed together: what a view of another subject than the designed domain follows (assets).
     omui::Signal<std::uint64_t> domains = omui::signal<std::uint64_t>(0);
     // The agents' level and how many requests wait for the person ("" the workbench governs none): the status bar's.
@@ -130,8 +132,23 @@ public:
     // The marks within what an area or card shows (`of`; "" all): at it or anywhere inside it.
     [[nodiscard]] std::vector<omui::PresenceMark> presence_in(std::string_view of) const;
     // Read them again: what changed elsewhere — an agent's request on another session — shows. A change the person
-    // asks for here reads them at once; the application reads them a few times a second besides.
+    // asks for here reads them at once; the application reads them a few times a second besides. A plugin's view
+    // whose files changed (it was reloaded) is read again too, in place, its state kept.
     void refresh();
+
+    // The window's runtime, once it has one (`attach` gives it): what a plugin's view is made in, and where the
+    // plugin's operations are verbs its buttons invoke.
+    void serve(omui::Services& services);
+    // The view of an area whose editor type a script plugin contributes: the plugin's view document (`defineView`,
+    // openmui's) as the window's elements, its buttons' verbs the plugin's operations — each sent as the person's
+    // request through this studio's session. Read again, in place, when the plugin is reloaded. A view saying why
+    // when there is none: no plugin contributes the type, it is not active, its view does not read.
+    [[nodiscard]] omui::Element plugin_view(const Area& area);
+
+private:
+    [[nodiscard]] omui::Element plugin_element(const Area& area);
+
+public:
 
     struct Impl;
 

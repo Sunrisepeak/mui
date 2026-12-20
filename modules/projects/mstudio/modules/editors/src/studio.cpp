@@ -8,6 +8,10 @@ import meng.agent.control;
 import mlibs.json;
 import mrender.raster;
 import openas;
+import omui.viewdoc;
+import omui.lang.ts;
+import omui.ui.base;
+import mcpplibs.os;
 
 namespace mstudio::editors {
 
@@ -34,6 +38,19 @@ struct Studio::Impl {
     std::optional<Snapshot> marked;
     // The domains that draw their moments in vectors, by subject.
     std::map<std::string, Drawer, std::less<>> drawers;
+    // The window's runtime (attach), and each plugin view shown: by area, the plugin, its file, the code it was read
+    // at and the view running it. The plugins' operations registered as the runtime's verbs, by name.
+    omui::Services* services = nullptr;
+    struct PluginShown {
+        std::string plugin, file;
+        std::uint64_t code = 0;
+        std::optional<omui::viewdoc::View> view;
+        std::string error;
+    };
+    std::map<std::string, PluginShown, std::less<>> plugin_views;
+    std::set<std::string, std::less<>> verbs;
+    std::shared_ptr<int> alive = std::make_shared<int>(0);  // what the host's listener checks: this studio is still here
+    std::optional<Governance> governance;                  // what the person's session shares (share), kept to make it again
     // Each other participant's colour: the order it came in (kept as others come and go).
     std::map<std::string, std::size_t, std::less<>> hues;
     [[nodiscard]] std::size_t hue_of(std::string_view actor) {
@@ -67,8 +84,12 @@ Studio::Studio(Workbench& workbench, std::vector<meng::agent::Subject*> domains,
     std::vector<meng::agent::Subject*> subjects{&workbench};
     std::ranges::copy(impl_->domains, std::back_inserter(subjects));
     impl_->session = std::make_unique<meng::agent::SubjectSession>(std::move(subjects), meng::agent::SessionOptions{.actor = impl_->person});
-    // What changes the workbench elsewhere (an agent's request on another session) shows here too.
+    // What changes the workbench elsewhere (an agent's request on another session) shows here too, and a plugin
+    // reloaded (its design edited) at once.
     workbench.on_change([this](std::string_view) { refresh(); });
+    workbench.plugins().on_change([this, alive = std::weak_ptr<int>(impl_->alive)](std::string_view what, const PluginEntry&) {
+        if (alive.lock() && (what == "reloaded" || what == "activated" || what == "deactivated" || what == "disabled")) refresh();
+    });
     refresh();
 }
 Studio::~Studio() = default;
@@ -175,6 +196,7 @@ std::vector<Difference> differences(const Snapshot& before, const Snapshot& afte
 }
 
 void Studio::share(const Governance& governance) {
+    impl_->governance = governance;
     impl_->session = std::make_unique<meng::agent::SubjectSession>(subjects(), meng::agent::SessionOptions{.access = governance.access,
                                                                                                          .actor = impl_->person,
                                                                                                          .facts = governance.facts,
@@ -192,7 +214,134 @@ std::map<std::string, std::string> Studio::sources() {
     return kept ? kept->texts() : std::map<std::string, std::string>{};
 }
 
+namespace {
+
+// A plugin's view document as JSON: its declaration evaluated (`defineView` from "openmui/define"), or its snapshot.
+std::expected<std::string, std::string> view_json(const std::filesystem::path& file) {
+    const std::string name = mcpplibs::os::fs::generic_utf8(file);
+    if (name.ends_with(".json")) {
+        auto text = mcpplibs::os::fs::read(file);
+        if (!text) return std::unexpected(std::format("{} cannot be read", name));
+        return std::move(*text);
+    }
+    auto data = omui::lang::ts::evaluate(file);
+    if (!data) return std::unexpected(data.error().text());
+    if (data->kind != "view") return std::unexpected(std::format("{}: its default export is defineView(…) from \"openmui/define\", not a {}", name, data->kind));
+    return std::move(data->json);
+}
+
+std::string said(const std::vector<omui::viewdoc::Diagnostic>& diagnostics, std::string_view file) {
+    std::string out;
+    for (const auto& diagnostic : diagnostics) out += std::format("{}{}", out.empty() ? "" : "\n", diagnostic.text(file));
+    return out;
+}
+
+}  // namespace
+
+void Studio::serve(omui::Services& services) {
+    impl_->services = &services;
+    // The components a plugin's view document names: the base set, found by name.
+    static std::once_flag registered;
+    std::call_once(registered, [] { omui::register_base_components(); });
+}
+
+omui::Element Studio::plugin_view(const Area& area) {
+    // Made again when a plugin is enabled, disabled or reloaded (its view itself reloads in place).
+    return omui::dynamic([this, area] {
+        (void)plugins.get();
+        return omui::untracked([&] { return std::vector<omui::Element>{plugin_element(area)}; });
+    });
+}
+
+omui::Element Studio::plugin_element(const Area& area) {
+    const std::string id = "plugin." + id_of(area.id);
+    const auto why = [&](std::string text) {
+        return omui::text({.id = "area." + id_of(area.id) + ".missing", .text = std::move(text), .style = "caption", .color = "text_muted"});
+    };
+    // The plugin that contributes the type, and its view's file.
+    const PluginEntry* entry = nullptr;
+    const EditorContribution* editor = nullptr;
+    for (const PluginEntry* each : impl_->workbench->plugins().plugins())
+        for (const EditorContribution& contributed : each->manifest.editors)
+            if (contributed.id == area.editor) {
+                entry = each;
+                editor = &contributed;
+            }
+    if (!entry) return why(std::format("No view here draws an editor of type `{}`: no plugin here contributes it (workbench.plugin.list).", area.editor));
+    if (entry->state != PluginState::active)
+        return why(std::format("`{}` contributes `{}` and is {}: enable it (workbench.plugin.enable).", entry->manifest.name, area.editor, state_name(entry->state)));
+    if (!impl_->services) return why(std::format("`{}`'s view is drawn in a window: this one has no runtime yet.", entry->manifest.name));
+    // Its operations, the verbs its buttons invoke: each the person's request through this studio's session. Only the
+    // person at the window invokes them (an agent sends the plugin's requests itself).
+    for (meng::agent::Subject* subject : impl_->workbench->plugins().subjects())
+        for (const auto& operation : subject->operations()) {
+            const std::string name(operation.operation.name);
+            if (impl_->verbs.contains(name) || !name.starts_with(entry->manifest.name + ".")) continue;
+            omui::VerbDesc description = omui::verb_of(operation);
+            description.person = true;
+            const auto added = impl_->services->verbs().add(std::move(description), [this, name](const omui::Value& args) -> omui::VerbResult {
+                const std::string given = args.map() ? args.json() : std::string("{}");
+                const std::string request = given.size() > 2 ? std::format(R"({{"op":{},{})", mlibs::json::quote(name), given.substr(1)) : std::format(R"({{"op":{}}})", mlibs::json::quote(name));
+                const Reply reply = ask(request);
+                if (!reply.done) return std::unexpected(omui::Failure(reply.text.empty() ? reply.code : reply.text));
+                auto value = omui::parse_json(reply.data.empty() ? std::string_view("null") : std::string_view(reply.data));
+                return value ? std::move(*value) : omui::Value{};
+            });
+            if (added) impl_->verbs.insert(name);
+        }
+    // The plugin's subjects reached through the person's session (the same subjects across its reloads).
+    bool more = false;
+    for (meng::agent::Subject* subject : impl_->workbench->plugins().subjects())
+        if (std::ranges::any_of(subject->operations(), [&](const auto& operation) { return operation.operation.name.starts_with(entry->manifest.name + "."); }) &&
+            !std::ranges::contains(impl_->domains, subject)) {
+            impl_->domains.push_back(subject);
+            more = true;
+        }
+    if (more) {
+        // The same session again over one subject more: the books it shares are the governance's (or its own).
+        const Governance rule = impl_->governance.value_or(Governance{});
+        impl_->session = std::make_unique<meng::agent::SubjectSession>(subjects(), meng::agent::SessionOptions{.access = rule.access,
+                                                                                                              .actor = impl_->person,
+                                                                                                              .facts = rule.facts,
+                                                                                                              .changes = rule.changes,
+                                                                                                              .claims = rule.claims,
+                                                                                                              .clock = rule.clock,
+                                                                                                              .approvals = rule.approvals,
+                                                                                                              .levels = rule.levels});
+    }
+    auto& shown = impl_->plugin_views[area.id];
+    const std::filesystem::path file = entry->directory / mcpplibs::os::fs::from_utf8(editor->view);
+    if (!shown.view || shown.plugin != entry->manifest.name || shown.file != editor->view) {
+        shown = {.plugin = entry->manifest.name, .file = editor->view, .code = entry->code, .view = std::nullopt, .error = {}};
+        auto json = view_json(file);
+        if (!json) return why(std::format("`{}`'s view does not read: {}", entry->manifest.name, json.error()));
+        auto loaded = omui::viewdoc::View::load(*impl_->services, *json, {.file = editor->view, .provide = {}});
+        if (!loaded) return why(std::format("`{}`'s view does not read: {}", entry->manifest.name, said(loaded.error(), editor->view)));
+        shown.view.emplace(std::move(*loaded));
+    }
+    return omui::column({.id = id, .min_height = 0, .grow = 1}, {shown.view->element()});
+}
+
 void Studio::refresh() {
+    {
+        std::string all;
+        for (const PluginEntry* entry : impl_->workbench->plugins().plugins()) all += std::format("{}:{}:{:016x};", entry->manifest.name, state_name(entry->state), entry->code);
+        plugins.set(mlibs::hash::fnv1a(all));
+    }
+    // A plugin reloaded: its view read again, in place (its signals keep their values); one that does not read stays
+    // as it was, and says why.
+    for (auto& [area, shown] : impl_->plugin_views) {
+        const PluginEntry* entry = impl_->workbench->plugins().find(shown.plugin);
+        if (!entry || !shown.view || entry->code == shown.code) continue;
+        shown.code = entry->code;
+        auto json = view_json(entry->directory / mcpplibs::os::fs::from_utf8(shown.file));
+        if (!json) {
+            shown.error = json.error();
+            continue;
+        }
+        auto reloaded = shown.view->reload(*json);
+        shown.error = reloaded ? std::string() : said(reloaded.error(), shown.file);
+    }
     // Equal values tell no one: a reading that finds nothing changed costs the views nothing.
     omui::batch([&] {
         // The layout without its areas' states, and the states apart: a moment moved draws again what shows it alone.

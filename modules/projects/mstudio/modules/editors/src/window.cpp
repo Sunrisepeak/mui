@@ -110,6 +110,7 @@ omui::Element window(Studio& studio) {
 }
 
 void attach(Studio& studio, omui::Runtime& runtime) {
+    studio.serve(runtime);
     for (meng::agent::Subject* subject : studio.subjects()) runtime.add_subject(*subject);
     // The agents are governed here: the runtime's access, a level for all (open in development, else edit) and one
     // an agent, what waits for the person, and the books every session shares.

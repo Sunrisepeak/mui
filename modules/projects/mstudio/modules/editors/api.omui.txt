@@ -51,12 +51,15 @@ namespace mstudio::editors {
     omui::Signal<std::map<std::string, std::string>> states = omui::signal<std::map<std::string, std::string>>({…});
     omui::Signal<std::vector<std::string>> selection = omui::signal<std::vector<std::string>>({…});
     omui::Signal<std::uint64_t> state = omui::signal<std::uint64_t>(0);
+    omui::Signal<std::uint64_t> plugins = omui::signal<std::uint64_t>(0);
     omui::Signal<std::uint64_t> domains = omui::signal<std::uint64_t>(0);
     omui::Signal<std::string> policy = omui::signal<std::string>("");
     omui::Signal<std::vector<omui::PresenceMark>> presence = omui::signal<std::vector<omui::PresenceMark>>({…});
     [[nodiscard]] std::vector<omui::PresenceMark> presence_at(std::string_view address) const;
     [[nodiscard]] std::vector<omui::PresenceMark> presence_in(std::string_view of) const;
     void refresh();
+    void serve(omui::Services& services);
+    [[nodiscard]] omui::Element plugin_view(const Area& area);
     struct Impl;
   };
   using EditorView = std::function<omui::Element(Studio& studio, const Area& area)>;

@@ -120,8 +120,13 @@ static UTest cases{"mstudio.plugin_design", [] {
         expect(ask(helper, R"({"op":"plugin.history.switch","to":"helper/try"})").done);
         expect(ask(helper, std::format(R"({{"op":"plugin.edit","path":"notes.cases.xdef.ts","text":{}}})", agent::json_text(read(directory / "notes.cases.xdef.ts") + "// tried\n"))).done);
         expect(ask(helper, R"({"op":"plugin.history.commit","message":"tried"})").done);
+        const std::string on_branch = read(directory / "notes.cases.xdef.ts");
         const Reply back = ask(helper, R"({"op":"plugin.history.switch","to":"main"})");
         expect(back.done && !read(directory / "notes.cases.xdef.ts").contains("// tried")) << back.text;
+        // A switch's undo: the files as the switch found them, the bytes they had, the plugin loaded with them.
+        const Reply undone = ask(helper, R"({"op":"undo"})");
+        expect(undone.done && read(directory / "notes.cases.xdef.ts") == on_branch) << undone.text;
+        expect(held.host.find("notes")->state == mstudio::PluginState::active) << "reloaded";
         const Reply history = ask(helper, R"({"op":"plugin.history"})");
         expect(history.data.contains(R"("helper/try")") && history.data.contains(R"("head":"main")")) << history.data;
         expect(std::filesystem::exists(directory / ".mstudio" / "history") && !held.host.changed("notes")) << "its history is no code of it";

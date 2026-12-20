@@ -31,6 +31,9 @@ struct LoadOptions {
     std::string file;  // for diagnostics
     // The host's signals, for the document's `"provided": true` ones.
     std::function<std::optional<Signal<Value>>(std::string_view name)> provide;
+    // The services' model each of the document's models is (none: the model of its own name) — one document shown
+    // twice, each with rows of its own.
+    std::function<std::string(std::string_view name)> model;
 };
 
 class View {

@@ -439,6 +439,30 @@ UTest cases{"viewdoc", [] {
         expect(done.size() == 1 && done[0].get("text")->as_string() == "hi");
     };
 
+    "a document's model is the services' model the host names: one document shown twice, each with its rows"_test = [] {
+        Host h(options({320, 400}));
+        const std::string text = view_of(R"j({"type": "column", "children": [
+            {"for": "note", "in": "notes", "body": [{"type": "text", "props": {"text": {"expr": "note.title"}}}]},
+            {"type": "text", "id": "count", "props": {"text": {"expr": "format('{}', len(notes))"}}}
+        ]})j", R"j("models": {"notes": "note"}, )j");
+        const auto mapped = [](std::string prefix) {
+            return vd::LoadOptions{.model = [prefix](std::string_view name) { return std::format("{}/{}", prefix, name); }};
+        };
+        auto left = vd::View::load(h.runtime(), text, mapped("left"));
+        auto right = vd::View::load(h.runtime(), text, mapped("right"));
+        expect(fatal(left.has_value() && right.has_value()));
+        left->mount(h.runtime(), "left");
+        right->mount(h.runtime(), "right");
+        (void)h.runtime().model("left/notes").push({{"a", Value(Value::Map{{"title", Value("Milk")}})}});
+        (void)h.runtime().model("right/notes").push({{"b", Value(Value::Map{{"title", Value("Bread")}})}, {"c", Value(Value::Map{{"title", Value("Rye")}})}});
+        h.settle();
+        expect(h.tree().node("left/a").has_value() && !h.tree().node("left/b")) << "the left view reads its own rows";
+        expect(h.tree().node("right/b").has_value() && h.tree().node("right/c").has_value() && !h.tree().node("right/a"));
+        expect(eq(name_of(h, "left/count"), std::string("1")));
+        expect(eq(name_of(h, "right/count"), std::string("2")));
+        expect(eq(h.runtime().model("notes").size(), std::size_t{0})) << "the document's own name is not used";
+    };
+
     "provided signals are the host's, shared by every view; events forward to the host"_test = [] {
         Host h(options());
         auto shared = signal(Value(3));

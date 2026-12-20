@@ -290,6 +290,9 @@ void Studio::serve(omui::Services& services) {
                                    });
 }
 
+// The window's model a plugin view's model is in an area: the area's own.
+std::string area_model(std::string_view area, std::string_view model) { return std::format("area:{}/{}", area, model); }
+
 void Studio::Impl::fill(std::string_view area, PluginShown& shown, Studio& studio, bool again) {
     if (!shown.view || !services) return;
     // The area's `of` and moment (its state's `time`).
@@ -318,7 +321,7 @@ void Studio::Impl::fill(std::string_view area, PluginShown& shown, Studio& studi
                 for (const omui::Value& row : *list->list())
                     if (const omui::Value* key = row.get("key"); key && key->type() == omui::Value::Type::text) made.push_back({std::string(key->as_string()), row});
         }
-        omui::Model& target = services->model(model);
+        omui::Model& target = services->model(area_model(area, model));
         target.clear();
         if (!made.empty()) (void)target.push(std::move(made));
     }
@@ -397,11 +400,14 @@ omui::Element Studio::plugin_element(const Area& area) {
         // The area's `of` and moment, to a document that declares them `"provided": true`.
         Impl::PluginShown* held = &shown;
         auto loaded = omui::viewdoc::View::load(*impl_->services, *json,
-                                                {.file = editor->view, .provide = [held](std::string_view name) -> std::optional<omui::Signal<omui::Value>> {
+                                                {.file = editor->view,
+                                                 .provide = [held](std::string_view name) -> std::optional<omui::Signal<omui::Value>> {
                                                      if (name == "of") return held->of;
                                                      if (name == "moment") return held->moment;
                                                      return std::nullopt;
-                                                 }});
+                                                 },
+                                                 // Its models the area's own: two areas of one view, each its rows.
+                                                 .model = [area = area.id](std::string_view name) { return area_model(area, name); }});
         if (!loaded) return why(std::format("`{}`'s view does not read: {}", entry->manifest.name, said(loaded.error(), editor->view)));
         shown.view.emplace(std::move(*loaded));
     }

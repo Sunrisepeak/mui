@@ -116,6 +116,7 @@ namespace omui::viewdoc {
   struct LoadOptions {
     std::string file;
     std::function<std::optional<Signal<Value>>(std::string_view name)> provide;
+    std::function<std::string(std::string_view name)> model;
   };
   class View {
     [[nodiscard]] static std::expected<View, std::vector<Diagnostic>> load(Services& services, std::string_view json, LoadOptions options = {…});

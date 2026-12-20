@@ -266,16 +266,29 @@ void PluginDesign::operate(std::string_view operation, const meng::agent::Reques
     const auto named = std::ranges::find(history_operations, operation, &std::pair<std::string_view, std::string_view>::first);
     if (named == history_operations.end()) return answer.fail(openas::error_code::not_found, std::format("`{}` is no operation of `plugin`", operation));
     const std::string actor = openas::format(request.actor);
+    const bool puts_files = named->second == "switch" || named->second == "revert" || named->second == "merge";
+    const auto before = puts_files ? impl.read() : std::map<std::string, std::string>{};
     auto done = impl.operations->run(named->second, request.document->root(), actor);
     if (!done) {
         const std::string_view code = impl.operations->refused_as.empty() ? std::string_view(openas::error_code::failed) : impl.operations->refused_as;
         return answer.fail(code, done.error(), openas::exit_code::failed,
                            std::format("[{}]", meng::agent::way_out("the history as it is", R"({"op":"plugin.history"})")));
     }
-    // A switch, a revert or a merge puts other files in: who did it is the author of what runs now.
-    if (named->second == "switch" || named->second == "revert" || named->second == "merge") {
+    // A switch, a revert or a merge puts other files in: who did it is the author of what runs now, and its undo is
+    // the files as they were (each that differs; one that was not there, taken out), the bytes they had.
+    if (puts_files) {
         impl.host->edited(impl.name, request.actor);
+        const auto after = impl.read();
+        std::string files;
+        const auto restore = [&](const std::string& path, const std::string* text) {
+            files += std::format("{}{}:{}", files.empty() ? "" : ",", json_text(path), text ? json_text(*text) : std::string("null"));
+        };
+        for (const auto& [path, text] : before)
+            if (const auto now = after.find(path); now == after.end() || now->second != text) restore(path, &text);
+        for (const auto& [path, text] : after)
+            if (!before.contains(path)) restore(path, nullptr);
         answer.changed("", "", "set");
+        if (!files.empty()) answer.undo(std::format(R"({{"op":"plugin.edit","files":{{{}}}}})", files));
     }
     answer.data(*done);
     answer.result();

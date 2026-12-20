@@ -75,6 +75,9 @@ void report(const Shared& st, std::string_view pointer, std::string_view message
     log.warn("{}", d.text(st.options.file));
 }
 
+// The services' model a document's model of that name is.
+std::string model_of(const Shared& st, std::string_view name) { return st.options.model ? st.options.model(name) : std::string(name); }
+
 std::optional<Value> lookup(const Env& env, std::string_view name) {
     for (auto it = env.locals.rbegin(); it != env.locals.rend(); ++it)
         if (it->first == name) return it->second;
@@ -82,7 +85,7 @@ std::optional<Value> lookup(const Env& env, std::string_view name) {
     if (auto s = env.st->signals.find(name); s != env.st->signals.end()) return s->second.get();
     for (const auto& [model, type] : env.doc->models)
         if (model == name) {
-            Model& m = env.st->services->model(model);
+            Model& m = env.st->services->model(model_of(*env.st, model));
             (void)m.revision();  // a dependency: the binding follows the model
             return m.to_value();
         }
@@ -241,7 +244,7 @@ Element build(const Node& n, const Env& env);
 // The model of a filtered list: the rows of `in` that `where` keeps, kept up
 // to date by a watch (it follows the rows and whatever `where` reads).
 std::string filtered_model(const Node& loop, const Env& env) {
-    const std::string name = std::format("{}?{}", loop.model, loop.pointer);
+    const std::string name = std::format("{}?{}", model_of(*env.st, loop.model), loop.pointer);
     Shared& st = *env.st;
     // The state owns the watch: it holds the state weakly (no cycle).
     std::weak_ptr<Shared> weak = env.st;
@@ -251,7 +254,7 @@ std::string filtered_model(const Node& loop, const Env& env) {
         Env env = without;
         env.st = weak.lock();
         if (!env.st) return;
-        Model& base = env.st->services->model(loop.model);
+        Model& base = env.st->services->model(model_of(*env.st, loop.model));
         (void)base.revision();
         std::vector<Row> keep;
         for (const Row& r : base.rows()) {
@@ -295,7 +298,7 @@ void append(std::vector<Element>& out, const Node& n, const Env& env) {
             out.push_back(dynamic([env, &n] {
                 std::vector<Element> rows;
                 if (n.children.empty()) return rows;
-                Model& m = env.st->services->model(n.model);
+                Model& m = env.st->services->model(model_of(*env.st, n.model));
                 (void)m.revision();
                 for (const Row& r : m.rows()) {
                     Env inner = env;
@@ -364,7 +367,7 @@ Element build(const Node& n, const Env& env) {
         // A list shows a loop's rows itself, virtualised (S-7): the loop's
         // body is its item's view.
         const Node& loop = n.children[0];
-        const std::string model = loop.filtered ? filtered_model(loop, env) : loop.model;
+        const std::string model = loop.filtered ? filtered_model(loop, env) : model_of(*env.st, loop.model);
         if (std::ranges::find(n.props, std::string_view("model"), &std::pair<std::string, Binding>::first) == n.props.end())
             e.prop("model", Source{Value(model), {}, {}});
         std::function<Element(const Row&, std::size_t)> item = [env, &loop](const Row& row, std::size_t) {

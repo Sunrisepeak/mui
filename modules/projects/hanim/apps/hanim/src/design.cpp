@@ -728,10 +728,14 @@ void Documents::change(std::string_view operation, const agent::Request& request
         return refuse(std::format("{} would not read: {}", file, problems));
     }
     document->directory = path->parent_path();
-    if (auto opened = Studio::open(*document); !opened) return refuse(std::format("{} would not open: {}", file, to_text(opened.error())));
+    auto opened = Studio::open(*document);
+    if (!opened) return refuse(std::format("{} would not open: {}", file, to_text(opened.error())));
     if (*changed != *text)
         if (auto written = mcpplibs::os::fs::write_atomic(*path, *changed); !written)
             return answer.fail(openas::error_code::failed, std::format("{}: {}", file, written.error().message()));
+    // The studio opened to check the edit is the one shown next: a document of this directory is not opened twice.
+    if (!held_->directory.empty() && path->parent_path() == held_->directory)
+        held_->opened[mcpplibs::os::fs::utf8(path->filename())] = {.text = mlibs::hash::fnv1a(*changed), .studio = std::move(*opened)};
     // What changed, by address (H3), and the request that takes it back: the book of changes keeps both.
     const std::string where = node ? *node : stem_of(file);
     const auto in_file = [&](std::string_view at) { return std::format(R"("file":{},"pointer":{})", agent::json_text(file), agent::json_text(at)); };

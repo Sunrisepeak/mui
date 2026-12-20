@@ -116,7 +116,7 @@ public:
 // A subject that is designed (D-160, D-338): its catalog, and the facets of meng.agent.design@1 beside it.
 class DesignSubject : public Subject, public Design {
 public:
-    [[nodiscard]] Design* design() noexcept final { return this; }
+    [[nodiscard]] Design* design() noexcept override { return this; }
 };
 
 // A catalog alone, as a subject that runs nothing: what a program carries of a subject it reaches elsewhere — a

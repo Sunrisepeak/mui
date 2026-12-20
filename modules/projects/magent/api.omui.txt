@@ -107,6 +107,7 @@ namespace meng::agent {
     std::string unit;
     std::optional<double> minimum, maximum;
     bool animatable = false;
+    bool optional = false;
     std::string write;
   };
   struct TimeSpan {
@@ -126,6 +127,7 @@ namespace meng::agent {
   };
   inline constexpr std::string_view rgba8 = "image/x-rgba8";
   struct PreviewAsk {
+    std::string at;
     double time = 0;
     std::string format;
     double scale = 1;
@@ -142,10 +144,10 @@ namespace meng::agent {
     [[nodiscard]] virtual std::expected<std::vector<DesignNode>, std::string> children(std::string_view address);
     [[nodiscard]] virtual std::vector<NodeKind> kinds() const;
     [[nodiscard]] virtual std::expected<std::vector<DesignProperty>, std::string> properties(std::string_view address);
-    [[nodiscard]] virtual std::expected<DesignTime, std::string> time();
+    [[nodiscard]] virtual std::expected<DesignTime, std::string> time(std::string_view at);
     [[nodiscard]] virtual std::vector<std::string> formats() const;
     [[nodiscard]] virtual std::expected<Picture, std::string> preview(const PreviewAsk& ask);
-    [[nodiscard]] virtual std::expected<std::vector<std::string>, std::string> at(double x, double y, double time);
+    [[nodiscard]] virtual std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time);
   };
   struct Filled {
     std::string value, parent, address;
@@ -424,7 +426,7 @@ namespace meng::agent {
     [[nodiscard]] virtual Design* design() noexcept;
   };
   class DesignSubject : public Subject, public Design {
-    [[nodiscard]] Design* design() noexcept final;
+    [[nodiscard]] Design* design() noexcept override;
   };
   class CatalogSubject final : public Subject {
     CatalogSubject(std::string_view name, std::string_view interface_name, std::span<const meng::agent::control::CatalogEntry> operations, meng::agent::control::Guide guide = {…}, std::string_view listing = {…}) : name_(name), interface_(interface_name), operations_(operations), guide_(guide), listing_(listing);

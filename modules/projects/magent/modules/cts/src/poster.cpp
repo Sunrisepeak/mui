@@ -331,7 +331,8 @@ std::expected<std::vector<DesignProperty>, std::string> Poster::properties(std::
     return out;
 }
 
-std::expected<DesignTime, std::string> Poster::time() {
+std::expected<DesignTime, std::string> Poster::time(std::string_view at) {
+    if (!at.empty() && !find(*state_, at).layer) return std::unexpected(std::format("no node is at `{}`", at));
     DesignTime out{.duration = state_->duration, .rate = 60, .markers = {}, .spans = {}};
     for (const Layer& layer : state_->layers)
         for (const Shape& shape : layer.shapes) {
@@ -383,7 +384,7 @@ std::expected<Picture, std::string> Poster::preview(const PreviewAsk& ask) {
     return picture;
 }
 
-std::expected<std::vector<std::string>, std::string> Poster::at(double x, double y, double time) {
+std::expected<std::vector<std::string>, std::string> Poster::at(std::string_view, double x, double y, double time) {
     const auto top = on_top(*state_, std::floor(x) + 0.5, std::floor(y) + 0.5, time);
     if (!top) return std::vector<std::string>{};
     return std::vector<std::string>{std::format("{}/{}", top->first->id, top->second->id), top->first->id};

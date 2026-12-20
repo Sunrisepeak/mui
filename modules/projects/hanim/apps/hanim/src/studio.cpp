@@ -428,18 +428,33 @@ std::expected<const mrender::DisplayList*, Problems> Studio::display(seconds tim
         d.world.resize(std::max(d.world.size(), needs.world_transforms));
         d.parameters.resize(std::max(d.parameters.size(), needs.backend_parameters));
         d.layers.resize(std::max(d.layers.size(), needs.effect_layers));
+        // What it draws is its node (its index from 1): the object-id buffer, and so a pixel, says which object drew it.
+        d.list.begin_node(static_cast<std::uint32_t>(index + 1));
         const auto recorded = bound->second.record(frame->geometry, frame->effect_values, d.list, {&d.recording, d.world, d.parameters, d.layers});
         if (!recorded) return std::unexpected(Problems{{"", "drawing failed: " + recorded.error().text()}});
+        d.list.end_node();
     }
     return &d.list;
 }
 
-std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surface& surface) {
+std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surface& surface) { return render(time, surface, Drawing{}); }
+
+std::optional<std::size_t> Studio::object_at(int x, int y, int width) const {
+    if (x < 0 || y < 0 || x >= width) return std::nullopt;
+    const std::uint32_t node = data_->renderer.object_at(x, y, width);
+    if (node == 0 || node > data_->document.objects.size()) return std::nullopt;
+    return node - 1;
+}
+
+std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surface& surface, const Drawing& drawing) {
     const auto list = display(time);
     if (!list) return std::unexpected(list.error());
     auto& d = *data_;
     const auto& background = d.document.background;
-    const auto report = d.renderer.render(**list, surface, {}, {.background = mlibs::geom::Color{background.r, background.g, background.b, background.a}});
+    const auto report = d.renderer.render(**list, surface, {},
+                                          {.scale = drawing.scale,
+                                           .object_ids = drawing.objects,
+                                           .background = mlibs::geom::Color{background.r, background.g, background.b, background.a}});
     if (report.invalid_paints || report.effects_skipped)
         return std::unexpected(Problems{{"", "the renderer skipped part of the frame"}});
     return {};

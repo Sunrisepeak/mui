@@ -27,6 +27,7 @@ export import mrender.raster;
 export import meng.agent.control;
 export import meng.agent;
 export import :catalog;
+export import :edit;
 export import :sources;
 
 export namespace hanim::studio {
@@ -175,6 +176,15 @@ public:
     [[nodiscard]] std::expected<const mrender::DisplayList*, Problems> display(seconds time);
     // The stage at `time` drawn into `surface` (of the document's size).
     [[nodiscard]] std::expected<void, Problems> render(seconds time, mrender::raster::Surface& surface);
+    // How a moment is drawn: pixels a unit of the stage, and whether each pixel keeps which object drew it.
+    struct Drawing {
+        float scale = 1;
+        bool objects = false;
+    };
+    // The stage at `time` drawn into `surface` (the document's size times the scale), as `drawing` says.
+    [[nodiscard]] std::expected<void, Problems> render(seconds time, mrender::raster::Surface& surface, const Drawing& drawing);
+    // After a render that kept them: the object (its index in the document) that drew the pixel, if one did.
+    [[nodiscard]] std::optional<std::size_t> object_at(int x, int y, int width) const;
 
 private:
     struct Data;
@@ -184,18 +194,52 @@ private:
 
 // The studio's operations as an agent's subject, `document` (its catalog: studio.ops.xdef.ts): each reads a
 // document from a file and answers as JSON — the plan, what governs a moment, objects' states, variants side by
-// side, frames written. The `hanim` command is this subject behind the tool kernel's entries (meng.agent:host):
-// `hanim document.check --file F`, `hanim mcp`; a test or a host session asks it the same way.
-class Documents final : public meng::agent::Subject {
+// side, frames written — or changes it at a JSON pointer (`document.set`, `insert`, `remove`, `move`: the text
+// spliced, the rest byte for byte, the whole document read before it is written). The `hanim` command is this
+// subject behind the tool kernel's entries (meng.agent:host): `hanim document.check --file F`, `hanim mcp`; a test
+// or a host session asks it the same way.
+//
+// Given a directory, it is also a designed subject (meng.agent.design@1): the directory's documents as a tree —
+// `<doc>`, `<doc>/objects/<id>`, `<doc>/program/<i>/<j>…` —, each node's properties typed and written by the
+// operations above, each document's time (its steps' spans), its picture at a moment and the object that drew a
+// pixel. A `file` is then one of the directory's documents, named as there.
+class Documents final : public meng::agent::DesignSubject {
 public:
+    Documents();
+    explicit Documents(std::filesystem::path directory);
+    ~Documents() override;
+    Documents(const Documents&) = delete;
+    Documents& operator=(const Documents&) = delete;
+
     [[nodiscard]] std::string_view name() const noexcept override { return "document"; }
     [[nodiscard]] std::string_view interface_name() const noexcept override { return "hanim.studio@1"; }
-    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override { return {.observation = true}; }
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override { return {.observation = true, .control = true}; }
     [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return catalog; }
     [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
     [[nodiscard]] std::string_view listing() const noexcept override { return studio::listing; }
-    [[nodiscard]] std::uint64_t state_hash() const override { return 0; }  // it keeps nothing between requests
+    [[nodiscard]] std::uint64_t state_hash() const override;
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+
+    // Designed only when given a directory.
+    [[nodiscard]] meng::agent::Design* design() noexcept override;
+    [[nodiscard]] meng::agent::Facets facets() const noexcept override;
+    [[nodiscard]] meng::agent::Sources* sources() noexcept override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
+    [[nodiscard]] std::vector<meng::agent::NodeKind> kinds() const override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
+    [[nodiscard]] std::expected<meng::agent::DesignTime, std::string> time(std::string_view at) override;
+    [[nodiscard]] std::vector<std::string> formats() const override;
+    [[nodiscard]] std::expected<meng::agent::Picture, std::string> preview(const meng::agent::PreviewAsk& ask) override;
+    [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
+
+    struct Held;
+
+private:
+    // Where a request's `file` is: given a directory, one of its documents by name; otherwise as written.
+    [[nodiscard]] std::expected<std::filesystem::path, std::string> file_of(std::string_view file) const;
+    // `document.set`, `insert`, `remove`, `move`.
+    void change(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer);
+    std::unique_ptr<Held> held_;
 };
 
 }  // namespace hanim::studio

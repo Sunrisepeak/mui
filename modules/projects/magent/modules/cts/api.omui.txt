@@ -30,6 +30,7 @@ namespace meng::agent::cts {
   struct DesignProbe {
     std::function<std::unique_ptr<DesignSubject>()> make;
     std::string address, property, value;
+    std::string picture;
     double x = 0, y = 0, time = 0;
     std::string drawn;
   };
@@ -51,10 +52,10 @@ namespace meng::agent::cts {
     [[nodiscard]] std::expected<std::vector<DesignNode>, std::string> children(std::string_view address) override;
     [[nodiscard]] std::vector<NodeKind> kinds() const override;
     [[nodiscard]] std::expected<std::vector<DesignProperty>, std::string> properties(std::string_view address) override;
-    [[nodiscard]] std::expected<DesignTime, std::string> time() override;
+    [[nodiscard]] std::expected<DesignTime, std::string> time(std::string_view at) override;
     [[nodiscard]] std::vector<std::string> formats() const override;
     [[nodiscard]] std::expected<Picture, std::string> preview(const PreviewAsk& ask) override;
-    [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(double x, double y, double time) override;
+    [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
     [[nodiscard]] std::string text() const;
     [[nodiscard]] static DesignProbe probe();
     struct State;

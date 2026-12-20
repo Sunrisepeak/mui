@@ -1,0 +1,522 @@
+// hanim.studio's subject `document` as a designed subject (meng.agent.design@1; the plan's H1, H2): a directory's
+// animation documents as a tree of nodes, each node's properties typed and written by `document.set`, its
+// structure by `document.insert`, `remove` and `move`; each document's time; its picture at a moment and the object
+// that drew a pixel. The edits themselves (`change`) splice the text at a JSON pointer (:edit) and read the whole
+// document before writing it, for the command line as for an editor.
+module hanim.studio;
+
+import std;
+import openas;
+import meng.agent;
+import mlibs.json;
+import mlibs.hash;
+import mcpplibs.os;
+
+namespace hanim::studio {
+
+namespace {
+
+namespace agent = meng::agent;
+using agent::DesignNode;
+using agent::DesignProperty;
+using agent::ValueType;
+
+constexpr std::string_view suffix = ".animation.xdef.json";
+
+struct Opened {
+    std::uint64_t text = 0;  // the hash of the text it was opened from
+    std::optional<Studio> studio;
+};
+
+std::string stem_of(std::string_view file) { return std::string(file.substr(0, file.size() - suffix.size())); }
+
+// A node's address, read: its document and what is inside it.
+struct Address {
+    std::string document;             // the stem
+    std::vector<std::string> inside;  // "objects", "<id>"; or "program", "2", "0"
+};
+Address split(std::string_view address) {
+    Address out;
+    for (const auto part : std::views::split(address, '/')) {
+        const std::string_view word(part.begin(), part.end());
+        if (out.document.empty() && out.inside.empty()) out.document = word;
+        else out.inside.emplace_back(word);
+    }
+    return out;
+}
+
+std::optional<std::size_t> number_of(std::string_view word) {
+    std::size_t value = 0;
+    const auto [end, error] = std::from_chars(word.data(), word.data() + word.size(), value);
+    if (error != std::errc{} || end != word.data() + word.size() || word.empty()) return std::nullopt;
+    return value;
+}
+
+// What a node is in its document: its JSON pointer, and what kind of node.
+struct Located {
+    std::string pointer;  // "" the document; "/objects" the objects; "/objects/1"; "/program/items/2"
+    std::string kind;     // document, objects, object, step
+};
+std::expected<Located, std::string> locate(mlibs::json::Node root, const Address& address) {
+    const auto& inside = address.inside;
+    if (inside.empty()) return Located{"", "document"};
+    if (inside.front() == "objects") {
+        if (inside.size() == 1) return Located{"/objects", "objects"};
+        if (inside.size() > 2) return std::unexpected(std::string("an object has no nodes inside it"));
+        const auto objects = root["objects"].items();
+        for (std::size_t index = 0; index < objects.size(); ++index)
+            if (objects[index]["id"].text() == inside[1]) return Located{std::format("/objects/{}", index), "object"};
+        return std::unexpected(std::format("`{}` has no object `{}`", address.document, inside[1]));
+    }
+    if (inside.front() != "program") return std::unexpected(std::format("`{}` is no part of a document (objects, program)", inside.front()));
+    std::string pointer = "/program";
+    mlibs::json::Node step = root["program"];
+    for (std::size_t at = 1; at < inside.size(); ++at) {
+        const auto index = number_of(inside[at]);
+        if (!index) return std::unexpected(std::format("`{}` is no step's place", inside[at]));
+        if (step["items"].is_array() && *index < step["items"].size()) {
+            pointer += std::format("/items/{}", *index);
+            step = step["items"][*index];
+        } else if (step["item"].is_object() && *index == 0) {
+            pointer += "/item";
+            step = step["item"];
+        } else {
+            return std::unexpected(std::format("the step at `{}` has no step {}", pointer, *index));
+        }
+    }
+    return Located{pointer, "step"};
+}
+
+// A step's pointer as an address inside its document: /program/items/2/items/0 is program/2/0, a loop's item 0.
+std::string address_of(std::string_view stem, std::string_view pointer) {
+    std::string out = std::format("{}/program", stem);
+    std::vector<std::string> words;
+    for (const auto part : std::views::split(pointer, '/'))
+        if (!std::string_view(part.begin(), part.end()).empty()) words.emplace_back(part.begin(), part.end());
+    for (std::size_t at = 1; at < words.size(); ++at) {
+        if (words[at] == "items" && at + 1 < words.size()) out += "/" + words[++at];
+        else if (words[at] == "item") out += "/0";
+    }
+    return out;
+}
+
+std::string fixed(double value) {
+    std::string out = std::format("{:.3f}", value);
+    while (out.ends_with('0')) out.pop_back();
+    if (out.ends_with('.')) out.pop_back();
+    return out;
+}
+
+std::string step_label(mlibs::json::Node step) {
+    std::string out = step["do"].text().value_or("step");
+    if (const auto object = step["object"].text()) out += " " + *object;
+    if (const auto name = step["name"].text()) out += " " + *name;
+    if (const auto duration = step["duration"].number()) out += std::format(" · {} s", fixed(*duration));
+    return out;
+}
+
+std::size_t steps_in(mlibs::json::Node step) {
+    if (step["items"].is_array()) return step["items"].size();
+    return step["item"].is_object() ? 1 : 0;
+}
+
+// What a member's value is, from its key and the JSON it has.
+ValueType type_of(std::string_view key, mlibs::json::Node value, std::string& values, std::string& unit) {
+    if (key == "object" || key == "into" || key == "with") {
+        values = "object";
+        return ValueType::reference;
+    }
+    if (key == "objects") {
+        values = "reference";
+        return ValueType::list;
+    }
+    if (key == "duration" || key == "period" || key == "step") {
+        unit = "s";
+        return ValueType::duration;
+    }
+    if (key == "ease") return ValueType::ease;
+    if (key == "color" || key == "fill" || key == "background") return ValueType::color;
+    if (key == "degrees" || key == "rotation") unit = "deg";
+    if (key == "at" || key == "to" || key == "by" || key == "size") unit = value.is_array() || key != "to" ? "px" : "";
+    if (value.is_boolean()) return ValueType::boolean;
+    if (value.is_integer() && (key == "bounces" || key == "count" || key == "points" || key == "version")) return ValueType::integer;
+    if (value.is_number()) return ValueType::number;
+    if (value.is_string()) return ValueType::text;
+    if (value.is_array()) {
+        const auto items = value.items();
+        if (!items.empty() && items.size() <= 4 && std::ranges::all_of(items, [](const mlibs::json::Node& item) { return item.is_number(); })) return ValueType::vector;
+        return ValueType::list;
+    }
+    return ValueType::json;
+}
+
+std::string set_request(std::string_view node, std::string_view property) {
+    return std::format(R"({{"op":"document.set","node":{},"property":{},"value":{{"$value":{{}}}}}})", agent::json_text(node), agent::json_text(property));
+}
+
+DesignProperty member_property(std::string_view node, std::string_view key, std::string_view property, mlibs::json::Node value, bool writable = true) {
+    DesignProperty out{.name = std::string(property), .value = value ? value.dump() : std::string("null")};
+    out.type = type_of(key, value, out.values, out.unit);
+    if (key == "opacity") out.minimum = 0.0, out.maximum = 1.0;
+    if (out.type == ValueType::duration) out.minimum = 0.0;
+    out.animatable = out.type == ValueType::number || out.type == ValueType::vector || out.type == ValueType::color;
+    if (writable) out.write = set_request(node, property);
+    return out;
+}
+
+constexpr std::string_view step_names =
+    "sequence parallel stagger wait loop marker move_to move_by rotate_to rotate_by scale_to scale_by fill_to fade_to morph drop pulse shake wobble "
+    "fade_in rise_in sink_in slide_in settle_in pop_in zoom_in spin_in unfold_in write_in drop_in fade_out rise_out sink_out slide_out settle_out "
+    "pop_out zoom_out spin_out fold_out unwrite bounce flash heartbeat rubber_band swing tada nudge bob breathe spin sway orbit blink arc_to swap reorder";
+
+bool container(std::string_view kind) { return kind == "sequence" || kind == "parallel" || kind == "stagger" || kind == "loop"; }
+
+}  // namespace
+
+struct Documents::Held {
+    std::filesystem::path directory;  // empty: not designed
+    std::optional<DocumentSources> sources;
+    std::map<std::string, Opened> opened;  // by file name
+
+    [[nodiscard]] std::map<std::string, std::string> texts() { return sources ? sources->texts() : std::map<std::string, std::string>{}; }
+    // A document's text by its stem.
+    [[nodiscard]] std::expected<std::pair<std::string, std::string>, std::string> text_of(std::string_view stem) {
+        const std::string file = std::format("{}{}", stem, suffix);
+        auto all = texts();
+        const auto found = all.find(file);
+        if (found == all.end()) return std::unexpected(std::format("no document `{}` here (ask `tree`)", stem));
+        return std::pair{file, std::move(found->second)};
+    }
+    // The document of a stem, opened (kept while its text is the same).
+    [[nodiscard]] std::expected<Studio*, std::string> studio_of(std::string_view stem) {
+        auto text = text_of(stem);
+        if (!text) return std::unexpected(text.error());
+        Opened& opened_one = opened[text->first];
+        const std::uint64_t hash = mlibs::hash::fnv1a(text->second);
+        if (!opened_one.studio || opened_one.text != hash) {
+            auto document = read(text->second);
+            if (!document) return std::unexpected(std::format("{}: {}", text->first, to_text(document.error())));
+            auto studio = Studio::open(*document);
+            if (!studio) return std::unexpected(std::format("{}: {}", text->first, to_text(studio.error())));
+            opened_one = {.text = hash, .studio = std::move(*studio)};
+        }
+        return &*opened_one.studio;
+    }
+};
+
+Documents::Documents() : held_(std::make_unique<Held>()) {}
+Documents::Documents(std::filesystem::path directory) : held_(std::make_unique<Held>()) {
+    held_->directory = std::move(directory);
+    held_->sources.emplace(held_->directory);
+}
+Documents::~Documents() = default;
+
+std::uint64_t Documents::state_hash() const {
+    if (held_->directory.empty()) return 0;  // it keeps nothing between requests
+    mlibs::hash::Fnv1a hash;
+    for (const auto& [file, text] : held_->texts()) hash.str(file).str(text);
+    return hash.value();
+}
+
+agent::Design* Documents::design() noexcept { return held_->directory.empty() ? nullptr : this; }
+agent::Facets Documents::facets() const noexcept {
+    if (held_->directory.empty()) return {};
+    return {.sources = true, .operations = true, .structure = true, .properties = true, .preview = true, .time = true};
+}
+agent::Sources* Documents::sources() noexcept { return held_->sources ? &*held_->sources : nullptr; }
+
+std::expected<std::filesystem::path, std::string> Documents::file_of(std::string_view file) const {
+    if (file.empty()) return std::unexpected(std::string("no `file` given"));
+    if (held_->directory.empty()) return mcpplibs::os::fs::from_utf8(file);
+    if (!file.ends_with(suffix) || file.contains('/') || file.contains('\\') || file.starts_with('.'))
+        return std::unexpected(std::format("`{}` is no document of this directory: a <name>{} there", file, suffix));
+    return held_->directory / mcpplibs::os::fs::from_utf8(file);
+}
+
+std::expected<std::vector<DesignNode>, std::string> Documents::children(std::string_view address) {
+    std::vector<DesignNode> out;
+    if (address.empty()) {
+        for (const auto& [file, text] : held_->texts()) {
+            auto parsed = mlibs::json::Document::parse(text, file);
+            std::string label = stem_of(file);
+            if (parsed) {
+                const auto size = parsed->root()["size"].items();
+                if (size.size() == 2) label += std::format(" ({}×{})", fixed(size[0].number().value_or(0)), fixed(size[1].number().value_or(0)));
+            } else {
+                label += " (does not read)";
+            }
+            out.push_back({.address = stem_of(file), .kind = "document", .label = std::move(label), .children = parsed ? 2u : 0u});
+        }
+        return out;
+    }
+    const Address split_address = split(address);
+    auto text = held_->text_of(split_address.document);
+    if (!text) return std::unexpected(text.error());
+    auto parsed = mlibs::json::Document::parse(text->second, text->first);
+    if (!parsed) return std::unexpected(std::format("{} does not read: {}", text->first, parsed.error().text()));
+    const auto root = parsed->root();
+    const auto located = locate(root, split_address);
+    if (!located) return std::unexpected(located.error());
+    const std::string base(address);
+    if (located->kind == "document") {
+        out.push_back({.address = base + "/objects", .kind = "objects", .label = "objects", .children = root["objects"].size()});
+        out.push_back({.address = base + "/program", .kind = "step", .label = step_label(root["program"]), .children = steps_in(root["program"])});
+    } else if (located->kind == "objects") {
+        for (const auto& object : root["objects"].items()) {
+            const std::string id = object["id"].text().value_or("?");
+            const auto shape = object["shape"].members();
+            out.push_back({.address = std::format("{}/{}", base, id), .kind = "object",
+                           .label = std::format("{} ({})", id, shape.empty() ? std::string("?") : shape.front().first), .children = 0});
+        }
+    } else if (located->kind == "step") {
+        const auto step = root.at(located->pointer);
+        const auto inner = step["items"].is_array() ? step["items"].items() : step["item"].is_object() ? std::vector{step["item"]} : std::vector<mlibs::json::Node>{};
+        for (std::size_t index = 0; index < inner.size(); ++index)
+            out.push_back({.address = std::format("{}/{}", base, index), .kind = "step", .label = step_label(inner[index]), .children = steps_in(inner[index])});
+    }
+    return out;
+}
+
+std::vector<agent::NodeKind> Documents::kinds() const {
+    return {
+        {.kind = "document", .summary = "an animation document: its stage, its objects, its program"},
+        {.kind = "objects", .summary = "a document's objects, drawn in their order",
+         .insert = R"({"op":"document.insert","node":{"$parent":{}},"index":{"$index":{}},"value":{"id":"shape","shape":{"circle":24},"fill":"#8899aa","at":[120,120]}})"},
+        {.kind = "object", .summary = "a shape with a fill or a stroke, where it stands",
+         .remove = R"({"op":"document.remove","node":{"$address":{}}})",
+         .move = R"({"op":"document.move","node":{"$address":{}},"into":{"$parent":{}},"index":{"$index":{}}})"},
+        {.kind = "step", .summary = "a step of the program: a recipe or a move, or steps composed in a sequence, a parallel, a stagger or a loop",
+         .insert = R"({"op":"document.insert","node":{"$parent":{}},"index":{"$index":{}},"value":{"do":"wait","duration":0.5}})",
+         .remove = R"({"op":"document.remove","node":{"$address":{}}})",
+         .move = R"({"op":"document.move","node":{"$address":{}},"into":{"$parent":{}},"index":{"$index":{}}})"},
+    };
+}
+
+std::expected<std::vector<DesignProperty>, std::string> Documents::properties(std::string_view address) {
+    const Address split_address = split(address);
+    auto text = held_->text_of(split_address.document);
+    if (!text) return std::unexpected(text.error());
+    auto parsed = mlibs::json::Document::parse(text->second, text->first);
+    if (!parsed) return std::unexpected(std::format("{} does not read: {}", text->first, parsed.error().text()));
+    const auto root = parsed->root();
+    const auto located = locate(root, split_address);
+    if (!located) return std::unexpected(located.error());
+    std::vector<DesignProperty> out;
+    if (located->kind == "document") {
+        out.push_back(member_property(address, "version", "version", root["version"], false));
+        out.push_back(member_property(address, "size", "size", root["size"]));
+        out.push_back(member_property(address, "background", "background", root["background"]));
+        out.back().optional = true;
+        return out;
+    }
+    if (located->kind == "objects") return out;
+    const auto node = root.at(located->pointer);
+    if (located->kind == "object") {
+        out.push_back(member_property(address, "id", "id", node["id"], false));
+        // The shape: its kind, then each of its numbers (`shape/rect/size`, or `shape/circle` itself).
+        const auto shape = node["shape"].members();
+        if (!shape.empty()) {
+            const auto& [kind, value] = shape.front();
+            out.push_back({.name = "shape", .type = ValueType::json, .value = node["shape"].dump(), .write = set_request(address, "shape")});
+            if (value.is_object()) {
+                for (const auto& [key, member] : value.members()) out.push_back(member_property(address, key, std::format("shape/{}/{}", kind, key), member));
+            } else {
+                out.push_back(member_property(address, kind == "circle" ? "radius" : kind, std::format("shape/{}", kind), value));
+            }
+        }
+        for (const std::string_view key : {"fill", "stroke", "at", "rotation", "scale", "hidden"}) {
+            DesignProperty property = member_property(address, key, key, node[key]);
+            if (!node[key]) {
+                property.optional = true;
+                if (key == "stroke") property.type = ValueType::json;
+                if (key == "hidden") property.type = ValueType::boolean;
+                if (key == "rotation" || key == "scale") property.type = ValueType::number;
+            }
+            if (key == "at") property.optional = !node[key];
+            out.push_back(std::move(property));
+        }
+        return out;
+    }
+    // A step: what it does, then each of its own members (its steps are nodes, not properties); a timed one's
+    // duration and ease even when it leaves them to its recipe.
+    const std::string kind = node["do"].text().value_or("");
+    DesignProperty does{.name = "do", .type = ValueType::choice, .value = node["do"].dump(), .values = std::string(step_names), .write = set_request(address, "do")};
+    out.push_back(std::move(does));
+    for (const auto& [key, value] : node.members()) {
+        if (key == "do" || key == "items" || key == "item") continue;
+        out.push_back(member_property(address, key, key, value));
+    }
+    if (!container(kind) && kind != "marker")
+        for (const std::string_view key : {"duration", "ease"})
+            if (!node[key]) {
+                DesignProperty property = member_property(address, key, key, node[key]);
+                property.type = key == "duration" ? ValueType::duration : ValueType::ease;
+                property.optional = true;
+                out.push_back(std::move(property));
+            }
+    return out;
+}
+
+std::expected<agent::DesignTime, std::string> Documents::time(std::string_view at) {
+    if (at.empty()) return std::unexpected(std::string("a directory has a time a document: `at` names one (ask `tree`)"));
+    const Address split_address = split(at);
+    auto studio = held_->studio_of(split_address.document);
+    if (!studio) return std::unexpected(studio.error());
+    agent::DesignTime out{.duration = (*studio)->duration().count(), .rate = 60, .markers = {}, .spans = {}};
+    for (const ProgramMarker& marker : (*studio)->markers()) out.markers.push_back({.name = std::string(marker.name), .time = marker.time.count()});
+    for (const ProgramNodeInfo& node : (*studio)->plan().nodes()) {
+        if (node.label.empty() || !node.label.starts_with("/program")) continue;
+        const std::string address = address_of(split_address.document, node.label);
+        const double start = node.start.count(), end = start + node.duration.count();
+        out.spans.push_back({.address = address,
+                             .label = address.substr(address.rfind('/') + 1),
+                             .start = start,
+                             .end = std::isfinite(end) ? end : start,
+                             .write = set_request(address, "duration")});
+    }
+    return out;
+}
+
+std::vector<std::string> Documents::formats() const { return {std::string(agent::rgba8)}; }
+
+std::expected<agent::Picture, std::string> Documents::preview(const agent::PreviewAsk& ask) {
+    if (ask.at.empty()) return std::unexpected(std::string("a directory draws a document at a time: `at` names one (ask `tree`)"));
+    const Address split_address = split(ask.at);
+    auto studio = held_->studio_of(split_address.document);
+    if (!studio) return std::unexpected(studio.error());
+    const Document& document = (*studio)->document();
+    const auto scale = static_cast<float>(ask.scale);
+    const int width = std::max(1, static_cast<int>(std::ceil(document.width * scale))), height = std::max(1, static_cast<int>(std::ceil(document.height * scale)));
+    mrender::raster::Surface surface(width, height);
+    if (auto drawn = (*studio)->render(seconds(ask.time), surface, {.scale = scale, .objects = false}); !drawn) return std::unexpected(to_text(drawn.error()));
+    agent::Picture picture{.format = std::string(agent::rgba8), .width = static_cast<std::uint32_t>(width), .height = static_cast<std::uint32_t>(height), .bytes = {}};
+    const auto bytes = surface.bytes();  // over the document's opaque background: the same as straight alpha
+    picture.bytes.assign(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    return picture;
+}
+
+std::expected<std::vector<std::string>, std::string> Documents::at(std::string_view of, double x, double y, double time) {
+    if (of.empty()) return std::unexpected(std::string("a directory draws a document at a time: `of` names one (ask `tree`)"));
+    const Address split_address = split(of);
+    auto studio = held_->studio_of(split_address.document);
+    if (!studio) return std::unexpected(studio.error());
+    const Document& document = (*studio)->document();
+    const int width = std::max(1, static_cast<int>(std::ceil(document.width))), height = std::max(1, static_cast<int>(std::ceil(document.height)));
+    mrender::raster::Surface surface(width, height);
+    if (auto drawn = (*studio)->render(seconds(time), surface, {.scale = 1, .objects = true}); !drawn) return std::unexpected(to_text(drawn.error()));
+    const auto object = (*studio)->object_at(static_cast<int>(std::floor(x)), static_cast<int>(std::floor(y)), width);
+    if (!object) return std::vector<std::string>{};
+    const std::string id = document.objects[*object].id;
+    std::vector<std::string> out{std::format("{}/objects/{}", split_address.document, id)};
+    // Those bearing on it there: the steps that move it at that moment, innermost first.
+    for (const Governing& governing : (*studio)->at(seconds(time), id)) out.push_back(address_of(split_address.document, governing.where));
+    return out;
+}
+
+void Documents::change(std::string_view operation, const agent::Request& request, agent::Answer& answer) {
+    const auto refuse = [&](std::string_view text) { answer.fail(openas::error_code::invalid_argument, text); };
+    // Where: `node` (a designed subject's address), or `file` and `pointer`.
+    std::string file, pointer;
+    const auto node = request["node"].text();
+    std::optional<mlibs::json::Document> parsed;
+    if (node) {
+        if (held_->directory.empty()) return refuse("`node` names a node of a designed subject: give `file` and `pointer` here");
+        const Address split_address = split(*node);
+        auto text = held_->text_of(split_address.document);
+        if (!text) return answer.fail(openas::error_code::not_found, text.error());
+        file = text->first;
+        auto document = mlibs::json::Document::parse(text->second, file);
+        if (!document) return refuse(std::format("{} does not read: {}", file, document.error().text()));
+        const auto located = locate(document->root(), split_address);
+        if (!located) return answer.fail(openas::error_code::not_found, located.error());
+        pointer = located->pointer;
+        // Into a node: a document's objects, a step's steps.
+        if (operation == "document.insert") {
+            if (located->kind == "objects") pointer = "/objects";
+            else if (located->kind == "step" && document->root().at(pointer)["items"].is_array()) pointer += "/items";
+            else return refuse(std::format("`{}` takes nothing inside it: insert into `<doc>/objects` or a step with steps", *node));
+        }
+        if (operation == "document.set") {
+            const auto property = request["property"].text();
+            if (!property || property->empty()) return refuse("`node` is given with `property`, the name `props` gives");
+            pointer += "/" + *property;
+        }
+        parsed = std::move(*document);
+    } else {
+        file = request["file"].text().value_or("");
+        pointer = request["pointer"].text().value_or("");
+        if (file.empty() || (pointer.empty() && operation != "document.insert"))
+            return refuse(std::format("`{}` names where: `node`, or `file` and `pointer`", operation));
+        if (operation == "document.insert" && pointer.empty()) return refuse("`document.insert` names the array: `pointer` (/objects, /program/items)");
+    }
+    const auto path = file_of(file);
+    if (!path) return refuse(path.error());
+    const auto text = mcpplibs::os::fs::read(*path);
+    if (!text) return answer.fail(openas::error_code::not_found, std::format("cannot read {}: {}", file, text.error().message()));
+    const std::string before = std::string(edit::value_at(*text, pointer).value_or("null"));
+    std::expected<std::string, std::string> changed = std::unexpected(std::string());
+    std::string said;
+    if (operation == "document.set") {
+        const auto value = request["value"];
+        if (!value) return refuse("`document.set` needs `value` (null: an optional member taken out)");
+        changed = edit::set(*text, pointer, value.dump());
+        said = std::format(R"({{"file":{},"pointer":{},"before":{},"value":{}}})", agent::json_text(file), agent::json_text(pointer), before, value.dump());
+    } else if (operation == "document.insert") {
+        const auto value = request["value"];
+        if (!value) return refuse("`document.insert` needs `value`: the object or step");
+        std::string inserted = value.dump();
+        // An object's id is its own in the document: a taken one gets a number.
+        if (pointer == "/objects" && value["id"].text()) {
+            auto document = mlibs::json::Document::parse(*text, file);
+            const std::string wanted = *value["id"].text();
+            std::string id = wanted;
+            const auto taken = [&](std::string_view candidate) {
+                if (!document) return false;
+                for (const auto& object : document->root()["objects"].items())
+                    if (object["id"].text() == candidate) return true;
+                return false;
+            };
+            for (int counter = 2; taken(id); ++counter) id = std::format("{}-{}", wanted, counter);
+            if (id != wanted) inserted = edit::set(inserted, "/id", agent::json_text(id)).value_or(inserted);
+        }
+        const auto array = edit::value_at(*text, pointer);
+        const std::size_t length = array ? mlibs::json::Document::parse(*array, "array").transform([](const mlibs::json::Document& one) { return one.root().size(); }).value_or(0) : 0;
+        const auto index = static_cast<std::size_t>(std::clamp<std::int64_t>(request["index"].integer().value_or(static_cast<std::int64_t>(length)), 0, static_cast<std::int64_t>(length)));
+        changed = edit::insert(*text, pointer, index, inserted);
+        said = std::format(R"({{"file":{},"pointer":{},"value":{}}})", agent::json_text(file), agent::json_text(std::format("{}/{}", pointer, index)), inserted);
+    } else if (operation == "document.remove") {
+        changed = edit::remove(*text, pointer);
+        said = std::format(R"({{"file":{},"pointer":{},"before":{}}})", agent::json_text(file), agent::json_text(pointer), before);
+    } else if (operation == "document.move") {
+        std::string to = request["to"].text().value_or("");
+        if (const auto into = request["into"].text()) {
+            if (!parsed) return refuse("`into` goes with `node`; with `file` and `pointer`, give the array `to`");
+            const auto located = locate(parsed->root(), split(*into));
+            if (!located) return answer.fail(openas::error_code::not_found, located.error());
+            if (located->kind == "objects") to = "/objects";
+            else if (located->kind == "step" && parsed->root().at(located->pointer)["items"].is_array()) to = located->pointer + "/items";
+            else return refuse(std::format("`{}` takes nothing inside it", *into));
+        }
+        if (to.empty()) return refuse("`document.move` names where it goes: `into` (a node) or `to` (an array's pointer)");
+        const auto index = request["index"].integer();
+        if (!index || *index < 0) return refuse("`document.move` needs `index`, 0 or more");
+        changed = edit::move(*text, pointer, to, static_cast<std::size_t>(*index));
+        said = std::format(R"({{"file":{},"from":{},"to":{},"index":{}}})", agent::json_text(file), agent::json_text(pointer), agent::json_text(to), *index);
+    }
+    if (!changed) return refuse(changed.error());
+    // The whole document is read and opened before anything is written: what is kept always reads.
+    auto document = read(*changed);
+    if (!document) {
+        std::string problems;
+        for (const Problem& problem : document.error()) problems += std::format("{}{}: {}", problems.empty() ? "" : "; ", problem.where, problem.text);
+        return refuse(std::format("{} would not read: {}", file, problems));
+    }
+    if (auto opened = Studio::open(*document); !opened) return refuse(std::format("{} would not open: {}", file, to_text(opened.error())));
+    if (*changed != *text)
+        if (auto written = mcpplibs::os::fs::write_atomic(*path, *changed); !written)
+            return answer.fail(openas::error_code::failed, std::format("{}: {}", file, written.error().message()));
+    answer.data(said);
+    answer.result();
+}
+
+}  // namespace hanim::studio

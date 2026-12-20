@@ -79,6 +79,82 @@ export default defineOps({
       cost: "heavy",
       undo: "delete the written files",
     },
+    {
+      name: "document.set",
+      effect: "reversible",
+      summary: "Set one value of a document — by `file` and a JSON `pointer`, or by a designed subject's `node` and its `property` — the text changed there alone, the whole document read before it is written; null takes an optional member out",
+      params: [
+        { name: "value", type: "json", doc: "the new value (null: an optional member taken out)" },
+        { name: "file", type: "path", doc: "a <name>.animation.xdef.json (with `pointer`)", optional: true },
+        { name: "pointer", type: "string", doc: "the value's JSON pointer: /objects/1/fill (with `file`)", optional: true },
+        { name: "node", type: "string", doc: "a node's address, as `tree` gives it (with `property`)", optional: true },
+        { name: "property", type: "string", doc: "the property's name, as `props` gives it (with `node`)", optional: true },
+      ],
+      result: "json",
+      cost: "bounded",
+      undo: "document.set with the answer's `before`",
+      examples: [
+        { op: "document.set", file: "bounce.animation.xdef.json", pointer: "/objects/1/fill", value: "#3366ff" },
+        { op: "document.set", node: "bounce/objects/ball", property: "fill", value: "#3366ff" },
+      ],
+      keywords: "change edit colour color move retime ease duration",
+    },
+    {
+      name: "document.insert",
+      effect: "reversible",
+      summary: "Insert an object or a step: a value into an array — by `file` and the array's `pointer`, or into a designed subject's `node` (a document's objects, a sequence's steps) — at `index` or at its end",
+      params: [
+        { name: "value", type: "json", doc: "the object or step to insert" },
+        { name: "index", type: "integer", doc: "before which element (none: at the end)", optional: true },
+        { name: "file", type: "path", doc: "a <name>.animation.xdef.json (with `pointer`)", optional: true },
+        { name: "pointer", type: "string", doc: "the array's JSON pointer: /objects, /program/items (with `file`)", optional: true },
+        { name: "node", type: "string", doc: "the node it goes into: `<doc>/objects`, a step with steps (`<doc>/program`)", optional: true },
+      ],
+      result: "json",
+      cost: "bounded",
+      undo: "document.remove of the answer's `pointer`",
+      examples: [
+        { op: "document.insert", file: "bounce.animation.xdef.json", pointer: "/program/items", value: { do: "fade_out", object: "star" } },
+      ],
+      keywords: "add new create object step",
+    },
+    {
+      name: "document.remove",
+      effect: "reversible",
+      summary: "Take out an object, a step or an optional member — by `file` and `pointer`, or by a designed subject's `node`",
+      params: [
+        { name: "file", type: "path", doc: "a <name>.animation.xdef.json (with `pointer`)", optional: true },
+        { name: "pointer", type: "string", doc: "its JSON pointer (with `file`)", optional: true },
+        { name: "node", type: "string", doc: "its address, as `tree` gives it", optional: true },
+      ],
+      result: "json",
+      cost: "bounded",
+      undo: "document.insert of the answer's `before` at its `pointer`",
+      examples: [
+        { op: "document.remove", file: "bounce.animation.xdef.json", pointer: "/program/items/5" },
+      ],
+      keywords: "delete",
+    },
+    {
+      name: "document.move",
+      effect: "reversible",
+      summary: "Move an object or a step to another place in an array — by `file`, `pointer` and the array `to`, or by a designed subject's `node` and the node `into` — before `index`",
+      params: [
+        { name: "index", type: "integer", doc: "before which element of where it goes (as it is before the move)" },
+        { name: "file", type: "path", doc: "a <name>.animation.xdef.json (with `pointer` and `to`)", optional: true },
+        { name: "pointer", type: "string", doc: "its JSON pointer (with `file`)", optional: true },
+        { name: "to", type: "string", doc: "the array's JSON pointer (with `file`)", optional: true },
+        { name: "node", type: "string", doc: "its address (with `into`)", optional: true },
+        { name: "into", type: "string", doc: "the node it goes into (with `node`)", optional: true },
+      ],
+      result: "json",
+      cost: "bounded",
+      undo: "document.move back to the answer's `from`",
+      examples: [
+        { op: "document.move", file: "bounce.animation.xdef.json", pointer: "/program/items/5", to: "/program/items", index: 0 },
+      ],
+      keywords: "reorder",
+    },
   ],
   tasks: [
     {
@@ -112,6 +188,15 @@ export default defineOps({
       doc: "When the right value is a matter of taste (how high, how long, which ease), it is not picked for the person: `document.vary` draws each beside the document as written, a row each at the same moments. Show them the sheet, and apply the row they choose (its document is written beside it).",
       steps: [
         { op: "document.vary", file: "studio/examples/bounce.animation.xdef.json", set: "/program/items/0/duration", value: [0.8, 1.2, 1.6], out: "bounce-duration" },
+      ],
+    },
+    {
+      name: "change-a-value",
+      summary: "Change one number or colour of a document where it is, and look at the moment it shows",
+      doc: "`document.set` writes one value at its JSON pointer and leaves the rest of the file as it was, byte for byte; the whole document is read first, so a value it refuses is answered with the problem at its pointer and nothing is written. Its answer's `before` is the value to set back. Render or sample the moment it governs before and after.",
+      steps: [
+        { op: "document.check", file: "studio/examples/bounce.animation.xdef.json" },
+        { op: "document.at", file: "studio/examples/bounce.animation.xdef.json", at: 0.5, object: "ball" },
       ],
     },
   ],

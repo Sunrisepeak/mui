@@ -11,6 +11,7 @@
 //   → {"op":"time","subject":"poster"}                             its length, markers, and when each timed node runs
 //   → {"op":"preview","subject":"poster","time":0.5}               a moment as a picture: a format and its bytes
 //   → {"op":"at","subject":"poster","x":120,"y":40,"time":0.5}     the node that drew a pixel, then those bearing on it
+// A subject of several documents draws and times one at a time: `at` names it for `time` and `preview`, `of` for `at`.
 //
 // A picture is a format and bytes, so the kernel knows no renderer (its closure stays the standard library's); what
 // a pixel was drawn by, the domain answers.
@@ -83,6 +84,8 @@ struct DesignProperty {
     std::string unit;    // "px", "s", "rad"; empty when it has none
     std::optional<double> minimum, maximum;
     bool animatable = false;  // a timeline can key it
+    // It may be absent: its value is then null and its default applies, and writing null takes it out.
+    bool optional = false;
     // The request of the subject's catalog that sets it, `{"$value":{}}` where the new value goes. Empty: it is read
     // only (derived, or set by another property).
     std::string write;
@@ -109,6 +112,7 @@ struct DesignTime {
 inline constexpr std::string_view rgba8 = "image/x-rgba8";
 
 struct PreviewAsk {
+    std::string at;      // the node drawn (a document of several); empty: the subject's own picture
     double time = 0;     // seconds
     std::string format;  // one of `formats()`; empty: its first
     double scale = 1;    // pixels a unit of the subject's own
@@ -135,13 +139,15 @@ public:
     [[nodiscard]] virtual std::vector<NodeKind> kinds() const { return {}; }
     // A node's properties. Error: no node is there.
     [[nodiscard]] virtual std::expected<std::vector<DesignProperty>, std::string> properties(std::string_view address);
-    [[nodiscard]] virtual std::expected<DesignTime, std::string> time();
+    // The time of the node at `at` (a document of several); empty: the subject's own.
+    [[nodiscard]] virtual std::expected<DesignTime, std::string> time(std::string_view at);
     // The formats it draws a picture in, the first its own.
     [[nodiscard]] virtual std::vector<std::string> formats() const { return {}; }
     [[nodiscard]] virtual std::expected<Picture, std::string> preview(const PreviewAsk& ask);
-    // What drew the pixel at (x, y) of its picture at `time` (in pixels at scale 1): the node's address, then the
-    // addresses of those bearing on it there (a step moving it); empty when nothing did.
-    [[nodiscard]] virtual std::expected<std::vector<std::string>, std::string> at(double x, double y, double time);
+    // What drew the pixel at (x, y) of the picture of `of` (as `preview` draws it; empty: the subject's own) at `time`,
+    // in pixels at scale 1: the node's address, then the addresses of those bearing on it there (a step moving it);
+    // empty when nothing did.
+    [[nodiscard]] virtual std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time);
 };
 
 // A request with a value put in its place: each `{"$value":{}}` in `request` replaced by `value` (JSON text), each

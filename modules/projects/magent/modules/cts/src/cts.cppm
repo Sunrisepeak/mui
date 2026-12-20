@@ -91,7 +91,9 @@ struct DesignProbe {
     std::function<std::unique_ptr<DesignSubject>()> make;
     // A value to write: the node, its property and the new value (JSON), unlike the value it has.
     std::string address, property, value;
-    // A pixel its picture has at `time` (at scale 1), and the node that drew it.
+    // The node whose picture and time are asked for (a document of several; empty: the subject's own), a pixel
+    // of that picture at `time` (at scale 1), and the node that drew it.
+    std::string picture;
     double x = 0, y = 0, time = 0;
     std::string drawn;
 };
@@ -123,10 +125,10 @@ public:
     [[nodiscard]] std::expected<std::vector<DesignNode>, std::string> children(std::string_view address) override;
     [[nodiscard]] std::vector<NodeKind> kinds() const override;
     [[nodiscard]] std::expected<std::vector<DesignProperty>, std::string> properties(std::string_view address) override;
-    [[nodiscard]] std::expected<DesignTime, std::string> time() override;
+    [[nodiscard]] std::expected<DesignTime, std::string> time(std::string_view at) override;
     [[nodiscard]] std::vector<std::string> formats() const override;
     [[nodiscard]] std::expected<Picture, std::string> preview(const PreviewAsk& ask) override;
-    [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(double x, double y, double time) override;
+    [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
 
     // Its source as it is now: `poster.json`'s text.
     [[nodiscard]] std::string text() const;

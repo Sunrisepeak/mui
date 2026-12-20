@@ -39,10 +39,10 @@ public:
                 if (auto at = property.write.find("poster.set"); at != std::string::npos) property.write.replace(at, 10, "poster.paint");
         return properties;
     }
-    std::expected<agent::DesignTime, std::string> time() override { return poster_.time(); }
+    std::expected<agent::DesignTime, std::string> time(std::string_view at) override { return poster_.time(at); }
     std::vector<std::string> formats() const override { return poster_.formats(); }
     std::expected<agent::Picture, std::string> preview(const agent::PreviewAsk& ask) override { return poster_.preview(ask); }
-    std::expected<std::vector<std::string>, std::string> at(double x, double y, double time) override { return poster_.at(x, y, time); }
+    std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override { return poster_.at(of, x, y, time); }
 
 private:
     contract::Poster poster_;

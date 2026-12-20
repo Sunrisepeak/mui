@@ -247,7 +247,8 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
                                              const std::string name = property["name"].text().value_or("");
                                              const auto type = parse_value_type(property["type"].text().value_or(""));
                                              if (!check.that(type.has_value(), std::format("`{}`.{}: a type of the protocol", address, name))) continue;
-                                             check.that(of_type(*type, property["value"], property["values"].text().value_or("")),
+                                             const bool absent = property["value"].is_null() && property["optional"].boolean().value_or(false);
+                                             check.that(absent || of_type(*type, property["value"], property["values"].text().value_or("")),
                                                         std::format("`{}`.{}: its value {} is a {}", address, name, property["value"].dump(), value_type_name(*type)));
                                          }
                                      }
@@ -320,7 +321,7 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
                                      auto subject = probe.make();
                                      SubjectSession session({subject.get()});
                                      const Walked walked = walk(session, subject->name());
-                                     auto data = parse(ask(session, std::format(R"({{"op":"time","subject":{}}})", json_text(subject->name()))).data);
+                                     auto data = parse(ask(session, std::format(R"({{"op":"time","subject":{},"at":{}}})", json_text(subject->name()), json_text(probe.picture))).data);
                                      if (!check.that(data.has_value(), "`time` answers")) return;
                                      const auto root = data->root();
                                      const bool ends = root["ends"].boolean().value_or(true);
@@ -330,6 +331,8 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
                                          const std::string address = span["address"].text().value_or("");
                                          const double start = span["start"].number().value_or(-1), end = span["end"].number().value_or(-1);
                                          check.that(std::ranges::contains(walked.addresses, address), std::format("the span's `{}` is a node", address));
+                                         check.that(probe.picture.empty() || address == probe.picture || address.starts_with(probe.picture + "/"),
+                                                    std::format("the span's `{}` is within `{}`", address, probe.picture));
                                          check.that(start >= 0 && start <= end && (!ends || end <= duration), std::format("`{}` runs within the length", address));
                                          if (!span["write"].is_null()) owns(check, *subject, span["write"].dump(), std::format("`{}`'s length", address));
                                      }
@@ -338,7 +341,7 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
             mlibs::cts::declare({.id = "design.preview.same", .contract = of, .level = Level::exact, .needs = {"preview"}, .body = [&probe](Check& check) {
                                      auto subject = probe.make();
                                      SubjectSession session({subject.get()});
-                                     const std::string line = std::format(R"({{"op":"preview","subject":{},"time":{}}})", json_text(subject->name()), probe.time);
+                                     const std::string line = std::format(R"({{"op":"preview","subject":{},"at":{},"time":{}}})", json_text(subject->name()), json_text(probe.picture), probe.time);
                                      auto first = parse(ask(session, line).data);
                                      auto second = parse(ask(session, line).data);
                                      if (!check.that(first && second, "a picture is drawn, twice")) return;
@@ -353,8 +356,8 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
             mlibs::cts::declare({.id = "design.at.drawn", .contract = of, .level = Level::exact, .needs = {"preview"}, .body = [&probe](Check& check) {
                                      auto subject = probe.make();
                                      SubjectSession session({subject.get()});
-                                     auto data = parse(ask(session, std::format(R"({{"op":"at","subject":{},"x":{},"y":{},"time":{}}})", json_text(subject->name()), probe.x,
-                                                                                probe.y, probe.time))
+                                     auto data = parse(ask(session, std::format(R"({{"op":"at","subject":{},"of":{},"x":{},"y":{},"time":{}}})", json_text(subject->name()),
+                                                                                json_text(probe.picture), probe.x, probe.y, probe.time))
                                                            .data);
                                      if (!check.that(data.has_value(), "`at` answers")) return;
                                      check.equal(data->root()["address"].text().value_or(""), probe.drawn, "the node that drew the pixel");

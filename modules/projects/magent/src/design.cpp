@@ -51,9 +51,9 @@ std::optional<ValueType> parse_value_type(std::string_view text) noexcept {
 
 std::expected<std::vector<DesignNode>, std::string> Design::children(std::string_view) { return std::unexpected(lacks("structure")); }
 std::expected<std::vector<DesignProperty>, std::string> Design::properties(std::string_view) { return std::unexpected(lacks("properties")); }
-std::expected<DesignTime, std::string> Design::time() { return std::unexpected(lacks("time")); }
+std::expected<DesignTime, std::string> Design::time(std::string_view) { return std::unexpected(lacks("time")); }
 std::expected<Picture, std::string> Design::preview(const PreviewAsk&) { return std::unexpected(lacks("preview")); }
-std::expected<std::vector<std::string>, std::string> Design::at(double, double, double) { return std::unexpected(lacks("preview")); }
+std::expected<std::vector<std::string>, std::string> Design::at(std::string_view, double, double, double) { return std::unexpected(lacks("preview")); }
 
 namespace {
 
@@ -132,6 +132,7 @@ std::string property_json(const DesignProperty& property, bool brief) {
         if (property.minimum) out += std::format(",\"minimum\":{}", number_text(*property.minimum));
         if (property.maximum) out += std::format(",\"maximum\":{}", number_text(*property.maximum));
         if (property.animatable) out += ",\"animatable\":true";
+        if (property.optional) out += ",\"optional\":true";
         out += property.write.empty() ? std::string(",\"write\":null") : std::format(",\"write\":{}", request_json(property.write));
     }
     return out + "}";
@@ -247,11 +248,11 @@ void answer_design(std::string_view subject, Design& design, const Request& requ
     }
     if (op == "time") {
         if (!facets.time) return missing_facet("time");
-        auto time = design.time();
-        if (!time) return refuse(openas::error_code::failed, std::format("`{}`: {}", subject, time.error()));
         const std::string at = request["at"].text().value_or("");
+        auto time = design.time(at);
+        if (!time) return refuse(openas::error_code::not_found, std::format("`{}`: {}", subject, time.error()));
         const auto limit = static_cast<std::size_t>(std::clamp<std::int64_t>(request["limit"].integer().value_or(200), 1, 2000));
-        std::string out = std::format("{{\"subject\":{},\"duration\":{},\"ends\":{},\"rate\":{},\"markers\":[", json_text(subject), number_text(time->duration),
+        std::string out = std::format("{{\"subject\":{},\"at\":{},\"duration\":{},\"ends\":{},\"rate\":{},\"markers\":[", json_text(subject), json_text(at), number_text(time->duration),
                                       std::isfinite(time->duration), number_text(time->rate));
         for (std::size_t index = 0; index < time->markers.size(); ++index)
             out += std::format("{}{{\"name\":{},\"time\":{}}}", index ? "," : "", json_text(time->markers[index].name), number_text(time->markers[index].time));
@@ -268,7 +269,8 @@ void answer_design(std::string_view subject, Design& design, const Request& requ
     }
     if (op == "preview") {
         if (!facets.preview) return missing_facet("preview");
-        const PreviewAsk ask{.time = request["time"].number().value_or(0),
+        const PreviewAsk ask{.at = request["at"].text().value_or(""),
+                             .time = request["time"].number().value_or(0),
                              .format = request["format"].text().value_or(""),
                              .scale = std::clamp(request["scale"].number().value_or(1.0), 0.05, 8.0)};
         const std::vector<std::string> formats = design.formats();
@@ -298,7 +300,7 @@ void answer_design(std::string_view subject, Design& design, const Request& requ
     const auto x = request["x"].number();
     const auto y = request["y"].number();
     if (!x || !y) return refuse(openas::error_code::invalid_argument, "`at` names the pixel: `x` and `y`, in the picture's pixels at scale 1");
-    auto found = design.at(*x, *y, request["time"].number().value_or(0));
+    auto found = design.at(request["of"].text().value_or(""), *x, *y, request["time"].number().value_or(0));
     if (!found) return refuse(openas::error_code::failed, std::format("`{}`: {}", subject, found.error()));
     std::string bearing;
     for (std::size_t index = 1; index < found->size(); ++index) bearing += std::format("{}{}", index > 1 ? "," : "", json_text((*found)[index]));

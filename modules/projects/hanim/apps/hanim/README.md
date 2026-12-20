@@ -11,6 +11,8 @@ hanim document.vary   --file examples/bounce.animation.xdef.json --set /program/
                                                                    # each variant a row at the same moments: /tmp/bounce.variants.png
 hanim document.render --file examples/bounce.animation.xdef.json --out /tmp/bounce --frames 16 --webp 30
                                                                    # /tmp/bounce-000.png …, .strip.png, .webp, .report.xdef.json
+hanim document.set    --file examples/bounce.animation.xdef.json --pointer /objects/1/fill --value '"#3366ff"'
+                                                                   # one value changed where it is, the rest byte for byte
 ```
 
 Its operations are two catalogs: the documents' ([`studio.ops.xdef.ts`](studio.ops.xdef.ts), listed in [`src/catalog`](src/catalog); how an Agent authors with it is its tasks, [studio.ops.md](src/catalog/studio.ops.md)) and the timelines' ([`timeline.ops.xdef.ts`](timeline.ops.xdef.ts), [timeline.ops.md](src/timeline/catalog/timeline.ops.md)). The command is the subjects `document` and `timeline` behind the tool kernel's entries (meng.agent:host): every answer is records, a line each, the data first and the result last; exit 0 done, 1 the document or the work failed (its problems listed, with the ways out), 2 arguments that make no request. `hanim mcp` offers the same operations to an MCP client.
@@ -41,6 +43,10 @@ An object whose first step is an entrance is not on the stage before that entran
 - Its state is what the documents do: each one sampled at sixteen moments, every object's drawn state hashed.
 
 It keeps the design adapter's contract (meng.agent.sources@1, `tests/sources_test.cpp`).
+
+## As a designed subject
+
+Given a directory, `Documents` is a designed subject (`meng.agent.design@1`, Meng Studio's generic editors and any agent read it without knowing hanim): its documents as a tree (`<doc>`, `<doc>/objects/<id>`, `<doc>/program/<i>/<j>…`), each node's properties typed (colours, vectors in px, durations, eases, references to objects, the step's kind) and each written by `document.set`; `document.insert`, `remove` and `move` change the structure, by a node's address or by a file and a JSON pointer alike. An edit is spliced into the text at its pointer (`:edit`) and the document read whole before it is written, so a change and its inverse leave the file byte for byte as it was. `time` is a document's steps' spans and markers, `preview` its picture at a moment, `at` the object that drew a pixel (the CPU raster's object ids) and the steps moving it then. It passes the design service's suite (`tests/design_test.cpp`).
 
 ## How it runs
 

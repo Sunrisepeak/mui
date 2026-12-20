@@ -330,6 +330,12 @@ public:
     [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
     // The place a document.* request writes: its `node` and `property` (a file and a pointer: none).
     [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override;
+    // Its documents written off the caller's thread (a window's: an edit's frame does not wait for the disk), each
+    // read as its latest edit left it; off: written at once (the command line, tests). Kept until it goes, then every
+    // write waited for. A directory's alone.
+    void write_behind(bool on);
+    // Until every edit is on disk.
+    void flush();
 
     struct Held;
 
@@ -338,6 +344,8 @@ private:
     [[nodiscard]] std::expected<std::filesystem::path, std::string> file_of(std::string_view file) const;
     // `document.set`, `insert`, `remove`, `move`.
     void change(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer);
+    // A document file's text as its latest edit left it (written yet or not). Error: why it does not read.
+    [[nodiscard]] std::expected<std::string, std::string> read_file(const std::filesystem::path& file) const;
     std::unique_ptr<Held> held_;
 };
 

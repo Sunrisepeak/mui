@@ -10,10 +10,35 @@ import meng.agent;
 
 export namespace hanim::studio {
 
+// Documents' files written off the caller's thread, in order (a window's frame does not wait for its disk): each file's
+// latest text is what a reader gets, on disk yet or not. Destroyed, it waits for every write.
+class DocumentWrites {
+public:
+    DocumentWrites();
+    ~DocumentWrites();
+    DocumentWrites(const DocumentWrites&) = delete;
+    DocumentWrites& operator=(const DocumentWrites&) = delete;
+    // The text to keep (none: the file taken away).
+    void write(const std::filesystem::path& file, std::optional<std::string> text);
+    // The file's text as the latest write gives it, or as it is on disk.
+    [[nodiscard]] std::optional<std::string> read(const std::filesystem::path& file) const;
+    // What waits to be written below `directory`, by file (none: to be taken away).
+    [[nodiscard]] std::map<std::filesystem::path, std::optional<std::string>> pending(const std::filesystem::path& directory) const;
+    // Until every write so far is on disk.
+    void flush();
+
+    struct State;
+
+private:
+    std::shared_ptr<State> state_;
+    std::jthread writer_;
+};
+
 class DocumentSources final : public meng::agent::Sources {
 public:
-    // The documents of `directory` (each `<name>.animation.xdef.json`, the directory's own, not below it).
-    explicit DocumentSources(std::filesystem::path directory) : directory_(std::move(directory)) {}
+    // The documents of `directory` (each `<name>.animation.xdef.json`, the directory's own, not below it); `writes`
+    // where they are written off the caller's thread (none: written at once).
+    explicit DocumentSources(std::filesystem::path directory, DocumentWrites* writes = nullptr) : directory_(std::move(directory)), writes_(writes) {}
     [[nodiscard]] std::map<std::string, std::string> texts() override;
     // Every document read and opened first; a problem in one refuses the edit, its place said, nothing written.
     // Then each that differs written, each no longer among them removed: {"changed":[…],"removed":[…]}.
@@ -23,6 +48,7 @@ public:
 
 private:
     std::filesystem::path directory_;
+    DocumentWrites* writes_ = nullptr;
 };
 
 }  // namespace hanim::studio

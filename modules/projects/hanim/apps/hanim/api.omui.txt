@@ -203,6 +203,8 @@ namespace hanim::studio {
     [[nodiscard]] std::expected<Drawn, std::string> drawn(std::string_view of, double time);
     [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
     [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override;
+    void write_behind(bool on);
+    void flush();
     struct Held;
   };
 }
@@ -248,8 +250,19 @@ namespace hanim::studio::edit {
 }
 == hanim.studio:sources
 namespace hanim::studio {
+  class DocumentWrites {
+    DocumentWrites();
+    ~DocumentWrites();
+    DocumentWrites(const DocumentWrites&) = delete;
+    DocumentWrites& operator=(const DocumentWrites&) = delete;
+    void write(const std::filesystem::path& file, std::optional<std::string> text);
+    [[nodiscard]] std::optional<std::string> read(const std::filesystem::path& file) const;
+    [[nodiscard]] std::map<std::filesystem::path, std::optional<std::string>> pending(const std::filesystem::path& directory) const;
+    void flush();
+    struct State;
+  };
   class DocumentSources final : public meng::agent::Sources {
-    explicit DocumentSources(std::filesystem::path directory) : directory_(std::move(directory));
+    explicit DocumentSources(std::filesystem::path directory, DocumentWrites* writes = nullptr) : directory_(std::move(directory)), writes_(writes);
     [[nodiscard]] std::map<std::string, std::string> texts() override;
     std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
     [[nodiscard]] std::string state() override;

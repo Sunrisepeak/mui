@@ -59,6 +59,44 @@ static UTest cases{"studio.design", [] {
                               .time = 0,
                               .drawn = "bounce/objects/ball"},
                              {.subject = "hanim.documents"});
+    // The same suite with the documents written off the caller's thread (a window's): every reading, the sources and
+    // the history see each edit at once, written yet or not.
+    contract::declare_design({.make =
+                                  [] {
+                                      auto made = std::make_unique<studio::Documents>(fresh("bounce"));
+                                      made->write_behind(true);
+                                      return made;
+                                  },
+                              .address = "bounce/objects/ball",
+                              .property = "fill",
+                              .value = R"("#3366ff")",
+                              .picture = "bounce",
+                              .x = 120,
+                              .y = 70,
+                              .time = 0,
+                              .drawn = "bounce/objects/ball"},
+                             {.subject = "hanim.documents.behind"});
+
+    "written behind: an edit read at once, on disk once flushed, its undo too — in order, the bytes it had"_test = [] {
+        const auto directory = fresh("bounce");
+        const auto file = directory / "bounce.animation.xdef.json";
+        const std::string before = read_text(file);
+        studio::Documents documents(directory);
+        documents.write_behind(true);
+        agent::SubjectSession session({&documents});
+        for (const std::string_view fill : {R"("#000001")", R"("#000002")", R"("#3366ff")"}) {
+            const auto said = asked(session, std::format(R"({{"op":"document.set","node":"bounce/objects/ball","property":"fill","value":{}}})", fill));
+            expect(said.back().contains("\"exitCode\":0")) << said.back();
+        }
+        const auto props = asked(session, R"({"op":"props","subject":"document","at":"bounce/objects/ball"})");
+        expect(props.front().contains(R"(#3366ff)")) << "read at once: the latest edit";
+        expect(documents.sources()->texts().at("bounce.animation.xdef.json").contains("#3366ff")) << "the sources see it too";
+        documents.flush();
+        expect(read_text(file).contains(R"("fill": "#3366ff")")) << "on disk once flushed, the last of three";
+        for (int step = 0; step < 3; ++step) expect(asked(session, R"({"op":"undo"})").back().contains("\"exitCode\":0"));
+        documents.flush();
+        expect(read_text(file) == before) << "three edits undone: the very bytes it had";
+    };
 
     "an edit is spliced where it is, and its inverse gives the text back byte for byte"_test = [] {
         const auto replaced = edit::set(document, "/objects/1/fill", R"("#3366ff")");

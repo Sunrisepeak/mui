@@ -19,7 +19,9 @@ namespace {
 struct AnimationDomain final : Plugin {
     hanim::studio::Documents documents;
     hanim::timeline::tool::Timelines timelines;  // the project's timelines, designed (`timeline`)
-    explicit AnimationDomain(const std::filesystem::path& directory) : documents(directory), timelines(directory) {}
+    explicit AnimationDomain(const std::filesystem::path& directory) : documents(directory), timelines(directory) {
+        documents.write_behind(true);  // a window's frame does not wait for the disk
+    }
     std::vector<meng::agent::Subject*> subjects() override { return {&documents, &timelines}; }
 };
 

@@ -11,6 +11,7 @@ import openas;
 import meng.agent;
 import mlibs.json;
 import mlibs.hash;
+import mlibs.trace;
 import mcpplibs.os;
 import mlibs.text.math;
 
@@ -239,6 +240,7 @@ bool container(std::string_view kind) { return kind == "sequence" || kind == "pa
 
 struct Documents::Held {
     std::filesystem::path directory;  // empty: not designed
+    std::unique_ptr<DocumentWrites> writes;  // where its edits are written off the caller's thread (before `sources`: it outlives them)
     std::optional<DocumentSources> sources;
     std::map<std::string, Opened> opened;  // by file name
 
@@ -275,6 +277,29 @@ Documents::Documents(std::filesystem::path directory) : held_(std::make_unique<H
     held_->sources.emplace(held_->directory);
 }
 Documents::~Documents() = default;
+
+void Documents::write_behind(bool on) {
+    if (held_->directory.empty() || on == static_cast<bool>(held_->writes)) return;
+    if (held_->writes) held_->writes->flush();
+    held_->sources.reset();
+    held_->writes = on ? std::make_unique<DocumentWrites>() : nullptr;
+    held_->sources.emplace(held_->directory, held_->writes.get());
+}
+
+void Documents::flush() {
+    if (held_->writes) held_->writes->flush();
+}
+
+std::expected<std::string, std::string> Documents::read_file(const std::filesystem::path& file) const {
+    if (held_->writes) {
+        auto text = held_->writes->read(file);
+        if (!text) return std::unexpected(std::string("it is not there"));
+        return std::move(*text);
+    }
+    auto text = mcpplibs::os::fs::read(file);
+    if (!text) return std::unexpected(text.error().message());
+    return std::string(std::move(*text));
+}
 
 std::uint64_t Documents::state_hash() const {
     if (held_->directory.empty()) return 0;  // it keeps nothing between requests
@@ -675,8 +700,9 @@ void Documents::change(std::string_view operation, const agent::Request& request
     }
     const auto path = file_of(file);
     if (!path) return refuse(path.error());
-    const auto text = mcpplibs::os::fs::read(*path);
-    if (!text) return answer.fail(openas::error_code::not_found, std::format("cannot read {}: {}", file, text.error().message()));
+    std::optional<mlibs::trace::Span> stage(std::in_place, "document.read", "hanim.studio");  // where an edit's time goes
+    const auto text = read_file(*path);
+    if (!text) return answer.fail(openas::error_code::not_found, std::format("cannot read {}: {}", file, text.error()));
     const std::string before = std::string(edit::value_at(*text, pointer).value_or("null"));
     std::expected<std::string, std::string> changed = std::unexpected(std::string());
     std::string said;
@@ -730,6 +756,7 @@ void Documents::change(std::string_view operation, const agent::Request& request
     }
     if (!changed) return refuse(changed.error());
     // The whole document is read and opened before anything is written: what is kept always reads.
+    stage.emplace("document.check", "hanim.studio");
     auto document = read(*changed);
     if (!document) {
         std::string problems;
@@ -739,9 +766,13 @@ void Documents::change(std::string_view operation, const agent::Request& request
     document->directory = path->parent_path();
     auto opened = Studio::open(*document);
     if (!opened) return refuse(std::format("{} would not open: {}", file, to_text(opened.error())));
-    if (*changed != *text)
-        if (auto written = mcpplibs::os::fs::write_atomic(*path, *changed); !written)
+    stage.emplace("document.write", "hanim.studio");
+    if (*changed != *text) {
+        if (held_->writes && !held_->directory.empty() && path->parent_path() == held_->directory) held_->writes->write(*path, *changed);
+        else if (auto written = mcpplibs::os::fs::write_atomic(*path, *changed); !written)
             return answer.fail(openas::error_code::failed, std::format("{}: {}", file, written.error().message()));
+    }
+    stage.reset();
     // The studio opened to check the edit is the one shown next: a document of this directory is not opened twice.
     if (!held_->directory.empty() && path->parent_path() == held_->directory)
         held_->opened[mcpplibs::os::fs::utf8(path->filename())] = {.text = mlibs::hash::fnv1a(*changed), .studio = std::move(*opened)};

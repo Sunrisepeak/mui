@@ -256,8 +256,8 @@ void Documents::operate(std::string_view operation, const Request& request, Answ
     const auto frames = request["frames"].integer().value_or(0), fps = request["webp"].integer().value_or(0);
     if (request["frames"] && (frames < 1 || frames > 240)) return wrong(answer, "`frames` takes 1 … 240");
     if (request["webp"] && (fps < 1 || fps > 120)) return wrong(answer, "`webp` takes frames a second, 1 … 120");
-    const auto text = os::fs::read(*where);
-    if (!text) return failed(answer, {{"", std::format("cannot read {}: {}", file, text.error().message())}});
+    const auto text = read_file(*where);
+    if (!text) return failed(answer, {{"", std::format("cannot read {}: {}", file, text.error())}});
     auto document = read(*text);
     if (!document) return failed(answer, document.error());
     document->directory = where->parent_path();

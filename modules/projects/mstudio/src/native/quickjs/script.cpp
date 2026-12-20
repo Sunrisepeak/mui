@@ -136,7 +136,7 @@ JSModuleDef* load(JSContext* context, const char* name, void* opaque) {
         auto candidate = path;
         candidate += mcpplibs::os::fs::from_utf8(suffix);
         std::error_code error;
-        if (!std::filesystem::is_regular_file(candidate, error)) continue;
+        if (!std::filesystem::is_regular_file(mcpplibs::os::fs::extended(candidate), error)) continue;  // as `compile` opens it
         auto code = mlibs::ts::compile(candidate);
         if (!code) {
             JS_ThrowSyntaxError(context, "%s", code.error().message.c_str());

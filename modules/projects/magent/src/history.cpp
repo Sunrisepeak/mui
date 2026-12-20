@@ -18,6 +18,11 @@ std::filesystem::path path_of(std::string_view utf8) {
 
 std::string generic_utf8(const std::filesystem::path& path) { return mcpplibs::os::fs::generic_utf8(path); }
 
+// A name as the file system is asked for it: on Windows in the long spelling, so that a history deep in a project (its
+// objects four names below the directory it keeps) is read and written past the 260 characters a name may otherwise
+// have; the name itself elsewhere. Names said in answers stay as given.
+std::filesystem::path on_disk(const std::filesystem::path& name) { return mcpplibs::os::fs::extended(name); }
+
 bool hex_id(std::string_view word) {
     return word.size() >= 4 && std::ranges::all_of(word, [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || c == '-'; });
 }
@@ -137,21 +142,22 @@ TextMerge merge_text(std::string_view base, std::string_view ours, std::string_v
 History::History(std::filesystem::path directory) : directory_(std::move(directory)) {}
 
 std::optional<std::string> History::read(const std::filesystem::path& file) const {
-    std::ifstream in(file, std::ios::binary);
+    std::ifstream in(on_disk(file), std::ios::binary);
     if (!in) return std::nullopt;
     return std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
 std::expected<void, std::string> History::write(const std::filesystem::path& file, std::string_view text) const {
     std::error_code error;
-    std::filesystem::create_directories(file.parent_path(), error);
-    const auto partial = std::filesystem::path(file).concat(".partial");
+    const auto target = on_disk(file);
+    std::filesystem::create_directories(target.parent_path(), error);
+    const auto partial = std::filesystem::path(target).concat(".partial");
     {
         std::ofstream out(partial, std::ios::binary | std::ios::trunc);
         out << text;
         if (!out) return std::unexpected(std::format("{} cannot be written", generic_utf8(file)));
     }
-    std::filesystem::rename(partial, file, error);
+    std::filesystem::rename(partial, target, error);
     if (error) return std::unexpected(std::format("{}: {}", generic_utf8(file), error.message()));
     return {};
 }
@@ -179,7 +185,7 @@ std::optional<std::string> History::ref(std::string_view kind, std::string_view 
 
 std::map<std::string, std::string> History::refs(std::string_view kind) const {
     std::map<std::string, std::string> out;
-    const auto root = directory_ / "refs" / kind;
+    const auto root = on_disk(directory_ / "refs" / kind);
     std::error_code error;
     for (auto it = std::filesystem::recursive_directory_iterator(root, error); !error && it != std::default_sentinel; it.increment(error)) {  // the sentinel: two iterators compared is a function the NDK's std module does not always give
         if (!it->is_regular_file()) continue;
@@ -236,7 +242,7 @@ std::expected<std::string, std::string> History::resolve(std::string_view name) 
         // A commit's id, or a prefix of one that only it has.
         std::vector<std::string> matches;
         std::error_code error;
-        for (auto each = std::filesystem::directory_iterator(directory_ / "commits", error); !error && each != std::default_sentinel; each.increment(error)) {
+        for (auto each = std::filesystem::directory_iterator(on_disk(directory_ / "commits"), error); !error && each != std::default_sentinel; each.increment(error)) {
             const auto& entry = *each;
             const std::string stem = generic_utf8(entry.path().stem());
             if (stem.starts_with(name)) matches.push_back(stem);
@@ -298,7 +304,7 @@ std::optional<std::filesystem::path> History::thumbnail(std::string_view commit)
     if (!name) return std::nullopt;
     auto file = directory_ / "pictures" / path_of(*name);
     std::error_code error;
-    return std::filesystem::exists(file, error) ? std::optional(std::move(file)) : std::nullopt;
+    return std::filesystem::exists(on_disk(file), error) ? std::optional(std::move(file)) : std::nullopt;
 }
 
 std::expected<void, std::string> History::set_thumbnail(std::string_view commit, const std::filesystem::path& picture) {

@@ -248,12 +248,12 @@ std::expected<std::vector<std::filesystem::path>, std::string> write_plugin(cons
     if (!files) return std::unexpected(files.error());
     std::error_code error;
     for (const TemplateFile& file : *files)
-        if (std::filesystem::exists(directory / file.path, error))
+        if (std::filesystem::exists(mcpplibs::os::fs::extended(directory / file.path), error))
             return std::unexpected(std::format("{} is there already: a new plugin goes into a directory of its own", mcpplibs::os::fs::generic_utf8(directory / file.path)));
     std::vector<std::filesystem::path> written;
     for (const TemplateFile& file : *files) {
         const auto path = directory / file.path;
-        std::filesystem::create_directories(path.parent_path(), error);
+        std::filesystem::create_directories(mcpplibs::os::fs::extended(path.parent_path()), error);  // the long spelling: a deep project on Windows
         if (auto wrote = mcpplibs::os::fs::write_atomic(path, file.text); !wrote)
             return std::unexpected(std::format("{} could not be written: {}", mcpplibs::os::fs::generic_utf8(path), wrote.error().message()));
         written.push_back(path);

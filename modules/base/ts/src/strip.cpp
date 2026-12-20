@@ -1807,7 +1807,7 @@ std::string to_text(const std::vector<TypeScriptProblem>& problems) {
 }
 
 std::expected<std::string, TsFailure> compile(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
+    std::ifstream in(mcpplibs::os::fs::extended(file), std::ios::binary);  // the long spelling on Windows: a deep file
     if (!in) return std::unexpected(TsFailure{TsError::unreadable, {}, mcpplibs::os::fs::utf8(file)});
     const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     return compile_source(source, mcpplibs::os::fs::utf8(file));

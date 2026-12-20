@@ -485,6 +485,8 @@ struct Studio::Data {
     mrender::mesh::Targets targets;
     scene::Applied applied;
     std::vector<std::uint32_t> world_objects;
+    // The world's layer of that frame: the frame reads it again whenever a pixel is asked about, so it lives here.
+    mrender::PictureLayer world_picture;
     mrender::CpuFrame composed;
     bool composed_last = false;
 
@@ -910,8 +912,8 @@ std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surf
     pass.draw(d.stage->scene, seen, view, {.meshes = d.stage->mesh_list, .materials = d.stage->materials, .textures = d.stage->texture_list}, d.targets,
               {.background = point_of(linear_of(background))});
     mrender::mesh::objects(d.targets, d.world_objects);
-    const mrender::PictureLayer picture{.rgba = d.targets.colour, .width = width, .height = height, .objects = d.world_objects};
-    const std::array layers{mrender::FrameLayer{.name = "world", .picture = &picture},
+    d.world_picture = {.rgba = d.targets.colour, .width = width, .height = height, .objects = d.world_objects};
+    const std::array layers{mrender::FrameLayer{.name = "world", .picture = &d.world_picture},
                             mrender::FrameLayer{.name = "plane", .list = *list, .scale = drawing.scale, .object_ids = drawing.objects}};
     d.composed.render(layers, surface, {.background = behind});
     d.composed_last = true;

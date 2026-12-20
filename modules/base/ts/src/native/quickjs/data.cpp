@@ -119,7 +119,7 @@ JSModuleDef* load(JSContext* context, const char* name, void* opaque) {
         auto candidate = path;
         candidate += mcpplibs::os::fs::from_utf8(suffix);
         std::error_code error;
-        if (!std::filesystem::is_regular_file(candidate, error)) continue;
+        if (!std::filesystem::is_regular_file(mcpplibs::os::fs::extended(candidate), error)) continue;
         auto code = compile(candidate);
         if (!code) {
             JS_ThrowSyntaxError(context, "%s", code.error().message.c_str());
@@ -187,7 +187,9 @@ std::expected<Data, TsFailure> run(JSRuntime* runtime, JSContext* context, const
 }  // namespace
 
 std::expected<Data, TsFailure> evaluate(const std::filesystem::path& file, const DataOptions& options) {
-    std::ifstream in(file, std::ios::binary);
+    // Opened in the long spelling (`extended`): on Windows a file deep in a project passes the 260 characters a name
+    // may otherwise have.
+    std::ifstream in(mcpplibs::os::fs::extended(file), std::ios::binary);
     if (!in) return std::unexpected(TsFailure{TsError::unreadable, {}, mcpplibs::os::fs::utf8(file)});
     const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     std::error_code error;

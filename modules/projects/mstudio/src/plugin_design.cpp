@@ -100,13 +100,13 @@ struct PluginDesign::Impl {
                 const auto found = now.find(path);
                 if (found != now.end() && found->second == text) continue;
                 const auto file = root / mcpplibs::os::fs::from_utf8(path);
-                std::filesystem::create_directories(file.parent_path(), error);
+                std::filesystem::create_directories(mcpplibs::os::fs::extended(file.parent_path()), error);  // the long spelling: a deep project on Windows
                 (void)mcpplibs::os::fs::write_atomic(file, text);
                 changed.push_back(path);
             }
             for (const auto& [path, text] : now)
                 if (!wanted.contains(path)) {
-                    std::filesystem::remove(root / mcpplibs::os::fs::from_utf8(path), error);
+                    std::filesystem::remove(mcpplibs::os::fs::extended(root / mcpplibs::os::fs::from_utf8(path)), error);
                     changed.push_back(path);
                 }
             return changed;

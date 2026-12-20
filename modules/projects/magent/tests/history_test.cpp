@@ -102,6 +102,19 @@ UTest cases{"agent.history", [] {
                !agent::valid_ref_name("/a") && !agent::valid_ref_name("a//b") && !agent::valid_ref_name("0123456789abcdef"));
     };
 
+    "a history whose names pass 260 characters (Windows' limit on a name not in the long spelling): committed, branched, read back"_test = [] {
+        auto directory = fresh("agent-history-deep");
+        while (directory.generic_string().size() < 280) directory /= "a-directory-named-at-length";
+        agent::History history(directory);
+        const auto first = history.commit({{"notes.cases.xdef.ts", "// one"}}, "one", "agent:helper", "");
+        expect(fatal(first.has_value())) << (first ? "" : first.error());
+        expect(history.branch("helper/try").has_value() && history.switch_to("helper/try").has_value());
+        const auto second = history.commit({{"notes.cases.xdef.ts", "// two"}}, "two", "agent:helper", "");
+        expect(fatal(second.has_value())) << (second ? "" : second.error());
+        expect(history.texts_of("main") == std::expected<Texts, std::string>(Texts{{"notes.cases.xdef.ts", "// one"}}));
+        expect(eq(history.branches().size(), std::size_t{2}) && history.resolve(second->id.substr(0, 8)) == std::expected<std::string, std::string>(second->id));
+    };
+
     "a merge of two texts by lines: each side's change, the same change once, overlapping changes a conflict"_test = [] {
         const std::string base = "a\nb\nc\nd";
         const auto both = agent::merge_text(base, "A\nb\nc\nd", "a\nb\nc\nD");

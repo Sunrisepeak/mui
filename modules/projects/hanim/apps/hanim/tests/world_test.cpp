@@ -79,6 +79,11 @@ std::pair<int, int> on_screen(studio::Studio& stage, std::string_view node, doub
     expect(fatal(false)) << "no node " << node;
     return {};
 }
+// What other calls leave on the stack between a render and a question about its pixels: 64 KiB written over.
+[[gnu::noinline]] void use_the_stack() {
+    std::array<volatile std::uint8_t, 64 * 1024> bytes;
+    for (auto& byte : bytes) byte = 0xa5;
+}
 
 }  // namespace
 
@@ -159,6 +164,7 @@ static UTest cases{"studio.world", [] {
         expect(fatal(stage.render(seconds(1.0), surface, {.scale = 1, .objects = true}).has_value()));
         const auto [x, y] = on_screen(stage, "ball", 1.0);
         expect(fatal(stage.render(seconds(1.0), surface, {.scale = 1, .objects = true}).has_value()));
+        use_the_stack();  // the frame's layers outlive the render that drew them (macOS read a dead one: SIGSEGV)
         const auto hit = stage.world_at(x, y);
         expect(fatal(hit.has_value())) << x << ", " << y;
         expect(hit->node == "ball" && std::ranges::contains(hit->channels, std::string("node.translation")) &&

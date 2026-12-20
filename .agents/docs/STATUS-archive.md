@@ -865,3 +865,9 @@ Order of the [wave-1 execution plan](2026-11-19-wave1-execution-plan.md) §6 (tw
 - Experience: a cold agent reads the site in 12 of 12 trials, 6 commands and 13.5 s at the median (5 and 24 s before); the lab 6 of 6 at 16.5 commands (10 on 2026-11-16, its model not recorded; recorded since).
 - Compatibility and upgrade: the standards moved by additive patches (openas 0.2.2; openmui 0.5.1, 0.5.2) and one minor (openmui 0.5.0); the launcher chooses a runtime by the released line 0.5; renamed verbs keep no alias (no compatibility layer in development).
 - Tests and platforms: property 9 runs every kernel subject's tasks with the subjects beside it, and the sheet check is a case in six programs; the local run and the matrix each found the one real fault (the sdk's rule case), fixed by its cause; all rows green. The process failed twice: a partial cut-over left a repository on two lower commits (now refused), and a full disk left two kernel-hung compilers (red 192). Done since (design §10.7): cmdline 0.7.0 writes the sheets of the programs without catalogs from their trees, and the lab at one model is level before and after AG9.
+
+## 0.1.0 rows done, moved 2026-12-20 (AG10, to make room)
+
+| Task | State | Evidence and result |
+|---|---|---|
+| AG5 the site's operations; four doors (D-265) | done (Pages green at bc9ea78b) | [design §4.10](2026-11-26-oweb-site-framework-design.md): one subject, a door only decides how a file arrives. The command reads a site as built; the page's subject `site` (`oweb.reader`, +16.4 kB sent) answers when its file comes; the Web host serves the runtime's subjects, WebMCP offers each operation from its listing; `omui page <a subject's operation>` asks by words. `check doors`, in a browser: fetched, `oweb`, the page's tools, `omui connect` — one `llms.txt`, one `index.md`, the same sections; 18 steps |

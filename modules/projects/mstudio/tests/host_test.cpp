@@ -60,6 +60,15 @@ static UTest cases{"mstudio.host", [] {
         expect(host.find("poster")->state == mstudio::PluginState::active && eq(host.subjects().size(), std::size_t{1}));
         if (host.subjects().empty()) return;
         expect(host.subjects().front()->name() == "poster");
+        // Served measured: a call is counted into the plugin's usage, the subject the same in every other way.
+        {
+            agent::SubjectSession session(host.subjects());
+            (void)asked(session, R"({"op":"poster.set","at":"sky/sun","property":"x","value":40})");
+            (void)asked(session, R"({"op":"poster.set","at":"nowhere","property":"x","value":40})");
+            const mstudio::PluginUsage& usage = host.find("poster")->usage;
+            expect(usage.calls == 2 && usage.failures == 1 && usage.seconds > 0 && usage.longest <= usage.seconds) << usage.calls << " " << usage.failures;
+            expect(host.subjects().front()->design() != nullptr) << "its design is its own";
+        }
         expect(host.disable("poster").has_value() && host.subjects().empty() && host.find("poster")->state == mstudio::PluginState::found);
         expect(told == std::vector<std::string>{"enabled poster", "activated poster", "deactivated poster", "disabled poster"}) << told.size();
     };
@@ -91,6 +100,10 @@ static UTest cases{"mstudio.host", [] {
         expect(eq(requests.size(), std::size_t{1}) && requests.front().starts_with("notes: ")) << "its one way out is the host";
         // Its catalog is what it serves: described, decided, on record as any subject's.
         expect(asked(session, R"({"op":"describe","operation":"notes.add"})").front().contains(R"("effect":"reversible")"));
+        // Its usage: the calls its operations answered, their time, and what its QuickJS runtime holds.
+        const mstudio::PluginUsage& usage = host.find("notes")->usage;
+        expect(usage.calls == 2 && usage.failures == 0 && usage.seconds > 0) << usage.calls;
+        expect(usage.memory > 64 * 1024 && usage.memory < 32 * 1024 * 1024) << usage.memory;
     };
 
     "a plugin does no more than it says: an effect its manifest lacks fails its activation, saying so"_test = [] {

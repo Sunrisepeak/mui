@@ -8,6 +8,8 @@ import meng.agent.control;
 import mlibs.hash;
 import mlibs.json;
 import mlibs.ops;
+import mlibs.log;
+import mlibs.trace;
 import mcpplibs.os;
 
 namespace mstudio {
@@ -55,28 +57,73 @@ struct OwnedCatalog {
 // A script plugin's operations as a subject: named as its catalog's product, each operation its code's.
 class ScriptSubject final : public meng::agent::Subject {
 public:
-    ScriptSubject(std::string name, std::unique_ptr<OwnedCatalog> catalog, std::unique_ptr<ScriptContext> script)
-        : name_(std::move(name)), catalog_(std::move(catalog)), script_(std::move(script)) {}
+    ScriptSubject(std::string name, std::unique_ptr<OwnedCatalog> catalog, std::unique_ptr<ScriptContext> script, PluginUsage* usage)
+        : name_(std::move(name)), catalog_(std::move(catalog)), script_(std::move(script)), usage_(usage) {}
     std::string_view name() const noexcept override { return name_; }
     std::string_view interface_name() const noexcept override { return "mstudio.script@1"; }
+    [[nodiscard]] std::size_t memory() const { return script_->memory(); }
     meng::agent::Capabilities capabilities() const noexcept override { return {.observation = true, .control = true}; }
     std::span<const control::CatalogEntry> operations() const noexcept override { return catalog_->entries; }
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override {
+        const Timed timed(usage_, operation, answer);
         auto result = script_->call(operation, request.document ? request.document->root().dump() : std::string("{}"));
+        usage_->memory = script_->memory();
         if (!result) return answer.fail(openas::error_code::failed, std::format("`{}` threw: {}", operation, result.error()));
         answer.data(*result);
         answer.result();
     }
 
+    // A call of a plugin's operation, timed into its usage and a trace span (`studio.plugin`).
+    struct Timed {
+        Timed(PluginUsage* usage, std::string_view operation, const meng::agent::Answer& answer)
+            : usage(usage), answer(answer), span(mlibs::trace::intern(operation), "studio.plugin"), began(std::chrono::steady_clock::now()) {}
+        ~Timed() {
+            const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+            ++usage->calls;
+            if (answer.finished() && !answer.code().empty()) ++usage->failures;
+            usage->seconds += seconds;
+            usage->longest = std::max(usage->longest, seconds);
+        }
+        Timed(const Timed&) = delete;
+        Timed& operator=(const Timed&) = delete;
+        PluginUsage* usage;
+        const meng::agent::Answer& answer;
+        mlibs::trace::Span span;
+        std::chrono::steady_clock::time_point began;
+    };
+
 private:
     std::string name_;
     std::unique_ptr<OwnedCatalog> catalog_;
     std::unique_ptr<ScriptContext> script_;
+    PluginUsage* usage_;
 };
 
-bool covers(std::string_view pattern, std::string_view name) {
-    return pattern == "*" || pattern == name || (pattern.ends_with(".*") && name.starts_with(pattern.substr(0, pattern.size() - 1)));
-}
+// A built-in plugin's subject as the host serves it: the same in every way, each operation's call timed into the
+// plugin's usage and traced. Its design is its own (what `tree`, `props` and the rest read).
+class Measured final : public meng::agent::Subject {
+public:
+    Measured(meng::agent::Subject& inner, PluginUsage* usage) : inner_(inner), usage_(usage) {}
+    std::string_view name() const noexcept override { return inner_.name(); }
+    std::string_view interface_name() const noexcept override { return inner_.interface_name(); }
+    meng::agent::Capabilities capabilities() const noexcept override { return inner_.capabilities(); }
+    std::span<const control::CatalogEntry> operations() const noexcept override { return inner_.operations(); }
+    std::string_view listing() const noexcept override { return inner_.listing(); }
+    control::Guide guide() const noexcept override { return inner_.guide(); }
+    std::vector<meng::agent::Term> terms() const override { return inner_.terms(); }
+    std::string recorded_at() const override { return inner_.recorded_at(); }
+    std::uint64_t state_hash() const override { return inner_.state_hash(); }
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override {
+        const ScriptSubject::Timed timed(usage_, operation, answer);
+        inner_.operate(operation, request, answer);
+    }
+    void poll() override { inner_.poll(); }
+    meng::agent::Design* design() noexcept override { return inner_.design(); }
+
+private:
+    meng::agent::Subject& inner_;
+    PluginUsage* usage_;
+};
 
 std::string read_text(const std::filesystem::path& file) { return mcpplibs::os::fs::read(file).value_or(""); }
 
@@ -99,6 +146,7 @@ struct PluginHost::Impl {
         Builtin make;
         std::filesystem::path manifest_file;
         std::unique_ptr<Plugin> builtin;          // active, built in
+        std::vector<std::unique_ptr<Measured>> served;  // its subjects as served: each call timed
         std::unique_ptr<ScriptSubject> script;    // active, a script
     };
     HostOptions options;
@@ -110,6 +158,10 @@ struct PluginHost::Impl {
         return nullptr;
     }
     void tell(std::string_view what, const Held& one) const {
+        const std::string category = std::format("studio.plugin.{}", one.entry.manifest.name);
+        const bool trouble = what == "refused" || what == "failed";
+        mlibs::log::log(trouble ? mlibs::log::Level::warning : mlibs::log::Level::info, category,
+                        one.entry.why.empty() ? std::string(what) : std::format("{}: {}", what, one.entry.why), std::source_location::current());
         if (options.told) options.told(what, one.entry);
     }
     // Whether a plugin may be enabled here: its interface, and each of its requirements present at a version it admits.
@@ -175,6 +227,8 @@ struct PluginHost::Impl {
         if (manifest.tier == Tier::builtin) {
             one.builtin = one.make(manifest);
             if (!one.builtin) return fail(std::format("`{}` could not be made", manifest.name));
+            one.served.clear();
+            for (meng::agent::Subject* subject : one.builtin->subjects()) one.served.push_back(std::make_unique<Measured>(*subject, &one.entry.usage));
         } else if (manifest.tier == Tier::script && !manifest.entry.empty()) {
             // Its catalog: what it may serve, each operation within the effects it declares.
             std::optional<mlibs::ops::Catalog> catalog;
@@ -213,7 +267,8 @@ struct PluginHost::Impl {
                 if (std::ranges::none_of(catalog->operations, [&](const mlibs::ops::Operation& operation) { return operation.name == name; }))
                     return fail(std::format("`{}` defines `{}` and its catalog does not declare it: what a plugin serves is declared first", manifest.name, name));
             std::string subject = catalog->product.empty() ? manifest.name : catalog->product;
-            one.script = std::make_unique<ScriptSubject>(std::move(subject), std::make_unique<OwnedCatalog>(*catalog), std::move(*script));
+            one.script = std::make_unique<ScriptSubject>(std::move(subject), std::make_unique<OwnedCatalog>(*catalog), std::move(*script), &one.entry.usage);
+            one.entry.usage.memory = one.script->memory();
         }
         one.entry.state = PluginState::active;
         one.entry.why.clear();
@@ -227,8 +282,10 @@ struct PluginHost::Impl {
             if (other->entry.state == PluginState::active &&
                 std::ranges::any_of(other->entry.manifest.requirements, [&](const Requirement& requirement) { return requirement.name == one.entry.manifest.name; }))
                 stop(*other);
+        one.served.clear();
         one.builtin.reset();
         one.script.reset();
+        one.entry.usage.memory = 0;
         one.entry.state = PluginState::enabled;
         tell("deactivated", one);
     }
@@ -381,7 +438,7 @@ std::vector<std::string> PluginHost::opened(std::string_view kind) {
 }
 
 std::vector<std::string> PluginHost::asked(std::string_view operation) {
-    return impl_->activate_where([&](const Manifest& manifest) { return std::ranges::any_of(manifest.operations, [&](const std::string& pattern) { return covers(pattern, operation); }); });
+    return impl_->activate_where([&](const Manifest& manifest) { return control::lets_in(manifest.operations, operation); });
 }
 
 std::vector<std::string> PluginHost::declared(std::string_view domain) {
@@ -411,7 +468,7 @@ std::vector<meng::agent::Subject*> PluginHost::subjects() {
     for (const std::string& name : order()) {
         Impl::Held* one = impl_->find(name);
         if (!one || one->entry.state != PluginState::active) continue;
-        if (one->builtin) std::ranges::copy(one->builtin->subjects(), std::back_inserter(out));
+        for (const auto& served : one->served) out.push_back(served.get());
         if (one->script) out.push_back(one->script.get());
     }
     return out;

@@ -39,6 +39,8 @@ public:
     // One of them, given the request (a JSON object): what it returned, as JSON. Error: what it threw, or that it ran
     // out of its time or memory.
     [[nodiscard]] std::expected<std::string, std::string> call(std::string_view operation, std::string_view request);
+    // The bytes its runtime holds now (QuickJS's own count): what a plugin's usage says of its memory.
+    [[nodiscard]] std::size_t memory() const;
 
     struct Impl;
 

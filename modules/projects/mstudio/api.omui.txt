@@ -79,6 +79,11 @@ namespace mstudio {
   using Builtin = std::function<std::unique_ptr<Plugin>(const Manifest&)>;
   enum class PluginState : std::uint8_t { found, enabled, active, refused, failed, };
   [[nodiscard]] std::string_view state_name(PluginState state) noexcept;
+  struct PluginUsage {
+    std::uint64_t calls = 0, failures = 0;
+    double seconds = 0, longest = 0;
+    std::size_t memory = 0;
+  };
   struct PluginEntry {
     Manifest manifest;
     std::filesystem::path directory;
@@ -86,6 +91,7 @@ namespace mstudio {
     std::string why;
     std::uint64_t code = 0;
     bool builtin = false;
+    PluginUsage usage;
   };
   struct HostOptions {
     int workbench_major = mstudio::workbench_major;
@@ -245,6 +251,7 @@ namespace mstudio {
     ScriptContext& operator=(const ScriptContext&) = delete;
     [[nodiscard]] std::vector<std::string> operations() const;
     [[nodiscard]] std::expected<std::string, std::string> call(std::string_view operation, std::string_view request);
+    [[nodiscard]] std::size_t memory() const;
     struct Impl;
   };
   inline constexpr std::string_view plugin_module = "mstudio/plugin";

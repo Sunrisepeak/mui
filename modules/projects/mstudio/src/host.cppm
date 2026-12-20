@@ -33,6 +33,15 @@ enum class PluginState : std::uint8_t {
 };
 [[nodiscard]] std::string_view state_name(PluginState state) noexcept;
 
+// What a plugin used while active (the design 2026-12-20 §13.7): the requests its subjects answered, those that
+// ended with an error, the time their code ran (in all, and the longest; an answer given at a later safe point counts
+// the time to its return), and the memory its script's runtime holds now (a built-in's is the program's: 0).
+struct PluginUsage {
+    std::uint64_t calls = 0, failures = 0;
+    double seconds = 0, longest = 0;
+    std::size_t memory = 0;
+};
+
 struct PluginEntry {
     Manifest manifest;
     std::filesystem::path directory;  // where it was found (empty: built in)
@@ -40,6 +49,7 @@ struct PluginEntry {
     std::string why;            // refused or failed: why, and the way out
     std::uint64_t code = 0;     // a hash of what it is: its manifest, its entry and its catalogs as found
     bool builtin = false;
+    PluginUsage usage;
 };
 
 struct HostOptions {
@@ -49,7 +59,8 @@ struct HostOptions {
     std::function<std::string(const Manifest& plugin, std::string_view request)> request;
     ScriptLimits limits;
     // What happened to a plugin — "enabled", "activated", "deactivated", "disabled", "refused", "failed", "reloaded" —
-    // for the book of facts and the log (`studio.plugin.<name>`).
+    // for the book of facts. The host logs each under `studio.plugin.<name>` itself, and what it found under
+    // `studio.host`; each call of a plugin's operation is a trace span in the category `studio.plugin`.
     std::function<void(std::string_view what, const PluginEntry& plugin)> told;
 };
 

@@ -7,8 +7,16 @@ import meng.agent;
 import meng.agent.control;
 import mlibs.json;
 import mlibs.hash;
+import mlibs.log;
 
 namespace mstudio {
+
+namespace {
+// A plugin's usage as JSON: what `workbench.plugin.list` and `describe` give.
+std::string usage_json(const PluginUsage& usage) {
+    return std::format(R"({{"calls":{},"failures":{},"seconds":{:.6f},"longest":{:.6f},"memory":{}}})", usage.calls, usage.failures, usage.seconds, usage.longest, usage.memory);
+}
+}  // namespace
 
 using meng::agent::json_text;
 
@@ -476,6 +484,10 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
                                    openas::exit_code::failed);
             const std::string undo = std::format(R"({{"op":"workbench.policy.set","level":"{}"{}}})", control::level_name(before),
                                                  agent.empty() ? std::string() : std::format(",\"agent\":{}", json_text(agent)));
+            mlibs::log::log(mlibs::log::Level::info, "studio.policy",
+                            std::format("{} set {} to {} (was {})", openas::format(request.actor), agent.empty() ? std::string("every agent") : agent, control::level_name(*level),
+                                        control::level_name(before)),
+                            std::source_location::current());
             if (agent.empty()) {
                 rule.levels->level = *level;
                 rule.access->set_policy(control::policy_of(*level, rule.levels->merges));
@@ -491,6 +503,7 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         if (operation == "workbench.stop") {
             // Everything given to agents taken back at once: grants, standing approvals, claims, transactions under way.
             const std::string by = openas::format(request.actor);
+            mlibs::log::log(mlibs::log::Level::warning, "studio.policy", std::format("{} stopped every agent", by), std::source_location::current());
             rule.access->revoke_all();
             if (rule.approvals) rule.approvals->stop(by);
             if (rule.claims) rule.claims->clear();
@@ -581,9 +594,10 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         std::string out = "{\"plugins\":[";
         bool comma = false;
         for (const PluginEntry* entry : impl.plugins->plugins()) {
-            out += std::format("{}{{\"name\":{},\"version\":{},\"role\":{},\"tier\":{},\"state\":{},\"code\":\"{:016x}\"{}}}", comma ? "," : "", json_text(entry->manifest.name),
-                               json_text(version_text(entry->manifest.version)), json_text(role_name(entry->manifest.role)), json_text(tier_name(entry->manifest.tier)),
-                               json_text(state_name(entry->state)), entry->code, entry->why.empty() ? std::string() : std::format(",\"why\":{}", json_text(entry->why)));
+            out += std::format("{}{{\"name\":{},\"version\":{},\"role\":{},\"tier\":{},\"state\":{},\"code\":\"{:016x}\",\"usage\":{}{}}}", comma ? "," : "",
+                               json_text(entry->manifest.name), json_text(version_text(entry->manifest.version)), json_text(role_name(entry->manifest.role)),
+                               json_text(tier_name(entry->manifest.tier)), json_text(state_name(entry->state)), entry->code, usage_json(entry->usage),
+                               entry->why.empty() ? std::string() : std::format(",\"why\":{}", json_text(entry->why)));
             comma = true;
         }
         answer.data(out + "]}");
@@ -600,10 +614,10 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             const Manifest& manifest = entry->manifest;
             std::string editors;
             for (const EditorContribution& editor : manifest.editors) editors += std::format("{}{{\"id\":{},\"opens\":{}}}", editors.empty() ? "" : ",", json_text(editor.id), strings_json(editor.opens));
-            answer.data(std::format(R"({{"name":{},"version":{},"role":{},"tier":{},"base":{},"design":{},"state":{},"effects":{},"editors":[{}],"kinds":{},"operations":{},"code":"{:016x}"}})",
+            answer.data(std::format(R"({{"name":{},"version":{},"role":{},"tier":{},"base":{},"design":{},"state":{},"effects":{},"editors":[{}],"kinds":{},"operations":{},"code":"{:016x}","usage":{}}})",
                                     json_text(manifest.name), json_text(version_text(manifest.version)), json_text(role_name(manifest.role)), json_text(tier_name(manifest.tier)),
                                     json_text(manifest.base), json_text(manifest.design), json_text(state_name(entry->state)), strings_json(manifest.effects), editors,
-                                    strings_json(manifest.kinds), strings_json(manifest.operations), entry->code));
+                                    strings_json(manifest.kinds), strings_json(manifest.operations), entry->code, usage_json(entry->usage)));
             return answer.result();
         }
         const PluginState was = entry->state;

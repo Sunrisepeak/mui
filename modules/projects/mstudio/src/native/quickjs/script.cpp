@@ -189,6 +189,12 @@ std::expected<std::unique_ptr<ScriptContext>, std::string> ScriptContext::open(c
     return std::unique_ptr<ScriptContext>(new ScriptContext(std::move(impl)));
 }
 
+std::size_t ScriptContext::memory() const {
+    JSMemoryUsage usage{};
+    JS_ComputeMemoryUsage(impl_->runtime, &usage);
+    return usage.memory_used_size > 0 ? static_cast<std::size_t>(usage.memory_used_size) : 0;
+}
+
 std::vector<std::string> ScriptContext::operations() const {
     JSContext* context = impl_->context;
     impl_->start_clock();

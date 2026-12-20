@@ -59,7 +59,7 @@
 ```
 规范（不是插件，带版本的契约）
   openas（参与者、效果、判定）· openmui（语义树与视图）· meng.agent（主体、目录、会话、历史、认领）
-  meng.agent.design@1（设计服务协议）· asset@1 · plugin@1 · layout@1 · workbench@1
+  meng.agent.design@1（设计服务协议）· asset@1 · plugin@1 · workbench@1（底座接口与布局）
                                   │
 参与者（不是插件）：人（经界面）、Agent（经协议）
   同一组操作；各自的视角状态：选择、视口、撤销栈、在场、认领
@@ -201,7 +201,7 @@ mlibs、magent（规范 design@1 在这里）← mrender ← hanim ← omui ← 
 
 ### 8.2 布局是数据
 
-种类 `layout`（`<名字>.layout.xdef.ts`）：窗口、区域树、各区域的编辑器类型与状态；项目一份、个人一份，个人的叠加在项目的之上。布局的改动是 `workbench` 目录的操作，进入历史，Agent 能设计布局。
+种类 `workbench`（`<名字>.workbench.xdef.ts`，`defineWorkbench`；`layout` 已是作品 markdown-wall 的种类，一个种类一个拥有者，且在 omui 里“布局”另有所指；布局与底座接口同名、同版本演进）：窗口、区域树、各区域的编辑器类型与状态；项目一份、个人一份，个人的叠加在项目的之上。布局的改动是 `workbench` 目录的操作，进入历史，Agent 能设计布局。
 
 ### 8.3 窗口一律由底座管理
 
@@ -320,7 +320,7 @@ export default definePlugin({
 
 ### 11.7 版本与归属（D-334）
 
-规范以 xdef 的 `$format` 带版本：`plugin@1`、`layout@1`、`asset@1`；接口 `workbench@1`、`meng.agent.design@1`。不兼容的变化升主版本。`meng.agent.design@1` 属于 magent；`plugin`、`layout`、`asset` 与 `workbench` 先作为 mstudio 的内部规范，稳定后与界面相关的部分（布局、编辑器类型、窗口请求）向 openmui 逐项提增补；Agent 交互模型以 openas 为准。
+规范以 xdef 的 `$format` 带版本：`plugin@1`、`workbench@1`（布局）、`asset@1`；接口 `workbench@1`（与布局同版本）、`meng.agent.design@1`。不兼容的变化升主版本。`meng.agent.design@1` 属于 magent；`plugin`、`layout`、`asset` 与 `workbench` 先作为 mstudio 的内部规范，稳定后与界面相关的部分（布局、编辑器类型、窗口请求）向 openmui 逐项提增补；Agent 交互模型以 openas 为准。
 
 ## 12. 生成式实时设计的回路
 
@@ -597,7 +597,7 @@ mstudio/
 
 | 步 | 内容 | 完成的标志 |
 |---|---|---|
-| AG10a 规范与宿主 | `plugin@1`、`layout@1`、`workbench@1`、档位预设 `policy@1`；`meng.agent.design@1` 的六个侧面（magent 的 `DesignSubject` 与内核请求）及其套件；插件宿主（内置、脚本）；单窗口的工作台：画布首页、区域与停靠、切换编辑器类型、卡片与区域互通 | 无头下 `workbench` 与 `design@1` 的套件全过 |
+| AG10a 规范与宿主 | `plugin@1`、`workbench@1`（布局与底座接口）、档位预设 `policy@1`；`meng.agent.design@1` 的六个侧面（magent 的 `DesignSubject` 与内核请求）及其套件；插件宿主（内置、脚本）；单窗口的工作台：画布首页、区域与停靠、切换编辑器类型、卡片与区域互通 | 无头下 `workbench` 与 `design@1` 的套件全过 |
 | AG10b hanim 的领域插件 | `hanim.studio` 补齐结构与属性两个侧面，实现 `design@1` | hanim 过 `design@1` 的套件 |
 | AG10c 通用编辑器与并发 | 大纲、属性、预览画布、通用时间线、操作、历史与结构差异、参与者面板、活动与审计；各参与者的选择与撤销、手势认领、人优先与 Agent 的下限；四个档位、不阻塞的审批、全停；事实簿补判定依据、审批、档位与认领 | **第一验收**：一份 hanim 文档在通用编辑器里，由一个人和两个 Agent 同时编辑（§20 的 1–5、11–14、16） |
 | AG10d 实时设计的插件 | 插件框架的 `new`、`dev`、`check`；时间线设计器由 Agent 在开发模式里实时设计出来；生成的插件不超过作者的权限 | **第二验收**：人与 Agent 用它编辑 hanim 的时间线文档（§20 的 6–7、15） |
@@ -730,11 +730,11 @@ mstudio/
 | 编号 | 决定 |
 |---|---|
 | D-329 | Meng Studio 是通用编辑器底座（协议与规范、基础设施、Agent 交互、工作台、插件宿主），同时本身是通用的编辑器、设计器与可视化器；所有编辑器（含第一方与底座自带的面板）都是插件 |
-| D-330 | 工作台：画布为首页，区域可切换编辑器类型；画布卡片、区域与窗口是同一编辑器实例的三种放置；布局是数据（`layout@1`） |
+| D-330 | 工作台：画布为首页，区域可切换编辑器类型；画布卡片、区域与窗口是同一编辑器实例的三种放置；布局是数据（`workbench@1`） |
 | D-331 | 插件接口即 Agent 协议：插件 = 主体 + 操作目录 + 可选界面；不另设插件 SDK；人与 Agent 走同一组操作，编辑进入同一份历史 |
 | D-332 | 三档形态：内置（C++）、脚本（TS，可实时设计）、外部服务（独立进程，只提供操作，不带界面）；需要界面的外部能力 = 外部服务 + 脚本界面；不可信的输入默认走外部服务 |
 | D-333 | 显示一律由底座管理：插件不创建系统窗口；主窗口、分离窗口、子窗口由底座按布局创建；地址不随停靠或分离变化 |
-| D-334 | `meng.agent.design@1` 属于 magent；`plugin@1`、`layout@1`、`asset@1` 与 `workbench@1` 先作为 mstudio 的内部规范，稳定后与界面相关的部分向 openmui 逐项提增补；Agent 交互模型以 openas 为准 |
+| D-334 | `meng.agent.design@1` 属于 magent；`plugin@1`、`workbench@1`（布局与底座接口）、`asset@1` 先作为 mstudio 的内部规范，稳定后与界面相关的部分向 openmui 逐项提增补；Agent 交互模型以 openas 为准 |
 | D-335 | 0.1.0 做 AG10 五步（规范与宿主、hanim 的领域插件、通用编辑器与并发、实时设计的插件、资产的最小版本），第一验收是通用编辑器里一人两 Agent 同时编辑；其余归 0.2 |
 | D-336 | 角色模型：规范、宿主、参与者（人与 Agent）不是插件；插件按领域、视图、服务三种角色，乘内置、脚本、外部服务三档形态；Agent 的角色设定是数据包（0.2） |
 | D-337 | 领域插件随领域走：在领域的仓库，只依赖 magent 的契约与本领域；视图插件在 omui 之上（第一方在 mstudio 的 `modules/plugins/<领域>`） |
@@ -777,7 +777,7 @@ mstudio/
 | O1 | omui（组件库） | 类型化的属性部件：数值、向量、颜色、时长、缓动曲线、枚举、引用、列表 | — | c | M | 各部件的用例与离屏图像 |
 | O2 | omui | 在场与意图的标记从界面节点推广到任意地址与画布 | — | c | M | 标记按地址出现在大纲与画布 |
 | S1 | mstudio | 新包按 §17 落位（核心 `src/`、`modules/editors`、`modules/sdk`）；已有的包不动 | — | a | S | lint `layout` |
-| S2 | mstudio | 种类 `plugin@1`、`layout@1`：声明（`mstudio/define`）、读取、检查 | S1 | a | M | 读取与检查的用例，问题带 JSON 指针 |
+| S2 | mstudio | 种类 `plugin@1`、`workbench@1`（布局）：声明（`mstudio/define`）、读取、检查 | S1 | a | M | 读取与检查的用例，问题带 JSON 指针 |
 | S3 | mstudio | 插件宿主：发现、启用、按事件激活；内置与脚本两档；脚本的上下文没有环境权限；依赖排序与查环 | S2 | a | L | 无头：一个内置与一个脚本插件被发现、激活、停用 |
 | S4 | mstudio | 单窗口的工作台：区域树、停靠、切换编辑器类型、画布首页、卡片与区域互通；`workbench` 目录的布局、区域、画布、选择、插件、设置 | S3 | a | L | 无头下 `workbench` 的套件全过（含撤销还原） |
 | S5 | mstudio | 参与者：各自的会话、选择、视口、撤销栈；服务质量：人的输入先处理，Agent 的预算与下限 | K2、K3、S4 | c | L | §20 第 3、5、14 条 |

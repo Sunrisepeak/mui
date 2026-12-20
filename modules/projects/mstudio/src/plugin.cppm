@@ -1,0 +1,110 @@
+// mstudio:plugin — a plugin's manifest, the kind `plugin@1` (the design 2026-12-20 §9, D-331, D-332): what a plugin
+// is, in which role and tier, what it contributes to the workbench and when it is activated, what it requires and
+// the effects it may have. Declared in TypeScript and evaluated to its snapshot, which is what is read:
+//
+//     // timeline.plugin.xdef.ts
+//     import { definePlugin } from "mstudio/define";
+//     export default definePlugin({
+//       name: "animation.timeline", version: "0.1.0", role: "view", tier: "script", base: "workbench@1",
+//       contributes: { editors: [{ id: "timeline", opens: ["timeline"], view: "ui/timeline.ts" }] },
+//       activation: { kinds: ["timeline"] }, requires: ["hanim.design@^0.1"], effects: ["read", "reversible"],
+//     });
+//
+// A manifest is read whole and every problem said where it is (a JSON pointer, a line and column) with what is
+// expected; a field the kind lacks is a problem naming the nearest one.
+export module mstudio:plugin;
+
+import std;
+
+export namespace mstudio {
+
+// The base interface this host gives, and the protocol domains implement.
+inline constexpr std::string_view workbench_interface = "workbench@1";
+inline constexpr int workbench_major = 1;
+
+// What is wrong, and where: a JSON pointer, its line and column in the file, the fix when there is one.
+struct Problem {
+    std::string pointer, text, hint;
+    std::size_t line = 0, column = 0;
+};
+[[nodiscard]] std::string to_text(const std::vector<Problem>& problems);
+
+enum class Role : std::uint8_t { domain, view, service };   // a design service; an editor; a tool without a face
+enum class Tier : std::uint8_t { builtin, script, service };  // C++ built in; TypeScript in a context of its own; a process
+[[nodiscard]] std::string_view role_name(Role role) noexcept;
+[[nodiscard]] std::string_view tier_name(Tier tier) noexcept;
+
+struct Version {
+    int major = 0, minor = 0, patch = 0;
+    // Written out: GCC 16.1 crashes on a defaulted comparison here once an importer uses it.
+    friend constexpr bool operator==(const Version& one, const Version& other) noexcept {
+        return one.major == other.major && one.minor == other.minor && one.patch == other.patch;
+    }
+    friend constexpr bool operator<(const Version& one, const Version& other) noexcept {
+        if (one.major != other.major) return one.major < other.major;
+        if (one.minor != other.minor) return one.minor < other.minor;
+        return one.patch < other.patch;
+    }
+    friend constexpr bool operator>=(const Version& one, const Version& other) noexcept { return !(one < other); }
+};
+[[nodiscard]] std::optional<Version> parse_version(std::string_view text);
+[[nodiscard]] std::string version_text(const Version& version);
+
+// Another plugin a plugin needs, and which of its versions: `name@^0.1` (the same major, at least this), `name@0.1.2`
+// (that one), `name@*` (any).
+struct Requirement {
+    std::string name;
+    std::string range;  // as written after '@'
+    [[nodiscard]] bool admits(const Version& version) const;
+};
+
+struct EditorContribution {
+    std::string id;
+    std::vector<std::string> opens;  // the kinds of data it opens (`timeline`, `animation`, a facet's `design`)
+    std::string view;                // its view: a module of the plugin (script) or a registered one (built in)
+};
+struct PanelContribution {
+    std::string id, view, place;  // place: left, right, bottom, or floating
+};
+struct CardContribution {
+    std::string id, view;
+};
+struct WidgetContribution {
+    std::string type, view;  // a property type of meng.agent.design@1 it shows instead of the generic one
+};
+struct Setting {
+    std::string name, type;  // a property type of meng.agent.design@1
+    std::string value;       // its default, as JSON
+};
+
+struct Manifest {
+    std::string name;
+    Version version;
+    Role role = Role::view;
+    Tier tier = Tier::builtin;
+    std::string base = std::string(workbench_interface);
+    std::string design;                 // a domain: the protocol it implements; a view: the one whose facets it reads
+    std::vector<std::string> catalogs;  // its operations' catalogs (<product>.ops.xdef.ts), from its directory
+    std::string entry;                  // a script plugin's module (main.ts), from its directory
+    std::vector<EditorContribution> editors;
+    std::vector<PanelContribution> panels;
+    std::vector<CardContribution> cards;
+    std::vector<WidgetContribution> widgets;
+    std::vector<std::string> importers, exporters;  // formats: "image/png", "font/otf"
+    std::vector<Setting> settings;
+    // When it is activated: a kind of data opened, an operation of these names asked (exact, `prefix.*`), a domain
+    // a project declares. None of the three: when it is enabled.
+    std::vector<std::string> kinds, operations, domains;
+    std::vector<Requirement> requirements;  // its manifest's `requires`
+    std::vector<std::string> effects;  // openas's: read, reversible, irreversible, external
+    std::vector<std::string> services;
+
+    [[nodiscard]] bool has_face() const noexcept { return !editors.empty() || !panels.empty() || !cards.empty() || !widgets.empty(); }
+};
+
+// A manifest from its snapshot (`{"$format":"plugin@1","plugin":{…}}`); `file` names it in each problem.
+[[nodiscard]] std::expected<Manifest, std::vector<Problem>> read_manifest(std::string_view snapshot, std::string_view file);
+// A manifest from its declaration (`<name>.plugin.xdef.ts`, or the snapshot `….plugin.xdef.json`).
+[[nodiscard]] std::expected<Manifest, std::vector<Problem>> load_manifest(const std::filesystem::path& file);
+
+}  // namespace mstudio

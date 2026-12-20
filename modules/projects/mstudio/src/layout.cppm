@@ -1,0 +1,89 @@
+// mstudio:layout — the workbench's layout, the kind `workbench@1` (the design 2026-12-20 §8, D-330): its windows, each a
+// tree of areas — splits, tab groups, and areas each an editor of some type with its state — and the canvas, the
+// workbench's home, with its cards. A layout is data: a project's, and a person's laid over it; its changes are
+// the `workbench` catalog's operations.
+//
+//     // studio.workbench.xdef.ts
+//     import { defineWorkbench } from "mstudio/define";
+//     export default defineWorkbench({
+//       home: "canvas",
+//       windows: [{ id: "main", root: { split: "row", sizes: [1, 3, 1], children: [
+//         { area: "outline", editor: "outline" },
+//         { tabs: [{ area: "preview", editor: "preview" }, { area: "source", editor: "source" }], active: 0 },
+//         { area: "properties", editor: "properties" },
+//       ] } }],
+//       canvas: { cards: [{ id: "bounce", editor: "preview", of: "bounce", x: 0, y: 0, w: 480, h: 320 }] },
+//     });
+export module mstudio:layout;
+
+import std;
+import :plugin;
+
+export namespace mstudio {
+
+// An area: an editor of a type with its state. Its id is stable: docked, in a tab or detached, it is addressed the same.
+struct Area {
+    std::string id, editor;
+    std::string of;     // what it shows: a node's address, a document ("" its editor's default)
+    std::string state;  // its editor's state, as JSON ("" none)
+};
+
+// A node of a window's tree: a split of nodes in a row or a column (`sizes` their shares), a group of areas as tabs,
+// or one area.
+struct LayoutNode {
+    enum class Kind : std::uint8_t { split, tabs, area };
+    Kind kind = Kind::area;
+    bool row = true;               // split: side by side; false: one above another
+    std::vector<double> sizes;     // split: each child's share
+    std::vector<LayoutNode> children;
+    std::size_t active = 0;        // tabs: the one shown
+    Area area;                     // area (and each of tabs' children)
+};
+
+struct Window {
+    std::string id, title;
+    LayoutNode root;
+};
+
+// A card on the canvas: an editor of a type placed in the canvas's space (its units), showing `of`.
+struct Card {
+    std::string id, editor, of, state;
+    double x = 0, y = 0, w = 320, h = 240;
+};
+
+struct Canvas {
+    std::vector<Card> cards;
+    double x = 0, y = 0, zoom = 1;  // the view: the canvas point at the window's top left, and the scale
+};
+
+struct Layout {
+    std::string home = "canvas";  // what the main window opens on: the canvas, or an area's id
+    std::vector<Window> windows;
+    Canvas canvas;
+};
+
+// Every area of a layout, in order (windows, then depth first).
+[[nodiscard]] std::vector<const Area*> areas_of(const Layout& layout);
+[[nodiscard]] Area* find_area(Layout& layout, std::string_view id);
+
+// A layout from its snapshot (`{"$format":"workbench@1","workbench":{…}}`) or its declaration.
+[[nodiscard]] std::expected<Layout, std::vector<Problem>> read_layout(std::string_view snapshot, std::string_view file);
+[[nodiscard]] std::expected<Layout, std::vector<Problem>> load_layout(const std::filesystem::path& file);
+// The layout as its snapshot: what `workbench.layout.get` answers and a file keeps. The same layout, the same bytes.
+[[nodiscard]] std::string write_layout(const Layout& layout);
+
+// A person's layout laid over the project's: each member the person's states (`home`, `windows`, `canvas`) replaces
+// the project's; `states` (an area's or a card's id → its state) is laid over the areas and cards of the result.
+struct Personal {
+    std::optional<std::string> home;
+    std::optional<std::vector<Window>> windows;
+    std::optional<Canvas> canvas;
+    std::map<std::string, std::string> states;
+};
+[[nodiscard]] Layout overlay(Layout project, const Personal& personal);
+
+// What a layout's editors must be: the editor types known (built in, and contributed by enabled plugins). An area or
+// card of another type is a problem at its place.
+[[nodiscard]] std::vector<Problem> check_editors(const Layout& layout, std::span<const std::string> editors);
+
+}  // namespace mstudio

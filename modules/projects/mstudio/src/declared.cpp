@@ -1,0 +1,33 @@
+// mstudio:declared (declared.cppm): Meng Studio's kinds, declared in TypeScript, evaluated to their snapshots.
+module mstudio;
+
+import std;
+import mlibs.ts;
+import mcpplibs.os;
+
+namespace mstudio {
+
+std::string define_module() {
+    constexpr std::array<mlibs::ts::DefinedKind, 2> kinds{mlibs::ts::DefinedKind{"plugin", 1}, mlibs::ts::DefinedKind{"workbench", 1}};
+    return mlibs::ts::define_module(kinds);
+}
+
+std::expected<std::string, std::vector<Problem>> declared_snapshot(const std::filesystem::path& file, std::string_view kind) {
+    const std::string name = mcpplibs::os::fs::utf8(file);
+    const auto failed = [&](std::string text, std::string hint = {}) {
+        return std::unexpected(std::vector<Problem>{{.pointer = "", .text = std::format("{}: {}", name, std::move(text)), .hint = std::move(hint)}});
+    };
+    if (name.ends_with(".json")) {
+        auto text = mcpplibs::os::fs::read(file);
+        if (!text) return failed(std::format("cannot be read: {}", text.error().message()));
+        return std::move(*text);
+    }
+    const auto data = mlibs::ts::evaluate(file, {.modules = {{std::string(define_name), define_module()}}});
+    if (!data) return failed(data.error().message);
+    if (data->kind != kind)
+        return failed(std::format("its default export is a `{}`, not a {}", data->kind, kind),
+                      std::format("export default define{}{}({{ … }}) from \"{}\"", static_cast<char>(std::toupper(static_cast<unsigned char>(kind.front()))), kind.substr(1), define_name));
+    return data->snapshot();
+}
+
+}  // namespace mstudio

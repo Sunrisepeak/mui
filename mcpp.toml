@@ -135,6 +135,7 @@ members = [
     "modules/projects/oweb/reader",
     "modules/projects/oweb/rules",
     "modules/projects/meng/tools/cli",
+    "modules/projects/mstudio",
     "modules/projects/mstudio/designer",
     "modules/projects/mstudio/workspace",
     "modules/projects/mstudio/tools/cli",

@@ -48,6 +48,7 @@ The designer's operations are `design.*` (MCP `design_*` under `mstudio mcp`), s
 
 | Package | Label | What it is |
 |---|---|---|
+| `mstudio` (this directory's `src/`) | preview | The core, without omui: plugins' manifests (`plugin@1`) and the workbench's layout (`workbench@1`), declared with `mstudio/define`; the plugin host, the workbench and its catalog as the design's slices arrive ([design](docs/design.md)) |
 | [mstudio.designer](designer) | preview | The designer: `design.*` and its catalog, the history, previews and variants, the timeline, the show; it fills omui's designer slot and passes its suite |
 | [mstudio.workspace](workspace) | experimental | Live Design across domains: an interface's and an animation's documents in one workspace under one history |
 | [mstudio.cli](tools/cli) | preview | The command `mstudio`: `design sync`, `design film`, `agent`, `mcp` |

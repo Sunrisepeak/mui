@@ -1,0 +1,125 @@
+== mstudio
+export import :plugin;
+export import :layout;
+export import :declared;
+== mstudio:declared
+namespace mstudio {
+  inline constexpr std::string_view define_name = "mstudio/define";
+  [[nodiscard]] std::string define_module();
+  [[nodiscard]] std::expected<std::string, std::vector<Problem>> declared_snapshot(const std::filesystem::path& file, std::string_view kind);
+}
+== mstudio:layout
+namespace mstudio {
+  struct Area {
+    std::string id, editor;
+    std::string of;
+    std::string state;
+  };
+  struct LayoutNode {
+    enum class Kind : std::uint8_t { split, tabs, area };
+    Kind kind = Kind::area;
+    bool row = true;
+    std::vector<double> sizes;
+    std::vector<LayoutNode> children;
+    std::size_t active = 0;
+    Area area;
+  };
+  struct Window {
+    std::string id, title;
+    LayoutNode root;
+  };
+  struct Card {
+    std::string id, editor, of, state;
+    double x = 0, y = 0, w = 320, h = 240;
+  };
+  struct Canvas {
+    std::vector<Card> cards;
+    double x = 0, y = 0, zoom = 1;
+  };
+  struct Layout {
+    std::string home = "canvas";
+    std::vector<Window> windows;
+    Canvas canvas;
+  };
+  [[nodiscard]] std::vector<const Area*> areas_of(const Layout& layout);
+  [[nodiscard]] Area* find_area(Layout& layout, std::string_view id);
+  [[nodiscard]] std::expected<Layout, std::vector<Problem>> read_layout(std::string_view snapshot, std::string_view file);
+  [[nodiscard]] std::expected<Layout, std::vector<Problem>> load_layout(const std::filesystem::path& file);
+  [[nodiscard]] std::string write_layout(const Layout& layout);
+  struct Personal {
+    std::optional<std::string> home;
+    std::optional<std::vector<Window>> windows;
+    std::optional<Canvas> canvas;
+    std::map<std::string, std::string> states;
+  };
+  [[nodiscard]] Layout overlay(Layout project, const Personal& personal);
+  [[nodiscard]] std::vector<Problem> check_editors(const Layout& layout, std::span<const std::string> editors);
+}
+== mstudio:plugin
+namespace mstudio {
+  inline constexpr std::string_view workbench_interface = "workbench@1";
+  inline constexpr int workbench_major = 1;
+  struct Problem {
+    std::string pointer, text, hint;
+    std::size_t line = 0, column = 0;
+  };
+  [[nodiscard]] std::string to_text(const std::vector<Problem>& problems);
+  enum class Role : std::uint8_t { domain, view, service };
+  enum class Tier : std::uint8_t { builtin, script, service };
+  [[nodiscard]] std::string_view role_name(Role role) noexcept;
+  [[nodiscard]] std::string_view tier_name(Tier tier) noexcept;
+  struct Version {
+    int major = 0, minor = 0, patch = 0;
+    friend constexpr bool operator==(const Version& one, const Version& other) noexcept;
+    friend constexpr bool operator<(const Version& one, const Version& other) noexcept;
+    friend constexpr bool operator>=(const Version& one, const Version& other) noexcept;
+  };
+  [[nodiscard]] std::optional<Version> parse_version(std::string_view text);
+  [[nodiscard]] std::string version_text(const Version& version);
+  struct Requirement {
+    std::string name;
+    std::string range;
+    [[nodiscard]] bool admits(const Version& version) const;
+  };
+  struct EditorContribution {
+    std::string id;
+    std::vector<std::string> opens;
+    std::string view;
+  };
+  struct PanelContribution {
+    std::string id, view, place;
+  };
+  struct CardContribution {
+    std::string id, view;
+  };
+  struct WidgetContribution {
+    std::string type, view;
+  };
+  struct Setting {
+    std::string name, type;
+    std::string value;
+  };
+  struct Manifest {
+    std::string name;
+    Version version;
+    Role role = Role::view;
+    Tier tier = Tier::builtin;
+    std::string base = std::string(workbench_interface);
+    std::string design;
+    std::vector<std::string> catalogs;
+    std::string entry;
+    std::vector<EditorContribution> editors;
+    std::vector<PanelContribution> panels;
+    std::vector<CardContribution> cards;
+    std::vector<WidgetContribution> widgets;
+    std::vector<std::string> importers, exporters;
+    std::vector<Setting> settings;
+    std::vector<std::string> kinds, operations, domains;
+    std::vector<Requirement> requirements;
+    std::vector<std::string> effects;
+    std::vector<std::string> services;
+    [[nodiscard]] bool has_face() const noexcept;
+  };
+  [[nodiscard]] std::expected<Manifest, std::vector<Problem>> read_manifest(std::string_view snapshot, std::string_view file);
+  [[nodiscard]] std::expected<Manifest, std::vector<Problem>> load_manifest(const std::filesystem::path& file);
+}

@@ -1,0 +1,41 @@
+# mstudio — Meng Studio's core (the design 2026-12-20, D-329–D-351): the foundation every editor is a plugin of, and
+# the generic editor itself. Its duties are partitions of src/ (D-99): plugins' manifests (`plugin@1`), the
+# workbench's layout (`workbench@1`), and — as the design's slices arrive — the plugin host, the workbench and its
+# catalog, the participants and the policy. The editors are modules/editors; the plugin framework modules/sdk.
+[package]
+name        = "mstudio"
+version     = "0.1.0"
+description = "Meng Studio's core: plugins' manifests, the workbench's layout, the plugin host and the workbench every editor is a plugin of"
+license     = "Apache-2.0"
+platforms   = ["linux", "macos", "windows"]
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity); the design's §19
+separate = "dependency: Meng Studio's core without omui: its editors and its command, which draw with omui, stand on it, and an agent or a test holds a workbench headless"
+kind = "tool"
+reexports = ["meng.agent"]  # what its interface re-exports (lint module-closure)
+agent = { library = "the workbench's catalog `workbench` (with the host), each plugin's catalog; the design service's facets of the domains it holds" }
+
+# Declared data this package owns (xdef, D-209): a plugin's manifest and a workbench's layout.
+[package.metadata.openmui.xdef]
+kinds   = { plugin = 1, workbench = 1 }  # a workbench's layout: `workbench`, since `layout` is a showcase's
+modules = { "mstudio/define" = ["plugin", "workbench"] }
+
+[targets.mstudio]
+kind = "lib"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp"]
+
+[dependencies]
+meng.agent     = { path = "../magent" }
+openlifa.openas = "0.2.1"
+mlibs.json     = { path = "../../base/json" }
+mlibs.ts       = { path = "../../base/ts" }    # declarations evaluated to their snapshots
+mlibs.xdef     = { path = "../../base/xdef" }  # a snapshot's format checked before it is read
+mlibs.utils    = { path = "../../base/utils" } # mlibs.names: the nearest field for a mistyped one
+mcpplibs.os    = "0.4.14"
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.6"

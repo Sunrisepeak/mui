@@ -125,6 +125,28 @@ std::map<std::string, std::string> DocumentSources::texts() {
     return out;
 }
 
+std::optional<std::string> DocumentSources::text(std::string_view name) const {
+    if (!name.ends_with(suffix) || name.contains('/') || name.contains('\\')) return std::nullopt;
+    const auto file = directory_ / mcpplibs::os::fs::from_utf8(name);
+    // What is written and not on disk yet is what the document is.
+    if (writes_) {
+        auto waiting = writes_->pending(directory_);
+        if (const auto found = waiting.find(file); found != waiting.end()) return std::move(found->second);
+    }
+    // The name as the directory has it, on every file system (one that ignores case too): its entries' names
+    // compared, no file but this one read.
+    std::error_code error;
+    bool there = false;
+    for (const auto& entry : std::filesystem::directory_iterator(directory_, error))
+        if (utf8_name(entry.path()) == name) {
+            there = entry.is_regular_file();
+            break;
+        }
+    if (!there) return std::nullopt;
+    auto text = mcpplibs::os::fs::read(file);
+    return text ? std::optional<std::string>(std::move(*text)) : std::nullopt;
+}
+
 std::expected<std::string, std::string> DocumentSources::apply(const std::map<std::string, std::string>& texts, Reason) {
     // Checked whole first: what is written is only ever a design that reads.
     for (const auto& [path, text] : texts) {

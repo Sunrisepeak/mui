@@ -3,6 +3,7 @@ module mstudio.editors;
 
 import std;
 import mlibs.hash;
+import mlibs.trace;
 import meng.agent;
 import meng.agent.control;
 import mlibs.json;
@@ -325,6 +326,8 @@ omui::Element Studio::plugin_element(const Area& area) {
 void Studio::refresh(std::string_view operation) {
     // The domains' states are read from their sources (a domain's files): not for a change of the workbench alone.
     const bool domains_too = !operation.starts_with("workbench.");
+    const mlibs::trace::Span whole("studio.refresh", "mstudio.editors");  // where a window's reading goes
+    std::optional<mlibs::trace::Span> stage(std::in_place, "studio.refresh.plugins", "mstudio.editors");
     {
         std::string all;
         for (const PluginEntry* entry : impl_->workbench->plugins().plugins()) all += std::format("{}:{}:{:016x};", entry->manifest.name, state_name(entry->state), entry->code);
@@ -344,6 +347,7 @@ void Studio::refresh(std::string_view operation) {
         auto reloaded = shown.view->reload(*json);
         shown.error = reloaded ? std::string() : said(reloaded.error(), shown.file);
     }
+    stage.reset();
     // Equal values tell no one: a reading that finds nothing changed costs the views nothing.
     omui::batch([&] {
         // The layout without its areas' states, and the states apart: a moment moved draws again what shows it alone.
@@ -359,6 +363,7 @@ void Studio::refresh(std::string_view operation) {
         selection.set(impl_->workbench->selection(person()));
         const meng::agent::Subject* subject = impl_->designed();
         if (domains_too) {
+            const mlibs::trace::Span hashed("studio.refresh.domains", "mstudio.editors");
             state.set(subject ? subject->state_hash() : 0);
             std::string all;
             for (const meng::agent::Subject* each : impl_->domains) all += std::format("{:016x}", each->state_hash());
@@ -371,6 +376,7 @@ void Studio::refresh(std::string_view operation) {
             if (const std::size_t waiting = rule.approvals->list({}, true).size(); waiting > 0) said += std::format(" · {} waiting for you", waiting);
         policy.set(said);
         // Who else is where: the others' selections, then the claims held (each with what for).
+        const mlibs::trace::Span others("studio.refresh.presence", "mstudio.editors");
         const std::string me = openas::short_form(impl_->person);
         const auto short_of = [](const std::string& actor) { return openas::parse(actor) ? openas::short_form(*openas::parse(actor)) : actor; };
         std::vector<omui::PresenceMark> marks;
@@ -437,7 +443,9 @@ std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> Stud
             if (each->name() == named && each->design()) subject = each;
     }
     if (!subject) return std::unexpected(named.empty() ? std::string("no domain here is designed: nothing has a picture") : std::format("no designed subject `{}` here", named));
+    std::optional<mlibs::trace::Span> stage(std::in_place, "studio.picture.state", "mstudio.editors");
     const std::uint64_t now = subject->state_hash();
+    stage.reset();
     // One kept for each subject, document and scale (an editor reads it at its size and at the size it is shown at).
     const std::string key = std::format("{}/{}@{}", subject->name(), of, scale);
     auto kept = impl_->pictures.find(key);

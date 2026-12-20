@@ -5,6 +5,7 @@ import openas;
 import meng.agent.control;
 import mlibs.json;
 import mlibs.apart;
+import mlibs.trace.api;
 import :design;
 
 namespace meng::agent {
@@ -318,6 +319,8 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     }
     const Request& request = *parsed;
     Answer answer(reply, request.re);
+    // While a trace is taken, each request a span named by its operation: where a session's time goes.
+    const mlibs::trace::Span span(mlibs::trace::enabled() ? mlibs::trace::intern(request.op) : "request", "agent.request");
 
     // `help`: what an agent that knows nothing asks first — answered as `subjects` is.
     if (request.op == "subjects" || request.op == "help") {

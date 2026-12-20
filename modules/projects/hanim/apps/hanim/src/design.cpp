@@ -243,15 +243,33 @@ struct Documents::Held {
     std::unique_ptr<DocumentWrites> writes;  // where its edits are written off the caller's thread (before `sources`: it outlives them)
     std::optional<DocumentSources> sources;
     std::map<std::string, Opened> opened;  // by file name
+    // A document's JSON, parsed once while its text is the same (a tree of every document reads each a few times).
+    struct Parsed {
+        std::uint64_t text = 0;
+        std::optional<mlibs::json::Document> document;
+    };
+    std::map<std::string, Parsed> parsed;  // by file name
+    [[nodiscard]] std::expected<const mlibs::json::Document*, std::string> parsed_of(const std::string& file, const std::string& text) {
+        Parsed& kept = parsed[file];
+        const std::uint64_t hash = mlibs::hash::fnv1a(text);
+        if (!kept.document || kept.text != hash) {
+            auto document = mlibs::json::Document::parse(text, file);
+            if (!document) {
+                parsed.erase(file);
+                return std::unexpected(std::format("{} does not read: {}", file, document.error().text()));
+            }
+            kept = {.text = hash, .document = std::move(*document)};
+        }
+        return &*kept.document;
+    }
 
     [[nodiscard]] std::map<std::string, std::string> texts() { return sources ? sources->texts() : std::map<std::string, std::string>{}; }
-    // A document's text by its stem.
+    // A document's text by its stem: its file alone read (a tree of every document asks once a node).
     [[nodiscard]] std::expected<std::pair<std::string, std::string>, std::string> text_of(std::string_view stem) {
         const std::string file = std::format("{}{}", stem, suffix);
-        auto all = texts();
-        const auto found = all.find(file);
-        if (found == all.end()) return std::unexpected(std::format("no document `{}` here (ask `tree`)", stem));
-        return std::pair{file, std::move(found->second)};
+        auto text = sources ? sources->text(file) : std::nullopt;
+        if (!text) return std::unexpected(std::format("no document `{}` here (ask `tree`)", stem));
+        return std::pair{file, std::move(*text)};
     }
     // The document of a stem, opened (kept while its text is the same).
     [[nodiscard]] std::expected<Studio*, std::string> studio_of(std::string_view stem) {
@@ -327,15 +345,15 @@ std::expected<std::vector<DesignNode>, std::string> Documents::children(std::str
     std::vector<DesignNode> out;
     if (address.empty()) {
         for (const auto& [file, text] : held_->texts()) {
-            auto parsed = mlibs::json::Document::parse(text, file);
+            const auto parsed = held_->parsed_of(file, text);
             std::string label = stem_of(file);
             if (parsed) {
-                const auto size = parsed->root()["size"].items();
+                const auto size = (*parsed)->root()["size"].items();
                 if (size.size() == 2) label += std::format(" ({}×{})", fixed(size[0].number().value_or(0)), fixed(size[1].number().value_or(0)));
             } else {
                 label += " (does not read)";
             }
-            const std::size_t inner = parsed ? (parsed->root()["world"].is_object() ? 3u : 2u) : 0u;
+            const std::size_t inner = parsed ? ((*parsed)->root()["world"].is_object() ? 3u : 2u) : 0u;
             out.push_back({.address = stem_of(file), .kind = "document", .label = std::move(label), .children = inner});
         }
         return out;
@@ -343,9 +361,9 @@ std::expected<std::vector<DesignNode>, std::string> Documents::children(std::str
     const Address split_address = split(address);
     auto text = held_->text_of(split_address.document);
     if (!text) return std::unexpected(text.error());
-    auto parsed = mlibs::json::Document::parse(text->second, text->first);
-    if (!parsed) return std::unexpected(std::format("{} does not read: {}", text->first, parsed.error().text()));
-    const auto root = parsed->root();
+    const auto parsed = held_->parsed_of(text->first, text->second);
+    if (!parsed) return std::unexpected(parsed.error());
+    const auto root = (*parsed)->root();
     const auto located = locate(root, split_address);
     if (!located) return std::unexpected(located.error());
     const std::string base(address);
@@ -425,9 +443,9 @@ std::expected<std::vector<DesignProperty>, std::string> Documents::properties(st
     const Address split_address = split(address);
     auto text = held_->text_of(split_address.document);
     if (!text) return std::unexpected(text.error());
-    auto parsed = mlibs::json::Document::parse(text->second, text->first);
-    if (!parsed) return std::unexpected(std::format("{} does not read: {}", text->first, parsed.error().text()));
-    const auto root = parsed->root();
+    const auto parsed = held_->parsed_of(text->first, text->second);
+    if (!parsed) return std::unexpected(parsed.error());
+    const auto root = (*parsed)->root();
     const auto located = locate(root, split_address);
     if (!located) return std::unexpected(located.error());
     std::vector<DesignProperty> out;

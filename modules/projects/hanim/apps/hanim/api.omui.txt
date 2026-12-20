@@ -264,6 +264,7 @@ namespace hanim::studio {
   class DocumentSources final : public meng::agent::Sources {
     explicit DocumentSources(std::filesystem::path directory, DocumentWrites* writes = nullptr) : directory_(std::move(directory)), writes_(writes);
     [[nodiscard]] std::map<std::string, std::string> texts() override;
+    [[nodiscard]] std::optional<std::string> text(std::string_view name) const;
     std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
     [[nodiscard]] std::string state() override;
   };

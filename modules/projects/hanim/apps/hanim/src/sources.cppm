@@ -40,6 +40,8 @@ public:
     // where they are written off the caller's thread (none: written at once).
     explicit DocumentSources(std::filesystem::path directory, DocumentWrites* writes = nullptr) : directory_(std::move(directory)), writes_(writes) {}
     [[nodiscard]] std::map<std::string, std::string> texts() override;
+    // One document's text by its file name, as `texts()` has it, reading that file alone (none: not one of them).
+    [[nodiscard]] std::optional<std::string> text(std::string_view name) const;
     // Every document read and opened first; a problem in one refuses the edit, its place said, nothing written.
     // Then each that differs written, each no longer among them removed: {"changed":[…],"removed":[…]}.
     std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;

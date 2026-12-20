@@ -19,7 +19,9 @@
 //                         at (its llms.txt and sitemap write whole addresses): a path given whole from there is read
 //                         as its path. The program is not run by the agent then (only by `setup`).
 //   intro                 the one paragraph the agent is told about the program
-//   check_args            the program's arguments that answer a check's request ({dir})
+//   files [{from, to}]    files copied before the setup ({root}, {dir}): a document the task works on
+//   check_args            the program's arguments that answer a check's request ({dir}; {request}: the request as one
+//                         argument, for a program that takes it so — else it goes in on the standard input)
 //   tasks [{id, goal, answer?, checks [{request, at, parse?, then?, equals|contains|above|below|exists}]}]
 module mstudio.devtools.eval;
 
@@ -99,7 +101,11 @@ done
 
 // The first data record the program answers to one request, or why there is none.
 std::expected<json, std::string> answer_to(const fs::path& program, std::vector<std::string> args, const json& request, const fs::path& cwd) {
-    const auto done = run::program(cwd, os::fs::utf8(program), std::move(args), {.cwd = cwd, .input = request.dump() + "\n", .timeout = std::chrono::seconds(120)});
+    bool given = false;
+    for (std::string& arg : args)
+        if (arg == "{request}") arg = request.dump(), given = true;
+    const auto done = run::program(cwd, os::fs::utf8(program), std::move(args),
+                                   {.cwd = cwd, .input = given ? std::string() : request.dump() + "\n", .timeout = std::chrono::seconds(120)});
     if (!done) return std::unexpected(done.error());
     for (const auto line : std::views::split(std::string_view(done->out), '\n')) {
         const auto record = json::parse(std::string_view(line.begin(), line.end()), nullptr, false);
@@ -190,6 +196,13 @@ int cold_start(const fs::path& root, std::string_view set_name, const ColdStart&
             fs::create_directories(agent_dir, error);
             bool ready = true;
             std::string setup_said;
+            for (const auto& file : set.value("files", json::array())) {
+                const fs::path from = os::fs::from_utf8(placed(file.value("from", ""), state, root));
+                const fs::path to = os::fs::from_utf8(placed(file.value("to", ""), state, root));
+                fs::create_directories(to.parent_path(), error);
+                fs::copy_file(from, to, fs::copy_options::overwrite_existing, error);
+                if (error && ready) setup_said = std::format("{} was not copied: {}", os::fs::utf8(from), error.message()), ready = false;
+            }
             for (const auto& step : set.value("setup", json::array())) {
                 const auto done = run::program(work, os::fs::utf8(program), arguments_of(step, state, root), {.cwd = work, .merged = true});
                 if (ready && !(done && done->status == 0)) setup_said = done ? last_of(done->out, 300) : done.error();

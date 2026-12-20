@@ -30,6 +30,18 @@ An `error` has a `code` — `needs-answer`, `refused`, `not-found`, `invalid-arg
 | `{"op":"find","q":…}` | operations, tasks and the subjects' content that have the words, the best first, each with requests to send; whole numbers, the same answer on every machine; nothing found says where to look |
 | `{"op":"log"}` | what was asked, as facts: every change and every failed request — who, of which subject, what, how it ended; `since`, `subject`, `failed`, `limit` |
 
+A designed subject (`DesignSubject`) answers the facets of `meng.agent.design@1` as requests of the session too, each decided as a reading; `subjects` and `describe` give its protocol and facets (`"design":{"protocol","facets"}`):
+
+| request | answers |
+|---|---|
+| `{"op":"tree","subject":…}` | its nodes depth first — address, kind, label, children, parent, depth; `at`, `depth`, `kind`, `q`, `limit`, `cursor`; `"kinds":true` each kind's `insert`, `remove`, `move` requests |
+| `{"op":"props","at":…}` | a node's typed properties — `number`, `integer`, `boolean`, `text`, `vector`, `color`, `duration`, `ease`, `choice`, `reference`, `rotation`, `list`, `json` — each value, and `write`: the request of its catalog that sets it, `{"$value":{}}` where the value goes; `names`, `brief` |
+| `{"op":"time"}` | its length (`ends`), rate, markers, and when each timed node runs, with the request that sets its length |
+| `{"op":"preview","time":…}` | a moment as a picture: its format (`image/x-rgba8`, `image/svg+xml`, …), size, hash and bytes (`"bytes":false`: the hash alone) |
+| `{"op":"at","x":…,"y":…,"time":…}` | the node that drew the pixel, and those bearing on it there |
+
+The facets only read: a change is always an operation of the subject's catalog, so an editor's edit and an agent's request are decided, recorded and undone alike. A facet the subject lacks is `not-found`, naming those it has.
+
 Anything else is a subject's operation by its whole name (`world.observe`), decided before it runs: what a person must agree to ends in `needs-answer`, what the policy refuses is `refused` and does not run. The actor is the session's, never what the line claims.
 
 ## 4. A subject
@@ -49,4 +61,4 @@ A name, the interface its operations speak (`meng.world@0.1`), a catalog (`<prod
 
 ## 5. What is held (the cases)
 
-Twelve properties, each a case or two in [meng.agent.cts](modules/cts/README.md): one source (the catalog is complete and stable), transactional (a preview leaves it, an undo returns), deterministic, output traced to its source, the actor recorded, authority first, reading pure (and within a budget), structured errors and causes explained, a guide that runs, every error with a way out, what was asked a fact, found by intent. A case needing a capability the subject does not have is *unsupported*: never a pass.
+Twelve properties, each a case or two in [meng.agent.cts](modules/cts/README.md): one source (the catalog is complete and stable), transactional (a preview leaves it, an undo returns), deterministic, output traced to its source, the actor recorded, authority first, reading pure (and within a budget), structured errors and causes explained, a guide that runs, every error with a way out, what was asked a fact, found by intent. A case needing a capability the subject does not have is *unsupported*: never a pass. A designed subject is also held to `meng.agent.design@1` (`declare_design`): the tree whole and by pages, every value of its type, every write its catalog's, a write and its inverse leaving its sources byte for byte, spans within the length, the same moment drawn the same, a pixel traced to its node, the facets read only as a reading is allowed. The suite carries a sample designed subject (`Poster`) to run it and to develop clients against.

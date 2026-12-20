@@ -13,6 +13,7 @@
 | **在所有者的安全点上服务**：任何请求都不会从别的线程触及所有者的状态 | 稳定 | [endpoint_test](tests/endpoint_test.cpp) |
 | **不需要技能**：`describe` 与 `find` 由目录作答，每个错误都带有出路 | 稳定 | [subject_test](tests/subject_test.cpp) |
 | **所有主体用同一个套件**：八个原生性质，界面、世界、动画舞台、渲染帧都适用 | 稳定 | [contract_test](modules/cts/tests/contract_test.cpp) |
+| **任何领域在同一个编辑器里**：被设计的主体的结构、带类型的属性、时间与画面以同样的方式读取（`meng.agent.design@1`）；每次写都是它自己目录里的操作 | 预览 | [design_test](modules/cts/tests/design_test.cpp) |
 
 ## 开始
 
@@ -25,7 +26,7 @@ meng.agent = { git = "https://github.com/meng-engine/magent", rev = "…" }  # i
 
 ## Agent 面
 
-magent 本身就是这一面：程序的主体（`meng::agent::Subject`）经它的端点被发现、描述和操作，内核自己的请求（`subjects`、`describe`、`find`、`log`）对每个主体同样作答。契约见 [CONTRACT.md](CONTRACT.md)，详细说明见 [docs/kernel.md](docs/kernel.md)。
+magent 本身就是这一面：程序的主体（`meng::agent::Subject`）经它的端点被发现、描述和操作，内核自己的请求（`subjects`、`describe`、`find`、`log`）对每个主体同样作答；被设计的主体的侧面（`tree`、`props`、`time`、`preview`、`at`）也一样。契约见 [CONTRACT.md](CONTRACT.md)，详细说明见 [docs/kernel.md](docs/kernel.md)。
 
 ## 包
 

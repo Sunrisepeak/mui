@@ -15,13 +15,15 @@
 //   → {"op":"find","q":"set something on fire"}       what answers an intent, across the subjects: operations, tasks,
 //                                                     what a subject's content names — each with requests to send
 //   → {"op":"log","since":12}                          what was asked here, as facts: every change, every failure (:facts)
+//   → {"op":"tree","subject":"document"}               a designed subject's nodes; `props`, `time`, `preview`, `at` its other
+//                                                     facets (meng.agent.design@1, :design), each decided as a reading
 //   → {"op":"world.observe","re":7, …}                one of them — decided first (meng.agent.control, openas)
 //
 // A program may carry catalogs of subjects it reaches elsewhere (a running application's `ui`, through `omui agent`):
 // `subjects` lists them apart (`carried`), `describe` and `find` cover them with the command that reaches each
 // (`through`), and a request of theirs runs nothing and answers that command.
 //
-// The session's own four requests have no dot in their names; a subject's
+// The session's own requests have no dot in their names; a subject's
 // operations are addressed under it (`world.…`), so neither can take the
 // other's name.
 //
@@ -54,6 +56,7 @@ export module meng.agent:subject;
 import std;
 import openas;
 import meng.agent.control;
+import :design;
 import :endpoint;
 import :envelope;
 import :facts;
@@ -105,6 +108,15 @@ public:
     virtual void operate(std::string_view operation, const Request& request, Answer& answer) = 0;
     // Once a pump, at the owner's safe point.
     virtual void poll() {}
+    // Its design's facets (meng.agent.design@1), when it is designed: what `tree`, `props`, `time`, `preview` and `at`
+    // answer. None: it is not.
+    [[nodiscard]] virtual Design* design() noexcept { return nullptr; }
+};
+
+// A subject that is designed (D-160, D-338): its catalog, and the facets of meng.agent.design@1 beside it.
+class DesignSubject : public Subject, public Design {
+public:
+    [[nodiscard]] Design* design() noexcept final { return this; }
 };
 
 // A catalog alone, as a subject that runs nothing: what a program carries of a subject it reaches elsewhere — a

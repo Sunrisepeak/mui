@@ -56,3 +56,24 @@ Its own package so that the kernel carries no test framework.
 ```sh
 mcpp test -p meng.agent.cts
 ```
+
+## The design service (`meng.agent.design@1`)
+
+`declare_design` holds a designed subject (`DesignSubject`) to the facets a generic editor and an agent read, through the same session: `<subject>/design.<case>`.
+
+| Case | Needs | Checks |
+|---|---|---|
+| `design.describe` | — | `subjects` and `describe` give the protocol and the facets it has |
+| `design.tree.walk` | structure | The whole tree: every address once, each with a kind, children as counted, parents that are nodes |
+| `design.tree.pages` | structure | A page at a time by the cursor: the same nodes in the same order |
+| `design.tree.filter` | structure | Filtered by kind: those nodes, all of them |
+| `design.props.types` | structure, properties | Every property's type is the protocol's and its value is of it |
+| `design.props.writes` | structure, properties, operations | Every write (and every kind's insert, remove, move) is an operation of its catalog that changes something, with one place for the value |
+| `design.write.path` | properties, operations | The probe's write, filled and sent: done, the property has the value, on record as its operation |
+| `design.write.inverse` | properties, operations, sources | The write and the value before written back: its sources byte for byte as they were |
+| `design.time.spans` | time, structure | Spans are nodes and run within the length |
+| `design.preview.same` | preview | The same moment twice: the same bytes |
+| `design.at.drawn` | preview | The probe's pixel: the node that drew it |
+| `design.read.decided` | structure | Nothing allowed: the tree refused; reading allowed: answered, a write refused |
+
+`Poster`, the suite's sample designed subject — shapes on layers, each shown for a span of time, its source one canonical text — holds every case (`design_test`), and is what clients such as Meng Studio's generic editors are developed against before a real domain joins.

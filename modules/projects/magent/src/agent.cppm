@@ -7,6 +7,7 @@
 export module meng.agent;
 
 export import :claims;
+export import :design;
 export import :endpoint;
 export import :envelope;
 export import :facts;

@@ -13,6 +13,7 @@ A program states what it can do once, as data. magent serves that to people and 
 | **Served at the owner's safe point**: no request touches the owner's state from another thread | stable | [endpoint_test](tests/endpoint_test.cpp) |
 | **No skill needed**: `describe` and `find` answer from the catalog; every error carries its ways out | stable | [subject_test](tests/subject_test.cpp) |
 | **One suite for every subject**: the eight native properties, for an interface, a world, a stage or a frame | stable | [contract_test](modules/cts/tests/contract_test.cpp) |
+| **Any domain in one editor**: a designed subject's structure, typed properties, time and pictures read alike (`meng.agent.design@1`); every write its own catalog's | preview | [design_test](modules/cts/tests/design_test.cpp) |
 
 ## Start
 
@@ -25,7 +26,7 @@ A subject asked over the protocol and from a command line, the same answer: [hos
 
 ## Agent surface
 
-magent is the surface itself: a program's subjects (`meng::agent::Subject`) are found, described and operated through its endpoint, and the kernel's own requests (`subjects`, `describe`, `find`, `log`) answer for every subject alike. Contract: [CONTRACT.md](CONTRACT.md). In depth: [docs/kernel.md](docs/kernel.md).
+magent is the surface itself: a program's subjects (`meng::agent::Subject`) are found, described and operated through its endpoint, and the kernel's own requests (`subjects`, `describe`, `find`, `log`) answer for every subject alike; a designed subject's facets (`tree`, `props`, `time`, `preview`, `at`) too. Contract: [CONTRACT.md](CONTRACT.md). In depth: [docs/kernel.md](docs/kernel.md).
 
 ## Packages
 

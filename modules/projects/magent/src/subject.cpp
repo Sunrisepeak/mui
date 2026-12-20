@@ -5,17 +5,27 @@ import openas;
 import meng.agent.control;
 import mlibs.json;
 import mlibs.apart;
+import :design;
 
 namespace meng::agent {
 
 namespace {
 
-std::string described(const Subject& subject) {
+// A designed subject's protocol and facets, as `subjects` and `describe` give them: `,"design":{…}` (empty: not designed).
+std::string design_member(Subject& subject) {
+    const Design* design = subject.design();
+    if (!design) return {};
+    std::string facets;
+    for (const std::string_view name : facet_names(design->facets())) facets += std::format("{}{}", facets.empty() ? "" : ",", json_text(name));
+    return std::format(",\"design\":{{\"protocol\":{},\"facets\":[{}]}}", json_text(design_protocol), facets);
+}
+
+std::string described(Subject& subject) {
     const Capabilities can = subject.capabilities();
     return std::format("{{\"name\":{},\"interface\":{},\"capabilities\":{{\"observation\":{},\"budget\":{},\"control\":{},\"time\":{},\"causes\":{},"
-                       "\"provenance\":{},\"preview\":{},\"history\":{}}},\"hash\":\"{:016x}\"}}",
+                       "\"provenance\":{},\"preview\":{},\"history\":{}}},\"hash\":\"{:016x}\"{}}}",
                        json_text(subject.name()), json_text(subject.interface_name()), can.observation, can.budget, can.control, can.time, can.causes,
-                       can.provenance, can.preview, can.history, subject.state_hash());
+                       can.provenance, can.preview, can.history, subject.state_hash(), design_member(subject));
 }
 
 constexpr std::string_view cost_name(meng::agent::control::Cost cost) noexcept {
@@ -52,10 +62,12 @@ std::string rule_json(const meng::agent::control::Rule& rule) {
 }
 
 // Briefly: what it is and the tasks to begin with (its catalog's guide), then each operation's name, effect and a line.
-std::string brief(const Subject& subject) {
+std::string brief(Subject& subject) {
     const meng::agent::control::Guide guide = subject.guide();
     std::string out = "{";
     if (!guide.about.empty()) out += std::format("\"about\":{},", json_text(guide.about));
+    // A designed subject's facets come first: what a generic editor reads of it, whatever its catalog.
+    if (const std::string design = design_member(subject); !design.empty()) out += design.substr(1) + ",";
     if (!guide.tasks.empty()) {
         out += "\"tasks\":[";
         for (std::size_t index = 0; index < guide.tasks.size(); ++index) {
@@ -418,6 +430,49 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
             answer.data(reached.empty() ? brief(*candidate) : with_member(brief(*candidate), "through", reached));
         }
         answer.result();
+        return;
+    }
+    // A designed subject's facets (meng.agent.design@1): read only, each decided as a reading.
+    if (design_request(request.op)) {
+        const auto named = request["subject"].text();
+        Subject* designed = nullptr;
+        std::string names;
+        std::size_t count = 0;
+        for (Subject* each : subjects_) {
+            if (!each->design()) continue;
+            ++count;
+            names += std::format("{}{}", names.empty() ? "" : ", ", each->name());
+            if (named ? each->name() == *named : count == 1) designed = each;
+        }
+        if (!named && count > 1) designed = nullptr;
+        answer.ended([facts = options_.facts, fact = Fact{.id = 0, .subject = designed ? std::string(designed->name()) : std::string(), .operation = request.op,
+                                                          .effect = openas::Effect::read, .actor = options_.actor, .outcome = {}, .text = {}, .request = std::string(line)}](
+                         std::string_view code, std::string_view text) mutable {
+            if (code.empty()) return;  // a reading is on record when it failed
+            fact.outcome = std::string(code);
+            fact.text = std::string(text);
+            facts->record(std::move(fact));
+        });
+        if (!designed) {
+            std::string next = "[";
+            for (Subject* each : subjects_)
+                if (each->design())
+                    next += std::format("{}{}", next.size() > 1 ? "," : "",
+                                        way_out(std::format("`{}` of `{}`", request.op, each->name()), std::format("{{\"op\":{},\"subject\":{}}}", json_text(request.op), json_text(each->name()))));
+            next += std::format("{}{}]", next.size() > 1 ? "," : "", way_out("who is here, and which subjects are designed", who_is_here));
+            return answer.fail(named ? openas::error_code::not_found : openas::error_code::invalid_argument,
+                               count == 0  ? std::format("no subject here is designed: `{}` is a facet of meng.agent.design@1", request.op)
+                               : named     ? std::format("no designed subject here is named `{}` (those designed: {})", *named, names)
+                                           : std::format("`{}` names its subject: several here are designed ({})", request.op, names),
+                               openas::exit_code::failed, next);
+        }
+        if (options_.access) {
+            const openas::Decision decision = options_.access->decide(request.op, openas::Effect::read, false, options_.actor, options_.session.get(), request.op);
+            if (decision != openas::Decision::run)
+                return answer.fail(openas::error_code::refused, std::format("reading `{}`'s design (`{}`) is not allowed here", designed->name(), request.op),
+                                   openas::exit_code::failed, ways({way_out(std::format("what `{}` is", designed->name()), describing_subject(designed->name()))}));
+        }
+        answer_design(designed->name(), *designed->design(), request, answer);
         return;
     }
     // An operation, by its whole name in a subject's catalog.

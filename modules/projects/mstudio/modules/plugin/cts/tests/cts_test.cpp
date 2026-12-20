@@ -10,7 +10,7 @@ import mcpplibs.mtest;
 import mcpplibs.os;
 
 using namespace mcpplibs::mtest;
-namespace suite = mstudio::plugin::cts;
+namespace plugin_cts = mstudio::plugin::cts;  // not `suite`: mtest has one (clang finds both)
 
 namespace {
 
@@ -41,15 +41,15 @@ std::filesystem::path root() { return std::filesystem::temp_directory_path() / "
 
 static UTest cases{"mstudio.plugin.cts", [] {
     // The templates as generated, as mtest's cases: <name>/plugin.manifest, …, a domain's design.* too.
-    suite::declare({.directory = made(root(), "notes", mstudio::Role::view)});
-    suite::declare({.directory = made(root(), "keeper", mstudio::Role::domain)});
-    suite::declare({.directory = made(root(), "counter", mstudio::Role::service)});
-    suite::declare({.directory = made(root(), "helper.notes", mstudio::Role::view, "agent:helper")});
+    plugin_cts::declare({.directory = made(root(), "notes", mstudio::Role::view)});
+    plugin_cts::declare({.directory = made(root(), "keeper", mstudio::Role::domain)});
+    plugin_cts::declare({.directory = made(root(), "counter", mstudio::Role::service)});
+    plugin_cts::declare({.directory = made(root(), "helper.notes", mstudio::Role::view, "agent:helper")});
 
     "the templates counted: none failed, and what each lacks unsupported, not passed"_test = [] {
         for (const auto& [name, role, author] : std::to_array<std::tuple<std::string, mstudio::Role, std::string>>(
                  {{"view.tally", mstudio::Role::view, ""}, {"domain.tally", mstudio::Role::domain, "agent:maker"}, {"service.tally", mstudio::Role::service, ""}})) {
-            const auto tally = suite::check(made(root() / "counted", name, role, author));
+            const auto tally = plugin_cts::check(made(root() / "counted", name, role, author));
             // Of the suite's ten plugin.* cases, what the role and the author leave unsupported; the rest passed.
             const std::size_t lacking = (role == mstudio::Role::service ? 1u : 0u) + (author.empty() ? 1u : 0u);
             const auto plugin_cases = std::ranges::count_if(tally.cases, [](const auto& entry) { return entry.id.starts_with("plugin."); });
@@ -63,7 +63,7 @@ static UTest cases{"mstudio.plugin.cts", [] {
                 expect(status(tally, "design.write.inverse") == "passed" && status(tally, "design.changes.follow") == "passed") << tally.text();
                 expect(status(tally, "design.preview.same") == "unsupported" && status(tally, "design.time.spans") == "unsupported") << tally.text();
             }
-            const std::string said = suite::report(tally, root() / "counted" / name);
+            const std::string said = plugin_cts::report(tally, root() / "counted" / name);
             expect(said.contains(R"("case":"plugin.manifest","status":"passed")") && said.contains(R"("failed":0)")) << said;
         }
     };
@@ -71,7 +71,7 @@ static UTest cases{"mstudio.plugin.cts", [] {
     "a view without an id fails `plugin.views.ids`, saying where"_test = [] {
         const auto directory = made(root() / "faults", "anonymous", mstudio::Role::view);
         rewrite(directory / "ui" / "anonymous.view.xdef.ts", R"(id: "anonymous.more", )", "");
-        const auto tally = suite::check(directory);
+        const auto tally = plugin_cts::check(directory);
         expect(status(tally, "plugin.views.ids") == "failed") << tally.text();
         expect(tally.text().contains("explicit id") || tally.text().contains("no id")) << tally.text();
     };
@@ -79,12 +79,12 @@ static UTest cases{"mstudio.plugin.cts", [] {
     "a write that says no undo, and one that takes back less than it changed, fail `plugin.undo.restores`"_test = [] {
         const auto silent = made(root() / "faults", "silent", mstudio::Role::view);
         rewrite(silent / "main.ts", "undo: {", "unsaid: {");
-        const auto quiet = suite::check(silent);
+        const auto quiet = plugin_cts::check(silent);
         expect(status(quiet, "plugin.undo.restores") == "failed") << quiet.text();
         expect(status(quiet, "plugin.cases") == "failed") << "its own case sends the undo too";
         const auto leaky = made(root() / "faults", "leaky", mstudio::Role::view);
         rewrite(leaky / "main.ts", "else notes[asked.key] = text;", "else notes[asked.key] = text;\n  notes[`${asked.key}.copy`] = text ?? \"\";");
-        const auto leaked = suite::check(leaky);
+        const auto leaked = plugin_cts::check(leaky);
         expect(status(leaked, "plugin.undo.restores") == "failed") << leaked.text();
     };
 
@@ -92,18 +92,18 @@ static UTest cases{"mstudio.plugin.cts", [] {
         const auto slow = made(root() / "faults", "slow", mstudio::Role::service);
         rewrite(slow / "main.ts", "operation(\"slow.list\", () => (", "operation(\"slow.list\", () => (spin(), ");
         rewrite(slow / "main.ts", "type Notes", "const spin = () => { let total = 0; for (let index = 0; index < 4e7; ++index) total += index; return total; };\ntype Notes");
-        const auto tally = suite::check(slow);
+        const auto tally = plugin_cts::check(slow);
         expect(status(tally, "plugin.budget") == "failed") << tally.text();
         const auto broken = made(root() / "faults", "broken", mstudio::Role::view);
         rewrite(broken / "broken.plugin.xdef.ts", R"(version: "0.1.0")", R"(version: "one")");
-        const auto unread = suite::check(broken);
+        const auto unread = plugin_cts::check(broken);
         expect(status(unread, "plugin.manifest") == "failed" && !unread.ok()) << unread.text();
     };
 
     "an agent's plugin beyond its level: its writes refused, saying its author"_test = [] {
-        const auto tally = suite::check(made(root() / "faults", "eager", mstudio::Role::view, "agent:eager"));
+        const auto tally = plugin_cts::check(made(root() / "faults", "eager", mstudio::Role::view, "agent:eager"));
         expect(status(tally, "plugin.author.excess") == "passed") << tally.text();
-        const auto said = suite::report(tally, root());
+        const auto said = plugin_cts::report(tally, root());
         expect(said.contains(R"("refused":"1")")) << said;
     };
 }};

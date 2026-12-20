@@ -105,5 +105,10 @@ void refit(ClusteredMesh& mesh, std::vector<Vec3>& corners);
 [[nodiscard]] Mesh sphere(float radius, std::uint32_t rings = 16, std::uint32_t sectors = 32);
 // A cylinder about the y axis, capped, `sectors` around (3 at least).
 [[nodiscard]] Mesh cylinder(float radius, float height, std::uint32_t sectors = 32);
+// A surface over the x–z plane, its height along +Y a function of (x, z) — a graph y = f(x, z) — on `across` ×
+// `along` quads over [x_from, x_to] × [z_from, z_to] (1 each at least), seen from both sides (each quad twice, its
+// back facing down), normals from the triangles. A height that is not finite is 0 there.
+[[nodiscard]] Mesh surface(const std::function<float(float x, float z)>& height, Vec2 x_range, Vec2 z_range, std::uint32_t across = 32,
+                           std::uint32_t along = 32);
 
 }  // namespace mlibs::geom

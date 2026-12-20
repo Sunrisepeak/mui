@@ -465,6 +465,9 @@ void DisplayList::push_layer(float opacity, BlendMode blend, EffectRef effect, s
     commands_.emplace_back(PushLayer{opacity, blend, effect, arena_.copy(params), bounds, arena_.copy(shapes), bounds_mode});
 }
 void DisplayList::pop_layer() { commands_.emplace_back(PopLayer{}); }
+void DisplayList::push_matte(MatteMode mode) { commands_.emplace_back(PushMatte{mode}); }
+void DisplayList::matte_content() { commands_.emplace_back(MatteContent{}); }
+void DisplayList::pop_matte() { commands_.emplace_back(PopMatte{}); }
 void DisplayList::external_texture(std::uint64_t texture, const Rect& dest, float opacity, Sampling sampling) {
     commands_.emplace_back(ExternalTexture{texture, dest, opacity, sampling});
 }
@@ -541,10 +544,24 @@ void DisplayList::append(const DisplayList& other, std::uint64_t id, std::uint64
 
 bool DisplayList::balanced() const noexcept {
     int clips = 0, transforms = 0, layers = 0, nodes = 0, parts = 0;
+    // The open mattes (at most 64 deep), a bit each, innermost the lowest: whether it has had its MatteContent.
+    std::uint64_t contents = 0;
+    int mattes = 0;
+    bool matte_ok = true;
     for (const Command& c : commands_) {
         std::visit(
             [&](const auto& cmd) {
                 using T = std::decay_t<decltype(cmd)>;
+                if constexpr (std::same_as<T, PushMatte>) {
+                    if (++mattes > 64) matte_ok = false;
+                    contents <<= 1;
+                } else if constexpr (std::same_as<T, MatteContent>) {
+                    if (mattes == 0 || (contents & 1)) matte_ok = false;
+                    contents |= 1;
+                } else if constexpr (std::same_as<T, PopMatte>) {
+                    if (--mattes < 0) matte_ok = false;
+                    contents >>= 1;
+                }
                 if constexpr (std::same_as<T, PushClipRect> || std::same_as<T, PushClipPath>) ++clips;
                 else if constexpr (std::same_as<T, PopClip>) --clips;
                 else if constexpr (std::same_as<T, PushTransform>) ++transforms;
@@ -557,9 +574,9 @@ bool DisplayList::balanced() const noexcept {
                 else if constexpr (std::same_as<T, EndPart>) --parts;
             },
             c);
-        if (clips < 0 || transforms < 0 || layers < 0 || nodes < 0 || parts < 0) return false;
+        if (clips < 0 || transforms < 0 || layers < 0 || nodes < 0 || parts < 0 || !matte_ok) return false;
     }
-    return clips == 0 && transforms == 0 && layers == 0 && nodes == 0 && parts == 0;
+    return clips == 0 && transforms == 0 && layers == 0 && nodes == 0 && parts == 0 && mattes == 0;
 }
 
 namespace {
@@ -655,6 +672,7 @@ std::uint64_t hash_command(const Command& c, std::uint64_t seed) noexcept {
                 if (cmd.sampling != Sampling::linear) h.put(cmd.sampling);  // the default hashes as it did
             }
             else if constexpr (std::same_as<T, BeginNode>) { h.put(cmd.node); }
+            else if constexpr (std::same_as<T, PushMatte>) { h.put(cmd.mode); }
             else if constexpr (std::same_as<T, NodeFrame>) { h.put(cmd.rect); h.put(cmd.opacity); h.put(cmd.placement); h.put(cmd.constraint.width); h.put(cmd.constraint.height); }
         },
         c);

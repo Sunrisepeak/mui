@@ -96,4 +96,46 @@ static UTest cases{"render.display", [] {
         bad.pop_layer();
         expect(!bad.balanced());
     };
+
+    "a track matte: its matte, its content, balanced, hashed by mode, copied whole"_test = [] {
+        auto matte = [](render::DisplayList& dl, render::MatteMode mode) {
+            dl.push_matte(mode);
+            dl.fill_rect({0, 0, 20, 20}, geom::Color::white());
+            dl.matte_content();
+            dl.fill_rect({5, 5, 20, 20}, geom::Color::hex(0x336699));
+            dl.pop_matte();
+        };
+        render::DisplayList alpha, luminance, nested;
+        matte(alpha, render::MatteMode::alpha);
+        matte(luminance, render::MatteMode::luminance_inverted);
+        expect(alpha.balanced());
+        expect(eq(alpha.size(), std::size_t{5}));
+        expect(std::holds_alternative<render::PushMatte>(alpha.commands()[0]));
+        expect(std::get<render::PushMatte>(luminance.commands()[0]).mode == render::MatteMode::luminance_inverted);
+        expect(std::holds_alternative<render::MatteContent>(alpha.commands()[2]));
+        expect(std::holds_alternative<render::PopMatte>(alpha.commands()[4]));
+        expect(alpha.hash() != luminance.hash());
+        render::DisplayList copy;
+        copy.append(alpha);
+        expect(eq(copy.hash(), alpha.hash()));
+        // A matte inside a matte's content.
+        nested.push_matte(render::MatteMode::alpha_inverted);
+        nested.fill_rect({0, 0, 4, 4}, geom::Color::white());
+        nested.matte_content();
+        matte(nested, render::MatteMode::luminance);
+        nested.pop_matte();
+        expect(nested.balanced());
+
+        render::DisplayList twice, open, stray;
+        twice.push_matte();
+        twice.matte_content();
+        twice.matte_content();
+        twice.pop_matte();
+        expect(!twice.balanced());
+        open.push_matte();
+        open.matte_content();
+        expect(!open.balanced());
+        stray.matte_content();
+        expect(!stray.balanced());
+    };
 }};

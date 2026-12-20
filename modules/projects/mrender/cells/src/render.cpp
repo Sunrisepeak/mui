@@ -351,6 +351,15 @@ private:
     void draw(const PopLayer&) {
         if (opacities_.size() > 1) opacities_.pop_back();
     }
+    // A track matte: cells have no coverage to scale, so the matte draws nothing and the content is drawn whole.
+    void draw(const PushMatte&) { opacities_.push_back(0); }
+    void draw(const MatteContent&) {
+        if (opacities_.size() > 1) opacities_.pop_back();
+        opacities_.push_back(opacity());
+    }
+    void draw(const PopMatte&) {
+        if (opacities_.size() > 1) opacities_.pop_back();
+    }
     void draw(const BeginNode& c) { nodes_.push_back(c.node); }
     void draw(const EndNode&) {
         if (nodes_.size() > 1) nodes_.pop_back();

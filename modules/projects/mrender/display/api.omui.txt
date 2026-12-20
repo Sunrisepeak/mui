@@ -213,6 +213,14 @@ namespace mrender {
   };
   struct PopLayer {
   };
+  enum class MatteMode : std::uint8_t { alpha, alpha_inverted, luminance, luminance_inverted };
+  struct PushMatte {
+    MatteMode mode = MatteMode::alpha;
+  };
+  struct MatteContent {
+  };
+  struct PopMatte {
+  };
   struct ExternalTexture {
     std::uint64_t texture;
     Rect dest;
@@ -258,7 +266,7 @@ namespace mrender {
   };
   [[nodiscard]] StrokeRoundRect placed(const StrokeRoundRect& stroke, const Affine& m) noexcept;
   [[nodiscard]] FillRect placed(const FillRect& fill, const Affine& m) noexcept;
-  using Command = std::variant<FillRect, FillRoundRect, StrokeRoundRect, BoxShadow, FillPath, StrokePath, DrawImage, DrawGlyphs, PushClipRect, PushClipPath, PopClip, PushTransform, PopTransform, PushLayer, PopLayer, ExternalTexture, BeginNode, EndNode, NodeFrame, ReferenceBox, BeginPart, EndPart>;
+  using Command = std::variant<FillRect, FillRoundRect, StrokeRoundRect, BoxShadow, FillPath, StrokePath, DrawImage, DrawGlyphs, PushClipRect, PushClipPath, PopClip, PushTransform, PopTransform, PushLayer, PopLayer, ExternalTexture, BeginNode, EndNode, NodeFrame, ReferenceBox, BeginPart, EndPart, PushMatte, MatteContent, PopMatte>;
   [[nodiscard]] std::uint64_t hash_command(const Command& command, std::uint64_t seed) noexcept;
   class DisplayList {
     DisplayList() = default;
@@ -291,6 +299,9 @@ namespace mrender {
     void pop_transform();
     void push_layer(float opacity, BlendMode blend = BlendMode::normal, EffectRef effect = {…}, std::span<const float> params = {…}, Rect bounds = {…}, std::span<const EffectShape> shapes = {…}, LayerBoundsMode bounds_mode = LayerBoundsMode::declared);
     void pop_layer();
+    void push_matte(MatteMode mode = MatteMode::alpha);
+    void matte_content();
+    void pop_matte();
     void external_texture(std::uint64_t texture, const Rect& dest, float opacity = 1, Sampling sampling = Sampling::linear);
     void begin_node(std::uint32_t node);
     void end_node();

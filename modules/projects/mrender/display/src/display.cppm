@@ -298,6 +298,17 @@ enum class LayerBoundsMode : std::uint8_t { declared, content };
 struct PushLayer     { float opacity; BlendMode blend; EffectRef effect; std::span<const float> params; Rect bounds;
                        std::span<const EffectShape> shapes = {}; LayerBoundsMode bounds_mode = LayerBoundsMode::declared; };
 struct PopLayer      {};
+// A track matte (After Effects' track matte, Lottie's `tt`, CSS `mask-mode`): content drawn through another drawing.
+// PushMatte, the matte's commands, MatteContent, the content's commands, PopMatte. The matte draws no pixel of its
+// own: each of its pixels gives a coverage — its alpha, or its luminance (0.2125 R + 0.7154 G + 0.0721 B of the
+// premultiplied sRGB-encoded colour, so luma × alpha: SVG's luminanceToAlpha, as Lottie players compute it) — and
+// the inverted modes take 255 minus it. The content is drawn as a layer, then composited source-over with every pixel
+// scaled by that coverage. Outside the matte's drawing the coverage is 0 (inverted: 255). A matte with no
+// MatteContent draws nothing. `frame.at` answers the content's node, never the matte's.
+enum class MatteMode : std::uint8_t { alpha, alpha_inverted, luminance, luminance_inverted };
+struct PushMatte     { MatteMode mode = MatteMode::alpha; };
+struct MatteContent  {};
+struct PopMatte      {};
 struct ExternalTexture { std::uint64_t texture; Rect dest; float opacity; Sampling sampling = Sampling::linear; };
 struct BeginNode     { std::uint32_t node; };
 struct EndNode       {};
@@ -343,7 +354,8 @@ struct EndPart {};
 
 using Command = std::variant<FillRect, FillRoundRect, StrokeRoundRect, BoxShadow, FillPath, StrokePath, DrawImage,
                              DrawGlyphs, PushClipRect, PushClipPath, PopClip, PushTransform, PopTransform, PushLayer,
-                             PopLayer, ExternalTexture, BeginNode, EndNode, NodeFrame, ReferenceBox, BeginPart, EndPart>;
+                             PopLayer, ExternalTexture, BeginNode, EndNode, NodeFrame, ReferenceBox, BeginPart, EndPart,
+                             PushMatte, MatteContent, PopMatte>;
 
 // FNV-1a of a command's content (its payloads included, never addresses),
 // continuing from `seed`: DisplayList::hash is this over every command.
@@ -421,6 +433,10 @@ public:
                     std::span<const float> params = {}, Rect bounds = {}, std::span<const EffectShape> shapes = {},
                     LayerBoundsMode bounds_mode = LayerBoundsMode::declared);
     void pop_layer();
+    // A track matte (PushMatte): push_matte(mode), the matte's drawing, matte_content(), the content's, pop_matte().
+    void push_matte(MatteMode mode = MatteMode::alpha);
+    void matte_content();
+    void pop_matte();
     // `sampling`: nearest for a texture of pixels meant to stay pixels (a cellular field, D-132).
     void external_texture(std::uint64_t texture, const Rect& dest, float opacity = 1, Sampling sampling = Sampling::linear);
     void begin_node(std::uint32_t node);
@@ -451,7 +467,7 @@ public:
     [[nodiscard]] std::span<const Command> commands() const noexcept { return commands_; }
     [[nodiscard]] std::size_t size() const noexcept { return commands_.size(); }
     [[nodiscard]] bool empty() const noexcept { return commands_.empty(); }
-    // Pushes and pops are balanced.
+    // Pushes and pops are balanced (a matte's MatteContent between its push and pop, at most once; mattes at most 64 deep).
     [[nodiscard]] bool balanced() const noexcept;
     // A hash of the content (not of addresses): equal lists hash equal.
     [[nodiscard]] std::uint64_t hash() const noexcept;

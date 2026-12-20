@@ -6,13 +6,12 @@ import mlibs.log;
 import mlibs.trace;
 
 namespace meng::agent::control {
-namespace {
-constexpr mlibs::log::Log policy_log{"agent"};
-bool covers(std::string_view pattern, std::string_view name) {
+
+bool covers(std::string_view pattern, std::string_view name) noexcept {
     return pattern == "*" || pattern == name || (pattern.ends_with(".*") && name.starts_with(pattern.substr(0, pattern.size() - 1))) ||
            (pattern.starts_with("*.") && name.size() > pattern.size() - 1 && name.ends_with(pattern.substr(1)));
 }
-// A layer's operations: what its patterns let in and none of its `!` patterns takes out (only exclusions: all else).
+
 bool lets_in(const std::vector<std::string>& patterns, std::string_view operation) {
     if (patterns.empty()) return false;
     bool includes = false, included = false;
@@ -26,6 +25,9 @@ bool lets_in(const std::vector<std::string>& patterns, std::string_view operatio
     }
     return included || !includes;
 }
+
+namespace {
+constexpr mlibs::log::Log policy_log{"agent"};
 constexpr std::array<std::string_view, 3> layer_names{"developer", "user", "session"};
 openas::Cap intersect(openas::Cap a, openas::Cap b) {
     return a.effect && b.effect ? openas::Cap{std::min(*a.effect, *b.effect)} : openas::Cap::none();
@@ -78,6 +80,11 @@ bool OperationPolicy::allows(std::string_view operation) const {
 }
 bool PolicyState::allows(std::string_view operation) const {
     return OperationPolicy{enabled, input, session_valid, layers}.allows(operation);
+}
+std::string_view PolicyState::asks(std::string_view operation) const {
+    for (std::size_t index = 0; index < layers.size(); ++index)
+        if (layers[index].asks && std::ranges::any_of(*layers[index].asks, [&](const std::string& pattern) { return covers(pattern, operation); })) return layer_names[index];
+    return {};
 }
 Session::Session(std::weak_ptr<const void> issuer, std::uint64_t epoch, bool development, openas::Actor owner,
                            Restrictions restrictions)
@@ -234,7 +241,12 @@ Access::Decided Access::decide_with_basis(std::string_view name, openas::Effect 
             return grant.covers(name) && effect <= grant.effect &&
                    openas::acts_for(bound, grant.actor);
         });
-        if (granted != grants.end() && out.decision == openas::Decision::run)
+        // A layer that asks a person first about it (a merge at `propose`): asked, unless a grant was given for it.
+        const bool given = granted != grants.end() && !(policy.development_grant && granted == std::prev(grants.end()));
+        if (const std::string_view layer = policy.asks(asked); out.decision == openas::Decision::run && !given && !layer.empty()) {
+            out.decision = openas::Decision::ask;
+            out.basis = std::format("the {} layer asks a person first about `{}`", layer, asked);
+        } else if (granted != grants.end() && out.decision == openas::Decision::run)
             out.basis = policy.development_grant && granted == std::prev(grants.end()) ? std::format("development: the session's owner {}", openas::format(session->owner_))
                                                                                       : std::format("the grant {}", openas::format(*granted));
         else out.basis = std::format("{} {} under the cap {} ({})", effect_name, out.decision == openas::Decision::ask ? "asks a person first" : "runs", cap_name(cap),

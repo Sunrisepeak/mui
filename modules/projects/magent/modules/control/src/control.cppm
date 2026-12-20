@@ -7,6 +7,13 @@ export import openas;
 
 export namespace meng::agent::control {
 
+// The one language of operation patterns — a policy layer's operations, a grant's, a plugin's activation events:
+// "*" every operation, a name itself, "prefix.*" those under a prefix, "*.suffix" those ending so.
+[[nodiscard]] bool covers(std::string_view pattern, std::string_view name) noexcept;
+// What a list of patterns lets in: an operation a pattern covers and no `!pattern` takes out. Exclusions alone let
+// in all else; an empty list lets in none.
+[[nodiscard]] bool lets_in(const std::vector<std::string>& patterns, std::string_view operation);
+
 [[nodiscard]] std::optional<openas::Cap> parse_cap(std::string_view text) noexcept;
 [[nodiscard]] std::string cap_name(const openas::Cap& cap);
 enum class Mode : std::uint8_t { automatic, development, dual_user };
@@ -22,6 +29,10 @@ struct Restrictions {
     std::optional<bool> enabled, input;
     std::optional<Mode> mode;
     std::optional<std::vector<std::string>> operations;
+    // Operations a person is asked about first, whatever the cap lets run (a merge into the main line at `propose`):
+    // decided `ask`, so a session with a book of approvals queues them and the agent goes on. A grant given for one
+    // lets it run.
+    std::optional<std::vector<std::string>> asks;
 };
 struct Policy {
     Mode mode = Mode::dual_user;
@@ -36,7 +47,7 @@ struct Policy {
 // above and adds no rule of its own; omui.config.ts's `agent` and Meng Studio use the same names.
 //   observe  reading alone: structure, properties, previews, history, facts           effects up to read
 //   propose  any reversible change in its own branches and stand-ins; a merge into
-//            the main line is left to a person                                       up to reversible, merges left out
+//            the main line waits for a person's approval                             up to reversible, merges asked
 //   edit     reversible changes on the main line; irreversible and external ones
 //            asked first                                                              dual-user
 //   open     every declared capability; asking first is the agent's judgement
@@ -82,6 +93,8 @@ struct PolicyState {
     std::string source;
     std::array<Restrictions, 3> layers; // developer, user, session
     [[nodiscard]] bool allows(std::string_view operation) const;
+    // Whether a layer asks a person first about the operation (Restrictions::asks), and which ("" none).
+    [[nodiscard]] std::string_view asks(std::string_view operation) const;
 };
 
 class Session {

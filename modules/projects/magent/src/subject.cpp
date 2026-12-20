@@ -663,6 +663,21 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     // Who asks is the session's to say: its owner when it has one, never the line's own claim.
     Request decided = request;
     decided.actor = options_.session ? options_.session->attribute(options_.actor) : options_.actor;
+    // What a delegated operation runs is decided where it runs, by this session's access too (the stricter wins).
+    if (found->delegated && options_.access)
+        decided.refuses = [access = options_.access, levels = options_.levels, session = options_.session, actor = options_.actor,
+                           op = request.op](openas::Effect effect) -> std::optional<std::string> {
+            const auto first = access->decide_with_basis(op, effect, false, actor, session.get(), op);
+            if (first.decision == openas::Decision::refuse) return first.basis;
+            if (levels)
+                if (const auto own = levels->agents.find(openas::short_form(actor)); own != levels->agents.end()) {
+                    const meng::agent::control::Access narrowed(meng::agent::control::policy_of(own->second, levels->merges));
+                    const auto second = narrowed.decide_with_basis(op, effect, false, actor, nullptr, op);
+                    if (second.decision == openas::Decision::refuse)
+                        return std::format("the agent's own level {}: {}", meng::agent::control::level_name(own->second), second.basis);
+                }
+            return std::nullopt;
+        };
     // A change is on record under the number its result carries; a reading only when it failed.
     // … recorded when the answer ends, which a subject may do at a later safe point (an action shown a frame on).
     const bool changes = found->operation.effect != openas::Effect::read;

@@ -34,7 +34,8 @@ presence, and a delegation string cannot substitute for a session handle.
 `Policy` and `Restrictions` use openas effect caps. Operation lists accept exact
 names, `prefix.*`, `*.suffix` and `*`; the same patterns after `!` take operations
 out again, and a list of exclusions alone admits everything else. A present empty
-list denies all. The host supplies the
+list denies all. The pattern language is exported (`covers`, `lets_in`) and is the
+one other lists of operations use (Meng Studio's plugin activation events). The host supplies the
 operation name to `decide`, including read/capture/export requests. If omitted,
 it falls back to the verb name instead of bypassing operation restrictions. `PolicyState`
 and its borrowed `OperationPolicy` expose the same filter to adapters.
@@ -68,7 +69,7 @@ presets of the mechanisms above and add no decision rule. `omui.config.ts`'s
 | Level | What it allows | Expressed as |
 |---|---|---|
 | `observe` | reading alone | a cap of `read` |
-| `propose` | any reversible change in its own branches and stand-ins; merging into the main line is left to a person | a cap of `reversible`; the merges (`*.history.merge` by default) excluded |
+| `propose` | any reversible change in its own branches and stand-ins; a merge into the main line waits for a person's approval | a cap of `reversible`; the merges (`*.history.merge` by default) asked first (`Restrictions::asks`: decided `ask`, queued where the session keeps a book of approvals, run where a grant covers it) |
 | `edit` | reversible changes on the main line; irreversible and external ones are asked first | `dual-user` |
 | `open` | every declared capability; asking first is the agent's judgement | `development` (D-155, D-345) |
 

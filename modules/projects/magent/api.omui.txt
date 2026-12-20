@@ -301,6 +301,7 @@ namespace meng::agent {
     std::string answer;
     openas::Actor actor{…};
     std::shared_ptr<const mlibs::json::Document> document;
+    std::function<std::optional<std::string>(openas::Effect effect)> refuses;
     [[nodiscard]] mlibs::json::Node operator[](std::string_view key) const;
   };
   [[nodiscard]] std::expected<Request, std::string> parse_request(std::string_view line);
@@ -317,6 +318,7 @@ namespace meng::agent {
     void fact(std::uint64_t number);
     void ended(std::function<void(std::string_view code, std::string_view text)> told);
     [[nodiscard]] bool finished() const noexcept;
+    [[nodiscard]] std::string_view code() const noexcept;
     void changed(std::string_view address, std::string_view property = {…}, std::string_view kind = "set", std::string_view value = {…});
     void undo(std::string_view request);
     struct Noted {

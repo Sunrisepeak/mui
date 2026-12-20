@@ -48,7 +48,7 @@ A designed subject (`DesignSubject`) answers the facets of `meng.agent.design@1`
 
 The facets only read: a change is always an operation of the subject's catalog, so an editor's edit and an agent's request are decided, recorded and undone alike. A facet the subject lacks is `not-found`, naming those it has.
 
-Anything else is a subject's operation by its whole name (`world.observe`), decided before it runs: what a person must agree to ends in `needs-answer`, what the policy refuses is `refused` and does not run. The actor is the session's, never what the line claims.
+Anything else is a subject's operation by its whole name (`world.observe`), decided before it runs: what a person must agree to ends in `needs-answer`, what the policy refuses is `refused` and does not run. The actor is the session's, never what the line claims. An operation whose effect is what it runs (`delegated`: a node's action, a verb) is decided as a reading here and each effect it runs is decided where it runs; the request carries the session's decision for that (`Request::refuses`), so a subject that also decides by an access of its own applies the stricter of the two.
 
 ## 4. A subject
 

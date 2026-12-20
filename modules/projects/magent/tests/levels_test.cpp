@@ -66,7 +66,7 @@ static UTest cases{"agent.levels", [] {
     "the same requests under the four levels are decided differently, each decision with its basis"_test = [] {
         const std::vector<std::vector<std::string>> expected{
             {"done", "refused", "refused", "refused", "refused"},                 // observe: reading alone
-            {"done", "done", "refused", "refused", "refused"},                    // propose: reversible, merges a person's
+            {"done", "done", "needs-answer", "refused", "refused"},               // propose: reversible, a merge asked first
             {"done", "done", "done", "needs-answer", "needs-answer"},             // edit: irreversible and external asked
             {"done", "done", "done", "done", "done"},                             // open: everything declared
         };

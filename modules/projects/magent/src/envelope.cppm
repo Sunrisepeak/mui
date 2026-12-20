@@ -37,6 +37,11 @@ struct Request {
     // Who asks, as the session knows them — never what the line claims. A subject records it with what it changes.
     openas::Actor actor{openas::Kind::agent, {}, {}};
     std::shared_ptr<const mlibs::json::Document> document;
+    // For an operation whose effect is what it runs (`delegated`: a node's action, a verb): whether the session
+    // refuses an effect it runs, decided as the operation's own decision was (the session's access and the agent's
+    // own level), and on what basis. A subject that also decides by an access of its own asks this first: the
+    // stricter of the two wins. Empty: no access decides in the session.
+    std::function<std::optional<std::string>(openas::Effect effect)> refuses;
     // The request's own members, to read its arguments (an absent one is a node that is false).
     [[nodiscard]] mlibs::json::Node operator[](std::string_view key) const { return document->root()[key]; }
 };
@@ -75,6 +80,8 @@ public:
     // and text (empty: it was done). How the session puts what was asked on record whoever ends the answer.
     void ended(std::function<void(std::string_view code, std::string_view text)> told) { ended_ = std::move(told); }
     [[nodiscard]] bool finished() const noexcept { return finished_; }
+    // The error's code once it ended with one ("": done, or not ended yet).
+    [[nodiscard]] std::string_view code() const noexcept { return code_; }
 
     // What the request changed, told by the subject as it changes it: a node by its address ("" the subject itself),
     // a property of it ("" the node whole) and how (set, insert, remove, move), with the value set (JSON). The

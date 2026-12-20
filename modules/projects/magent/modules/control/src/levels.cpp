@@ -30,12 +30,9 @@ std::string_view level_name(Level level) noexcept { return level_names[static_ca
 Restrictions restrictions_of(Level level, std::span<const std::string> merges) {
     switch (level) {
     case Level::observe: return {.cap = openas::Cap{openas::Effect::read}, .enabled = {}, .input = {}, .mode = {}, .operations = {}};
-    case Level::propose: {
-        std::vector<std::string> out;
-        for (const std::string& merge : merges) out.push_back("!" + merge);
-        if (out.empty()) out.push_back("*");
-        return {.cap = openas::Cap{openas::Effect::reversible}, .enabled = {}, .input = {}, .mode = {}, .operations = std::move(out)};
-    }
+    case Level::propose:
+        return {.cap = openas::Cap{openas::Effect::reversible}, .enabled = {}, .input = {}, .mode = {}, .operations = {},
+                .asks = std::vector<std::string>(merges.begin(), merges.end())};
     case Level::edit: return {.cap = {}, .enabled = {}, .input = {}, .mode = Mode::dual_user, .operations = {}};
     case Level::open: return {};
     }

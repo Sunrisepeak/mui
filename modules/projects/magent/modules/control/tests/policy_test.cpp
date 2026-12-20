@@ -128,7 +128,7 @@ UTest cases{"control.policy", [] {
         expect(policy_of(Level::open, merges).mode == Mode::development && policy_of(Level::edit, merges).mode == Mode::dual_user);
         expect(restrictions_of(Level::observe, merges).cap == openas::Cap{openas::Effect::read});
         const auto propose = restrictions_of(Level::propose, merges);
-        expect(propose.cap == openas::Cap{openas::Effect::reversible} && propose.operations && propose.operations->front() == "!*.history.merge");
+        expect(propose.cap == openas::Cap{openas::Effect::reversible} && !propose.operations && propose.asks && propose.asks->front() == "*.history.merge");
         const std::string text = R"({"$format":"policy@1","policy":{"level":"propose","agents":{"agent:helper":"observe","agent:lead":"open"},"merges":["design.history.merge"]}})";
         const auto levels = read_levels(text);
         expect(fatal(levels.has_value())) << (levels ? std::string() : levels.error());
@@ -144,7 +144,10 @@ UTest cases{"control.policy", [] {
     "a decision's basis names the layer, the grant, or the cap and the mode"_test = [&] {
         Access access(policy_of(Level::propose, std::vector<std::string>{"design.history.merge"}));
         auto merged = access.decide_with_basis("design.history.merge", openas::Effect::reversible, false, actor);
-        expect(merged.decision == openas::Decision::refuse && merged.basis.contains("user layer")) << merged.basis;
+        expect(merged.decision == openas::Decision::ask && merged.basis.contains("user layer asks")) << merged.basis;
+        // A grant given for the merge lets it run.
+        access.give({actor, openas::Effect::reversible, {"design.history.merge"}});
+        expect(access.decide_with_basis("design.history.merge", openas::Effect::reversible, false, actor).decision == openas::Decision::run);
         auto beyond = access.decide_with_basis("file.delete", openas::Effect::irreversible, false, actor);
         expect(beyond.decision == openas::Decision::refuse && beyond.basis.contains("beyond the cap reversible")) << beyond.basis;
         access.give({actor, openas::Effect::reversible, {"design.*"}});

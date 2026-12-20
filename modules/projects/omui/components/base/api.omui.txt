@@ -595,6 +595,7 @@ namespace omui {
     std::string label;
     bool disabled = false;
     std::function<void(std::string)> on_changed;
+    std::function<void(std::string)> on_editing;
   };
   [[nodiscard]] Element field(FieldOptions options, std::source_location where = std::source_location::current());
   [[nodiscard]] std::string component_name(std::size_t index, std::size_t size);

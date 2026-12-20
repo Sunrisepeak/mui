@@ -40,11 +40,11 @@ struct Endpoint::Impl {
     Runtime&               runtime;
     EndpointOptions        options;
     std::vector<Protocol*> live;  // the sessions' protocols, for the input they hold; outlives the endpoint below
-    std::shared_ptr<kernel::Facts> facts = std::make_shared<kernel::Facts>();  // what was asked of the application's subjects, by any connection
+    std::shared_ptr<kernel::Facts> facts;  // what was asked of the application's subjects, by any connection: the runtime's book
     kernel::Endpoint       endpoint;
 
     Impl(Runtime& given, EndpointOptions asked)
-        : runtime(given), options(std::move(asked)),
+        : runtime(given), options(std::move(asked)), facts(given.kernel_books().facts),
           endpoint({.name = options.name,
                     .directory = options.directory,
                     .app = options.protocol.app,

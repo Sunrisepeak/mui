@@ -777,6 +777,7 @@ void Runtime::add_subject(meng::agent::Subject& subject) {
 }
 void Runtime::remove_subject(meng::agent::Subject& subject) { std::erase(impl_->subjects, &subject); }
 std::span<meng::agent::Subject* const> Runtime::subjects() const noexcept { return impl_->subjects; }
+const Runtime::KernelBooks& Runtime::kernel_books() const noexcept { return impl_->kernel_books; }
 std::uint64_t Runtime::add_picture(std::function<std::optional<mrender::raster::ImageView>()> pixels) {
     if (!pixels) return 0;
     const std::uint32_t handle = impl_->next_picture++;

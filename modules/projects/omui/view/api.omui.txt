@@ -1254,6 +1254,12 @@ namespace omui {
     void add_subject(meng::agent::Subject& subject) override;
     void remove_subject(meng::agent::Subject& subject) override;
     [[nodiscard]] std::span<meng::agent::Subject* const> subjects() const noexcept;
+    struct KernelBooks {
+      std::shared_ptr<meng::agent::Facts> facts;
+      std::shared_ptr<meng::agent::Changes> changes;
+      std::shared_ptr<meng::agent::Claims> claims;
+    };
+    [[nodiscard]] const KernelBooks& kernel_books() const noexcept;
     std::uint64_t add_picture(std::function<std::optional<mrender::raster::ImageView>()> pixels) override;
     std::uint64_t add_device_picture(std::function<std::optional<mlibs::rhi::Texture>()> texture) override;
     void remove_picture(std::uint64_t number) override;

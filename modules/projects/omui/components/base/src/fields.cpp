@@ -23,6 +23,7 @@ std::string json_string(std::string_view text) {
 
 // A number input of one value: what number, integer, duration and each vector component are.
 Element number_of(const FieldOptions& options, std::string id, std::string label, double value, bool integer, std::function<void(double)> committed) {
+    const bool whole = integer;
     NumberInputOptions input{.id = std::move(id), .label = std::move(label)};
     input.disabled = options.disabled;
     input.value = value;
@@ -34,6 +35,7 @@ Element number_of(const FieldOptions& options, std::string id, std::string label
     else if (options.type == "duration") input.suffix = std::string("s");
     else if (options.type == "rotation") input.suffix = std::string("°");
     input.on_committed = std::move(committed);
+    if (options.on_editing) input.on_changed = [editing = options.on_editing, whole](double number) { editing(number_json(number, whole)); };
     return number_input(std::move(input));
 }
 

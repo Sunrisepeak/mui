@@ -469,6 +469,8 @@ struct Runtime::Impl {
     bool                                  reduce_transparency = false;
     bool                                  agent_players = false;
     std::vector<meng::agent::Subject*>   subjects;  // beside the interface, for agents (Services::add_subject)
+    Runtime::KernelBooks                 kernel_books{std::make_shared<meng::agent::Facts>(), std::make_shared<meng::agent::Changes>(),
+                                                      std::make_shared<meng::agent::Claims>()};
     struct ShownPicture {
         std::uint32_t                                                 handle = 0;
         std::function<std::optional<mrender::raster::ImageView>()>    pixels;   // or

@@ -29,6 +29,9 @@ struct FieldOptions {
     std::string label;                           // the accessible name
     bool disabled = false;
     std::function<void(std::string)> on_changed;  // the value committed, as JSON
+    // Told as the value moves before it is committed (a number dragged): a gesture under way, what an editor holds
+    // the property for while it lasts.
+    std::function<void(std::string)> on_editing;
 };
 
 [[nodiscard]] Element field(FieldOptions options, std::source_location where = std::source_location::current());

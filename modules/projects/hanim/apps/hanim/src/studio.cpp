@@ -12,6 +12,8 @@ import hanim.scene;
 import mlibs.geom;
 import mrender.asset;
 import mrender.frame;
+import mrender.mesh.gpu;
+import mlibs.rhi;
 
 namespace hanim::studio {
 
@@ -469,6 +471,9 @@ struct Studio::Data {
     std::optional<scene::Binding> binding;
     ObjectRef world_object;
     std::optional<std::size_t> world_track;
+    // The world's pass on a device (draw_world), made on the first device asked and kept with its meshes loaded.
+    std::optional<mrender::mesh::gpu::Pass> device_pass;
+    mlibs::rhi::Device* pass_device = nullptr;
     std::map<std::string, std::string> world_steps;  // a step's pointer → the node it moves
     struct CameraStep {
         double start = 0;
@@ -840,6 +845,39 @@ std::expected<std::vector<Studio::NodePlace>, Problems> Studio::world_nodes(seco
         for (const auto& state : applied->nodes)
             if (state.part == node.id) out.push_back({node.id, state.world});
     return out;
+}
+
+std::expected<void, Problems> Studio::draw_world(seconds time, mlibs::rhi::Device& device, mlibs::rhi::Texture colour, mlibs::rhi::Texture depth,
+                                                std::uint32_t width, std::uint32_t height) {
+    auto& d = *data_;
+    if (!d.stage) return std::unexpected(Problems{{"/world", "the document has no world: its plane is `display`'s"}});
+    if (width == 0 || height == 0) return std::unexpected(Problems{{"", "a picture of no pixels"}});
+    if (auto sought = d.seek(time); !sought) return std::unexpected(sought.error());
+    if (!d.world_track) return std::unexpected(Problems{{"/world", "the world has no track"}});
+    // The frame's node channels placed on the scene, seen from the camera: as `render` does for the reference.
+    const auto frame = d.engine.frame(d.playback, *d.world_track);
+    if (!frame) return std::unexpected(Problems{{"/world", frame.error().text()}});
+    auto applied = d.binding->apply(frame->geometry, d.stage->scene, d.stage->materials);
+    if (!applied) return std::unexpected(Problems{{"/world", applied.error().text()}});
+    d.applied = std::move(*applied);
+    const auto view = scene::view_of(camera(time), static_cast<float>(width) / static_cast<float>(height), 0.05f, 200.0f);
+    mrender::scene::Extracted seen;
+    mrender::scene::extract(d.stage->scene, view, seen);
+    if (!d.device_pass || d.pass_device != &device) {
+        d.device_pass.reset();
+        auto made = mrender::mesh::gpu::Pass::make(device);
+        if (!made) return std::unexpected(Problems{{"/world", std::format("the device's mesh pass: {}", made.error().message)}});
+        if (auto loaded = made->load(d.stage->mesh_list); !loaded) return std::unexpected(Problems{{"/world", std::format("the meshes on the device: {}", loaded.error().message)}});
+        if (!d.stage->texture_list.empty())
+            if (auto loaded = made->load_textures(d.stage->texture_list); !loaded)
+                return std::unexpected(Problems{{"/world", std::format("the pictures on the device: {}", loaded.error().message)}});
+        d.device_pass = std::move(*made);
+        d.pass_device = &device;
+    }
+    mlibs::rhi::CommandList list;
+    d.device_pass->record(list, d.stage->scene, seen, view, d.stage->materials, colour, depth, width, height, {.background = point_of(linear_of(d.document.background))});
+    if (auto submitted = device.submit(list); !submitted) return std::unexpected(Problems{{"/world", std::format("the device: {}", submitted.error().message)}});
+    return {};
 }
 
 std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surface& surface, const Drawing& drawing) {

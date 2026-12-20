@@ -18,6 +18,7 @@ export import omui.view;
 export import mstudio;
 import meng.agent;
 import omui.ui.base;
+import mlibs.rhi;
 import mrender.raster;
 import openas;
 
@@ -45,9 +46,15 @@ struct Difference {
 // A moment of a document in vectors, where its domain can give them: drawn by the window's own renderer on its device,
 // no picture read back (D-184). Its display list is at the document's own size and valid until the domain is asked again.
 struct Drawing {
-    const mrender::DisplayList* list = nullptr;
+    const mrender::DisplayList* list = nullptr;  // the plane (over the world, where there is one)
     double width = 0, height = 0;
     mrender::Color background;
+    // A 3D world under the plane, drawn on the window's device into a colour target (rgba8, sampled) and a depth
+    // target (d32_float) of the size given, at the same moment: shown as it is, nothing read back. Where the window
+    // draws on no device, the domain's picture is shown instead. None: no world.
+    std::function<std::expected<void, std::string>(mlibs::rhi::Device& device, mlibs::rhi::Texture colour, mlibs::rhi::Texture depth, std::uint32_t width,
+                                                   std::uint32_t height)>
+        world;
 };
 using Drawer = std::function<std::expected<Drawing, std::string>(std::string_view of, double time)>;
 

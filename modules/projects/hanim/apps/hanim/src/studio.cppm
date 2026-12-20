@@ -29,6 +29,7 @@ export import meng.agent;
 export import :catalog;
 export import :edit;
 export import :sources;
+import mlibs.rhi;
 
 export namespace hanim::studio {
 
@@ -260,6 +261,13 @@ public:
         Placement world{};
     };
     [[nodiscard]] std::expected<std::vector<NodePlace>, Problems> world_nodes(seconds time);
+    // The world at `time` drawn on a device: the mesh pass's GPU path (mrender.mesh.gpu, the contract the CPU
+    // reference that `render` uses draws by) into `colour` (rgba8_unorm, a colour target that can be sampled) and
+    // `depth` (d32_float, a depth target), both `width` × `height`, cleared to the document's background — what a
+    // window shows under the plane's objects (`display`), nothing read back. The pass is made on the device at the
+    // first call, its meshes and pictures loaded, and kept. Error: the document has no world, or the device refused.
+    [[nodiscard]] std::expected<void, Problems> draw_world(seconds time, mlibs::rhi::Device& device, mlibs::rhi::Texture colour, mlibs::rhi::Texture depth,
+                                                           std::uint32_t width, std::uint32_t height);
 
 private:
     struct Data;
@@ -309,9 +317,14 @@ public:
     // (Meng Studio's preview): its display list at the document's own size — valid until the next call —, its size and
     // the colour behind it. The same list `preview` rasterises on the CPU.
     struct Drawn {
-        const mrender::DisplayList* list = nullptr;
+        const mrender::DisplayList* list = nullptr;  // the plane's objects (over the world, where there is one)
         float width = 0, height = 0;
         mrender::Color background;
+        // A document with a world: its 3D stage drawn on a device under the plane (Studio::draw_world, at the same
+        // moment) into a colour and a depth target of the size given. None: no world.
+        std::function<std::expected<void, std::string>(mlibs::rhi::Device& device, mlibs::rhi::Texture colour, mlibs::rhi::Texture depth, std::uint32_t width,
+                                                       std::uint32_t height)>
+            world;
     };
     [[nodiscard]] std::expected<Drawn, std::string> drawn(std::string_view of, double time);
     [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;

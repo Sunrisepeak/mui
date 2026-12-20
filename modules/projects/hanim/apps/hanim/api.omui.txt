@@ -169,6 +169,7 @@ namespace hanim::studio {
       Placement world{…};
     };
     [[nodiscard]] std::expected<std::vector<NodePlace>, Problems> world_nodes(seconds time);
+    [[nodiscard]] std::expected<void, Problems> draw_world(seconds time, mlibs::rhi::Device& device, mlibs::rhi::Texture colour, mlibs::rhi::Texture depth, std::uint32_t width, std::uint32_t height);
   };
   class Documents final : public meng::agent::DesignSubject {
     Documents();
@@ -197,6 +198,7 @@ namespace hanim::studio {
       const mrender::DisplayList* list = nullptr;
       float width = 0, height = 0;
       mrender::Color background;
+      std::function<std::expected<void, std::string>(mlibs::rhi::Device& device, mlibs::rhi::Texture colour, mlibs::rhi::Texture depth, std::uint32_t width, std::uint32_t height)> world;
     };
     [[nodiscard]] std::expected<Drawn, std::string> drawn(std::string_view of, double time);
     [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;

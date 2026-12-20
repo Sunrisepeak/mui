@@ -6,6 +6,7 @@
 module hanim.studio;
 
 import std;
+import mlibs.rhi;
 import openas;
 import meng.agent;
 import mlibs.json;
@@ -573,13 +574,21 @@ std::expected<Documents::Drawn, std::string> Documents::drawn(std::string_view o
     if (of.empty()) return std::unexpected(std::string("a directory draws a document at a time: `of` names one (ask `tree`)"));
     auto studio = held_->studio_of(split(of).document);
     if (!studio) return std::unexpected(studio.error());
-    if ((*studio)->document().world)
-        return std::unexpected(std::string("a document with a world is drawn as a picture (its 3D stage is the mesh pass's): ask `preview`"));
     auto list = (*studio)->display(seconds(time));
     if (!list) return std::unexpected(to_text(list.error()));
     const Document& document = (*studio)->document();
-    return Drawn{.list = *list, .width = static_cast<float>(document.width), .height = static_cast<float>(document.height),
-                 .background = mrender::Color{document.background.r, document.background.g, document.background.b, document.background.a}};
+    Drawn out{.list = *list, .width = static_cast<float>(document.width), .height = static_cast<float>(document.height),
+              .background = mrender::Color{document.background.r, document.background.g, document.background.b, document.background.a}, .world = {}};
+    // A world under the plane: drawn on the device of whoever shows it, at the same moment (the document as it is then).
+    if (document.world)
+        out.world = [held = held_.get(), stem = split(of).document, time](mlibs::rhi::Device& device, mlibs::rhi::Texture colour, mlibs::rhi::Texture depth,
+                                                                         std::uint32_t width, std::uint32_t height) -> std::expected<void, std::string> {
+            auto shown = held->studio_of(stem);
+            if (!shown) return std::unexpected(shown.error());
+            if (auto drawn = (*shown)->draw_world(seconds(time), device, colour, depth, width, height); !drawn) return std::unexpected(to_text(drawn.error()));
+            return {};
+        };
+    return out;
 }
 
 std::expected<std::vector<std::string>, std::string> Documents::at(std::string_view of, double x, double y, double time) {

@@ -33,6 +33,7 @@ omui.ui.base  = { path = "../../../omui/components/base" }  # buttons, tabs
 mlibs.json    = { path = "../../../../base/json" }
 mlibs.utils   = { path = "../../../../base/utils" }  # mlibs.base64: a picture's bytes in JSON
 mrender.raster = { path = "../../../mrender/raster" }
+mlibs.rhi      = { path = "../../../../gfx/rhi" }  # a world drawn on the window's device (Drawing::world)
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"

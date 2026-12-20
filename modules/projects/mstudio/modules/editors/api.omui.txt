@@ -20,6 +20,7 @@ namespace mstudio::editors {
     const mrender::DisplayList* list = nullptr;
     double width = 0, height = 0;
     mrender::Color background;
+    std::function<std::expected<void, std::string>(mlibs::rhi::Device& device, mlibs::rhi::Texture colour, mlibs::rhi::Texture depth, std::uint32_t width, std::uint32_t height)> world;
   };
   using Drawer = std::function<std::expected<Drawing, std::string>(std::string_view of, double time)>;
   class Studio {

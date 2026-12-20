@@ -47,6 +47,9 @@ mlibs.text = { path = "../../../../content/text", features = ["math"] }
 "sunrisepeak.hanim.scene" = { path = "../../modules/scene" }
 mrender.asset = { path = "../../../mrender/asset" }
 mrender.frame = { path = "../../../mrender/frame" }
+# The world drawn on a window's device (Studio::draw_world): the mesh pass's GPU path, on mlibs.rhi's interface alone.
+mrender.mesh.gpu = { path = "../../../mrender/mesh/gpu" }
+mlibs.rhi        = { path = "../../../../gfx/rhi" }
 mlibs.geom    = { path = "../../../../base/geom" }
 # The hanim command writes frames as SVG (mrender.vector.svg).
 mrender.vector = { path = "../../../mrender/vector" }
@@ -68,7 +71,6 @@ mcpplibs.mtest = "0.11.6"
 meng.agent.cts = { path = "../../../magent/modules/cts" }
 mlibs.json      = { path = "../../../../base/json" }
 mlibs.utils = { path = "../../../../base/utils" }
-mlibs.rhi = { path = "../../../../gfx/rhi" }
 mrender.rhi.sdl = { path = "../../../mrender/rhi/sdl" }
 # rhi_sdl_test: hanim.rhi's suite on SDL_GPU. The owner runs its suite against a backend (D-161);
 # here, because hanim.rhi runs on the Web too and this backend does not.

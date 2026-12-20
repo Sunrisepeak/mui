@@ -332,6 +332,10 @@ template <class... T> requires (sizeof...(T) > 0)
 [[nodiscard]] BoundAnimation spring(PartTarget target, SpringParams params, const ch::Write<T>&... w) {
     return to(std::move(target), w...).spring(params);
 }
+// Through `keys` of a rotation channel (a node's by default) evenly over `duration`, along hanim's RotationCourse
+// (squad): at the first key at once, then a segment a key, the angular velocity continuous at each (C1).
+[[nodiscard]] Program turn_through(PartTarget target, std::span<const Rotation> keys, seconds duration,
+                                   const ch::Channel<Rotation>& channel = ch::node_rotation);
 struct FollowPathOptions { std::string part; };
 [[nodiscard]] inline BoundAnimation follow_path(ObjectInput object, TranslationRoute route, FollowPathOptions options = {}) {
     return to(std::move(object),{.part=std::move(options.part),.route=std::move(route)});

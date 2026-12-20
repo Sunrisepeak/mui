@@ -8,7 +8,7 @@ import mlibs.trace;
 namespace hanim::detail {
 struct MorphEndpoints { Transform2D from, to; std::optional<Rgba> from_fill, to_fill; std::optional<PartStroke> from_stroke, to_stroke; };
 struct PropertyValue { Vec2 vector; double scalar = 0; Rgba color; ch::Lanes lanes{}; bool rotation = false; };
-struct PropertyEndpoints { PropertyValue from, to; };
+struct PropertyEndpoints { PropertyValue from, to; std::optional<std::array<Rotation, 2>> controls; };
 struct ChannelRun { std::size_t first=0, count=0; };
 struct ObjectMorphData {
     std::vector<std::string> ids;
@@ -222,7 +222,15 @@ std::expected<detail::PropertyValue,MorphFailure> sample_channel(
             result.rotation=values.from.rotation;
             if(values.from.rotation) {
                 // Along the shorter arc at an even angular speed (an overshooting curve: on along the same circle).
-                const auto turned=u==1?rotation_of(values.to):lerp(rotation_of(values.from),rotation_of(values.to),u);
+                Rotation turned{};
+                if(u==1)turned=rotation_of(values.to);
+                else if(values.controls) {
+                    // Along its squad course: from (on its first control's side), through the controls, to.
+                    Rotation start=rotation_of(values.from);const Rotation& near=(*values.controls)[0];
+                    if(start.x*near.x+start.y*near.y+start.z*near.z+start.w*near.w<0)start={-start.x,-start.y,-start.z,-start.w};
+                    turned=mlibs::math::squad(start,(*values.controls)[0],(*values.controls)[1],rotation_of(values.to),static_cast<float>(u));
+                }
+                else turned=lerp(rotation_of(values.from),rotation_of(values.to),u);
                 std::ranges::copy(lanes<Rotation>::to(turned),result.lanes.begin());
                 break;
             }
@@ -654,7 +662,7 @@ std::expected<std::shared_ptr<const detail::ObjectMorphData>,MorphFailure> compi
                 if(data->channels.size()>=limits.max_channels)return std::unexpected(channel_failure(MorphError::channel_budget,info));
                 if(!layered)value_last[slot]=data->channels.size();
                 data->channels.push_back(info);
-                data->channel_values.push_back({from_value,to_value});
+                data->channel_values.push_back({from_value,to_value,turning && !v.relative && !layered?v.controls:std::nullopt});
             }
         }
     }

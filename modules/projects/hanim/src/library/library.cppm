@@ -74,6 +74,9 @@ struct Value {
     Id    id;
     Lanes lanes{}, rest{};
     bool  relative = false;
+    // A rotation written along a squad course (RotationCourse, anim::turn_through): its segment's two controls,
+    // the way from where it is to the value squad(from, controls…, value) instead of slerp. Absolute writes only.
+    std::optional<std::array<Rotation, 2>> controls;
 };
 template <Animatable T> struct Channel;
 template <Animatable T>

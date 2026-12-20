@@ -270,6 +270,14 @@ namespace hanim {
     [[nodiscard]] seconds end() const noexcept;
     [[nodiscard]] T value(seconds t) const;
   };
+  class RotationCourse {
+    RotationCourse() = default;
+    [[nodiscard]] static RotationCourse through(std::span<const Rotation> keys, seconds duration);
+    [[nodiscard]] Rotation value(seconds t) const;
+    [[nodiscard]] seconds duration() const noexcept;
+    [[nodiscard]] std::span<const Rotation> keys() const noexcept;
+    [[nodiscard]] std::array<Rotation, 2> controls(std::size_t segment) const noexcept;
+  };
   struct SpringParams {
     double stiffness = 170.0;
     double damping = 26.0;
@@ -1031,6 +1039,7 @@ namespace hanim {
       Id id;
       Lanes lanes{…}, rest{…};
       bool relative = false;
+      std::optional<std::array<Rotation, 2>> controls;
     };
     template <Animatable T> struct Channel;
     template <Animatable T> struct Write {
@@ -1504,6 +1513,7 @@ namespace hanim {
     template <class... T> requires (sizeof...(T) > 0) [[nodiscard]] BoundAnimation by(PartTarget target, const ch::Write<T>&... w);
     template <class... T> requires (sizeof...(T) > 0) [[nodiscard]] BoundAnimation spring(ObjectInput object, SpringParams params, const ch::Write<T>&... w);
     template <class... T> requires (sizeof...(T) > 0) [[nodiscard]] BoundAnimation spring(PartTarget target, SpringParams params, const ch::Write<T>&... w);
+    [[nodiscard]] Program turn_through(PartTarget target, std::span<const Rotation> keys, seconds duration, const ch::Channel<Rotation>& channel = ch::node_rotation);
     struct FollowPathOptions {
       std::string part;
     };

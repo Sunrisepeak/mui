@@ -113,6 +113,26 @@ private:
     std::vector<Key<T>> keys_;
 };
 
+// ── a rotation through keys ────────────────────────────────────────────────
+
+// A turn through keys evenly spaced over `duration`, by squad (Shoemake; mlibs.math's `squad`): through every key,
+// its angular velocity continuous at each (C1), not only its angle (slerp key to key is C0). The keys are kept each
+// on the side of the one before (q and −q are one turn): the course takes the shorter way between neighbours.
+class RotationCourse {
+public:
+    RotationCourse() = default;
+    [[nodiscard]] static RotationCourse through(std::span<const Rotation> keys, seconds duration);
+    [[nodiscard]] Rotation value(seconds t) const;
+    [[nodiscard]] seconds duration() const noexcept { return duration_; }
+    [[nodiscard]] std::span<const Rotation> keys() const noexcept { return keys_; }
+    // Segment i's (key i to key i + 1) two controls.
+    [[nodiscard]] std::array<Rotation, 2> controls(std::size_t segment) const noexcept;
+
+private:
+    std::vector<Rotation> keys_, controls_;
+    seconds duration_{0};
+};
+
 // ── spring ─────────────────────────────────────────────────────────────────
 
 struct SpringParams {

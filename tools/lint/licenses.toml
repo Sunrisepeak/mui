@@ -13,6 +13,7 @@
 "compat.freetype" = ["FreeType"]
 "compat.glx-headers" = ["MIT"]
 "compat.box2d" = ["MIT"]
+"compat.giflib" = ["MIT"]
 "compat.harfbuzz" = ["MIT"]
 "compat.libpng" = ["libpng"]
 "compat.libvpx" = ["BSD-3-Clause"]  # with the WebM project's royalty-free patent grant

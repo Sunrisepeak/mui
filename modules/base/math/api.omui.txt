@@ -7,6 +7,7 @@ export import :noise;
 export import :color;
 export import :vector;
 export import :linear;
+export import :polar;
 == mlibs.math.api:color
 namespace mlibs::math::color {
   [[nodiscard]] inline double relative_luminance(double r, double g, double b) noexcept;
@@ -143,6 +144,18 @@ namespace mlibs::math {
   }
   [[nodiscard]] inline NoiseSample gradient_noise(double x, double y, std::uint64_t seed) noexcept;
   [[nodiscard]] inline std::array<double, 2> curl_noise(double x, double y, std::uint64_t seed) noexcept;
+}
+== mlibs.math.api:polar
+namespace mlibs::math {
+  struct Polar {
+    double angle = 0;
+    double sx = 1, sy = 1;
+    double shear = 0;
+    bool reflected = false;
+  };
+  [[nodiscard]] Polar polar(double a, double b, double c, double d) noexcept;
+  [[nodiscard]] std::array<double, 4> compose(const Polar& polar) noexcept;
+  [[nodiscard]] Polar interpolate(const Polar& from, const Polar& to, double t, int turns = 0) noexcept;
 }
 == mlibs.math.api:random
 namespace mlibs::math {

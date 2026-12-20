@@ -131,7 +131,7 @@ void ProcessSession::request(std::string_view line, const meng::agent::Reply& re
         // the interface, which name no such subject).
         const std::string named = asked["subject"].text().value_or("");
         const bool beside = !named.empty() && std::ranges::any_of(runtime_.subjects(), [&](const meng::agent::Subject* held) { return held->name() == named; });
-        constexpr std::array<std::string_view, 9> facets{"tree", "props", "time", "preview", "at", "changes", "undo", "claim", "release"};
+        constexpr std::array<std::string_view, 15> facets{"tree", "props", "time", "preview", "at", "changes", "undo", "claim", "release", "begin", "commit", "discard", "approvals", "approve", "review"};
         kernels = op == "subjects" || op == "help" || op == "log" || op.contains('.') || (op == "describe" && (asked["subject"] || asked["operation"])) ||
                   (op == "find" && asked["q"].is_string()) || (beside && std::ranges::contains(facets, op));
     }
@@ -147,6 +147,8 @@ void ProcessSession::request(std::string_view line, const meng::agent::Reply& re
     options.facts = facts_;
     options.changes = runtime_.kernel_books().changes;
     options.claims = runtime_.kernel_books().claims;
+    options.approvals = runtime_.kernel_books().approvals;
+    options.levels = runtime_.kernel_books().levels;
     options.clock = [&runtime = runtime_] { return runtime.now().count(); };
     options.last = last_;
     meng::agent::SubjectSession(std::move(subjects), std::move(options)).request(line, reply);

@@ -747,12 +747,17 @@ public:
     // The books the agent kernel's sessions of this process share for those subjects: what was asked (facts), what
     // changed by address (changes) and who holds which place (claims, on this runtime's clock). Every connection,
     // and an application's own session (Meng Studio's person), reads and holds against the same ones.
+    // An application that governs its agents sets the other two (Meng Studio's workbench): requests that ask a
+    // person wait in `approvals` without blocking the agent, and each agent's own level in `levels` narrows the
+    // access. None: such a request is answered needs-answer, and the access alone decides.
     struct KernelBooks {
-        std::shared_ptr<meng::agent::Facts>   facts;
-        std::shared_ptr<meng::agent::Changes> changes;
-        std::shared_ptr<meng::agent::Claims>  claims;
+        std::shared_ptr<meng::agent::Facts>          facts;
+        std::shared_ptr<meng::agent::Changes>        changes;
+        std::shared_ptr<meng::agent::Claims>         claims;
+        std::shared_ptr<meng::agent::Approvals>      approvals;
+        std::shared_ptr<meng::agent::control::Levels> levels;
     };
-    [[nodiscard]] const KernelBooks& kernel_books() const noexcept;
+    [[nodiscard]] KernelBooks& kernel_books() noexcept;
     // The pictures components show from elsewhere (Services::add_picture): what a host that draws on the CPU
     // gives its renderer for external_texture() commands (`CpuOptions::external`). Whatever its content's count.
     std::uint64_t add_picture(std::function<std::optional<mrender::raster::ImageView>()> pixels) override;

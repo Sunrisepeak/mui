@@ -431,6 +431,23 @@ UTest cases{"agent.subject", [] {
         expect(eq(counter.polled, 1));
     };
 
+    "an operation none here has wakes what the host brings for it (a plugin activated by its operations): answered by it, kept from then on"_test = [] {
+        Counter counter;
+        Picture picture;
+        std::vector<std::string> woken;
+        agent::SubjectSession session({&counter}, {.wake = [&](std::string_view operation) {
+                                           woken.emplace_back(operation);
+                                           return operation.starts_with("picture.") ? std::vector<agent::Subject*>{&picture} : std::vector<agent::Subject*>{};
+                                       }});
+        const Answered drawn = ask(session, R"({"op":"picture.draw","format":"png"})");
+        expect(drawn.exit_code() == 0 && woken == std::vector<std::string>{"picture.draw"}) << drawn.error();
+        expect(ask(session, R"({"op":"picture.draw","format":"svg"})").exit_code() == 0);
+        expect(woken.size() == 1u) << "brought once, then among the session's subjects";
+        const Answered missing = ask(session, R"({"op":"nowhere.at.all"})");
+        expect(missing.error() == "not-found" && woken.size() == 2u) << "what nothing brings is not found";
+        expect(ask(session, R"({"op":"counter.read"})").exit_code() == 0 && woken.size() == 2u) << "an operation here wakes nothing";
+    };
+
     "nothing reaches a subject undecided: what a person must agree to waits for the answer, what is refused does not run"_test = [] {
         Counter counter;
         counter.count = 9;

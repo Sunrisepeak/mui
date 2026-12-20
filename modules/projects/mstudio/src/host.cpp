@@ -8,7 +8,6 @@ import meng.agent.control;
 import mlibs.hash;
 import mlibs.json;
 import mlibs.ops;
-import mlibs.ts;
 import mlibs.log;
 import mlibs.trace;
 import mcpplibs.os;
@@ -72,8 +71,9 @@ struct Authored {
 };
 
 // A script plugin's operations as a subject: named as its catalog's product, each operation its code's. What it
-// keeps (`state`) is its sources; what it designs (`design`) its structure and properties.
-class ScriptSubject final : public meng::agent::Subject, meng::agent::Design, meng::agent::Sources {
+// keeps (`state`) is its sources; what it designs (`design`) its structure and properties. Both facets are its own,
+// inherited privately: reached through `design()` and `sources()`, which say whether this plugin has them.
+class ScriptSubject final : public meng::agent::Subject, private meng::agent::Design, private meng::agent::Sources {
 public:
     ScriptSubject(std::string name, std::string plugin, std::unique_ptr<OwnedCatalog> catalog, std::unique_ptr<ScriptContext> script, PluginUsage* usage, Authored authored)
         : name_(std::move(name)), plugin_(std::move(plugin)), catalog_(std::move(catalog)), script_(std::move(script)), usage_(usage), authored_(std::move(authored)),
@@ -282,19 +282,6 @@ private:
 
 std::string read_text(const std::filesystem::path& file) { return mcpplibs::os::fs::read(file).value_or(""); }
 
-// A plugin's catalog: its declaration (`<product>.ops.xdef.ts`) evaluated with `defineOps` alone — a plugin lives in
-// a project or a person's directory, in no workspace whose registry mlibs.ops would read — or its snapshot read.
-std::expected<mlibs::ops::Catalog, std::vector<std::string>> read_plugin_catalog(const std::filesystem::path& file) {
-    const std::string name = mcpplibs::os::fs::utf8(file.filename());
-    if (!name.ends_with(".ts")) return mlibs::ops::read_catalog_file(file);
-    // mlibs.ops's kind as its manifest declares it (`kinds = { ops = 2 }`), the one define function a catalog takes.
-    constexpr std::array<mlibs::ts::DefinedKind, 1> kinds{mlibs::ts::DefinedKind{"ops", 2}};
-    const auto data = mlibs::ts::evaluate(file, {.modules = {{"mlibs/define", mlibs::ts::define_module(kinds)}}});
-    if (!data) return std::unexpected(std::vector<std::string>{std::format("{}: {}", name, data.error().message)});
-    if (data->kind != "ops") return std::unexpected(std::vector<std::string>{std::format("{}: its default export is a `{}`, not defineOps(…) from \"mlibs/define\"", name, data->kind)});
-    return mlibs::ops::read_catalog(data->snapshot(), name);
-}
-
 }  // namespace
 
 std::string_view state_name(PluginState state) noexcept {
@@ -405,7 +392,7 @@ struct PluginHost::Impl {
             // Its catalog: what it may serve, each operation within the effects it declares.
             std::optional<mlibs::ops::Catalog> catalog;
             for (const std::string& file : manifest.catalogs) {
-                auto read = read_plugin_catalog(one.entry.directory / mcpplibs::os::fs::from_utf8(file));
+                auto read = mlibs::ops::read_catalog_file(one.entry.directory / mcpplibs::os::fs::from_utf8(file));
                 if (!read) {
                     std::string said;
                     for (const std::string& problem : read.error()) said += std::format("{}{}", said.empty() ? "" : "; ", problem);

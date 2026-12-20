@@ -173,6 +173,9 @@ struct SessionOptions {
     // claim over (the design 2026-12-20 §13.2).
     std::shared_ptr<Claims> claims;
     std::function<double()> clock;
+    // What brings a subject when an operation is asked that none here has (a plugin activated by the operations it
+    // declares): the subjects it brought, among which the operation is looked for again. None: not found.
+    std::function<std::vector<Subject*>(std::string_view operation)> wake;
     // Requests that ask a person first, waiting for an answer without blocking (meng.agent:approvals). None: such a
     // request is answered needs-answer, to be sent again with the person's answer.
     std::shared_ptr<Approvals> approvals;

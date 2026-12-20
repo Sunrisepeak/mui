@@ -234,6 +234,7 @@ void ProcessSession::request(std::string_view line, const meng::agent::Reply& re
     options.claims = runtime_.kernel_books().claims;
     options.approvals = runtime_.kernel_books().approvals;
     options.levels = runtime_.kernel_books().levels;
+    options.wake = runtime_.kernel_books().wake;
     options.clock = [&runtime = runtime_] { return runtime.now().count(); };
     options.last = last_;
     meng::agent::SubjectSession(std::move(subjects), std::move(options)).request(line, reply);

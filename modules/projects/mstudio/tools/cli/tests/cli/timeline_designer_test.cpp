@@ -107,7 +107,7 @@ struct Window {
         workbench = std::make_unique<mstudio::Workbench>(std::move(layout), host);
         editors::add_editors(*workbench);
         (void)host.enable(*name);
-        expect(fatal(host.opened("timeline") == std::vector<std::string>{*name})) << "a timeline opened activates it";
+        expect(fatal(host.find(*name)->state == mstudio::PluginState::active)) << "an area that opens a timeline activates it once it is enabled";
         design = std::make_unique<mstudio::PluginDesign>(host, *name);
         held = {workbench.get(), &timelines};
         std::ranges::copy(host.subjects(), std::back_inserter(held));

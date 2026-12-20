@@ -518,13 +518,22 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     // An operation, by its whole name in a subject's catalog.
     Subject* subject = nullptr;
     const meng::agent::control::CatalogEntry* found = nullptr;
-    for (Subject* candidate : subjects_) {
-        for (const meng::agent::control::CatalogEntry& entry : candidate->operations())
-            if (entry.operation.name == request.op) {
-                subject = candidate;
-                found = &entry;
-            }
-        if (found) break;
+    const auto look = [&] {
+        for (Subject* candidate : subjects_) {
+            for (const meng::agent::control::CatalogEntry& entry : candidate->operations())
+                if (entry.operation.name == request.op) {
+                    subject = candidate;
+                    found = &entry;
+                }
+            if (found) break;
+        }
+    };
+    look();
+    // None has it: what the host brings for it (a plugin activated by the operations it declares), searched again.
+    if (!found && options_.wake) {
+        for (Subject* brought : options_.wake(request.op))
+            if (brought && !std::ranges::contains(subjects_, brought)) subjects_.push_back(brought);
+        look();
     }
     // What is asked of a subject goes on record (norm 11): a failure with why, under the number its result carries.
     // The basis of the decision, when one was made: kept with what it decided.

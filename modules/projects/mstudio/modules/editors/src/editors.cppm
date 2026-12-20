@@ -138,9 +138,11 @@ public:
     // the workbench's signals, not the domains' states, which only a domain's change moves.
     void refresh(std::string_view operation = {});
 
-    // The window's runtime, once it has one (`attach` gives it): what a plugin's view is made in, and where the
-    // plugin's operations are verbs its buttons invoke.
+    // The window's runtime, once it has one (`attach` gives it): what a plugin's view is made in, where the plugin's
+    // operations are verbs its buttons invoke, and what serves the workbench, the domains and each active plugin's
+    // subjects to the window's agents (a plugin's from when it activates until it stops). `unserve` takes them back.
     void serve(omui::Services& services);
+    void unserve();
     // The view of an area whose editor type a script plugin contributes: the plugin's view document (`defineView`,
     // openmui's) as the window's elements, its buttons' verbs the plugin's operations — each sent as the person's
     // request through this studio's session. Read again, in place, when the plugin is reloaded. A view saying why

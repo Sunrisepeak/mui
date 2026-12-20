@@ -42,6 +42,10 @@ struct Studio::Impl {
     // The window's runtime (attach), and each plugin view shown: by area, the plugin, its file, the code it was read
     // at and the view running it. The plugins' operations registered as the runtime's verbs, by name.
     omui::Services* services = nullptr;
+    // What the services serve to the window's agents: the workbench, the domains, and the active plugins' subjects as
+    // they activate (each left out again once its plugin stops).
+    std::vector<meng::agent::Subject*> served;
+    void serve_subjects(const std::vector<meng::agent::Subject*>& own);
     struct PluginShown {
         std::string plugin, file;
         std::uint64_t code = 0;
@@ -97,7 +101,9 @@ Studio::Studio(Workbench& workbench, std::vector<meng::agent::Subject*> domains,
     // reloaded (its design edited) at once.
     workbench.on_change([this](std::string_view operation) { refresh(operation); });
     workbench.plugins().on_change([this, alive = std::weak_ptr<int>(impl_->alive)](std::string_view what, const PluginEntry&) {
-        if (alive.lock() && (what == "reloaded" || what == "activated" || what == "deactivated" || what == "disabled")) refresh();
+        if (!alive.lock() || (what != "reloaded" && what != "activated" && what != "deactivated" && what != "disabled")) return;
+        impl_->serve_subjects(this->subjects());
+        refresh();
     });
     refresh();
 }
@@ -247,8 +253,27 @@ std::string said(const std::vector<omui::viewdoc::Diagnostic>& diagnostics, std:
 
 }  // namespace
 
+void Studio::Impl::serve_subjects(const std::vector<meng::agent::Subject*>& own) {
+    if (!services) return;
+    std::vector<meng::agent::Subject*> wanted = own;
+    for (meng::agent::Subject* subject : workbench->plugins().subjects())
+        if (!std::ranges::contains(wanted, subject)) wanted.push_back(subject);
+    for (meng::agent::Subject* subject : served)
+        if (!std::ranges::contains(wanted, subject)) services->remove_subject(*subject);
+    for (meng::agent::Subject* subject : wanted)
+        if (!std::ranges::contains(served, subject)) services->add_subject(*subject);
+    served = std::move(wanted);
+}
+
+void Studio::unserve() {
+    if (impl_->services)
+        for (meng::agent::Subject* subject : impl_->served) impl_->services->remove_subject(*subject);
+    impl_->served.clear();
+}
+
 void Studio::serve(omui::Services& services) {
     impl_->services = &services;
+    impl_->serve_subjects(subjects());
     // The components a plugin's view document names: the base set, found by name.
     static std::once_flag registered;
     std::call_once(registered, [] { omui::register_base_components(); });
@@ -350,8 +375,17 @@ omui::Element Studio::plugin_element(const Area& area) {
                 editor = &contributed;
             }
     if (!entry) return why(std::format("No view here draws an editor of type `{}`: no plugin here contributes it (workbench.plugin.list).", area.editor));
-    if (entry->state != PluginState::active)
-        return why(std::format("`{}` contributes `{}` and is {}: enable it (workbench.plugin.enable).", entry->manifest.name, area.editor, state_name(entry->state)));
+    // Not serving: what it waits for, or why it cannot, with the way on.
+    switch (entry->state) {
+        case PluginState::active: break;
+        case PluginState::found:
+            return why(std::format("`{}` contributes `{}` and is not enabled: enable it (workbench.plugin.enable).", entry->manifest.name, area.editor));
+        case PluginState::enabled:
+            return why(std::format("`{}` contributes `{}` and is enabled, waiting for what activates it (workbench.plugin.list says what).", entry->manifest.name,
+                                   area.editor));
+        case PluginState::refused:
+        case PluginState::failed: return why(std::format("`{}` contributes `{}` and is {}: {}", entry->manifest.name, area.editor, state_name(entry->state), entry->why));
+    }
     if (!impl_->services) return why(std::format("`{}`'s view is drawn in a window: this one has no runtime yet.", entry->manifest.name));
     // Its operations, the verbs its buttons invoke: each the person's request through this studio's session. Only the
     // person at the window invokes them (an agent sends the plugin's requests itself).

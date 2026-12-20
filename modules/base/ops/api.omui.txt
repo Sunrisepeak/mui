@@ -44,6 +44,7 @@ namespace mlibs::ops {
     std::vector<Rule> rules;
     std::vector<std::string> refers;
   };
+  inline constexpr int catalog_version = 2;
   [[nodiscard]] std::expected<Catalog, std::vector<std::string>> read_catalog(std::string_view text, std::string_view file);
   [[nodiscard]] std::expected<Catalog, std::vector<std::string>> read_catalog_file(const std::filesystem::path& file);
   [[nodiscard]] std::string emit_catalog_cpp(const Catalog& catalog, std::string_view source);

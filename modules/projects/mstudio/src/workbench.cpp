@@ -196,9 +196,19 @@ struct Workbench::Impl {
     std::map<std::string, std::string> settings;                 // `<plugin>.<name>` → its value as JSON, once set
     std::vector<std::function<void(std::string_view)>> told;
     std::unique_ptr<LayoutSources> sources;
+    std::shared_ptr<int> alive = std::make_shared<int>(0);  // what the plugin host's listener checks: this workbench is still here
 
     void changed(std::string_view operation) {
+        open_kinds();
         for (const auto& one : told) one(operation);
+    }
+    // What the areas' editors open is opened: a plugin waiting for a kind of data (`timeline`) activates once an area
+    // shows an editor that opens it — the layout's at the start, and each that a change brings.
+    void open_kinds() {
+        for (const Area* area : areas_of(layout))
+            for (const EditorType& type : editors())
+                if (type.id == area->editor)
+                    for (const std::string& kind : type.opens) (void)plugins->opened(kind);
     }
     [[nodiscard]] std::vector<EditorType> editors() const {
         std::vector<EditorType> out = builtin;
@@ -244,6 +254,11 @@ Workbench::Workbench(Layout project, PluginHost& plugins) : impl_(std::make_uniq
     impl_->layout = std::move(project);
     impl_->plugins = &plugins;
     impl_->sources = std::make_unique<LayoutSources>([this]() -> Layout& { return impl_->layout; }, [this] { impl_->changed("sources"); });
+    impl_->open_kinds();
+    // A plugin enabled while an area shows an editor that opens what it waits for: activated at once.
+    plugins.on_change([impl = impl_.get(), alive = std::weak_ptr<int>(impl_->alive)](std::string_view what, const PluginEntry&) {
+        if (what == "enabled" && alive.lock()) impl->open_kinds();
+    });
 }
 Workbench::~Workbench() = default;
 

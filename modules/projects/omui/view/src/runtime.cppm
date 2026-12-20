@@ -756,6 +756,8 @@ public:
         std::shared_ptr<meng::agent::Claims>         claims;
         std::shared_ptr<meng::agent::Approvals>      approvals;
         std::shared_ptr<meng::agent::control::Levels> levels;
+        // What brings a subject for an operation none of its subjects has (SessionOptions::wake): a host's plugins.
+        std::function<std::vector<meng::agent::Subject*>(std::string_view operation)> wake;
     };
     [[nodiscard]] KernelBooks& kernel_books() noexcept;
     // The pictures components show from elsewhere (Services::add_picture): what a host that draws on the CPU

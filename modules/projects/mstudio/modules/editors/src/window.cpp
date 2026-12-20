@@ -110,8 +110,7 @@ omui::Element window(Studio& studio) {
 }
 
 void attach(Studio& studio, omui::Runtime& runtime) {
-    studio.serve(runtime);
-    for (meng::agent::Subject* subject : studio.subjects()) runtime.add_subject(*subject);
+    studio.serve(runtime);  // the workbench, the domains and the active plugins' subjects, to its agents
     // The agents are governed here: the runtime's access, a level for all (open in development, else edit) and one
     // an agent, what waits for the person, and the books every session shares.
     auto& books = runtime.kernel_books();
@@ -122,6 +121,16 @@ void attach(Studio& studio, omui::Runtime& runtime) {
                                                                                                          : meng::agent::control::Level::edit;
     }
     if (!books.approvals) books.approvals = std::make_shared<meng::agent::Approvals>();
+    // An operation an agent asks that no subject serves yet: the plugins that activate on it (their manifests'
+    // `activation.operations`) activated, their subjects served from then on and the request answered by them.
+    books.wake = [&studio](std::string_view operation) {
+        std::vector<meng::agent::Subject*> out;
+        PluginHost& plugins = studio.workbench().plugins();
+        if (plugins.asked(operation).empty()) return out;
+        for (meng::agent::Subject* subject : plugins.subjects())
+            if (std::ranges::any_of(subject->operations(), [&](const auto& entry) { return entry.operation.name == operation; })) out.push_back(subject);
+        return out;
+    };
     const Governance governance{.access = access, .levels = books.levels, .approvals = books.approvals, .claims = books.claims, .facts = books.facts,
                                 .changes = books.changes, .clock = [&runtime] { return runtime.now().count(); }};
     studio.workbench().govern(governance);
@@ -130,7 +139,8 @@ void attach(Studio& studio, omui::Runtime& runtime) {
 }
 
 void detach(Studio& studio, omui::Runtime& runtime) {
-    for (meng::agent::Subject* subject : studio.subjects()) runtime.remove_subject(*subject);
+    studio.unserve();
+    runtime.kernel_books().wake = nullptr;
 }
 
 }  // namespace mstudio::editors

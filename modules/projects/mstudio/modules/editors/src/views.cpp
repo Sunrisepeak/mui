@@ -35,22 +35,35 @@ struct Row {
 
 omui::Element outline(Studio& studio, const Area& area) {
     const std::string area_id = area.id, of = area.of;
+    // What an agent asks: the nodes under `of`, four levels down — read again when the domain's state moves, its rows
+    // made again only when the answer differs (a value set leaves the tree as it was).
+    struct Read {
+        std::string domain, data, error;
+        bool done = false;
+        bool operator==(const Read&) const = default;
+    };
+    const omui::Computed<Read> tree([&studio, of] {
+        (void)studio.state.get();
+        Read out{.domain = studio.domain(), .data = {}, .error = {}, .done = false};
+        if (out.domain.empty()) return out;
+        const auto reply = studio.ask(std::format(R"({{"op":"tree","subject":{},"at":{},"depth":4,"limit":1000}})", mlibs::json::quote(out.domain), mlibs::json::quote(of)));
+        out.data = reply.data, out.error = reply.text, out.done = reply.done;
+        return out;
+    });
     return omui::scroll({.id = "outline." + id_of(area_id), .grow = 1, .padding = omui::Edges(6), .label = "the outline"},
-                        {omui::column({.gap = 2}, {omui::dynamic([&studio, area_id, of] {
-                             (void)studio.state.get();
+                        {omui::column({.gap = 2}, {omui::dynamic([&studio, area_id, of, tree] {
+                             const Read& read = tree.get();
                              (void)studio.presence.get();  // who else is where: marked on their rows
                              const std::vector<std::string>& selected = studio.selection.get();
-                             const std::string domain = studio.domain();
+                             const std::string& domain = read.domain;
                              std::vector<omui::Element> out;
                              if (domain.empty()) {
                                  out.push_back(note("Nothing here is designed: an outline lists a domain that has the facet `structure`.", "outline." + id_of(area_id) + ".none"));
                                  return out;
                              }
-                             // What an agent asks: the nodes under `of`, four levels down.
-                             const auto reply = studio.ask(std::format(R"({{"op":"tree","subject":{},"at":{},"depth":4,"limit":1000}})", mlibs::json::quote(domain), mlibs::json::quote(of)));
-                             auto parsed = mlibs::json::Document::parse(reply.data.empty() ? std::string_view("{}") : std::string_view(reply.data), "tree");
-                             if (!reply.done || !parsed) {
-                                 out.push_back(note(reply.text.empty() ? std::string("The outline could not be read.") : reply.text, "outline." + id_of(area_id) + ".error"));
+                             auto parsed = mlibs::json::Document::parse(read.data.empty() ? std::string_view("{}") : std::string_view(read.data), "tree");
+                             if (!read.done || !parsed) {
+                                 out.push_back(note(read.error.empty() ? std::string("The outline could not be read.") : read.error, "outline." + id_of(area_id) + ".error"));
                                  return out;
                              }
                              for (const auto& node : parsed->root()["nodes"].items()) {

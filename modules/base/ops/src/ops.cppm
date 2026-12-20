@@ -78,12 +78,16 @@ struct Catalog {
     std::vector<std::string> refers;
 };
 
+// A catalog's data kind is `ops`, at this version (its manifest's `kinds = { ops = 2 }`; a snapshot's `$format`).
+inline constexpr int catalog_version = 2;
+
 // The catalog in `text` — its JSON snapshot, `{"ops": {…}}` — (named `file`
 // in messages), or every problem in it.
 [[nodiscard]] std::expected<Catalog, std::vector<std::string>> read_catalog(std::string_view text,
                                                                             std::string_view file);
 // The catalog file: <product>.ops.xdef.ts (defineOps, D-139: evaluated with the define modules its
-// workspace's registry gives, mlibs.xdef), or its JSON.
+// workspace's registry gives, mlibs.xdef; in no workspace — a plugin in a project or a person's directory — with
+// `defineOps` alone), or its JSON.
 [[nodiscard]] std::expected<Catalog, std::vector<std::string>> read_catalog_file(const std::filesystem::path& file);
 [[nodiscard]] std::string emit_catalog_cpp(const Catalog& catalog, std::string_view source);
 [[nodiscard]] std::string emit_catalog_json(const Catalog& catalog);

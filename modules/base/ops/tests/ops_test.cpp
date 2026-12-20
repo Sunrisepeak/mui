@@ -4,6 +4,7 @@
 import std;
 import mcpplibs.mtest;
 import mlibs.ops;
+import mcpplibs.os;
 
 using namespace mcpplibs::mtest;
 namespace gen = mlibs::ops;
@@ -132,6 +133,29 @@ UTest cases{"mlibs.ops", [] {
         const auto says = [&](std::string_view text) { return std::ranges::any_of(broken.error(), [&](const std::string& problem) { return problem.contains(text); }); };
         expect(says("`format` is \"gif\", none of its set") && says("a set is of words (a string or a kind), not integer"));
         expect(says("rule `be-nice` names what holds it (check)") && says("rule `ids-named` is held by the lint") && says("rule `ids-named` applies to `x.paint`, not an operation of the catalog"));
+    };
+
+    "a catalog declared in no workspace (a plugin in a person's directory): read with defineOps alone"_test = [] {
+        const auto directory = std::filesystem::temp_directory_path() / "mlibs-ops-alone";
+        std::error_code error;
+        std::filesystem::remove_all(directory, error);
+        std::filesystem::create_directories(directory, error);
+        const auto file = directory / "x.ops.xdef.ts";
+        expect(fatal(mcpplibs::os::fs::write_atomic(file, R"(import { defineOps } from "mlibs/define";
+export default defineOps({
+  product: "x", module: "x.control", namespace: "x::control",
+  operations: [{ name: "x.look", effect: "read", summary: "looks", result: "json", examples: [{ op: "x.look" }] }],
+});
+)").has_value()));
+        const auto catalog = gen::read_catalog_file(file);
+        expect(fatal(catalog.has_value())) << (catalog ? std::string() : catalog.error().front());
+        expect(catalog->product == "x" && catalog->operations.size() == 1 && catalog->operations[0].name == "x.look");
+        expect(fatal(mcpplibs::os::fs::write_atomic(file, R"(import { defineOps } from "mlibs/define";
+export default { product: "x" };
+)").has_value()));
+        const auto plain = gen::read_catalog_file(file);
+        expect(!plain && plain.error().front().starts_with("x.ops.xdef.ts: ")) << "refused, the file named: " << (plain ? std::string("read") : plain.error().front());
+        std::filesystem::remove_all(directory, error);
     };
 
     "a malformed catalog is reported line by line"_test = [] {

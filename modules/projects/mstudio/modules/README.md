@@ -4,4 +4,5 @@ Each is a package of its own for a stated reason (the design 2026-12-20 §17); t
 
 | Package | |
 |---|---|
+| [assets](assets) | `mstudio.assets`: a project's assets — `asset@1` descriptions, the content-addressed store, image and font importers; it reads and writes images, which the core does not |
 | [editors](editors) | `mstudio.editors`: the generic editors over the design service (the outline, the preview) and the workbench's window; it draws with omui, which the core does not use |

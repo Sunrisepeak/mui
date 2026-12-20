@@ -1,0 +1,11 @@
+# mstudio.assets
+
+A project's assets (the design 2026-12-20 §15): images and fonts imported into their working form, each described by `asset@1` and kept once, by its content's hash, beside the history.
+
+- **Agent surface.** The subject `asset` (catalog `asset.ops.xdef.ts`): `asset.list`, `asset.get`, `asset.import` (a file, its licence as SPDX, its author, the importer's settings), `asset.set` (licence, author, rights, label), `asset.review` (a person's), `asset.remove` and `asset.put`, `asset.references`. Every change answers the request that takes it back; the kernel's `undo` takes back a participant's own. The assets are a designed subject as well: the tree (an asset a node, its kind the node's), the properties (those `asset.set` and `asset.review` write, the others read only), an image's picture and what drew a pixel of it, and the descriptions as sources — so the generic editors and the history open them as they open any domain.
+- **What it holds.** `asset@1` (`assets/<id>.asset.xdef.json`, one form: the same description, the same bytes) holds the asset's id, kind, working format, the block's hash (`sha256:…`) and size, a label, where it came from (by hand; imported — the file's name and hash, the importer and its settings; generated — the agent, model, prompt, seed and request), its licence, author and rights, whether a person reviewed it, what it was derived from, and what its content says of itself (an image's size; a font's family and its own licence text). The store (`.studio/blocks/<2>/<sha256>`) keeps each content once. An image (PNG, WebP, JPEG) is decoded and written again as PNG, so its bytes depend on its pixels alone; a font (OpenType) is kept as it is and its `name` table read. The same file with the same settings gives the same block and the same description wherever it is imported (the design's §20 item 8).
+- **Why a package of its own.** It reads and writes images (mlibs.image), which the core (`mstudio`) does not take.
+
+The descriptions are checked by lint `licenses`: each states an SPDX licence (no GPL or AGPL), and a generated one its rights.
+
+Tests: `mcpp test -p mstudio.assets` — the design service's suite over the assets, an image imported twice and in another project (the same block and description), a font's names, undo and review, removal and its undo, references.

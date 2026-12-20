@@ -499,6 +499,22 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
     }
 
     done("matter");
+    // licenses, for assets (the design 2026-12-20 §15.2): each asset's description says its licence — an SPDX
+    // identifier, no GPL or AGPL (D-83) — and a generated one its rights.
+    for (const auto& file : files) {
+        if (!file.ends_with(".asset.xdef.json")) continue;
+        const auto document = mlibs::json::Document::parse(text_of(file), file);
+        const auto asset = document ? document->root()["asset"] : mlibs::json::Node{};
+        if (!document || document->root()["$format"].text() != "asset@1" || !asset.is_object()) {
+            add("licenses", file, "is not an asset's description (asset@1)");
+            continue;
+        }
+        const std::string licence = asset["license"].text().value_or("");
+        if (licence.empty()) add("licenses", file, "states no licence: every asset states one, an SPDX identifier (asset.set with `license`)");
+        else if (licence.starts_with("GPL-") || licence.starts_with("AGPL-")) add("licenses", file, std::format("{}: no GPL or AGPL in openmui's assets (D-83)", licence));
+        if (asset["origin"]["by"].text() == "generated" && asset["rights"].text().value_or("").empty())
+            add("licenses", file, "a generated asset states its rights (asset.set with `rights`)");
+    }
     // shader-inputs: a vertex struct's TEXCOORD places from 0, in order.
     {
         static const std::regex structure(R"(struct\s+VIn\s*\{([\s\S]*?)\};)");

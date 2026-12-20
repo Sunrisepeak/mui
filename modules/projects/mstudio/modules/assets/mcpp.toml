@@ -1,0 +1,39 @@
+# mstudio.assets — a project's assets (the design 2026-12-20 §15; the plan's R1–R2): the subject `asset`, the kind
+# `asset@1` (a description the history commits), the content-addressed store beside the history, and the importers
+# built in (images into PNG, fonts as OpenType), each import recording its origin and licence.
+[package]
+namespace   = "mstudio"
+name        = "assets"
+version     = "0.1.0"
+description = "Meng Studio's assets: asset@1 descriptions, a content-addressed store, image and font importers"
+license     = "Apache-2.0"
+platforms   = ["linux", "macos", "windows"]
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity); the design's §19
+separate = "dependency: the image codecs (mlibs.image), which the core (`mstudio`) does not take"
+kind = "tool"
+agent = { library = "the subject `asset`: its catalog (asset.ops.xdef.ts) and the design service's facets over the assets" }
+
+[package.metadata.openmui.xdef]
+kinds = { asset = 1 }
+
+[targets.mstudio-assets]
+kind = "lib"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
+
+[dependencies]
+meng.agent      = { path = "../../../magent" }
+"meng.agent.control" = { path = "../../../magent/modules/control" }
+openlifa.openas = "0.2.1"
+mlibs.json      = { path = "../../../../base/json" }
+mlibs.utils     = { path = "../../../../base/utils" }  # mlibs.hash: sha256 names a block
+mlibs.image     = { path = "../../../../base/image" }  # images read and written as PNG
+mcpplibs.os     = "0.4.14"
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.6"
+meng.agent.cts = { path = "../../../magent/modules/cts" }

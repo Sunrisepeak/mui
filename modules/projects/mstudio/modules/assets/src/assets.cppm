@@ -1,0 +1,135 @@
+// mstudio.assets — a project's assets (the design 2026-12-20 §15; the plan's R1–R2).
+//
+// An asset is a description and a block. The description (`asset@1`, `assets/<id>.asset.xdef.json`) is a text the
+// project's history commits: the asset's identity, the hash of its content, where it came from (made by hand,
+// imported — the file's hash, the importer and its settings —, or generated), its licence, author and rights, whether
+// a person has reviewed it. The block is the content in its working form, kept once by its hash in the store beside
+// the history (`.studio/blocks/<2>/<sha256>`): the same content, however often imported, is one block.
+//
+// The subject `asset` serves the catalog (asset.ops.xdef.ts) and the design service's facets: the assets as a tree
+// (an asset a node, its kind the node's), their properties (the licence, author, rights and label written by
+// `asset.set`, the review by `asset.review`), an image's picture (`preview`), and the descriptions as sources.
+//
+//     mstudio::assets::Assets assets(project);
+//     meng::agent::SubjectSession session({&assets});
+//     // → {"op":"asset.import","file":"art/logo.png","license":"CC0-1.0"}  → {"op":"asset.get","id":"logo"}
+export module mstudio.assets;
+
+import std;
+import meng.agent;
+export import :catalog;
+
+export namespace mstudio::assets {
+
+// The kind and its version (an xdef kind this package owns).
+inline constexpr std::string_view asset_format = "asset@1";
+
+// Where an asset came from.
+struct Origin {
+    std::string by = "hand";  // hand, import, generated
+    // import: the file's name (not its place), its content's hash, the importer and its version, its settings (JSON).
+    std::string file, source_hash, importer, settings = "{}";
+    // generated: by whom (an agent), with which model, prompt and seed, by which request.
+    std::string agent, model, prompt, request;
+    std::optional<std::int64_t> seed;
+};
+
+// An asset's description: what `asset@1` holds.
+struct Description {
+    std::string id;
+    std::string kind;    // image, font
+    std::string format;  // its working form: image/png, font/otf, font/ttf
+    std::string hash;    // "sha256:<hex>" of the block
+    std::uint64_t bytes = 0;
+    std::string label;   // a line a person reads ("" its id)
+    Origin origin;
+    std::string license, author, rights;
+    bool reviewed = false;
+    std::vector<std::string> derived_from;  // the assets it was made from, by id
+    // What its content says of itself, as JSON members (an image's width and height; a font's family and its own
+    // licence text).
+    std::string facts = "{}";
+};
+
+// A description as `asset@1` writes it: one form, the same description the same bytes.
+[[nodiscard]] std::string write_description(const Description& description);
+// A description read back. Error: what is wrong, where.
+[[nodiscard]] std::expected<Description, std::string> read_description(std::string_view text);
+
+// The content-addressed store: blocks by their hash, each kept once.
+class Store {
+public:
+    explicit Store(std::filesystem::path directory);
+    // The block of these bytes, kept if it was not: its name ("sha256:<hex>").
+    [[nodiscard]] std::expected<std::string, std::string> put(std::string_view bytes);
+    // A block's bytes. Error: the store has no block of that name.
+    [[nodiscard]] std::expected<std::string, std::string> get(std::string_view hash) const;
+    [[nodiscard]] bool has(std::string_view hash) const;
+    [[nodiscard]] std::filesystem::path where(std::string_view hash) const;
+
+private:
+    std::filesystem::path directory_;
+};
+
+// An import's result before it is kept: the content in its working form and what the importer read of it.
+struct Imported {
+    std::string kind, format, bytes, facts = "{}";
+    std::string importer;  // its name and version ("mstudio.image@1")
+};
+// The importers built in: an image (PNG, WebP, JPEG) into PNG, decoded and written again so that its bytes depend on
+// its pixels alone; a font (OpenType: TrueType or CFF outlines) kept as it is, its names read. Error: not a file of a
+// kind imported here, or one that does not read.
+[[nodiscard]] std::expected<Imported, std::string> import_bytes(std::string_view bytes, std::string_view settings = "{}");
+
+class Assets final : public meng::agent::DesignSubject, public meng::agent::Sources {
+public:
+    // The project's assets: their descriptions under `project/assets`, the store under `project/.studio/blocks`.
+    explicit Assets(std::filesystem::path project);
+    ~Assets() override;
+    Assets(const Assets&) = delete;
+    Assets& operator=(const Assets&) = delete;
+
+    [[nodiscard]] std::string_view name() const noexcept override { return "asset"; }
+    [[nodiscard]] std::string_view interface_name() const noexcept override { return "mstudio.asset@1"; }
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override { return {.observation = true, .control = true, .preview = true}; }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] std::string_view listing() const noexcept override;
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+
+    // The design's facets.
+    [[nodiscard]] meng::agent::Facets facets() const noexcept override {
+        return {.sources = true, .operations = true, .structure = true, .properties = true, .preview = true};
+    }
+    [[nodiscard]] meng::agent::Sources* sources() noexcept override { return this; }
+    [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
+    [[nodiscard]] std::vector<std::string> formats() const override;
+    // An image asset's picture (`at` its id), RGBA8 at its own size.
+    [[nodiscard]] std::expected<meng::agent::Picture, std::string> preview(const meng::agent::PreviewAsk& ask) override;
+    // What drew a pixel of an image asset's picture: the asset itself, inside it.
+    [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
+
+    // Its sources: the descriptions, by their paths under the project ("assets/logo.asset.xdef.json").
+    [[nodiscard]] std::map<std::string, std::string> texts() override;
+    std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
+    [[nodiscard]] std::string state() override;
+
+    // In the process: the descriptions, and a block's bytes.
+    [[nodiscard]] std::vector<Description> list() const;
+    [[nodiscard]] std::optional<Description> find(std::string_view id) const;
+    [[nodiscard]] Store& store() noexcept;
+    [[nodiscard]] const std::filesystem::path& project() const noexcept;
+
+    struct Impl;
+
+private:
+    std::unique_ptr<Impl> impl_;
+};
+
+// Whether an id may name an asset: 1–64 of letters, digits, '-' and '_'.
+[[nodiscard]] bool valid_id(std::string_view id) noexcept;
+
+}  // namespace mstudio::assets

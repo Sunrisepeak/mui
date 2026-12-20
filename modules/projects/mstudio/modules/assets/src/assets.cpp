@@ -1,0 +1,383 @@
+// mstudio.assets (assets.cppm): descriptions, the store, the subject `asset`.
+module mstudio.assets;
+
+import std;
+import openas;
+import meng.agent;
+import mlibs.hash;
+import mlibs.json;
+import mcpplibs.os;
+
+namespace mstudio::assets {
+
+namespace {
+
+namespace fs = std::filesystem;
+namespace os = mcpplibs::os;
+using meng::agent::json_text;
+
+std::string compact(std::string_view json_text_in, std::string_view fallback = "{}") {
+    auto parsed = mlibs::json::Document::parse(json_text_in, "json");
+    return parsed ? parsed->root().dump() : std::string(fallback);
+}
+
+std::string strings_json(const std::vector<std::string>& items) {
+    std::string out = "[";
+    for (const std::string& item : items) out += std::format("{}{}", out.size() > 1 ? "," : "", json_text(item));
+    return out + "]";
+}
+
+std::string read_text(const fs::path& file) { return os::fs::read(file).value_or(""); }
+
+}  // namespace
+
+bool valid_id(std::string_view id) noexcept {
+    if (id.empty() || id.size() > 64) return false;
+    return std::ranges::all_of(id, [](char at) { return std::isalnum(static_cast<unsigned char>(at)) || at == '-' || at == '_'; });
+}
+
+std::string write_description(const Description& description) {
+    const Origin& origin = description.origin;
+    std::string from = std::format(R"({{"by": {})", json_text(origin.by));
+    if (origin.by == "import")
+        from += std::format(R"(, "file": {}, "source_hash": {}, "importer": {}, "settings": {})", json_text(origin.file), json_text(origin.source_hash),
+                            json_text(origin.importer), compact(origin.settings));
+    if (origin.by == "generated")
+        from += std::format(R"(, "agent": {}, "model": {}, "prompt": {}, "seed": {}, "request": {})", json_text(origin.agent), json_text(origin.model),
+                            json_text(origin.prompt), origin.seed ? std::to_string(*origin.seed) : std::string("null"),
+                            origin.request.empty() ? std::string("null") : compact(origin.request, "null"));
+    from += "}";
+    return std::format("{{\n  \"$format\": \"{}\",\n  \"asset\": {{\n"
+                       "    \"id\": {},\n    \"kind\": {},\n    \"format\": {},\n    \"hash\": {},\n    \"bytes\": {},\n    \"label\": {},\n"
+                       "    \"origin\": {},\n    \"license\": {},\n    \"author\": {},\n    \"rights\": {},\n    \"reviewed\": {},\n"
+                       "    \"derived_from\": {},\n    \"facts\": {}\n  }}\n}}\n",
+                       asset_format, json_text(description.id), json_text(description.kind), json_text(description.format), json_text(description.hash),
+                       description.bytes, json_text(description.label), from, json_text(description.license), json_text(description.author),
+                       json_text(description.rights), description.reviewed ? "true" : "false", strings_json(description.derived_from), compact(description.facts));
+}
+
+std::expected<Description, std::string> read_description(std::string_view text) {
+    auto parsed = mlibs::json::Document::parse(text, "asset");
+    if (!parsed) return std::unexpected(std::format("asset@1: {}", parsed.error().message));
+    const auto root = parsed->root();
+    if (root["$format"].text() != asset_format) return std::unexpected(std::format("/$format: `{}`, not asset@1", root["$format"].text().value_or("")));
+    const auto asset = root["asset"];
+    if (!asset.is_object()) return std::unexpected(std::string("/asset: an object"));
+    Description out;
+    out.id = asset["id"].text().value_or("");
+    if (!valid_id(out.id)) return std::unexpected(std::format("/asset/id: `{}` is not an asset's id (1–64 of letters, digits, '-' and '_')", out.id));
+    out.kind = asset["kind"].text().value_or("");
+    out.format = asset["format"].text().value_or("");
+    out.hash = asset["hash"].text().value_or("");
+    if (!out.hash.starts_with("sha256:") || out.hash.size() != 7 + 64) return std::unexpected(std::string("/asset/hash: \"sha256:\" and 64 hexadecimal digits"));
+    out.bytes = static_cast<std::uint64_t>(asset["bytes"].integer().value_or(0));
+    out.label = asset["label"].text().value_or("");
+    const auto origin = asset["origin"];
+    out.origin.by = origin["by"].text().value_or("hand");
+    if (out.origin.by != "hand" && out.origin.by != "import" && out.origin.by != "generated")
+        return std::unexpected(std::format("/asset/origin/by: `{}`, not hand, import or generated", out.origin.by));
+    out.origin.file = origin["file"].text().value_or("");
+    out.origin.source_hash = origin["source_hash"].text().value_or("");
+    out.origin.importer = origin["importer"].text().value_or("");
+    out.origin.settings = origin["settings"] ? origin["settings"].dump() : std::string("{}");
+    out.origin.agent = origin["agent"].text().value_or("");
+    out.origin.model = origin["model"].text().value_or("");
+    out.origin.prompt = origin["prompt"].text().value_or("");
+    out.origin.request = origin["request"] && !origin["request"].is_null() ? origin["request"].dump() : std::string();
+    if (const auto seed = origin["seed"].integer()) out.origin.seed = *seed;
+    out.license = asset["license"].text().value_or("");
+    out.author = asset["author"].text().value_or("");
+    out.rights = asset["rights"].text().value_or("");
+    out.reviewed = asset["reviewed"].boolean().value_or(false);
+    for (const auto& item : asset["derived_from"].items()) out.derived_from.push_back(item.text().value_or(""));
+    out.facts = asset["facts"] ? asset["facts"].dump() : std::string("{}");
+    return out;
+}
+
+// ── the store ────────────────────────────────────────────────────────────────
+
+Store::Store(fs::path directory) : directory_(std::move(directory)) {}
+
+fs::path Store::where(std::string_view hash) const {
+    const std::string_view hex = hash.starts_with("sha256:") ? hash.substr(7) : hash;
+    return directory_ / std::string(hex.substr(0, 2)) / std::string(hex);
+}
+
+bool Store::has(std::string_view hash) const {
+    std::error_code ignored;
+    return hash.size() == 7 + 64 && fs::exists(where(hash), ignored);
+}
+
+std::expected<std::string, std::string> Store::put(std::string_view bytes) {
+    const std::string hash = "sha256:" + mlibs::hash::sha256_hex(bytes);
+    if (has(hash)) return hash;  // the same content, kept once
+    const fs::path file = where(hash);
+    std::error_code error;
+    fs::create_directories(file.parent_path(), error);
+    if (auto written = os::fs::write_atomic(file, bytes); !written) return std::unexpected(std::format("the store: {} not written", os::fs::utf8(file)));
+    return hash;
+}
+
+std::expected<std::string, std::string> Store::get(std::string_view hash) const {
+    if (!has(hash)) return std::unexpected(std::format("the store has no block {}", hash));
+    auto read = os::fs::read(where(hash));
+    if (!read) return std::unexpected(std::format("the store: {} does not read", os::fs::utf8(where(hash))));
+    return std::string(*read);
+}
+
+// ── the subject ──────────────────────────────────────────────────────────────
+
+struct Assets::Impl {
+    fs::path project;
+    Store store;
+    explicit Impl(fs::path where) : project(std::move(where)), store(project / ".studio" / "blocks") {}
+
+    [[nodiscard]] fs::path directory() const { return project / "assets"; }
+    [[nodiscard]] fs::path file_of(std::string_view id) const { return directory() / std::format("{}.asset.xdef.json", id); }
+
+    [[nodiscard]] std::vector<std::pair<std::string, std::string>> files() const {
+        std::vector<std::pair<std::string, std::string>> out;
+        std::error_code error;
+        for (const auto& entry : fs::directory_iterator(directory(), error)) {
+            const std::string name = os::fs::utf8(entry.path().filename());
+            if (!name.ends_with(".asset.xdef.json")) continue;
+            out.emplace_back(name.substr(0, name.size() - std::string_view(".asset.xdef.json").size()), read_text(entry.path()));
+        }
+        std::ranges::sort(out);
+        return out;
+    }
+    [[nodiscard]] std::optional<Description> find(std::string_view id) const {
+        if (!valid_id(id)) return std::nullopt;
+        const std::string text = read_text(file_of(id));
+        if (text.empty()) return std::nullopt;
+        auto read = read_description(text);
+        return read ? std::optional<Description>(std::move(*read)) : std::nullopt;
+    }
+    std::expected<void, std::string> keep(const Description& description) {
+        std::error_code error;
+        fs::create_directories(directory(), error);
+        if (!os::fs::write_atomic(file_of(description.id), write_description(description))) return std::unexpected(std::format("{} not written", description.id));
+        return {};
+    }
+};
+
+Assets::Assets(fs::path project) : impl_(std::make_unique<Impl>(std::move(project))) {}
+Assets::~Assets() = default;
+
+std::span<const meng::agent::control::CatalogEntry> Assets::operations() const noexcept { return catalog::catalog; }
+std::string_view Assets::listing() const noexcept { return catalog::listing; }
+meng::agent::control::Guide Assets::guide() const noexcept { return catalog::guide; }
+Store& Assets::store() noexcept { return impl_->store; }
+const fs::path& Assets::project() const noexcept { return impl_->project; }
+
+std::uint64_t Assets::state_hash() const {
+    std::string all;
+    for (const auto& [id, text] : impl_->files()) all += id + '\n' + text;
+    return mlibs::hash::fnv1a(all);
+}
+
+std::vector<Description> Assets::list() const {
+    std::vector<Description> out;
+    for (const auto& [id, text] : impl_->files())
+        if (auto read = read_description(text)) out.push_back(std::move(*read));
+    return out;
+}
+
+std::optional<Description> Assets::find(std::string_view id) const { return impl_->find(id); }
+
+void Assets::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
+    Impl& impl = *impl_;
+    const auto wrong = [&](std::string_view text) { answer.fail(openas::error_code::invalid_argument, text); };
+    const std::string id = request["id"].text().value_or("");
+    const auto missing = [&] {
+        answer.fail(openas::error_code::not_found, std::format("no asset `{}` in this project", id), openas::exit_code::failed,
+                    std::format("[{}]", meng::agent::way_out("the project's assets", R"({"op":"asset.list"})")));
+    };
+    if (operation == "asset.list") {
+        std::string out = "{\"assets\":[";
+        bool comma = false;
+        for (const Description& one : list()) {
+            out += std::format(R"({}{{"id":{},"kind":{},"hash":{},"license":{},"reviewed":{},"label":{}}})", comma ? "," : "", json_text(one.id), json_text(one.kind),
+                               json_text(one.hash), json_text(one.license), one.reviewed ? "true" : "false", json_text(one.label));
+            comma = true;
+        }
+        answer.data(out + "]}");
+        return answer.result();
+    }
+    if (operation == "asset.get") {
+        const auto found = impl.find(id);
+        if (!found) return missing();
+        answer.data(std::format(R"({{"description":{}}})", compact(write_description(*found))));
+        return answer.result();
+    }
+    if (operation == "asset.import") {
+        const std::string given = request["file"].text().value_or("");
+        const std::string license = request["license"].text().value_or("");
+        if (license.empty()) return wrong("`license`: its licence, an SPDX identifier (CC0-1.0, OFL-1.1, LicenseRef-…): every asset says what it may be used for");
+        fs::path file = os::fs::from_utf8(given);
+        if (file.is_relative()) file = impl.project / file;
+        const auto bytes = os::fs::read(file);
+        if (!bytes) return answer.fail(openas::error_code::not_found, std::format("`{}` does not read (a path is the project's, or whole)", given));
+        const std::string settings = request["settings"] ? compact(request["settings"].dump()) : std::string("{}");
+        auto imported = import_bytes(*bytes, settings);
+        if (!imported) return wrong(std::format("`{}`: {}", given, imported.error()));
+        std::string named = id.empty() ? os::fs::utf8(file.stem()) : id;
+        if (!valid_id(named)) return wrong(std::format("`{}` is not an asset's id (1–64 of letters, digits, '-' and '_'): give `id`", named));
+        auto hash = impl.store.put(imported->bytes);
+        if (!hash) return answer.fail(openas::error_code::failed, hash.error());
+        Description description{.id = named, .kind = imported->kind, .format = imported->format, .hash = *hash, .bytes = imported->bytes.size(), .label = {},
+                                .origin = {}, .license = license, .author = request["author"].text().value_or(""), .rights = {}, .reviewed = false,
+                                .derived_from = {}, .facts = imported->facts};
+        description.origin = {.by = "import", .file = os::fs::utf8(file.filename()), .source_hash = "sha256:" + mlibs::hash::sha256_hex(*bytes),
+                              .importer = imported->importer, .settings = settings, .agent = {}, .model = {}, .prompt = {}, .request = {}, .seed = {}};
+        if (const auto there = impl.find(named)) {
+            // The same import again: the same asset, nothing changed. Another under its id: said, with the ways on.
+            if (write_description(*there) == write_description(description)) {
+                answer.data(std::format(R"({{"id":{},"hash":{},"unchanged":true}})", json_text(named), json_text(description.hash)));
+                return answer.result();
+            }
+            return answer.fail(openas::error_code::refused, std::format("an asset `{}` is here already, with other content or another origin", named),
+                               openas::exit_code::failed,
+                               std::format("[{},{}]", meng::agent::way_out("the one here", std::format(R"({{"op":"asset.get","id":{}}})", json_text(named))),
+                                           meng::agent::way_out("import it under another id", std::format(R"({{"op":"asset.import","file":{},"license":{},"id":"{}-2"}})",
+                                                                                                          json_text(given), json_text(license), named))));
+        }
+        if (auto kept = impl.keep(description); !kept) return answer.fail(openas::error_code::failed, kept.error());
+        const std::string undo = std::format(R"({{"op":"asset.remove","id":{}}})", json_text(named));
+        answer.changed(named, "", "insert");
+        answer.undo(undo);
+        answer.data(std::format(R"({{"id":{},"hash":{},"kind":{},"description":{},"undo":{}}})", json_text(named), json_text(description.hash), json_text(description.kind),
+                                compact(write_description(description)), undo));
+        return answer.result();
+    }
+    if (operation == "asset.set" || operation == "asset.review") {
+        auto found = impl.find(id);
+        if (!found) return missing();
+        const bool review = operation == "asset.review";
+        if (review && request.actor.kind != openas::Kind::person)
+            return answer.fail(openas::error_code::refused, "a review is a person's: an agent's or a generator's work is looked at by a person (the design's §15.2)");
+        const std::string property = review ? std::string("reviewed") : request["property"].text().value_or("");
+        std::string* field = property == "license" ? &found->license : property == "author" ? &found->author : property == "rights" ? &found->rights
+                             : property == "label"  ? &found->label   : nullptr;
+        std::string before, value;
+        if (review) {
+            before = found->reviewed ? "true" : "false";
+            found->reviewed = request["reviewed"].boolean().value_or(true);
+            value = found->reviewed ? "true" : "false";
+        } else {
+            if (!field) return wrong("`property` is license, author, rights or label");
+            if (property == "license" && request["value"].text().value_or("").empty()) return wrong("an asset's licence is never empty");
+            before = json_text(*field);
+            *field = request["value"].text().value_or("");
+            value = json_text(*field);
+        }
+        if (auto kept = impl.keep(*found); !kept) return answer.fail(openas::error_code::failed, kept.error());
+        const std::string undo = review ? std::format(R"({{"op":"asset.review","id":{},"reviewed":{}}})", json_text(id), before)
+                                        : std::format(R"({{"op":"asset.set","id":{},"property":{},"value":{}}})", json_text(id), json_text(property), before);
+        answer.changed(id, property, "set", value);
+        answer.undo(undo);
+        answer.data(std::format(R"({{"id":{},"property":{},"value":{},"undo":{}}})", json_text(id), json_text(property), value, undo));
+        return answer.result();
+    }
+    if (operation == "asset.remove") {
+        const auto found = impl.find(id);
+        if (!found) return missing();
+        std::error_code error;
+        fs::remove(impl.file_of(id), error);
+        if (error) return answer.fail(openas::error_code::failed, std::format("`{}` was not taken out: {}", id, error.message()));
+        const std::string undo = std::format(R"({{"op":"asset.put","description":{}}})", compact(write_description(*found)));
+        answer.changed(id, "", "remove");
+        answer.undo(undo);
+        answer.data(std::format(R"({{"id":{},"kept":{},"undo":{}}})", json_text(id), json_text(found->hash), undo));
+        return answer.result();
+    }
+    if (operation == "asset.put") {
+        auto read = read_description(request["description"].dump());
+        if (!read) return wrong(read.error());
+        if (!impl.store.has(read->hash)) return answer.fail(openas::error_code::not_found, std::format("the store has no block {}: import the file again", read->hash));
+        if (impl.find(read->id)) return answer.fail(openas::error_code::refused, std::format("an asset `{}` is here already", read->id));
+        if (auto kept = impl.keep(*read); !kept) return answer.fail(openas::error_code::failed, kept.error());
+        const std::string undo = std::format(R"({{"op":"asset.remove","id":{}}})", json_text(read->id));
+        answer.changed(read->id, "", "insert");
+        answer.undo(undo);
+        answer.data(std::format(R"({{"id":{},"undo":{}}})", json_text(read->id), undo));
+        return answer.result();
+    }
+    if (operation == "asset.references") {
+        if (!impl.find(id)) return missing();
+        // The project's texts that name it as a value: "<id>" in a document, a layout, a theme.
+        const std::string quoted = std::format("\"{}\"", id);
+        std::string out = "{\"references\":[";
+        bool comma = false;
+        std::error_code error;
+        for (auto entry = fs::recursive_directory_iterator(impl.project, fs::directory_options::skip_permission_denied, error); entry != fs::recursive_directory_iterator();
+             entry.increment(error)) {
+            if (error) break;
+            const std::string name = os::fs::utf8(entry->path().filename());
+            if (entry->is_directory() && (name.starts_with(".") || entry->path() == impl.directory())) {
+                entry.disable_recursion_pending();
+                continue;
+            }
+            if (!entry->is_regular_file() || entry->file_size(error) > 4 * 1024 * 1024) continue;
+            if (!name.ends_with(".json") && !name.ends_with(".ts") && !name.ends_with(".md") && !name.ends_with(".toml")) continue;
+            const std::string text = read_text(entry->path());
+            std::size_t line = 1, at = 0;
+            for (std::size_t found = text.find(quoted); found != std::string::npos; found = text.find(quoted, found + 1)) {
+                line += static_cast<std::size_t>(std::count(text.begin() + static_cast<std::ptrdiff_t>(at), text.begin() + static_cast<std::ptrdiff_t>(found), '\n'));
+                at = found;
+                out += std::format(R"({}{{"file":{},"line":{}}})", comma ? "," : "", json_text(os::fs::utf8(fs::relative(entry->path(), impl.project, error))), line);
+                comma = true;
+            }
+        }
+        answer.data(out + "]}");
+        return answer.result();
+    }
+    answer.fail(openas::error_code::not_found, std::format("`{}` is not one of the assets' operations", operation));
+}
+
+std::optional<meng::agent::Design::Place> Assets::place_of(const meng::agent::Request& request) const {
+    const std::string id = request["id"].text().value_or("");
+    if (id.empty() || request.op == "asset.list" || request.op == "asset.get" || request.op == "asset.references") return std::nullopt;
+    return Place{.address = id, .property = request.op == "asset.review" ? std::string("reviewed") : request["property"].text().value_or("")};
+}
+
+std::expected<std::vector<meng::agent::DesignNode>, std::string> Assets::children(std::string_view address) {
+    if (!address.empty()) {
+        if (impl_->find(address)) return std::vector<meng::agent::DesignNode>{};
+        return std::unexpected(std::format("no asset `{}` (ask `tree`)", address));
+    }
+    std::vector<meng::agent::DesignNode> out;
+    for (const Description& one : list()) out.push_back({.address = one.id, .kind = one.kind, .label = one.label.empty() ? one.id : one.label, .children = 0});
+    return out;
+}
+
+std::expected<std::vector<meng::agent::DesignProperty>, std::string> Assets::properties(std::string_view address) {
+    const auto found = impl_->find(address);
+    if (!found) return std::unexpected(std::format("no asset `{}` (ask `tree`)", address));
+    using meng::agent::ValueType;
+    auto parsed = mlibs::json::Document::parse(write_description(*found), "asset");
+    const std::string origin = parsed ? parsed->root()["asset"]["origin"].dump() : std::string("{}");
+    const auto set = [&](std::string_view property) {
+        return std::format(R"({{"op":"asset.set","id":{},"property":"{}","value":{{"$value":{{}}}}}})", json_text(found->id), property);
+    };
+    return std::vector<meng::agent::DesignProperty>{
+        {.name = "label", .type = ValueType::text, .value = json_text(found->label), .write = set("label")},
+        {.name = "kind", .type = ValueType::text, .value = json_text(found->kind)},
+        {.name = "format", .type = ValueType::text, .value = json_text(found->format)},
+        {.name = "hash", .type = ValueType::text, .value = json_text(found->hash)},
+        {.name = "bytes", .type = ValueType::integer, .value = std::to_string(found->bytes), .unit = "B"},
+        {.name = "license", .type = ValueType::text, .value = json_text(found->license), .write = set("license")},
+        {.name = "author", .type = ValueType::text, .value = json_text(found->author), .write = set("author")},
+        {.name = "rights", .type = ValueType::text, .value = json_text(found->rights), .write = set("rights")},
+        {.name = "reviewed", .type = ValueType::boolean, .value = found->reviewed ? "true" : "false",
+         .write = std::format(R"({{"op":"asset.review","id":{},"reviewed":{{"$value":{{}}}}}})", json_text(found->id))},
+        {.name = "origin", .type = ValueType::json, .value = origin},
+        {.name = "facts", .type = ValueType::json, .value = compact(found->facts)},
+    };
+}
+
+std::vector<std::string> Assets::formats() const { return {std::string(meng::agent::rgba8)}; }
+
+// The rest — the importers, the preview and the sources — in importers.cpp.
+
+}  // namespace mstudio::assets

@@ -140,6 +140,7 @@ members = [
     "modules/projects/meng/tools/cli",
     "modules/projects/mstudio",
     "modules/projects/mstudio/designer",
+    "modules/projects/mstudio/modules/assets",
     "modules/projects/mstudio/modules/editors",
     "modules/projects/mstudio/workspace",
     "modules/projects/mstudio/tools/cli",

@@ -84,7 +84,7 @@ Every layer and the four first-tier platforms together, each project under its o
 | ML12, HA1–HA3, ML1, HX6 the machine and its documents | done | mlibs.statechart (1aa22458, a2996a23); hanim.machine, bindings (d1be43d9, b5b15d52); polar form (e051c501); turns along arcs and the recipe `turn` (973c416c); `machine@1`, the subject `machine`, its design suite (HX6). Rows in hanim's STATUS |
 | OM2, OM5, OM6, MR5 (lines A and B) | done | curve editor (df664912, 57fdf011); manipulator (883a7ac5, 32b72260); palette and keymaps (89b214d7); track mattes on the CPU and the GPU (89f80065, 16144ecf) |
 | MW1–MW9 the plan's wraps in mwrap | in progress (line A) | one PR for every wrap, its pushes `[skip ci]`: each wrap verified by use in the members that need it, the PR's CI once when all are (2026-12-21); published to the index at the wrap-up |
-| OM7 signals into a machine's inputs | in progress | `omui.hanim:machine` (MachineSignals): inputs from signals, triggers from counts, bound properties published after each write and advance, a two-way property's write back |
+| OM7 signals into a machine's inputs | done | `omui.hanim:machine` (MachineSignals): inputs from signals, triggers from counts, bound properties published after each write and advance; a two-way property written by a person writes its input (and the input's signal) back, a one-way one is refused and published again (`machine_signals_test`; omui.view's tests now build its `hanim` feature, which no test built before) |
 
 ## Node records
 

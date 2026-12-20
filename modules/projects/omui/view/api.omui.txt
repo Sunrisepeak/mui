@@ -2,6 +2,7 @@
 export import :binding;
 export import :playback;
 export import :drawing;
+export import :machine;
 == omui.hanim:binding
 export import hanim;
 export import hanim.render.vector;
@@ -46,6 +47,23 @@ namespace omui::animation {
   class Drawing {
     bool record(PaintContext& ctx, hanim::Engine& engine, hanim::PlaybackRef playback, std::string_view role = "figure", std::optional<std::size_t> track = std::nullopt);
     void reset() noexcept;
+  };
+}
+== omui.hanim:machine
+export import hanim.machine;
+export import omui.view;
+namespace omui::animation {
+  class MachineSignals {
+    explicit MachineSignals(hanim::machine::Machine& machine) noexcept : machine_(&machine);
+    ~MachineSignals() = default;
+    MachineSignals(const MachineSignals&) = delete;
+    MachineSignals& operator=(const MachineSignals&) = delete;
+    void input(hanim::machine::sc::InputId input, Signal<bool> signal);
+    void input(hanim::machine::sc::InputId input, Signal<double> signal);
+    void trigger(hanim::machine::sc::InputId trigger, Signal<std::uint64_t> count);
+    void property(std::size_t binding, Signal<double> signal);
+    void advance(hanim::seconds by);
+    [[nodiscard]] const std::optional<std::string>& refused() const noexcept;
   };
 }
 == omui.hanim:playback

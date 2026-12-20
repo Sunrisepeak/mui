@@ -56,9 +56,11 @@ mlibs.i18n     = { path = "../../../content/i18n" }
 mlibs.compose  = { path = "../../../base/compose" }  # the morphs' slot (and mrender's effects and mlibs.image's decoder, read at theirs)
 mcpplibs.os      = "0.4.14"
 
-# The files of tests/view/ are one program, run a file at a time: one link of the closure for all of them.
+# The files of tests/view/ are one program, run a file at a time: one link of the closure for all of them. `hanim`:
+# the native adapter's cases (a state machine driven by signals) are among them.
 [test]
 programs = "directory"
+features = ["hanim"]
 
 [dev-dependencies]
 mlibs.text.harfbuzz = { path = "../../../content/text/harfbuzz" }  # the shaper its tests draw text with (mlibs.text's slot)
@@ -72,4 +74,5 @@ default = []
 hanim = { sources = ["src/hanim/*.cppm", "src/hanim/*.cpp"] }
 
 [feature-deps.hanim]
-sunrisepeak.hanim = { path = "../../hanim", default-features = false, features = ["engine"] }
+# `machine`: an animation state machine driven by signals (omui.hanim:machine).
+sunrisepeak.hanim = { path = "../../hanim", default-features = false, features = ["engine", "machine"] }

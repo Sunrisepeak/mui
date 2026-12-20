@@ -579,7 +579,7 @@ struct Desktop::Impl final : WindowHost {
 
     void show() {
         const mrender::DisplayList& list = runtime->display_list();
-        const std::uint64_t h = list.hash();
+        const std::uint64_t h = mrender::frame_key(list, runtime->images());  // an image changed in place draws anew
         const float scale = runtime->scale();
         const int w = static_cast<int>(std::lround(runtime->size().width * scale));
         const int hgt = static_cast<int>(std::lround(runtime->size().height * scale));

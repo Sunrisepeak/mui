@@ -30,6 +30,7 @@ void ImageStore::put(ImageRef image, std::shared_ptr<const mrender::raster::Surf
     if (revision) updates_[image.id] = Updates{revision, {}};
     else updates_.erase(image.id);
     next_ = std::max(next_, image.id + 1);
+    ++changes_;
 }
 
 bool ImageStore::update(ImageRef image, std::shared_ptr<const mrender::raster::Surface> surface, std::span<const mlibs::geom::PixelRect> changed) {
@@ -43,6 +44,7 @@ bool ImageStore::update(ImageRef image, std::shared_ptr<const mrender::raster::S
     }
     if (changed.empty()) rects.push_back({0, 0, surface->width(), surface->height()});
     it->second = std::move(surface);
+    ++changes_;
     Updates& u = updates_[image.id];
     u.recent.emplace_back(++u.revision, std::move(rects));
     while (u.recent.size() > remembered) u.recent.pop_front();
@@ -64,6 +66,11 @@ bool ImageStore::changed_since(ImageRef image, std::uint64_t revision, std::vect
     for (const auto& [at, rects] : u.recent)
         if (at > revision) out.insert(out.end(), rects.begin(), rects.end());
     return true;
+}
+
+std::uint64_t frame_key(const DisplayList& list, const ImageStore& images) noexcept {
+    // Mixed so that a change of either moves the key (the golden ratio's odd constant spreads the count's bits).
+    return list.hash() ^ (images.changes() * 0x9e3779b97f4a7c15ULL);
 }
 
 std::shared_ptr<const mrender::raster::Surface> ImageStore::shared(ImageRef image) const {

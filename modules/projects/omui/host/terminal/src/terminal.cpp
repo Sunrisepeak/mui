@@ -156,7 +156,7 @@ struct Terminal::Impl {
 
     void draw() {
         const mrender::DisplayList& list = runtime->display_list();
-        const std::uint64_t hash = list.hash();
+        const std::uint64_t hash = mrender::frame_key(list, runtime->images());  // an image changed in place draws anew
         if (have_frame && hash == drawn && frame.columns() == columns && frame.rows() == rows) return;
         mrender::cells::Options how{.grid = options.grid,
                                     .foreground = options.theme.color("text"),

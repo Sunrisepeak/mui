@@ -43,6 +43,9 @@ public:
     // The last `remembered` updates of an image are kept.
     static constexpr std::size_t remembered = 8;
     [[nodiscard]] bool changed_since(ImageRef image, std::uint64_t revision, std::vector<mlibs::geom::PixelRect>& out) const;
+    // How many times an image here changed under its id (`update`, `put`): the same display list draws other
+    // pixels after one, so a host that skips a frame whose list is unchanged checks this too (frame_key).
+    [[nodiscard]] std::uint64_t changes() const noexcept { return changes_; }
 
 private:
     struct Updates {
@@ -52,7 +55,12 @@ private:
     std::unordered_map<std::uint32_t, std::shared_ptr<const mrender::raster::Surface>> images_;
     std::unordered_map<std::uint32_t, Updates> updates_;
     std::uint32_t next_ = 1;
+    std::uint64_t changes_ = 0;
 };
+
+// What a host compares to skip drawing a frame: the display list's hash with its images' changes in place. The
+// list alone is not enough: an image updated under its id leaves every command as it was.
+[[nodiscard]] std::uint64_t frame_key(const DisplayList& list, const ImageStore& images) noexcept;
 
 // A glyph at a size, positioned relative to its origin on the baseline: the
 // bounds are in device pixels with (0, 0) at the origin. A colour glyph (an

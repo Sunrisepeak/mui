@@ -207,8 +207,11 @@ static UTest cases{"render.damage", [] {
             for (int y = 40; y < 44; ++y)
                 for (int x = 30; x < 34; ++x) next->at(x, y) = raster::Rgba8{255, 255, 255, 255};
             const std::array changed{geom::PixelRect{30, 40, 4, 4}};
+            const std::uint64_t list_before = list.hash(), key_before = render::frame_key(list, store);
             expect(store.update(image, std::shared_ptr<const raster::Surface>(next), changed)) << "updated";
             draw(list, sampling);
+            // The same commands: a host that skips a frame by the list alone would miss the change; the key does not.
+            expect(list.hash() == list_before && render::frame_key(list, store) != key_before) << "the frame key moves with an image changed in place";
             const auto spans = tracker.update(list, W, H, 1, resources);
             std::size_t rows = 0;
             for (auto r : spans) rows += static_cast<std::size_t>(r.bottom - r.top);

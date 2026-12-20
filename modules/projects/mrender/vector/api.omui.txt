@@ -287,7 +287,9 @@ namespace mrender {
     [[nodiscard]] std::uint64_t revision(ImageRef image) const noexcept;
     static constexpr std::size_t remembered = 8;
     [[nodiscard]] bool changed_since(ImageRef image, std::uint64_t revision, std::vector<mlibs::geom::PixelRect>& out) const;
+    [[nodiscard]] std::uint64_t changes() const noexcept;
   };
+  [[nodiscard]] std::uint64_t frame_key(const DisplayList& list, const ImageStore& images) noexcept;
   struct GlyphMask {
     const mrender::raster::Coverage* coverage = nullptr;
     const mrender::raster::Surface* color = nullptr;

@@ -60,7 +60,7 @@ struct Headless::Impl {
 
     void render_now() {
         const mrender::DisplayList& list = runtime->display_list();
-        const std::uint64_t h = list.hash();
+        const std::uint64_t h = mrender::frame_key(list, runtime->images());  // an image changed in place draws anew
         if (have_pixels && h == rendered) return;
         const int w = static_cast<int>(std::lround(options.size.width * options.scale));
         const int hgt = static_cast<int>(std::lround(options.size.height * options.scale));

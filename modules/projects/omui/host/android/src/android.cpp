@@ -80,7 +80,8 @@ struct AndroidHost::Impl {
         const int width = static_cast<int>(std::lround(runtime->size().width * scale));
         const int height = static_cast<int>(std::lround(runtime->size().height * scale));
         if (width <= 0 || height <= 0) return;
-        if (list.hash() == shown && frame.width() == width && frame.height() == height) return;
+        const std::uint64_t key = mrender::frame_key(list, runtime->images());  // an image changed in place draws anew
+        if (key == shown && frame.width() == width && frame.height() == height) return;
         if (frame.width() != width || frame.height() != height) frame = mrender::raster::Surface(width, height);
         const mrender::FrameLayer ui_layer{.name = "ui", .list = &list, .resources = {&runtime->images(), glyphs.get()}, .scale = scale};
         mrender::FrameOptions how;
@@ -91,7 +92,7 @@ struct AndroidHost::Impl {
         const std::size_t stride = height > 1 ? static_cast<std::size_t>(reinterpret_cast<const std::uint8_t*>(frame.row(1)) - first)
                                               : static_cast<std::size_t>(width) * 4;
         if (native::present(first, width, height, stride)) {
-            shown = list.hash();
+            shown = key;
             ++frames_shown;
         }
     }

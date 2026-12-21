@@ -5,6 +5,7 @@ Plugins of the workbench written in the plugin framework (the design 2026-12-20 
 | Plugin | |
 |---|---|
 | [animation](animation) | `animation.timeline`: the animation designer — a timeline's clips, each start and length dragged or typed, what plays at the area's moment; every clip's keys on a dope sheet, the chosen clip's curves and properties; written live by an agent through the plugin's design |
+| [formula](formula) | `formula.designer`: the formula designer — a formula as its LaTeX source and its tree of terms, each editing the other (a term's LaTeX written in place), the picture following; a derivation laid out as steps the program morphs between by structure |
 | [machine](machine) | `machine.designer`: the state machine designer — a machine's states and transitions as a graph, the active ones at the area's moment, its inputs tried live into the trial, each edit the machine's own request |
 | [scene](scene) | `scene.designer`: the 3D designer — a world in omui.ui.viewport, its nodes moved, turned and sized by their handles (the kernel's `place`), new boxes, spheres and cylinders added by the world's own kind, a node painted, the camera aimed at it |
 | [skeleton](skeleton) | `skeleton.designer`: the skeleton designer — a rig's bones as a tree, a bone added at another's tip, turned and taken out, a bone's weight painted on a mesh at the bind pose (`rig.paint`), each the rig's own request |

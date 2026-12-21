@@ -191,6 +191,8 @@ bool Depth::hides(Point pixel, float z) const noexcept {
         return values[static_cast<std::size_t>(row) * static_cast<std::size_t>(width) + static_cast<std::size_t>(column)];
     };
     const float here = at(x, y);
+    // Nothing drawn there (the far end), and the point not past it: nothing is nearer, whatever the neighbours' slope.
+    if (!reversed ? (here >= 1.0f && z <= 1.0f) : (here <= 0.0f && z >= 0.0f)) return false;
     // How much the surface's depth changes in a pixel there: a line on the surface is within it, whatever the slant.
     const float slope = std::max(std::max(std::abs(at(x + 1, y) - here), std::abs(at(x - 1, y) - here)),
                                  std::max(std::abs(at(x, y + 1) - here), std::abs(at(x, y - 1) - here)));
@@ -249,6 +251,117 @@ void grid(mrender::DisplayList& list, const View& view, Viewport viewport, const
     list.end_node();
 }
 
+// ---- the grid as pixels --------------------------------------------------------------------------------------------
+
+namespace {
+
+float row_dot(const Mat4& matrix, int row, float x, float y, float z, float w) noexcept {
+    return matrix.at(0, row) * x + matrix.at(1, row) * y + matrix.at(2, row) * z + matrix.at(3, row) * w;
+}
+
+// The ground under a pixel: where its ray meets the plane (`ok`: it does, in front of the eye), the place there in
+// cells along the two in-plane axes, and the point itself.
+struct Ground {
+    bool  ok = false;
+    float u = 0, v = 0;
+    Vec3  point;
+};
+
+struct GroundView {
+    Mat4  unproject, camera, both;
+    Vec3  eye, origin, first, second, up;
+    float spacing = 1, width = 0, height = 0;
+};
+
+// The way the pixel's ray goes in the world: the point of its line in the eye's space (the eye is the origin there, so
+// the point is the way), turned to look down −z, then to the world's axes (as the device's shader does).
+Vec3 way_of(const GroundView& at, float x, float y) noexcept {
+    const float wx = row_dot(at.unproject, 0, x, y, 0.5f, 1.0f), wy = row_dot(at.unproject, 1, x, y, 0.5f, 1.0f), wz = row_dot(at.unproject, 2, x, y, 0.5f, 1.0f), ww = row_dot(at.unproject, 3, x, y, 0.5f, 1.0f);
+    Vec3 inside{wx / ww, wy / ww, wz / ww};
+    if (inside.z > 0) inside = -inside;
+    const Vec3 normal = mlibs::math::normalized(inside);
+    return {at.camera.at(0, 0) * normal.x + at.camera.at(1, 0) * normal.y + at.camera.at(2, 0) * normal.z,
+            at.camera.at(0, 1) * normal.x + at.camera.at(1, 1) * normal.y + at.camera.at(2, 1) * normal.z,
+            at.camera.at(0, 2) * normal.x + at.camera.at(1, 2) * normal.y + at.camera.at(2, 2) * normal.z};
+}
+
+Ground ground_at(const GroundView& at, float pixel_x, float pixel_y) noexcept {
+    const float x = pixel_x / at.width * 2.0f - 1.0f, y = 1.0f - pixel_y / at.height * 2.0f;
+    const Vec3 along = way_of(at, x, y);
+    const float across = mlibs::math::dot(along, at.up);
+    if (!(std::abs(across) > 1e-6f)) return {};
+    const float reach = mlibs::math::dot(at.origin - at.eye, at.up) / across;
+    if (!(reach > 0) || !std::isfinite(reach)) return {};
+    const Vec3 point = at.eye + along * reach, relative = point - at.origin;
+    return {true, mlibs::math::dot(relative, at.first) / at.spacing, mlibs::math::dot(relative, at.second) / at.spacing, point};
+}
+
+}  // namespace
+
+void paint_grid(std::span<std::uint8_t> rgba, int width, int height, const View& view, const Grid& grid, const Depth& depth) {
+    if (width <= 0 || height <= 0 || rgba.size() < static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4) return;
+    if (!(grid.spacing > 0) || grid.half_cells < 1) return;
+    const Vec3 up = mlibs::math::normalized(grid.up);
+    if (up == Vec3{}) return;
+    const auto unproject = mlibs::math::inverse(view.projection);
+    const auto camera = mlibs::math::inverse(view.view);
+    if (!unproject || !camera) return;
+    const Vec3 reference = std::abs(up.x) < 0.9f ? Vec3{1, 0, 0} : Vec3{0, 0, 1};
+    const Vec3 first = mlibs::math::normalized(reference - up * mlibs::math::dot(up, reference));
+    const Vec3 second = mlibs::math::cross(first, up);
+    const float extent = static_cast<float>(grid.half_cells) * grid.spacing;
+    const float reach = grid.reach > 0 ? grid.reach : 2 * extent;
+    const GroundView at{*unproject, *camera, view.projection * view.view, eye_of(view), grid.origin, first, second, up, grid.spacing, static_cast<float>(width), static_cast<float>(height)};
+    const float half = static_cast<float>(grid.half_cells);
+    // One direction's cover and colour at a pixel: the distance in pixels to the nearest line along `place`, a line `width` across.
+    struct Layer {
+        float cover = 0;
+        Color colour;
+    };
+    const auto layer = [&](float place, float step, float other, bool second_direction) {
+        Layer out;
+        const float index = std::round(place);
+        if (std::abs(index) > half || std::abs(other) > half) return out;
+        const float pixels = std::abs(place - index) / std::max(step, 1e-9f);
+        out.cover = std::clamp(grid.width * 0.5f + 0.5f - pixels, 0.0f, 1.0f);
+        const int line = static_cast<int>(index);
+        out.colour = grid.minor;
+        if (line == 0) out.colour = second_direction ? grid.axis_second : grid.axis_first;
+        else if (grid.major_every > 0 && line % grid.major_every == 0) out.colour = grid.major;
+        return out;
+    };
+    for (int row = 0; row < height; ++row) {
+        for (int column = 0; column < width; ++column) {
+            const float centre_x = static_cast<float>(column) + 0.5f, centre_y = static_cast<float>(row) + 0.5f;
+            const Ground here = ground_at(at, centre_x, centre_y);
+            if (!here.ok || std::abs(here.u) > half + 1 || std::abs(here.v) > half + 1) continue;
+            const float fade = std::clamp(1.0f - mlibs::math::length(here.point - at.eye) / reach, 0.0f, 1.0f);
+            if (fade <= 0.01f) continue;
+            const Ground right = ground_at(at, centre_x + 1.0f, centre_y), below = ground_at(at, centre_x, centre_y + 1.0f);
+            if (!right.ok || !below.ok) continue;
+            // Direction 0's lines lie along the first axis at whole values of the second coordinate; direction 1's the other way.
+            const float step_u = std::abs(right.u - here.u) + std::abs(below.u - here.u), step_v = std::abs(right.v - here.v) + std::abs(below.v - here.v);
+            const Layer along_first = layer(here.v, step_v, here.u, false), along_second = layer(here.u, step_u, here.v, true);
+            if (along_first.cover <= 0 && along_second.cover <= 0) continue;
+            if (!depth.empty()) {
+                const float clip_w = row_dot(at.both, 3, here.point.x, here.point.y, here.point.z, 1.0f);
+                if (clip_w > 0 && depth.hides({centre_x, centre_y}, row_dot(at.both, 2, here.point.x, here.point.y, here.point.z, 1.0f) / clip_w)) continue;
+            }
+            // Over, in the order the list draws them: the first direction, then the second.
+            const float alpha_first = along_first.colour.a * fade * along_first.cover, alpha_second = along_second.colour.a * fade * along_second.cover;
+            const float red = along_second.colour.r * alpha_second + along_first.colour.r * alpha_first * (1.0f - alpha_second);
+            const float green = along_second.colour.g * alpha_second + along_first.colour.g * alpha_first * (1.0f - alpha_second);
+            const float blue = along_second.colour.b * alpha_second + along_first.colour.b * alpha_first * (1.0f - alpha_second);
+            const float alpha = alpha_second + alpha_first * (1.0f - alpha_second);
+            std::uint8_t* pixel = rgba.data() + (static_cast<std::size_t>(row) * static_cast<std::size_t>(width) + static_cast<std::size_t>(column)) * 4;
+            const float under = 1.0f - alpha;
+            pixel[0] = static_cast<std::uint8_t>(std::clamp(std::lround(red * 255.0f + static_cast<float>(pixel[0]) * under), 0l, 255l));
+            pixel[1] = static_cast<std::uint8_t>(std::clamp(std::lround(green * 255.0f + static_cast<float>(pixel[1]) * under), 0l, 255l));
+            pixel[2] = static_cast<std::uint8_t>(std::clamp(std::lround(blue * 255.0f + static_cast<float>(pixel[2]) * under), 0l, 255l));
+        }
+    }
+}
+
 void outline_box(mrender::DisplayList& list, const View& view, Viewport viewport, const Mat4& world, const Box3& bounds,
                  const LineStyle& style, const Depth& depth, std::uint32_t node) {
     if (bounds.empty()) return;
@@ -264,17 +377,21 @@ void outline_box(mrender::DisplayList& list, const View& view, Viewport viewport
 }
 
 void outline_mask(mrender::DisplayList& list, int width, int height, std::span<const std::uint8_t> mask, const Color& colour,
-                  float stroke_width, std::uint32_t node) {
+                  float stroke_width, std::uint32_t node, Window window) {
     if (width <= 0 || height <= 0 || mask.size() < static_cast<std::size_t>(width) * static_cast<std::size_t>(height)) return;
+    if (window.width <= 0 || window.height <= 0) window = {0, 0, width, height};
+    // The window's rows and columns; an edge is between a pixel and its neighbour, so one more row and column close it.
+    const int first_row = std::max(window.y, 0), last_row = std::min(window.y + window.height, height);
+    const int first_column = std::max(window.x, 0), last_column = std::min(window.x + window.width, width);
     const auto marked = [&](int x, int y) {
         return x >= 0 && y >= 0 && x < width && y < height && mask[static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x)] != 0;
     };
     mrender::Path path;
     // The edges between rows: where a pixel is in and the one above it is not, or the reverse.
-    for (int row = 0; row <= height; ++row) {
+    for (int row = first_row; row <= last_row; ++row) {
         int run = -1;
-        for (int column = 0; column <= width; ++column) {
-            const bool edge = column < width && marked(column, row) != marked(column, row - 1);
+        for (int column = first_column; column <= last_column; ++column) {
+            const bool edge = column < last_column && column < width && marked(column, row) != marked(column, row - 1);
             if (edge && run < 0) run = column;
             if (!edge && run >= 0) {
                 path.move_to({static_cast<float>(run), static_cast<float>(row)}).line_to({static_cast<float>(column), static_cast<float>(row)});
@@ -282,10 +399,10 @@ void outline_mask(mrender::DisplayList& list, int width, int height, std::span<c
             }
         }
     }
-    for (int column = 0; column <= width; ++column) {
+    for (int column = first_column; column <= last_column; ++column) {
         int run = -1;
-        for (int row = 0; row <= height; ++row) {
-            const bool edge = row < height && marked(column, row) != marked(column - 1, row);
+        for (int row = first_row; row <= last_row; ++row) {
+            const bool edge = row < last_row && row < height && marked(column, row) != marked(column - 1, row);
             if (edge && run < 0) run = row;
             if (!edge && run >= 0) {
                 path.move_to({static_cast<float>(column), static_cast<float>(run)}).line_to({static_cast<float>(column), static_cast<float>(row)});

@@ -49,7 +49,10 @@ engine = { implies = ["program"], sources = ["src/engine/*.cppm", "src/engine/*.
 timeline = { sources = ["src/timeline/*.cppm", "src/timeline/*.cpp"] }
 # Animation state machines (module hanim.machine, D-358): mlibs.statechart's charts whose states play what hanim plays,
 # handed over by eased crossfades; seekable. Not a default: what a consumer of the engine alone links stays what it was.
-machine = { sources = ["src/machine/*.cppm", "src/machine/*.cpp"] }
+# `machine-kernel` is the machines alone (a skeleton's states run on it: nothing of documents in its closure); `machine`
+# adds the documents (machine@1), read through mlibs.json and checked by mlibs.xdef.
+machine-kernel = { sources = ["src/machine/machine.cppm", "src/machine/machine.cpp"] }
+machine = { implies = ["machine-kernel"], sources = ["src/machine/file.cpp"] }
 # The engine as an agent's subject (D-174, D-327): the operations' catalog (module hanim.control, generated from
 # hanim.ops.xdef.ts) and the stage among a process's subjects (module hanim.agent). What a consumer of the engine
 # alone links stays what it was.
@@ -59,6 +62,9 @@ agent = { implies = ["engine"], sources = ["src/agent/*.cppm", "src/agent/*.cpp"
 [feature-deps.engine]
 mlibs.dynamics   = { path = "../../base/dynamics" }
 mlibs.simulation = { path = "../../base/simulation" }
+
+[feature-deps.machine-kernel]
+mlibs.statechart = { path = "../../base/statechart" }
 
 [feature-deps.machine]
 mlibs.statechart = { path = "../../base/statechart", features = ["json"] }  # a machine document's chart, its section read

@@ -230,6 +230,15 @@ rhi::Result<Pass> Pass::make(rhi::Device& device, bool reversed_depth, bool ligh
     // put on another by three corners: a layer under the ones laid before it, and all of them over the frame.
     const std::array<rhi::MoreTarget, 1> and_deep{rhi::MoreTarget{rhi::Format::r32_float, rhi::Blend::replace()}};
     rhi::Result<rhi::GraphicsPipeline> through = rhi::GraphicsPipeline{}, deep = rhi::GraphicsPipeline{}, under = rhi::GraphicsPipeline{}, laid = rhi::GraphicsPipeline{};
+    // How deep what stops the eye is, as the reference has it (`record_depth`).
+    auto depth_only = device.create(rhi::GraphicsPipelineDesc{.vertex = &shaders::ids::ids_vs,
+                                                              .fragment = &shaders::ids::depth_fs,
+                                                              .vertex_buffers = layout,
+                                                              .target = rhi::Format::r32_float,
+                                                              .blend = rhi::Blend::replace(),
+                                                              .depth_target = rhi::Format::d32_float,
+                                                              .depth = {.test = true, .write = true, .compare = reversed_depth ? rhi::Compare::greater : rhi::Compare::less},
+                                                              .label = "mrender.mesh.depth"});
     if (light && device.caps().max_color_targets >= 2) {
         through = device.create(rhi::GraphicsPipelineDesc{.vertex = &shaders::mesh::mesh_vs,
                                                           .fragment = &shaders::mesh::mesh_fs,
@@ -315,6 +324,7 @@ rhi::Result<Pass> Pass::make(rhi::Device& device, bool reversed_depth, bool ligh
     if (surface) pass.surface_pipeline_ = *surface;
     if (through) pass.through_pipeline_ = *through;
     if (deep) pass.deep_pipeline_ = *deep;
+    if (depth_only) pass.depth_pipeline_ = *depth_only;
     if (under) pass.under_pipeline_ = *under;
     if (laid) pass.laid_pipeline_ = *laid;
     if (drawn) pass.behind_.drawn = *drawn;
@@ -336,6 +346,7 @@ rhi::Result<Pass> Pass::make(rhi::Device& device, bool reversed_depth, bool ligh
     if (!surface) return std::unexpected(surface.error());
     if (!through) return std::unexpected(through.error());
     if (!deep) return std::unexpected(deep.error());
+    if (!depth_only) return std::unexpected(depth_only.error());
     if (!under) return std::unexpected(under.error());
     if (!laid) return std::unexpected(laid.error());
     if (!drawn) return std::unexpected(drawn.error());
@@ -392,6 +403,7 @@ void Pass::release() noexcept {
     if (surface_pipeline_) device_->destroy(surface_pipeline_);
     if (through_pipeline_) device_->destroy(through_pipeline_);
     if (deep_pipeline_) device_->destroy(deep_pipeline_);
+    if (depth_pipeline_) device_->destroy(depth_pipeline_);
     if (under_pipeline_) device_->destroy(under_pipeline_);
     if (laid_pipeline_) device_->destroy(laid_pipeline_);
     if (nearest_) device_->destroy(nearest_);
@@ -1392,6 +1404,10 @@ void Pass::record_ids(rhi::CommandList& list, const scene::Scene& scene, const s
                       std::uint32_t height) {
     who_pass(list, scene, extracted, view, ids, depth, width, height, ids_pipeline_, false, {0, 0});
 }
+void Pass::record_depth(rhi::CommandList& list, const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, rhi::Texture deep, rhi::Texture depth, std::uint32_t width,
+                        std::uint32_t height) {
+    who_pass(list, scene, extracted, view, deep, depth, width, height, depth_pipeline_, false, {0, 0}, Which::all, reversed_ ? 0.0f : 1.0f);
+}
 void Pass::record_who(rhi::CommandList& list, const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, rhi::Texture who, rhi::Texture depth, std::uint32_t width,
                       std::uint32_t height, const Options& options) {
     who_pass(list, scene, extracted, view, who, depth, width, height, who_pipeline_, true, options.jitter);
@@ -1401,7 +1417,7 @@ void Pass::record_surface(rhi::CommandList& list, const scene::Scene& scene, con
     who_pass(list, scene, extracted, view, surface, depth, width, height, surface_pipeline_, false, options.jitter);
 }
 void Pass::who_pass(rhi::CommandList& list, const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, rhi::Texture ids, rhi::Texture depth, std::uint32_t width,
-                    std::uint32_t height, rhi::GraphicsPipeline pipeline, bool by_instance, math::Vec2 jitter, Which which) {
+                    std::uint32_t height, rhi::GraphicsPipeline pipeline, bool by_instance, math::Vec2 jitter, Which which, float cleared) {
     struct Who {
         Row           eye;
         std::uint32_t number = 0, spare[3]{};
@@ -1412,7 +1428,7 @@ void Pass::who_pass(rhi::CommandList& list, const scene::Scene& scene, const sce
     const Vec3 eye = camera ? math::point(*camera, {0, 0, 0}) : Vec3{};
     const std::span<const scene::Instance> instances = scene.instances();
     const mlibs::geom::Frustum frustum = mlibs::geom::Frustum::of(clip);
-    list.begin_render({ids, rhi::LoadOp::clear, {0, 0, 0, 0}}, {depth, rhi::LoadOp::clear, reversed_ ? 0.0f : 1.0f});
+    list.begin_render({ids, rhi::LoadOp::clear, {cleared, 0, 0, 0}}, {depth, rhi::LoadOp::clear, reversed_ ? 0.0f : 1.0f});
     list.set_viewport(0, 0, static_cast<float>(width), static_cast<float>(height));
     list.set_pipeline(pipeline);
     for (std::uint32_t number = 0; number < extracted.draws.size(); ++number) {

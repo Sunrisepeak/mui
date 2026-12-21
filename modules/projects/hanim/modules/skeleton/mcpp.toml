@@ -30,7 +30,7 @@ sources  = ["src/*.cppm", "src/*.cpp", "src/native/*.cpp"]
 cxxflags = ["-fno-fast-math", "-ffp-contract=off"]
 
 [dependencies]
-sunrisepeak.hanim         = { path = "../..", default-features = false }
+sunrisepeak.hanim         = { path = "../..", default-features = false, features = ["machine-kernel"] }  # the states run on hanim's machine over mlibs.statechart
 mlibs.math         = { path = "../../../../base/math" }
 mlibs.utils        = { path = "../../../../base/utils" }
 # Whether the target can start threads (the Web cannot): step_all's workers.

@@ -8,7 +8,7 @@
 //     auto skeleton = Skeleton::make({{"hips", -1, rest_hips}, {"spine", 0, rest_spine}});
 //     auto rig = std::make_shared<Rig>(Rig{*skeleton, {walk, run}});
 //     rig->clips[0].compress(rig->skeleton);                     // ACL, 0.1 mm at 3 cm from each joint
-//     Character hero(rig, StateMachine(machine));
+//     Character hero(rig, MachineStage(machine, *compile(*machine, *rig)));
 //     hero.stage.set("speed", 3.2f);                             // the machine fades from walk to run
 //     hero.step(1.0f / 60);
 //     draw(hero.player.skin());                                  // joint world × inverse bind, one a joint
@@ -23,6 +23,7 @@ export import mlibs.math;
 export import hanim.core;
 export import :flat;
 import mcpplibs.os;
+import hanim.machine;
 
 export namespace hanim::skeleton {
 
@@ -363,11 +364,18 @@ struct Machine {
     [[nodiscard]] std::optional<std::uint32_t> parameter(std::string_view name) const noexcept;
 };
 
-// The state machine as a stage: one state plays; a transition fades the next one in over its time and the ones
-// before out, keeping their shares (a fade interrupted carries on from where it was, no jump).
-class StateMachine {
+// A machine ready for a rig (`compile`): its chart (mlibs.statechart's, states in a tree under the root) and what its
+// states play, on hanim's machine; made once and shared by the characters that run it.
+struct Compiled;
+[[nodiscard]] std::expected<std::shared_ptr<const Compiled>, Error> compile(const Machine& machine, const Rig& rig);
+
+// The machine as a stage, run on hanim's machine over mlibs.statechart: one state plays; a transition fades the next
+// one in over its time and the ones before out, nested (a fade interrupted carries on from the mix as it was
+// going: no jump). A transition is taken as soon as its conditions hold — at the write that makes them hold, or at the
+// instant a clip's end falls due — and a chain of them in one instant is taken in that instant.
+class MachineStage {
 public:
-    explicit StateMachine(std::shared_ptr<const Machine> machine);
+    MachineStage(std::shared_ptr<const Machine> machine, std::shared_ptr<const Compiled> compiled);
 
     void advance(const Rig& rig, float seconds, Choice& choice);
     void save(Image& image) const;
@@ -379,10 +387,10 @@ public:
     std::expected<void, Error> go(std::string_view state, float fade = 0.2f);
 
     [[nodiscard]] const Machine& machine() const noexcept { return *machine_; }
-    [[nodiscard]] std::uint32_t current() const noexcept { return sources_[target_].state; }
+    [[nodiscard]] std::uint32_t current() const noexcept;
     [[nodiscard]] std::span<const float> parameters() const noexcept { return values_; }
     // Seconds the current state has played, and how far its fade in is (1: done).
-    [[nodiscard]] float played() const noexcept { return sources_[target_].played; }
+    [[nodiscard]] float played() const noexcept;
     [[nodiscard]] float faded() const noexcept;
     // The last transition taken (its index; any_state: none yet, or `go`), and the step count when.
     struct Taken {
@@ -390,24 +398,30 @@ public:
         std::uint64_t step = 0;
     };
     [[nodiscard]] const Taken& last() const noexcept { return last_; }
+    // The machine under it, for what it knows (its run, the sources and their weights, its digest).
+    [[nodiscard]] const hanim::machine::Machine& running() const noexcept { return *run_; }
 
 private:
-    struct Source {
+    // A source of the last step: whose it was and how long it had played, for what a lap and a step back are.
+    struct Seen {
         std::uint32_t state = 0;
-        float         time = 0, before = 0, played = 0;
-        std::uint32_t laps = 0;
-        float         share = 0;  // of the weight that is not the target's, when the fade began
+        std::int64_t  entered = 0;
+        double        elapsed = 0;
+        float         time = 0;
     };
-    void start(std::uint32_t state, float fade, Ease ease);
+    // What the writes and the time since took: the last of them is `last_`, a trigger's condition is cleared.
+    void took(std::uint64_t step);
+    // A parameter's value into the machine's input.
+    void write(std::uint32_t parameter, float value);
 
-    std::shared_ptr<const Machine> machine_;
-    std::vector<float>             values_;
-    std::array<Source, Choice::most> sources_{};
-    std::uint32_t                  count_ = 0, target_ = 0;
-    float                          fade_ = 0, elapsed_ = 0;
-    Ease                           ease_ = ease::smoothstep;
-    std::uint64_t                  steps_ = 0;
-    Taken                          last_;
+    std::shared_ptr<const Machine>           machine_;
+    std::shared_ptr<const Compiled>          compiled_;
+    std::optional<hanim::machine::Machine>   run_;
+    std::vector<float>                       values_;
+    std::array<Seen, Choice::most>           seen_{};
+    std::uint32_t                            seen_count_ = 0;
+    std::uint64_t                            steps_ = 0;
+    Taken                                    last_;
 };
 
 // A character: a stage and a player.
@@ -427,7 +441,7 @@ struct Actor {
     }
     [[nodiscard]] bool restore(Reading& reading) { return stage.restore(reading) && player.restore(reading); }
 };
-using Character = Actor<StateMachine>;
+using Character = Actor<MachineStage>;
 
 // Every actor stepped, on `workers` threads (0 or 1, or the Web, built without threads: this one): each actor is
 // its own, so the bits are the same for any number.
@@ -460,6 +474,8 @@ public:
     [[nodiscard]] std::span<const Character> characters() const noexcept { return characters_; }
     [[nodiscard]] const std::shared_ptr<const Rig>& rig() const noexcept { return rig_; }
     [[nodiscard]] const std::shared_ptr<const Machine>& machine() const noexcept { return machine_; }
+    // Why the machine did not run on this rig (`compile` refused it: its characters hold still), or nothing.
+    [[nodiscard]] const std::optional<Error>& refused() const noexcept { return refused_; }
 
     [[nodiscard]] std::vector<std::uint8_t> save() const;
     [[nodiscard]] std::expected<void, Error> restore(std::span<const std::uint8_t> image);
@@ -468,6 +484,8 @@ public:
 private:
     std::shared_ptr<const Rig>     rig_;
     std::shared_ptr<const Machine> machine_;
+    std::shared_ptr<const Compiled> compiled_;
+    std::optional<Error>           refused_;
     float                          step_;
     unsigned                       workers_;
     std::uint64_t                  steps_ = 0;

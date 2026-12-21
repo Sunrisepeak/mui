@@ -1,0 +1,7 @@
+// The pass's shader (shaders/grid.slang) becomes the partition mrender.overlay.gpu:grid_shaders, for the formats
+// this build's target takes.
+import std;
+import mcpp;
+import mlibs.shader.rules;
+
+int main() { return mlibs::shader::rules::shaders({.module = "mrender.overlay.gpu", .ns = "mrender::overlay::gpu::shaders"}) ? 0 : 1; }

@@ -153,13 +153,6 @@
       "paths": [
         "mlibs:modules/base/statechart/"
       ],
-      "allow": [
-        {
-          "path": "hanim:modules/skeleton/src/",
-          "why": "the skeleton's animation states predate the general machine",
-          "until": "the skeleton's states run on hanim's machine over mlibs.statechart"
-        }
-      ],
       "pattern": "\\b(class|struct)\\s+\\w*(StateMachine|Statechart)\\b",
       "pattern_doc": "A type named a state machine or statechart.",
       "sample": {

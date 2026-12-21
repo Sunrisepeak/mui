@@ -118,20 +118,80 @@ std::expected<void, Error> check(const Description& description) {
     return {};
 }
 
-std::expected<Machine, Error> Machine::start(std::shared_ptr<const Description> description, sc::Retention retention) {
+std::expected<Machine, Error> Machine::start(std::shared_ptr<const Description> description, sc::Retention retention, bool seekable) {
     if (!description) return std::unexpected(Error{Errc::table, "no description"});
     if (auto checked = check(*description); !checked) return std::unexpected(std::move(checked.error()));
-    return Machine(std::move(description), retention);
+    return Machine(std::move(description), retention, seekable);
 }
 
-Machine::Machine(std::shared_ptr<const Description> description, sc::Retention retention)
-    : description_(std::move(description)), recording_(description_->chart, retention) {
+Machine::Machine(std::shared_ptr<const Description> description, sc::Retention retention, bool seekable)
+    : description_(std::move(description)), recording_(description_->chart, retention), seekable_(seekable) {
     if (description_->layers.empty()) layers_.push_back({.state = sc::root});
     for (const sc::StateId layer : description_->layers) layers_.push_back({.state = layer});
     sources_.reserve(layers_.size() * most);
     enter_initial();
     marks_.push_back({.at = 0, .changes = 0, .layers = layers_});
     sample();
+}
+
+Machine::Machine(std::shared_ptr<const Description> description, sc::Retention retention, bool seekable, const sc::Run& from, const Image& image)
+    : description_(std::move(description)), recording_(description_->chart, retention, from), now_(image.now), seekable_(seekable) {
+    for (std::size_t index = 0; index < image.layers.size(); ++index) {
+        Layer layer{.state = index < description_->layers.size() ? description_->layers[index] : sc::root};
+        if (description_->layers.empty()) layer.state = sc::root;
+        for (const Fade& fade : image.layers[index])
+            if (layer.count < most) layer.entries[layer.count++] = {.state = fade.state, .at = fade.at, .fade = fade.fade, .ease = fade.ease};
+        layers_.push_back(layer);
+    }
+    sources_.reserve(layers_.size() * most);
+    marks_.push_back({.at = now_, .changes = 0, .layers = layers_});
+    sample();
+}
+
+std::expected<Machine, Error> Machine::resume(std::shared_ptr<const Description> description, const Image& image, sc::Retention retention, bool seekable) {
+    if (!description) return std::unexpected(Error{Errc::table, "no description"});
+    if (auto checked = check(*description); !checked) return std::unexpected(std::move(checked.error()));
+    const std::size_t layers = std::max<std::size_t>(1, description->layers.size());
+    if (image.layers.size() != layers) return std::unexpected(Error{Errc::table, std::format("an image of {} layers for a description of {}", image.layers.size(), layers)});
+    sc::Run from(description->chart, image.now);
+    if (image.run.now != image.now || !from.restore(image.run)) return std::unexpected(Error{Errc::table, "an image of another chart's tables"});
+    for (const auto& entries : image.layers)
+        for (const Fade& fade : entries)
+            if (fade.state.index >= description->chart.states() || fade.fade < 0) return std::unexpected(Error{Errc::table, "an image's entry of a state the chart has not"});
+    return Machine(std::move(description), retention, seekable, from, image);
+}
+
+Image Machine::image() const {
+    Image out{.run = run().image(), .layers = {}, .now = now_};
+    for (const Layer& layer : layers_) {
+        std::vector<Fade>& entries = out.layers.emplace_back();
+        for (std::size_t index = 0; index < layer.count; ++index) entries.push_back({layer.entries[index].state, layer.entries[index].at, layer.entries[index].fade, layer.entries[index].ease});
+    }
+    return out;
+}
+
+std::optional<Head> Machine::head(std::size_t layer) const noexcept {
+    if (layer >= layers_.size() || layers_[layer].count == 0) return std::nullopt;
+    const Entry& entry = layers_[layer].entries[layers_[layer].count - 1];
+    const double progress = layers_[layer].count == 1 ? 1.0 : this->progress(entry, now_);
+    return Head{.state = entry.state, .at = entry.at, .progress = progress, .eased = layers_[layer].count == 1 ? 1.0 : entry.ease(progress)};
+}
+
+sc::Flicks Machine::fade_of(const Blend& blend, sc::Flicks at) const noexcept {
+    double fade = blend.fade.count();
+    if (blend.fade_input) {
+        // The input's value at the instant: its last write at or before it (the run's present value when none is kept).
+        const auto changes = recording_.changes();
+        std::optional<double> given;
+        for (std::size_t index = changes.size(); index-- > 0;)
+            if (changes[index].kind == sc::Change::Kind::set && changes[index].index == blend.fade_input->index && changes[index].at <= at) {
+                given = changes[index].value;
+                break;
+            }
+        const double value = given ? *given : run().value(*blend.fade_input);
+        if (std::isfinite(value) && value >= 0) fade = value;
+    }
+    return mlibs::time::from_seconds(fade);
 }
 
 void Machine::enter_initial() {
@@ -183,7 +243,7 @@ void Machine::take(std::span<const sc::Taken> taken) {
             if (layer.count - keep_from == most) ++keep_from;
             std::copy(layer.entries.begin() + static_cast<std::ptrdiff_t>(keep_from), layer.entries.begin() + layer.count, layer.entries.begin());
             layer.count = static_cast<std::uint8_t>(layer.count - keep_from);
-            const sc::Flicks fade = mlibs::time::from_seconds(blend.fade.count());
+            const sc::Flicks fade = fade_of(blend, one.at);
             layer.entries[layer.count++] = {.state = child, .at = one.at, .fade = fade, .ease = blend.ease};
             if (fade <= 0) {  // a cut: the new entry alone
                 layer.entries[0] = layer.entries[layer.count - 1];
@@ -218,7 +278,8 @@ void Machine::sample() {
                     time = std::clamp(time, 0.0, length);
                 }
             }
-            sources_.push_back({.layer = static_cast<std::uint16_t>(index), .state = entry.state, .source = play.source, .time = seconds{time}, .weight = weight});
+            sources_.push_back({.layer = static_cast<std::uint16_t>(index), .state = entry.state, .source = play.source, .time = seconds{time}, .weight = weight,
+                                .elapsed = seconds{mlibs::time::to_seconds(now_ - entry.at) * play.speed}, .entered = entry.at});
         }
         // Oldest first, as the entries are.
         std::reverse(sources_.begin() + static_cast<std::ptrdiff_t>(begin), sources_.end());
@@ -245,9 +306,16 @@ std::expected<void, sc::Error> Machine::fire(sc::InputId trigger) { return writt
 
 std::expected<void, sc::Error> Machine::send(sc::EventId event) { return written(recording_.send(now_, event)); }
 
-void Machine::advance(seconds by) {
-    if (writes_ - marks_.back().changes >= mark_every) marks_.push_back({.at = now_, .changes = writes_, .layers = layers_});
-    const sc::Flicks to = now_ + mlibs::time::from_seconds(by.count());
+void Machine::advance(seconds by) { advance_to(now_ + mlibs::time::from_seconds(by.count())); }
+
+void Machine::advance_to(sc::Flicks to) {
+    if (seekable_ && writes_ - marks_.back().changes >= mark_every) {
+        marks_.push_back({.at = now_, .changes = writes_, .layers = layers_});
+        // A mark older than the earliest instant kept is no use (a seek cannot start from it) but for the newest of them, which a seek to the earliest does.
+        std::size_t useless = 0;
+        while (useless + 1 < marks_.size() && marks_[useless + 1].at <= recording_.earliest()) ++useless;
+        if (useless > 0) marks_.erase(marks_.begin(), marks_.begin() + static_cast<std::ptrdiff_t>(useless));
+    }
     if (to <= now_) return;
     if (!recording_.seek(to)) return;  // not reached: nothing kept there (it is after the earliest kept, so this does not happen)
     take(recording_.run().taken());

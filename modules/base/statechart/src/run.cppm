@@ -76,6 +76,18 @@ public:
     // The same state (what `digest` covers), the taken list aside.
     [[nodiscard]] bool same(const Run& other) const noexcept;
 
+    // The run's state as plain data (what `digest` covers): kept outside the process, and started again from. An
+    // image of another chart's size is refused by `restore`; the taken list is not part of it.
+    struct Image {
+        Flicks                    now = 0;
+        std::vector<std::uint8_t> active;   // by state
+        std::vector<Flicks>       entered;  // by state
+        std::vector<double>       values;   // by input
+    };
+    [[nodiscard]] Image image() const;
+    // The run as `image` says: its tables the chart's size (else false and nothing changed). No allocation; the taken list is cleared.
+    bool restore(const Image& image) noexcept;
+
 private:
     void reserve();
     [[nodiscard]] bool holds(const Condition& condition) const noexcept;

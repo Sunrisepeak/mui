@@ -24,7 +24,7 @@ constexpr std::array<std::string_view, 4> kinds{"above", "below", "trigger", "en
 
 std::string character_json(const Crowd& crowd, std::size_t index) {
     const Character& character = crowd.characters()[index];
-    const StateMachine& stage = character.stage;
+    const MachineStage& stage = character.stage;
     const Machine& machine = stage.machine();
     std::string parameters = "{";
     for (std::size_t parameter = 0; parameter < machine.parameters.size(); ++parameter)

@@ -71,6 +71,7 @@ members = [
     "modules/projects/mrender/scene",
     "modules/projects/mrender/mesh",
     "modules/projects/mrender/overlay",
+    "modules/projects/mrender/overlay/gpu",
     "modules/projects/mrender/particle",
     "modules/projects/mrender/particle/gpu",
     "modules/projects/mrender/mesh/gpu",

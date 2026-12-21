@@ -47,6 +47,25 @@ struct Engine::Node {
         Request request;
         Size    size;
         float   baseline = 0;
+
+        // Whether this measurement answers `wanted` too: the same constraints but for the room offered on an axis,
+        // where it was measured unbounded there and came out no larger than the room now offered (more room than
+        // the content takes changes nothing: a line wraps at a width it does not reach, fit-content takes the
+        // content's size); for a leaf, also the size it measured to given back as its decided size on that axis.
+        [[nodiscard]] bool serves(const Request& wanted, bool leaf) const noexcept {
+            if (request.parent_width != wanted.parent_width || request.parent_height != wanted.parent_height ||
+                request.intrinsic_width != wanted.intrinsic_width)
+                return false;
+            const auto axis = [&](std::optional<float> had_size, Available had_room, std::optional<float> wanted_size, Available room,
+                                  float measured) {
+                if (had_size == wanted_size && had_room == room) return true;
+                if (had_size || had_room.kind != Available::Kind::max_content) return false;
+                if (!wanted_size) return room.is_definite() && measured <= room.value;
+                return leaf && *wanted_size == measured;
+            };
+            return axis(request.width, request.avail_width, wanted.width, wanted.avail_width, size.width) &&
+                   axis(request.height, request.avail_height, wanted.height, wanted.avail_height, size.height);
+        }
     };
     // The sizes asked for: most nodes are asked a few ways, kept inline; a container measured more ways (a scroll's
     // content: its min-content, max-content and offered widths, each intrinsic and not) keeps the rest beside them,

@@ -76,6 +76,7 @@ namespace mlibs::layout {
   enum class Justify : std::uint8_t { start, end, center, space_between, space_around, space_evenly };
   enum class Align : std::uint8_t { auto_, start, end, center, stretch, baseline };
   enum class Overflow : std::uint8_t { visible, clip, scroll };
+  enum class Contain : std::uint8_t { none, size, inline_size };
   struct Track {
     enum class Kind : std::uint8_t { points, percent, fr, auto_, min_content, max_content, minmax };
     Kind kind = Kind::auto_;
@@ -104,6 +105,7 @@ namespace mlibs::layout {
     Position position = Position::relative;
     Overflow overflow_x = Overflow::visible;
     Overflow overflow_y = Overflow::visible;
+    Contain contain = Contain::none;
     Length width, height, min_width, min_height, max_width, max_height;
     float aspect_ratio = 0;
     Insets margin, padding, border;

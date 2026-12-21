@@ -340,9 +340,13 @@ Size FlexAlgorithm::run(Engine& e, NodeId node, const Engine::Request& r, FlexSc
     }
 
     // ── cross sizes (§9.4) ──
+    // A stretched item of a single line whose cross size is definite takes the line's: not measured for it.
+    const bool line_definite = s.wrap == Wrap::no_wrap && inner_cross && !scroll_cross;
     for (FlexItem& it : items) {
         if (it.cross_known) {
             it.cross = *it.cross_known;
+        } else if (line_definite && it.align == Align::stretch) {
+            it.cross = clamp_opt(std::max(0.0f, *inner_cross - it.m_cross_start - it.m_cross_end), it.min_cross, it.max_cross);
         } else {
             Available ac = avail_cross.is_definite() && !scroll_cross
                                ? Available::definite(std::max(0.0f, avail_cross.value - it.m_cross_start - it.m_cross_end))

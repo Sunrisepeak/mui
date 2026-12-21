@@ -22,7 +22,7 @@ bool operator==(const Style& a, const Style& b) noexcept {
         return x.size() == y.size() && std::ranges::equal(x, y, same_track);
     };
     return a.display == b.display && a.position == b.position && a.overflow_x == b.overflow_x &&
-           a.overflow_y == b.overflow_y && a.width == b.width && a.height == b.height && a.min_width == b.min_width &&
+           a.overflow_y == b.overflow_y && a.contain == b.contain && a.width == b.width && a.height == b.height && a.min_width == b.min_width &&
            a.min_height == b.min_height && a.max_width == b.max_width && a.max_height == b.max_height &&
            a.aspect_ratio == b.aspect_ratio && a.margin == b.margin && a.padding == b.padding && a.border == b.border &&
            a.left == b.left && a.top == b.top && a.right == b.right && a.bottom == b.bottom &&
@@ -169,20 +169,45 @@ Size Engine::layout(NodeId node, const Request& request) {
     if (!percentage(s.height) && !percentage(s.min_height) && !percentage(s.max_height)) key.parent_height.reset();
     // A leaf measures its content alike within an intrinsic measurement and outside it: one entry for both.
     if (n.children.empty() || n.measure) key.intrinsic_width = false;
+    // A size the parent decided is the room on that axis: what was offered beside it does not matter.
+    if (key.width) key.avail_width = Available::definite(*key.width);
+    if (key.height) key.avail_height = Available::definite(*key.height);
     // Served from cache: the same effective constraints as a previous request.
     if (request.perform) {
         if (n.performed && n.performed->request.same_constraints(key)) {
             ++stats_.cache_hits;
             return n.performed->size;
         }
+        // A leaf placed at a size it was measured to: nothing to measure again, its content and baseline are the
+        // measurement's (a container still places its children).
+        if (n.children.empty() || n.measure) {
+            Request measured_key = key;
+            measured_key.perform = false;
+            const auto answers = [&](const Node::Entry& entry) { return entry.request.same_constraints(measured_key) || entry.serves(measured_key, true); };
+            const Node::Entry* found = nullptr;
+            for (std::uint8_t i = 0; i < n.cache_count && !found; ++i)
+                if (answers(n.cache[i])) found = &n.cache[i];
+            for (const Node::Entry& kept : n.more)
+                if (!found && answers(kept)) found = &kept;
+            if (found && found->size.width == key.width.value_or(found->size.width) && found->size.height == key.height.value_or(found->size.height)) {
+                ++stats_.cache_hits;
+                const float pb_w = s.padding.horizontal() + s.border.horizontal(), pb_h = s.padding.vertical() + s.border.vertical();
+                n.content = n.measure ? Size{std::max(0.0f, found->size.width - pb_w), std::max(0.0f, found->size.height - pb_h)} : Size{0, 0};
+                n.baseline = found->baseline;
+                const Size size = found->size;
+                n.performed = Node::Entry{key, size, found->baseline};
+                return size;
+            }
+        }
     } else {
+        const bool leaf = n.children.empty() || n.measure;
         for (std::uint8_t i = 0; i < n.cache_count; ++i)
-            if (n.cache[i].request.same_constraints(key)) {
+            if (n.cache[i].request.same_constraints(key) || n.cache[i].serves(key, leaf)) {
                 ++stats_.cache_hits;
                 return n.cache[i].size;
             }
         for (const Node::Entry& kept : n.more)
-            if (kept.request.same_constraints(key)) {
+            if (kept.request.same_constraints(key) || kept.serves(key, leaf)) {
                 ++stats_.cache_hits;
                 return kept.size;
             }
@@ -191,9 +216,8 @@ Size Engine::layout(NodeId node, const Request& request) {
             return n.performed->size;
         }
     }
-    ++stats_.layouts;
-
     Request r = request;
+    r.avail_width = key.avail_width, r.avail_height = key.avail_height;
     // The node's own definite sizes: the parent's decision, else the style.
     std::optional<float> min_w = s.min_width.resolve(r.parent_width);
     std::optional<float> max_w = s.max_width.resolve(r.parent_width);
@@ -207,6 +231,29 @@ Size Engine::layout(NodeId node, const Request& request) {
     }
     if (r.width) r.width = clamp_size(*r.width, min_w, max_w);
     if (r.height) r.height = clamp_size(*r.height, min_h, max_h);
+    // Size containment (V-6): the size the node would have with no children, on the axes it contains; a
+    // measurement of a node contained both ways is that size, its inside not visited.
+    if (s.contain != Contain::none && s.display != Display::none) {
+        if (!r.width) r.width = clamp_size(s.padding.horizontal() + s.border.horizontal(), min_w, max_w);
+        if (s.contain == Contain::size && !r.height) {
+            r.height = s.aspect_ratio > 0 ? *r.width / s.aspect_ratio : s.padding.vertical() + s.border.vertical();
+            r.height = clamp_size(*r.height, min_h, max_h);
+        }
+        if (s.contain == Contain::size && !request.perform) {
+            const Size size{*r.width, *r.height};
+            Node& m = at(node);
+            m.baseline = *r.height;
+            const Node::Entry entry{key, size, m.baseline};
+            if (m.cache_count < Node::cache_slots) m.cache[m.cache_count++] = entry;
+            else if (m.more.size() < Node::cache_most - Node::cache_slots) m.more.push_back(entry);
+            return size;
+        }
+    }
+    // Counted where an algorithm runs: an auto-width flex box offered room is its intrinsic measurement and its
+    // layout at the width that gives (layout_flex), two layouts counted each, not a third.
+    const bool composed = s.display == Display::flex && !n.children.empty() && !n.measure && !r.width && !r.intrinsic_width &&
+                          r.avail_width.kind != Available::Kind::min_content;
+    if (!composed) ++stats_.layouts;
 
     Size size;
     if (s.display == Display::none) {

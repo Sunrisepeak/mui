@@ -40,7 +40,7 @@ mlibs.svg       = { path = "../../../../base/svg" }
 mlibs.lottie    = { path = "../../../../base/lottie" }
 mrender.asset   = { path = "../../../mrender/asset" }
 mrender.raster  = { path = "../../../mrender/raster" }
-mcpplibs.os     = "0.4.19"
+mcpplibs.os     = "0.4.20"
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"

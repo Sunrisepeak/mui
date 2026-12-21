@@ -31,7 +31,7 @@ mrender.rhi.sdl  = { path = "../../../modules/projects/mrender/rhi/sdl" }
 mlibs.rhi        = { path = "../../../modules/gfx/rhi" }
 mlibs.image      = { path = "../../../modules/base/image" }
 mcpplibs.cmdline = "0.7.0"
-mcpplibs.os      = "0.4.19"
+mcpplibs.os      = "0.4.20"
 
 [dev-dependencies]
 mlibs.text.harfbuzz = { path = "../../../modules/content/text/harfbuzz" }  # the shaper its tests draw text with (mlibs.text's slot)

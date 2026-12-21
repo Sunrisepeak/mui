@@ -33,7 +33,7 @@ sources = ["src/native/quickjs/*.cpp"]
 sources = ["src/native/web/*.cpp"]
 
 [dependencies]
-mcpplibs.os = "0.4.19"
+mcpplibs.os = "0.4.20"
 mlibs.utils = { path = "../utils" }  # mlibs.error: why a source cannot be read or run
 
 [target.'cfg(not(os = "emscripten"))'.dependencies]

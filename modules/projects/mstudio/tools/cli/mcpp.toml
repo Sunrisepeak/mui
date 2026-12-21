@@ -44,7 +44,7 @@ omui.cli         = { path = "../../../omui/tools/cli" }
 omui.core        = { path = "../../../omui/core" }
 # The designer's catalog (design.ops.xdef.ts): the design.* verbs as declared.
 mstudio.designer = { path = "../../designer" }
-mcpplibs.os      = "0.4.19"
+mcpplibs.os      = "0.4.20"
 # mstudio open: the workbench's window (its editors) over hanim's documents, the application omui runs.
 mstudio.editors  = { path = "../../modules/editors" }
 mstudio.assets   = { path = "../../modules/assets" }  # the project's assets, served beside the documents

@@ -30,12 +30,12 @@ sources = ["src/macos/*.cpp"]
 sources = ["src/windows/*.cpp"]
 
 # An ok image (`--target x86_64-openkal`): the platform release whose version group names the openkal that
-# mcpplibs.os 0.4.19 asks for (0.27); mcpp 2026.12.13.2's default release names 0.26.
+# mcpplibs.os 0.4.20 asks for (0.27); mcpp 2026.12.13.2's default release names 0.26.
 [target.'cfg(os = "openkal")']
 platform = "openkal-platform@0.33.3"
 
 [dependencies]
-mcpplibs.os = "0.4.19"
+mcpplibs.os = "0.4.20"
 
 [dev-dependencies]
 # Tests are mtest's (D-147).

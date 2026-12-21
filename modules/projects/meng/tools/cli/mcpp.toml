@@ -46,7 +46,7 @@ omui.host.headless   = { path = "../../../omui/host/headless" }
 omui.lang.ts         = { path = "../../../omui/lang/ts" }
 omui.ui.base         = { path = "../../../omui/components/base" }
 omui.ui.markdown     = { path = "../../../omui/components/markdown" }
-mcpplibs.os           = "0.4.19"
+mcpplibs.os           = "0.4.20"
 
 [test]
 programs = "directory"  # tests/tool/: one program, each file run and filtered as before (not named as the program `meng`: mcpp#1028)

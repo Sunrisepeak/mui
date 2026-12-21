@@ -294,9 +294,14 @@ void Canvas::build_behaviors() {
         if (auto b = world::make_behavior(name)) behaviors_.push_back(std::move(b));
         else warn("canvas: no behaviour is named '{}' (world::behaviors() lists them; canvas-kit registers its own)", name);
     }
-    // Offered from the highest priority; equal ones in the order named.
-    std::ranges::stable_sort(behaviors_, std::greater{}, [](const auto& b) { return b->priority(); });
+    order_behaviors();
     if (attached()) services().invalidate_paint(node());
+}
+
+// Offered from the highest priority; equal ones in the order named. A behaviour's file loaded again may change its.
+void Canvas::order_behaviors() {
+    constexpr auto priority = [](const auto& behavior) { return behavior->priority(); };
+    if (!std::ranges::is_sorted(behaviors_, std::greater{}, priority)) std::ranges::stable_sort(behaviors_, std::greater{}, priority);
 }
 
 world::Behavior* Canvas::behavior(std::string_view name) const {
@@ -867,6 +872,7 @@ bool Canvas::on_event(EventContext& ctx, const InputEvent& e) {
         }
     } else if (p->kind == PointerKind::down && pointers_.empty() && scene()) {
         const world::PointerInput in = pointer_input(*p, at);
+        order_behaviors();
         for (const auto& b : behaviors_)
             if (b->pointer(host_, in) == world::Claim::take) {
                 gesture_ = b.get();

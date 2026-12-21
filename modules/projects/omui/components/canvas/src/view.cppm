@@ -116,6 +116,7 @@ private:
     [[nodiscard]] std::array<float, 3> placement(const world::Scene& s, world::NodeRef n, Size viewport) const;
     [[nodiscard]] std::size_t tier_of(const world::Kind& k, Rect screen, bool focused) const;
     void build_behaviors();
+    void order_behaviors();
     [[nodiscard]] world::PointerInput pointer_input(const PointerEvent& p, Point at) const;
     spec::SemanticNode item(const world::Scene& s, world::NodeRef n, std::string_view path, Size vp, Rect bounds) const;
     void paint_edges(const world::Scene& s, mrender::DisplayList& list, Size vp) const;

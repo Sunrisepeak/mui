@@ -755,11 +755,18 @@ Value node_value(const Scene& s, NodeRef n) {
         .set("height", Value(r.height));
 }
 
+// Where a behaviour's compiled file is, for every canvas running it: loaded again, the new one is put here.
+struct Source {
+    std::shared_ptr<const Chart> chart;
+};
+
+// The run keeps no taken list (its effects say what happened) and room for a gesture's effects.
+constexpr sc::RunOptions run_options{.taken = 0, .effects = 256};
+
 class Declarative final : public Behavior {
 public:
-    // The run keeps no taken list (its effects say what happened) and room for a gesture's effects.
-    Declarative(std::shared_ptr<const Chart> chart, std::string_view args, std::unique_ptr<Native> native = nullptr)
-        : chart_(std::move(chart)), native_(std::move(native)), run_(chart_->chart, 0, {.taken = 0, .effects = 256}) {
+    Declarative(std::shared_ptr<const Source> source, std::string_view args, std::unique_ptr<Native> native = nullptr)
+        : source_(std::move(source)), chart_(source_->chart), native_(std::move(native)), run_(chart_->chart, 0, run_options) {
         vars_.set("args", Value(args));
         writes_.reserve(chart_->reads.size() + chart_->vars.size());
         // The initial configuration is where it begins: no canvas is there yet to act on.
@@ -767,7 +774,7 @@ public:
     }
 
     std::string_view name() const override { return chart_->name; }
-    int priority() const override { return chart_->priority; }
+    int priority() const override { return source_->chart->priority; }
 
     // Its active states, the innermost of each region, in document order (`omui.behaviors` on the canvas's node).
     Value state() const override {
@@ -779,6 +786,7 @@ public:
     }
 
     Claim pointer(Host& h, const PointerInput& in) override {
+        follow();
         Env env{h};
         env.in = &in;
         switch (in.kind) {
@@ -809,6 +817,7 @@ public:
     }
 
     bool tap(Host& h, const PointerInput& in) override {
+        follow();
         Env env{h};
         env.in = &in;
         const Value hit = hit_value(h.scene(), in.hit, true);
@@ -818,6 +827,7 @@ public:
     }
 
     bool key(Host& h, const KeyEvent& e) override {
+        follow();
         Env env{h};
         env.key = &e;
         if (captured_) env.hit = &press_hit_;
@@ -835,6 +845,7 @@ public:
     }
 
     void describe(Host& h, NodeRef n, spec::SemanticNode& node) override {
+        follow();
         if (native_) native_->describe(h, n, node);
         for (const ActionDef& a : chart_->actions) {
             if (a.when) {
@@ -848,6 +859,7 @@ public:
     }
 
     std::optional<ActResult> act(Host& h, NodeRef n, std::string_view action, const Value& args) override {
+        follow();
         if (native_)
             if (auto done = native_->act(h, n, action, args)) return done;
         const auto a = std::ranges::find(chart_->actions, action, &ActionDef::name);
@@ -855,6 +867,7 @@ public:
         Env env{h};
         env.node = n;
         env.args = &args;
+        const Busy busy(*this);
         for (const Step& s : a->steps)
             if (auto problem = run(env, s)) return ActResult::fail(std::format("{} ({}:{}): `{}`: {}", chart_->name, chart_->file, s.line, s.text, *problem));
         return ActResult::done();
@@ -873,6 +886,51 @@ private:
         Point                 screen;
         std::array<double, 2> world;
     };
+
+    // Operations under way: what they tell the app may load the file again, or ask this behaviour something.
+    struct Busy {
+        explicit Busy(Declarative& of) noexcept : behavior(of) { ++behavior.busy_; }
+        ~Busy() { --behavior.busy_; }
+        Busy(const Busy&) = delete;
+        Declarative& behavior;
+    };
+
+    // Its file loaded again since: the new chart from here on (never amid operations of the old one), the run carried
+    // over to it — the states and variables it still has kept, a gesture going on where it was. The states this
+    // enters run no operations: nothing the canvas was asked for happened.
+    void follow() {
+        if (source_->chart == chart_ || busy_) return;
+        const std::shared_ptr<const Chart> before = std::exchange(chart_, source_->chart);  // read while `run_` is made
+        run_ = sc::Run(chart_->chart, run_, run_options);
+        run_.clear_effects();
+        // A variable declared since holds what was `set` before; one whose value its type no longer has begins again.
+        for (const auto& [name, input] : chart_->vars) {
+            const Value* held = vars_.get(name);
+            if (!held || held->is_null()) continue;
+            if (const auto value = declared_value(name, input, *held)) run_.stage(input, *value);
+            else vars_.set(name, Value{});
+        }
+        writes_.reserve(chart_->reads.size() + chart_->vars.size());
+        complained_.clear();  // by the address of the old chart's operations
+    }
+
+    // A declared variable's value as the run's input, or why it is not one.
+    std::expected<double, std::string> declared_value(std::string_view name, sc::InputId input, const Value& value) const {
+        const sc::Chart& chart = chart_->chart;
+        switch (chart.kind(input)) {
+            case sc::InputKind::boolean: return value.as_bool() ? 1 : 0;
+            case sc::InputKind::choice: {
+                const double place = value.is_null() ? 0 : chart.choice(input, value.as_string());
+                if (place != 0 || value.is_null()) return place;
+                std::string all;
+                for (const std::string& one : chart.choices(input)) all += std::format("{}`{}`", all.empty() ? "" : ", ", one);
+                return std::unexpected(std::format("`vars.{}` is one of {}, not {}", name, all, expr::text_of(value)));
+            }
+            default:
+                if (!value.is_number()) return std::unexpected(std::format("`vars.{}` is a number, not {}", name, expr::text_of(value)));
+                return value.as_double();
+        }
+    }
 
     Value resolve(const Env& env, std::string_view name) const {
         Scene& s = env.h.scene();
@@ -1024,6 +1082,7 @@ private:
     // The run's effects, each running its operations (each transition and operation said); a declared variable an
     // operation set is written to the run after them (its eventless steps then taken), at most a few rounds.
     void perform(Env& env, std::string* said) {
+        const Busy busy(*this);
         for (int round = 0; round < 8; ++round) {
             for (const sc::Effect& effect : run_.effects()) {
                 const std::vector<Step>* steps = nullptr;
@@ -1189,25 +1248,9 @@ private:
                 if (a[0].as_string() == "args") return std::string("`args` holds what follows the behaviour's name in `behaviors`");
                 // A declared variable is an input of the run too: its conditions read it.
                 if (const auto declared = std::ranges::find(chart_->vars, a[0].as_string(), [](const auto& one) { return std::string_view(one.first); }); declared != chart_->vars.end()) {
-                    const sc::InputId input = declared->second;
-                    double value = 0;
-                    switch (chart_->chart.kind(input)) {
-                        case sc::InputKind::boolean: value = a[1].as_bool() ? 1 : 0; break;
-                        case sc::InputKind::choice: {
-                            value = chart_->chart.choice(input, a[1].as_string());
-                            if (value == 0 && !a[1].is_null()) return std::format("`vars.{}` is one of {}, not {}", declared->first, [&] {
-                                std::string all;
-                                for (const std::string& one : chart_->chart.choices(input)) all += std::format("{}`{}`", all.empty() ? "" : ", ", one);
-                                return all;
-                            }(), expr::text_of(a[1]));
-                            break;
-                        }
-                        default:
-                            if (!a[1].is_number()) return std::format("`vars.{}` is a number, not {}", declared->first, expr::text_of(a[1]));
-                            value = a[1].as_double();
-                            break;
-                    }
-                    var_writes_.push_back({input, value});
+                    const auto value = declared_value(declared->first, declared->second, a[1]);
+                    if (!value) return value.error();
+                    var_writes_.push_back({declared->second, *value});
                 }
                 vars_.set(a[0].as_string(), std::move(a[1]));
                 break;
@@ -1245,9 +1288,11 @@ private:
         return std::nullopt;
     }
 
-    std::shared_ptr<const Chart> chart_;
+    std::shared_ptr<const Source> source_;
+    std::shared_ptr<const Chart> chart_;  // what `run_` runs: the source's, but for an event's operations under way
     std::unique_ptr<Native>      native_;
     sc::Run                      run_;
+    int                          busy_ = 0;
     std::vector<sc::Write>       writes_, var_writes_;
     std::vector<Value>           arguments_;  // an operation's, kept between them
     Value                        vars_;
@@ -1256,6 +1301,12 @@ private:
     bool                         captured_ = false;
     std::vector<const void*>     complained_;
 };
+
+// The loaded files' behaviours, by name.
+std::map<std::string, std::shared_ptr<Source>, std::less<>>& sources() {
+    static std::map<std::string, std::shared_ptr<Source>, std::less<>> all;
+    return all;
+}
 
 }  // namespace
 
@@ -1301,10 +1352,10 @@ void register_builtin(std::string_view text, std::string_view file, const Native
         return;
     }
     for (Chart& chart : *charts) {
-        auto shared = std::make_shared<const Chart>(std::move(chart));
+        const auto source = std::make_shared<const Source>(std::make_shared<const Chart>(std::move(chart)));
         const NativeKind* kind = &native;
-        world::register_behavior(shared->name, [shared, kind](std::string_view args) -> std::unique_ptr<Behavior> {
-            return std::make_unique<Declarative>(shared, args, kind->make ? kind->make(args) : nullptr);
+        world::register_behavior(source->chart->name, [source, kind](std::string_view args) -> std::unique_ptr<Behavior> {
+            return std::make_unique<Declarative>(source, args, kind->make ? kind->make(args) : nullptr);
         });
     }
 }
@@ -1320,8 +1371,10 @@ std::expected<std::vector<std::string>, BehaviorProblems> load_behaviors(std::st
     std::vector<std::string> names;
     for (kit::Chart& chart : *charts) {
         names.push_back(chart.name);
-        auto shared = std::make_shared<const kit::Chart>(std::move(chart));
-        register_behavior(names.back(), [shared](std::string_view args) -> std::unique_ptr<Behavior> { return std::make_unique<kit::Declarative>(shared, args); });
+        std::shared_ptr<kit::Source>& source = kit::sources()[names.back()];
+        if (!source) source = std::make_shared<kit::Source>();
+        source->chart = std::make_shared<const kit::Chart>(std::move(chart));
+        register_behavior(names.back(), [source](std::string_view args) -> std::unique_ptr<Behavior> { return std::make_unique<kit::Declarative>(source, args); });
     }
     return names;
 }

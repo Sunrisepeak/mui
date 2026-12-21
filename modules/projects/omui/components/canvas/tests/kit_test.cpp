@@ -627,6 +627,89 @@ UTest cases{"ui.canvas.kit", [] {
         }();
     };
 
+    "declarative, its file loaded again while a gesture runs (CV1.9): the canvas goes on in it, state and variables kept"_test = [] {
+        // The same behaviour in three versions of its file: what a move says; one state's name; the priority.
+        const auto file = [](std::string_view priority, std::string_view held, std::string_view move) {
+            return std::format(R"json({{"$format": "behavior@1", "behavior": {{"held": {{
+  "on": "canvas", "initial": "idle", "priority": {0},
+  "vars": {{"count": "number"}},
+  "states": {{
+    "idle": {{"on": {{"pointer_down": {{"when": "vars.count < 9", "to": "{1}", "do": ["capture()", "set('count', 3)"]}}}}}},
+    "{1}": {{"entry": "commit('step', {{'did': 'enter {1}'}})", "on": {{
+      "pointer_move": {{"when": "vars.count == 3", "do": ["commit('step', {{'did': '{2}'}})"]}},
+      "pointer_up": {{"to": "idle", "do": ["commit('step', {{'did': 'up'}})"]}}}}}}
+  }},
+  "actions": {{"{2}": {{"do": ["commit('step', {{'did': 'act {2}'}})"]}}}}
+}}}}}})json", priority, held, move);
+        };
+        const auto load = [&](std::string_view priority, std::string_view held, std::string_view move) {
+            const auto loaded = world::load_behaviors(file(priority, held, move), "held.behavior.xdef.json");
+            expect(fatal(loaded.has_value())) << (loaded ? std::string{} : loaded.error().front().text());
+        };
+        load("1", "holding", "first");
+        auto& sc = board("held");
+        sc.add({.kind = "label", .x = -300, .y = -200, .width = 120, .height = 30, .key = "g1", .fill = Color::hex(0xfacc15)});
+        std::vector<std::string> did;
+        std::function<void()> on_step;
+        Headless h({.size = {800, 600}});
+        h.mount("main", column({.width = 800, .height = 600},
+                               {canvas({.id = "board",
+                                        .behaviors = std::vector<std::string>{"drag", "held"},
+                                        .scene = "held",
+                                        .width = 800,
+                                        .height = 600,
+                                        .on = {{"step", [&](const Value& v) {
+                                                    did.emplace_back(v.get("did")->as_string());
+                                                    if (on_step) std::exchange(on_step, nullptr)();
+                                                }}}})}));
+        h.settle();
+        const auto actions = [&] {
+            std::vector<std::string> names;
+            if (const auto node = h.tree().node("main/board/g1"))
+                for (const auto& action : node->actions) names.push_back(action.name);
+            return names;
+        };
+        expect(has(actions(), "first"));
+        // On the background (drag, before it, has nothing to take there).
+        h.step({press(screen(300, 250))});
+        h.step({drag_to(screen(310, 250))});
+        load("1", "holding", "second");
+        expect(has(actions(), "second") && !has(actions(), "first")) << "a node's actions are the new file's";
+        h.step({drag_to(screen(320, 250))});  // still held, `count` still 3
+        // Loaded by what an operation told: the event ends in the chart it began in.
+        on_step = [&] { load("1", "holding", "third"); };
+        h.step({drag_to(screen(330, 250))});
+        h.step({drag_to(screen(340, 250))});
+        h.step({release(screen(340, 250))});
+        const std::vector<std::string> expected{"enter holding", "first", "second", "second", "third", "up"};
+        const auto all = [&] {
+            std::string text;
+            for (const auto& one : did) text += one + "; ";
+            return text;
+        };
+        expect(eq(did, expected)) << all();
+        // The state it was in is gone: at its initial one, no operation run for that.
+        did.clear();
+        h.step({press(screen(300, 250))});
+        load("1", "gripping", "fourth");
+        h.step({drag_to(screen(310, 250))});
+        h.step({release(screen(310, 250))});
+        expect(eq(did, std::vector<std::string>{"enter holding"})) << all();
+        // Its priority the new file's too: above drag's, a press on a node is now its.
+        did.clear();
+        load("90", "holding", "fifth");
+        h.step({press(screen(-250, -190))});
+        h.step({release(screen(-250, -190))});
+        expect(eq(did, std::vector<std::string>{"enter holding", "up"})) << all();
+        // A file that does not compile changes nothing.
+        expect(!world::load_behaviors(R"json({"$format": "behavior@1", "behavior": {"held": {"on": "canvas", "states": {}, "initial": "none"}}})json", "held.behavior.xdef.json"));
+        did.clear();
+        h.step({press(screen(300, 250))});
+        h.step({drag_to(screen(310, 250))});
+        h.step({release(screen(310, 250))});
+        expect(eq(did, std::vector<std::string>{"enter holding", "fifth", "up"})) << all();
+    };
+
     "declarative, the agent's face (CV1.6): its state read from the tree, what it did on the record, a drag replayed to the same scene"_test = [] {
         expect(fatal(world::load_behaviors(group_drag, "group-drag.behavior.xdef.json").has_value()));
         // One run: the gesture given as a person does, the recorder keeping everything (development).

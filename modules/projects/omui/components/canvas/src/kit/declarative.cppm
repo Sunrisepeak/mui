@@ -62,8 +62,10 @@ struct BehaviorProblem {
 using BehaviorProblems = std::vector<BehaviorProblem>;
 
 // Reads a behaviour file's JSON (`{"behavior": {<name>: …}}`) and registers
-// what it declares (by name: again replaces it; canvases made after use the
-// new one). Answers the names. A file: its `.behavior.xdef.json`.
+// what it declares by name. Again (the file changed), it replaces it: canvases
+// made after use the new one, and those running it go on with it from their next
+// event, in the states and with the variables it still has (CV1.9). Answers the
+// names. A file: its `.behavior.xdef.json`.
 [[nodiscard]] std::expected<std::vector<std::string>, BehaviorProblems> load_behaviors(std::string_view text, std::string_view file = "<behaviour>");
 [[nodiscard]] std::expected<std::vector<std::string>, BehaviorProblems> load_behavior_file(const std::filesystem::path& file);
 

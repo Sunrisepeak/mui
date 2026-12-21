@@ -49,6 +49,7 @@ struct Combined {
     std::vector<Origin> ends;
     std::vector<std::size_t> contour_starts;
     std::vector<std::size_t> contour_closes;
+    double grid = 0;  // the grid it was combined on
 };
 
 // The two outlines combined. Each is closed contour by contour (an open one is closed by a line).

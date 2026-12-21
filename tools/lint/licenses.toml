@@ -14,7 +14,6 @@
 "compat.glx-headers" = ["MIT"]
 "compat.box2d" = ["MIT"]
 "compat.clipper2" = ["BSL-1.0"]
-"compat.clipper2+p53e7830556c0" = ["BSL-1.0"]  # the same, with the collection's patch (mcpp.lock names a patched instance by its patch)
 "compat.giflib" = ["MIT"]
 "compat.harfbuzz" = ["MIT"]
 "compat.libpng" = ["libpng"]

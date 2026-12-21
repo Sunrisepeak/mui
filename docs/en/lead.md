@@ -76,6 +76,7 @@ Every metric is ours against the strongest competitor, measured on one machine i
 | mlibs | `markdown.html.web.median_ms` | mlibs.markdown-wasm 21.336 | md4w 20.788 | 0.97× [0.96, 0.98] | **par** |
 | mlibs | `markdown.commonmark.pass` | — | md4c, cmark-gfm | — | planned |
 | mlibs | `i18n.data.bytes` | — | icu4x | — | planned |
+| mlibs | `geom.outline.area_error` | — | skia-pathops | — | planned |
 | oweb | `site.build.ms` | oweb 26.957 | mdbook 40.5365 | 1.50× [1.44, 1.54] | **ahead** |
 | oweb | `site.route.transfer.bytes` | oweb 2424 | starlight 53891 | 22.23× [22.23, 22.23] | **far_ahead** |
 | oweb | `site.route.blocking.bytes` | oweb 2535.5 | starlight 18389.5 | 7.25× [7.25, 7.25] | **ahead** |

@@ -917,6 +917,17 @@
       "status": "planned"
     },
     {
+      "project": "mlibs",
+      "id": "geom.outline.area_error",
+      "about": "two outlines combined the four ways under both fill rules (64 cases: circles, rounded rectangles, stars, blobs, nested, touching, the same outline twice, a shared edge): the result's area against a reference flattened to 1e-5, mlibs.geom's combine_curves against Skia's PathOps (@napi-rs/canvas 1.1.0, its results a snapshot from tests/bench/competitors/js/pathops.mjs); held at par case by case in mlibs.geom's tests/pathops_test.cpp, the ledger's series not yet run",
+      "better": "lower",
+      "ours": "mlibs.geom",
+      "competitors": [
+        "skia-pathops"
+      ],
+      "status": "planned"
+    },
+    {
       "project": "oweb",
       "id": "site.build.ms",
       "about": "the minimal documents (eight routes) built by each side at its pin (showcase-devtools bench sites): the build's wall time, nothing written before it",

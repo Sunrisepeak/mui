@@ -177,6 +177,7 @@ Combined combined_of(const clip::Paths64& result, const Marked& marked,
     out.ends = marked.origins;
     out.contour_starts = marked.starts;
     out.contour_closes = marked.closes;
+    out.grid = grid;
     for (const auto& contour : result) {
         for (std::size_t at = 0; at < contour.size(); ++at) {
             const auto& point = contour[at];
@@ -300,7 +301,8 @@ std::expected<Combined, std::string> offset(PathView outline, double distance,
 }
 
 double enclosed_area(PathView outline, FillRule rule, float tolerance) {
-    constexpr double grid = 1.0 / 4096;
+    // A grid well below the tolerance, so the area is the flattening's to within it.
+    const double grid = std::min(1.0 / 4096, static_cast<double>(tolerance) / 16);
     Marked marked;
     auto paths = flatten(outline, Origin::Source::first, tolerance, grid, marked);
     if (!paths)

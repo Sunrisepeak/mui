@@ -448,6 +448,7 @@ namespace mlibs::geom {
     std::vector<Origin> ends;
     std::vector<std::size_t> contour_starts;
     std::vector<std::size_t> contour_closes;
+    double grid = 0;
   };
   [[nodiscard]] std::expected<Combined, std::string> combine(PathView first, PathView second, Combine2D how, FillRule rule = FillRule::nonzero, OutlineOptions options = {…});
   enum class Join : std::uint8_t { miter, round, bevel, square };

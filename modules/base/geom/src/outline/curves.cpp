@@ -121,6 +121,47 @@ std::vector<Drawn> drawn(PathView path) {
     return out;
 }
 
+// The parameter where a curve passes nearest a point, and the squared distance there: the nearest
+// of 32 even samples, then a golden-section search around it (a fixed number of steps, so the same
+// everywhere).
+std::pair<double, double> project(const Drawn& curve, Point2 point) noexcept {
+    const auto distance = [&](double t) {
+        const Point2 at = curve.at(t);
+        return (at.x - point.x) * (at.x - point.x) + (at.y - point.y) * (at.y - point.y);
+    };
+    constexpr int samples = 32;
+    int best = 0;
+    double best_value = distance(0);
+    for (int sample = 1; sample <= samples; ++sample)
+        if (const double value = distance(static_cast<double>(sample) / samples);
+            value < best_value) {
+            best_value = value;
+            best = sample;
+        }
+    constexpr double ratio = 0.6180339887498949;
+    double low = std::max(0, best - 1) / static_cast<double>(samples),
+           high = std::min(samples, best + 1) / static_cast<double>(samples);
+    double left = high - ratio * (high - low), right = low + ratio * (high - low);
+    double left_value = distance(left), right_value = distance(right);
+    for (int step = 0; step < 60; ++step) {
+        if (left_value <= right_value) {
+            high = right;
+            right = left;
+            right_value = left_value;
+            left = high - ratio * (high - low);
+            left_value = distance(left);
+        } else {
+            low = left;
+            left = right;
+            left_value = right_value;
+            right = low + ratio * (high - low);
+            right_value = distance(right);
+        }
+    }
+    const double t = (low + high) / 2;
+    return {t, distance(t)};
+}
+
 struct Key {
     Origin::Source source = Origin::Source::first;
     std::size_t verb = 0;
@@ -137,7 +178,13 @@ public:
           first_verbs_(first.verbs.size()),
           second_verbs_(second.verbs.size()) {}
 
+    void index_cells() {
+        for (std::size_t end = 0; end < combined_.ends.size(); ++end)
+            cells_[cell(end)].push_back(end);
+    }
+
     Restored run() {
+        index_cells();
         Restored out;
         std::size_t point = 0, begin = 0;
         for (const PathVerb verb : combined_.path.verbs) {
@@ -328,6 +375,12 @@ private:
         if (origin.source != Origin::Source::crossing) {
             if (origin.ends[0] < combined_.ends.size()) {
                 keys_of_end(origin.ends[0], out);
+                // The same place in the other outline (or the same one): the points of the grid's
+                // cell it is in.
+                if (const auto twins = cells_.find(cell(origin.ends[0])); twins != cells_.end())
+                    for (const std::size_t twin : twins->second)
+                        if (twin != origin.ends[0])
+                            keys_of_end(twin, out);
                 placed = position(origin.ends[0]);  // the point on its curve, not on the grid
             } else {
                 out.push_back({origin.source, origin.verb, origin.t});
@@ -336,7 +389,7 @@ private:
         }
         auto first = on_segment(origin.ends[0], origin.ends[1], placed);
         auto second = on_segment(origin.ends[2], origin.ends[3], placed);
-        if (first && second && first->source != second->source)
+        if (first && second && (first->source != second->source || first->verb != second->verb))
             if (const auto where = meet(*first, *second))
                 placed = *where;
         if (first)
@@ -371,6 +424,23 @@ private:
                     }
                 if (piece.traced)
                     break;
+            }
+            // No verb both ends name: an edge the combination made along a verb one end is on (a
+            // shared edge, a join at a vertex) — the other end projected onto that verb's curve,
+            // within the grid.
+            const double near = 4 * (combined_.grid > 0 ? combined_.grid : 1.0 / 4096);
+            for (int side = 0; side < 2 && !piece.traced; ++side) {
+                const auto& named = keys[side == 0 ? at : next];
+                const Point2 other = placed[side == 0 ? next : at];
+                for (const Key& key : named) {
+                    const Drawn curve = curve_of(key.source, key.verb, key.end);
+                    const auto [t, gap] = project(curve, other);
+                    if (gap < near * near && t != key.t) {
+                        piece = side == 0 ? Piece{true, key.source, key.verb, key.t, t}
+                                          : Piece{true, key.source, key.verb, t, key.t};
+                        break;
+                    }
+                }
             }
             edges.push_back(piece);
         }
@@ -418,8 +488,15 @@ private:
         out.path.verbs.push_back(PathVerb::close);
     }
 
+    [[nodiscard]] std::pair<std::int64_t, std::int64_t> cell(std::size_t end) const noexcept {
+        const Point2 at = position(end);
+        const double grid = combined_.grid > 0 ? combined_.grid : 1.0 / 4096;
+        return {std::llround(at.x / grid), std::llround(at.y / grid)};
+    }
+
     const Combined& combined_;
     std::vector<Drawn> first_, second_;
+    std::map<std::pair<std::int64_t, std::int64_t>, std::vector<std::size_t>> cells_;
     std::size_t first_verbs_, second_verbs_;
 };
 

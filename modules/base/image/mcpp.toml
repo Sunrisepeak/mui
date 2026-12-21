@@ -52,7 +52,7 @@ mcpplibs.mwrap.basis_universal = "2.50.1"
 
 # The collection at its pull request's head until the wrap is released (mcpplibs/mwrap#58).
 [feature-deps.gif]
-mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap.git", rev = "c142652a260de1f5467c8949c97048f39138f31c", features = ["giflib"] }
+mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap.git", rev = "8c220107d8e18b44422c8854e3308b01e9b9c249", features = ["giflib"] }
 
 [test]
 features = ["ktx2", "gif"]

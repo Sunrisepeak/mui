@@ -20,6 +20,7 @@ What belongs here: general-purpose libraries with no domain semantics. Small too
 | [memory](memory) | Frame arena, generational handles, slot maps, `FunctionRef` |
 | [unicode](unicode) | Line breaking (UAX #14) and segmentation (UAX #29) without ICU |
 | [pipeline](pipeline) | Pipelines of stage plugins over typed resources: checked, deterministic, traced, replaceable while running |
+| [crypto](crypto) | `mlibs.crypto` (preview): keys, Ed25519 signatures and XChaCha20-Poly1305 over libsodium, private keys in the system keyring; Noise XX channels by Noise-C (feature `noise`); identity, remote collaboration and packaging share it |
 | [http](http) | `mlibs.http` (preview): HTTP/1.1 for a program's own servers and clients — messages read with llhttp (chunked bodies, several on a connection, upgrades, limits before a byte is kept) and written, one whole message received from a connection; omui's bridge and devtools use it |
 | [json](json) | `mlibs.json`: JSON documents with their places — nodes with JSON pointers, problems at line and column, did-you-mean; how the data files' JSON snapshots are read |
 | [lottie](lottie) | `mlibs.lottie` (preview): Lottie animations as data — the Lottie Animation Community specification's model (1.0.1), read and written with the members it does not know kept, problems at JSON pointers; hanim maps it to its objects |

@@ -1,0 +1,46 @@
+# mlibs.crypto — keys, signatures and authenticated encryption, once for the whole repository: an
+# identity is an Ed25519 key, data is sealed with XChaCha20-Poly1305, a private key is kept in the
+# system's keyring (mcpplibs.os); all of it is libsodium's (mwrap's collection). The feature `noise`
+# adds Noise's XX handshake (Noise-C over libsodium). A package of its own (D-355, D-376): a contract
+# over third-party cryptography that identity, collaboration and packaging share; mlibs.utils takes
+# the standard library alone.
+[package]
+namespace   = "mlibs"
+name        = "crypto"
+version     = "0.1.0"
+description = "Keys, Ed25519 signatures and XChaCha20-Poly1305 over libsodium, private keys in the system keyring; Noise XX channels by Noise-C (feature noise)"
+license     = "Apache-2.0"
+platforms   = ["linux", "macos", "windows", "emscripten"]
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "dependency: libsodium and Noise-C stay out of every program that neither signs nor seals (the completion plan §8: an app without remote collaboration links neither); identity, remote collaboration and packaging share this one contract over them"
+kind = "module"
+agent = { library = "an identity is a key: an agent signs and verifies through the catalog of the program that holds the key (magent's identities, mstudio's packages); refusals say what was wrong" }
+
+[targets.mlibs-crypto]
+kind = "lib"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp", "src/native/*.cpp"]
+
+# `noise` (D-365): Noise's XX handshake and transport (src/noise, `import mlibs.crypto.noise;`), by
+# Noise-C; only a program that opens channels asks for it.
+[features]
+noise = { sources = ["src/noise/*.cppm", "src/noise/native/*.cpp"] }
+
+[feature-deps.noise]
+mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap.git", rev = "8c220107d8e18b44422c8854e3308b01e9b9c249", features = ["libsodium", "noise_c"] }
+
+[test]
+features = ["noise"]
+
+[dependencies]
+# The collection at its pull request's head until the wrap is released (mcpplibs/mwrap#58).
+mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap.git", rev = "8c220107d8e18b44422c8854e3308b01e9b9c249", features = ["libsodium"] }
+mcpplibs.os = "0.4.19"  # the keyring
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.6"
+mlibs.json = { path = "../json" }  # the test vectors' files

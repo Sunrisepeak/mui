@@ -82,6 +82,17 @@ one level for every agent and one per agent named as openas writes an actor.
 layer that left the operation out, the grant that covers it, or the effect under
 the cap and the mode. The kernel stores the basis with each fact.
 
+A decision takes the place a request reaches (openas §5.6), and the access reads
+its own clock (`set_clock`). Grants (openas 0.2.3–0.2.6) hold at their places,
+before their end and within their budget. `give` numbers each grant, `given`
+lists them with their use, and `revoke(number)` takes one back. `spend` counts a
+request against the grant it ran within and against its layers' budgets.
+`approval_for` names the approval by which an approver answers another's
+question, and `spend(answered)` counts the answer against that approval. A
+layer narrows by `places`, `until` and `budgets` (`Budget`: so many requests of
+some operations). `restrictions_of(grant)` makes a grant a session's layer, so
+the session is refused whatever the grant does not cover.
+
 Minimal Agent SOP for a host:
 
 1. Bind its own Access, profile and developer/user limits; create the trusted

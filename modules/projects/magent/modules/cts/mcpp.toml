@@ -31,7 +31,7 @@ mlibs.cts     = { path = "../../../../base/cts" }
 "meng.agent.control" = { path = "../control" }
 mlibs.json    = { path = "../../../../base/json" }
 mlibs.utils   = { path = "../../../../base/utils" }
-openlifa.openas = "0.2.1"
+openlifa.openas = "0.2.6"
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"

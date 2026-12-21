@@ -152,7 +152,89 @@ UTest cases{"control.policy", [] {
         expect(beyond.decision == openas::Decision::refuse && beyond.basis.contains("beyond the cap reversible")) << beyond.basis;
         access.give({actor, openas::Effect::reversible, {"design.*"}});
         auto granted = access.decide_with_basis("design.edit", openas::Effect::reversible, false, actor);
-        expect(granted.decision == openas::Decision::run && granted.basis.contains("the grant agent:tester")) << granted.basis;
+        expect(granted.decision == openas::Decision::run && granted.basis.contains("the grant 2 (agent:tester=reversible@design.*)")) << granted.basis;
         expect(access.decide("design.edit", openas::Effect::reversible, false, actor) == granted.decision) << "one path: decide is the same decision";
+    };
+
+    // The plan's MK6: a grant's places, end and budget (openas 0.2.3–0.2.5) decided where the system tells them, and
+    // a session opened on a grant refused outside it.
+    "a session opened on a grant runs within its places unasked and is refused elsewhere, or where it cannot tell"_test = [&] {
+        Access access(policy_of(Level::edit, std::vector<std::string>{}));
+        const auto grant = openas::parse_grant("agent:tester=irreversible@poster.*#poster/sky,poster/ground/house");
+        expect(fatal(grant.has_value()));
+        access.give(*grant);
+        const auto session = access.open_session(restrictions_of(*grant));
+        const auto inside = access.decide_with_basis("poster.remove", openas::Effect::irreversible, false, actor, session.get(), {}, "poster/sky/sun");
+        expect(inside.decision == openas::Decision::run && inside.grant == 1) << inside.basis;
+        const auto outside = access.decide_with_basis("poster.remove", openas::Effect::irreversible, false, actor, session.get(), {}, "poster/skyline");
+        expect(outside.decision == openas::Decision::refuse && outside.basis.contains("places (poster/sky, poster/ground/house) do not hold `poster/skyline`")) << outside.basis;
+        const auto untold = access.decide_with_basis("poster.set", openas::Effect::reversible, false, actor, session.get());
+        expect(untold.decision == openas::Decision::refuse && untold.basis.contains("cannot be told")) << untold.basis;
+        expect(access.decide("poster.set", openas::Effect::read, false, actor, session.get(), {}, "poster") == openas::Decision::refuse) << "a reading above its places too";
+        expect(access.decide("notes.read", openas::Effect::read, false, actor, session.get(), {}, "poster/sky") == openas::Decision::refuse) << "its operations alone";
+        // Without the session, the grant alone: outside its places it does not hold, and the request asks.
+        const auto asked = access.decide_with_basis("poster.remove", openas::Effect::irreversible, false, actor, nullptr, {}, "poster/skyline");
+        expect(asked.decision == openas::Decision::ask && asked.basis.contains("the grant 1 is not at `poster/skyline`")) << asked.basis;
+    };
+
+    "a grant's and a layer's end: decided on the access's clock"_test = [&] {
+        Access access(policy_of(Level::edit, std::vector<std::string>{}));
+        std::chrono::sys_seconds now = std::chrono::sys_days{std::chrono::year{2026} / std::chrono::December / 22} + std::chrono::hours{8};
+        access.set_clock([&] { return now; });
+        const auto grant = openas::parse_grant("agent:tester=irreversible@notes.*|until=2026-12-22T09:00:00Z");
+        expect(fatal(grant.has_value()));
+        access.give(*grant);
+        const auto session = access.open_session(restrictions_of(*grant));
+        expect(access.decide("notes.delete", openas::Effect::irreversible, false, actor, session.get()) == openas::Decision::run);
+        now += std::chrono::hours{1};
+        const auto ended = access.decide_with_basis("notes.delete", openas::Effect::irreversible, false, actor, session.get());
+        expect(ended.decision == openas::Decision::refuse && ended.basis.contains("session layer ended at 2026-12-22T09:00:00Z")) << ended.basis;
+        const auto alone = access.decide_with_basis("notes.delete", openas::Effect::irreversible, false, actor);
+        expect(alone.decision == openas::Decision::ask && alone.basis.contains("the grant 1 ended at 2026-12-22T09:00:00Z")) << alone.basis;
+    };
+
+    "budgets: a grant's runs and a layer's are spent by what runs, and refuse or ask after"_test = [&] {
+        Access access(policy_of(Level::edit, std::vector<std::string>{}));
+        const auto grant = openas::parse_grant("agent:tester=irreversible@notes.*|runs=2");
+        expect(fatal(grant.has_value()));
+        access.give(*grant);
+        Restrictions layer = restrictions_of(*grant);
+        layer.budgets.push_back({.operations = {"notes.render"}, .runs = 1});
+        const auto session = access.open_session(layer);
+        for (int run = 0; run < 2; ++run) {
+            const auto decided = access.decide_with_basis("notes.delete", openas::Effect::irreversible, false, actor, session.get());
+            expect(decided.decision == openas::Decision::run && decided.grant == 1) << decided.basis;
+            access.spend("notes.delete", decided, session.get());
+        }
+        const auto spent = access.decide_with_basis("notes.delete", openas::Effect::irreversible, false, actor, session.get());
+        expect(spent.decision == openas::Decision::refuse && spent.basis.contains("session layer's budget of 2 for notes.* is spent")) << spent.basis;
+        expect(access.given().front().ran == 2u);
+        const auto alone = access.decide_with_basis("notes.delete", openas::Effect::irreversible, false, actor);
+        expect(alone.decision == openas::Decision::ask && alone.basis.contains("the grant 1 has let its 2 runs")) << alone.basis;
+        // A budget of its own operations: renders, counted apart.
+        const auto other = access.open_session({.budgets = {{.operations = {"notes.render"}, .runs = 1}}});
+        const auto render = access.decide_with_basis("notes.render", openas::Effect::read, false, actor, other.get());
+        expect(render.decision == openas::Decision::run);
+        access.spend("notes.render", render, other.get());
+        expect(access.decide("notes.render", openas::Effect::read, false, actor, other.get()) == openas::Decision::refuse);
+        expect(access.decide("notes.read", openas::Effect::read, false, actor, other.get()) == openas::Decision::run) << "another operation, not in that budget";
+    };
+
+    // The plan's MK7: an approver answers in the person's stead (openas 0.2.6), within its approval and its budget.
+    "an approval names who may answer for whom; never one's own, and its budget counts answers"_test = [&] {
+        Access access(policy_of(Level::edit, std::vector<std::string>{}));
+        const openas::Actor writer{openas::Kind::agent, "writer", {}}, reviewer{openas::Kind::agent, "reviewer", {}};
+        const auto approval = openas::parse_grant("agent:reviewer=irreversible@notes.*#notes/drafts|answers=agent:writer|runs=1");
+        expect(fatal(approval.has_value()));
+        access.give(*approval);
+        expect(access.decide("notes.delete", openas::Effect::irreversible, false, reviewer, nullptr, {}, "notes/drafts/a") == openas::Decision::ask) << "an approval lets nothing run";
+        const auto answers = access.approval_for("notes.delete", openas::Effect::irreversible, writer, reviewer, "notes/drafts/a");
+        expect(fatal(answers.has_value()));
+        expect(answers->grant == 1 && answers->basis.contains("the approval 1 (agent:reviewer=irreversible@notes.*#notes/drafts|")) << answers->basis;
+        expect(!access.approval_for("notes.delete", openas::Effect::irreversible, writer, reviewer, "notes/published")) << "not at its places";
+        expect(!access.approval_for("notes.delete", openas::Effect::irreversible, reviewer, reviewer, "notes/drafts/a")) << "never its own";
+        expect(!access.approval_for("notes.delete", openas::Effect::irreversible, {openas::Kind::agent, "other", {}}, reviewer, "notes/drafts/a")) << "for the writer alone";
+        access.spend(*answers);
+        expect(!access.approval_for("notes.delete", openas::Effect::irreversible, writer, reviewer, "notes/drafts/a")) << "its one answer given";
     };
 }};

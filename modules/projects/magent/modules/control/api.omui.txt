@@ -9,13 +9,23 @@ namespace meng::agent::control {
   [[nodiscard]] std::optional<Mode> parse_mode(std::string_view text) noexcept;
   [[nodiscard]] std::string_view mode_name(Mode mode) noexcept;
   [[nodiscard]] Mode mode_for_profile(std::string_view profile) noexcept;
+  [[nodiscard]] bool holds(std::span<const std::string> places, std::string_view place) noexcept;
+  struct Budget {
+    std::vector<std::string> operations{…};
+    std::uint32_t runs = 0;
+    bool operator==(const Budget&) const = default;
+  };
   struct Restrictions {
     std::optional<openas::Cap> cap;
     std::optional<bool> enabled, input;
     std::optional<Mode> mode;
     std::optional<std::vector<std::string>> operations;
     std::optional<std::vector<std::string>> asks;
+    std::optional<std::vector<std::string>> places;
+    std::optional<std::chrono::sys_seconds> until;
+    std::vector<Budget> budgets;
   };
+  [[nodiscard]] Restrictions restrictions_of(const openas::Grant& grant);
   struct Policy {
     Mode mode = Mode::dual_user;
     openas::Cap cap;
@@ -53,11 +63,19 @@ namespace meng::agent::control {
     std::array<Restrictions, 3> layers;
     [[nodiscard]] bool allows(std::string_view operation) const;
     [[nodiscard]] std::string_view asks(std::string_view operation) const;
+    [[nodiscard]] bool bounded() const noexcept;
+    [[nodiscard]] bool reaches(std::optional<std::string_view> place) const;
+    [[nodiscard]] std::vector<std::string> places() const;
   };
   class Session {
     [[nodiscard]] openas::Actor attribute(const openas::Actor& requested) const;
     [[nodiscard]] std::string owner() const;
     [[nodiscard]] bool created_for_development() const noexcept;
+  };
+  struct Given {
+    openas::Grant grant;
+    std::uint64_t number = 0;
+    std::uint32_t ran = 0;
   };
   class Access {
     explicit Access(Policy policy = {…});
@@ -69,16 +87,23 @@ namespace meng::agent::control {
     [[nodiscard]] std::shared_ptr<const Session> open_session(Restrictions restrictions = {…});
     [[nodiscard]] bool owns(const Session& session) const;
     bool revoke_session(const Session& session);
-    void give(openas::Grant grant);
+    std::uint64_t give(openas::Grant grant);
     std::size_t revoke(const openas::Actor& actor);
+    bool revoke(std::uint64_t number);
     void revoke_all();
     [[nodiscard]] std::vector<openas::Grant> grants() const;
-    [[nodiscard]] openas::Decision decide(std::string_view name, openas::Effect effect, bool person, const openas::Actor& actor, const Session* session = nullptr, std::string_view operation = {…}) const;
+    [[nodiscard]] std::vector<Given> given() const;
+    void set_clock(std::function<std::chrono::sys_seconds()> clock);
+    [[nodiscard]] openas::Decision decide(std::string_view name, openas::Effect effect, bool person, const openas::Actor& actor, const Session* session = nullptr, std::string_view operation = {…}, std::optional<std::string_view> place = std::nullopt) const;
     struct Decided {
       openas::Decision decision = openas::Decision::refuse;
       std::string basis;
+      std::uint64_t grant = 0;
     };
-    [[nodiscard]] Decided decide_with_basis(std::string_view name, openas::Effect effect, bool person, const openas::Actor& actor, const Session* session = nullptr, std::string_view operation = {…}) const;
+    [[nodiscard]] Decided decide_with_basis(std::string_view name, openas::Effect effect, bool person, const openas::Actor& actor, const Session* session = nullptr, std::string_view operation = {…}, std::optional<std::string_view> place = std::nullopt) const;
+    [[nodiscard]] std::optional<Decided> approval_for(std::string_view name, openas::Effect effect, const openas::Actor& asking, const openas::Actor& answering, std::optional<std::string_view> place = std::nullopt) const;
+    void spend(std::string_view operation, const Decided& decided, const Session* session = nullptr) const;
+    void spend(const Decided& answered) const;
   };
   struct Invocation {
     std::string answer;

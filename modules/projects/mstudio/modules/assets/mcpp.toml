@@ -29,7 +29,7 @@ sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
 [dependencies]
 meng.agent      = { path = "../../../magent" }
 "meng.agent.control" = { path = "../../../magent/modules/control" }
-openlifa.openas = "0.2.1"
+openlifa.openas = "0.2.6"
 mlibs.json      = { path = "../../../../base/json" }
 mlibs.utils     = { path = "../../../../base/utils" }  # mlibs.hash: sha256 names a block
 mlibs.image     = { path = "../../../../base/image" }  # images read and written as PNG

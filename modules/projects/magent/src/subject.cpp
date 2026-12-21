@@ -281,6 +281,51 @@ std::string with_last(mlibs::json::Node value, mlibs::json::Node last, std::stri
 
 }  // namespace
 
+namespace {
+
+// The place a request reaches (openas §5.6), as its subject tells it: `<subject>/<address>`, the subject's name for
+// the whole of it; none when it cannot tell. A designed subject's facets are at their `at` (`of` for `space`).
+std::optional<std::string> place_in(Subject* subject, const Request& request) {
+    if (!subject || !subject->design()) return std::nullopt;
+    std::string address;
+    if (design_request(request.op)) {
+        address = request["at"].text().value_or(request["of"].text().value_or(""));
+    } else {
+        const auto place = subject->design()->place_of(request);
+        if (!place) return std::nullopt;
+        address = place->address;
+    }
+    return address.empty() ? std::string(subject->name()) : std::format("{}/{}", subject->name(), address);
+}
+
+// How a request came to run unasked, for its fact: the approval, who answered it and, an approver, by which.
+std::string approved_text(const Approval& approval) {
+    return std::format("approved ({}{}) by {}{}", approval.id, approval.scope == "once" ? "" : std::format(", {}", approval.scope), approval.by,
+                       approval.through.empty() ? std::string() : std::format(" through {}", approval.through));
+}
+
+}  // namespace
+
+std::optional<std::string> SubjectSession::place_of(std::string_view subject, std::string_view line) const {
+    const auto found = std::ranges::find_if(subjects_, [&](const Subject* each) { return each->name() == subject; });
+    auto parsed = parse_request(line);
+    if (found == subjects_.end() || !parsed) return std::nullopt;
+    return place_in(*found, *parsed);
+}
+
+std::string SubjectSession::ways_to_places(std::string_view subject) const {
+    std::string out = "[";
+    if (options_.access)
+        for (const std::string& place : options_.access->effective(options_.session.get()).places()) {
+            if (place != subject && !(place.starts_with(subject) && place.size() > subject.size() && place[subject.size()] == '/')) continue;
+            const std::string_view address = place == subject ? std::string_view{} : std::string_view(place).substr(subject.size() + 1);
+            out += std::format("{}{}", out.size() > 1 ? "," : "",
+                               way_out(std::format("what is at `{}`, one of this session's places", place),
+                                       std::format(R"({{"op":"tree","subject":{},"at":{}}})", json_text(subject), json_text(address))));
+        }
+    return out + std::format("{}{}]", out.size() > 1 ? "," : "", way_out(std::format("what `{}` is", subject), describing_subject(subject)));
+}
+
 void SubjectSession::request(std::string_view line, const Reply& reply) {
     if (!last_) last_ = std::make_shared<std::string>();
     // What this answers is what the next request may take a value from.
@@ -355,13 +400,24 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                                                               .limit = static_cast<std::size_t>(std::clamp<std::int64_t>(request["limit"].integer().value_or(50), 1, 256)),
                                                               .actor = whose});
         const std::string self = openas::short_form(options_.actor);
+        // Others' records within this session's places alone, where places bound it (a remote session's: what it
+        // reads leaves the machine); a fact whose place cannot be told is withheld.
+        const auto policy = options_.access ? std::optional(options_.access->effective(options_.session.get())) : std::nullopt;
+        const bool bounded = policy && policy->bounded();
         std::string out = "{\"facts\":[";
-        std::size_t others = 0;
-        for (std::size_t index = 0; index < facts.size(); ++index) {
-            if (openas::short_form(facts[index].actor) != self) ++others;
-            out += (index ? "," : "") + json_of(facts[index]);
+        std::size_t others = 0, withheld = 0;
+        bool comma = false;
+        for (const Fact& fact : facts) {
+            const bool own = openas::short_form(fact.actor) == self;
+            if (!own && bounded && !policy->reaches(place_of(fact.subject, fact.request))) {
+                ++withheld;
+                continue;
+            }
+            if (!own) ++others;
+            out += (comma ? "," : "") + json_of(fact);
+            comma = true;
         }
-        answer.data(out + std::format("],\"last\":{}}}", options_.facts->last()));
+        answer.data(out + std::format("],\"last\":{}{}}}", options_.facts->last(), bounded ? std::format(",\"withheld\":{}", withheld) : std::string()));
         answer.result();
         // Reading another's record is itself on record (D-148, D-346): who read how many of whose.
         if (others > 0)
@@ -385,6 +441,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         return answer.result();
     }
     if (request.op == "undo") return undo_request(request, answer);
+    if (request.op == "place") return place_request(request, answer);
     // `find`: what answers an intent, across the subjects.
     if (request.op == "find") {
         const auto query = request["q"].text();
@@ -499,10 +556,12 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                                openas::exit_code::failed, next);
         }
         if (options_.access) {
-            const auto decided = options_.access->decide_with_basis(request.op, openas::Effect::read, false, options_.actor, options_.session.get(), request.op);
+            const std::optional<std::string> place = place_in(designed, request);
+            const auto decided = options_.access->decide_with_basis(request.op, openas::Effect::read, false, options_.actor, options_.session.get(), request.op, place);
             if (decided.decision != openas::Decision::run)
                 return answer.fail(openas::error_code::refused, std::format("reading `{}`'s design (`{}`) is not allowed here: {}", designed->name(), request.op, decided.basis),
-                                   openas::exit_code::failed, ways({way_out(std::format("what `{}` is", designed->name()), describing_subject(designed->name()))}));
+                                   openas::exit_code::failed, ways_to_places(designed->name()));
+            options_.access->spend(request.op, decided, options_.session.get());
         }
         answer_design(designed->name(), *designed->design(), request, answer);
         return;
@@ -571,30 +630,34 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
              ways({way_out(std::format("what `{}` takes", request.op), describing(request.op))}));
         return;
     }
-    // Authority first: nothing reaches a subject undecided.
+    // Authority first: nothing reaches a subject undecided — at the place it reaches, where its subject tells it.
+    const std::optional<std::string> place = place_in(subject, request);
+    meng::agent::control::Access::Decided let;  // what let it through: spent once it reaches the subject
     if (options_.access) {
         // An operation whose effect is what it runs (an action of a node, a verb: `delegated`) declares the most
         // it can do; what it does this time is decided where it runs, by the same access. Here it is decided as
         // an operation that may be asked at all.
         const openas::Effect effect = found->delegated ? openas::Effect::read : found->operation.effect;
-        auto decided = options_.access->decide_with_basis(request.op, effect, found->operation.person, options_.actor, options_.session.get(), request.op);
+        auto decided = options_.access->decide_with_basis(request.op, effect, found->operation.person, options_.actor, options_.session.get(), request.op, place);
         // The agent's own level, where one is set, narrows what the access allows (never widens it).
         if (options_.levels)
             if (const auto own = options_.levels->agents.find(openas::short_form(options_.actor)); own != options_.levels->agents.end()) {
                 const meng::agent::control::Access narrowed(meng::agent::control::policy_of(own->second, options_.levels->merges));
-                const auto second = narrowed.decide_with_basis(request.op, effect, found->operation.person, options_.actor, nullptr, request.op);
+                const auto second = narrowed.decide_with_basis(request.op, effect, found->operation.person, options_.actor, nullptr, request.op, place);
                 const auto rank = [](openas::Decision one) { return one == openas::Decision::refuse ? 2 : one == openas::Decision::ask ? 1 : 0; };
                 if (rank(second.decision) > rank(decided.decision))
-                    decided = {.decision = second.decision, .basis = std::format("the agent's own level {}: {}", meng::agent::control::level_name(own->second), second.basis)};
+                    decided = {.decision = second.decision, .basis = std::format("the agent's own level {}: {}", meng::agent::control::level_name(own->second), second.basis), .grant = 0};
             }
         openas::Decision decision = decided.decision;
         basis = decided.basis;
+        let = decided;
         // Asked first: with a book of approvals, queued (the agent goes on) — or run, approved.
         if (decision == openas::Decision::ask && options_.approvals) {
             const auto approval = request["approval"].integer();
-            if (options_.approvals->admits(approval ? std::optional<std::uint64_t>(static_cast<std::uint64_t>(*approval)) : std::nullopt, openas::short_form(options_.actor), request.op)) {
+            if (const auto admitted = options_.approvals->admits(approval ? std::optional<std::uint64_t>(static_cast<std::uint64_t>(*approval)) : std::nullopt,
+                                                                 openas::short_form(options_.actor), request.op)) {
                 decision = openas::Decision::run;
-                basis += approval ? std::format("; approved ({})", *approval) : std::string("; approved from now on");
+                basis += std::format("; {}", approved_text(*admitted));
             } else {
                 const std::uint64_t id = options_.approvals->ask({.id = 0, .subject = std::string(subject->name()), .operation = request.op, .request = std::string(line),
                                                                   .actor = options_.actor, .effect = found->operation.effect, .basis = basis, .state = {}, .scope = {}, .by = {}});
@@ -609,7 +672,9 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         if (decision == openas::Decision::refuse) {
             // What is declared is described whatever is allowed: an agent sees what else there is (a reading, a preview).
             fail(found->operation.effect, openas::error_code::refused, std::format("`{}` is not allowed here: {}", request.op, basis), openas::exit_code::failed,
-                 ways({way_out(std::format("what else `{}` can do: a reading or a preview may be allowed", subject->name()), describing_subject(subject->name()))}));
+                 options_.access->effective(options_.session.get()).bounded()
+                     ? ways_to_places(subject->name())
+                     : ways({way_out(std::format("what else `{}` can do: a reading or a preview may be allowed", subject->name()), describing_subject(subject->name()))}));
             return;
         }
         if (decision == openas::Decision::ask && request.answer != "yes") {
@@ -687,16 +752,17 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         decided.may_run = [access = options_.access, levels = options_.levels, session = options_.session, actor = options_.actor,
                            approvals = options_.approvals, served = std::string(subject->name()), text = std::string(line), again = answered(request),
                            approval = request["approval"].integer(), agreed = request.answer == "yes", asked = std::make_shared<Asked>(),
-                           op = request.op](openas::Effect effect, std::string_view what, Answer& answer) -> bool {
-            auto decided = access->decide_with_basis(op, effect, false, actor, session.get(), op);
+                           op = request.op, place](openas::Effect effect, std::string_view what, Answer& answer) -> bool {
+            auto decided = access->decide_with_basis(op, effect, false, actor, session.get(), op, place);
             if (decided.decision != openas::Decision::refuse && levels)
                 if (const auto own = levels->agents.find(openas::short_form(actor)); own != levels->agents.end()) {
                     const meng::agent::control::Access narrowed(meng::agent::control::policy_of(own->second, levels->merges));
-                    const auto second = narrowed.decide_with_basis(op, effect, false, actor, nullptr, op);
+                    const auto second = narrowed.decide_with_basis(op, effect, false, actor, nullptr, op, place);
                     const auto rank = [](openas::Decision one) { return one == openas::Decision::refuse ? 2 : one == openas::Decision::ask ? 1 : 0; };
                     if (rank(second.decision) > rank(decided.decision))
                         decided = {.decision = second.decision,
-                                   .basis = std::format("the agent's own level {}: {}", meng::agent::control::level_name(own->second), second.basis)};
+                                   .basis = std::format("the agent's own level {}: {}", meng::agent::control::level_name(own->second), second.basis),
+                                   .grant = 0};
                 }
             if (decided.decision == openas::Decision::refuse) {
                 answer.fail(openas::error_code::refused, std::format("{} ({}) is not allowed in this session: {}", what, openas::name(effect), decided.basis),
@@ -713,7 +779,8 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                 return false;
             }
             if (!asked->admitted)
-                asked->admitted = approvals->admits(approval ? std::optional<std::uint64_t>(static_cast<std::uint64_t>(*approval)) : std::nullopt, openas::short_form(actor), op);
+                asked->admitted = approvals->admits(approval ? std::optional<std::uint64_t>(static_cast<std::uint64_t>(*approval)) : std::nullopt, openas::short_form(actor), op)
+                                      .has_value();
             if (*asked->admitted) return true;
             if (!asked->queued)
                 asked->queued = approvals->ask({.id = 0, .subject = served, .operation = op, .request = text, .actor = actor, .effect = effect,
@@ -755,6 +822,8 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         if (changes && code.empty()) fact.at = subject->recorded_at();  // where its own record has it: the two found from each other
         facts->record(std::move(fact));
     });
+    // What lets it through is spent as it reaches the subject: its grant's runs and its layers' budgets.
+    if (options_.access) options_.access->spend(request.op, let, options_.session.get());
     subject->operate(decided.op, decided, answer);
     if (!answer.finished() && !answer.deferred()) answer.result();
 }
@@ -888,30 +957,57 @@ void SubjectSession::approvals_request(const Request& request, Answer& answer) {
     if (!options_.approvals)
         return answer.fail(openas::error_code::not_found, "nothing here waits for a person's answer: a request that asks is answered needs-answer", openas::exit_code::failed);
     Approvals& book = *options_.approvals;
+    const bool person = options_.actor.kind == openas::Kind::person;
+    const openas::Actor answering = options_.session ? options_.session->attribute(options_.actor) : options_.actor;
+    // The approval by which this actor, no person, answers one in the person's stead (openas §5.9): none, it does not.
+    const auto approver_of = [&](const Approval& approval) -> std::optional<meng::agent::control::Access::Decided> {
+        if (person || !options_.access) return std::nullopt;
+        return options_.access->approval_for(approval.operation, approval.effect, approval.actor, answering, place_of(approval.subject, approval.request));
+    };
     if (request.op == "approvals") {
-        // An agent reads its own; a person reads them all.
-        const std::string whose = options_.actor.kind == openas::Kind::person ? std::string() : openas::short_form(options_.actor);
+        // An agent reads its own and those it answers as an approver; a person reads them all.
+        const std::string whose = person ? std::string() : openas::short_form(options_.actor);
         std::string out = "{\"approvals\":[";
         bool comma = false;
-        for (const Approval& approval : book.list(whose, request["waiting"].boolean().value_or(false))) {
+        for (const Approval& approval : book.list({}, request["waiting"].boolean().value_or(false))) {
             if (const auto only = request["approval"].integer(); only && static_cast<std::uint64_t>(*only) != approval.id) continue;
-            out += (comma ? "," : "") + json_of(approval);
+            const bool answers = approval.state == Approval::State::waiting && approver_of(approval).has_value();
+            if (!whose.empty() && openas::short_form(approval.actor) != whose && !answers) continue;
+            std::string listed = json_of(approval);
+            if (answers) listed.insert(listed.size() - 1, ",\"answers\":true");
+            out += (comma ? "," : "") + listed;
             comma = true;
         }
         answer.data(out + "]}");
         return answer.result();
     }
-    // `approve`: a person's answer alone (S-10).
-    if (options_.actor.kind != openas::Kind::person)
-        return answer.fail(openas::error_code::refused, "only a person answers an approval: an agent reads them (`approvals`) and goes on with other work", openas::exit_code::failed,
-                           ways({way_out("yours, and whether they are answered", R"({"op":"approvals"})")}));
+    // `approve`: a person's answer (S-10), or an approver's for this once (openas §5.9).
     const auto id = request["approval"].integer();
     const std::string said = request["answer"].text().value_or("");
     const std::string scope = request["scope"].text().value_or("once");
     if (!id || (said != "yes" && said != "no") || (scope != "once" && scope != "session" && scope != "always"))
         return answer.fail(openas::error_code::invalid_argument, "`approve` takes `approval` (its number), `answer` (yes or no) and `scope` (once, session, always)");
-    const auto answered = book.answer(static_cast<std::uint64_t>(*id), said == "yes", scope, openas::format(options_.actor));
+    const auto asked = book.find(static_cast<std::uint64_t>(*id));
+    std::optional<meng::agent::control::Access::Decided> approver;
+    if (!person) {
+        if (asked) approver = approver_of(*asked);
+        if (!approver)
+            return answer.fail(openas::error_code::refused,
+                               "only a person, or an approver holding an approval for the asker's request, answers an approval: an agent reads them (`approvals`) and goes on "
+                               "with other work",
+                               openas::exit_code::failed, ways({way_out("yours, and those you answer as an approver", R"({"op":"approvals"})")}));
+        if (scope != "once")
+            return answer.fail(openas::error_code::refused, "an approver answers for this once: a yes that stands is a grant, which a person gives (openas §5.4)",
+                               openas::exit_code::failed, ways({way_out("the same answer, for this once", std::format(R"({{"op":"approve","approval":{},"answer":{},"scope":"once"}})", *id,
+                                                                                                                     json_text(said)))}));
+    }
+    const auto answered = book.answer(static_cast<std::uint64_t>(*id), said == "yes", scope, openas::format(answering), approver ? std::string_view(approver->basis) : std::string_view{});
     if (!answered) return answer.fail(openas::error_code::not_found, answered.error());
+    if (approver) options_.access->spend(*approver);
+    // On record: who answered, for whom, and — an approver — by which approval, its chain of delegation written out.
+    options_.facts->record({.id = 0, .subject = answered->subject, .operation = "approve", .effect = openas::Effect::read, .actor = answering, .outcome = "done",
+                            .text = std::format("answered approval {} ({}'s `{}`): {}", answered->id, openas::short_form(answered->actor), answered->operation, said),
+                            .request = request.document->root().dump(), .at = {}, .basis = approver ? approver->basis : std::string("a person's answer")});
     answer.data(json_of(*answered));
     answer.result();
 }
@@ -923,11 +1019,160 @@ void SubjectSession::changes_request(const Request& request, Answer& answer) {
     const std::string at = request["at"].text().value_or("");
     const Changes& book = *options_.changes;
     const std::vector<Delta> found = book.read({.since = since, .subject = subject, .at = at, .limit = limit});
+    // Others' changes within this session's places alone, where places bound it.
+    const auto policy = options_.access ? std::optional(options_.access->effective(options_.session.get())) : std::nullopt;
+    const bool bounded = policy && policy->bounded();
+    const std::string self = openas::short_form(options_.session ? options_.session->attribute(options_.actor) : options_.actor);
     std::string out = "{\"changes\":[";
-    for (std::size_t index = 0; index < found.size(); ++index) out += (index ? "," : "") + json_of(found[index]);
+    std::size_t withheld = 0;
+    bool comma = false;
+    for (const Delta& delta : found) {
+        if (bounded && openas::short_form(delta.actor) != self &&
+            !policy->reaches(delta.address.empty() ? delta.subject : std::format("{}/{}", delta.subject, delta.address))) {
+            ++withheld;
+            continue;
+        }
+        out += (comma ? "," : "") + json_of(delta);
+        comma = true;
+    }
     // Where to go on from: past what was read — or, when the page was not full, past everything (none skipped is wanted).
     const std::uint64_t cursor = found.size() == limit ? found.back().cursor : std::max(since, book.last());
-    answer.data(out + std::format("],\"cursor\":{},\"lost\":{}}}", cursor, book.kept_since(since) ? "false" : "true"));
+    answer.data(out + std::format("],\"cursor\":{},\"lost\":{}{}}}", cursor, book.kept_since(since) ? "false" : "true",
+                                  bounded ? std::format(",\"withheld\":{}", withheld) : std::string()));
+    answer.result();
+}
+
+void SubjectSession::place_request(const Request& request, Answer& answer) {
+    // The designed subject named (the only one with a world, when one alone has), the world and the node.
+    const auto named = request["subject"].text();
+    Subject* designed = nullptr;
+    for (Subject* each : subjects_)
+        if (each->design() && each->design()->facets().world && (!named || each->name() == *named)) {
+            designed = each;
+            break;
+        }
+    const std::string of = request["of"].text().value_or(""), at = request["at"].text().value_or("");
+    const auto example = R"({"op":"place","subject":"document","of":"<a world>","at":"<one of its nodes>","position":[0,1,0]})";
+    if (!designed)
+        return answer.fail(openas::error_code::not_found, named ? std::format("`{}` places no world here (its facets lack `world`)", *named) : std::string("no subject here places a world"),
+                           openas::exit_code::failed, ways({way_out("who is here, and which subjects are designed", who_is_here)}));
+    if (of.empty() || at.empty())
+        return answer.fail(openas::error_code::invalid_argument, "`place` names the world (`of`) and the node (`at`), and gives its `position`, `rotation` or `size`",
+                           openas::exit_code::failed, ways({way_out("the nodes the world places", std::format(R"({{"op":"space","subject":{},"of":{},"dimensions":3}})", json_text(designed->name()),
+                                                                                                                  json_text(of.empty() ? std::string("<a world>") : of))),
+                                                            way_out("a placement asked", example)}));
+    Design& design = *designed->design();
+    const double time = request["time"].number().value_or(0);
+    auto placements = design.placements(of, time);
+    if (!placements) return answer.fail(openas::error_code::not_found, std::format("`{}`: {}", designed->name(), placements.error()));
+    const auto placed = std::ranges::find(*placements, at, &DesignPlacement::address);
+    if (placed == placements->end())
+        return answer.fail(openas::error_code::not_found, std::format("`{}` places no node `{}`", of, at), openas::exit_code::failed,
+                           ways({way_out("the nodes it places", std::format(R"({{"op":"space","subject":{},"of":{},"dimensions":3}})", json_text(designed->name()), json_text(of)))}));
+    auto properties = design.properties(at);
+    if (!properties) return answer.fail(openas::error_code::not_found, std::format("`{}`: {}", designed->name(), properties.error()));
+    // Each part asked, written by the request its property's facet gives: the new place; the new turn; the scale times
+    // the size's change (a number scale: the change of the axis that changed most; an axis of no size keeps its scale).
+    const auto numbers = [](const mlibs::json::Node& list, std::size_t count) -> std::optional<std::vector<double>> {
+        const auto items = list.items();
+        if (items.size() != count) return std::nullopt;
+        std::vector<double> out;
+        for (const auto& item : items) {
+            const auto number = item.number();
+            if (!number || !std::isfinite(*number)) return std::nullopt;
+            out.push_back(*number);
+        }
+        return out;
+    };
+    // A placement's numbers as a float's shortest decimal: a pose is kept in floats (`0.7071068`, not its double's tail).
+    const auto number_text = [](double value) {
+        const std::string out = std::format("{}", static_cast<float>(value));
+        return out == "-0" ? std::string("0") : out;
+    };
+    const auto text_of = [&](std::span<const double> values) {
+        std::string out = "[";
+        for (std::size_t index = 0; index < values.size(); ++index) out += std::format("{}{}", index ? "," : "", number_text(values[index]));
+        return out + "]";
+    };
+    std::vector<std::string> requests, written, undos;
+    std::string refused;
+    const auto write = [&](const std::string& property, std::string_view part, const std::string& value) {
+        const auto found = std::ranges::find(*properties, property, &DesignProperty::name);
+        if (property.empty() || found == properties->end() || found->write.empty()) {
+            refused = std::format("`{}`'s {} is not written by hand here", at, part);
+            return;
+        }
+        if (auto filled = fill(found->write, {.value = value, .parent = {}, .address = {}, .index = {}})) {
+            requests.push_back(*filled);
+            written.push_back(property);
+            // Its undo: the same write with the value it had (none: null, an optional member taken out).
+            if (auto back = fill(found->write, {.value = found->value.empty() ? std::string("null") : found->value, .parent = {}, .address = {}, .index = {}}))
+                undos.push_back(*back);
+        }
+    };
+    const struct {
+        std::string_view key;
+        std::size_t count;
+    } parts[]{{"position", 3}, {"rotation", 4}, {"size", 3}};
+    for (const auto& part : parts) {
+        const mlibs::json::Node given = request[part.key];
+        if (!given) continue;
+        const auto values = numbers(given, part.count);
+        if (!values) return answer.fail(openas::error_code::invalid_argument, std::format("`{}` is {} numbers", part.key, part.count), openas::exit_code::failed, ways({way_out("a placement asked", example)}));
+        if (part.key == "position") write(placed->moves, "place", text_of(*values));
+        if (part.key == "rotation") {
+            double length = 0;
+            for (const double component : *values) length += component * component;
+            if (!(length > 0)) return answer.fail(openas::error_code::invalid_argument, "`rotation` is a quaternion x, y, z, w, not all 0");
+            // Made unit length where it is not already (within a float's step: a unit turn is written as given).
+            std::vector<double> unit;
+            for (const double component : *values) unit.push_back(std::abs(std::sqrt(length) - 1) < 1e-6 ? component : component / std::sqrt(length));
+            write(placed->turns, "turn", text_of(unit));
+        }
+        if (part.key == "size") {
+            std::array<double, 3> factor{1, 1, 1};
+            for (std::size_t axis = 0; axis < 3; ++axis)
+                if (placed->size[axis] > 1e-12) factor[axis] = (*values)[axis] / placed->size[axis];
+            const auto scale = std::ranges::find(*properties, placed->sizes, &DesignProperty::name);
+            std::optional<mlibs::json::Document> before;
+            if (scale != properties->end() && !scale->value.empty())
+                if (auto read = mlibs::json::Document::parse(scale->value, "scale")) before = std::move(*read);
+            if (before && before->root().items().size() == 3) {
+                const auto three = numbers(before->root(), 3).value_or(std::vector<double>{1, 1, 1});
+                write(placed->sizes, "size", text_of(std::array<double, 3>{three[0] * factor[0], three[1] * factor[1], three[2] * factor[2]}));
+            } else {
+                const double now = before ? before->root().number().value_or(1) : 1;
+                const double most = *std::ranges::max_element(factor, {}, [](double one) { return std::abs(one - 1); });
+                write(placed->sizes, "size", number_text(now * most));
+            }
+        }
+        if (!refused.empty()) return answer.fail(openas::error_code::refused, refused, openas::exit_code::failed, ways({way_out("what writes the node", std::format(R"({{"op":"props","subject":{},"at":{}}})", json_text(designed->name()), json_text(at)))}));
+    }
+    if (requests.empty())
+        return answer.fail(openas::error_code::invalid_argument, "`place` gives the node's new `position`, `rotation` or `size`", openas::exit_code::failed, ways({way_out("a placement asked", example)}));
+    // Sent as this participant's, each decided and recorded; more than one in a transaction (one batch, one undo), unless
+    // one is open already.
+    const bool together = requests.size() > 1 && !open_;
+    const auto send = [&](std::string_view line) {
+        bool done = false;
+        std::string said;
+        this->request(line, [&](std::string_view record) {
+            if (record.contains("\"kind\":\"result\"")) done = record.contains("\"exitCode\":0");
+            if (record.contains("\"kind\":\"error\"") && said.empty()) said = std::string(record);
+        });
+        return std::pair{done, said};
+    };
+    if (together) (void)send(R"({"op":"begin"})");
+    for (const std::string& line : requests)
+        if (const auto [done, said] = send(line); !done) {
+            if (together) (void)send(R"({"op":"discard"})");
+            return answer.fail(openas::error_code::refused, std::format("placing `{}` stopped at {}: {}", at, line, said), openas::exit_code::failed);
+        }
+    if (together) (void)send(R"({"op":"commit"})");
+    std::string names = "[", back = "[";
+    for (std::size_t index = 0; index < written.size(); ++index) names += std::format("{}{}", index ? "," : "", json_text(written[index]));
+    for (std::size_t index = 0; index < undos.size(); ++index) back += std::format("{}{}", index ? "," : "", undos[index]);
+    answer.data(std::format(R"({{"placed":{},"written":{}],"undo":{}]}})", json_text(at), names, back));
     answer.result();
 }
 

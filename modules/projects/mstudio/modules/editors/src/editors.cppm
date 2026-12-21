@@ -161,7 +161,8 @@ using EditorView = std::function<omui::Element(Studio& studio, const Area& area)
 // `properties` (`properties`: the area's node or the person's selection, each property edited the way its type is,
 // and written by the request the facet gives for it), `curves` (`curves`: the same node's easings as curves, a
 // gesture one write of its property), `keys` (`keys`: the keyed properties of the node or the selection on one
-// dope sheet, a gesture one transaction), `timeline` (`time`: a document's spans on one scale and its
+// dope sheet, a gesture one transaction), `viewport` (`world`: the nodes a world places in three dimensions, moved,
+// turned and sized by their handles, a gesture one transaction), `timeline` (`time`: a document's spans on one scale and its
 // moment, which moves the document's previews), `console` (`log`: a request typed and its answer, the book of facts,
 // a trace), `operations` (`operations`: the domain's catalog, an operation a form
 // sent as the person's request) and `source` (`sources`: the domain's sources as text, read only); `history` (what
@@ -170,6 +171,9 @@ using EditorView = std::function<omui::Element(Studio& studio, const Area& area)
 // `participants` (who is here, each agent's level, what waits for the person's answer, a stop for all) and
 // `activity` (the book of facts, each with the basis it was decided on).
 void add_editors(Workbench& workbench);
+// The components a plugin's view document may name, registered once: the base set and the editors' own widgets (the
+// graph, dope sheet and curve editors, the 3D viewport). A window's studio registers them; a plugin's check does too.
+void register_components();
 // An editor type's view (a view saying it is missing, for a type without one).
 [[nodiscard]] EditorView view_of(std::string_view editor);
 
@@ -188,6 +192,11 @@ void add_editors(Workbench& workbench);
 // person's selection, a row each on the document's time; keys chosen by a box, moved together, their times scaled;
 // one gesture is one transaction of writes, its properties held while it is under way.
 [[nodiscard]] omui::Element keys(Studio& studio, const Area& area);
+// The 3D viewport (`viewport`, viewport.cpp): the nodes a world (the area's `of`) places in three dimensions, the
+// design service's facet `world`, through omui.ui.viewport; a press on a pixel selects the node that drew it, a
+// handle's drag writes its place, turn and size by their properties' requests in one transaction (one undo), the node
+// held while the hand is down.
+[[nodiscard]] omui::Element viewport(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element timeline(Studio& studio, const Area& area);
 // The console (`console`, console.cpp): a request typed as an agent sends it, sent as the person, and its answer; the
 // book of facts as `log` answers it, filtered by subject and to failures; a trace of the window recorded and summed.

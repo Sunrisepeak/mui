@@ -17,6 +17,8 @@
 //   → {"op":"log","since":12}                          what was asked here, as facts: every change, every failure (:facts)
 //   → {"op":"tree","subject":"document"}               a designed subject's nodes; `props`, `time`, `preview`, `at` its other
 //                                                     facets (meng.agent.design@1, :design), each decided as a reading
+//   → {"op":"place","of":"w","at":"w/n","position":[0,1,0]}   a world's node placed: the requests its placement names,
+//                                                     sent as the asker's, in one transaction
 //   → {"op":"world.observe","re":7, …}                one of them — decided first (meng.agent.control, openas)
 //
 // A program may carry catalogs of subjects it reaches elsewhere (a running application's `ui`, through `omui agent`):
@@ -228,9 +230,16 @@ private:
     // `changes` and `undo`, the kernel's requests on the book of changes.
     void changes_request(const Request& request, Answer& answer);
     void undo_request(const Request& request, Answer& answer);
+    // `place`: a node of a world put at a place, turn and size (the facet `world`), written by the requests its
+    // placement names, as this participant's, in one transaction.
+    void place_request(const Request& request, Answer& answer);
     void claim_request(const Request& request, Answer& answer, bool release);
     [[nodiscard]] double now() const;
     [[nodiscard]] std::string who() const;
+    // The place a request held here reaches (its subject by name, the request as sent): what bounds others' records.
+    [[nodiscard]] std::optional<std::string> place_of(std::string_view subject, std::string_view line) const;
+    // The ways out of a request refused by this session's places: what is at each of them in `subject`.
+    [[nodiscard]] std::string ways_to_places(std::string_view subject) const;
     std::vector<Subject*>        subjects_;
     SessionOptions               options_;
     std::shared_ptr<std::string> last_;  // the latest data record of this conversation, as it was sent

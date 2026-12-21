@@ -43,6 +43,7 @@ struct Facets {
     bool diff = false;        // another state of its sources read as it is (`version`): what differs, by address
     bool reach = false;       // its writes' places name the stretch of time and the area they reach (claim units)
     bool assets = false;      // the assets it holds or uses, and the nodes that use each
+    bool world = false;       // where each node of a world is in three dimensions, and the properties that place, turn and size it
 };
 // Its facets' names, in the order above ("sources", "operations", …).
 [[nodiscard]] std::vector<std::string_view> facet_names(const Facets& facets);
@@ -129,6 +130,20 @@ struct DesignBox {
     double x = 0, y = 0, width = 0, height = 0;
     std::array<std::string, 2> moves;  // its x and its y
     std::array<std::string, 2> sizes;  // its width and its height
+};
+
+// A node where a world puts it at a moment (the `world` facet; `space` asked with `"dimensions":3`): its place, its
+// turn (a quaternion x, y, z, w), the size of what it shows along its own axes, its colour (red, green, blue in 0…1;
+// none: the editor's), and the shape an editor draws for it — `box`, `sphere`, `cylinder` or `plane`, each that size;
+// empty: a box. `moves`, `turns` and `sizes` name the properties a move, a turn and a resize write: a vector of three
+// (the new place), a rotation (the new turn), and a scale the size is the product of (a number: the same on every
+// axis; the editor writes it times the size's change); empty: not by hand.
+struct DesignPlacement {
+    std::string address, label, shape;
+    std::array<double, 3> position{0, 0, 0}, size{1, 1, 1};
+    std::array<double, 4> rotation{0, 0, 0, 1};
+    std::optional<std::array<double, 3>> colour;
+    std::string moves, turns, sizes;
 };
 
 struct PreviewAsk {
@@ -219,6 +234,9 @@ public:
     [[nodiscard]] virtual std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time);
     // `space`: the nodes a document (`of`) draws at a moment, each with its box and how a move and a resize are written.
     [[nodiscard]] virtual std::expected<std::vector<DesignBox>, std::string> boxes(std::string_view of, double time);
+    // `world`: the nodes a world (`of`) puts in three dimensions at a moment, each with its place, turn and size and how a
+    // move, a turn and a resize are written.
+    [[nodiscard]] virtual std::expected<std::vector<DesignPlacement>, std::string> placements(std::string_view of, double time);
     // `diff`: the design as other texts of its sources make it (each path its sources have; one not given as it is
     // now), read only — a state of its history, another branch, a proposal. Error: a text that does not read, and where.
     [[nodiscard]] virtual std::expected<std::unique_ptr<Design>, std::string> version(const std::map<std::string, std::string>& texts);

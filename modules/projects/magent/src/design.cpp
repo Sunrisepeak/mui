@@ -22,6 +22,7 @@ std::vector<std::string_view> facet_names(const Facets& facets) {
     if (facets.diff) names.push_back("diff");
     if (facets.reach) names.push_back("reach");
     if (facets.assets) names.push_back("assets");
+    if (facets.world) names.push_back("world");
     return names;
 }
 
@@ -60,6 +61,7 @@ std::expected<DesignTime, std::string> Design::time(std::string_view) { return s
 std::expected<Picture, std::string> Design::preview(const PreviewAsk&) { return std::unexpected(lacks("preview")); }
 std::expected<std::vector<std::string>, std::string> Design::at(std::string_view, double, double, double) { return std::unexpected(lacks("preview")); }
 std::expected<std::vector<DesignBox>, std::string> Design::boxes(std::string_view, double) { return std::unexpected(lacks("space")); }
+std::expected<std::vector<DesignPlacement>, std::string> Design::placements(std::string_view, double) { return std::unexpected(lacks("world")); }
 std::expected<std::unique_ptr<Design>, std::string> Design::version(const std::map<std::string, std::string>&) { return std::unexpected(lacks("diff")); }
 std::expected<std::vector<DesignAsset>, std::string> Design::assets() { return std::unexpected(lacks("assets")); }
 
@@ -429,6 +431,29 @@ void answer_design(std::string_view subject, Design& design, const Request& requ
                                    mlibs::base64::encode(std::span(reinterpret_cast<const std::uint8_t*>(picture->bytes.data()), picture->bytes.size())));
         }
         answer.data(out + "}");
+        return answer.result();
+    }
+    if (op == "space" && request["dimensions"].integer().value_or(2) == 3) {
+        if (!facets.world) return missing_facet("world");
+        const std::string of = request["of"].text().value_or("");
+        const double time = request["time"].number().value_or(0);
+        auto placements = design.placements(of, time);
+        if (!placements) return refuse(openas::error_code::not_found, std::format("`{}`: {}", subject, placements.error()));
+        const auto numbers = [](std::span<const double> values) {
+            std::string out = "[";
+            for (std::size_t index = 0; index < values.size(); ++index) out += std::format("{}{}", index ? "," : "", number_text(values[index]));
+            return out + "]";
+        };
+        const auto named = [](const std::string& name) { return name.empty() ? std::string("null") : json_text(name); };
+        std::string out = std::format("{{\"subject\":{},\"of\":{},\"time\":{},\"placements\":[", json_text(subject), json_text(of), number_text(time));
+        for (std::size_t index = 0; index < placements->size(); ++index) {
+            const DesignPlacement& placed = (*placements)[index];
+            out += std::format("{}{{\"address\":{},\"label\":{},\"shape\":{},\"position\":{},\"rotation\":{},\"size\":{},\"colour\":{},\"moves\":{},\"turns\":{},\"sizes\":{}}}",
+                               index ? "," : "", json_text(placed.address), json_text(placed.label), json_text(placed.shape.empty() ? std::string("box") : placed.shape),
+                               numbers(placed.position), numbers(placed.rotation), numbers(placed.size), placed.colour ? numbers(*placed.colour) : std::string("null"),
+                               named(placed.moves), named(placed.turns), named(placed.sizes));
+        }
+        answer.data(out + "]}");
         return answer.result();
     }
     if (op == "space") {

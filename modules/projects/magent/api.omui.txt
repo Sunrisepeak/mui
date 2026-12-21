@@ -59,14 +59,16 @@ namespace meng::agent {
     enum class State : std::uint8_t { waiting, granted, refused, used } state = State::waiting;
     std::string scope;
     std::string by;
+    std::string through;
   };
   [[nodiscard]] std::string_view state_name(Approval::State state) noexcept;
   [[nodiscard]] std::string json_of(const Approval& approval);
   class Approvals {
     std::uint64_t ask(Approval approval);
     [[nodiscard]] std::vector<Approval> list(std::string_view actor = {…}, bool waiting = false) const;
-    std::expected<Approval, std::string> answer(std::uint64_t id, bool yes, std::string_view scope, std::string_view by);
-    [[nodiscard]] bool admits(std::optional<std::uint64_t> id, std::string_view actor, std::string_view operation);
+    [[nodiscard]] std::optional<Approval> find(std::uint64_t id) const;
+    std::expected<Approval, std::string> answer(std::uint64_t id, bool yes, std::string_view scope, std::string_view by, std::string_view through = {…});
+    [[nodiscard]] std::optional<Approval> admits(std::optional<std::uint64_t> id, std::string_view actor, std::string_view operation);
     void stop(std::string_view by);
   };
 }
@@ -172,6 +174,7 @@ namespace meng::agent {
     bool diff = false;
     bool reach = false;
     bool assets = false;
+    bool world = false;
   };
   [[nodiscard]] std::vector<std::string_view> facet_names(const Facets& facets);
   struct DesignNode {
@@ -221,6 +224,13 @@ namespace meng::agent {
     double x = 0, y = 0, width = 0, height = 0;
     std::array<std::string, 2> moves;
     std::array<std::string, 2> sizes;
+  };
+  struct DesignPlacement {
+    std::string address, label, shape;
+    std::array<double, 3> position{…}, size{…};
+    std::array<double, 4> rotation{…};
+    std::optional<std::array<double, 3>> colour;
+    std::string moves, turns, sizes;
   };
   struct PreviewAsk {
     std::string at;
@@ -274,6 +284,7 @@ namespace meng::agent {
     [[nodiscard]] virtual std::expected<Picture, std::string> preview(const PreviewAsk& ask);
     [[nodiscard]] virtual std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time);
     [[nodiscard]] virtual std::expected<std::vector<DesignBox>, std::string> boxes(std::string_view of, double time);
+    [[nodiscard]] virtual std::expected<std::vector<DesignPlacement>, std::string> placements(std::string_view of, double time);
     [[nodiscard]] virtual std::expected<std::unique_ptr<Design>, std::string> version(const std::map<std::string, std::string>& texts);
     [[nodiscard]] virtual std::expected<std::vector<DesignAsset>, std::string> assets();
   };

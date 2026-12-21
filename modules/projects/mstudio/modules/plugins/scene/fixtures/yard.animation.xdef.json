@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "size": [320, 200],
+  "background": "#101820",
+  "world": {
+    "camera": { "at": [0, 2, 5], "look": [0, 0, 0], "fov": 45 },
+    "light": [-0.4, -1, -0.3],
+    "nodes": [
+      { "id": "floor", "mesh": { "box": [4, 0.1, 4] }, "color": "#2a3a4a", "at": [0, -0.55, 0] },
+      { "id": "crate", "mesh": { "box": [1, 1, 1] }, "color": "#ff6a3d", "roughness": 0.5, "at": [-1, 0, 0] },
+      { "id": "ball", "mesh": { "sphere": 0.4 }, "color": "#3db8ff", "at": [1, -0.1, 0] }
+    ]
+  },
+  "objects": [],
+  "program": { "do": "wait", "duration": 1 }
+}

@@ -257,4 +257,33 @@ static UTest cases{"mstudio.workbench", [] {
         expect(rule.levels->level == meng::agent::control::Level::observe && rule.levels->agents.empty());
         expect(bench.ask(R"({"op":"workbench.policy.get"})").data.contains("\"level\":\"observe\""));
     };
+    test("grants given by a person, with places, a budget and approvers; listed with their use; taken back by number") = [] {
+        Desk bench;
+        mstudio::Governance rule{.access = std::make_shared<meng::agent::control::Access>(meng::agent::control::policy_of(meng::agent::control::Level::edit, {})),
+                                 .levels = std::make_shared<meng::agent::control::Levels>(),
+                                 .approvals = std::make_shared<agent::Approvals>(),
+                                 .claims = {},
+                                 .facts = std::make_shared<agent::Facts>(),
+                                 .changes = std::make_shared<agent::Changes>(),
+                                 .clock = [] { return 0.0; }};
+        bench.workbench->govern(rule);
+        agent::SubjectSession helper({bench.workbench.get()}, {.actor = {openas::Kind::agent, "helper", {}}, .facts = rule.facts, .changes = rule.changes});
+        std::string said;
+        helper.request(R"({"op":"workbench.grant","grant":"agent:helper=irreversible@document.*"})", [&](std::string_view record) { said += record; });
+        expect(said.contains("refused") && said.contains("given by a person")) << said;
+        const auto given = bench.ask(R"({"op":"workbench.grant","grant":"agent:helper=reversible@document.*#document/shapes|runs=20"})");
+        expect(given.done && given.data.contains("\"grant\":1") && given.data.contains(R"("undo":{"op":"workbench.revoke","grant":1})")) << given.data << given.error;
+        expect(bench.ask(R"({"op":"workbench.grant","grant":"agent:reviewer=irreversible@document.*|answers=agent:helper"})").done);
+        expect(!bench.ask(R"({"op":"workbench.grant","grant":"agent:helper=irreversible@document.*|later=1"})").done) << "a term it does not know: no grant";
+        const auto listed = bench.ask(R"({"op":"workbench.grants"})");
+        expect(listed.data.contains("document/shapes|runs=20") && listed.data.contains("\"ran\":0") && listed.data.contains("\"approval\":true")) << listed.data;
+        expect(rule.access->given().size() == 2u && rule.access->given()[1].grant.answers == std::optional<std::string>("agent:helper"));
+        said.clear();
+        helper.request(R"({"op":"workbench.revoke","grant":2})", [&](std::string_view record) { said += record; });
+        expect(said.contains("refused") && said.contains("agent:reviewer's")) << "not its own: " << said;
+        said.clear();
+        helper.request(R"({"op":"workbench.revoke","grant":1})", [&](std::string_view record) { said += record; });
+        expect(said.contains("\"exitCode\":0")) << "its own: " << said;
+        expect(rule.access->given().size() == 1u && rule.access->given()[0].number == 2u);
+    };
 }};

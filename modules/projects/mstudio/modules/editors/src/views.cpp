@@ -436,6 +436,7 @@ void add_editors(Workbench& workbench) {
     workbench.add_editor({.id = "properties", .opens = {"properties"}, .plugin = {}});
     workbench.add_editor({.id = "curves", .opens = {"curves"}, .plugin = {}});
     workbench.add_editor({.id = "keys", .opens = {"keys"}, .plugin = {}});
+    workbench.add_editor({.id = "viewport", .opens = {"world"}, .plugin = {}});
     workbench.add_editor({.id = "timeline", .opens = {"time"}, .plugin = {}});
     workbench.add_editor({.id = "console", .opens = {"log"}, .plugin = {}});
     workbench.add_editor({.id = "operations", .opens = {"operations"}, .plugin = {}});
@@ -455,6 +456,7 @@ EditorView view_of(std::string_view editor) {
     if (editor == "properties") return properties;
     if (editor == "curves") return curves;
     if (editor == "keys") return keys;
+    if (editor == "viewport") return viewport;
     if (editor == "timeline") return timeline;
     if (editor == "console") return console;
     if (editor == "operations") return operations;

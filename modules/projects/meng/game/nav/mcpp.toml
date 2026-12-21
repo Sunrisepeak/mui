@@ -43,4 +43,4 @@ agent = { sources = ["src/agent/*.cppm", "src/agent/*.cpp"] }
 meng.agent     = { path = "../../../magent" }
 "meng.agent.control"   = { path = "../../../magent/modules/control" }
 mlibs.json      = { path = "../../../../base/json" }
-openlifa.openas = "0.2.1"
+openlifa.openas = "0.2.6"

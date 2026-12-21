@@ -96,6 +96,8 @@ struct DesignProbe {
     std::string picture;
     double x = 0, y = 0, time = 0;
     std::string drawn;
+    // A world whose nodes' placements in three dimensions are asked (the facet `world`); empty: that case is unsupported.
+    std::string world;
 };
 
 // Every case against the probe's subject: mtest's conformance cases `<subject>/design.<case>`.

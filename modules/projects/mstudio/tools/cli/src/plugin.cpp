@@ -7,6 +7,7 @@ import openas;
 import mcpplibs.os;
 import mlibs.json;
 import mstudio.plugin.cts;  // and the core it re-exports: the template, the host, the workbench
+import mstudio.editors;     // the components a view may name
 
 namespace mstudio::cli {
 
@@ -99,6 +100,7 @@ int plugin_check(const meng::agent::Arguments& arguments, std::ostream& out, std
                            mcpplibs::os::fs::generic_utf8(directory));
         return 2;
     }
+    mstudio::editors::register_components();
     const mlibs::cts::Tally tally = plugin::cts::check(directory, project_plugins());
     out << plugin::cts::report(tally, directory);
     return tally.ok() ? 0 : 1;

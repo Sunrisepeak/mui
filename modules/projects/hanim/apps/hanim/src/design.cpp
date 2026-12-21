@@ -363,7 +363,8 @@ std::uint64_t Documents::state_hash() const {
 agent::Design* Documents::design() noexcept { return held_->directory.empty() ? nullptr : this; }
 agent::Facets Documents::facets() const noexcept {
     if (held_->directory.empty()) return {};
-    return {.sources = true, .operations = true, .structure = true, .properties = true, .preview = true, .time = true, .space = true, .diff = true, .assets = true};
+    return {.sources = true, .operations = true, .structure = true, .properties = true, .preview = true, .time = true, .space = true, .diff = true, .assets = true,
+            .world = true};
 }
 agent::Sources* Documents::sources() noexcept { return held_->sources ? &*held_->sources : nullptr; }
 
@@ -504,8 +505,11 @@ std::vector<agent::NodeKind> Documents::kinds() const {
         {.kind = "object", .summary = "a shape with a fill or a stroke, where it stands",
          .remove = R"({"op":"document.remove","node":{"$address":{}}})",
          .move = R"({"op":"document.move","node":{"$address":{}},"into":{"$parent":{}},"index":{"$index":{}}})"},
-        {.kind = "world", .summary = "a document's 3D stage behind its plane: the camera, the sun and the nodes"},
-        {.kind = "node", .summary = "a node of the world: a mesh (made by code, or a glTF file's), its colour and its place, rotation (a quaternion) and scale"},
+        {.kind = "world", .summary = "a document's 3D stage behind its plane: the camera, the sun and the nodes",
+         .insert = R"({"op":"document.insert","node":{"$parent":{}},"index":{"$index":{}},"value":{"id":"node","mesh":{"box":[1,1,1]},"color":"#8899aa","at":[0,0,0]}})"},
+        {.kind = "node", .summary = "a node of the world: a mesh (made by code, or a glTF file's), its colour and its place, rotation (a quaternion) and scale",
+         .remove = R"({"op":"document.remove","node":{"$address":{}}})",
+         .move = R"({"op":"document.move","node":{"$address":{}},"into":{"$parent":{}},"index":{"$index":{}}})"},
         {.kind = "term", .summary = "a term of a formula, by its address in the formula's tree (`0.sup`): its LaTeX written in place"},
         {.kind = "axes", .summary = "a graph's axes (or number plane): its ranges, its size, its grid"},
         {.kind = "function", .summary = "a function a graph draws: y of x, its colour"},
@@ -581,7 +585,9 @@ std::expected<std::vector<DesignProperty>, std::string> Documents::properties(st
                 quaternion = std::format("[{},{},{},{}]", turn.x, turn.y, turn.z, turn.w);
             }
         }
-        out.push_back({.name = "rotation", .type = ValueType::rotation, .value = quaternion, .optional = !node["rotation"], .write = set_request(address, "rotation")});
+        // Absent, it is null (its default, no turn, applies), as an optional property's value is.
+        out.push_back({.name = "rotation", .type = ValueType::rotation, .value = node["rotation"] ? quaternion : std::string("null"), .optional = !node["rotation"],
+                       .write = set_request(address, "rotation")});
         return out;
     }
     if (located->kind == "axes") {
@@ -754,13 +760,29 @@ std::expected<std::vector<agent::DesignBox>, std::string> Documents::boxes(std::
         int left = std::numeric_limits<int>::max(), top = std::numeric_limits<int>::max(), right = -1, bottom = -1;
     };
     std::vector<Extent> extents(document.objects.size());
+    // The world's nodes drawn under the plane: their boxes too, by name (moved in three dimensions, not by hand here).
+    std::map<std::string, Extent, std::less<>> nodes;
+    const auto widen = [](Extent& extent, int x, int y) {
+        extent.left = std::min(extent.left, x), extent.top = std::min(extent.top, y), extent.right = std::max(extent.right, x), extent.bottom = std::max(extent.bottom, y);
+    };
     for (int y = 0; y < height; ++y)
-        for (int x = 0; x < width; ++x)
-            if (const auto object = (*studio)->object_at(x, y, width); object && *object < extents.size()) {
-                Extent& extent = extents[*object];
-                extent.left = std::min(extent.left, x), extent.top = std::min(extent.top, y), extent.right = std::max(extent.right, x), extent.bottom = std::max(extent.bottom, y);
+        for (int x = 0; x < width; ++x) {
+            if (const auto object = (*studio)->object_at(x, y, width)) {
+                if (*object < extents.size()) widen(extents[*object], x, y);
+            } else if (document.world) {
+                if (const auto hit = (*studio)->world_at(x, y)) widen(nodes[hit->node], x, y);
             }
+        }
     std::vector<agent::DesignBox> out;
+    for (const auto& [node, extent] : nodes)
+        out.push_back({.address = std::format("{}/world/{}", split_address.document, node),
+                       .label = node,
+                       .x = static_cast<double>(extent.left),
+                       .y = static_cast<double>(extent.top),
+                       .width = static_cast<double>(extent.right - extent.left + 1),
+                       .height = static_cast<double>(extent.bottom - extent.top + 1),
+                       .moves = {},
+                       .sizes = {}});
     for (std::size_t index = 0; index < extents.size(); ++index) {
         const Extent& extent = extents[index];
         if (extent.right < 0) continue;  // nothing of it drawn now
@@ -773,6 +795,54 @@ std::expected<std::vector<agent::DesignBox>, std::string> Documents::boxes(std::
                        .height = static_cast<double>(extent.bottom - extent.top + 1),
                        .moves = {"at/0", "at/1"},
                        .sizes = {}});
+    }
+    return out;
+}
+
+std::expected<std::vector<agent::DesignPlacement>, std::string> Documents::placements(std::string_view of, double time) {
+    if (of.empty()) return std::unexpected(std::string("a directory places a world at a time: `of` names a document or its world (ask `tree`)"));
+    const Address split_address = split(of);
+    auto studio = held_->studio_of(split_address.document);
+    if (!studio) return std::unexpected(studio.error());
+    const Document& document = (*studio)->document();
+    if (!document.world) return std::unexpected(std::format("`{}` has no world: a document's 3D stage is its `world`", split_address.document));
+    auto placed = (*studio)->world_nodes(seconds(time));
+    if (!placed) return std::unexpected(to_text(placed.error()));
+    std::vector<agent::DesignPlacement> out;
+    for (const Studio::NodePlace& each : *placed) {
+        const auto spec = std::ranges::find(document.world->nodes, each.node, &NodeSpec::id);
+        if (spec == document.world->nodes.end()) continue;
+        // The mesh's own size and the shape an editor draws it as: a surface and the axes lie flat, a file's mesh is a box.
+        const MeshSpec& mesh = spec->mesh;
+        std::array<double, 3> size{1, 1, 1};
+        std::string shape = "box";
+        switch (mesh.kind) {
+        case MeshKind::box: size = {mesh.size.x, mesh.size.y, mesh.size.z}; break;
+        case MeshKind::sphere: size = {2 * mesh.radius, 2 * mesh.radius, 2 * mesh.radius}, shape = "sphere"; break;
+        case MeshKind::cylinder: size = {2 * mesh.radius, mesh.height, 2 * mesh.radius}, shape = "cylinder"; break;
+        case MeshKind::surface: size = {mesh.x.to - mesh.x.from, 0, mesh.z.to - mesh.z.from}, shape = "plane"; break;
+        case MeshKind::axes: size = {2 * mesh.length, 0, 2 * mesh.length}, shape = "plane"; break;
+        case MeshKind::gltf: break;
+        }
+        const auto& world = each.world;
+        // A pose is in floats: each number as the float's shortest decimal (`-0.9`, not -0.8999999761581421).
+        const auto shortest = [](double value) {
+            const float single = static_cast<float>(value);
+            const std::string text = std::format("{}", single);
+            double out = value;
+            std::from_chars(text.data(), text.data() + text.size(), out);
+            return out;
+        };
+        out.push_back({.address = std::format("{}/world/{}", split_address.document, each.node),
+                       .label = each.node,
+                       .shape = shape,
+                       .position = {shortest(world.translation.x), shortest(world.translation.y), shortest(world.translation.z)},
+                       .size = {shortest(size[0] * world.scale.x), shortest(size[1] * world.scale.y), shortest(size[2] * world.scale.z)},
+                       .rotation = {shortest(world.rotation.x), shortest(world.rotation.y), shortest(world.rotation.z), shortest(world.rotation.w)},
+                       .colour = std::array<double, 3>{shortest(spec->color.r), shortest(spec->color.g), shortest(spec->color.b)},
+                       .moves = "at",
+                       .turns = "rotation",
+                       .sizes = "scale"});
     }
     return out;
 }
@@ -806,8 +876,9 @@ void Documents::change(std::string_view operation, const agent::Request& request
         // Into a node: a document's objects, a step's steps.
         if (operation == "document.insert") {
             if (located->kind == "objects") pointer = "/objects";
+            else if (located->kind == "world") pointer = "/world/nodes";
             else if (located->kind == "step" && document->root().at(pointer)["items"].is_array()) pointer += "/items";
-            else return refuse(std::format("`{}` takes nothing inside it: insert into `<doc>/objects` or a step with steps", *node));
+            else return refuse(std::format("`{}` takes nothing inside it: insert into `<doc>/objects`, `<doc>/world` or a step with steps", *node));
         }
         if (operation == "document.set") {
             const auto property = request["property"].text();
@@ -852,14 +923,14 @@ void Documents::change(std::string_view operation, const agent::Request& request
         const auto value = request["value"];
         if (!value) return refuse("`document.insert` needs `value`: the object or step");
         std::string inserted = document_text(value);
-        // An object's id is its own in the document: a taken one gets a number.
-        if (pointer == "/objects" && value["id"].text()) {
+        // An object's id (a world node's) is its own in the document: a taken one gets a number.
+        if ((pointer == "/objects" || pointer == "/world/nodes") && value["id"].text()) {
             auto document = mlibs::json::Document::parse(*text, file);
             const std::string wanted = *value["id"].text();
             std::string id = wanted;
             const auto taken = [&](std::string_view candidate) {
                 if (!document) return false;
-                for (const auto& object : document->root()["objects"].items())
+                for (const auto& object : document->root().at(pointer).items())
                     if (object["id"].text() == candidate) return true;
                 return false;
             };
@@ -881,6 +952,7 @@ void Documents::change(std::string_view operation, const agent::Request& request
             const auto located = locate(parsed->root(), split(*into));
             if (!located) return answer.fail(openas::error_code::not_found, located.error());
             if (located->kind == "objects") to = "/objects";
+            else if (located->kind == "world") to = "/world/nodes";
             else if (located->kind == "step" && parsed->root().at(located->pointer)["items"].is_array()) to = located->pointer + "/items";
             else return refuse(std::format("`{}` takes nothing inside it", *into));
         }

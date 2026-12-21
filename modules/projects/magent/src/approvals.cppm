@@ -3,7 +3,9 @@
 // answered at once: `needs-answer`, the approval's number, and how to look again; it goes on with other work. The
 // person answers from their own session — yes or no, for this once, for the session or from now on — and the agent
 // sends the request again with `"approval": N`. A yes for the session or from now on lets the same agent's requests
-// of that operation run unasked until `stop`. Nobody but a person answers (an agent's answer is refused, S-10).
+// of that operation run unasked until `stop`. Besides a person, an approver answers (openas §5.9, the plan's MK7):
+// an actor holding an approval for the asker's requests of that operation at that place, for this once alone — a
+// standing yes is a grant, which only a person gives (§5.4). Its answer names it and the approval it answered by.
 //
 //   → {"op":"poster.publish"}                    ← error needs-answer, data {"pending":3}
 //   → {"op":"approvals"}                         ← {"approvals":[{"approval":3,"operation":"poster.publish","state":"waiting",…}]}
@@ -25,7 +27,8 @@ struct Approval {
     std::string basis;    // why it asked (Access::decide_with_basis)
     enum class State : std::uint8_t { waiting, granted, refused, used } state = State::waiting;
     std::string scope;    // once, session, always (when answered yes)
-    std::string by;       // who answered
+    std::string by;       // who answered, as openas writes an actor with its chain
+    std::string through;  // the approval an approver answered by (Access::approval_for's basis); empty: a person
 };
 [[nodiscard]] std::string_view state_name(Approval::State state) noexcept;
 [[nodiscard]] std::string json_of(const Approval& approval);
@@ -36,18 +39,21 @@ public:
     std::uint64_t ask(Approval approval);
     // Those of an actor (by short form; "" all), the waiting ones alone when asked.
     [[nodiscard]] std::vector<Approval> list(std::string_view actor = {}, bool waiting = false) const;
-    // A person's answer. Error: no such approval, or it is answered already.
-    std::expected<Approval, std::string> answer(std::uint64_t id, bool yes, std::string_view scope, std::string_view by);
-    // Whether a request may run unasked: sent again with a granted approval of its own (same actor and operation;
-    // one granted once is used up), or covered by a standing yes for its actor and operation.
-    [[nodiscard]] bool admits(std::optional<std::uint64_t> id, std::string_view actor, std::string_view operation);
+    // One, by its number.
+    [[nodiscard]] std::optional<Approval> find(std::uint64_t id) const;
+    // An answer: a person's, or an approver's (`through` its approval). Error: no such approval, or it is answered
+    // already.
+    std::expected<Approval, std::string> answer(std::uint64_t id, bool yes, std::string_view scope, std::string_view by, std::string_view through = {});
+    // What lets a request run unasked: sent again with a granted approval of its own (same actor and operation;
+    // one granted once is used up), or a standing yes for its actor and operation. None: neither.
+    [[nodiscard]] std::optional<Approval> admits(std::optional<std::uint64_t> id, std::string_view actor, std::string_view operation);
     // Every standing yes taken back and every waiting request refused (`stop`).
     void stop(std::string_view by);
 
 private:
     std::uint64_t last_ = 0;
     std::deque<Approval> kept_;
-    std::set<std::pair<std::string, std::string>> standing_;  // (actor, operation)
+    std::map<std::pair<std::string, std::string>, Approval> standing_;  // (actor, operation): the yes that stands
 };
 
 }  // namespace meng::agent

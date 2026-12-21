@@ -335,6 +335,9 @@ public:
     [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
     // Each object the document draws at the moment: the box of the pixels it drew, moved by its `at`.
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignBox>, std::string> boxes(std::string_view of, double time) override;
+    // A document's world at a moment: each node's place, turn and size (its mesh's size times its scale), as a 3D editor
+    // draws and moves it — `at`, `rotation` and `scale` written.
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignPlacement>, std::string> placements(std::string_view of, double time) override;
     // The place a document.* request writes: its `node` and `property` (a file and a pointer: none).
     [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override;
     // `assets`: the files its documents name beside them (a world node's glTF), each by its name, its content's hash

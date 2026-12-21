@@ -53,6 +53,7 @@ namespace mstudio::editors {
   };
   using EditorView = std::function<omui::Element(Studio& studio, const Area& area)>;
   void add_editors(Workbench& workbench);
+  void register_components();
   [[nodiscard]] EditorView view_of(std::string_view editor);
   [[nodiscard]] omui::Element outline(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element canvas(Studio& studio, const Area& area);
@@ -60,6 +61,7 @@ namespace mstudio::editors {
   [[nodiscard]] omui::Element properties(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element curves(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element keys(Studio& studio, const Area& area);
+  [[nodiscard]] omui::Element viewport(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element timeline(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element console(Studio& studio, const Area& area);
   [[nodiscard]] std::vector<std::string> log_lines(Studio& studio, std::string_view subject, bool failed, std::size_t limit);

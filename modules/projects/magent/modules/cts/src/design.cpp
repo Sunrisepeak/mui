@@ -191,7 +191,8 @@ std::string texts_of(Design& design) {
 void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::source_location at) {
     // What the subject has: its facets, by their names.
     const Facets facets = probe.make()->facets();
-    who.has = [facets](std::string_view facet) { return std::ranges::contains(facet_names(facets), facet); };
+    // A probe that names no world leaves the world's case unsupported (a subject of several documents, some without).
+    who.has = [facets, world = !probe.world.empty()](std::string_view facet) { return (facet != "world" || world) && std::ranges::contains(facet_names(facets), facet); };
     if (who.subject.empty()) who.subject = std::string(probe.make()->name());
     mlibs::cts::against(
         std::move(who),
@@ -462,6 +463,56 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
                                              }
                                      }
                                      check.that(drawn, std::format("the box of `{}`, which drew ({}, {}), holds that pixel", probe.drawn, probe.x, probe.y));
+                                 }},
+                                at);
+            // Where each node of a world is in three dimensions: a node of the structure, a place and a size of finite
+            // numbers, a turn of unit length, a shape an editor draws, and each property a move, a turn or a resize names
+            // the node's own, of its kind (a vector, a rotation, a number or a vector), written by a request it owns.
+            mlibs::cts::declare({.id = "design.world.placements", .contract = of, .level = Level::semantic, .needs = {"world", "structure", "properties"},
+                                 .body = [&probe](Check& check) {
+                                     auto subject = probe.make();
+                                     SubjectSession session({subject.get()});
+                                     const Walked walked = walk(session, subject->name());
+                                     auto data = parse(ask(session, std::format(R"({{"op":"space","subject":{},"of":{},"time":{},"dimensions":3}})", json_text(subject->name()),
+                                                                                json_text(probe.world), probe.time))
+                                                           .data);
+                                     if (!check.that(data.has_value() && data->root()["placements"].is_array(), "`space` in three dimensions answers placements")) return;
+                                     check.that(data->root()["placements"].size() > 0, "the world places a node");
+                                     const auto finite = [](const mlibs::json::Node& list, std::size_t count) {
+                                         const auto items = list.items();
+                                         return items.size() == count && std::ranges::all_of(items, [](const mlibs::json::Node& n) { return n.number() && std::isfinite(*n.number()); });
+                                     };
+                                     for (const auto& placed : data->root()["placements"].items()) {
+                                         const std::string address = placed["address"].text().value_or("");
+                                         check.that(std::ranges::contains(walked.addresses, address), std::format("the placement's `{}` is a node", address));
+                                         check.that(finite(placed["position"], 3), std::format("`{}`'s place is three numbers", address));
+                                         if (check.that(finite(placed["size"], 3), std::format("`{}`'s size is three numbers", address)))
+                                             check.that(std::ranges::all_of(placed["size"].items(), [](const mlibs::json::Node& n) { return *n.number() >= 0; }),
+                                                        std::format("`{}`'s size is not below 0", address));
+                                         if (check.that(finite(placed["rotation"], 4), std::format("`{}`'s turn is four numbers", address))) {
+                                             double length = 0;
+                                             for (const auto& component : placed["rotation"].items()) length += *component.number() * *component.number();
+                                             check.that(std::abs(std::sqrt(length) - 1) < 1e-3, std::format("`{}`'s turn is a unit quaternion", address));
+                                         }
+                                         const std::string shape = placed["shape"].text().value_or("");
+                                         check.that(shape == "box" || shape == "sphere" || shape == "cylinder" || shape == "plane", std::format("`{}`'s shape `{}` is one an editor draws", address, shape));
+                                         auto props = parse(ask(session, std::format(R"({{"op":"props","subject":{},"at":{}}})", json_text(subject->name()), json_text(address))).data);
+                                         for (const auto& [member, types] : std::array<std::pair<std::string_view, std::array<std::string_view, 2>>, 3>{
+                                                  {{"moves", {"vector", "vector"}}, {"turns", {"rotation", "rotation"}}, {"sizes", {"number", "vector"}}}}) {
+                                             const std::string property = placed[member].text().value_or("");
+                                             if (property.empty()) continue;
+                                             std::string write, type;
+                                             if (props)
+                                                 for (const auto& one : props->root()["properties"].items())
+                                                     if (one["name"].text() == property) {
+                                                         type = one["type"].text().value_or("");
+                                                         if (one["write"].is_object()) write = one["write"].dump();
+                                                     }
+                                             check.that(type == types[0] || type == types[1], std::format("`{}` of `{}` ({}) is a {} (it is `{}`)", property, address, member, types[0], type));
+                                             if (check.that(!write.empty(), std::format("`{}` of `{}` ({}) is written by a request", property, address, member)))
+                                                 owns(check, *subject, write, std::format("`{}`'s {}", address, property));
+                                         }
+                                     }
                                  }},
                                 at);
             // Another state's texts read as it is: from the texts before a write, the write is what differs, at its

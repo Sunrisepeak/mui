@@ -29,6 +29,8 @@ namespace mstudio::catalog {
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_view_get{…};
   inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_workbench_view_set{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workbench_policy_set{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_grant{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_revoke{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_plugin_describe{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_plugin_enable{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_plugin_disable{…};
@@ -54,12 +56,14 @@ namespace mstudio::catalog {
   inline constexpr std::array<std::string_view, 1> examples_workbench_view_set{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_policy_set{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_stop{…};
+  inline constexpr std::array<std::string_view, 2> examples_workbench_grant{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_revoke{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_describe{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_enable{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_disable{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_reload{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_settings_set{…};
-  inline constexpr std::array<meng::agent::control::CatalogEntry, 31> catalog{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 34> catalog{…};
   inline constexpr std::array<std::string_view, 3> steps_lay_out_the_workbench{…};
   inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
   inline constexpr meng::agent::control::Guide guide{…};

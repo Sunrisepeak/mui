@@ -72,7 +72,7 @@ mlibs.simulation = { path = "../../../../base/simulation" }
 meng.agent      = { path = "../../../magent" }
 "meng.agent.control"    = { path = "../../../magent/modules/control" }
 mlibs.json       = { path = "../../../../base/json" }
-openlifa.openas  = "0.2.1"
+openlifa.openas  = "0.2.6"
 
 [feature-deps.matter]
 # The kernel alone — the table and its plan, no JSON.

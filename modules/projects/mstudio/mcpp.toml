@@ -31,7 +31,7 @@ sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm", "src/native/quickjs/
 [dependencies]
 meng.agent     = { path = "../magent" }
 "meng.agent.control" = { path = "../magent/modules/control" }
-openlifa.openas = "0.2.1"
+openlifa.openas = "0.2.6"
 mlibs.json     = { path = "../../base/json" }
 mlibs.ts       = { path = "../../base/ts" }    # declarations evaluated to their snapshots
 mlibs.xdef     = { path = "../../base/xdef" }  # a snapshot's format checked before it is read

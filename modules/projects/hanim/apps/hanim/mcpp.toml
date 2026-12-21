@@ -66,7 +66,7 @@ meng.agent    = { path = "../../../magent" }
 mlibs.json     = { path = "../../../../base/json" }
 mlibs.image    = { path = "../../../../base/image", features = ["gif"] }  # frames as PNG; animations as WebP, PNG and GIF
 mlibs.utils    = { path = "../../../../base/utils" }
-openlifa.openas = "0.2.1"
+openlifa.openas = "0.2.6"
 mcpplibs.os    = "0.4.19"
 nlohmann.json  = "3.12.0"
 

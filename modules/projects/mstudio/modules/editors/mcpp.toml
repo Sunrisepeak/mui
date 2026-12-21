@@ -27,13 +27,14 @@ sources = ["src/*.cppm", "src/*.cpp"]
 [dependencies]
 mstudio       = { path = "../.." }
 meng.agent    = { path = "../../../magent" }
-openlifa.openas = "0.2.1"
+openlifa.openas = "0.2.6"
 omui.view     = { path = "../../../omui/view" }
 omui.ui.base  = { path = "../../../omui/components/base" }  # buttons, tabs
 omui.ui.curve = { path = "../../../omui/components/curve" }  # the curve editor (`curves`)
 omui.ui.timeline = { path = "../../../omui/components/timeline" }  # the dope sheet (`keys`)
 omui.ui.manipulate = { path = "../../../omui/components/manipulate" }  # the boxes moved by hand over the preview
 omui.ui.graph = { path = "../../../omui/components/graph" }  # a plugin's view names `graph_editor` (a state machine's designer)
+omui.ui.viewport = { path = "../../../omui/components/viewport" }  # the 3D viewport (`viewport`)
 mlibs.json    = { path = "../../../../base/json" }
 mlibs.i18n    = { path = "../../../../content/i18n" }  # the editors' catalogs (words.cpp)
 mlibs.utils   = { path = "../../../../base/utils" }  # mlibs.base64: a picture's bytes in JSON; mlibs.trace: the console's trace

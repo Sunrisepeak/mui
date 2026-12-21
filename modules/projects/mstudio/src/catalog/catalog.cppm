@@ -90,6 +90,12 @@ inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workb
     {"level", "string", "", false, "observe propose edit open"},
     {"agent", "string", "one agent's own, as openas writes an actor (none: every agent)", true},
 }};
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_grant{{
+    {"grant", "string", "as openas writes one: actor=effect[@operations][#places][|until=…][|runs=…][|answers=…]", false},
+}};
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_revoke{{
+    {"grant", "integer", "its number, as workbench.grants lists it", false},
+}};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_plugin_describe{{
     {"name", "string", "", false},
 }};
@@ -166,6 +172,13 @@ inline constexpr std::array<std::string_view, 1> examples_workbench_policy_set{{
 inline constexpr std::array<std::string_view, 1> examples_workbench_stop{{
     "{\"op\":\"workbench.stop\"}",
 }};
+inline constexpr std::array<std::string_view, 2> examples_workbench_grant{{
+    "{\"op\":\"workbench.grant\",\"grant\":\"agent:helper=reversible@document.*#document/shapes|runs=20\"}",
+    "{\"op\":\"workbench.grant\",\"grant\":\"agent:reviewer=irreversible@document.*|answers=agent:helper\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_workbench_revoke{{
+    "{\"op\":\"workbench.revoke\",\"grant\":1}",
+}};
 inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_describe{{
     "{\"op\":\"workbench.plugin.describe\",\"name\":\"notes\"}",
 }};
@@ -183,7 +196,7 @@ inline constexpr std::array<std::string_view, 1> examples_workbench_settings_set
 }};
 
 // Meng Studio's workbench: its layout (windows of areas, each an editor of a type, and the canvas with its cards), each participant's selection and view, the plugins and the settings. Every editor is a plugin; every change of the workbench is one of these operations, made by a person's gesture or an agent's request alike, and answers with `undo`: the request that takes it back.
-inline constexpr std::array<meng::agent::control::CatalogEntry, 31> catalog{{
+inline constexpr std::array<meng::agent::control::CatalogEntry, 34> catalog{{
     {{"workbench.layout.get", openas::Effect::read, false}, "The layout as it is: windows of splits, tab groups and areas (each an editor of a type, what it shows and its state), the home, the canvas's cards and view", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_workbench_layout_get},
     {{"workbench.layout.set", openas::Effect::reversible, false}, "Put a whole layout in place (its snapshot, `workbench@1`), each editor a type known here", parameters_workbench_layout_set, "json", meng::agent::control::Cost::frame, "the answer's `undo`: workbench.layout.set with the layout before", false, false, false, examples_workbench_layout_set},
     {{"workbench.layout.reset", openas::Effect::reversible, false}, "The project's layout again, without what was laid over it", {}, "json", meng::agent::control::Cost::frame, "the answer's `undo`", false, false, false, {}},
@@ -208,6 +221,9 @@ inline constexpr std::array<meng::agent::control::CatalogEntry, 31> catalog{{
     {{"workbench.policy.get", openas::Effect::read, false}, "The levels agents work at (policy@1: observe, propose, edit, open; one for all, one an agent) and the access they make", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
     {{"workbench.policy.set", openas::Effect::reversible, false}, "Set the level for every agent, or for one: a person raises a level, anyone lowers one", parameters_workbench_policy_set, "json", meng::agent::control::Cost::instant, "the answer's `undo`", false, false, false, examples_workbench_policy_set},
     {{"workbench.stop", openas::Effect::reversible, false}, "Stop every agent at once: grants and standing approvals taken back, claims let go, transactions under way dropped; what was committed stays and can be taken back", {}, "json", meng::agent::control::Cost::instant, "none needed: a person gives grants again; what agents committed is taken back by `undo`", false, false, false, examples_workbench_stop},
+    {{"workbench.grant", openas::Effect::reversible, false}, "Give an agent a grant (openas §5.5): operations it runs unasked, at its places, until its end, within its budget; or an approval, answering another's questions in the person's stead. A person gives one", parameters_workbench_grant, "json", meng::agent::control::Cost::instant, "the answer's `undo`: the grant taken back", false, false, false, examples_workbench_grant},
+    {{"workbench.grants", openas::Effect::read, false}, "The grants given here: each one's number, its text, how many requests it let run (an approval: answers it gave)", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
+    {{"workbench.revoke", openas::Effect::reversible, false}, "Take a grant back by its number: a person takes back any, an agent those given to it", parameters_workbench_revoke, "json", meng::agent::control::Cost::instant, "the answer's `undo`: the same grant given again (under a new number)", false, false, false, examples_workbench_revoke},
     {{"workbench.plugin.list", openas::Effect::read, false}, "The plugins here: each one's name, version, role, tier, state, why it is refused or failed, its code's hash", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
     {{"workbench.plugin.describe", openas::Effect::read, false}, "One plugin whole: its manifest, its contributions and effects, its state", parameters_workbench_plugin_describe, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_workbench_plugin_describe},
     {{"workbench.plugin.enable", openas::Effect::reversible, false}, "Enable a plugin: checked against this host and its requirements, activated by what names it", parameters_workbench_plugin_enable, "json", meng::agent::control::Cost::bounded, "workbench.plugin.disable", false, false, false, examples_workbench_plugin_enable},
@@ -231,7 +247,7 @@ inline constexpr meng::agent::control::Guide guide{"Meng Studio's workbench: its
 // The listing (workbench.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::catalog::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "17454\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "19293\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "workbench",
@@ -304,6 +320,14 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "17454\0" "" R"li
     {"name": "workbench.stop", "description": "Stop every agent at once: grants and standing approvals taken back, claims let go, transactions under way dropped; what was committed stays and can be taken back", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "none needed: a person gives grants again; what agents committed is taken back by `undo`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"workbench.stop"}],
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
+    {"name": "workbench.grant", "description": "Give an agent a grant (openas §5.5): operations it runs unasked, at its places, until its end, within its budget; or an approval, answering another's questions in the person's stead. A person gives one", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`: the grant taken back", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"workbench.grant","grant":"agent:helper=reversible@document.*#document/shapes|runs=20"}, {"op":"workbench.grant","grant":"agent:reviewer=irreversible@document.*|answers=agent:helper"}],
+     "inputSchema": {"type": "object", "properties": {"grant": {"type": "string", "description": "as openas writes one: actor=effect[@operations][#places][|until=…][|runs=…][|answers=…]"}}, "required": ["grant"]}},
+    {"name": "workbench.grants", "description": "The grants given here: each one's number, its text, how many requests it let run (an approval: answers it gave)", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "inputSchema": {"type": "object", "properties": {}, "required": []}},
+    {"name": "workbench.revoke", "description": "Take a grant back by its number: a person takes back any, an agent those given to it", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`: the same grant given again (under a new number)", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"workbench.revoke","grant":1}],
+     "inputSchema": {"type": "object", "properties": {"grant": {"type": "integer", "description": "its number, as workbench.grants lists it"}}, "required": ["grant"]}},
     {"name": "workbench.plugin.list", "description": "The plugins here: each one's name, version, role, tier, state, why it is refused or failed, its code's hash", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "workbench.plugin.describe", "description": "One plugin whole: its manifest, its contributions and effects, its state", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
@@ -337,5 +361,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "17454\0" "" R"li
 }  // namespace mstudio::catalog::carried
 
 export namespace mstudio::catalog {
-inline constexpr std::string_view listing{carried::listing + 23, 17454};
+inline constexpr std::string_view listing{carried::listing + 23, 19293};
 }  // namespace mstudio::catalog

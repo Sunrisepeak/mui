@@ -63,7 +63,7 @@ palette = { sources = ["src/palette/*.cppm", "src/palette/*.cpp"] }
 mlibs.json          = { path = "../../../../base/json" }
 mlibs.xdef          = { path = "../../../../base/xdef" }  # a snapshot's format checked first (D-209)
 "meng.agent.control" = { path = "../../../magent/modules/control" }
-openlifa.openas     = "0.2.1"
+openlifa.openas     = "0.2.6"
 
 # The declared data kind this package owns (mlibs.xdef registry, D-209): keymap@1, key bindings as data, read by
 # the palette's `palette::Keymap`.

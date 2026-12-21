@@ -33,6 +33,7 @@ namespace meng::agent::cts {
     std::string picture;
     double x = 0, y = 0, time = 0;
     std::string drawn;
+    std::string world;
   };
   void declare_design(const DesignProbe& probe, mlibs::cts::Against who = {…}, std::source_location at = std::source_location::current());
   class Poster final : public DesignSubject {

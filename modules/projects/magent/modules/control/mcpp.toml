@@ -20,7 +20,7 @@ kind = "lib"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [dependencies]
-openlifa.openas = "0.2.1"
+openlifa.openas = "0.2.6"
 mlibs.utils = { path = "../../../../base/utils" }
 mlibs.json = { path = "../../../../base/json" }  # policy@1's snapshot
 

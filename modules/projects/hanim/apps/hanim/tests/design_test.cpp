@@ -4,6 +4,7 @@
 // would not read refused with nothing written; without a directory, the `hanim` command's subject is not designed.
 import std;
 import hanim.studio;
+import openas;
 import meng.agent.cts;
 import mcpplibs.mtest;
 import mcpplibs.os;
@@ -60,6 +61,18 @@ static UTest cases{"studio.design", [] {
                               .time = 0,
                               .drawn = "bounce/objects/ball"},
                              {.subject = "hanim.documents"});
+    // A document with a world: its nodes placed in three dimensions (the facet `world`), a pixel of the crate.
+    contract::declare_design({.make = [] { return std::make_unique<studio::Documents>(fresh("world-orbit")); },
+                              .address = "world-orbit/world/crate",
+                              .property = "color",
+                              .value = R"("#3366ff")",
+                              .picture = "world-orbit",
+                              .x = 169,
+                              .y = 157,
+                              .time = 0,
+                              .drawn = "world-orbit/world/crate",
+                              .world = "world-orbit/world"},
+                             {.subject = "hanim.documents.world"});
     // The same suite with the documents written off the caller's thread (a window's): every reading, the sources and
     // the history see each edit at once, written yet or not.
     contract::declare_design({.make =
@@ -77,6 +90,29 @@ static UTest cases{"studio.design", [] {
                               .time = 0,
                               .drawn = "bounce/objects/ball"},
                              {.subject = "hanim.documents.behind"});
+
+    "a world's node placed (`place`): its `at` and `rotation` in one batch, a size as the scale times its change, undone whole"_test = [] {
+        const auto directory = fresh("world-orbit");
+        const auto file = directory / "world-orbit.animation.xdef.json";
+        const std::string before = read_text(file);
+        studio::Documents documents(directory);
+        agent::SubjectSession session({&documents}, {.actor = {openas::Kind::person, "ana", {}}});
+        const auto placed = asked(session, R"({"op":"place","subject":"document","of":"world-orbit/world","at":"world-orbit/world/crate","position":[0.5,0.25,0],"rotation":[0,0.7071068,0,0.7071068]})");
+        expect(placed.back().contains("\"exitCode\":0")) << placed.front();
+        const std::string after = read_text(file);
+        expect(after.contains("\"at\": [0.5, 0.25, 0]") && after.contains("\"rotation\": [0, 0.7071068, 0, 0.7071068]")) << after.substr(after.find("\"crate\""), 160);
+        const auto changes = asked(session, R"({"op":"changes"})");
+        expect(changes.front().contains("\"batch\":1") && !changes.front().contains("\"batch\":2")) << "one batch: " << changes.front();
+        expect(asked(session, R"({"op":"undo"})").back().contains("\"exitCode\":0"));
+        expect(read_text(file) == before) << "taken back whole, to the byte";
+        // The ball is 0.7 across: made 1.4, its scale (none: 1) is 2.
+        expect(asked(session, R"({"op":"place","of":"world-orbit/world","at":"world-orbit/world/ball","size":[1.4,1.4,1.4]})").back().contains("\"exitCode\":0"));
+        expect(read_text(file).contains("\"scale\": 2")) << read_text(file).substr(read_text(file).find("\"ball\""), 160);
+        const auto nowhere = asked(session, R"({"op":"place","of":"world-orbit/world","at":"world-orbit/world/moon","position":[0,0,0]})");
+        expect(nowhere.front().contains("not-found") && nowhere.front().contains("\"next\"")) << nowhere.front();
+        const auto flat = asked(session, R"({"op":"place","of":"bounce","at":"bounce/objects/ball","position":[0,0,0]})");
+        expect(flat.front().contains("not-found")) << "no world there: " << flat.front();
+    };
 
     "written behind: an edit read at once, on disk once flushed, its undo too — in order, the bytes it had"_test = [] {
         const auto directory = fresh("bounce");

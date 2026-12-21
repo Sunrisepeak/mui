@@ -118,6 +118,18 @@ export default defineOps({
       name: "workbench.stop", effect: "reversible", summary: "Stop every agent at once: grants and standing approvals taken back, claims let go, transactions under way dropped; what was committed stays and can be taken back", result: "json", cost: "instant",
       undo: "none needed: a person gives grants again; what agents committed is taken back by `undo`", examples: [{ op: "workbench.stop" }],
     },
+    {
+      name: "workbench.grant", effect: "reversible", summary: "Give an agent a grant (openas §5.5): operations it runs unasked, at its places, until its end, within its budget; or an approval, answering another's questions in the person's stead. A person gives one",
+      result: "json", cost: "instant", keywords: "allow permit approver delegate places budget expire invite",
+      params: [{ name: "grant", type: "string", doc: "as openas writes one: actor=effect[@operations][#places][|until=…][|runs=…][|answers=…]" }],
+      undo: "the answer's `undo`: the grant taken back", examples: [{ op: "workbench.grant", grant: "agent:helper=reversible@document.*#document/shapes|runs=20" }, { op: "workbench.grant", grant: "agent:reviewer=irreversible@document.*|answers=agent:helper" }],
+    },
+    { name: "workbench.grants", effect: "read", summary: "The grants given here: each one's number, its text, how many requests it let run (an approval: answers it gave)", result: "json" },
+    {
+      name: "workbench.revoke", effect: "reversible", summary: "Take a grant back by its number: a person takes back any, an agent those given to it",
+      result: "json", cost: "instant", params: [{ name: "grant", type: "integer", doc: "its number, as workbench.grants lists it" }],
+      undo: "the answer's `undo`: the same grant given again (under a new number)", examples: [{ op: "workbench.revoke", grant: 1 }],
+    },
     { name: "workbench.plugin.list", effect: "read", summary: "The plugins here: each one's name, version, role, tier, state, why it is refused or failed, its code's hash", result: "json" },
     {
       name: "workbench.plugin.describe", effect: "read", summary: "One plugin whole: its manifest, its contributions and effects, its state", result: "json",

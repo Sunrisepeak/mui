@@ -99,7 +99,7 @@ static UTest cases{"studio.world", [] {
         expect(nodes.front().contains(R"j("address":"world-orbit/world/crate","kind":"node","label":"crate (box)")j") &&
                nodes.front().contains(R"j("label":"wave (surface)")j")) << nodes.front();
         const auto props = asked(session, R"({"op":"props","subject":"document","at":"world-orbit/world/crate"})");
-        expect(props.front().contains(R"("name":"rotation","type":"rotation","value":[0,0,0,1])")) << props.front();
+        expect(props.front().contains(R"("name":"rotation","type":"rotation","value":null)")) << props.front();
         const auto camera = asked(session, R"({"op":"props","subject":"document","at":"world-orbit/world"})");
         expect(camera.front().contains(R"("name":"camera/fov")") && camera.front().contains(R"("name":"light")")) << camera.front();
         const auto before = documents.preview({.at = "world-orbit", .time = 0, .scale = 1});

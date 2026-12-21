@@ -498,7 +498,8 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         answer.result();
         return impl.changed(operation);
     }
-    if (operation == "workbench.policy.get" || operation == "workbench.policy.set" || operation == "workbench.stop" || operation == "workbench.participants") {
+    if (operation == "workbench.policy.get" || operation == "workbench.policy.set" || operation == "workbench.stop" || operation == "workbench.participants" ||
+        operation == "workbench.grant" || operation == "workbench.grants" || operation == "workbench.revoke") {
         const Governance& rule = impl.governance;
         if (!rule.access || !rule.levels)
             return answer.fail(openas::error_code::not_found, "this workbench governs no agents (its host gave it no access)", openas::exit_code::failed);
@@ -536,6 +537,56 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             answer.changed(agent.empty() ? std::string("policy") : std::format("policy/{}", agent), "level", "set", json_text(control::level_name(*level)));
             answer.undo(undo);
             answer.data(std::format(R"({{"level":"{}","agent":{},"undo":{}}})", control::level_name(*level), json_text(agent), undo));
+            answer.result();
+            return impl.changed(operation);
+        }
+        // Grants (openas §5): given by a person alone (§5.4), listed with their use, taken back by their number.
+        if (operation == "workbench.grants") {
+            std::string out = "{\"grants\":[";
+            for (const control::Given& given : rule.access->given())
+                out += std::format(R"({}{{"grant":{},"text":{},"actor":{},"ran":{},"approval":{}}})", out.size() > 11 ? "," : "", given.number,
+                                   json_text(openas::format(given.grant)), json_text(openas::short_form(given.grant.actor)), given.ran, given.grant.answers ? "true" : "false");
+            answer.data(out + "]}");
+            return answer.result();
+        }
+        if (operation == "workbench.grant") {
+            if (request.actor.kind != openas::Kind::person)
+                return answer.fail(openas::error_code::refused, "a grant is given by a person (openas §5.4): an agent asks its person, or works within what it has",
+                                   openas::exit_code::failed);
+            const std::string text = request["grant"].text().value_or("");
+            const auto grant = openas::parse_grant(text);
+            if (!grant)
+                return wrong(std::format("`{}` is no grant: actor=effect[@operations][#places][|until=YYYY-MM-DDThh:mm:ssZ][|runs=N][|answers=actor] (openas §5.5)", text));
+            if (!rule.access->effective().cap.allows(grant->effect))
+                return answer.fail(openas::error_code::refused,
+                                   std::format("{} reaches above the cap {}: a grant reaches no higher (openas §5.4)", openas::name(grant->effect), control::cap_name(rule.access->effective().cap)),
+                                   openas::exit_code::failed);
+            const std::uint64_t number = rule.access->give(*grant);
+            const std::string undo = std::format(R"({{"op":"workbench.revoke","grant":{}}})", number);
+            mlibs::log::log(mlibs::log::Level::info, "studio.policy", std::format("{} gave grant {}: {}", openas::format(request.actor), number, openas::format(*grant)),
+                            std::source_location::current());
+            answer.changed(std::format("grants/{}", number), "grant", "insert", json_text(openas::format(*grant)));
+            answer.undo(undo);
+            answer.data(std::format(R"({{"grant":{},"text":{},"undo":{}}})", number, json_text(openas::format(*grant)), undo));
+            answer.result();
+            return impl.changed(operation);
+        }
+        if (operation == "workbench.revoke") {
+            const auto number = request["grant"].integer();
+            if (!number || *number < 1) return wrong("`grant` is a grant's number, as workbench.grants lists it");
+            const auto given = rule.access->given();
+            const auto found = std::ranges::find(given, static_cast<std::uint64_t>(*number), &control::Given::number);
+            if (found == given.end()) return missing(std::format("no grant {} here (ask workbench.grants)", *number));
+            if (request.actor.kind != openas::Kind::person && !openas::acts_for(request.actor, found->grant.actor))
+                return answer.fail(openas::error_code::refused, std::format("grant {} is {}'s: a person takes it back, or the agent it was given to", *number,
+                                                                            openas::short_form(found->grant.actor)),
+                                   openas::exit_code::failed);
+            (void)rule.access->revoke(static_cast<std::uint64_t>(*number));
+            const std::string undo = std::format(R"({{"op":"workbench.grant","grant":{}}})", json_text(openas::format(found->grant)));
+            mlibs::log::log(mlibs::log::Level::info, "studio.policy", std::format("{} took back grant {}", openas::format(request.actor), *number), std::source_location::current());
+            answer.changed(std::format("grants/{}", *number), "grant", "remove");
+            answer.undo(undo);
+            answer.data(std::format(R"({{"revoked":{},"undo":{}}})", *number, undo));
             answer.result();
             return impl.changed(operation);
         }

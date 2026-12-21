@@ -105,6 +105,11 @@ struct WeightedPaint { Paint paint; float weight = 0; };
 
 // A paint ready to produce pixels: the inverse transform and lookup table
 // computed once per fill.
+// A radial gradient's focal point as it is drawn: where it was given, or — given on or outside the end circle —
+// moved along the line from the centre to just inside it (SVG 1.1's rule), so that every pixel has a place along the
+// gradient. The CPU and the device paths both take it.
+[[nodiscard]] Point focal_inside(Point centre, Point focal, float radius) noexcept;
+
 class Shader {
 public:
     explicit Shader(const Paint& paint);
@@ -128,6 +133,9 @@ public:
     // What a GPU renderer uploads to shade exactly as this one does.
     [[nodiscard]] inline std::span<const Rgba8, 256> table() const noexcept { return lut_; }
     [[nodiscard]] inline std::span<const std::uint8_t, 256> hard() const noexcept { return hard_; }
+    // What a padded gradient lays before its start: the first stop (in offset order), premultiplied — the table's
+    // first entry unless several stops meet at offset 0, where the table holds the last of them (SVG's rule).
+    [[nodiscard]] inline Rgba8 before() const noexcept { return before_; }
     [[nodiscard]] Rgba8 ramp_colour(float t) const noexcept;  // t in [0, 1]; a half rounds toward the next entry
 
     // A premultiplied colour lit by a normal map's texel (the material's
@@ -146,7 +154,10 @@ private:
     bool                  opaque_ = false;
     Rgba8                 solid_color_{};
     std::optional<Affine> inverse_;
+    Point                 focal_{};          // a radial gradient's focal point (focal_inside), when off its centre
+    bool                  focused_ = false;
     std::array<Rgba8, 256> lut_{};
+    Rgba8                 before_{};
     std::array<std::uint8_t, 256> hard_{};
     // The table as ramp_colour reads it, an entry: its red and blue in one word and its green and alpha in
     // another, 32 bits a channel in 1/65536 with the half to round by; then, laid out the same, each

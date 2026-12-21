@@ -9,9 +9,9 @@ struct Prim {
     float4 m1 : TEXCOORD2;       // e, f, kind, flags
     float4 radii : TEXCOORD3;    // rrect: top-left, top-right, bottom-right, bottom-left; axis-aligned rect, image: the device rectangle's edges left, top, right, bottom
     float4 shape : TEXCOORD4;    // rring: the stroke's width (local); a byte the result is scaled by (a layered glyph's opacity), a layer's opacity byte, -
-    float4 color : TEXCOORD5;    // solid: premultiplied bytes / 255; image paint: w the byte its texels are scaled by
+    float4 color : TEXCOORD5;    // solid: premultiplied bytes / 255; a gradient: what a padded one lays before its start, the same; image paint: w the byte its texels are scaled by
     float4 paint : TEXCOORD6;    // paint kind (0 solid, 1–3 gradients, 4 image, 5 image mask), ramp row, spread, conic start angle
-    float4 pgeo : TEXCOORD7;     // gradient start.xy, end.xy (radial: end.x is the radius); a lit image: its rotation into device space (r00, r01, r10, r11)
+    float4 pgeo : TEXCOORD7;     // gradient start.xy, end.xy (radial: the centre and the focal point as drawn, the radius in paint.w); a lit image: its rotation into device space (r00, r01, r10, r11)
     float4 pinv0 : TEXCOORD8;    // device → paint: a, b, c, d
     float4 pinv1 : TEXCOORD9;    // e, f, image width, image height
     float4 clip : TEXCOORD10;    // device clip rectangle: x0, y0, x1, y1
@@ -300,13 +300,24 @@ uint4 paint_from(Sampler2D ramp_source, Sampler2D image_source, float ramp_count
         precise const float along = (q.x - i.pgeo.x) * dx + (q.y - i.pgeo.y) * dy;
         t = len2 > 0 ? along / len2 : 0;
     } else if (kind == 2) {
-        precise const float dx = q.x - i.pgeo.x, dy = q.y - i.pgeo.y;
-        precise const float d2 = dx * dx + dy * dy;
-        t = i.pgeo.z > 0 ? sqrt(d2) / i.pgeo.z : 1;
+        // As raster's gradient_at: centred, the distance over the radius; off its centre, the focal point's formula.
+        const float r = i.paint.w;
+        if (i.pgeo.z == i.pgeo.x && i.pgeo.w == i.pgeo.y) {
+            precise const float dx = q.x - i.pgeo.x, dy = q.y - i.pgeo.y;
+            precise const float d2 = dx * dx + dy * dy;
+            t = r > 0 ? sqrt(d2) / r : 1;
+        } else {
+            precise const float fx = q.x - i.pgeo.z, fy = q.y - i.pgeo.w;
+            precise const float ex = i.pgeo.z - i.pgeo.x, ey = i.pgeo.w - i.pgeo.y;
+            precise const float a = fx * fx + fy * fy, b = ex * fx + ey * fy, c = ex * ex + ey * ey - r * r;
+            precise const float root = sqrt(b * b - a * c);
+            t = b >= 0 ? (b + root) / -c : a / (root - b);
+        }
     } else {
         const float turn = (atan2(q.y - i.pgeo.y, q.x - i.pgeo.x) - i.paint.w) / 6.283185307179586;
         t = turn - floor(turn);
     }
+    if (int(i.paint.z) == 0 && t < 0.0) return bytes(i.color);  // padded, before its start: the first stop (raster's before())
     t = spread_t(t, int(i.paint.z));
     // As raster's ramp_colour: between the two entries about t by a weight in 1/65536; the entry's on its side
     // where the row under the ramp's says an edge lies after the entry.

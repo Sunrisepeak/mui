@@ -73,6 +73,10 @@ Shader::Shader(const Paint& paint) : paint_(&paint) {
     if (paint.kind == Paint::Kind::image_mask) solid_color_ = premultiply(paint.color);  // the mask's colour (not a solid paint)
     if (paint.material && (paint.kind == Paint::Kind::image || paint.kind == Paint::Kind::image_mask))
         material_ = material_setup(*paint.material, paint.transform);
+    if (paint.kind == Paint::Kind::gradient && paint.gradient == GradientKind::radial && paint.radius > 0 && (paint.end.x != paint.start.x || paint.end.y != paint.start.y)) {
+        focal_ = focal_inside(paint.start, paint.end, paint.radius);
+        focused_ = true;
+    }
     if (paint.kind == Paint::Kind::gradient) {
         // The table: premultiplied stops, interpolated linearly in premultiplied sRGB.
         const Stop transparent{0, Color::transparent()};
@@ -117,6 +121,13 @@ Shader::Shader(const Paint& paint) : paint_(&paint) {
             auto q = [](float v) { return static_cast<std::uint8_t>(static_cast<int>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f)); };
             lut_[static_cast<std::size_t>(i)] = {q(r * op), q(g * op), q(bl * op), q(al)};
         }
+        {
+            // Before the start of a padded gradient: the first stop as it is (the table's first entry holds the last
+            // of the stops that meet at offset 0).
+            const float op = std::clamp(paint.opacity, 0.0f, 1.0f), fa = first->color.a;
+            auto q = [](float v) { return static_cast<std::uint8_t>(static_cast<int>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f)); };
+            before_ = {q((first->color.r * fa) * op), q((first->color.g * fa) * op), q((first->color.b * fa) * op), q(fa * op)};
+        }
         // Stops that meet at one offset after an entry and not after the next: an edge between the two.
         for (std::size_t one = 0; one < stops.size(); ++one)
             for (std::size_t other = one + 1; other < stops.size(); ++other) {
@@ -145,6 +156,15 @@ Shader::Shader(const Paint& paint) : paint_(&paint) {
     }
 }
 
+Point focal_inside(Point centre, Point focal, float radius) noexcept {
+    const float ex = focal.x - centre.x, ey = focal.y - centre.y;
+    const float limit = radius * 0.999f;  // just inside: on the circle every ray through the focal point would not meet it
+    const float d2 = ex * ex + ey * ey;
+    if (!(d2 > limit * limit)) return focal;
+    const float k = limit / std::sqrt(d2);
+    return {centre.x + ex * k, centre.y + ey * k};
+}
+
 Rgba8 Shader::gradient_at(float px, float py) const {
     const Paint& p = *paint_;
     Point q = inverse_->apply({px, py});
@@ -157,8 +177,21 @@ Rgba8 Shader::gradient_at(float px, float py) const {
             break;
         }
         case GradientKind::radial: {
-            float dx = q.x - p.start.x, dy = q.y - p.start.y;
-            t = p.radius > 0 ? std::sqrt(dx * dx + dy * dy) / p.radius : 1;
+            if (!focused_) {
+                float dx = q.x - p.start.x, dy = q.y - p.start.y;
+                t = p.radius > 0 ? std::sqrt(dx * dx + dy * dy) / p.radius : 1;
+                break;
+            }
+            // Off its centre (SVG's focal point, two-point conical with a focal radius of 0): the pixel lies on the
+            // circle between the focal point (t = 0) and the end circle (t = 1) that passes through it. With d the
+            // pixel from the focal point, e the focal point from the centre, a = |d|², b = e·d, c = |e|² − r² (< 0:
+            // the focal point is inside), t = (b + √(b² − ac)) / −c = a / (√(b² − ac) − b); each form where it adds
+            // two positive numbers (b ≥ 0, b < 0), so neither loses digits to a difference.
+            const float fx = q.x - focal_.x, fy = q.y - focal_.y;
+            const float ex = focal_.x - p.start.x, ey = focal_.y - p.start.y;
+            const float a = fx * fx + fy * fy, b = ex * fx + ey * fy, c = ex * ex + ey * ey - p.radius * p.radius;
+            const float root = std::sqrt(b * b - a * c);
+            t = b >= 0 ? (b + root) / -c : a / (root - b);
             break;
         }
         case GradientKind::conic: {
@@ -168,6 +201,7 @@ Rgba8 Shader::gradient_at(float px, float py) const {
             break;
         }
     }
+    if (p.spread == Spread::pad && t < 0) return before_;  // the table's first entry but where stops meet at 0
     const int at = static_cast<int>(spread_t(t, p.spread) * ramp_units + 0.5f);  // ramp_colour's, here in the pixel's loop
     if (gentle_) return lut_[static_cast<std::size_t>((at + 32768) >> 16)];
     return ramp_between(wide_, hard_, at >> 16, at & 0xffff);
@@ -475,6 +509,7 @@ void Shader::shade(int x, int y, int count, Rgba8* out) const {
             Lanes px = __builtin_convertvector(lane_index + (x + i), Lanes) + 0.5f;
             const Lanes qx = m.a * px + cy + m.e, qy = m.b * px + dyy + m.f;
             Lanes t = ((qx - p.start.x) * dx + (qy - p.start.y) * dy) / len2;
+            const auto below = t < 0.0f;          // before the start: the first stop (gradient_at's test)
             t = t < 0.0f ? Lanes{} : t;          // std::clamp's own tests, in its order
             t = 1.0f < t ? Lanes{} + 1.0f : t;
             // ramp_colour's entry and weight, the four at once.
@@ -485,11 +520,18 @@ void Shader::shade(int x, int y, int count, Rgba8* out) const {
             } else {
                 for (int lane = 0; lane < 4; ++lane) out[i + lane] = ramp_between(wide_, hard_, at[lane] >> 16, at[lane] & 0xffff);
             }
+            for (int lane = 0; lane < 4; ++lane)
+                if (below[lane]) out[i + lane] = before_;
         }
         for (; i < count; ++i) {
             const float px = static_cast<float>(x + i) + 0.5f;
             const float qx = m.a * px + cy + m.e, qy = m.b * px + dyy + m.f;
-            const float t = std::clamp(((qx - p.start.x) * dx + (qy - p.start.y) * dy) / len2, 0.0f, 1.0f);
+            const float along = ((qx - p.start.x) * dx + (qy - p.start.y) * dy) / len2;
+            if (along < 0) {
+                out[i] = before_;
+                continue;
+            }
+            const float t = std::clamp(along, 0.0f, 1.0f);
             const int at = static_cast<int>(t * ramp_units + 0.5f);
             out[i] = gentle_ ? lut_[static_cast<std::size_t>((at + 32768) >> 16)] : ramp_between(wide_, hard_, at >> 16, at & 0xffff);
         }

@@ -342,6 +342,8 @@ render::Paint gradient(render::GradientKind kind, geom::Point a, geom::Point b, 
 }
 
 const std::array<render::GradientStop, 3> rainbow{{{0, geom::Color::hex(0xef4444)}, {0.5f, geom::Color::hex(0x22c55e)}, {1, geom::Color{0.2f, 0.3f, 0.9f, 0.6f}}}};
+// Three stops at 0: a padded gradient lays the first before its start, the ramp begins at the last (MR7).
+const std::array<render::GradientStop, 4> tied{{{0, geom::Color::hex(0x111827)}, {0, geom::Color::hex(0xdc2626)}, {0, geom::Color{0.5f, 0.5f, 0.5f, 0.8f}}, {1, geom::Color::hex(0xf8fafc)}}};
 
 // Liquid glass (D-64) over a busy backdrop — stripes, a gradient, a ring —
 // with a mark on the glass as its content; one shape, or a group's.
@@ -470,9 +472,32 @@ const std::vector<Case>& cases() {
         {"gradients",
          [](render::DisplayList& dl, Rig&) {
              dl.fill_rect({0, 0, 80, 60}, gradient(render::GradientKind::linear, {0, 0}, {80, 30}, 0, render::Spread::pad, rainbow));
-             dl.fill_rect({80, 0, 80, 60}, gradient(render::GradientKind::radial, {120, 30}, {}, 18, render::Spread::repeat, rainbow));
+             dl.fill_rect({80, 0, 80, 60}, gradient(render::GradientKind::radial, {120, 30}, {120, 30}, 18, render::Spread::repeat, rainbow));
              dl.fill_rect({0, 60, 80, 60}, gradient(render::GradientKind::linear, {20, 80}, {40, 100}, 0, render::Spread::reflect, rainbow));
              dl.fill_rect({80, 60, 80, 60}, gradient(render::GradientKind::conic, {120, 90}, {}, 0.5f, render::Spread::pad, rainbow));
+         },
+         {1, 0}},
+        // A radial gradient's focal point off its centre (MR7): inside, padded; near the edge, reflected; given outside,
+        // moved just inside; and scaled by a transform.
+        {"focal",
+         [](render::DisplayList& dl, Rig&) {
+             dl.fill_rect({0, 0, 80, 60}, gradient(render::GradientKind::radial, {40, 30}, {28, 22}, 26, render::Spread::pad, rainbow));
+             dl.fill_rect({80, 0, 80, 60}, gradient(render::GradientKind::radial, {120, 30}, {134, 30}, 16, render::Spread::reflect, rainbow));
+             dl.fill_rect({0, 60, 80, 60}, gradient(render::GradientKind::radial, {40, 90}, {90, 90}, 22, render::Spread::repeat, rainbow));
+             dl.push_transform(geom::Affine::translate(120, 90) * geom::Affine::scale(2.5f, 2.5f));
+             dl.fill_rect({-16, -12, 32, 24}, gradient(render::GradientKind::radial, {0, 0}, {-6, 4}, 12, render::Spread::pad, rainbow));
+             dl.pop_transform();
+         },
+         {1, 0}},
+        // Stops meeting at 0, padded: before the start the first, from it the ramp from the last; along a row, across
+        // the rectangle's diagonal, and scaled by a transform.
+        {"stops at 0",
+         [](render::DisplayList& dl, Rig&) {
+             dl.fill_rect({0, 0, 160, 40}, gradient(render::GradientKind::linear, {40, 0}, {140, 0}, 0, render::Spread::pad, tied));
+             dl.fill_rect({0, 40, 80, 80}, gradient(render::GradientKind::linear, {30, 60}, {70, 110}, 0, render::Spread::pad, tied));
+             dl.push_transform(geom::Affine::translate(120, 80) * geom::Affine::scale(2, 2));
+             dl.fill_rect({-20, -20, 40, 20}, gradient(render::GradientKind::linear, {6, -4}, {-10, -18}, 0, render::Spread::pad, tied));
+             dl.pop_transform();
          },
          {1, 0}},
         {"rounded",

@@ -110,7 +110,6 @@ std::expected<PartGradient, std::string> gradient_of(const sv::Document& documen
                         .spread = spread};
     } else {
         if (server.fr > 0) return std::unexpected("a radial gradient with a focal radius (fr)");
-        if (server.fx != server.cx || server.fy != server.cy) return std::unexpected("a radial gradient whose focal point is off its centre");
         const double first = space.a * space.a + space.b * space.b, second = space.c * space.c + space.d * space.d;
         const double skew = space.a * space.c + space.b * space.d;
         if (std::abs(first - second) > 1e-9 * std::max(first, second) || std::abs(skew) > 1e-9 * std::max(first, second))
@@ -124,17 +123,6 @@ std::expected<PartGradient, std::string> gradient_of(const sv::Document& documen
                         .end = at(server.fx, server.fy),
                         .radius = static_cast<float>(server.r * std::sqrt(first)),
                         .spread = spread};
-    }
-    // Where several stops meet at offset 0, SVG's pad lays the first before the gradient's start; mrender's ramp lays
-    // the last there. Only a linear gradient that starts inside its element shows the difference.
-    if (!server.radial && server.spread == sv::Gradient::Spread::pad && server.stops.size() > 1 && server.stops[0].offset == 0 && server.stops[1].offset == 0) {
-        const auto box = document.bounding_box(element);
-        const auto& line = out.gradient;
-        const double across = line.end.x - line.start.x, down = line.end.y - line.start.y;
-        if (box)
-            for (const auto& [x, y] : {std::pair{box->left(), box->top()}, {box->right(), box->top()}, {box->left(), box->bottom()}, {box->right(), box->bottom()}})
-                if ((x - line.start.x) * across + (y - line.start.y) * down < 0)
-                    return std::unexpected("a linear gradient with several stops at offset 0 that starts inside its element (mrender pads with the last)");
     }
     for (const sv::Stop& stop : server.stops) {
         out.stops.push_back({static_cast<float>(std::clamp(stop.offset, 0.0, 1.0)),

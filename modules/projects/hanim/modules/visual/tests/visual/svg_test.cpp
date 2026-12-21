@@ -77,24 +77,25 @@ Apart apart(const raster::Surface& mine, const mlibs::image::Image& theirs, int 
 
 // Where this reader keeps to CSS and resvg does not (mlibs.svg's resvg_test lists the first three), or sizes a
 // drawing another way: the pictures differ by design.
-constexpr std::array<std::pair<std::string_view, std::string_view>, 4> departures{{
+constexpr std::array<std::pair<std::string_view, std::string_view>, 5> departures{{
     {"structure.svg/no-size", "no width, height or viewBox: the viewport is 100 × 100 (100% of 100); resvg sizes it to its content"},
     {"painting.fill/rgba-0-127-0-50percent", "CSS Color 4 takes a percentage alpha in rgba(); resvg refuses the colour"},
     {"painting.stroke-miterlimit/invalid-value", "a stroke-miterlimit below 1 is left out (4); resvg clamps it to 1"},
     {"painting.stroke-width/negative", "a negative stroke-width is left out (1); resvg draws no stroke"},
+    {"paint-servers.radialGradient/focal-point-correction", "a focal point outside the circle is moved onto it (SVG 1.1, as the file's own comment asks); resvg draws a cone from where it was given"},
 }};
 
 }  // namespace
 
 static UTest cases_svg{"hanim.svg", [] {
     "resvg's static cases taken whole are resvg's pictures, pixel for pixel within anti-aliasing"_test = [] {
-        // tests/data/resvg: the 504 of resvg's 608 static files the mapping takes with nothing refused, and resvg's
+        // tests/data/resvg: the 512 of resvg's 608 static files the mapping takes with nothing refused, and resvg's
         // picture of each. A case agrees when at most one pixel in a thousand differs by more than 64 of 255 in a
         // premultiplied channel (where two renderers' anti-aliasing of an edge may part); the pictures of those
         // that do not are written beside the system's temporary files.
         const auto data = here() / "data" / "resvg";
         const auto all = cases(data);
-        expect(fatal(eq(all.size(), std::size_t{504})));
+        expect(fatal(eq(all.size(), std::size_t{512})));
         const auto differing = std::filesystem::temp_directory_path() / "hanim-svg";
         std::size_t agree = 0, exact = 0;
         for (const Case& one : all) {
@@ -135,7 +136,7 @@ static UTest cases_svg{"hanim.svg", [] {
     "what a part cannot hold is refused where it is written, with what to write instead"_test = [] {
         const auto document = mlibs::svg::read(R"svg(<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 100 100">
   <defs>
-    <radialGradient id="off" fx="0.2"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/></radialGradient>
+    <radialGradient id="off" fr="0.2"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/></radialGradient>
     <clipPath id="half"><rect width="50" height="100"/></clipPath>
     <rect id="tile" width="10" height="10" fill="green"/>
   </defs>
@@ -151,7 +152,7 @@ static UTest cases_svg{"hanim.svg", [] {
             return std::ranges::any_of(imported.refused, [&](const svg::Refusal& refusal) { return refusal.what.contains(what) && refusal.where.line == line && !refusal.instead.empty(); });
         };
         expect(said("dashed stroke", 7)) << "the dashes, at their element";
-        expect(said("focal point", 8)) << "the off-centre radial gradient";
+        expect(said("focal radius", 8)) << "a radial gradient with a focal radius";
         expect(said("clip-path", 9)) << "the clip";
         expect(said("<text>", 10)) << "a text with no setter";
         std::string all;

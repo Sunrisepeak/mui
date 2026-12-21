@@ -124,6 +124,7 @@ namespace mrender::raster {
     Paint paint;
     float weight = 0;
   };
+  [[nodiscard]] Point focal_inside(Point centre, Point focal, float radius) noexcept;
   class Shader {
     explicit Shader(const Paint& paint);
     [[nodiscard]] static Rgba8 solid_of(const Paint& paint) noexcept;
@@ -134,6 +135,7 @@ namespace mrender::raster {
     void shade(int x, int y, int count, Rgba8* out) const;
     [[nodiscard]] inline std::span<const Rgba8, 256> table() const noexcept;
     [[nodiscard]] inline std::span<const std::uint8_t, 256> hard() const noexcept;
+    [[nodiscard]] inline Rgba8 before() const noexcept;
     [[nodiscard]] Rgba8 ramp_colour(float t) const noexcept;
     [[nodiscard]] static Rgba8 lit(Rgba8 color, Rgba8 normal, const MaterialSetup& m) noexcept;
   };

@@ -46,14 +46,15 @@ or an agent names what to move, fade, draw on or morph as the file names it. A l
 its part in the part's own space; an opacity is laid on the one thing it covers. What a part cannot hold is a
 refusal with the element's line and column and what to write instead, the element left out or drawn without it: a
 text with no setter, an image, dashes, clips, masks, filters, markers, patterns, a stroke by a gradient, a radial
-gradient off its centre or stretched, a gradient mixed in linear RGB, an opacity over overlapping things, a nested
+gradient with a focal radius or stretched, a gradient mixed in linear RGB, an opacity over overlapping things, a nested
 viewport's clip that cuts. `svg::draw` records the object as it stands through hanim.render.vector.
 
-`tests/visual/svg_test.cpp` holds it to resvg's static suite: of 608 files (35 directories), 504 are taken with nothing
+`tests/visual/svg_test.cpp` holds it to resvg's static suite: of 608 files (35 directories), 512 are taken with nothing
 refused, and each is drawn at the size of resvg's own picture and compared pixel by pixel — every one within one
-pixel in a thousand more than 64 of 255 apart, 243 of them the very same pixels; four differ by design (the reader
-keeps to CSS where resvg does not, or sizes a drawing without a size another way) and are listed. A refused case is
-checked by its line and its way out; a set text by its glyphs' parts and pixels.
+pixel in a thousand more than 64 of 255 apart, over 200 of them the very same pixels; five differ by design (the reader
+keeps to CSS where resvg does not, moves a focal point outside its circle onto it as SVG 1.1 asks, or sizes a
+drawing without a size another way) and are listed. A refused case is checked by its line and its way out; a set text
+by its glyphs' parts and pixels.
 
 ## Lottie animations (HX1, `hanim.lottie`, the feature `lottie`)
 
@@ -64,12 +65,11 @@ dimension), a position's spatial tangents a curve its keys travel along by arc l
 at any time into a display list: layers with their parents, in and out points, start times, a precomposition's stretch
 and time remap (clipped to its size), masks (adds, subtracts, intersects as mattes), track mattes chained as they
 are given and a layer another takes as its matte drawn only as that matte, blend modes, shapes with their groups'
-transforms and opacities, fills and strokes with their rules, caps, joins and dashes, linear and centred radial
-gradients with their alpha stops, slots given their values (mlibs.lottie's `read_slot`), a text layer's documents set
+transforms and opacities, fills and strokes with their rules, caps, joins and dashes, linear and radial
+gradients with their alpha stops (a radial one's highlight its focal point, MR7), slots given their values (mlibs.lottie's `read_slot`), a text layer's documents set
 by the caller (`Options::set_text`). Each property is a pure function of the frame, so any frame in any order is the
 same list. What it does not draw is a refusal at its JSON pointer with what to write instead: expressions, effects,
-3D layers, images, merge, offset, pucker, zig-zag and twist modifiers, a mask's expansion, a radial gradient's
-highlight (mrender's radial gradient has no focal point yet: MR7).
+3D layers, images, merge, offset, pucker, zig-zag and twist modifiers, a mask's expansion.
 
 Beside ThorVG (`omui-bench-lottie --corpus`, its frames drawn by `py/lottie_corpus.py`): mlibs.lottie's corpus of 75
 files (the specification's 24 and 51 of Skottie's), five moments each — of the 74 ThorVG loads, 345 of 370 frames are

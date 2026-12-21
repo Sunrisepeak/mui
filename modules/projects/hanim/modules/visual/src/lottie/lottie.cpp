@@ -153,6 +153,9 @@ struct GradientSpec {
     int count = 0;
     Keyed<Lanes2> start, end;
     bool radial = false;
+    // A radial gradient's highlight: its focal point off the centre, by a share of the radius (percent) at an angle
+    // (degrees) from the start→end direction.
+    Keyed<double> highlight_length, highlight_angle;
 };
 
 struct Group;
@@ -425,13 +428,11 @@ struct Mapper {
         out.start = pair(style.start, "the gradient's start");
         out.end = pair(style.end, "the gradient's end");
         out.radial = style.type == lt::GradientType::radial;
-        if (out.radial && style.highlight_length) {
-            const auto highlight = scalar(*style.highlight_length, "the highlight");
-            const bool any = highlight.value != 0 || std::ranges::any_of(highlight.values, [](double value) { return value != 0; });
-            if (any)
-                refuse(style.highlight_length->at.empty() ? at : style.highlight_length->at, "a radial gradient's highlight (its focal point off the centre)",
-                       "set the highlight's length to 0", false);
+        if (out.radial) {
+            out.highlight_length = scalar(style.highlight_length, "the highlight's length");
+            out.highlight_angle = scalar(style.highlight_angle, "the highlight's angle");
         }
+        (void)at;
         return out;
     }
 
@@ -951,8 +952,19 @@ void paint(const Op& op, double frame, double opacity, mrender::DisplayList& lis
         ink.kind = mrender::Paint::Kind::gradient;
         ink.gradient.kind = item.gradient.radial ? mrender::GradientKind::radial : mrender::GradientKind::linear;
         ink.gradient.start = {static_cast<float>(start[0]), static_cast<float>(start[1])};
-        ink.gradient.end = item.gradient.radial ? ink.gradient.start : mrender::Point{static_cast<float>(end[0]), static_cast<float>(end[1])};
+        ink.gradient.end = mrender::Point{static_cast<float>(end[0]), static_cast<float>(end[1])};
         ink.gradient.radius = static_cast<float>(std::hypot(end[0] - start[0], end[1] - start[1]));
+        if (item.gradient.radial) {
+            // The focal point: the highlight's share of the radius (within ±99 %, as Lottie's players keep it) along
+            // the start→end direction turned by its angle; none, the centre.
+            const double share = std::clamp(at(item.gradient.highlight_length, frame) / 100, -0.99, 0.99);
+            ink.gradient.end = ink.gradient.start;
+            if (share != 0) {
+                const double turn = mlibs::math::det::atan2(end[1] - start[1], end[0] - start[0]) + at(item.gradient.highlight_angle, frame) * mlibs::math::det::pi / 180;
+                const double reach = share * static_cast<double>(ink.gradient.radius);
+                ink.gradient.end = {static_cast<float>(start[0] + reach * mlibs::math::det::cos(turn)), static_cast<float>(start[1] + reach * mlibs::math::det::sin(turn))};
+            }
+        }
         ink.gradient.stops = stops;
     }
     if (item.kind == Kind::fill || item.kind == Kind::gradient_fill) {

@@ -270,6 +270,65 @@ UTest cases{"raster", [] {
         expect(eq(int(surf.at(32, 0).r), int(surf.at(95, 0).r)));  // centres 32.5 and 95.5 mirror around 64
     };
 
+    "a radial gradient's focal point (MR7): t 0 there, 1 on the end circle, along each ray between; outside, moved in"_test = [] {
+        // Centre (32, 32), radius 24, the focal point 12 to the left: black at the focal point, white on the circle.
+        raster::Surface surf(64, 64);
+        raster::Canvas canvas(surf);
+        std::array<raster::Stop, 2> stops{{{0, mlibs::geom::Color::black()}, {1, mlibs::geom::Color::white()}}};
+        raster::Paint p;
+        p.kind = raster::Paint::Kind::gradient;
+        p.gradient = raster::GradientKind::radial;
+        p.start = {32, 32};
+        p.end = {20, 32};
+        p.radius = 24;
+        p.stops = stops;
+        canvas.fill_rect({0, 0, 64, 64}, p);
+        expect(surf.at(19, 31).r <= 16) << std::format("dark at the focal point: {}", int(surf.at(19, 31).r));
+        // Along the ray to the right the focal point is 36 from the circle, to the left 12: a pixel 6 to the right
+        // is 1/6 of the way, one 6 to the left half of it.
+        const int right = surf.at(25, 31).r, left = surf.at(13, 31).r;
+        expect(right > 30 && right < 50 && left > 125 && left < 150) << std::format("right {} (≈ 39), left {} (≈ 138)", right, left);
+        expect(surf.at(56, 31).r == 255 && surf.at(7, 31).r == 255) << "white past the end circle, both sides";
+        // Centred (the focal point on the centre): the distance over the radius, as before.
+        p.end = p.start;
+        canvas.fill_rect({0, 0, 64, 64}, p);
+        expect(eq(int(surf.at(31, 31).r), int(surf.at(32, 32).r))) << "symmetric about the centre";
+        // Given outside the circle: moved just inside, along the line from the centre; every pixel has a value.
+        p.end = {80, 32};
+        canvas.fill_rect({0, 0, 64, 64}, p);
+        expect(surf.at(55, 31).r <= 12) << "dark at the circle's edge, where the focal point was moved";
+        const auto inside = raster::focal_inside({32, 32}, {80, 32}, 24);
+        expect(inside.x < 56.0f && inside.x > 55.9f && inside.y == 32.0f);
+    };
+
+    "stops meeting at 0, padded: the first before the start, the ramp from the last (MR7)"_test = [] {
+        // Black, red and blue at 0, white at 1, from x 20 to 60: black left of 20, red nowhere, blue to white after.
+        raster::Surface surf(80, 2);
+        raster::Canvas canvas(surf);
+        std::array<raster::Stop, 4> stops{{{0, mlibs::geom::Color::black()}, {0, {1, 0, 0, 1}}, {0, {0, 0, 1, 1}}, {1, mlibs::geom::Color::white()}}};
+        raster::Paint p;
+        p.kind = raster::Paint::Kind::gradient;
+        p.gradient = raster::GradientKind::linear;
+        p.start = {20, 0};
+        p.end = {60, 0};
+        p.stops = stops;
+        // The row path (a pixel run) and the one-pixel path give the same bytes.
+        canvas.fill_rect({0, 0, 80, 1}, p);
+        for (int x = 0; x < 80; ++x) canvas.fill_rect({static_cast<float>(x), 1, 1, 1}, p);
+        for (int x = 0; x < 80; ++x) {
+            const auto row = surf.at(x, 0), single = surf.at(x, 1);
+            expect(row.r == single.r && row.g == single.g && row.b == single.b) << std::format("x {}", x);
+        }
+        for (const int x : {0, 7, 19}) expect(surf.at(x, 0).r == 0 && surf.at(x, 0).b == 0) << std::format("black at x {}", x);
+        expect(surf.at(20, 0).b > 240 && surf.at(20, 0).r < 10) << "blue from the start";
+        expect(surf.at(59, 0).r > 245 && surf.at(70, 0).r == 255) << "white at the end and after";
+        for (int x = 0; x < 80; ++x) expect(!(surf.at(x, 0).r > 128 && surf.at(x, 0).g < 64 && surf.at(x, 0).b < 64)) << std::format("no red at x {}", x);
+        // Reflected, the same stops lay the last of them on both sides of 0 (no pad there).
+        p.spread = raster::Spread::reflect;
+        canvas.fill_rect({0, 0, 80, 1}, p);
+        expect(surf.at(19, 0).b > 230) << "reflected: blue just before the start";
+    };
+
     "strokes: width, caps, joins without seams"_test = [] {
         raster::PathBuilder line;
         line.move_to({10, 10}).line_to({30, 10});
@@ -440,7 +499,7 @@ UTest cases{"raster", [] {
         raster::Paint g;
         g.kind = raster::Paint::Kind::gradient;
         g.gradient = raster::GradientKind::radial;
-        g.start = {128, 100};
+        g.start = g.end = {128, 100};
         g.radius = 60;
         g.stops = stops;
         canvas.push_clip_round_rect({56, 56, 144, 88}, mlibs::geom::CornerRadii::all(10));

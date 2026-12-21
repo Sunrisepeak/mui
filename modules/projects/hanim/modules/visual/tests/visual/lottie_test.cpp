@@ -94,6 +94,24 @@ static UTest cases_lottie{"hanim.lottie", [] {
         expect(refusals("slots.json").empty()) << "slots are given their values";
     };
 
+    "a radial gradient's highlight is its focal point (MR7): along the start→end direction turned by its angle"_test = [] {
+        // A 100 × 100 square filled from its centre (50, 50) to (90, 50): black at the focal point, white on the circle
+        // (tests/data/lottie-keys/highlight-*.json).
+        const auto with = [](std::string_view name) {
+            const auto scene = keyed(name);
+            expect(scene.refused.empty()) << (scene.refused.empty() ? "" : scene.refused.front().text());
+            return picture(scene, 0);
+        };
+        // No highlight: centred, darkest at the centre.
+        const auto centred = with("highlight-centred");
+        expect(centred.at(50, 50).r < 10 && centred.at(70, 50).r > centred.at(50, 50).r);
+        // Half the radius at 0°: the focal point at (70, 50), right of the centre; at 90°, below it at (50, 70).
+        const auto right = with("highlight-right");
+        expect(right.at(70, 50).r < 16 && right.at(50, 50).r > 40) << std::format("{} at (70, 50), {} at the centre", int(right.at(70, 50).r), int(right.at(50, 50).r));
+        const auto below = with("highlight-below");
+        expect(below.at(50, 70).r < 16 && below.at(70, 50).r > 40) << std::format("{} at (50, 70), {} at (70, 50)", int(below.at(50, 70).r), int(below.at(70, 50).r));
+    };
+
     "keys on hanim's eases: linear, a cubic bézier, a hold and a path the position travels by its length"_test = [] {
         // Linear from x 0 to 100 over 10 frames: the square's left edge (its centre − 10) at x = 10·frame − 10, +20.
         const auto linear = keyed("linear");

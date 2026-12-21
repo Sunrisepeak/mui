@@ -1293,11 +1293,18 @@ mlibs::rhi::Result<RenderReport> GpuRenderer::render(const DisplayList& dl, mlib
                     // The row under it: where an edge lies after an entry (Shader::hard).
                     for (std::size_t entry = 0; entry < row.size(); ++entry) row[entry] = {shader.hard()[entry], 0, 0, 0};
                     g.ramp_rows.push_back(row);
+                    // What a padded gradient lays before its start (the first stop; the table's first entry holds the last of
+                    // those that meet at 0), as bytes / 255.
+                    const auto before = shader.before();
+                    p.color = {before.r / 255.0f, before.g / 255.0f, before.b / 255.0f, before.a / 255.0f};
                     const float kind = paint.gradient.kind == GradientKind::linear ? 1.0f : paint.gradient.kind == GradientKind::radial ? 2.0f : 3.0f;
                     set(p.paint, kind, static_cast<float>(g.ramp_rows.size() / 2 - 1), static_cast<float>(paint.gradient.spread), paint.gradient.radius);
-                    if (paint.gradient.kind == GradientKind::radial)
-                        set(p.pgeo, paint.gradient.start.x, paint.gradient.start.y, paint.gradient.radius, 0);
-                    else
+                    if (paint.gradient.kind == GradientKind::radial) {
+                        // The centre and the focal point as drawn (the same as the centre: centred); the radius in `paint.w`.
+                        const bool focused = paint.gradient.radius > 0 && (paint.gradient.end.x != paint.gradient.start.x || paint.gradient.end.y != paint.gradient.start.y);
+                        const auto focal = focused ? mrender::raster::focal_inside(paint.gradient.start, paint.gradient.end, paint.gradient.radius) : paint.gradient.start;
+                        set(p.pgeo, paint.gradient.start.x, paint.gradient.start.y, focal.x, focal.y);
+                    } else
                         set(p.pgeo, paint.gradient.start.x, paint.gradient.start.y, paint.gradient.end.x, paint.gradient.end.y);
                     inverse(p, m());
                     return true;

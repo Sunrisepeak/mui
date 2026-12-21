@@ -43,8 +43,41 @@ std::string pair_key(const Mark& mark) { return std::format("{} {} {}", mark.kin
 
 }  // namespace
 
+std::expected<std::vector<Input>, std::vector<std::string>> read_inputs(const mlibs::json::Node& inputs) {
+    std::vector<Input> out;
+    std::vector<std::string> problems;
+    if (inputs && !inputs.is_array()) return std::unexpected(std::vector<std::string>{std::format("{}: `inputs` is a list of {{step, entity, walk, jump, push}}", inputs.pointer())});
+    const auto triple_of = [&](const mlibs::json::Node& node) -> std::optional<std::array<double, 3>> {
+        if (!node) return std::nullopt;
+        const auto items = node.items();
+        if (items.size() != 3 || !std::ranges::all_of(items, [](const mlibs::json::Node& one) { return one.number().has_value(); })) {
+            problems.push_back(std::format("{}: three numbers (x, y, z)", node.pointer()));
+            return std::nullopt;
+        }
+        return std::array<double, 3>{*items[0].number(), *items[1].number(), *items[2].number()};
+    };
+    for (const auto& node : inputs.items()) {
+        Input one;
+        const auto step = node["step"].integer();
+        if (!step || *step < 0) problems.push_back(std::format("{}/step: the step it is done before, 0 or more", node.pointer()));
+        else one.step = static_cast<std::uint64_t>(*step);
+        one.entity = node["entity"].text().value_or("");
+        if (one.entity.empty()) problems.push_back(std::format("{}/entity: the entity's id", node.pointer()));
+        one.walk = triple_of(node["walk"]);
+        one.push = triple_of(node["push"]);
+        if (const auto jump = node["jump"]) {
+            if (!jump.number() || *jump.number() <= 0) problems.push_back(std::format("{}/jump: a speed above 0 (m/s)", node.pointer()));
+            else one.jump = *jump.number();
+        }
+        out.push_back(std::move(one));
+    }
+    if (!problems.empty()) return std::unexpected(std::move(problems));
+    std::ranges::stable_sort(out, std::less{}, &Input::step);
+    return out;
+}
+
 std::expected<Run, std::string> run(const WorldSpec& world, std::uint64_t steps, std::size_t every, std::optional<std::chrono::milliseconds> budget,
-                                    const Run* before) {
+                                    const Run* before, std::span<const Input> inputs) {
     auto built = build(world);
     if (!built) return std::unexpected(built.error());
     Names names;
@@ -74,7 +107,25 @@ std::expected<Run, std::string> run(const WorldSpec& world, std::uint64_t steps,
     const auto key = [](const rigid3::Touch& touch) { return std::pair{touch.one.value, touch.other.value}; };
     const auto started = std::chrono::steady_clock::now();
     out.complete = true;
+    for (const Input& input : inputs) {
+        const bool body = std::ranges::contains(names.body_ids, input.entity, &std::pair<std::string, rigid3::BodyId>::first);
+        const bool character = std::ranges::contains(names.characters, input.entity, &std::pair<std::string, rigid3::CharacterId>::first);
+        if (!body && !character) return std::unexpected(std::format("an input names no entity of the world: `{}`", input.entity));
+    }
+    auto next_input = std::ranges::lower_bound(inputs, out.steps, std::less{}, &Input::step);
     while (out.steps < steps) {
+        // What is done before this step: a character's walk and jump, a body's push.
+        for (; next_input != inputs.end() && next_input->step == out.steps; ++next_input) {
+            const auto character = std::ranges::find(names.characters, next_input->entity, &std::pair<std::string, rigid3::CharacterId>::first);
+            const auto body = std::ranges::find(names.body_ids, next_input->entity, &std::pair<std::string, rigid3::BodyId>::first);
+            const auto vec = [](const std::array<double, 3>& value) { return rigid3::Vec{static_cast<float>(value[0]), static_cast<float>(value[1]), static_cast<float>(value[2])}; };
+            if (character != names.characters.end()) {
+                if (next_input->walk) stepping->walk(character->second, vec(*next_input->walk));
+                if (next_input->jump) stepping->jump(character->second, static_cast<float>(*next_input->jump));
+            } else if (body != names.body_ids.end() && next_input->push) {
+                stepping->push(body->second, vec(*next_input->push));
+            }
+        }
         stepping->step();
         ++out.steps;
         out.hashes.push_back(stepping->state_hash());

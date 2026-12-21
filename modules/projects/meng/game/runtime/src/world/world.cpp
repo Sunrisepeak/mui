@@ -242,6 +242,61 @@ struct World::Impl {
         played.reset();
     }
 
+    // A playtest: the script's actions on one seat translated into the kernel's inputs (as Played drives an entity:
+    // a character's walk and jump, a body's push) and the world's consequences asked with them — on a copy.
+    void playtest(const meng::agent::Request& request, meng::agent::Answer& answer) {
+        const std::string node(request["node"].text().value_or(""));
+        std::string seat(request["seat"].text().value_or(""));
+        if (const auto at = seat.rfind("/entities/"); at != std::string::npos) seat = seat.substr(at + std::string_view("/entities/").size());
+        const auto spec = worlds.world(node);
+        if (!spec) return answer.fail(openas::error_code::invalid_argument, std::format("`{}` does not read: {}", node, spec.error().front()));
+        const auto entity = std::ranges::find(spec->entities, seat, &design::Entity::id);
+        if (entity == spec->entities.end())
+            return answer.fail(openas::error_code::not_found, std::format("`{}` has no entity `{}`", node, seat), openas::exit_code::failed,
+                               way("its entities", std::format(R"({{"op":"world.get","node":{}}})", meng::agent::json_text(node))));
+        const double until = request["until"].number().value_or(spec->settings.duration);
+        const auto steps = static_cast<std::int64_t>(std::llround(until * spec->settings.hz));
+        struct Held {
+            std::int64_t step = 0;
+            double along_x = 0, along_z = 0;
+            bool button = false;
+        };
+        std::vector<Held> script;
+        for (const auto& one : request["script"].items()) {
+            Held held;
+            const auto step = one["step"].integer();
+            if (!step || *step < 0) return answer.fail(openas::error_code::invalid_argument, "each of `script` has its `step`, 0 or more");
+            held.step = *step;
+            const auto axes = one["axis"].items();
+            if (axes.size() > 0) held.along_x = std::clamp(axes[0].number().value_or(0), -1.0, 1.0);
+            if (axes.size() > 1) held.along_z = std::clamp(axes[1].number().value_or(0), -1.0, 1.0);
+            for (const auto& button : one["buttons"].items()) held.button = held.button || button.integer() == 0;
+            if (!script.empty() && held.step < script.back().step) return answer.fail(openas::error_code::invalid_argument, "`script` is in the order of its steps");
+            script.push_back(held);
+        }
+        // Each action from its step to the next one's (or the end), as the kernel's inputs.
+        std::string inputs;
+        const auto add = [&](std::string input) { inputs += (inputs.empty() ? "" : ",") + input; };
+        const auto id = meng::agent::json_text(seat);
+        for (std::size_t index = 0; index < script.size(); ++index) {
+            const Held& held = script[index];
+            const std::int64_t end = std::min(steps, index + 1 < script.size() ? script[index + 1].step : steps);
+            if (entity->character) {
+                add(std::format(R"({{"step":{},"entity":{},"walk":[{},0,{}]}})", held.step, id, held.along_x * walk_speed, held.along_z * walk_speed));
+                if (held.button)
+                    for (std::int64_t step = held.step; step < end; ++step) add(std::format(R"({{"step":{},"entity":{},"jump":{}}})", step, id, jump_speed));
+            } else if (held.along_x != 0 || held.along_z != 0 || held.button) {
+                for (std::int64_t step = held.step; step < end; ++step)
+                    add(std::format(R"({{"step":{},"entity":{},"push":[{},{},{}]}})", step, id, held.along_x * push_impulse, held.button ? push_impulse : 0.0f,
+                                    held.along_z * push_impulse));
+            }
+        }
+        auto asked = meng::agent::parse_request(std::format(R"({{"op":"world.consequences","node":{},"until":{},"inputs":[{}]}})", meng::agent::json_text(node), until, inputs));
+        if (!asked) return answer.fail(openas::error_code::invalid_argument, asked.error());
+        asked->actor = request.actor;
+        worlds.operate("world.consequences", *asked, answer);
+    }
+
     design::Worlds worlds;
     std::vector<meng::agent::control::CatalogEntry> operations;
     std::set<std::string, std::less<>> runtime_operations;
@@ -273,6 +328,7 @@ std::uint64_t World::state_hash() const { return impl_->playing ? impl_->playing
 
 void World::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
     if (operation == "world.play") return impl_->play(request, answer);
+    if (operation == "world.playtest") return impl_->playtest(request, answer);
     if (operation == "world.stop") {
         const auto was = impl_->played;
         impl_->stop();

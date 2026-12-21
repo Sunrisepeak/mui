@@ -103,7 +103,7 @@ namespace meng::dynamics::design {
 namespace meng::dynamics::design {
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_world_get{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_world_check{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_world_consequences{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_world_consequences{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_world_why{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_world_set{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_world_add{…};
@@ -141,6 +141,13 @@ namespace meng::dynamics::design {
     double speed = 0;
     std::array<double, 3> point{…};
   };
+  struct Input {
+    std::uint64_t step = 0;
+    std::string entity;
+    std::optional<std::array<double, 3>> walk, push;
+    std::optional<double> jump;
+  };
+  [[nodiscard]] std::expected<std::vector<Input>, std::vector<std::string>> read_inputs(const mlibs::json::Node& inputs);
   struct Run {
     std::uint64_t steps = 0;
     int hz = 60;
@@ -151,7 +158,7 @@ namespace meng::dynamics::design {
     bool complete = true;
     std::vector<std::uint8_t> saved;
   };
-  [[nodiscard]] std::expected<Run, std::string> run(const WorldSpec& world, std::uint64_t steps, std::size_t every = 1, std::optional<std::chrono::milliseconds> budget = std::nullopt, const Run* before = nullptr);
+  [[nodiscard]] std::expected<Run, std::string> run(const WorldSpec& world, std::uint64_t steps, std::size_t every = 1, std::optional<std::chrono::milliseconds> budget = std::nullopt, const Run* before = nullptr, std::span<const Input> inputs = {…});
   struct Difference {
     std::optional<std::uint64_t> parted;
     std::vector<std::pair<std::string, double>> moved;

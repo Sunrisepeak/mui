@@ -38,6 +38,7 @@ export default defineOps({
         { name: "until", type: "number", doc: "seconds to run (the world's `duration` when none)", optional: true },
         { name: "against", type: "json", doc: "another version's texts, by file name: the two compared from the same start", optional: true },
         { name: "budget", type: "integer", doc: "milliseconds this call may run (none: to the end)", optional: true },
+        { name: "inputs", type: "json", doc: "what is done to it as it runs, in the kernel's words: [{step, entity, walk: [x, y, z], jump: speed, push: [x, y, z]}] — a character walks (held until told otherwise) and jumps, a body is pushed (N·s); such a run is whole and kept by no one", optional: true },
       ],
       result: "json",
       cost: "bounded",

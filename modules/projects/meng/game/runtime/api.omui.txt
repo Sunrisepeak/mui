@@ -166,11 +166,14 @@ namespace meng::runtime {
 == meng.runtime.world:catalog
 namespace meng::runtime::play {
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_world_play{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_world_playtest{…};
   inline constexpr std::array<std::string_view, 1> examples_world_play{…};
+  inline constexpr std::array<std::string_view, 1> examples_world_playtest{…};
   inline constexpr std::array<std::string_view, 1> examples_world_stop{…};
-  inline constexpr std::array<meng::agent::control::CatalogEntry, 2> catalog{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 3> catalog{…};
+  inline constexpr std::array<std::string_view, 1> steps_playtest_a_seat{…};
   inline constexpr std::array<std::string_view, 2> steps_play_what_you_made{…};
-  inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
+  inline constexpr std::array<meng::agent::control::Task, 2> guide_tasks{…};
   inline constexpr meng::agent::control::Guide guide{…};
 }
 namespace meng::runtime::play {

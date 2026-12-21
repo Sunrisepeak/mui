@@ -506,7 +506,11 @@ void Worlds::operate(std::string_view operation, const agent::Request& request, 
         if (!(until >= 0) || until > 3600) return wrong("`until` is seconds, 0 … 3600");
         const auto steps = static_cast<std::uint64_t>(std::llround(until * spec.settings.hz));
         const auto budget = request["budget"].integer();
-        auto ran = impl.run_of(address.world, *loaded, steps, budget ? std::optional(std::chrono::milliseconds(std::max<std::int64_t>(*budget, 1))) : std::nullopt);
+        // Inputs (a playtest's actions, in the kernel's words): a run of its own, whole, kept by no one.
+        auto inputs = read_inputs(request["inputs"]);
+        if (!inputs) return answer.fail(openas::error_code::invalid_argument, inputs.error().front());
+        auto ran = inputs->empty() ? impl.run_of(address.world, *loaded, steps, budget ? std::optional(std::chrono::milliseconds(std::max<std::int64_t>(*budget, 1))) : std::nullopt)
+                                   : run(spec, steps, 1, std::nullopt, nullptr, *inputs);
         if (!ran) return answer.fail(openas::error_code::failed, ran.error());
         const auto mark_json = [](const Mark& mark) {
             return std::format(R"({{"step":{},"time":{},"kind":{},"one":{},"other":{},"speed":{},"point":[{},{},{}]}})", mark.step, static_cast<float>(mark.time),
@@ -541,7 +545,7 @@ void Worlds::operate(std::string_view operation, const agent::Request& request, 
             auto& versioned = static_cast<Worlds&>(**other);
             auto other_loaded = versioned.impl_->loaded(address.world);
             if (!other_loaded) return answer.fail(openas::error_code::invalid_argument, other_loaded.error());
-            auto other_run = run(*other_loaded->spec, ran->steps);
+            auto other_run = run(*other_loaded->spec, ran->steps, 1, std::nullopt, nullptr, *inputs);
             if (!other_run) return answer.fail(openas::error_code::failed, other_run.error());
             const Difference compared = compare(*ran, *other_run);
             std::string moved, only_before, only_after;

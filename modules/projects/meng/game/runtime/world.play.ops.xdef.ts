@@ -24,6 +24,20 @@ export default defineOps({
       undo: "world.stop",
     },
     {
+      name: "world.playtest",
+      examples: [{ node: "level", seat: "hero", script: [{ step: 0, axis: [1, 0] }] }],
+      effect: "read",
+      summary: "A playtest: the world played from its document as a player plays one seat, on a copy — not the world played, not its document. The script's actions drive the seat's entity, each from its step on as world.act holds it (a character walks by axes 0 and 1 and jumps by button 0, a body is pushed); the answer is what that play leads to: its events and whether the world's expectations hold",
+      params: [
+        { name: "node", type: "string", doc: "a world (`level`)" },
+        { name: "seat", type: "string", doc: "the entity whose seat is played: its id (`hero`) or its address (`level/entities/hero`)" },
+        { name: "script", type: "json", doc: "the actions, in order: [{step, axis: [x, z], buttons: [0]}], each held until the next", optional: true },
+        { name: "until", type: "number", doc: "seconds to play (the world's `duration` when none)", optional: true },
+      ],
+      result: "json",
+      cost: "bounded",
+    },
+    {
       name: "world.stop",
       effect: "reversible",
       summary: "The world played no more: its seats are gone, its documents as they were designed",
@@ -32,6 +46,12 @@ export default defineOps({
     },
   ],
   tasks: [
+    {
+      name: "playtest-a-seat",
+      summary: "Play a seat of a world as a player would, on a copy, and see whether the world's expectations hold",
+      doc: "`world.playtest` plays the world from its document with a script of a player's actions on one seat (`step`, `axis`, `buttons`, each held until the next) and answers the consequences of that play: the events, and each of the world's `expectations` held or not with why. Nothing played and nothing written changes: change the document and playtest again, or compare two scripts.",
+      steps: [{ op: "world.playtest", node: "level", seat: "hero", script: [{ step: 0, axis: [1, 0] }] }],
+    },
     {
       name: "play-what-you-made",
       summary: "Play a world from its document, take a seat in it, act, and look from the seat",

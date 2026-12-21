@@ -57,6 +57,11 @@ Said ask(agent::SubjectSession& session, std::string_view line) {
     return out;
 }
 
+std::string read_file(const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), {}};
+}
+
 double x_of(const Said& seen, std::string_view id) {
     const auto document = seen.json();
     for (const auto& entity : document.root()["view"]["entities"].items())
@@ -122,6 +127,24 @@ static UTest cases{"runtime.world", [] {
         expect(ask(person, R"({"op":"world.act","seat":"yard/entities/hero","axis":[0,1]})").done) << "still seated: the kernel's book says so";
         expect(ask(person, R"({"op":"world.stop"})").done && !world.played().has_value() && world.seats().empty());
         expect(ask(person, R"({"op":"world.step"})").code == "not-found");
+    };
+
+    "a playtest: the hero's seat played on a copy by a script; the world's expectations held or not; nothing played or written"_test = [] {
+        const auto directory = fresh("playtest");
+        std::ofstream(directory / "trial.world.xdef.json", std::ios::binary) << R"({"$format":"world@2","world":{"settings":{"hz":60,"duration":2},"entities":[
+  {"id":"floor","body":"fixed","shape":{"box":[20,0.5,20]},"at":[0,-0.5,0]},
+  {"id":"hero","character":{},"at":[0,0.05,0],"seat":"player"}],
+  "expectations":[{"id":"reaches","at":2,"of":"hero","value":"x","is":"above","than":4}]}})";
+        const std::string before = read_file(directory / "trial.world.xdef.json");
+        meng::runtime::World world(directory);
+        agent::SubjectSession session({&world});
+        const Said walked = ask(session, R"({"op":"world.playtest","node":"trial","seat":"hero","script":[{"step":0,"axis":[1,0]}]})");
+        expect(fatal(walked.done)) << walked.text;
+        expect(walked.json().root()["expectations"][0]["held"].boolean() == true) << walked.data;
+        const Said idle = ask(session, R"({"op":"world.playtest","node":"trial","seat":"trial/entities/hero","script":[{"step":0,"axis":[1,0]},{"step":30,"axis":[0,0]}]})");
+        expect(idle.json().root()["expectations"][0]["held"].boolean() == false) << "stopped after half a second: short of 4 m. " << idle.data;
+        expect(ask(session, R"({"op":"world.playtest","node":"trial","seat":"ghost"})").code == "not-found");
+        expect(!world.played().has_value() && read_file(directory / "trial.world.xdef.json") == before) << "nothing played, nothing written";
     };
 
     "the same play, the same bits: two plays of one document with the same actions end on one hash"_test = [] {

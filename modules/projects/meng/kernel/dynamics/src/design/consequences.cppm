@@ -23,6 +23,17 @@ struct Mark {
     std::array<double, 3> point{0, 0, 0};
 };
 
+// What is done to the world at a step of a run, in the kernel's words (a playtest's actions, translated by whoever
+// plays): the entity's character told to walk (held until told otherwise) or to jump, or its body pushed (N·s).
+struct Input {
+    std::uint64_t step = 0;
+    std::string entity;
+    std::optional<std::array<double, 3>> walk, push;
+    std::optional<double> jump;  // m/s
+};
+// Inputs read from a request's `inputs` ([{step, entity, walk?, jump?, push?}]). Error: each problem at its pointer.
+[[nodiscard]] std::expected<std::vector<Input>, std::vector<std::string>> read_inputs(const mlibs::json::Node& inputs);
+
 // A run of a world from its start: its events, each entity's place each `every` steps, the state's hash each step.
 struct Run {
     std::uint64_t steps = 0;
@@ -36,9 +47,10 @@ struct Run {
 };
 
 // The world run for `steps`, within `budget` (none: to the end), going on from `before` where it stopped (the same
-// world). Error: it does not build.
+// world and inputs), each input done before the step it names. Error: it does not build, or an input names no entity.
 [[nodiscard]] std::expected<Run, std::string> run(const WorldSpec& world, std::uint64_t steps, std::size_t every = 1,
-                                                  std::optional<std::chrono::milliseconds> budget = std::nullopt, const Run* before = nullptr);
+                                                  std::optional<std::chrono::milliseconds> budget = std::nullopt, const Run* before = nullptr,
+                                                  std::span<const Input> inputs = {});
 
 // Two designs run from the same start, side by side.
 struct Difference {

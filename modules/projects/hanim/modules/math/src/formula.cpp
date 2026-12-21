@@ -300,4 +300,67 @@ std::expected<Typeset, FormulaFailure> aligned(const Typeset& anchor, Typeset fo
     return placed_at(std::move(formula), origin);
 }
 
+std::expected<Derivation, FormulaFailure> derive(std::span<const std::string> steps, FormulaFont font, FormulaOptions options, DeriveOptions derive) {
+    if (steps.empty()) return std::unexpected(failure(FormulaError::not_found, "a derivation has a step at least"));
+    Derivation out;
+    for (const std::string& latex : steps) {
+        auto set = typeset(latex, font, options);
+        if (!set) return std::unexpected(set.error());
+        if (!out.steps.empty()) {
+            // At the node asked, else the first relation both have; a step with none stands where it was set.
+            auto placed = aligned(out.steps.back(), *set, derive.align, derive.align);
+            if (placed) set = std::move(*placed);
+            else if (!derive.align.empty()) return std::unexpected(placed.error());
+        }
+        out.steps.push_back(std::move(*set));
+    }
+    for (std::size_t index = 0; index + 1 < out.steps.size(); ++index) {
+        const Typeset &from = out.steps[index], &to = out.steps[index + 1];
+        auto matched = match(from, to);
+        if (!matched) return std::unexpected(matched.error());
+        // On the stage: a term kept by structure whose box and glyphs are the same at both ends stands still.
+        const auto stage = [](const Typeset& formula, std::string_view address) -> std::optional<Vec2> {
+            const auto* node = formula.tree.find(address);
+            if (!node) return std::nullopt;
+            const auto& box = formula.layout.nodes[static_cast<std::size_t>(node - formula.tree.nodes.data())];
+            return Vec2{formula.options.origin.x + box.x, formula.options.origin.y + box.y};
+        };
+        const auto drawn = terms(from);
+        std::vector<std::string> moved;
+        for (const auto* keys : {&matched->kept, &matched->changed})
+            for (const std::string& key : *keys) {
+                if (!std::ranges::contains(drawn, key) && !std::ranges::contains(terms(to), key)) continue;  // a group: its terms say
+                const auto start = stage(from, key), end = stage(to, key);
+                const auto* before = from.tree.find(key);
+                const auto* after = to.tree.find(key);
+                const bool same_glyphs = before && after &&
+                    same_contours(from.object.parts[static_cast<std::size_t>(before - from.tree.nodes.data())].contours,
+                                  to.object.parts[static_cast<std::size_t>(after - to.tree.nodes.data())].contours);
+                const bool still = start && end && std::abs(start->x - end->x) < 1e-6 && std::abs(start->y - end->y) < 1e-6 && same_glyphs;
+                if (!still) moved.push_back(key);
+            }
+        std::ranges::sort(moved, address_before);
+        out.moved.push_back(std::move(moved));
+        out.transitions.push_back(std::move(*matched));
+    }
+    return out;
+}
+
+std::expected<Program, FormulaFailure> play(const Derivation& derivation, ObjectRegistry& registry, DeriveOptions options) {
+    if (derivation.steps.empty()) return std::unexpected(failure(FormulaError::not_found, "a derivation has a step at least"));
+    std::vector<Program> parts;
+    for (const Matched& transition : derivation.transitions) {
+        auto from = registry.create(transition.from);
+        auto to = registry.create(transition.to);
+        if (!from || !to) return std::unexpected(failure(FormulaError::outline, "a step's object could not be made"));
+        auto start = registry.capture(*from);
+        auto end = registry.capture(*to);
+        if (!start || !end) return std::unexpected(failure(FormulaError::outline, "a step's object could not be captured"));
+        parts.push_back(wait(options.hold));
+        parts.push_back(Program(anim::morph(*start, *end).duration(options.change).easing(options.easing)));
+    }
+    parts.push_back(wait(options.hold));
+    return sequence(parts);
+}
+
 }  // namespace hanim::math

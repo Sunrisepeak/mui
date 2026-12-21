@@ -13,6 +13,7 @@ import meng.agent.control;
 import meng.agent.remote;
 import mlibs.crypto;
 import mlibs.json;
+import mlibs.hash;
 import mcpplibs.os;
 import mcpplibs.mtest;
 
@@ -207,6 +208,46 @@ std::unique_ptr<remote::Authority> authority_of(Tally& tally, std::shared_ptr<ag
     expect(fatal(started.has_value())) << (started ? "" : started.error());
     return std::move(*started);
 }
+
+// A yard of two seats at the pace lockstep (D-395): each step mixes in the actions given for it, in the order of the
+// seats; the owner's loop steps it when every seated participant has acted.
+class Yard final : public agent::Subject {
+public:
+    std::string_view name() const noexcept override { return "yard"; }
+    std::string_view interface_name() const noexcept override { return "example.yard@1"; }
+    agent::Capabilities capabilities() const noexcept override { return {.observation = true, .control = true}; }
+    std::span<const control::CatalogEntry> operations() const noexcept override {
+        static constexpr std::array<control::Parameter, 2> parameters{{{"seat", "string", "the seat it acts from", false}, {"move", "integer", "how far", false}}};
+        static constexpr std::array<control::CatalogEntry, 1> all{
+            {{{"yard.act", openas::Effect::reversible, false}, "Act from a seat", parameters, "json", control::Cost::instant, "", false, false, false}}};
+        return all;
+    }
+    control::Guide guide() const noexcept override { return {"A yard of seats.", {}}; }
+    std::vector<agent::SeatInfo> seats() const override { return {{"runner", "player", "human", {"*"}}, {"guard", "senses", "human", {"agent:*"}}}; }
+    void seated(std::string_view at, std::string_view actor, bool sitting) override {
+        sitting ? gate.sat(at) : gate.stood(at);
+        told.push_back(std::format("{} {} {}", sitting ? "sat" : "stood", at, actor.substr(0, actor.find(';'))));
+    }
+    std::uint64_t state_hash() const override { return value; }
+    void operate(std::string_view, const agent::Request& request, agent::Answer& answer) override {
+        const std::string seat(request["seat"].text().value_or(""));
+        const auto at = gate.act(seat, step, step);
+        if (!at) return answer.fail(openas::error_code::refused, at.error(), openas::exit_code::failed);
+        inputs.record({*at, seat, openas::format(request.actor), std::to_string(request["move"].integer().value_or(0))});
+        answer.data(std::format(R"({{"effective":{}}})", *at));
+    }
+    // The owner's loop: a step when the pace allows.
+    bool tick() {
+        if (!gate.ready(step)) return false;
+        for (const agent::Input& input : inputs.at(step)) value = mlibs::hash::fnv1a(std::format("{} {} {}", value, input.seat, input.action));
+        gate.stepped(step++);
+        return true;
+    }
+    agent::Gate gate{agent::Pace::lockstep};
+    agent::Inputs inputs;
+    std::uint64_t value = 0, step = 0;
+    std::vector<std::string> told;
+};
 
 std::vector<std::string> lines_of(const std::filesystem::path& file) {
     std::vector<std::string> lines;
@@ -731,5 +772,69 @@ static UTest cases{"agent.remote", loopback_listening, [] {
         const Said by_wildcard = asked(*world.authority, **wildcard, R"({"op":"authority.invite","grant":"agent:eve=read"})");
         expect(!by_wildcard.done() && by_wildcard.all().contains("refused")) << by_wildcard.all();
         expect(asked(*world.authority, **wildcard, R"({"op":"tally.add"})").done());
+    };
+
+    "a participant over the network is seated and plays as one here: the same seats, the same pace, the same bits"_test = [] {
+        // Over the network: the guard's sitter a remote agent, the runner's a person at the authority's host.
+        Yard yard;
+        double now = 0;
+        auto claims = std::make_shared<agent::Claims>();
+        const crypto::SigningKey ada = crypto::SigningKey::generate();
+        auto started = remote::Authority::start({&yard}, {.identity = crypto::SigningKey::generate(),
+                                                          .owner = {},
+                                                          .at = {mcpplibs::os::net::address::loopback_v4(), 0},
+                                                          .target = "/agent",
+                                                          .address = {},
+                                                          .admit = [&ada](const crypto::PublicKey& identity) -> std::expected<remote::Participant, std::string> {
+                                                              if (identity != ada.public_key()) return std::unexpected(std::string("an unknown key"));
+                                                              return remote::Participant{.actor = {openas::Kind::agent, "ada", {}}, .restrictions = {}};
+                                                          },
+                                                          .trust = {},
+                                                          .access = {},
+                                                          .facts = {},
+                                                          .changes = {},
+                                                          .claims = claims,
+                                                          .approvals = {},
+                                                          .levels = {},
+                                                          .clock = [&] { return now; },
+                                                          .wait = std::chrono::milliseconds(5000)});
+        expect(fatal(started.has_value())) << (started ? "" : started.error());
+        auto& authority = **started;
+        Link link(authority.local(), std::chrono::milliseconds(10));
+        auto far = remote::RemoteSession::connect(link.at(), "/agent", ada, authority.public_key());
+        expect(fatal(far.has_value())) << (far ? "" : far.error());
+        agent::SubjectSession host({&yard}, {.actor = {openas::Kind::person, "host", {}}, .claims = claims, .clock = [&] { return now; }});
+        expect(asked(authority, **far, R"({"op":"sit","subject":"yard","at":"guard"})").done());
+        expect(local(host, R"({"op":"sit","subject":"yard","at":"runner"})").done());
+        const Said taken = asked(authority, **far, R"({"op":"sit","subject":"yard","at":"runner"})");
+        expect(!taken.done() && taken.all().contains("person:host")) << taken.all();
+        for (int turn = 0; turn < 4; ++turn) {
+            expect(!yard.tick()) << "lockstep: the game waits for both";
+            expect(local(host, std::format(R"({{"op":"yard.act","seat":"runner","move":{}}})", turn + 1)).done());
+            expect(!yard.tick()) << "and for the remote one";
+            expect(asked(authority, **far, std::format(R"({{"op":"yard.act","seat":"guard","move":{}}})", -turn)).done());
+            expect(yard.tick());
+        }
+        // Here: the same requests from two local sessions, the same actors.
+        Yard here;
+        auto book = std::make_shared<agent::Claims>();
+        agent::SubjectSession person({&here}, {.actor = {openas::Kind::person, "host", {}}, .claims = book, .clock = [&] { return now; }});
+        agent::SubjectSession agent_here({&here}, {.actor = {openas::Kind::agent, "ada", {}}, .claims = book, .clock = [&] { return now; }});
+        (void)local(agent_here, R"({"op":"sit","subject":"yard","at":"guard"})"), (void)local(person, R"({"op":"sit","subject":"yard","at":"runner"})");
+        for (int turn = 0; turn < 4; ++turn) {
+            (void)local(person, std::format(R"({{"op":"yard.act","seat":"runner","move":{}}})", turn + 1));
+            (void)local(agent_here, std::format(R"({{"op":"yard.act","seat":"guard","move":{}}})", -turn));
+            (void)here.tick();
+        }
+        expect(yard.value == here.value && yard.step == 4u) << "remote or here, the same bits";
+        expect(yard.inputs.at(0)[1].actor.starts_with("agent:ada")) << yard.inputs.at(0)[1].actor;
+        // The connection lost: the guard's lease ends where it was not renewed, and the game is told at its safe point.
+        (*far).reset();
+        now += 20;
+        expect(local(host, R"({"op":"sit","subject":"yard","at":"runner"})").done()) << "the person here renews the runner's";
+        now += 15;
+        (void)local(host, R"({"op":"seats","subject":"yard"})");
+        expect(std::ranges::contains(yard.told, std::string("stood guard agent:ada"))) << "a seat whose sitter is gone is let go";
+        expect(local(host, R"({"op":"yard.act","seat":"runner","move":9})").done() && yard.tick()) << "and no longer waited for";
     };
 }};

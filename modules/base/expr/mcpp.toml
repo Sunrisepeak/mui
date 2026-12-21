@@ -22,6 +22,9 @@ kind = "lib"
 [build]
 sources = ["src/*.cppm", "src/*.cpp"]
 
+[dependencies]
+mlibs.utils = { path = "../utils" }  # mlibs.names: a field's nearest name in a refusal
+
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"
 mlibs.math = { path = "../math" }  # tests: the fuzz cases' sequence, the same on every platform

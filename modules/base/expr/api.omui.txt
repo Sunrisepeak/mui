@@ -1,6 +1,7 @@
 == mlibs.expr
 export import :ast;
 export import :parse;
+export import :program;
 == mlibs.expr:ast
 namespace mlibs::expr {
   class Scalar {
@@ -108,4 +109,34 @@ namespace mlibs::expr {
   void locate(Diagnostic& d, std::string_view source) noexcept;
   inline constexpr int max_depth = 200;
   [[nodiscard]] std::expected<Expr, Diagnostic> parse(std::string_view text);
+}
+== mlibs.expr:program
+namespace mlibs::expr {
+  enum class Kind : std::uint8_t { boolean, i8, i16, i32, i64, u8, u16, u32, u64, f32, f64 };
+  [[nodiscard]] std::string_view name_of(Kind kind) noexcept;
+  struct Field {
+    std::string name;
+    Kind kind = Kind::f64;
+    std::size_t offset = 0;
+  };
+  struct Assignment {
+    std::string field;
+    Expr value;
+  };
+  class Program {
+    [[nodiscard]] static std::expected<Program, Diagnostic> compile(std::span<const Field> fields, std::span<const Assignment> writes, std::string_view self = "e");
+    void run(std::span<std::byte> values, std::size_t stride) const noexcept;
+    [[nodiscard]] std::size_t cost() const noexcept;
+    [[nodiscard]] std::size_t depth() const noexcept;
+    [[nodiscard]] const std::vector<std::string>& reads() const noexcept;
+    [[nodiscard]] const std::vector<std::string>& writes() const noexcept;
+    enum class Code : std::uint8_t;
+    struct Instruction {
+      Code code{…};
+      Kind kind = Kind::f64;
+      std::uint32_t offset = 0;
+      std::int64_t integer = 0;
+      double real = 0;
+    };
+  };
 }

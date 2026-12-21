@@ -16,8 +16,9 @@ same.references();    // {"count"}
 - **Printing**: `text()` is CEL that parses back to the same tree; the round trip is fuzzed with random well-formed and random malformed input.
 - **Diagnostics**: syntax errors carry line, column and a fix (`count = 3` → "compare with `==`"; `a and b` → "CEL writes && for and"); `locate()` gives an evaluator's diagnostic its line and column.
 - **Bounded**: no tree is taller than `max_depth` (200) — parentheses, prefix operators and long chains alike — so parsing, printing and comparing never overflow the stack; a tree built in code is checked by its reader before it is evaluated.
+- **Programs**: `Program::compile(fields, writes)` types a list of writes — a field of a structure set to an expression of its fields, all read before any is written — against the structure's fields (name, kind, offset), and `run(values, stride)` runs it over a batch in place with no allocation. Integers are 64-bit and wrap, `/` of integers is a quotient toward zero and a division by 0 is 0, anything with a double is a double, a write saturates to its field's kind; functions are min, max, clamp, abs, floor, ceil, round, sqrt, int, double. What could differ between machines (`sin`, a string) is refused at compile time with a way out; `cost()` and `depth()` are known before it runs.
 
-No dependencies beyond the standard library.
+Depends on `mlibs.utils` (a refused name's nearest).
 
 ```sh
 mcpp test -p mlibs.expr

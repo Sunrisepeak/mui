@@ -48,6 +48,9 @@ struct Table {
     bool                 pairs = false;   // aligned's: a right column, then a left one set as if after an ordinary atom
     bool                 tagged = false;  // a tag a row after all the cells (no_node: the row has none)
     bool                 centred = true;  // on the math axis; else on its first row's baseline (a tagged formula)
+    float                baseline = 0;    // rows this far apart baseline to baseline at least, or `skip` between
+                                          // their ink (smallmatrix's \baselineskip and \lineskip); 0: by struts
+    float                skip = 0;
 };
 
 // What an enclosure draws (KaTeX's \boxed \fbox \colorbox \fcolorbox \cancel \bcancel \xcancel \sout \angl
@@ -87,17 +90,20 @@ struct Node {
     bool                       limits = false;  // an operator's scripts above and below it (in display style)
     bool                       grows = false;   // an operator that takes its display size (∑, ∫)
     bool                       upright = false; // letters set upright (\mathrm, \operatorname, a function's name)
+    bool                       in_text = false; // text (\text …): no script-style forms; a space the face's word space
     float                      space = 0;       // a space's width, in ems
     std::uint16_t              columns = 0;     // a matrix's
     std::optional<Style>       style;           // a fraction's own (\dfrac display, \tfrac text); a group's (\displaystyle)
     Table                      table;           // a matrix's
-    float                      height = 0;      // a sized delimiter's (\big: 1.2 em) and a rule's height, in ems
+    float                      height = 0;      // a rule's height, in ems; a sized delimiter's multiple of amsmath's \big size
+                                                // (\big 1, \Big 1.5, \bigg 2, \Bigg 2.5 of 1.2 times a parenthesis' height and depth)
     float                      raise = 0;       // a rule's and an adjustment's shift up, in ems
     std::optional<float>       thickness;       // a fraction's rule (none: the face's), an enclosure's lines, in ems
     float                      scale = 1;       // a group's size (\large 1.2, \tiny 0.5)
     std::uint32_t              color = 0;       // a group's text colour, an enclosure's background: RGBA (0: the formula's own)
     std::uint32_t              border = 0;      // an enclosure's lines' colour (0: the text's)
-    std::uint8_t               notation = 0;    // an enclosure's Notation bits, an adjustment's Adjustment bits
+    std::uint8_t               notation = 0;    // an enclosure's Notation bits, an adjustment's Adjustment bits; 1 for an accent
+                                                // below its base (\underbrace, \underrightarrow)
     bool                       classed = false; // a group set as one atom of class `atom` (\mathrel{…}, \mathop{…})
     std::string                link;            // a group's link (\href, \url)
     std::vector<std::pair<std::string, std::string>> attributes;  // a group's (\htmlClass, \htmlId, \htmlStyle, \htmlData)
@@ -197,6 +203,8 @@ struct Accent {
     std::string_view name;
     char32_t         mark;
     bool             wide;
+    bool             below = false;   // under its base (\underrightarrow)
+    bool             limits = false;  // an operator with limits over it (\overbrace: unicode-math's \mathop{…}\limits)
 };
 // The math alphabets: normal (math italic letters), upright (\mathrm), italic, bold, bold italic (\boldsymbol),
 // double-struck, script (\mathcal, \mathscr), fraktur, sans-serif, monospace.

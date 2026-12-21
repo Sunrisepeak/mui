@@ -119,15 +119,15 @@
     {
       "id": "text.formula-layout",
       "where": "modules/content/text/README.md",
-      "says": "formulas in Latin Modern Math beside XeTeX's plain format in Computer Modern on a 16-formula corpus: width off by 0.034 em on average (worst 0.310), height 0.033 (0.186), depth 0.027 (0.191); beside KaTeX's height and depth 0.044 (0.189)",
+      "says": "278 formulas in Latin Modern Math beside XeLaTeX's in the same face (amsmath, unicode-math): width off by 0.0032 em on average (worst 0.027), height 0.0004 (0.080, one box XeTeX sets short of its ink; else 0.036), depth 0.0003 (0.036); beside KaTeX's height and depth, in its own fonts, 0.044 on average",
       "kind": "quality",
       "evidence": [
         {
-          "test": "the corpus laid out twice: the same bytes; and its numbers beside XeTeX's and KaTeX's"
+          "test": "the corpus laid out twice to the same bytes; its widths, heights and depths beside XeTeX's and KaTeX's"
         }
       ],
-      "date": "2026-12-20",
-      "hardware": "speak-pc-32t (the development machine); XeTeX 3.141592653-2.6-0.999995 (TeX Live 2023), KaTeX 0.16.47"
+      "date": "2026-12-21",
+      "hardware": "speak-pc-32t (the development machine); XeTeX 3.141592653-2.6-0.999995 (TeX Live 2023), KaTeX 0.19.1"
     },
     {
       "id": "hanim.formula-playback",

@@ -37,17 +37,17 @@ constexpr std::array<std::pair<std::string_view, float>, 10> sizes{{
     {"large", 1.2f}, {"Large", 1.44f}, {"LARGE", 1.728f}, {"huge", 2.074f},
 }};
 
-// \big and its kin: the height the delimiter grows to (KaTeX's four sizes) and the class it takes.
+// \big and its kin: amsmath's multiple of its \big size (1.2 times a parenthesis' height and depth) and the class.
 struct Big {
     std::string_view name;
     float            height;
     AtomClass        atom;
 };
 constexpr std::array bigs{
-    Big{"big", 1.2f, AtomClass::ord},    Big{"Big", 1.8f, AtomClass::ord},    Big{"bigg", 2.4f, AtomClass::ord},    Big{"Bigg", 3.0f, AtomClass::ord},
-    Big{"bigl", 1.2f, AtomClass::open},  Big{"Bigl", 1.8f, AtomClass::open},  Big{"biggl", 2.4f, AtomClass::open},  Big{"Biggl", 3.0f, AtomClass::open},
-    Big{"bigr", 1.2f, AtomClass::close}, Big{"Bigr", 1.8f, AtomClass::close}, Big{"biggr", 2.4f, AtomClass::close}, Big{"Biggr", 3.0f, AtomClass::close},
-    Big{"bigm", 1.2f, AtomClass::rel},   Big{"Bigm", 1.8f, AtomClass::rel},   Big{"biggm", 2.4f, AtomClass::rel},   Big{"Biggm", 3.0f, AtomClass::rel},
+    Big{"big", 1.0f, AtomClass::ord},    Big{"Big", 1.5f, AtomClass::ord},    Big{"bigg", 2.0f, AtomClass::ord},    Big{"Bigg", 2.5f, AtomClass::ord},
+    Big{"bigl", 1.0f, AtomClass::open},  Big{"Bigl", 1.5f, AtomClass::open},  Big{"biggl", 2.0f, AtomClass::open},  Big{"Biggl", 2.5f, AtomClass::open},
+    Big{"bigr", 1.0f, AtomClass::close}, Big{"Bigr", 1.5f, AtomClass::close}, Big{"biggr", 2.0f, AtomClass::close}, Big{"Biggr", 2.5f, AtomClass::close},
+    Big{"bigm", 1.0f, AtomClass::rel},   Big{"Bigm", 1.5f, AtomClass::rel},   Big{"biggm", 2.0f, AtomClass::rel},   Big{"Biggm", 2.5f, AtomClass::rel},
 };
 
 // The math alphabets by command: those that take an argument, and the old declarations that hold to the group's end.
@@ -85,11 +85,11 @@ constexpr std::array<std::pair<std::string_view, AtomClass>, 7> class_commands{{
 }};
 
 // The commands KaTeX defines as macros (its macros.js), with their bodies.
-constexpr std::array<std::pair<std::string_view, std::string_view>, 26> builtin_macros{{
+constexpr std::array<std::pair<std::string_view, std::string_view>, 27> builtin_macros{{
     {"iff", R"(\;\Longleftrightarrow\;)"},
     {"implies", R"(\;\Longrightarrow\;)"},
     {"impliedby", R"(\;\Longleftarrow\;)"},
-    {"bmod", R"(\mathbin{\mathrm{mod}})"},
+    {"bmod", R"(\mathchoice{\mskip1mu}{\mskip1mu}{\mskip5mu}{\mskip5mu}\mathbin{\mathrm{mod}}\mathchoice{\mskip1mu}{\mskip1mu}{\mskip5mu}{\mskip5mu})"},
     {"mod", R"(\mkern18mu\mathrm{mod}\,\,)"},
     {"pmod", R"(\mkern18mu(\mathrm{mod}\mkern6mu#1))"},
     {"pod", R"(\mkern18mu(#1))"},
@@ -106,12 +106,13 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 26> builtin_
     {"varliminf", R"(\mathop{\underline{\mathrm{lim}}})"},
     {"varlimsup", R"(\mathop{\overline{\mathrm{lim}}})"},
     {"operatornamewithlimits", R"(\operatorname*)"},
-    {"cfrac", R"(\dfrac{\displaystyle\strut#1}{\displaystyle#2})"},
+    {"cfrac", R"({\displaystyle\frac{\strut#1}{#2}\kern-0.12em})"},
     {"strut", R"(\rule[-0.36em]{0em}{1.2em})"},
     {"mathstrut", R"(\vphantom{(})"},
     {"substack", R"(\begin{subarray}{c}#1\end{subarray})"},
     {"arraystretch", R"(1)"},
     {"angln", R"(\angl{n})"},
+    {"colon", R"(\nobreak\mskip2mu\mathpunct{}\mathchoice{\mkern-3mu}{\mkern-3mu}{}{}{:}\mskip6mu\relax)"},
 }};
 
 // A letter as a formula sets it: math italic (h is ℎ, U+210E); Greek lower case too; digits and the rest as they are.
@@ -775,16 +776,19 @@ private:
             node.limits = limits;
         }
         std::uint32_t below = no_node, above = no_node;
+        std::vector<std::uint32_t> primes;  // x'' is x^{\prime\prime}, x'^2 is x^{\prime 2} (TeX's)
+        std::size_t first_prime = 0;
         while (true) {
             skip_space();
             if (at_ >= text_.size() || (text_[at_] != '^' && text_[at_] != '_' && text_[at_] != '\'')) break;
             const char mark = text_[at_];
             const std::size_t at_mark = at_++;
-            if (mark == '\'') {  // a prime: a superscript ′
+            if (mark == '\'') {
                 if (above != no_node) return fail(at_mark, "a prime after a superscript", "write the prime inside the superscript: x^{2\\prime}");
                 const std::uint32_t prime = make(Kind::atom, at_mark);
                 out_.nodes[prime].text = U"′";
-                above = prime;
+                if (primes.empty()) first_prime = at_mark;
+                primes.push_back(prime);
                 continue;
             }
             std::uint32_t& slot = mark == '^' ? above : below;
@@ -793,6 +797,17 @@ private:
             auto script = argument();
             if (!script) return script;
             slot = *script;
+        }
+        if (!primes.empty()) {
+            // Primes in a row are one character where Unicode has it (″ ‴ ⁗), as unicode-math sets them.
+            constexpr std::array<std::u32string_view, 4> marks{U"′", U"″", U"‴", U"⁗"};
+            Node& prime = out_.nodes[primes.front()];
+            prime.text.clear();
+            for (std::size_t left = primes.size(); left > 0; left -= std::min<std::size_t>(left, 4)) prime.text += marks[std::min<std::size_t>(left, 4) - 1];
+            prime.source_end = source_before(at_);
+            primes.resize(1);
+            if (above != no_node) primes.push_back(above);
+            above = primes.size() == 1 ? primes.front() : wrap(Kind::row, first_prime, std::move(primes));
         }
         if (below == no_node && above == no_node) return base;
         Node& node_of_base = out_.nodes[*base];
@@ -868,6 +883,19 @@ private:
         out_.nodes[made].atom = atom_class;
         return made;
     }
+    // A word of text and a space between words: set as text is (no script-style forms; the face's word space).
+    std::uint32_t text_word(std::u32string word, std::size_t begin) {
+        const std::uint32_t made = upright_word(std::move(word), begin, AtomClass::ord);
+        out_.nodes[made].in_text = true;
+        return made;
+    }
+    std::uint32_t text_space(std::size_t begin) {
+        const std::uint32_t made = make(Kind::space, begin);
+        out_.nodes[made].space = 1.0f / 3;  // where the face has no space of its own
+        out_.nodes[made].in_text = true;
+        return made;
+    }
+
     // An operator: a large one (∑), or a name or body (\lim, \operatorname{…}, \mathop{…}) in its third child.
     std::uint32_t operator_node(std::size_t begin, std::u32string text, bool limits, bool grows, std::uint32_t body = no_node) {
         const std::uint32_t made = make(Kind::operator_, begin);
@@ -944,6 +972,30 @@ private:
             if (!done) return std::unexpected(done.error());
             return atom();
         }
+        // A directive where an atom is read (\relax, \nobreak, a \def from a macro's body): it makes no node.
+        {
+            const std::size_t after = std::exchange(at_, begin);
+            auto ruled = directive();
+            if (!ruled) return std::unexpected(ruled.error());
+            if (*ruled) return no_node;
+            at_ = after;
+        }
+        if (name == "dots") {
+            // amsmath's \dots: \cdots before a binary operator or a relation (\dotsb), else \ldots.
+            skip_space();
+            bool centred = at_ < text_.size() && std::string_view("+-*=<>:").contains(text_[at_]);
+            if (at_ < text_.size() && text_[at_] == '\\') {
+                const std::size_t back = at_++;
+                const std::string next = command_name();
+                at_ = back;
+                if (const auto* known = tables::symbol(next)) centred = known->atom == AtomClass::bin || known->atom == AtomClass::rel;
+                centred = centred || tables::large_operator(next) != nullptr;
+            }
+            const std::uint32_t made = make(Kind::atom, begin);
+            out_.nodes[made].text = centred ? U"⋯" : U"…";
+            out_.nodes[made].atom = AtomClass::inner;
+            return made;
+        }
         if (const auto* known = tables::symbol(name)) {
             const std::uint32_t made = make(Kind::atom, begin);
             out_.nodes[made].text = known->text;
@@ -998,7 +1050,7 @@ private:
             const std::uint32_t made = wrap(Kind::fraction, begin, {*top, *bottom});
             if (name.front() == 'd') out_.nodes[made].style = Style::display;
             if (name.front() == 't') out_.nodes[made].style = Style::text;
-            if (name.ends_with("binom")) out_.nodes[made].text = {U'(', U')'}, out_.nodes[made].thickness = 0.0f;
+            if (name.ends_with("binom")) out_.nodes[made].text = {U'(', U')'}, out_.nodes[made].thickness = 0.0f, out_.nodes[made].grows = true;
             return made;
         }
         if (name == "genfrac") return genfrac(begin);
@@ -1023,6 +1075,9 @@ private:
             const std::uint32_t made = wrap(Kind::accent, begin, {*base});
             out_.nodes[made].text = std::u32string(1, known->mark);
             out_.nodes[made].grows = known->wide;
+            out_.nodes[made].notation = known->below ? 1 : 0;
+            // A brace is an operator with limits over or under it (\overbrace{…}^{n}).
+            if (known->limits) return operator_node(begin, {}, true, false, made);
             return made;
         }
         if (name == "not") {
@@ -1157,15 +1212,13 @@ private:
         std::vector<std::uint32_t> items;
         std::u32string word;
         const auto flush = [&] {
-            if (!word.empty()) items.push_back(upright_word(std::exchange(word, {}), begin, AtomClass::ord));
+            if (!word.empty()) items.push_back(text_word(std::exchange(word, {}), begin));
         };
         for (std::size_t at = 0; at < text.size();) {
             const char32_t code = next_code(text, at);
             if (code == U' ') {
                 flush();
-                const std::uint32_t gap = make(Kind::space, begin);
-                out_.nodes[gap].space = 1.0f / 3;
-                items.push_back(gap);
+                items.push_back(text_space(begin));
                 continue;
             }
             word.push_back(font == Font::normal ? code : tables::in_font(code, font));
@@ -1190,7 +1243,7 @@ private:
         std::u32string word;
         std::size_t word_begin = at_;
         const auto flush = [&] {
-            if (!word.empty()) items.push_back(upright_word(std::exchange(word, {}), word_begin, AtomClass::ord));
+            if (!word.empty()) items.push_back(text_word(std::exchange(word, {}), word_begin));
         };
         const auto letter_of = [&](char32_t code) { return text_font_ == Font::normal ? code : tables::in_font(code, text_font_); };
         bool done = false;
@@ -1209,9 +1262,7 @@ private:
             if (here == ' ' || here == '\t' || here == '\n' || here == '~') {
                 flush();
                 while (at_ < text_.size() && (text_[at_] == ' ' || text_[at_] == '\t' || text_[at_] == '\n' || text_[at_] == '~')) ++at_;
-                const std::uint32_t gap = make(Kind::space, word_begin);
-                out_.nodes[gap].space = 1.0f / 3;
-                items.push_back(gap);
+                items.push_back(text_space(word_begin));
             } else if (here == '$') {
                 flush();
                 const std::size_t math_begin = at_++;
@@ -1293,7 +1344,7 @@ private:
             letters.push_back(code == U' ' && visible ? U'␣' : tables::in_font(code, Font::monospace));
         }
         at_ = end + 1;
-        return upright_word(std::move(letters), begin, AtomClass::ord);
+        return text_word(std::move(letters), begin);
     }
 
     // ---- Fractions, radicals, fences.
@@ -1347,6 +1398,7 @@ private:
         out_.nodes[made].text = {*open, *close};
         out_.nodes[made].thickness = thickness;
         out_.nodes[made].style = style;
+        out_.nodes[made].grows = true;  // amsmath's sizes for its delimiters (\genfrac), not the primitive's (\choose)
         return made;
     }
 
@@ -1452,13 +1504,10 @@ private:
             bool             limits;
         };
         // U+0305 and U+0332 are drawn as rules; U+20E9 and U+032A as a segment with its ends.
-        constexpr std::array<Mark, 20> marks{{
-            {"overbrace", U'⏞', 0, true}, {"underbrace", 0, U'⏟', true}, {"overbracket", U'⎴', 0, true}, {"underbracket", 0, U'⎵', true}, {"overgroup", U'⏠', 0, false}, {"undergroup", 0, U'⏡', false},
-            {"overrightarrow", U'→', 0, false}, {"overleftarrow", U'←', 0, false}, {"overleftrightarrow", U'↔', 0, false},
-            {"Overrightarrow", U'⇒', 0, false}, {"overrightharpoon", U'⇀', 0, false}, {"overleftharpoon", U'↼', 0, false},
-            {"underrightarrow", 0, U'→', false}, {"underleftarrow", 0, U'←', false}, {"underleftrightarrow", 0, U'↔', false},
-            {"overlinesegment", U'⃩', 0, false}, {"underlinesegment", 0, U'̪', false}, {"utilde", 0, U'̃', false},
-            {"underline", 0, U'̲', false}, {"underbar", 0, U'̲', false},
+        constexpr std::array<Mark, 8> marks{{
+            {"overgroup", U'⏠', 0, false}, {"undergroup", 0, U'⏡', false}, {"Overrightarrow", U'⇒', 0, false},
+            {"overlinesegment", U'⃩', 0, false}, {"underlinesegment", 0, U'̪', false},
+            {"overline", U'̅', 0, false}, {"underline", 0, U'̲', false}, {"underbar", 0, U'̲', false},
         }};
         for (const auto& mark : marks)
             if (mark.name == name) {
@@ -1764,9 +1813,14 @@ private:
                 }
             }
         } else if (base == "smallmatrix" && !starred) {
+            // amsmath's: script cells, a \thickspace between columns and \, outside, rows 0.6 em apart (its
+            // \baselineskip) or 0.15 em between their ink (\lineskip), no struts; in the script's ems.
             table.cells = Style::script;
-            table.stretch = 0.5f;
-            inner_gap = 2 * 5.0f / 18 / 0.7f;  // \thickspace each side, in the script's ems
+            table.stretch = 0;
+            table.baseline = 0.6f / 0.7f;
+            table.skip = 0.15f / 0.7f;
+            inner_gap = 5.0f / 18 / 0.7f;
+            outer_gap = 3.0f / 18 / 0.7f;
         } else if (any({"array", "darray", "subarray"}) && !starred) {
             auto spec = column_spec(name);
             if (!spec) return std::unexpected(spec.error());
@@ -1895,6 +1949,7 @@ private:
         } else {
             end_row(0);
         }
+        if (jotted && !leading.empty()) leading.back() -= jot;  // amsmath's \jot is between rows
         if (!numbered && std::ranges::all_of(tags, [](std::uint32_t one) { return one == no_node; })) tags.clear();
         if (!tag_) tag_ = outer_tag;
         else if (outer_tag && *outer_tag != no_node && *tag_ != no_node) return fail(begin, "a second \\tag on one row", "give the row one tag");

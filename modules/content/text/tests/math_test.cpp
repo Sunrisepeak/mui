@@ -318,13 +318,13 @@ UTest cases{"text.math", [] {
         const auto& b = box_of(formula, placed, "0.cell.0.1");
         const auto& dd = box_of(formula, placed, "0.cell.1.1");
         expect(near(aa.x, 50.0f) && near(c.x + c.width / 2, aa.x + aa.width / 2)) << "half a gap outside, centred";
-        expect(near(b.x, dd.x) && near(b.x, 50 + 100 + 50 + 4 + 50.0f)) << "left-aligned after the rule in the middle of the gap";
+        expect(near(b.x, dd.x) && near(b.x, 50 + 100 + 100.0f)) << "left-aligned; the rule in the middle of the gap takes no room";
         expect(eq(placed.rules.size(), std::size_t{2}));
         if (placed.rules.size() == 2) {
             const auto& across = placed.rules[0];
             const auto& down = placed.rules[1];
             expect(near(across.width, placed.width) && near(across.height, 4.0f) && near(across.y, c.y - 84 - 4)) << "\\hline above the second row";
-            expect(near(down.x, 200.0f) && near(down.height, placed.ascent + placed.descent) && near(down.width, 4.0f));
+            expect(near(down.x, 198.0f) && near(down.height, placed.ascent + placed.descent) && near(down.width, 4.0f));
         }
         const auto dashed = read(R"(\begin{array}{c:c} a & b \\ \hdashline c & d \end{array})");
         const auto dashed_placed = set(dashed);
@@ -450,7 +450,9 @@ UTest cases{"text.math", [] {
         expect(box_of(inline_limits, beside, "0.sub").x >= 150 - 1e-3f && !inline_limits.find("0")->limits) << "beside it";
         const auto brace = read(R"(\overbrace{ab}^{n})");
         const auto braced = set(brace);
-        expect(brace.find("0.over") != nullptr && box_of(brace, braced, "0.over").y < box_of(brace, braced, "0.body").y - 70) << "above the brace";
+        expect(brace.find("0")->kind == math::Kind::operator_ && brace.find("0.name")->kind == math::Kind::accent && brace.find("0.sup") != nullptr &&
+               box_of(brace, braced, "0.sup").y < box_of(brace, braced, "0.name").y - 70)
+            << "a brace is an operator over its body (unicode-math's \\mathop{…}\\limits), its label a limit above it";
         const auto arrow = read(R"(\xrightarrow{abc})");
         const auto stretched = set(arrow);
         expect(arrow.find("0")->atom == math::AtomClass::rel && stretched.width >= box_of(arrow, stretched, "0.over").width + 50 - 1e-3f);

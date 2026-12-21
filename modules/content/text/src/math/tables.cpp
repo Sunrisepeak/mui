@@ -12,7 +12,8 @@ namespace {
 constexpr AtomClass ord = AtomClass::ord, rel = AtomClass::rel, bin = AtomClass::bin, open = AtomClass::open, close = AtomClass::close,
                     punct = AtomClass::punct, inner = AtomClass::inner;
 
-// Greek: lower case in math italic, upper case upright, as TeX sets them; the var forms italic.
+// Greek: lower case in math italic, upper case upright, as TeX sets them; the var forms italic. ⋮ and ⋱ are relations,
+// as unicode-math (Unicode's math classes) has them.
 constexpr std::array symbols{
     Symbol{"alpha", U"𝛼", ord}, Symbol{"beta", U"𝛽", ord}, Symbol{"gamma", U"𝛾", ord}, Symbol{"delta", U"𝛿", ord}, Symbol{"epsilon", U"𝜖", ord},
     Symbol{"varepsilon", U"𝜀", ord}, Symbol{"zeta", U"𝜁", ord}, Symbol{"eta", U"𝜂", ord}, Symbol{"theta", U"𝜃", ord}, Symbol{"vartheta", U"𝜗", ord},
@@ -37,7 +38,7 @@ constexpr std::array symbols{
     Symbol{"Bbbk", U"𝕜", ord}, Symbol{"N", U"ℕ", ord}, Symbol{"natnums", U"ℕ", ord}, Symbol{"R", U"ℝ", ord}, Symbol{"Reals", U"ℝ", ord},
     Symbol{"reals", U"ℝ", ord}, Symbol{"Z", U"ℤ", ord}, Symbol{"cnums", U"ℂ", ord}, Symbol{"Complex", U"ℂ", ord},
     Symbol{"partial", U"𝜕", ord}, Symbol{"nabla", U"∇", ord}, Symbol{"infty", U"∞", ord}, Symbol{"infin", U"∞", ord}, Symbol{"emptyset", U"∅", ord},
-    Symbol{"empty", U"∅", ord}, Symbol{"varnothing", U"⌀", ord}, Symbol{"prime", U"′", ord}, Symbol{"backprime", U"‵", ord},
+    Symbol{"empty", U"∅", ord}, Symbol{"varnothing", U"∅", ord}, Symbol{"prime", U"′", ord}, Symbol{"backprime", U"‵", ord},
     Symbol{"forall", U"∀", ord}, Symbol{"exists", U"∃", ord}, Symbol{"exist", U"∃", ord}, Symbol{"nexists", U"∄", ord}, Symbol{"neg", U"¬", ord},
     Symbol{"lnot", U"¬", ord}, Symbol{"complement", U"∁", ord}, Symbol{"top", U"⊤", ord}, Symbol{"bot", U"⊥", ord}, Symbol{"angle", U"∠", ord},
     Symbol{"measuredangle", U"∡", ord}, Symbol{"sphericalangle", U"∢", ord}, Symbol{"mho", U"℧", ord}, Symbol{"surd", U"√", ord},
@@ -55,9 +56,9 @@ constexpr std::array symbols{
     Symbol{"ddag", U"‡", ord}, Symbol{"ddagger", U"‡", bin}, Symbol{"Dagger", U"‡", bin}, Symbol{"lq", U"‘", ord}, Symbol{"rq", U"’", ord},
     Symbol{"S", U"§", ord}, Symbol{"P", U"¶", ord},
     // Dots and punctuation.
-    Symbol{"ldots", U"…", inner}, Symbol{"dots", U"…", inner}, Symbol{"dotsc", U"…", inner}, Symbol{"dotso", U"…", inner}, Symbol{"mathellipsis", U"…", inner},
-    Symbol{"cdots", U"⋯", inner}, Symbol{"dotsb", U"⋯", inner}, Symbol{"dotsm", U"⋯", inner}, Symbol{"dotsi", U"⋯", inner}, Symbol{"vdots", U"⋮", ord},
-    Symbol{"ddots", U"⋱", inner}, Symbol{"colon", U":", punct}, Symbol{"ldotp", U".", punct}, Symbol{"cdotp", U"⋅", punct},
+    Symbol{"ldots", U"…", inner}, Symbol{"dotsc", U"…", inner}, Symbol{"dotso", U"…", inner}, Symbol{"mathellipsis", U"…", inner},
+    Symbol{"cdots", U"⋯", inner}, Symbol{"dotsb", U"⋯", inner}, Symbol{"dotsm", U"⋯", inner}, Symbol{"dotsi", U"⋯", inner}, Symbol{"vdots", U"⋮", rel},
+    Symbol{"ddots", U"⋱", rel}, Symbol{"ldotp", U".", punct}, Symbol{"cdotp", U"⋅", punct},
     Symbol{"&", U"&", ord}, Symbol{"#", U"#", ord}, Symbol{"%", U"%", ord}, Symbol{"_", U"_", ord}, Symbol{"$", U"$", ord},
     // Delimiters.
     Symbol{"langle", U"⟨", open}, Symbol{"lang", U"⟨", open}, Symbol{"rangle", U"⟩", close}, Symbol{"rang", U"⟩", close}, Symbol{"lbrace", U"{", open},
@@ -195,10 +196,16 @@ constexpr std::array functions{
 constexpr std::array accents{
     Accent{"hat", U'̂', false},     Accent{"widehat", U'̂', true}, Accent{"check", U'̌', false},
     Accent{"widecheck", U'̌', true}, Accent{"tilde", U'̃', false}, Accent{"widetilde", U'̃', true},
-    Accent{"bar", U'̄', false},     Accent{"overline", U'̅', true}, Accent{"vec", U'⃗', false},
-    Accent{"dot", U'̇', false},     Accent{"ddot", U'̈', false},   Accent{"dddot", U'⃛', false},
-    Accent{"ddddot", U'⃜', false},  Accent{"breve", U'̆', false},  Accent{"acute", U'́', false},
-    Accent{"grave", U'̀', false},   Accent{"mathring", U'̊', false},
+    Accent{"bar", U'̄', false},     Accent{"vec", U'⃗', false},     Accent{"dot", U'̇', false},
+    Accent{"ddot", U'̈', false},    Accent{"dddot", U'⃛', false},   Accent{"ddddot", U'⃜', false},
+    Accent{"breve", U'̆', false},   Accent{"acute", U'́', false},   Accent{"grave", U'̀', false},
+    Accent{"mathring", U'̊', false},
+    // Arrows and braces over and under, stretched across their base (unicode-math's wide accents).
+    Accent{"overrightarrow", U'⃗', true},      Accent{"overleftarrow", U'⃖', true},       Accent{"overleftrightarrow", U'⃡', true},
+    Accent{"overrightharpoon", U'⃑', true},    Accent{"overleftharpoon", U'⃐', true},     Accent{"underrightarrow", U'⃯', true, true},
+    Accent{"underleftarrow", U'⃮', true, true}, Accent{"underleftrightarrow", U'͍', true, true}, Accent{"utilde", U'̰', true, true},
+    Accent{"overbrace", U'⏞', true, false, true}, Accent{"underbrace", U'⏟', true, true, true},
+    Accent{"overbracket", U'⎴', true, false, true}, Accent{"underbracket", U'⎵', true, true, true},
 };
 
 // Text-mode accents (\'{e}): the combining mark after the letter.

@@ -106,6 +106,54 @@ struct AspectRatio {
 [[nodiscard]] geom::AffineD fit(const ViewBox& box, double width, double height,
                                 const AspectRatio& ratio = {});
 
+// A colour as CSS writes it: a name ("rebeccapurple"), #rgb, #rgba, #rrggbb, #rrggbbaa, rgb() and
+// rgba() with numbers or percentages, hsl() and hsla(), "transparent"; nothing for one that is not
+// (currentColor is the cascade's).
+[[nodiscard]] std::optional<geom::Color> parse_color(std::string_view text);
+
+// How a shape is filled or stroked.
+struct Paint {
+    enum class Kind : std::uint8_t { none, color, server, context_fill, context_stroke };
+    Kind kind = Kind::none;
+    geom::Color color = geom::Color::black();  // the colour, or a server's fallback
+    std::string server;                        // url(#id)'s id: a gradient or a pattern
+    bool fallback = false;                     // a server's fallback colour was given
+};
+
+enum class LineCap : std::uint8_t { butt, round, square };
+enum class LineJoin : std::uint8_t { miter, miter_clip, round, bevel, arcs };
+
+// The computed style of an element: every property SVG draws with, after the cascade (presentation
+// attributes, then the document's style sheets by specificity and order, then the `style`
+// attribute; `!important` above all) and inheritance. Lengths in user units.
+struct Style {
+    Paint fill{Paint::Kind::color};
+    float fill_opacity = 1;
+    geom::FillRule fill_rule = geom::FillRule::nonzero;
+    Paint stroke;
+    float stroke_opacity = 1;
+    double stroke_width = 1;
+    LineCap stroke_linecap = LineCap::butt;
+    LineJoin stroke_linejoin = LineJoin::miter;
+    double stroke_miterlimit = 4;
+    std::vector<double> stroke_dasharray;  // none: empty; an odd count written twice
+    double stroke_dashoffset = 0;
+    float opacity = 1;
+    bool display = true;  // false: display: none on it or an ancestor (nothing of it is drawn)
+    bool visible = true;  // visibility: visible (inherited; a child may be visible again)
+    geom::Color color = geom::Color::black();
+    std::string font_family = "serif";
+    double font_size = 16;
+    int font_weight = 400;
+    enum class FontStyle : std::uint8_t { normal, italic, oblique } font_style = FontStyle::normal;
+    enum class Anchor : std::uint8_t { start, middle, end } text_anchor = Anchor::start;
+    std::string clip_path, mask, filter;  // url(#id)'s id, or empty
+    std::string marker_start, marker_mid, marker_end;
+    geom::Color stop_color = geom::Color::black();
+    float stop_opacity = 1;
+    enum class Overflow : std::uint8_t { visible, hidden } overflow = Overflow::visible;
+};
+
 inline constexpr std::size_t none = std::numeric_limits<std::size_t>::max();
 
 struct Element {
@@ -130,12 +178,15 @@ struct Document {
     std::optional<ViewBox> view_box;
     AspectRatio aspect_ratio;
     std::map<std::string, std::size_t, std::less<>> ids;
+    std::vector<Style> styles;      // each element's computed style, by its index
     std::vector<Problem> problems;  // what was kept despite them
 
     // The element with that id, or `none`.
     [[nodiscard]] std::size_t find(std::string_view id) const;
+    // Element `at`'s computed style.
+    [[nodiscard]] const Style& style(std::size_t at) const;
     // A length of element `at` in user units: percentages of the nearest viewport's width,
-    // height or their normalised diagonal (`axis` 'x', 'y' or 'd'), em and ex of 16 px for now.
+    // height or their normalised diagonal (`axis` 'x', 'y' or 'd'), em and ex of its font size.
     [[nodiscard]] double user_units(const Length& length, std::size_t at, char axis) const;
     // An attribute of element `at` read as a length in user units; `otherwise` when absent or not
     // a length (`read` records a problem for the second).
@@ -164,7 +215,9 @@ read(std::string_view text, std::string_view file = "image.svg", const Limits& l
 }  // namespace mlibs::svg
 
 namespace mlibs::svg {
-// The implementation's, shared by its units: a name's kind, a number taken from the front of text.
+// The implementation's, shared by its units: a name's kind, a number taken from the front of text,
+// the cascade run over a document read.
 Kind kind_of(std::string_view name) noexcept;
 std::optional<double> take_number(std::string_view& text);
+void cascade(Document& document);
 }  // namespace mlibs::svg

@@ -284,6 +284,7 @@ std::expected<Document, std::vector<Problem>> read(std::string_view text, std::s
     if (!reader.fatal.empty())
         return std::unexpected(std::move(reader.fatal));
     reader.root_viewport();
+    cascade(document);
     for (std::size_t at = 0; at < document.elements.size(); ++at)
         reader.check_lengths(at);
     return document;

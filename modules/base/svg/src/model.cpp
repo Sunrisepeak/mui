@@ -298,7 +298,8 @@ std::pair<double, double> viewport_of(const Document& document, std::size_t at) 
 }  // namespace
 
 double Document::user_units(const Length& length, std::size_t at, char axis) const {
-    constexpr double font_size = 16;  // the computed font size comes with the cascade
+    // em and ex: the element's computed font size (16 before the cascade has run).
+    const double font_size = at < styles.size() ? styles[at].font_size : 16;
     switch (length.unit) {
         case Length::Unit::none:
         case Length::Unit::px:

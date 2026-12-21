@@ -1018,3 +1018,22 @@ Order of the [wave-1 execution plan](2026-11-19-wave1-execution-plan.md) §6 (tw
 - Labels: `mlibs.crypto` preview; hanim.visual's features `svg` and `lottie` preview.
 - Departures: no matrix at N12 — the members on mwrap#58's wraps pin a staging index until #58 is released, which waits for pocketfft's use (ML13, slice 4); the matrix runs at that release. OM4's frame floor, HA1 (2) and HA7's state machine go on into slice 4 on line B (paused 11:35–13:20, its work uncommitted). The review's findings: R-N12.
 - Next: slice 4 — HX7, ED9, MK2, EV2, SD2 here; ML13, ML14, MR1, ML3 on line A; OM4's floor, HA1 (2), HA7's rest, HA4, HA8 on line B; the matrix at mwrap#58's release.
+
+## Moved in slice 5 of plan H (2026-12-21): done, nothing owed
+
+| Task | State | Evidence and result |
+|---|---|---|
+| MK6, MK7 grants' places, end and budget; approvers | done | openas 0.2.6 (pins 0.2.1 → 0.2.6, 33 members): `Access` decides at the place a request reaches (`<subject>/<address>`), on its clock, with each grant's runs (`spend`); a layer's `places`, `until`, `budgets`; `restrictions_of(grant)`; `changes`/`log` withhold others' records outside the places; approvers answer once (`approval_for`), the fact names the chain and the approval. Meng Studio: `workbench.grant`, `grants`, `revoke`. control 14, cts `agent.grants` 4, mstudio 43. mcpp#1119 (stale `.mcpp-unit` keys: CRC mismatch). |
+| ED4, DS4 the 3D viewport editor and designer | done | design@1's facet `world` (`space`, `"dimensions":3`: place, turn, size, colour, shape and what writes each; suite case `design.world.placements`) and the kernel's `place` (the placement's writes as the asker's, one transaction, its `undo`); hanim places its worlds and inserts, removes and moves their nodes; mstudio's `viewport` editor (pixel → selection, a drag one `place`) and the `scene.designer` plugin (add, paint, aim, edit; 5 cases). viewport_editor 3, scene_designer 3, hanim design 161. |
+| MW1–MW9 the plan's wraps in mwrap (line A) | done | mwrap 2026.12.21.2 (mcpplibs/mwrap#58 → f7dafba; CI run 50737657399 green; tag and GitCode mirror byte-identical), indexed by mcpp-index#1118 (1f99ac0: pkgs/mwrap and 9 descriptors in pkgs/mwrap-compat, pugixml and nanoflann moved there); every member on the released version, the staging index removed (b3c62187c); 7 members' tests pass through the public index |
+| ML20, ML5, SD1 (line A) | done | ML20: MathML Core `to_mathml`/`from_mathml` (pugixml in native/), KaTeX's 968 examples and the 278-formula corpus round-trip to the same bytes and layout (0577d915e); the STIX Two Math pack, beside XeLaTeX in STIX within 0.0007 em mean, 0.045 worst, after 7 TeX rules fixed (9e4ea4055). SD1: openmui 0.5.4 `contain` (#19 → 53c9358). ML5: `layout::Style::contain`; first layout 16,725 → 2,838 (1.75 a node), a change 126 → 16, frames identical (8790f258c). The spec bump goes with OM8 |
+
+## Node record N13 (moved 2026-12-21, N14)
+
+**N13 — slice 4 of plan H, two dimensions (2026-12-21, at the head of ED9 (3); no matrix: D-381; a push runs lint).**
+- Done: HX7, ED9, MK2, EV2, SD2 (main); ML3, ML13, ML14, MR1 (1) (line A). The slice's end: 2D rigs as documents with masks, the vector tools on hanim's documents and on an interface (openmui's prop type `path`, written live), C6 1.45× ThorVG from its Lottie file, openas 0.2.3–0.2.6 released and in the index, formulas to 95.9 % of KaTeX's table.
+- Counters: lint 0; STATUS 200 lines; claims without evidence 0; ledger 3 changed (C6 1.30× → 1.45×; ML13's beats and onsets, par); packages +1 (`mstudio.vector`); reds +0; cross-tier interface changes 5 (ED9: mlibs.geom with mstudio, design@1 with hanim and omui; HX7: hanim.skeleton with hanim.studio; ML3: mlibs.text with mrender.text; spec's PropType with omui).
+- Labels: `mstudio.vector` preview; hanim.skeleton's feature `rig` preview.
+- R-N12's findings: the workspace's merge by domain (MK2) and C6's frame (EV2) done; a scene thumbnail's framing goes with MR1; `asset.derive` for glTF and fonts waits for their owners; external importers wait for PL1.
+- Departures: line B's OM4 GPU pass is not yet committed (an RTX-only fault found: a negative integer `%` in a shader); HA4 and HA8 move to slice 5 with HA9, HA6. mwrap#58's CI is in round 3, and its release opens N12's deferred matrix.
+- Next: slice 5 — MK6, MK7, ED4, DS4, DS5, MK3 (start) here; MR1's GPU side, ML20, ML19, SD1, ML5 and mwrap#58's release on line A; OM4's floor, HA1 (2), HA7's rest, HA4, HA8, HA9, HA6, EV3, EV4 on line B.

@@ -88,4 +88,39 @@ static UTest cases{"hanim.studio.sources", [] {
         expect(eq(stale, 0)) << "every read gives the latest write, landed or waiting";
         expect(eq(mcpplibs::os::fs::read(file).value_or(""), bounce() + "\n// 2999")) << "the last write on disk";
     };
+    "a merge as documents are made: two objects changed on two sides both kept, ours' text form kept; the same property apart a conflict by node"_test = [] {
+        const std::string base = bounce();
+        const auto replaced = [](std::string text, std::string_view from, std::string_view to) {
+            const auto at = text.find(from);
+            expect(fatal(at != std::string::npos)) << from;
+            return text.replace(at, from.size(), to);
+        };
+        // Ours: the ground's colour; theirs: the box's colour, from the same document.
+        const std::string ground = R"("fill": "#2a3a4a")";
+        const std::string ours = replaced(base, ground, R"("fill": "#000000")");
+        const auto box = mcpplibs::os::fs::read(here().parent_path() / "examples" / "bounce.animation.xdef.json").value_or("");
+        auto made_sources = made();
+        auto& sources = *made_sources;
+        const std::string file = "bounce.animation.xdef.json";
+        // Theirs changes the third object's fill wherever it is written: found by its pointer and spliced.
+        auto theirs_text = hanim::studio::edit::set(base, "/objects/2/fill", R"("#ff00ff")");
+        expect(fatal(theirs_text.has_value()));
+        const auto merged = sources.merge({{file, base}}, {{file, ours}}, {{file, *theirs_text}});
+        expect(fatal(merged.has_value() && merged->has_value()));
+        expect((*merged)->conflicts.empty());
+        const auto expected = hanim::studio::edit::set(ours, "/objects/2/fill", R"("#ff00ff")");
+        expect(fatal(expected.has_value()));
+        expect(eq((*merged)->texts.at(file), *expected)) << "ours' text with theirs' change spliced in: byte for byte";
+        // The ground's colour changed two ways: a conflict at its node, `document.set` to take theirs.
+        const std::string apart = replaced(base, ground, R"("fill": "#ffffff")");
+        const auto clash = sources.merge({{file, base}}, {{file, ours}}, {{file, apart}});
+        expect(fatal(clash.has_value() && clash->has_value()));
+        expect(eq((*clash)->conflicts.size(), std::size_t{1}));
+        const auto& conflict = (*clash)->conflicts.front();
+        expect(conflict.address == "bounce/objects/ground" && conflict.property == "fill" && conflict.ours == R"("#000000")" && conflict.theirs == R"("#ffffff")")
+            << conflict.address << " " << conflict.property;
+        expect(conflict.take_theirs == R"({"op":"document.set","file":"bounce.animation.xdef.json","pointer":"/objects/0/fill","value":"#ffffff"})") << conflict.take_theirs;
+        expect(eq((*clash)->texts.at(file), ours)) << "ours kept there";
+        (void)box;
+    };
 }};

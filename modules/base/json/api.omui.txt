@@ -61,5 +61,23 @@ namespace mlibs::json {
     [[nodiscard]] std::string_view text() const noexcept;
     [[nodiscard]] Problem problem(const Node& at, std::string message, std::string hint = {…}) const;
   };
+  struct Edit {
+    enum class Kind : std::uint8_t { set, insert, remove };
+    Kind kind = Kind::set;
+    std::string pointer;
+    std::size_t index = 0;
+    std::string value;
+  };
+  struct Conflict {
+    std::string pointer;
+    std::string base, ours, theirs;
+    bool in_theirs = false;
+  };
+  struct ThreeWay {
+    std::vector<Edit> edits;
+    std::vector<Conflict> conflicts;
+  };
+  [[nodiscard]] ThreeWay merge(const Node& base, const Node& ours, const Node& theirs, std::string_view key = "id");
+  [[nodiscard]] std::expected<std::string, std::string> apply(std::string_view text, std::span<const Edit> edits);
   [[nodiscard]] std::vector<Problem> validate(const Document& schema, const Document& instance);
 }

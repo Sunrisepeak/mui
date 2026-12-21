@@ -460,27 +460,39 @@ namespace meng::agent {
     std::string before, after;
   };
   [[nodiscard]] LineChange changed_lines(std::string_view before, std::string_view after);
+  struct MergeConflict {
+    std::string address, property;
+    std::string base, ours, theirs;
+    std::string take_theirs;
+  };
+  struct Merged {
+    std::map<std::string, std::string> texts;
+    std::vector<MergeConflict> conflicts;
+  };
   class Sources {
     virtual ~Sources() = default;
     [[nodiscard]] virtual std::map<std::string, std::string> texts() = 0;
     enum class Reason : std::uint8_t { edit, switch_to, undo };
     virtual std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) = 0;
     [[nodiscard]] virtual std::string state() = 0;
+    [[nodiscard]] virtual std::optional<std::expected<Merged, std::string>> merge(const std::map<std::string, std::string>& base, const std::map<std::string, std::string>& ours, const std::map<std::string, std::string>& theirs);
   };
   class Workspace final : public Sources {
     std::expected<void, std::string> mount(std::string name, Sources& sources);
     [[nodiscard]] std::map<std::string, std::string> texts() override;
     std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
     [[nodiscard]] std::string state() override;
+    [[nodiscard]] std::optional<std::expected<Merged, std::string>> merge(const std::map<std::string, std::string>& base, const std::map<std::string, std::string>& ours, const std::map<std::string, std::string>& theirs) override;
   };
   [[nodiscard]] std::string commit_text(const Commit& commit, const Commit* against = nullptr);
   struct HistoryNames {
-    std::string list = "history", commit = "commit", edit = "edit";
+    std::string list = "history", commit = "commit", edit = "edit", merge = "merge";
   };
   class HistoryOperations {
     HistoryOperations(History& history, Sources& sources, HistoryNames names = {…}) : history_(history), sources_(sources), names_(std::move(names));
     std::expected<std::string, std::string> run(std::string_view operation, mlibs::json::Node parameters, std::string_view actor);
     std::string_view refused_as;
+    std::string refused_next;
     [[nodiscard]] std::string shown_now() const;
     std::string shown_commit;
     bool by_change = false;

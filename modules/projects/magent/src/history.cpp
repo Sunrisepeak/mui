@@ -457,6 +457,50 @@ std::expected<std::string, std::string> Workspace::apply(const std::map<std::str
     return changed + "}";
 }
 
+std::optional<std::expected<Merged, std::string>> Workspace::merge(const std::map<std::string, std::string>& base, const std::map<std::string, std::string>& ours,
+                                                                   const std::map<std::string, std::string>& theirs) {
+    // Each state's share of a domain, its paths without its name.
+    const auto share = [](const std::map<std::string, std::string>& texts, std::string_view name) {
+        std::map<std::string, std::string> out;
+        for (const auto& [path, text] : texts)
+            if (path.size() > name.size() && path.starts_with(name) && path[name.size()] == '/') out.emplace(path.substr(name.size() + 1), text);
+        return out;
+    };
+    Merged out;
+    bool any = false;
+    for (const auto& [name, sources] : mounted_) {
+        const auto was = share(base, name), mine = share(ours, name), yours = share(theirs, name);
+        auto merged = sources->merge(was, mine, yours);
+        if (merged) {
+            if (!*merged) return std::unexpected(std::format("{}: {}", name, merged->error()));
+            any = true;
+            for (auto& [path, text] : (*merged)->texts) out.texts.emplace(std::format("{}/{}", name, path), std::move(text));
+            for (MergeConflict& conflict : (*merged)->conflicts) {
+                conflict.address = std::format("{}/{}", name, conflict.address);
+                out.conflicts.push_back(std::move(conflict));
+            }
+            continue;
+        }
+        // By lines, a source at a time: a source one side removed and the other left as it was is removed.
+        std::set<std::string> paths;
+        for (const auto& [path, text] : mine) paths.insert(path);
+        for (const auto& [path, text] : yours) paths.insert(path);
+        for (const std::string& path : paths) {
+            const bool in_mine = mine.contains(path), in_yours = yours.contains(path);
+            const TextMerge result = merge_text(was.contains(path) ? was.at(path) : std::string(), in_mine ? mine.at(path) : std::string(),
+                                                in_yours ? yours.at(path) : std::string());
+            if (result.conflict) {
+                out.conflicts.push_back({.address = std::format("{}/{}", name, path), .property = {}, .base = "null", .ours = "null", .theirs = "null", .take_theirs = {}});
+                if (in_mine) out.texts.emplace(std::format("{}/{}", name, path), mine.at(path));
+                continue;
+            }
+            if (!result.text.empty() || (in_mine && in_yours)) out.texts.emplace(std::format("{}/{}", name, path), result.text);
+        }
+    }
+    if (!any) return std::nullopt;
+    return out;
+}
+
 std::string Workspace::state() {
     std::string all;
     for (const auto& [name, sources] : mounted_) all += std::format("{}{}={}", all.empty() ? "" : ";", name, sources->state());

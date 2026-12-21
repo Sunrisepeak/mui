@@ -327,6 +327,7 @@ namespace hanim::studio {
     [[nodiscard]] std::optional<std::string> text(std::string_view name) const;
     std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
     [[nodiscard]] std::string state() override;
+    [[nodiscard]] std::optional<std::expected<meng::agent::Merged, std::string>> merge(const std::map<std::string, std::string>& base, const std::map<std::string, std::string>& ours, const std::map<std::string, std::string>& theirs) override;
   };
 }
 == hanim.timeline.tool

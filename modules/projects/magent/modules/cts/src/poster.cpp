@@ -313,6 +313,62 @@ public:
         return std::format(R"({{"changed":{}}})", changed ? R"(["poster.json"])" : "[]");
     }
     std::string state() override { return std::format("{:016x}", mlibs::hash::fnv1a(write(state_))); }
+    // Three posters merged as a poster is made: layers and shapes by id, the rest member by member (mlibs.json's
+    // three-way merge), written in its one form; a place changed apart is a conflict at its layer or shape, with the
+    // `poster.set` that takes theirs where the place is a property.
+    std::optional<std::expected<Merged, std::string>> merge(const std::map<std::string, std::string>& base, const std::map<std::string, std::string>& ours,
+                                                            const std::map<std::string, std::string>& theirs) override {
+        const auto text_of = [](const std::map<std::string, std::string>& texts) -> std::optional<std::string> {
+            const auto found = texts.find("poster.json");
+            if (found == texts.end() || texts.size() != 1) return std::nullopt;
+            return found->second;
+        };
+        const auto was = text_of(base), mine = text_of(ours), yours = text_of(theirs);
+        if (!mine || !yours) return std::unexpected(std::string("a poster's sources are `poster.json` alone, in each state"));
+        auto first = mlibs::json::Document::parse(was.value_or("{}"), "poster.json");
+        auto second = mlibs::json::Document::parse(*mine, "poster.json");
+        auto third = mlibs::json::Document::parse(*yours, "poster.json");
+        if (!first || !second || !third) return std::unexpected(std::string("poster.json does not read in each state"));
+        const mlibs::json::ThreeWay three = mlibs::json::merge(first->root(), second->root(), third->root(), "id");
+        auto text = mlibs::json::apply(*mine, three.edits);
+        if (!text) return std::unexpected(text.error());
+        auto state = read(*text);
+        if (!state) return std::unexpected(std::format("poster.json merged: {}", state.error()));
+        Merged out{.texts = {{"poster.json", write(*state)}}, .conflicts = {}};
+        for (const mlibs::json::Conflict& conflict : three.conflicts) {
+            // /layers/<i>[/shapes/<j>][/<property>], in the side that has the place.
+            const auto root = conflict.in_theirs ? third->root() : second->root();
+            std::vector<std::string> words;
+            for (const auto part : std::views::split(std::string_view(conflict.pointer).substr(conflict.pointer.empty() ? 0 : 1), '/')) words.emplace_back(part.begin(), part.end());
+            const auto index = [](const std::string& word) {
+                std::size_t value = 0;
+                (void)std::from_chars(word.data(), word.data() + word.size(), value);
+                return value;
+            };
+            std::string address, property;
+            std::size_t at = 0;
+            if (words.size() >= 2 && words[0] == "layers") {
+                const auto layer = root["layers"][index(words[1])];
+                address = layer["id"].text().value_or(words[1]);
+                at = 2;
+                if (words.size() >= 4 && words[2] == "shapes") {
+                    address += "/" + layer["shapes"][index(words[3])]["id"].text().value_or(words[3]);
+                    at = 4;
+                }
+            }
+            for (; at < words.size(); ++at) property += std::format("{}{}", property.empty() ? "" : "/", words[at]);
+            const std::string value = conflict.theirs.empty() ? std::string("null") : conflict.theirs;
+            const bool settable = !address.empty() && !property.empty() && !property.contains('/') && !conflict.in_theirs;
+            out.conflicts.push_back({.address = address,
+                                     .property = property,
+                                     .base = conflict.base.empty() ? std::string("null") : conflict.base,
+                                     .ours = conflict.ours.empty() ? std::string("null") : conflict.ours,
+                                     .theirs = value,
+                                     .take_theirs = settable ? std::format(R"({{"op":"poster.set","at":{},"property":{},"value":{}}})", json_text(address), json_text(property), value)
+                                                             : std::string()});
+        }
+        return out;
+    }
 
 private:
     State& state_;

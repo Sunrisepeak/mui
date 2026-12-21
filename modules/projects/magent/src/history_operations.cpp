@@ -72,6 +72,7 @@ std::string HistoryOperations::shown_now() const {
 }
 
 std::expected<std::string, std::string> HistoryOperations::run(std::string_view operation, mlibs::json::Node parameters, std::string_view actor) {
+    refused_next.clear();
     const auto refuse = [this](std::string why, std::string_view as = openas::error_code::invalid_argument) {
         refused_as = as;
         return std::unexpected(std::move(why));
@@ -185,6 +186,39 @@ std::expected<std::string, std::string> HistoryOperations::run(std::string_view 
         Texts base;
         if (base_id)
             if (auto texts = history_.texts_of(*base_id)) base = std::move(*texts);
+        // As the domain merges, where it does: places changed apart listed by address, each settled by an operation
+        // (theirs taken on ours) or kept as ours.
+        if (auto structured = sources_.merge(base, *ours, *theirs)) {
+            if (!*structured) return refuse((*structured).error(), failed);
+            std::vector<std::pair<std::string, std::string>> keep;
+            for (const auto& item : parameters["keep"].items()) keep.emplace_back(item["address"].text().value_or(""), item["property"].text().value_or(""));
+            std::vector<const MergeConflict*> open;
+            for (const MergeConflict& conflict : (*structured)->conflicts)
+                if (!std::ranges::contains(keep, std::pair{conflict.address, conflict.property})) open.push_back(&conflict);
+            if (!open.empty()) {
+                std::string listed, ways = "[", kept;
+                for (const MergeConflict* conflict : open) {
+                    listed += std::format("{}{}{}", listed.empty() ? "" : ", ", conflict->address, conflict->property.empty() ? "" : " " + conflict->property);
+                    if (!conflict->take_theirs.empty())
+                        ways += std::format("{}{}", ways.size() > 1 ? "," : "",
+                                            way_out(std::format("take theirs at {} {} ({} in place of {}), then merge again", conflict->address, conflict->property,
+                                                                conflict->theirs, conflict->ours),
+                                                    conflict->take_theirs));
+                    kept += std::format("{}{{\"address\":{},\"property\":{}}}", kept.empty() ? "" : ",", json_text(conflict->address), json_text(conflict->property));
+                }
+                ways += std::format("{}{}]", ways.size() > 1 ? "," : "",
+                                    way_out("keep ours at every place changed apart", std::format(R"({{"op":"{}","from":{},"keep":[{}]}})", names_.merge, json_text(from), kept)));
+                refused_next = std::move(ways);
+                return refuse(std::format("both branches changed [{}] apart: nothing merged — take theirs at each by its request, or merge again keeping ours", listed),
+                              "conflict");
+            }
+            auto applied = sources_.apply((*structured)->texts, Sources::Reason::edit);
+            if (!applied) return refuse(applied.error(), theirs_to_say);
+            auto commit = history_.commit(sources_.texts(), std::format("merge {}", from), std::string(actor), sources_.state(), std::vector<std::string>{*ours_id, *theirs_id});
+            shown_commit.clear();
+            const std::string kept_ours = std::format("\"kept\":{}", (*structured)->conflicts.size());
+            return commit ? with(with(std::move(*applied), std::format("\"commit\":{}", said(*commit))), kept_ours) : with(std::move(*applied), kept_ours);
+        }
         Texts merged;
         std::string conflicts;
         std::set<std::string> paths;

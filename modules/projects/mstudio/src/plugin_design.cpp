@@ -131,7 +131,7 @@ PluginDesign::PluginDesign(PluginHost& host, std::string name, std::filesystem::
     impl_->history_directory = history.empty() ? impl_->directory() / ".mstudio" / "history" : std::move(history);
     impl_->history = std::make_unique<meng::agent::History>(impl_->history_directory);
     impl_->operations = std::make_unique<meng::agent::HistoryOperations>(
-        *impl_->history, impl_->files, meng::agent::HistoryNames{.list = "plugin.history", .commit = "plugin.history.commit", .edit = "plugin.edit"});
+        *impl_->history, impl_->files, meng::agent::HistoryNames{.list = "plugin.history", .commit = "plugin.history.commit", .edit = "plugin.edit", .merge = "plugin.history.merge"});
     // Who made its last commit, when an agent did: its author still (not what its manifest's file says).
     const auto log = impl_->history->log(impl_->history->head_branch(), 1);
     if (!log.empty())
@@ -272,7 +272,8 @@ void PluginDesign::operate(std::string_view operation, const meng::agent::Reques
     if (!done) {
         const std::string_view code = impl.operations->refused_as.empty() ? std::string_view(openas::error_code::failed) : impl.operations->refused_as;
         return answer.fail(code, done.error(), openas::exit_code::failed,
-                           std::format("[{}]", meng::agent::way_out("the history as it is", R"({"op":"plugin.history"})")));
+                           impl.operations->refused_next.empty() ? std::format("[{}]", meng::agent::way_out("the history as it is", R"({"op":"plugin.history"})"))
+                                                                 : impl.operations->refused_next);
     }
     // A switch, a revert or a merge puts other files in: who did it is the author of what runs now, and its undo is
     // the files as they were (each that differs; one that was not there, taken out), the bytes they had.

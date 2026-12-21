@@ -153,6 +153,41 @@ private:
     nlohmann::ordered_json value_;
 };
 
+// ── three-way merge ──
+
+// An edit at a JSON pointer: a value set (a member added where its object lacks it), an element inserted into an
+// array before `index`, or a member or element taken out. Applied in order, each pointer is the text's as the edits
+// before it left it.
+struct Edit {
+    enum class Kind : std::uint8_t { set, insert, remove };
+    Kind        kind = Kind::set;
+    std::string pointer;    // set, remove: the place; insert: the array
+    std::size_t index = 0;  // insert: before this element
+    std::string value;      // set, insert: compact JSON
+};
+// A place both sides changed apart: its pointer in `ours` and its value in each of the three (compact JSON; empty: it
+// is not there).
+struct Conflict {
+    std::string pointer;
+    std::string base, ours, theirs;
+    bool in_theirs = false;  // the place is not in ours (ours took it out): the pointer is theirs'
+};
+struct ThreeWay {
+    std::vector<Edit>     edits;      // what makes `ours` the merge
+    std::vector<Conflict> conflicts;  // ours kept at each
+};
+// Two changes of `base` merged onto `ours` (D-349; the plan 2026-12-21's MK2): what both sides changed alike is taken
+// once, what one side changed is taken, what both changed apart is a conflict and ours is kept there. Objects merge
+// member by member; arrays whose elements are all objects with a distinct string member `key` merge element by
+// element by it (theirs' new elements after the element they follow in theirs, ours' order kept); arrays of the same
+// length in all three merge element by element; any other value both changed apart is a conflict whole. A member or
+// element one side removed and the other left as it was is removed; one side removed and the other changed is a
+// conflict.
+[[nodiscard]] ThreeWay merge(const Node& base, const Node& ours, const Node& theirs, std::string_view key = "id");
+// `edits` applied to a JSON text in order, written compact. Error: the text does not read, or an edit's pointer
+// leads nowhere.
+[[nodiscard]] std::expected<std::string, std::string> apply(std::string_view text, std::span<const Edit> edits);
+
 // A document held to a JSON Schema (draft 2020-12): each place it breaks the schema, as a problem at the
 // instance's pointer. The keywords the openmui specification's schemas use are checked — type, enum, const,
 // $ref (within the schema: "#/$defs/…"), properties, required, additionalProperties, propertyNames,

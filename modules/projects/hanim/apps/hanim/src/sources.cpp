@@ -4,6 +4,7 @@ module hanim.studio;
 import std;
 import mcpplibs.os;
 import mlibs.hash;
+import mlibs.json;
 
 namespace hanim::studio {
 
@@ -210,6 +211,116 @@ std::expected<std::string, std::string> DocumentSources::apply(const std::map<st
         removed.push_back(path);
     }
     return std::format(R"({{"changed":{},"removed":{}}})", joined(changed), joined(removed));
+}
+
+namespace {
+
+// A place in a document as the design service names it: the node a pointer is in and the rest of the pointer below it.
+std::pair<std::string, std::string> place_of(std::string_view stem, const mlibs::json::Node& root, std::string_view pointer) {
+    std::vector<std::string> words;
+    if (!pointer.empty())
+        for (const auto part : std::views::split(pointer.substr(1), '/')) words.emplace_back(part.begin(), part.end());
+    const auto rest = [&](std::size_t from) {
+        std::string out;
+        for (std::size_t at = from; at < words.size(); ++at) out += std::format("{}{}", out.empty() ? "" : "/", words[at]);
+        return out;
+    };
+    const auto index = [&](std::size_t at) -> std::optional<std::size_t> {
+        std::size_t value = 0;
+        const std::string& word = words[at];
+        const auto [end, error] = std::from_chars(word.data(), word.data() + word.size(), value);
+        return error == std::errc{} && end == word.data() + word.size() && !word.empty() ? std::optional(value) : std::nullopt;
+    };
+    if (words.size() >= 2 && words[0] == "objects")
+        if (const auto at = index(1); at && *at < root["objects"].size())
+            return {std::format("{}/objects/{}", stem, root["objects"][*at]["id"].text().value_or(words[1])), rest(2)};
+    if (words.size() >= 3 && words[0] == "world" && words[1] == "nodes")
+        if (const auto at = index(2); at && *at < root["world"]["nodes"].size())
+            return {std::format("{}/world/{}", stem, root["world"]["nodes"][*at]["id"].text().value_or(words[2])), rest(3)};
+    if (!words.empty() && words[0] == "program") {
+        std::string address = std::format("{}/program", stem);
+        std::size_t at = 1;
+        for (;;) {
+            if (at + 1 < words.size() && words[at] == "items" && index(at + 1)) {
+                address += "/" + words[at + 1];
+                at += 2;
+            } else if (at < words.size() && words[at] == "item") {
+                address += "/0";
+                ++at;
+            } else {
+                break;
+            }
+        }
+        return {address, rest(at)};
+    }
+    return {std::string(stem), rest(0)};
+}
+
+}  // namespace
+
+std::optional<std::expected<meng::agent::Merged, std::string>> DocumentSources::merge(const std::map<std::string, std::string>& base,
+                                                                                   const std::map<std::string, std::string>& ours,
+                                                                                   const std::map<std::string, std::string>& theirs) {
+    meng::agent::Merged out;
+    std::set<std::string> files;
+    for (const auto& [path, text] : ours) files.insert(path);
+    for (const auto& [path, text] : theirs) files.insert(path);
+    for (const std::string& file : files) {
+        const auto was = base.find(file), mine = ours.find(file), yours = theirs.find(file);
+        const std::string stem = file.ends_with(suffix) ? file.substr(0, file.size() - suffix.size()) : file;
+        // A document one side has alone: added there, or taken out on the other side as it was.
+        if (mine == ours.end() || yours == theirs.end()) {
+            const bool kept = mine != ours.end();
+            const std::string& present = kept ? mine->second : yours->second;
+            if (was == base.end()) {
+                out.texts.emplace(file, present);
+            } else if (was->second != present) {  // changed on one side, taken out on the other: ours kept
+                out.conflicts.push_back({.address = stem, .property = {}, .base = "null", .ours = "null", .theirs = "null", .take_theirs = {}});
+                if (kept) out.texts.emplace(file, present);
+            }
+            continue;
+        }
+        if (mine->second == yours->second || (was != base.end() && was->second == yours->second)) {
+            out.texts.emplace(file, mine->second);
+            continue;
+        }
+        if (was != base.end() && was->second == mine->second) {
+            out.texts.emplace(file, yours->second);
+            continue;
+        }
+        auto first = mlibs::json::Document::parse(was == base.end() ? std::string_view("{}") : std::string_view(was->second), file);
+        auto second = mlibs::json::Document::parse(mine->second, file);
+        auto third = mlibs::json::Document::parse(yours->second, file);
+        if (!first || !second || !third) return std::unexpected(std::format("{} does not read in each state", file));
+        const mlibs::json::ThreeWay merged = mlibs::json::merge(first->root(), second->root(), third->root());
+        std::string text = mine->second;
+        for (const mlibs::json::Edit& change : merged.edits) {
+            const auto edited = change.kind == mlibs::json::Edit::Kind::set      ? edit::set(text, change.pointer, change.value)
+                                : change.kind == mlibs::json::Edit::Kind::insert ? edit::insert(text, change.pointer, change.index, change.value)
+                                                                                 : edit::remove(text, change.pointer);
+            if (!edited) return std::unexpected(std::format("{}: {} at {}", file, edited.error(), change.pointer));
+            text = std::move(*edited);
+        }
+        for (const mlibs::json::Conflict& conflict : merged.conflicts) {
+            const auto [address, property] = place_of(stem, conflict.in_theirs ? third->root() : second->root(), conflict.pointer);
+            const std::string value = conflict.theirs.empty() ? std::string("null") : conflict.theirs;
+            out.conflicts.push_back({.address = address,
+                                     .property = property,
+                                     .base = conflict.base.empty() ? std::string("null") : conflict.base,
+                                     .ours = conflict.ours.empty() ? std::string("null") : conflict.ours,
+                                     .theirs = value,
+                                     .take_theirs = conflict.in_theirs || conflict.pointer.empty()
+                                                        ? std::string()
+                                                        : std::format(R"({{"op":"document.set","file":{},"pointer":{},"value":{}}})", mlibs::json::quote(file),
+                                                                      mlibs::json::quote(conflict.pointer), value)});
+        }
+        // What is kept reads and opens, as an edit's does.
+        auto document = read(text);
+        if (!document) return std::unexpected(std::format("{} merged: {}", file, to_text(document.error())));
+        if (auto opened = Studio::open(*document); !opened) return std::unexpected(std::format("{} merged: {}", file, to_text(opened.error())));
+        out.texts.emplace(file, std::move(text));
+    }
+    return out;
 }
 
 std::string DocumentSources::state() {

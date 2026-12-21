@@ -15,6 +15,8 @@ for (const auto& [key, member] : doc->root()["music"].members())
     if (!known(key)) problems.push_back(doc->problem(member, std::format("`{}` is not a key", key), mlibs::names::nearest(key, keys)));
 ```
 
+Three values merged (`merge(base, ours, theirs, key)`, the plan 2026-12-21's MK2): what both sides changed alike is taken once, what one side changed is taken, what both changed apart is a `Conflict` at its pointer with the three values, ours kept. Objects merge member by member; arrays whose elements are objects with a distinct string `key` ("id") merge element by element by it — theirs' new elements after the one they follow in theirs, ours' order kept —, arrays of one length in all three element by element. The result is the least list of `Edit`s (set, insert, remove at pointers) that make ours the merge, so a domain applies them its own way and keeps its text's form; `apply(text, edits)` applies them and writes compact.
+
 - **Why it exists.** Data files are TypeScript modules evaluated to JSON snapshots (D-139). The readers below the interface layer read those snapshots, and they all need the same things: a value and where it is, and strict keys. This library is the single owner of that.
 - **Absent is a node too.** `node["missing"]` is false and keeps its pointer, so a problem about a missing member is placed at the object that should hold it.
 - **`locate(text, pointer)`** finds where a pointer's value begins without building anything. omui's `json_location` is this.

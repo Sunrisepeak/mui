@@ -139,4 +139,30 @@ UTest cases{"json", [] {
             expect(document->root()["s"].text() == std::optional<std::string>(std::string(text)) && eq(document->root()["s"].dump(), quoted)) << quoted;
         }
     };
+    "three values merged: each side's change taken, the same change once, the same place changed apart a conflict with ours kept"_test = [] {
+        const auto document = [](std::string_view text) {
+            auto parsed = json::Document::parse(text, "merge.json");
+            expect(fatal(parsed.has_value()));
+            return std::move(*parsed);
+        };
+        const auto base = document(R"({"w":160,"title":"a","layers":[{"id":"sky","shapes":[{"id":"sun","x":1,"fill":"#ff0"}]},{"id":"ground","shapes":[{"id":"house","x":2}]}],"tags":[1,2,3]})");
+        // Ours: the sun's x, the title, the house taken out, a layer added at the end.
+        const auto ours = document(R"({"w":160,"title":"b","layers":[{"id":"sky","shapes":[{"id":"sun","x":5,"fill":"#ff0"}]},{"id":"ground","shapes":[]},{"id":"top","shapes":[]}],"tags":[1,2,3]})");
+        // Theirs: the sun's fill, the title another way, the moon after the sun, the width, the last tag.
+        const auto theirs = document(R"({"w":200,"title":"c","layers":[{"id":"sky","shapes":[{"id":"sun","x":1,"fill":"#f00"},{"id":"moon","x":9}]},{"id":"ground","shapes":[{"id":"house","x":2}]}],"tags":[1,2,4]})");
+        const json::ThreeWay merged = json::merge(base.root(), ours.root(), theirs.root());
+        expect(eq(merged.conflicts.size(), std::size_t{1}) && merged.conflicts[0].pointer == "/title" && merged.conflicts[0].base == R"("a")" &&
+               merged.conflicts[0].ours == R"("b")" && merged.conflicts[0].theirs == R"("c")");
+        const auto text = json::apply(ours.text(), merged.edits);
+        expect(fatal(text.has_value())) << (text ? std::string() : text.error());
+        expect(eq(*text, std::string(R"({"w":200,"title":"b","layers":[{"id":"sky","shapes":[{"id":"sun","x":5,"fill":"#f00"},{"id":"moon","x":9}]},{"id":"ground","shapes":[]},{"id":"top","shapes":[]}],"tags":[1,2,4]})")))
+            << "theirs' width, fill, moon and tag over ours; the house stays out; ours' title kept";
+        // A shape taken out on one side and changed on the other: a conflict at theirs' place, ours as it is.
+        const auto changed = document(R"({"w":160,"title":"a","layers":[{"id":"sky","shapes":[{"id":"sun","x":1,"fill":"#ff0"}]},{"id":"ground","shapes":[{"id":"house","x":3}]}],"tags":[1,2,3]})");
+        const json::ThreeWay apart = json::merge(base.root(), ours.root(), changed.root());
+        expect(eq(apart.conflicts.size(), std::size_t{1}) && apart.conflicts[0].pointer == "/layers/1/shapes/0" && apart.conflicts[0].in_theirs) << apart.conflicts[0].pointer;
+        // Merged with itself, or with the base: nothing to do.
+        expect(json::merge(base.root(), ours.root(), ours.root()).edits.empty() && json::merge(base.root(), ours.root(), base.root()).edits.empty());
+        expect(!json::apply(R"({"a":1})", std::vector<json::Edit>{{.kind = json::Edit::Kind::remove, .pointer = "/b", .index = 0, .value = {}}}).has_value());
+    };
 }};

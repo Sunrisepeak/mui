@@ -238,4 +238,77 @@ static UTest cases{"agent.design", [] {
         expect(asked(session, R"({"op":"poster.set","at":"ground/house","property":"pattern","value":null})").back().contains("\"exitCode\":0"));
         expect(asked(session, R"({"op":"assets","subject":"poster"})").front().contains(R"("used_by":[])")) << "a pattern no shape uses any longer";
     };
+    "a merge as the poster is made: other properties merge clean; the same property changed apart is a conflict, settled by an operation or kept"_test = [] {
+        const auto directory = std::filesystem::temp_directory_path() / "meng-agent-cts-merge";
+        std::error_code ignored;
+        std::filesystem::remove_all(directory, ignored);
+        contract::Poster poster;
+        agent::History history(directory);
+        agent::HistoryOperations operations(history, *poster.sources(), {.list = "history", .commit = "commit", .edit = "poster.set", .merge = "merge"});
+        agent::SubjectSession session({&poster});
+        const auto run = [&](std::string_view operation, std::string_view parameters) {
+            auto parsed = mlibs::json::Document::parse(parameters, "parameters");
+            expect(fatal(parsed.has_value()));
+            return operations.run(operation, parsed->root(), "agent:a");
+        };
+        const auto set = [&](std::string_view line) { expect(asked(session, line).back().contains("\"exitCode\":0")) << line; };
+        expect(run("commit", R"({"message":"the first"})").has_value());
+        expect(run("branch", R"({"name":"other"})").has_value());
+        set(R"({"op":"poster.set","at":"sky/sun","property":"fill","value":"#3366ff"})");
+        expect(run("commit", R"({"message":"a blue sun"})").has_value());
+        expect(run("switch", R"({"to":"other"})").has_value());
+        set(R"({"op":"poster.set","at":"sky/sun","property":"x","value":90})");
+        set(R"({"op":"poster.insert","parent":"sky","kind":"circle","id":"moon"})");
+        expect(run("commit", R"({"message":"the sun moved, a moon"})").has_value());
+        expect(run("switch", R"({"to":"main"})").has_value());
+        const auto clean = run("merge", R"({"from":"other"})");
+        expect(clean.has_value() && clean->contains(R"("kept":0)")) << (clean ? *clean : clean.error());
+        expect(poster.text().contains(R"("id":"sun","kind":"circle","x":90)") && poster.text().contains("#3366ff") && poster.text().contains(R"("id":"moon")"))
+            << "both sides' changes: " << poster.text();
+        // The same property apart: nothing merged, the conflict by address with the request that takes theirs.
+        set(R"({"op":"poster.set","at":"ground/house","property":"fill","value":"#111111"})");
+        expect(run("commit", R"({"message":"a dark house"})").has_value());
+        expect(run("switch", R"({"to":"other"})").has_value());
+        set(R"({"op":"poster.set","at":"ground/house","property":"fill","value":"#eeeeee"})");
+        expect(run("commit", R"({"message":"a light house"})").has_value());
+        expect(run("switch", R"({"to":"main"})").has_value());
+        const std::string before = poster.text();
+        const auto apart = run("merge", R"({"from":"other"})");
+        expect(!apart.has_value() && operations.refused_as == "conflict" && apart.error().contains("ground/house fill")) << (apart ? *apart : apart.error());
+        expect(poster.text() == before) << "nothing merged";
+        expect(operations.refused_next.contains(R"({"op":"poster.set","at":"ground/house","property":"fill","value":"#eeeeee"})"))
+            << operations.refused_next;
+        expect(operations.refused_next.contains(R"("keep":[{"address":"ground/house","property":"fill"}])")) << operations.refused_next;
+        // Kept as ours: merged, the dark house stays.
+        const auto kept = run("merge", R"({"from":"other","keep":[{"address":"ground/house","property":"fill"}]})");
+        expect(kept.has_value() && kept->contains(R"("kept":1)") && poster.text().contains("#111111")) << (kept ? *kept : kept.error());
+    };
+
+    "a workspace merges each domain its own way: the poster by its structure, a text by lines, a conflict's address under its domain"_test = [] {
+        struct Notes final : agent::Sources {
+            std::map<std::string, std::string> now{{"notes.txt", "a\nb\nc\n"}};
+            std::map<std::string, std::string> texts() override { return now; }
+            std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason) override {
+                now = texts;
+                return std::string("{}");
+            }
+            std::string state() override { return {}; }
+        };
+        contract::Poster poster;
+        Notes notes;
+        agent::Workspace workspace;
+        expect(workspace.mount("poster", *poster.sources()).has_value() && workspace.mount("notes", notes).has_value());
+        const auto base = workspace.texts();
+        auto ours = base, theirs = base;
+        ours["notes/notes.txt"] = "A\nb\nc\n";
+        theirs["notes/notes.txt"] = "a\nb\nC\n";
+        const std::string poster_text = base.at("poster/poster.json");
+        ours["poster/poster.json"] = std::string(poster_text).replace(poster_text.find("#ffcc33"), 7, "#000000");
+        theirs["poster/poster.json"] = std::string(poster_text).replace(poster_text.find("#ffcc33"), 7, "#ffffff");
+        const auto merged = workspace.merge(base, ours, theirs);
+        expect(fatal(merged.has_value() && merged->has_value()));
+        expect((*merged)->texts.at("notes/notes.txt") == "A\nb\nC\n") << "by lines";
+        expect(eq((*merged)->conflicts.size(), std::size_t{1}) && (*merged)->conflicts[0].address == "poster/sky/sun" && (*merged)->conflicts[0].property == "fill" &&
+               (*merged)->conflicts[0].theirs == R"("#ffffff")");
+    };
 }};

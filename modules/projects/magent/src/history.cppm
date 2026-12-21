@@ -101,6 +101,20 @@ struct LineChange {
 };
 [[nodiscard]] LineChange changed_lines(std::string_view before, std::string_view after);
 
+// A merge a domain makes of its own (the plan 2026-12-21's MK2): ours with theirs' changes that meet none of ours, and
+// each place both sides changed apart — its address and property as the design service names them (a path and a
+// pointer where the domain names none), its value in the three states (JSON; "null": not there) and the request of the
+// domain's catalog that puts theirs in ours' place (empty: none; the place is kept as ours, or edited by hand).
+struct MergeConflict {
+    std::string address, property;
+    std::string base, ours, theirs;
+    std::string take_theirs;
+};
+struct Merged {
+    std::map<std::string, std::string> texts;  // ours kept at every conflict
+    std::vector<MergeConflict> conflicts;
+};
+
 // What is designed, to its history (D-160's L0): a subject's sources as they are now, and a way to make them
 // others. A domain's design adapter is this — an interface's scripts run at once, a project's files a build
 // runs, a definition of matter prepared and stepped.
@@ -116,6 +130,15 @@ public:
     virtual std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) = 0;
     // What runs now, as a hash ("" when it is not known here).
     [[nodiscard]] virtual std::string state() = 0;
+    // Three states of its texts merged as the domain knows its structure (MK2): what each side changed apart taken,
+    // the same change once, a place changed apart a conflict. None: it merges by lines (`merge_text`), the history's
+    // way for any text. Error: a state that does not read.
+    [[nodiscard]] virtual std::optional<std::expected<Merged, std::string>> merge(const std::map<std::string, std::string>& base,
+                                                                                const std::map<std::string, std::string>& ours,
+                                                                                const std::map<std::string, std::string>& theirs) {
+        (void)base, (void)ours, (void)theirs;
+        return std::nullopt;
+    }
 };
 
 // Several domains' sources designed as one (D-160's workspace, D-204's composition): each mounted under a name, its
@@ -132,6 +155,11 @@ public:
     std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
     // Each domain's state by name ("ui=…;animation=…"): what runs, whole.
     [[nodiscard]] std::string state() override;
+    // Each domain's share merged its own way where it has one, by lines where it has none; a conflict's address under
+    // the domain's name ("animation/rise/objects/ball"). None when no domain merges by itself.
+    [[nodiscard]] std::optional<std::expected<Merged, std::string>> merge(const std::map<std::string, std::string>& base,
+                                                                        const std::map<std::string, std::string>& ours,
+                                                                        const std::map<std::string, std::string>& theirs) override;
 
 private:
     std::vector<std::pair<std::string, Sources*>> mounted_;
@@ -151,12 +179,15 @@ private:
 //   switch   {to, force?}       → what changed, {branch, at, detached?}; refused with changes not committed
 //   revert   {to}               → what changed, {commit}: the texts of `to` put back, as a new commit
 //   diff     {from?, to?}       → {from, to, files: [{path, line, before, after}]} (`to` none: what runs now)
-//   merge    {from}             → what changed, {commit}: by lines, per source; conflicting lines merge nothing;
-//                                 a source one side removed and the other left as it was is removed
+//   merge    {from, keep?}      → what changed, {commit}: as the sources' domain merges (`Sources::merge`), else by
+//                                 lines per source; a source one side removed and the other left as it was is
+//                                 removed. Places changed apart merge nothing: refused `conflict`, each listed by
+//                                 address with the request that takes theirs (`refused_next`); `keep` [{address,
+//                                 property}] keeps ours at those
 //   tag      {name, at?}        → {tag, at}
 // What the subject calls the operations an answer advises (its catalog's names): "design.history.commit".
 struct HistoryNames {
-    std::string list = "history", commit = "commit", edit = "edit";
+    std::string list = "history", commit = "commit", edit = "edit", merge = "merge";
 };
 class HistoryOperations {
 public:
@@ -169,6 +200,9 @@ public:
     // changed to commit, changes not committed before a switch). Empty: the sources refused what was put in —
     // the reason is theirs to give.
     std::string_view refused_as;
+    // The last refusal's ways out, a JSON array of {why, request} (empty: none of its own): a merge's conflicts, each
+    // with the request that takes theirs and the merge again keeping ours.
+    std::string refused_next;
     // The commit shown: one seen (a switch to a commit that is no branch's last), else the branch's last ("" when none).
     [[nodiscard]] std::string shown_now() const;
     std::string shown_commit;

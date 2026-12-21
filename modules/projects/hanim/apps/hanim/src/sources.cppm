@@ -54,6 +54,15 @@ public:
     std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
     // What the documents do: each sampled at sixteen moments (a loop without end: its first ten seconds), hashed.
     [[nodiscard]] std::string state() override;
+    // Three states merged as documents are made (the plan 2026-12-21's MK2): each document's JSON by mlibs.json's
+    // three-way merge (objects and world nodes by id, the program's steps by place), applied as edits to ours' text so
+    // its form is kept; a document one side added or removed (the other leaving it as it was) taken. A place changed
+    // apart is a conflict at its node's address (`<doc>/objects/<id>`, `<doc>/world/<id>`, `<doc>/program/<i>/…`), its
+    // pointer below the node as the property, and `document.set` by file and pointer to take theirs. Error: a merged
+    // document that does not read or open.
+    [[nodiscard]] std::optional<std::expected<meng::agent::Merged, std::string>> merge(const std::map<std::string, std::string>& base,
+                                                                                    const std::map<std::string, std::string>& ours,
+                                                                                    const std::map<std::string, std::string>& theirs) override;
 
 private:
     std::filesystem::path directory_;

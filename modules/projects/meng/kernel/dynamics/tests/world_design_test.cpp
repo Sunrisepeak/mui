@@ -218,6 +218,23 @@ static UTest cases{"dynamics.world.design", [] {
         expect(compared.data.contains(R"("only_after":[)") && compared.data.contains("\"ball\"")) << "the ball meets the floor there, not the crate";
     };
 
+    "a world of cells: its label, legend, rows and scenery, the game's numbers as a component; an uneven row refused"_test = [] {
+        const auto document = mlibs::json::Document::parse(
+            R"({"label":"a cavern","cells":{"legend":{"#":"stone","P":"start"},"rows":["#####","#P..#","#####"],
+                "scenery":[{"at":[1,0,2,1],"material":"wood"}]},"components":{"kiln":{"bombs":2}}})",
+            "cavern");
+        expect(fatal(document.has_value()));
+        const auto read = design::read_world(document->root());
+        expect(fatal(read.has_value() && read->cells.has_value())) << (read ? "" : read.error().front());
+        expect(read->label == "a cavern" && read->cells->legend.size() == 2 && read->cells->rows.size() == 3 && read->cells->scenery.front().at[2] == 2);
+        expect(read->components == R"({"kiln":{"bombs":2}})") << read->components;
+        const auto uneven = mlibs::json::Document::parse(R"({"cells":{"legend":{".":"air"},"rows":["###","#"]}})", "uneven");
+        const auto refused = design::read_world(uneven->root());
+        expect(fatal(!refused.has_value() && refused.error().size() == 2)) << (refused ? "read" : refused.error().front());
+        expect(refused.error()[0].starts_with("/cells/legend/.: ") && refused.error()[1].starts_with("/cells/rows/1: every row is as wide as the first"))
+            << refused.error()[0] << " | " << refused.error()[1];
+    };
+
     "a run that ran out of its budget goes on from where it stopped: the same steps, the same bits"_test = [] {
         design::Worlds worlds(fresh("world-budget"));
         const auto spec = worlds.world("drop");

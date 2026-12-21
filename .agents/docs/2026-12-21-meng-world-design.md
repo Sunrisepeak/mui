@@ -248,7 +248,7 @@ Agent 不是人手里的工具，而是独立的个体。它的身份、授权�
 | space | 不提供（3D 世界没有 2D 框），如实回答“不支持” | — |
 
 - **文档的两种内容**：一份 `world@2` 文档的值是一个世界（`settings`、`entities`），或者是一个部件：别的世界以 `$from` 实例化的一个实体（预制件）。
-- **种类**：现有的 `world@1` 是 `meng.cellular` 的格点关卡（图例与行），它的 define 函数在 omui 的 define 模块里。世界文档把它升为 `world@2`：格点 `cells` 与实体 `entities` 在同一份文档里；owner 改为 meng，define 函数在 `meng/define`；kiln 的关卡由 `xdef migrate` 迁移（WO8）。
+- **种类**：原有的 `world@1` 是 `meng.cellular` 的格点关卡（图例与行），define 函数在 omui 的 define 模块里。`world@2` 取代它：标签 `label`、格点 `cells`（图例、行、布景）、实体 `entities` 与世界自己的组件 `components`（游戏给关卡的数值）在同一份文档里；owner 是 `meng.dynamics`，define 函数在 `meng/define`，由 xdef 登记表生成；omui 不再有 `world`。kiln 的关卡改写为 `world@2`，以快照嵌入（WO8）。
 - **实体**：id、`label`、身体（刚体或角色）、`matter`、`components`（按结构表）、`scale`、`behavior`（§5.4）、`seat`（§4.2）。
 - **读取**：严格；拒绝时给出 JSON 指针与出路。写入前先构造一次世界，构造失败就不写。写出只有一种形式。
 - **目录**：

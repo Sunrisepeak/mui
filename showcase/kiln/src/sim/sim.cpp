@@ -25,28 +25,30 @@ std::expected<Level, std::string> read(std::string_view json, std::string_view n
     const auto world = document->root()["world"];
     const auto problem = [&](const mlibs::json::Node& at, std::string_view what) -> std::expected<Level, std::string> { return std::unexpected(document->problem(at, std::string(what)).text()); };
     // A reader's first check (D-209): the snapshot names its format.
-    if (const auto wrong = mlibs::xdef::format_problem(document->root()["$format"].text(), "world", 1))
+    if (const auto wrong = mlibs::xdef::format_problem(document->root()["$format"].text(), "world", 2))
         return problem(document->root()["$format"] ? document->root()["$format"] : document->root(), *wrong);
+    // A world document (world@2, meng.dynamics.design): its label, its cells and Kiln's own numbers for it.
     Level made;
-    if (!world["name"].text()) return problem(world["name"], "a level has a name");
-    made.name = std::string(*world["name"].text());
-    for (const auto& [character, meaning] : world["legend"].members()) {
+    if (!world["label"].text()) return problem(world["label"] ? world["label"] : world, "a level has a `label`");
+    made.name = std::string(*world["label"].text());
+    const auto cells = world["cells"];
+    for (const auto& [character, meaning] : cells["legend"].members()) {
         if (character.size() != 1 || !meaning.text()) return problem(meaning, "a legend's key is one character, its value a material or a role");
         made.legend.emplace_back(character[0], *meaning.text());
     }
-    for (const auto& row : world["rows"].items()) {
+    for (const auto& row : cells["rows"].items()) {
         if (!row.text()) return problem(row, "a row is a string");
         made.rows.emplace_back(*row.text());
     }
-    if (made.rows.empty()) return problem(world["rows"], "a level has rows");
-    for (const auto& scenery : world["scenery"].items()) {
+    if (made.rows.empty()) return problem(cells["rows"] ? cells["rows"] : world, "a level has `cells` with rows");
+    for (const auto& scenery : cells["scenery"].items()) {
         const auto at = scenery["at"].items();
         if (at.size() != 4 || !scenery["material"].text()) return problem(scenery, "scenery is `at` [left, top, width, height] and a material");
-        std::array<std::uint32_t, 4> cells{};
-        for (std::size_t index = 0; index < 4; ++index) cells[index] = static_cast<std::uint32_t>(at[index].integer().value_or(0));
-        made.scenery.push_back(Scenery{.region = {cells[0], cells[1], cells[2], cells[3]}, .material = *scenery["material"].text()});
+        std::array<std::uint32_t, 4> region{};
+        for (std::size_t index = 0; index < 4; ++index) region[index] = static_cast<std::uint32_t>(at[index].integer().value_or(0));
+        made.scenery.push_back(Scenery{.region = {region[0], region[1], region[2], region[3]}, .material = *scenery["material"].text()});
     }
-    if (const auto bombs = world["numbers"]["bombs"].integer()) made.bombs = static_cast<std::uint32_t>(*bombs);
+    if (const auto bombs = world["components"]["kiln"]["bombs"].integer()) made.bombs = static_cast<std::uint32_t>(*bombs);
     return made;
 }
 Level first() { return *read(first_world, "first.world.xdef.json"); }

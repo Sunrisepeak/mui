@@ -1,9 +1,10 @@
 // meng.dynamics.design:world — a world document's value (`world@2`, the world plan §6) read and built. A world is its
-// settings (steps a second, gravity, how long it runs) and its entities, each by a stable id: a body (moving, fixed
-// or kinematic, a box, sphere or capsule, a material's mechanical numbers) or a character, placed (`at`, `turn`,
-// `scale`) and set going (`velocity`, `spin`), with the components its game declares, a seat a participant may take,
-// and a behaviour it runs. Reading is strict: every problem is at its pointer, with what to write instead. A world is
-// built before it is written: what does not build is never kept.
+// label, its settings (steps a second, gravity, how long it runs), its lattice of cells, its entities and its own
+// components. Each entity has a stable id: a body (moving, fixed or kinematic, a box, sphere or capsule, a material's
+// mechanical numbers) or a character, placed (`at`, `turn`, `scale`) and set going (`velocity`, `spin`), with the
+// components its game declares, a seat a participant may take, and a behaviour it runs. Reading is strict: every
+// problem is at its pointer, with what to write instead. A world is built before it is written: what does not build
+// is never kept.
 export module meng.dynamics.design:world;
 
 import std;
@@ -53,9 +54,25 @@ struct Entity {
     std::string behavior;            // the behaviour it runs, by name
 };
 
+// A world's lattice (meng.cellular's cells): rows of characters, the first row the top, a character a cell, and what
+// each character is — a material of the definition (`stone`) or a role the game gives it (`start`, `body:wood`). A
+// character the legend does not name is air. Scenery is matter only shown, never simulated (D-178).
+struct SceneryArea {
+    std::array<int, 4> at{};  // cells: left, top, width, height
+    std::string material;
+};
+struct CellsSpec {
+    std::vector<std::pair<char, std::string>> legend;
+    std::vector<std::string> rows;
+    std::vector<SceneryArea> scenery;
+};
+
 struct WorldSpec {
+    std::string label;
     Settings settings;
+    std::optional<CellsSpec> cells;
     std::vector<Entity> entities;
+    std::string components = "{}";  // the world's own, by component, as JSON (a game's numbers for it)
 };
 
 // A world's value read (the composed document's `world`). Error: every problem, each `<pointer>: <what>, <way out>`.

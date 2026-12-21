@@ -148,6 +148,41 @@ struct Reader {
         out.behavior = node["behavior"].text().value_or("");
         return out;
     }
+
+    CellsSpec cells(const mlibs::json::Node& node) {
+        CellsSpec out;
+        if (!node.is_object()) {
+            problem(node, "`cells` is {\"legend\": {…}, \"rows\": […]}");
+            return out;
+        }
+        only(node, std::array<std::string_view, 3>{"legend", "rows", "scenery"}, "a world's cells");
+        for (const auto& [character, meaning] : node["legend"].members()) {
+            if (character.size() != 1 || character[0] <= ' ' || character[0] > '~' || character == ".")
+                problem(meaning, std::format("a legend's key is one printable character other than `.` (air), not `{}`", character));
+            else if (!meaning.text() || meaning.text()->empty())
+                problem(meaning, "a legend names a material (`stone`) or a role (`start`, `body:wood`)");
+            else out.legend.emplace_back(character[0], std::string(*meaning.text()));
+        }
+        for (const auto& row : node["rows"].items()) {
+            if (!row.text()) problem(row, "a row is a string, a character a cell");
+            else if (!out.rows.empty() && row.text()->size() != out.rows.front().size())
+                problem(row, std::format("every row is as wide as the first ({} cells, not {})", out.rows.front().size(), row.text()->size()));
+            else out.rows.emplace_back(*row.text());
+        }
+        if (out.rows.empty() || out.rows.front().empty()) problem(node["rows"] ? node["rows"] : node, "cells have rows, at least one cell wide");
+        for (const auto& area : node["scenery"].items()) {
+            only(area, std::array<std::string_view, 2>{"at", "material"}, "scenery");
+            SceneryArea made;
+            if (const auto at = numbers<4>(area["at"], "scenery's `at` (left, top, width, height in cells)")) {
+                for (std::size_t index = 0; index < 4; ++index) made.at[index] = static_cast<int>((*at)[index]);
+                if (made.at[2] < 1 || made.at[3] < 1) problem(area["at"], "scenery is at least one cell wide and high");
+            }
+            made.material = area["material"].text().value_or("");
+            if (made.material.empty()) problem(area, "scenery names its `material`");
+            out.scenery.push_back(std::move(made));
+        }
+        return out;
+    }
 };
 
 }  // namespace
@@ -164,8 +199,17 @@ std::string_view name_of(Body body) noexcept {
 std::expected<WorldSpec, std::vector<std::string>> read_world(const mlibs::json::Node& value) {
     Reader reader;
     WorldSpec out;
-    if (!value.is_object()) return std::unexpected(std::vector<std::string>{"/: a world is an object of `settings` and `entities`"});
-    reader.only(value, std::array<std::string_view, 4>{"settings", "entities", "cells", "expectations"}, "a world");
+    if (!value.is_object()) return std::unexpected(std::vector<std::string>{"/: a world is an object of `settings`, `cells` and `entities`"});
+    reader.only(value, std::array<std::string_view, 6>{"label", "settings", "cells", "entities", "components", "expectations"}, "a world");
+    if (const auto label = value["label"]) {
+        if (!label.text()) reader.problem(label, "`label` is a string: the world's name as shown");
+        else out.label = *label.text();
+    }
+    if (const auto cells = value["cells"]) out.cells = reader.cells(cells);
+    if (const auto components = value["components"]) {
+        if (!components.is_object()) reader.problem(components, "`components` is an object, a member a component");
+        else out.components = components.dump();
+    }
     if (const auto settings = value["settings"]) {
         reader.only(settings, std::array<std::string_view, 3>{"hz", "gravity", "duration"}, "a world's settings");
         if (const auto hz = settings["hz"]) {

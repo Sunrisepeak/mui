@@ -64,26 +64,28 @@ std::unique_ptr<bodies::MatterWorld> cavern() {
 
 The post burns upward piece by piece and leaves ash; the crate floats if it falls in water, and falls in two when half of it has burned.
 
-A game's level is data: `defineWorld` (`omui/define`) is a legend — a character a cell, each a material or a role the game gives it — and rows, which a module may paint by code; it evaluates to JSON the game reads. Kiln's caverns are written so (`showcase/kiln/levels/`; the legend and the painter are in `cavern.ts`):
+A game's level is a world document (world@2): `defineWorld` (`meng/define`) gives it a label, its cells — a legend, a character a cell, each a material or a role the game gives it, and rows, which a module may paint by code — and the game's own numbers as a component; it evaluates to JSON the game reads, and the world's design service (`meng.dynamics.design`) reads and edits the same document. Kiln's caverns are written so (`showcase/kiln/levels/`; the legend and the painter are in `cavern.ts`):
 
 <!-- code: showcase:works/kiln/levels/first.world.xdef.ts -->
 ```ts
 // The first cavern: a barricade of wood to burn, a pool with a crate afloat, a stone wall to blast, lava to cool
 // into a floor, the exit beyond. Two bombs.
-import { defineWorld } from "omui/define";
+import { defineWorld } from "meng/define";
 import { firstCavern, legend } from "./cavern";
 
 export default defineWorld({
-  name: "the first cavern",
-  legend,
-  rows: firstCavern(false),
-  // Dry roots hanging by the barricade, brush on the ledge before it, a trail of it on the far ledge.
-  scenery: [
-    { at: [28, 18, 5, 6], material: "wood" },
-    { at: [17, 28, 7, 2], material: "wood" },
-    { at: [62, 33, 8, 1], material: "wood" },
-  ],
-  numbers: { bombs: 2 },
+  label: "the first cavern",
+  cells: {
+    legend,
+    rows: firstCavern(false),
+    // Dry roots hanging by the barricade, brush on the ledge before it, a trail of it on the far ledge.
+    scenery: [
+      { at: [28, 18, 5, 6], material: "wood" },
+      { at: [17, 28, 7, 2], material: "wood" },
+      { at: [62, 33, 8, 1], material: "wood" },
+    ],
+  },
+  components: { kiln: { bombs: 2 } },
 });
 ```
 

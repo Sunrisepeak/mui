@@ -17,13 +17,13 @@ export namespace omui::lang::ts {
 // The kinds the define functions make (D-157): the spec's formats from "openmui/define", the implementation's
 // from "omui/define". hanim's (a timeline, a machine) come from "hanim/define", its owner's (hanim.timeline:define).
 inline constexpr std::array<std::string_view, 3> spec_kinds{"contract", "native", "view"};
-inline constexpr std::array<std::string_view, 15> omui_kinds{"config", "theme",    "style",    "motion", "sound",      "music", "subtitles",
-                                                             "video",  "effect",   "behavior", "messages", "matter", "appearance", "world", "keymap"};
+inline constexpr std::array<std::string_view, 14> omui_kinds{"config", "theme",    "style",    "motion", "sound",      "music",  "subtitles",
+                                                             "video",  "effect",   "behavior", "messages", "matter", "appearance", "keymap"};
 // The foundation's, from "mlibs/define" (their owners mlibs.ops, mlibs.project and mlibs.schema; D-209): a
 // framework's tool reads them too.
 inline constexpr std::array<std::string_view, 4> foundation_kinds{"ops", "profile", "project", "schema"};
-inline constexpr std::array<std::string_view, 22> data_kinds{"contract", "native",    "view",  "config", "ops",      "theme",    "style",  "motion",     "sound",
-                                                             "music",    "timeline",  "subtitles", "video", "effect", "behavior", "messages", "matter", "appearance", "world",
+inline constexpr std::array<std::string_view, 21> data_kinds{"contract", "native",    "view",      "config", "ops",    "theme",    "style",    "motion", "sound",
+                                                             "music",    "timeline",  "subtitles", "video",  "effect", "behavior", "messages", "matter", "appearance",
                                                              "keymap",   "project",   "machine"};
 
 // The module "openmui/define" (`spec = true`: the spec's formats) or "omui/define" (the implementation's): a

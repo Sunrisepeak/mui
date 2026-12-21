@@ -27,6 +27,14 @@ socket->send(R"({"id":1,"method":"Page.navigate"})");
 auto message = socket->receive(std::chrono::seconds(10));   // a Message, nothing in time, or why not
 ```
 
+`Server` serves HTTP/1.1 and WebSocket from a thread per connection, at the endpoint it is given: the loopback by default, or the unspecified address (`any_v4`, `any_v6`) so that other machines reach it (mcpplibs.os 0.4.19's TCP). Requests are kept alive when the client asks. One that is not HTTP is answered 400, one over the limits 413, a connection past `connections` 503 with Retry-After, and a connection with no whole request in `idle` is closed. An upgrade goes to the `upgrade` handler as a `Socket`. A `Socket` writes from a thread of its own, so a peer that reads slowly holds back only that writer: sends are refused once `queued` bytes wait. While it receives, it watches its peer. With nothing heard for `heartbeat` it pings, and it gives the peer up after `silence` with nothing heard (gone without a close) or when a write has not finished in `stall` (it reads nothing).
+
+```cpp
+auto server = http::Server::start({.at = {mcpplibs::os::net::address::any_v4(), 8080}},
+    [](const http::Request& request) { return http::Reply{.body = "{}"}; },
+    [](http::Socket& socket, const http::Request&) { while (auto message = socket.receive(std::chrono::minutes(5))) { /* … */ } });
+```
+
 It is a package of its own rather than a tool of `mlibs.utils` because utils takes the standard library alone, and the parser of untrusted network input here is a third-party one (D-377). It replaced the head-only framing that was in `mlibs.utils`; its users (omui's bridge `omui connect`, the page servers and DevTools client of omui's devtools) read whole messages with it.
 
 ## Agent surface
@@ -35,10 +43,10 @@ The transport under an agent's endpoints, with no catalog of its own: what it ca
 
 ## State
 
-Preview. Done: requests and responses read with llhttp (chunked bodies and trailers, pipelining, keep-alive, upgrades and the bytes after them, a response to the connection's end, a HEAD request's answer); malformed input refused for good, covering request smuggling's shapes (two lengths, a length with chunks, a chunked coding that is not last), lines without CR, a space before a colon, a NUL in a value, unknown versions, broken chunk sizes; limits on the head and the body; the writers; `receive` over a connection. WebSocket: the handshake (RFC 6455's example key, refusals), framing with wslay both ways (every length's encoding to 3 MiB, masks, fragments with pings between, the protocol's violations closed with 1002, 1007 or 1009, including the frames wslay fails without a code), backpressure on what waits to be written, a client and a server over the loopback; the DevTools client of omui's devtools uses it. Next: listening beyond the loopback, with backpressure and disconnection over the connection itself; the feature `tls` (mbedTLS); a subset of the Autobahn suite's cases.
+Preview. Done: requests and responses read with llhttp (chunked bodies and trailers, pipelining, keep-alive, upgrades and the bytes after them, a response to the connection's end, a HEAD request's answer); malformed input refused for good, covering request smuggling's shapes (two lengths, a length with chunks, a chunked coding that is not last), lines without CR, a space before a colon, a NUL in a value, unknown versions, broken chunk sizes; limits on the head and the body; the writers; `receive` over a connection. WebSocket: the handshake (RFC 6455's example key, refusals), framing with wslay both ways (every length's encoding to 3 MiB, masks, fragments with pings between, the protocol's violations closed with 1002, 1007 or 1009, including the frames wslay fails without a code), backpressure on what waits to be written, a client and a server over the loopback; the DevTools client of omui's devtools uses it. The server: at the unspecified address reached over IPv4's and IPv6's loopback, three requests kept alive and one that closes, 400 and 413, 503 past the limit, an idle connection closed, a WebSocket echoed through it; a peer that reads nothing (2.9 MB taken before the sends were refused, then given up at the 300 ms stall), one gone without a close, one that stays and answers no ping (given up after its 400 ms of silence). omui's devtools serve their pages with it. Next: the feature `tls` (mbedTLS) and a subset of the Autobahn suite's cases.
 
 ## Users
 
-omui's CLI (`omui connect`'s bridge), omui's devtools (the test page servers, the DevTools endpoint's client and its page's WebSocket).
+omui's CLI (`omui connect`'s bridge), omui's devtools (the test page servers on its `Server`, the DevTools endpoint's client and its page's WebSocket).
 
 Run `mcpp test -p mlibs.http`.

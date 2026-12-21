@@ -111,117 +111,41 @@ std::expected<std::string, std::string> get(std::string_view url,
 // --- the server ---
 
 std::string_view Arrived::header(std::string_view name) const {
-    for (const auto& [key, value] : headers)
-        if (key == name)
-            return value;
-    return {};
+    return mlibs::http::header(headers, name);
 }
 
+// mlibs.http's server on the loopback: requests kept alive, malformed and oversized ones refused,
+// idle connections closed.
 struct Server::State {
-    os::net::loopback_listener listener;
-    std::uint16_t port = 0;
-    Handler handler;
-    std::atomic<bool> stopping{false};
-    std::mutex lock;
-    std::map<std::size_t, os::ipc::connection*> open;  // each connection while its thread serves it
-    std::size_t next = 0;
-    std::vector<std::jthread> threads;
-    std::jthread accepting;
-    bool closed = false;
-
-    void serve(os::ipc::connection connection) {
-        std::size_t key = 0;
-        {
-            const std::scoped_lock hold(lock);
-            key = next++;
-            open[key] = &connection;
-        }
-        mlibs::http::RequestReader reader;
-        while (!stopping) {
-            // A quarter of a second at a time, so that closing the server is seen.
-            auto request = mlibs::http::receive(connection, reader, std::chrono::milliseconds(250));
-            if (!request)
-                break;  // malformed, over the limits, or the connection failed
-            if (!*request) {
-                if (reader.ended())
-                    break;
-                continue;
-            }
-            Arrived given{(*request)->method, (*request)->path, (*request)->query,
-                          (*request)->headers, std::move((*request)->body)};
-            const bool keep = (*request)->keep_alive;
-            Reply reply = handler(given);
-            if (!connection.write(mlibs::http::response(reply.status, reply.body,
-                                                        {.type = reply.type,
-                                                         .headers = reply.headers,
-                                                         .keep_alive = keep})))
-                break;
-            if (!keep) {
-                connection.shutdown_write();
-                break;
-            }
-        }
-        const std::scoped_lock hold(lock);
-        open.erase(key);
-    }
+    std::unique_ptr<mlibs::http::Server> served;
 };
 
 Server::Server(std::unique_ptr<State> state) : state_(std::move(state)) {}
 
 std::expected<std::unique_ptr<Server>, std::string> Server::start(Handler handler) {
+    auto served = mlibs::http::Server::start(
+        {}, [handler = std::move(handler)](const mlibs::http::Request& request) {
+            const Reply reply = handler(Arrived{request.method, request.path, request.query,
+                                                request.headers, request.body});
+            return mlibs::http::Reply{reply.status, reply.body, reply.type, reply.headers};
+        });
+    if (!served)
+        return std::unexpected(std::format("no server on the loopback: {}", served.error()));
     auto state = std::make_unique<State>();
-    auto listener = os::net::loopback_listener::listen(0);
-    if (!listener)
-        return std::unexpected(
-            std::format("no server on the loopback: {}", listener.error().message()));
-    state->listener = std::move(*listener);
-    state->port = state->listener.port();
-    state->handler = std::move(handler);
-    State* shared = state.get();
-    state->accepting = std::jthread([shared] {
-        while (!shared->stopping) {
-            auto accepted = shared->listener.accept();
-            if (!accepted || shared->stopping)
-                break;
-            const std::scoped_lock hold(shared->lock);
-            shared->threads
-                .emplace_back([shared](os::ipc::connection
-                                           connection) { shared->serve(std::move(connection)); },
-                              std::move(*accepted));
-        }
-    });
+    state->served = std::move(*served);
     return std::make_unique<Server>(std::move(state));
 }
 
 std::string Server::url() const {
-    return std::format("http://127.0.0.1:{}/", state_->port);
+    return std::format("http://127.0.0.1:{}/", port());
 }
 std::uint16_t Server::port() const {
-    return state_->port;
+    return state_->served->local().port;
 }
 
 void Server::close() {
-    if (!state_ || state_->closed)
-        return;
-    state_->closed = true;
-    state_->stopping = true;
-    static_cast<void>(os::net::connect_loopback(state_->port));  // wakes the accept
-    if (state_->accepting.joinable())
-        state_->accepting.join();
-    {
-        const std::scoped_lock hold(state_->lock);
-        for (auto& [_, connection] : state_->open)
-            connection->shutdown();
-    }
-    std::vector<std::jthread> threads;
-    {
-        const std::scoped_lock hold(state_->lock);
-        threads = std::move(state_->threads);
-    }
-    for (auto& thread : threads)
-        if (thread.joinable())
-            thread.join();
-    state_->listener.close();
+    if (state_ && state_->served)
+        state_->served->close();
 }
 
 Server::~Server() {

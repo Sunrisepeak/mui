@@ -314,27 +314,129 @@ bool Framing::finished() const {
 
 namespace mlibs::http {
 
+using Clock = std::chrono::steady_clock;
+
+// The socket's state, shared by the thread that receives, those that send, and its writer: the
+// framing under `lock`; the writer takes what the framing has to write and writes it with the lock
+// released, so a peer that reads slowly holds back only the writer, and sends are refused once
+// SocketLimits::queued bytes wait.
 struct Socket::Shared {
     mcpplibs::os::ipc::connection connection;
     Framing framing;
-    mutable std::mutex lock;  // the framing
-    std::mutex writing;       // one writer at a time, in the order the frames were made
+    SocketLimits limits;
+    mutable std::mutex lock;
+    std::condition_variable wake;  // the writer's: bytes to write, or the end
+    std::size_t in_flight = 0;     // bytes the writer is writing now
+    Clock::time_point writing_since{};
+    Clock::time_point heard = Clock::now();
+    Clock::time_point pinged{};
+    std::string failure;  // why the connection is given up (the writer's or the watch's)
+    bool stopping = false, written_all = false;
+    std::jthread writer;
 
-    Shared(mcpplibs::os::ipc::connection given, Role role, SocketLimits limits)
-        : connection(std::move(given)), framing(role, limits) {}
+    Shared(mcpplibs::os::ipc::connection given, Role role, SocketLimits given_limits)
+        : connection(std::move(given)), framing(role, given_limits), limits(given_limits) {
+        writer = std::jthread([this] { write_all(); });
+    }
+    Shared(const Shared&) = delete;
+    Shared& operator=(const Shared&) = delete;
 
-    // What the framing has to write, written (under `writing`, taken under `lock`).
-    std::expected<void, std::string> drain() {
-        const std::scoped_lock order(writing);
-        std::string bytes;
+    ~Shared() {
         {
-            const std::scoped_lock hold(lock);
-            bytes = framing.outgoing();
+            std::unique_lock hold(lock);
+            stopping = true;
+            wake.notify_all();
+            // What waits (a close) gets a moment to go; a writer held by a peer that reads
+            // nothing is released by ending the connection.
+            if (!wake.wait_for(hold, std::chrono::seconds(2), [&] { return written_all; })) {
+                hold.unlock();
+                connection.shutdown();
+            }
         }
-        if (bytes.empty())
-            return {};
-        if (auto written = connection.write(bytes); !written)
-            return std::unexpected(std::format("the connection: {}", written.error().message()));
+        if (writer.joinable())
+            writer.join();
+    }
+
+    void write_all() {
+        std::unique_lock hold(lock);
+        for (;;) {
+            wake.wait(hold, [&] { return stopping || !failure.empty() || framing.queued() > 0; });
+            if (!failure.empty())
+                break;
+            std::string bytes = framing.outgoing();
+            if (bytes.empty()) {
+                if (stopping)
+                    break;
+                continue;
+            }
+            in_flight = bytes.size();
+            writing_since = Clock::now();
+            hold.unlock();
+            auto written = connection.write(bytes);
+            hold.lock();
+            in_flight = 0;
+            if (!written) {
+                failure = std::format("the connection: {}", written.error().message());
+                break;
+            }
+            wake.notify_all();  // a close waiting to be written out
+        }
+        written_all = true;
+        wake.notify_all();
+    }
+
+    // Under `lock`: bytes not yet written.
+    std::size_t waiting() const {
+        return framing.queued() + in_flight;
+    }
+
+    // Under `lock`: the watch on the peer (SocketLimits), at `now`. An error gives the peer up.
+    std::expected<void, std::string> watch(Clock::time_point now) {
+        if (!failure.empty())
+            return std::unexpected(failure);
+        if (limits.stall.count() > 0 && in_flight > 0 && now - writing_since > limits.stall)
+            failure =
+                std::format("the peer read nothing for {} ms: given up", limits.stall.count());
+        else if (limits.silence.count() > 0 && now - heard > limits.silence)
+            failure = std::format("nothing heard from the peer in {} ms: given up",
+                                  limits.silence.count());
+        if (!failure.empty())
+            return std::unexpected(failure);
+        if (limits.heartbeat.count() > 0 && now - heard > limits.heartbeat &&
+            now - pinged > limits.heartbeat) {
+            pinged = now;
+            if (framing.ping().has_value())
+                wake.notify_all();
+        }
+        return {};
+    }
+
+    // The wait for the next read: what is left of the patience, cut to the watch's step.
+    std::chrono::milliseconds step(std::chrono::milliseconds left) const {
+        std::chrono::milliseconds out = left;
+        for (const auto limit : {limits.heartbeat, limits.silence, limits.stall})
+            if (limit.count() > 0)
+                out = std::min(out, std::max(std::chrono::milliseconds(10), limit / 4));
+        return out;
+    }
+
+    void give_up() {
+        connection.shutdown();
+    }
+
+    // A message queued for the writer, unless `size` more bytes would wait past the limit.
+    template <class Queue>
+    std::expected<void, std::string> queue(std::size_t size, Queue enqueue) {
+        const std::scoped_lock hold(lock);
+        if (!failure.empty())
+            return std::unexpected(failure);
+        if (waiting() + size > limits.queued)
+            return std::unexpected(std::format("{} bytes wait to be written (at most {}): the peer "
+                                               "reads slower than this sends",
+                                               waiting(), limits.queued));
+        if (auto queued = enqueue(framing); !queued)
+            return queued;
+        wake.notify_all();
         return {};
     }
 };
@@ -361,9 +463,12 @@ std::expected<Socket, std::string> Socket::connect(mcpplibs::os::ipc::connection
     if (auto accepted = websocket_accepted(**answer, key); !accepted)
         return std::unexpected(accepted.error());
     auto shared = std::make_unique<Shared>(std::move(connection), Role::client, limits);
-    if (const std::string rest = reader.rest(); !rest.empty())
+    if (const std::string rest = reader.rest(); !rest.empty()) {
+        const std::scoped_lock hold(shared->lock);
         if (auto fed = shared->framing.feed(rest); !fed)
             return std::unexpected(fed.error());
+        shared->wake.notify_all();
+    }
     return Socket(std::move(shared));
 }
 
@@ -384,84 +489,89 @@ std::expected<Socket, std::string> Socket::accept(mcpplibs::os::ipc::connection 
     if (auto sent = connection.write(*answer); !sent)
         return std::unexpected(std::format("the connection: {}", sent.error().message()));
     auto shared = std::make_unique<Shared>(std::move(connection), Role::server, limits);
-    if (!rest.empty())
+    if (!rest.empty()) {
+        const std::scoped_lock hold(shared->lock);
         if (auto fed = shared->framing.feed(rest); !fed)
             return std::unexpected(fed.error());
+        shared->wake.notify_all();
+    }
     return Socket(std::move(shared));
 }
 
 std::expected<std::optional<Message>, std::string>
 Socket::receive(std::chrono::milliseconds patience) {
-    using Clock = std::chrono::steady_clock;
+    auto& shared = *shared_;
     const auto deadline = Clock::now() + patience;
     for (;;) {
         {
-            const std::scoped_lock hold(shared_->lock);
-            if (auto message = shared_->framing.next())
+            const std::scoped_lock hold(shared.lock);
+            if (auto message = shared.framing.next())
                 return message;
-            if (shared_->framing.finished())
+            if (shared.framing.finished())
                 break;
+            if (auto watched = shared.watch(Clock::now()); !watched) {
+                shared.give_up();
+                return std::unexpected(watched.error());
+            }
         }
         const auto left =
             std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now());
         if (left.count() <= 0)
             return std::optional<Message>{};
-        auto chunk = shared_->connection.read_for(left);
-        if (!chunk)
-            return std::unexpected(std::format("the connection: {}", chunk.error().message()));
+        auto chunk = shared.connection.read_for(shared.step(left));
+        if (!chunk) {
+            const std::scoped_lock hold(shared.lock);
+            return std::unexpected(!shared.failure.empty() ? shared.failure
+                                                           : std::format("the connection: {}",
+                                                                         chunk.error().message()));
+        }
         if (!*chunk)
             continue;
         if ((*chunk)->empty()) {  // the connection's end
-            const std::scoped_lock hold(shared_->lock);
-            if (!shared_->framing.closed())
+            const std::scoped_lock hold(shared.lock);
+            if (!shared.failure.empty())
+                return std::unexpected(shared.failure);
+            if (!shared.framing.closed())
                 return std::unexpected("the connection ended with no close");
             break;
         }
-        std::expected<void, std::string> fed;
-        {
-            const std::scoped_lock hold(shared_->lock);
-            fed = shared_->framing.feed(**chunk);
-        }
-        // What the framing answered (pongs, a close; for a broken frame, its close) goes out
-        // before a failure is said.
-        if (auto drained = shared_->drain(); !drained)
-            return std::unexpected(drained.error());
-        if (!fed) {
-            shared_->connection.shutdown_write();
+        const std::scoped_lock hold(shared.lock);
+        shared.heard = Clock::now();
+        const auto fed = shared.framing.feed(**chunk);
+        shared.wake.notify_all();  // pongs, a close; for a broken frame its close
+        if (!fed)
             return std::unexpected(fed.error());
-        }
     }
-    if (auto drained = shared_->drain(); !drained)
-        return std::unexpected(drained.error());
-    shared_->connection.shutdown_write();
+    // Closed both ways: the close answered goes out, then the connection's end.
+    {
+        std::unique_lock hold(shared.lock);
+        shared.wake.wait_for(hold, std::chrono::seconds(2),
+                             [&] { return shared.waiting() == 0 || !shared.failure.empty(); });
+    }
+    shared.connection.shutdown_write();
     return std::optional<Message>{};
 }
 
 std::expected<void, std::string> Socket::send(std::string_view data, bool binary) {
-    {
-        const std::scoped_lock hold(shared_->lock);
-        if (auto queued = shared_->framing.send(data, binary); !queued)
-            return queued;
-    }
-    return shared_->drain();
+    return shared_->queue(data.size(),
+                          [&](Framing& framing) { return framing.send(data, binary); });
 }
 
 std::expected<void, std::string> Socket::ping(std::string_view data) {
-    {
-        const std::scoped_lock hold(shared_->lock);
-        if (auto queued = shared_->framing.ping(data); !queued)
-            return queued;
-    }
-    return shared_->drain();
+    return shared_->queue(data.size(), [&](Framing& framing) { return framing.ping(data); });
 }
 
 std::expected<void, std::string> Socket::close(std::uint16_t code, std::string_view reason) {
-    {
-        const std::scoped_lock hold(shared_->lock);
-        if (auto queued = shared_->framing.close(code, reason); !queued)
-            return queued;
-    }
-    return shared_->drain();
+    const std::scoped_lock hold(shared_->lock);
+    if (auto queued = shared_->framing.close(code, reason); !queued)
+        return queued;
+    shared_->wake.notify_all();
+    return {};
+}
+
+std::size_t Socket::queued() const {
+    const std::scoped_lock hold(shared_->lock);
+    return shared_->waiting();
 }
 
 std::optional<Closing> Socket::closed() const {

@@ -166,6 +166,13 @@ enum class Role : std::uint8_t { client, server };  // a client masks what it se
 struct SocketLimits {
     std::size_t message = 16 * 1024 * 1024;  // a message received (larger: closed with 1009)
     std::size_t queued = 64 * 1024 * 1024;   // what waits to be written (more: the send refused)
+    // A Socket's watch on its peer, kept while it receives (zero: none): a ping after `heartbeat`
+    // with nothing heard; the peer given up after `silence` with nothing heard (gone without a
+    // close: a cable pulled, a machine asleep), or when a write has not finished in `stall` (it
+    // reads nothing).
+    std::chrono::milliseconds heartbeat{20000};
+    std::chrono::milliseconds silence{60000};
+    std::chrono::milliseconds stall{30000};
 };
 
 struct Message {
@@ -230,11 +237,17 @@ public:
     ~Socket();
 
     // The next message within `patience`; nothing when none came in time or the WebSocket closed
-    // (`closed()` then); an error when the connection failed or the peer broke the protocol.
+    // (`closed()` then); an error when the connection failed, the peer broke the protocol, went
+    // silent or stopped reading (SocketLimits).
     [[nodiscard]] std::expected<std::optional<Message>, std::string>
     receive(std::chrono::milliseconds patience);
+    // Queued for the socket's writer, which writes in order; refused when it would put more than
+    // SocketLimits::queued bytes in waiting (backpressure: the peer reads slower than this sends),
+    // or once the connection failed.
     std::expected<void, std::string> send(std::string_view data, bool binary = false);
     std::expected<void, std::string> ping(std::string_view data = {});
+    // Bytes not yet written: what is queued and what is being written.
+    [[nodiscard]] std::size_t queued() const;
     // The close sent; the peer's answer is read by `receive`.
     std::expected<void, std::string> close(std::uint16_t code = 1000, std::string_view reason = {});
     [[nodiscard]] std::optional<Closing> closed() const;
@@ -244,6 +257,52 @@ private:
     struct Shared;
     explicit Socket(std::unique_ptr<Shared> shared);
     std::unique_ptr<Shared> shared_;
+};
+
+// --- a server ---
+
+struct Reply {
+    int status = 200;
+    std::string body;
+    std::string type = "application/json";  // empty: no Content-Type
+    Headers headers;
+};
+
+struct ServerOptions {
+    // Where it listens: the loopback by default; the unspecified address (any_v4, any_v6) for
+    // every address the machine has, so that other machines reach it. Port 0: the system's choice.
+    mcpplibs::os::net::endpoint at{mcpplibs::os::net::address::loopback_v4(), 0};
+    Limits limits;        // each request's (over them: 413, or 400 for one that is not HTTP)
+    SocketLimits socket;  // each WebSocket's
+    std::size_t connections = 256;           // at once; one more is answered 503 and closed
+    std::chrono::milliseconds idle{30000};  // no whole request in this long: the connection closed
+};
+
+// HTTP/1.1 and WebSocket served from a thread per connection: each request answered by `handler`
+// (kept alive when the client asks), an upgrade to WebSocket handed to `upgrade` with its socket
+// (on the connection's thread; the socket ends when it returns; none: 404).
+class Server {
+public:
+    using Handler = std::function<Reply(const Request&)>;
+    using Upgrade = std::function<void(Socket&, const Request&)>;
+
+    [[nodiscard]] static std::expected<std::unique_ptr<Server>, std::string>
+    start(ServerOptions options, Handler handler, Upgrade upgrade = {});
+    ~Server();
+    Server(const Server&) = delete;
+    Server& operator=(const Server&) = delete;
+
+    // Where it listens (the port the system chose).
+    [[nodiscard]] mcpplibs::os::net::endpoint local() const;
+    // Connections being served now.
+    [[nodiscard]] std::size_t open() const;
+    // No more connections; those open shut and their threads joined.
+    void close();
+
+    struct State;
+    explicit Server(std::unique_ptr<State> state);
+private:
+    std::unique_ptr<State> state_;
 };
 
 }  // namespace mlibs::http

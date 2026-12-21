@@ -71,6 +71,9 @@ namespace mlibs::http {
   struct SocketLimits {
     std::size_t message = 16 * 1024 * 1024;
     std::size_t queued = 64 * 1024 * 1024;
+    std::chrono::milliseconds heartbeat{…};
+    std::chrono::milliseconds silence{…};
+    std::chrono::milliseconds stall{…};
   };
   struct Message {
     bool binary = false;
@@ -104,8 +107,35 @@ namespace mlibs::http {
     [[nodiscard]] std::expected<std::optional<Message>, std::string> receive(std::chrono::milliseconds patience);
     std::expected<void, std::string> send(std::string_view data, bool binary = false);
     std::expected<void, std::string> ping(std::string_view data = {…});
+    [[nodiscard]] std::size_t queued() const;
     std::expected<void, std::string> close(std::uint16_t code = 1000, std::string_view reason = {…});
     [[nodiscard]] std::optional<Closing> closed() const;
     void shutdown();
+  };
+  struct Reply {
+    int status = 200;
+    std::string body;
+    std::string type = "application/json";
+    Headers headers;
+  };
+  struct ServerOptions {
+    mcpplibs::os::net::endpoint at{…};
+    Limits limits;
+    SocketLimits socket;
+    std::size_t connections = 256;
+    std::chrono::milliseconds idle{…};
+  };
+  class Server {
+    using Handler = std::function<Reply(const Request&)>;
+    using Upgrade = std::function<void(Socket&, const Request&)>;
+    [[nodiscard]] static std::expected<std::unique_ptr<Server>, std::string> start(ServerOptions options, Handler handler, Upgrade upgrade = {…});
+    ~Server();
+    Server(const Server&) = delete;
+    Server& operator=(const Server&) = delete;
+    [[nodiscard]] mcpplibs::os::net::endpoint local() const;
+    [[nodiscard]] std::size_t open() const;
+    void close();
+    struct State;
+    explicit Server(std::unique_ptr<State> state);
   };
 }

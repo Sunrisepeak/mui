@@ -72,8 +72,8 @@ using Handler = std::function<Reply(const Arrived&)>;
 // page, not this server's deflate).
 [[nodiscard]] Handler pages(std::filesystem::path directory);
 
-// A server on a free port of 127.0.0.1; each connection on a thread of its own, kept alive between
-// requests.
+// A server on a free port of 127.0.0.1 (mlibs.http's): each connection on a thread of its own, kept
+// alive between requests, idle ones closed after 30 s.
 class Server {
 public:
     [[nodiscard]] static std::expected<std::unique_ptr<Server>, std::string> start(Handler handler);

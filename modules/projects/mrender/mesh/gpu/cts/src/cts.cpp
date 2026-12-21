@@ -560,14 +560,14 @@ Cases suite_of() {
                     furthest = std::max(furthest, static_cast<double>(math::length(math::Vec3{moved.x, moved.y, 0})));
                 }
                 std::println("    weights unchanged: the device's velocity at most {:.5f} px", furthest);
-                expect(lt(furthest, 0.01)) << "nothing moved";
+                expect(eq(furthest, 0.0)) << "nothing moved: exactly 0, though the mesh was given again";
             }
         }
         static_cast<void>(device->wait_idle());
         device->destroy(*velocity), device->destroy(*depth);
     });
 
-    // Khronos' morph samples on the device as the reference draws them: at the file's own weights, and at three moments of the weights' animation (the sample with none: at three weights of its one target), each frame morphed and given to one pass
+    // Khronos' morph samples on the device as the reference draws them: at the file's own weights, and at three moments of the weights' animation (the sample with none: at three weights of its one target), each frame morphed and given to one pass — as the file is, and with its pictures taken off (what morphing moves, apart from how a device reads a picture)
     add(suite, "mesh.morphed.samples", [](Rig& rig) {
         rhi::Device* const device = &rig.device;
         struct Sample {

@@ -1525,7 +1525,7 @@ void Pass::velocity_pass(rhi::CommandList& list, const scene::Scene& scene, cons
         list.push_uniforms(rhi::Stage::fragment, 0,
                            Moved{of(eye, cut_of(reversed_)),
                                  {static_cast<float>(width), static_cast<float>(height), options.jitter.x, options.jitter.y},
-                                 {before.values == to_clip.values && !bent ? 1.0f : 0.0f, static_cast<float>(static_cast<std::uint32_t>(instance.id & 0xffffffu) + 1), 0, 0},
+                                 {before.values == to_clip.values ? 1.0f : 0.0f, static_cast<float>(static_cast<std::uint32_t>(instance.id & 0xffffffu) + 1), 0, 0},
                                  whole});
         list.bind_vertex_buffer(0, loaded.corners);
         list.bind_vertex_buffer(1, bent ? loaded.before : loaded.corners);

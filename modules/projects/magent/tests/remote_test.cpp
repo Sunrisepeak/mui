@@ -1,15 +1,17 @@
-// Remote sessions (the plan's MK3, step 1; the design 2026-12-21 §4.8): a participant reaches an authority's subjects
-// over a WebSocket whose messages are a Noise XX channel. The participant is admitted by its key, and the key decides the
-// actor the participant's requests are recorded as and the layer the participant works under. A key the authority does
-// not admit is refused when the handshake ends. A participant that meets another key where it expected the authority's
-// ends the connection. Requests are served at the owner's safe point (`poll`), through the same books a local session
-// uses.
+// Remote sessions (the plan's MK3 and MK4; the design 2026-12-21 §4.8): a participant reaches an authority's subjects
+// over a WebSocket whose messages are a Noise XX channel keyed by the parties' Ed25519 identities. A participant is
+// admitted by a key the authority knows or by an invitation the authority signed (for one key, or for whoever holds its
+// one-time code, bound to the first key that uses it); the admission decides its actor and its layer. Every request
+// is signed over the handshake's hash, a rising number and the line, and its facts keep the signature, which an audit
+// verifies from the book alone. Forged, ended, used and revoked invitations, requests sent again or altered, and
+// revoked keys are refused with the way out; a revocation closes the revoked session at once. The authority's own
+// operations (invite, revoke, set the policy) are the owner's, the host's, and a participant's whose grant names them.
 import std;
 import openas;
 import meng.agent;
 import meng.agent.control;
 import meng.agent.remote;
-import mlibs.json;
+import mlibs.crypto;
 import mcpplibs.os;
 import mcpplibs.mtest;
 
@@ -17,7 +19,7 @@ using namespace mcpplibs::mtest;
 namespace agent = meng::agent;
 namespace control = meng::agent::control;
 namespace remote = meng::agent::remote;
-namespace noise = mlibs::crypto::noise;
+namespace crypto = mlibs::crypto;
 
 namespace {
 
@@ -44,7 +46,7 @@ public:
     std::int64_t count = 0;
 };
 
-// A request sent from another thread while the owner polls, as a participant's program and the authority's run apart.
+// What a request was answered with.
 struct Said {
     std::vector<std::string> records;
     [[nodiscard]] bool done() const { return !records.empty() && records.back().contains("\"exitCode\":0"); }
@@ -54,11 +56,13 @@ struct Said {
         return out;
     }
 };
-Said asked(remote::Authority& authority, agent::Session& session, std::string_view line) {
+
+// A request sent from another thread while the owner polls, as a participant's program and the authority's run apart.
+Said asked(remote::Authority& authority, const std::function<void(const agent::Reply&)>& send) {
     Said out;
     std::atomic<bool> finished{false};
     std::jthread participant([&] {
-        session.request(line, [&](std::string_view record) { out.records.emplace_back(record); });
+        send([&](std::string_view record) { out.records.emplace_back(record); });
         finished = true;
     });
     while (!finished) {
@@ -67,79 +71,287 @@ Said asked(remote::Authority& authority, agent::Session& session, std::string_vi
     }
     return out;
 }
+Said asked(remote::Authority& authority, agent::Session& session, std::string_view line) {
+    return asked(authority, [&](const agent::Reply& reply) { session.request(line, reply); });
+}
+
+// The owner polls until `done` holds, or a second passes.
+bool polled_until(remote::Authority& authority, const std::function<bool()>& done) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    while (!done() && std::chrono::steady_clock::now() < deadline) {
+        authority.poll();
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    return done();
+}
+
+std::chrono::sys_seconds at(std::string_view text) { return *openas::parse_time(text); }
 
 struct World {
     Tally tally;
     std::shared_ptr<control::Access> access = std::make_shared<control::Access>(control::policy_of(control::Level::edit, std::vector<std::string>{}));
     std::shared_ptr<agent::Facts> facts = std::make_shared<agent::Facts>();
-    noise::StaticKey ada_key = noise::StaticKey::generate();
+    std::shared_ptr<control::Levels> levels = std::make_shared<control::Levels>();
+    crypto::SigningKey ada = crypto::SigningKey::generate();
+    crypto::SigningKey owner = crypto::SigningKey::generate();
     std::unique_ptr<remote::Authority> authority;
     explicit World(control::Restrictions restrictions = {}) {
-        auto started = remote::Authority::start({&tally}, {.key = noise::StaticKey::generate(),
+        auto started = remote::Authority::start({&tally}, {.identity = crypto::SigningKey::generate(),
+                                                           .owner = owner.public_key(),
                                                            .at = {mcpplibs::os::net::address::loopback_v4(), 0},
                                                            .target = "/agent",
-                                                           .admit = [this, restrictions](const noise::Key& peer) -> std::expected<remote::Participant, std::string> {
-                                                               if (peer != ada_key.public_key()) return std::unexpected(std::string("an unknown key"));
+                                                           .address = {},
+                                                           .admit = [this, restrictions](const crypto::PublicKey& identity) -> std::expected<remote::Participant, std::string> {
+                                                               if (identity != ada.public_key()) return std::unexpected(std::string("an unknown key"));
                                                                return remote::Participant{.actor = {openas::Kind::agent, "ada", {}}, .restrictions = restrictions};
                                                            },
+                                                           .trust = {},
                                                            .access = access,
                                                            .facts = facts,
                                                            .changes = {},
                                                            .claims = {},
                                                            .approvals = {},
-                                                           .levels = {},
+                                                           .levels = levels,
                                                            .clock = {},
                                                            .wait = std::chrono::milliseconds(5000)});
         expect(fatal(started.has_value())) << (started ? "" : started.error());
         authority = std::move(*started);
     }
+    // The authority's host: a local session with its subjects and the authority's own.
+    [[nodiscard]] std::unique_ptr<agent::SubjectSession> host() {
+        return std::make_unique<agent::SubjectSession>(std::vector<agent::Subject*>{&tally, &authority->subject()},
+                                                       agent::SessionOptions{.access = access, .actor = {openas::Kind::person, "host", {}}, .facts = facts, .levels = levels});
+    }
+    [[nodiscard]] std::unique_ptr<remote::RemoteSession> connected(const crypto::SigningKey& identity) {
+        auto session = remote::RemoteSession::connect(authority->local(), "/agent", identity, authority->public_key());
+        expect(fatal(session.has_value())) << (session ? "" : session.error());
+        return std::move(*session);
+    }
+    [[nodiscard]] remote::Invited invited(std::string_view grant, std::optional<crypto::PublicKey> to = std::nullopt) {
+        auto made = authority->invite(*openas::parse_grant(grant), to);
+        expect(fatal(made.has_value())) << (made ? "" : made.error());
+        return std::move(*made);
+    }
 };
+
+Said local(agent::Session& session, std::string_view line) {
+    Said out;
+    session.request(line, [&](std::string_view record) { out.records.emplace_back(record); });
+    return out;
+}
+
+// The last fact of an operation.
+std::optional<agent::Fact> last_fact(const agent::Facts& facts, std::string_view operation) {
+    const auto all = facts.read({.limit = 256});
+    for (auto fact = all.rbegin(); fact != all.rend(); ++fact)
+        if (fact->operation == operation) return *fact;
+    return std::nullopt;
+}
 
 }  // namespace
 
 static UTest cases{"agent.remote", [] {
-    "a participant admitted by its key asks and changes; the fact names its actor, served at the owner's safe point"_test = [] {
+    "a participant admitted by its key asks and changes; the fact names its actor and keeps its verified signature"_test = [] {
         World world;
-        auto session = remote::RemoteSession::connect(world.authority->local(), "/agent", world.ada_key, world.authority->public_key());
-        expect(fatal(session.has_value())) << (session ? "" : session.error());
-        expect((*session)->binding().size() == 32u) << "the handshake's hash binds the channel";
-        const Said who = asked(*world.authority, **session, R"({"op":"subjects"})");
-        expect(who.done() && who.all().contains("\"tally\"")) << who.all();
-        const Said added = asked(*world.authority, **session, R"({"op":"tally.add","by":3})");
+        auto session = world.connected(world.ada);
+        expect((session->binding().size() == 32u)) << "the handshake's hash binds the channel";
+        expect(openas::short_form(session->actor()) == "agent:ada");
+        const Said who = asked(*world.authority, *session, R"({"op":"subjects"})");
+        expect(who.done() && who.all().contains("\"tally\"") && who.all().contains("\"authority\"")) << who.all();
+        const Said added = asked(*world.authority, *session, R"({ "op" : "tally.add", "by" : 3 })");
         expect(added.done() && added.all().contains("\"count\":3")) << added.all();
         expect(world.tally.count == 3);
-        const auto facts = world.facts->read({.limit = 5});
-        expect(!facts.empty() && openas::short_form(facts.back().actor) == "agent:ada") << "the participant's actor, not what a line claims";
+        const auto fact = last_fact(*world.facts, "tally.add");
+        expect(fatal(fact.has_value()));
+        expect(openas::short_form(fact->actor) == "agent:ada") << "the participant's actor, not what a line claims";
+        expect(fact->request == R"({"op":"tally.add","by":3})") << "the line as JSON writes it: what was signed";
+        const auto signer = remote::verify(*fact);
+        expect(signer.has_value() && *signer == world.ada.public_key()) << (signer ? "another key" : signer.error());
+        // The book's line read back verifies the same: an audit needs the book alone.
+        const auto line = agent::json_of(*fact);
+        expect(line.contains("\"seal\":{\"by\":")) << line;
+        agent::Fact altered = *fact;
+        altered.request = R"({"op":"tally.add","by":30})";
+        expect(!remote::verify(altered).has_value()) << "a kept request altered after it was signed";
         expect(world.authority->connected() == 1u);
+        const auto joined = last_fact(*world.facts, "join");
+        expect(joined.has_value() && joined->outcome == "done" && joined->text.contains("agent:ada joined"));
     };
 
     "another key where the authority's was expected ends the connection; a key not admitted is refused with why"_test = [] {
         World world;
-        const noise::StaticKey stranger = noise::StaticKey::generate();
-        auto wrong_authority = remote::RemoteSession::connect(world.authority->local(), "/agent", world.ada_key, stranger.public_key());
+        const crypto::SigningKey stranger = crypto::SigningKey::generate();
+        auto wrong_authority = remote::RemoteSession::connect(world.authority->local(), "/agent", world.ada, stranger.public_key());
         expect(!wrong_authority && wrong_authority.error().contains("not the authority's expected")) << (wrong_authority ? "connected" : wrong_authority.error());
         auto refused = remote::RemoteSession::connect(world.authority->local(), "/agent", stranger, world.authority->public_key());
         expect(!refused && refused.error().contains("an unknown key")) << (refused ? "connected" : refused.error());
         expect(world.tally.count == 0);
+        world.authority->poll();
+        const auto fact = last_fact(*world.facts, "join");
+        expect(fact.has_value() && fact->outcome == "refused") << "a refusal is on record";
     };
 
     "the layer the key brings narrows the participant: reading alone, a change refused with its basis"_test = [] {
         World world(control::restrictions_of(control::Level::observe, std::vector<std::string>{}));
-        auto session = remote::RemoteSession::connect(world.authority->local(), "/agent", world.ada_key, world.authority->public_key());
-        expect(fatal(session.has_value())) << (session ? "" : session.error());
-        expect(asked(*world.authority, **session, R"({"op":"tally.read"})").done());
-        const Said refused = asked(*world.authority, **session, R"({"op":"tally.add","by":1})");
+        auto session = world.connected(world.ada);
+        expect(asked(*world.authority, *session, R"({"op":"tally.read"})").done());
+        const Said refused = asked(*world.authority, *session, R"({"op":"tally.add","by":1})");
         expect(!refused.done() && refused.all().contains("refused")) << refused.all();
         expect(world.tally.count == 0);
     };
 
     "a lost authority ends a request with `unavailable`, never a wait without end"_test = [] {
         World world;
-        auto session = remote::RemoteSession::connect(world.authority->local(), "/agent", world.ada_key, world.authority->public_key());
-        expect(fatal(session.has_value()));
+        auto session = world.connected(world.ada);
         world.authority->close();
         Said lost;
-        (*session)->request(R"({"op":"tally.read"})", [&](std::string_view record) { lost.records.emplace_back(record); });
+        session->request(R"({"op":"tally.read"})", [&](std::string_view record) { lost.records.emplace_back(record); });
         expect(!lost.done() && lost.all().contains("unavailable")) << lost.all();
+    };
+
+    "an invitation with a code admits its holder as the grant's actor, binds the code to that key, and refuses another"_test = [] {
+        World world;
+        const remote::Invited invited = world.invited("agent:bea=reversible@tally.*");
+        expect(!invited.code.empty() && !invited.invitation.to.has_value());
+        // Its JSON is the same invitation, the same bytes.
+        const auto read = remote::read_invitation(invited.invitation.json());
+        expect(fatal(read.has_value())) << (read ? "" : read.error());
+        expect(read->json() == invited.invitation.json());
+        const crypto::SigningKey bea = crypto::SigningKey::generate();
+        auto without = remote::RemoteSession::join(invited.invitation, bea);
+        expect(!without && without.error().contains("join with the code")) << (without ? "joined" : without.error());
+        auto wrong = remote::RemoteSession::join(invited.invitation, bea, "0000-0000-0000-0000");
+        expect(!wrong && wrong.error().contains("not the invitation's")) << (wrong ? "joined" : wrong.error());
+        auto session = remote::RemoteSession::join(invited.invitation, bea, invited.code);
+        expect(fatal(session.has_value())) << (session ? "" : session.error());
+        expect(openas::short_form((*session)->actor()) == "agent:bea");
+        expect(asked(*world.authority, **session, R"({"op":"tally.add","by":2})").done());
+        expect(world.tally.count == 2);
+        // Outside its grant: refused.
+        const Said outside = asked(*world.authority, **session, R"({"op":"authority.who"})");
+        expect(!outside.done() && outside.all().contains("refused")) << outside.all();
+        // The code is bound: another key with it is refused; the same key joins again without it.
+        const crypto::SigningKey cy = crypto::SigningKey::generate();
+        auto used = remote::RemoteSession::join(invited.invitation, cy, invited.code);
+        expect(!used && used.error().contains("used by another key")) << (used ? "joined" : used.error());
+        auto again = remote::RemoteSession::join(invited.invitation, bea);
+        expect(again.has_value()) << (again ? "" : again.error());
+        const remote::Trust trust = world.authority->trust();
+        expect(trust.bound.size() == 1u && trust.bound.begin()->second == bea.public_key());
+        const auto kept = remote::read_trust(trust.json());
+        expect(kept.has_value() && kept->json() == trust.json()) << (kept ? kept->json() : kept.error());
+    };
+
+    "a forged, altered, ended or misdirected invitation is refused; the authority's key unlike the invitation's fails the handshake"_test = [] {
+        World world;
+        const crypto::SigningKey bea = crypto::SigningKey::generate();
+        // Altered after it was signed: a wider effect.
+        remote::Invited invited = world.invited("agent:bea=reversible@tally.*", bea.public_key());
+        remote::Invitation altered = invited.invitation;
+        altered.grant.effect = openas::Effect::irreversible;
+        auto forged = remote::RemoteSession::join(altered, bea);
+        expect(!forged && forged.error().contains("not this authority's")) << (forged ? "joined" : forged.error());
+        // Signed by another key that claims to be the authority: the handshake shows the real one.
+        const crypto::SigningKey stranger = crypto::SigningKey::generate();
+        remote::Invitation impostor = invited.invitation;
+        impostor.authority = stranger.public_key();
+        impostor.signature = stranger.sign(impostor.signed_text());
+        auto handshake = remote::RemoteSession::join(impostor, bea);
+        expect(!handshake && handshake.error().contains("not the authority's expected")) << (handshake ? "joined" : handshake.error());
+        // For another key.
+        auto misdirected = remote::RemoteSession::join(invited.invitation, world.ada);
+        expect(!misdirected && misdirected.error().contains("is for the key")) << (misdirected ? "joined" : misdirected.error());
+        // Ended: its end passed on the access's clock.
+        const remote::Invited ending = world.invited("agent:bea=reversible@tally.*|until=2026-12-31T00:00:00Z", bea.public_key());
+        world.access->set_clock([] { return at("2027-01-01T00:00:00Z"); });
+        auto ended = remote::RemoteSession::join(ending.invitation, bea);
+        expect(!ended && ended.error().contains("ended at 2026-12-31")) << (ended ? "joined" : ended.error());
+        world.access->set_clock([] { return at("2026-12-30T00:00:00Z"); });
+        auto in_time = remote::RemoteSession::join(ending.invitation, bea);
+        expect(fatal(in_time.has_value())) << (in_time ? "" : in_time.error());
+        expect(asked(*world.authority, **in_time, R"({"op":"tally.add"})").done());
+        // A request decided after the end is refused by the layer its grant made.
+        world.access->set_clock([] { return at("2027-01-01T00:00:00Z"); });
+        const Said late = asked(*world.authority, **in_time, R"({"op":"tally.add"})");
+        expect(!late.done() && late.all().contains("refused")) << late.all();
+        expect(world.tally.count == 1);
+    };
+
+    "a request sent again, or altered after it was signed, is refused and on record; the next one runs"_test = [] {
+        World world;
+        auto session = world.connected(world.ada);
+        const remote::Sealed first = session->seal(R"({"op":"tally.add","by":1})");
+        expect(asked(*world.authority, [&](const agent::Reply& reply) { session->send(first, reply); }).done());
+        const Said again = asked(*world.authority, [&](const agent::Reply& reply) { session->send(first, reply); });
+        expect(!again.done() && again.all().contains("answered already") && again.all().contains("authority.who")) << again.all();
+        remote::Sealed altered = session->seal(R"({"op":"tally.add","by":1})");
+        altered.line = R"({"op":"tally.add","by":100})";
+        const Said forged = asked(*world.authority, [&](const agent::Reply& reply) { session->send(altered, reply); });
+        expect(!forged.done() && forged.all().contains("signature is not agent:ada's")) << forged.all();
+        expect(world.tally.count == 1);
+        const auto refused = world.facts->read({.since = 0, .subject = {}, .failed = true, .limit = 10, .actor = {}});
+        expect(std::ranges::count_if(refused, [](const agent::Fact& fact) { return fact.operation == "tally.add" && fact.outcome == "refused"; }) == 2);
+        expect(asked(*world.authority, *session, R"({"op":"tally.add","by":1})").done());
+        expect(world.tally.count == 2);
+    };
+
+    "a revocation closes the session at once, takes its grant back and refuses the key from then on"_test = [] {
+        World world;
+        const crypto::SigningKey bea = crypto::SigningKey::generate();
+        const remote::Invited invited = world.invited("agent:bea=reversible@tally.*");
+        auto session = remote::RemoteSession::join(invited.invitation, bea, invited.code);
+        expect(fatal(session.has_value())) << (session ? "" : session.error());
+        expect(asked(*world.authority, **session, R"({"op":"tally.add"})").done());
+        auto host = world.host();
+        const Said who = local(*host, R"({"op":"authority.who"})");
+        expect(who.done() && who.all().contains("agent:bea")) << who.all();
+        const Said revoked = local(*host, std::format(R"({{"op":"authority.revoke","key":"{}"}})", bea.public_key().hex()));
+        expect(revoked.done() && revoked.all().contains("\"closed\":1")) << revoked.all();
+        expect(polled_until(*world.authority, [&] { return world.authority->connected() == 0u; })) << "the revoked session closed";
+        Said after;
+        (*session)->request(R"({"op":"tally.add"})", [&](std::string_view record) { after.records.emplace_back(record); });
+        expect(!after.done() && after.all().contains("revoked") && after.all().contains("new invitation")) << after.all();
+        auto rejoined = remote::RemoteSession::join(invited.invitation, bea);
+        expect(!rejoined && rejoined.error().contains("was revoked")) << (rejoined ? "joined" : rejoined.error());
+        expect(world.tally.count == 1);
+        expect(std::ranges::none_of(world.access->given(), [](const control::Given& given) { return given.grant.actor.name == "bea"; })) << "its grant taken back";
+        const auto fact = last_fact(*world.facts, "authority.revoke");
+        expect(fact.has_value() && fact->outcome == "done" && openas::short_form(fact->actor) == "person:host");
+    };
+
+    "the owner's operations: the owner sets the policy (a signed fact) and invites; a participant invites within its own grant alone"_test = [] {
+        World world;
+        auto owner = world.connected(world.owner);
+        expect(openas::short_form(owner->actor()) == "person:owner");
+        const Said set = asked(*world.authority, *owner, R"({"op":"authority.policy.set","policy":{"$format":"policy@1","policy":{"level":"observe"}}})");
+        expect(set.done() && set.all().contains("\"undo\"")) << set.all();
+        const auto fact = last_fact(*world.facts, "authority.policy.set");
+        expect(fatal(fact.has_value()));
+        const auto signer = remote::verify(*fact);
+        expect(signer.has_value() && *signer == world.owner.public_key()) << (signer ? "another key" : signer.error());
+        // The policy holds for agents now: ada reads, and its change is refused.
+        auto ada = world.connected(world.ada);
+        const Said refused = asked(*world.authority, *ada, R"({"op":"tally.add"})");
+        expect(!refused.done()) << refused.all();
+        // Ada is no owner and no grant names the owner's operations: refused.
+        const Said not_hers = asked(*world.authority, *ada, R"({"op":"authority.policy.set","policy":{"$format":"policy@1","policy":{"level":"open"}}})");
+        expect(!not_hers.done() && not_hers.all().contains("refused")) << not_hers.all();
+        expect(asked(*world.authority, *owner, R"({"op":"authority.policy.set","policy":{"$format":"policy@1","policy":{"level":"edit"}}})").done());
+        // A participant whose grant names `authority.invite` invites within that grant, never wider.
+        const crypto::SigningKey bea = crypto::SigningKey::generate();
+        const remote::Invited invited = world.invited("agent:bea=reversible@tally.*,authority.invite", bea.public_key());
+        auto session = remote::RemoteSession::join(invited.invitation, bea);
+        expect(fatal(session.has_value())) << (session ? "" : session.error());
+        const Said narrower = asked(*world.authority, **session, R"({"op":"authority.invite","grant":"agent:cy=read@tally.*"})");
+        expect(narrower.done() && narrower.all().contains("\"code\"")) << narrower.all();
+        const Said wider = asked(*world.authority, **session, R"({"op":"authority.invite","grant":"agent:cy=irreversible@tally.*"})");
+        expect(!wider.done() && wider.all().contains("no more than its inviter's grant")) << wider.all();
+        // A wildcard grant does not reach them.
+        const crypto::SigningKey dee = crypto::SigningKey::generate();
+        auto wildcard = remote::RemoteSession::join(world.invited("agent:dee=reversible", dee.public_key()).invitation, dee);
+        expect(fatal(wildcard.has_value())) << (wildcard ? "" : wildcard.error());
+        const Said by_wildcard = asked(*world.authority, **wildcard, R"({"op":"authority.invite","grant":"agent:eve=read"})");
+        expect(!by_wildcard.done() && by_wildcard.all().contains("refused")) << by_wildcard.all();
+        expect(asked(*world.authority, **wildcard, R"({"op":"tally.add"})").done());
     };
 }};

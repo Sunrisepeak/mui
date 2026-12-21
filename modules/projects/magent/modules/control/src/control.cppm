@@ -180,6 +180,8 @@ public:
     [[nodiscard]] std::vector<Given> given() const;
     // The clock grants' and layers' ends are read on (openas §5.7); the system's by default.
     void set_clock(std::function<std::chrono::sys_seconds()> clock);
+    // That clock's time now: what an end given elsewhere (an invitation's) is read against.
+    [[nodiscard]] std::chrono::sys_seconds now() const;
     // Evaluates a remote request; its actor is never observed as present.
     // Supply the transport/domain operation when different from name. An
     // empty operation falls back to name, never bypassing the restrictions.

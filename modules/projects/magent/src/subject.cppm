@@ -219,6 +219,9 @@ class SubjectSession final : public Session {
 public:
     SubjectSession(std::vector<Subject*> subjects, SessionOptions options = {});
     void request(std::string_view line, const Reply& reply) override;
+    // A request its sender signed (meng.agent.remote, MK4): the same, each fact it makes keeping `seal` — the
+    // signature the authority checked, a JSON object — so an audit verifies who asked from the book alone.
+    void request(std::string_view line, std::string_view seal, const Reply& reply);
     void poll() override;
 
 private:
@@ -244,6 +247,7 @@ private:
     SessionOptions               options_;
     std::shared_ptr<std::string> last_;  // the latest data record of this conversation, as it was sent
     bool                         reverting_ = false;  // sending an `undo`'s request: its batch takes another back
+    std::string                  seal_;               // the request under way's signature, kept with its facts
     std::shared_ptr<Pending>     open_;               // the transaction under way, if one
     // `begin`, `commit`, `discard`; `approvals`, `approve`.
     void transaction_request(const Request& request, Answer& answer);

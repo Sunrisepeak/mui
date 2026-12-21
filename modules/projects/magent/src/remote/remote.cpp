@@ -1,4 +1,5 @@
-// meng.agent.remote (remote.cppm): the authority's server and a participant's session over a Noise channel.
+// meng.agent.remote (remote.cppm): the authority's server, its subject, and a participant's session over a Noise
+// channel whose keys are the parties' identities.
 module meng.agent.remote;
 
 import std;
@@ -7,18 +8,23 @@ import meng.agent.control;
 import mlibs.http;
 import mlibs.crypto;
 import mlibs.crypto.noise;
+import mlibs.hash;
 import mlibs.json;
 import mlibs.log;
 import mcpplibs.os;
 
 namespace meng::agent::remote {
 
+namespace crypto = mlibs::crypto;
 namespace noise = mlibs::crypto::noise;
 using namespace std::chrono_literals;
 
 namespace {
 
 constexpr mlibs::log::Log remote_log{"agent.remote"};
+
+// The operations that change who may do what: the owner's, the host's, and a participant's whose grant names them.
+constexpr std::array<std::string_view, 3> owners_operations{"authority.invite", "authority.revoke", "authority.policy.set"};
 
 std::span<const std::uint8_t> bytes_of(std::string_view text) { return {reinterpret_cast<const std::uint8_t*>(text.data()), text.size()}; }
 std::string_view text_of(std::span<const std::uint8_t> bytes) { return {reinterpret_cast<const char*>(bytes.data()), bytes.size()}; }
@@ -37,7 +43,171 @@ std::expected<std::string, std::string> receive_binary(mlibs::http::Socket& sock
 // A record that ends an answer: its `result`.
 bool ends_answer(std::string_view record) { return record.starts_with(R"({"kind":"result")") || record.contains(R"("kind":"result")"); }
 
+// What a request's signature covers: the handshake's hash, the request's number (8 bytes, big-endian) and the
+// SHA-256 of its line.
+std::vector<std::uint8_t> signed_bytes(std::span<const std::uint8_t> binding, std::uint64_t seq, std::span<const std::uint8_t> digest) {
+    std::vector<std::uint8_t> out(binding.begin(), binding.end());
+    for (int shift = 56; shift >= 0; shift -= 8) out.push_back(static_cast<std::uint8_t>(seq >> shift));
+    out.insert(out.end(), digest.begin(), digest.end());
+    return out;
+}
+
+// A line as JSON writes it — what is signed and what the book keeps — or as it is when it is no JSON.
+std::string canonical(std::string_view line) {
+    auto parsed = mlibs::json::Document::parse(line, "request");
+    return parsed ? parsed->root().dump() : std::string(line);
+}
+
+// An invitation's number: 16 random bytes. A one-time code: 8, as four groups of four hex digits.
+std::string new_number() { return crypto::to_hex(crypto::random(16)); }
+std::string new_code() {
+    const std::string digits = crypto::to_hex(crypto::random(8));
+    return std::format("{}-{}-{}-{}", digits.substr(0, 4), digits.substr(4, 4), digits.substr(8, 4), digits.substr(12, 4));
+}
+
+std::string short_key(const crypto::PublicKey& key) { return key.hex().substr(0, 16); }
+
+// A text member of a JSON object, or what is wrong.
+std::expected<std::string, std::string> text_member(mlibs::json::Node object, std::string_view name) {
+    const auto value = object[name].text();
+    if (!value) return std::unexpected(std::format("{}/{}: a string", object.pointer(), name));
+    return *value;
+}
+
+// Whether `inner` grants no more than `outer` (openas §5): no higher effect, operations its patterns cover, places
+// its places hold, an end no later, a budget no larger.
+bool within(const openas::Grant& inner, const openas::Grant& outer) {
+    if (static_cast<int>(inner.effect) > static_cast<int>(outer.effect)) return false;
+    for (const std::string& pattern : inner.scope)
+        if (!std::ranges::any_of(outer.scope, [&](const std::string& held) { return control::covers(held, pattern); })) return false;
+    if (!outer.places.empty()) {
+        if (inner.places.empty()) return false;
+        for (const std::string& place : inner.places)
+            if (!control::holds(outer.places, place)) return false;
+    }
+    if (outer.until && (!inner.until || *inner.until > *outer.until)) return false;
+    if (outer.runs && (!inner.runs || *inner.runs > *outer.runs)) return false;
+    return !inner.answers || (outer.answers && (*outer.answers == "*" || *outer.answers == *inner.answers));
+}
+
+// A participant's layer with the owner's operations left out, but those it names: changing who may do what is
+// granted by name, never by a wildcard. A list that lets in nothing stays so.
+control::Restrictions narrowed(control::Restrictions restrictions) {
+    if (restrictions.operations && restrictions.operations->empty()) return restrictions;
+    std::vector<std::string> operations = restrictions.operations.value_or(std::vector<std::string>{"*"});
+    for (const std::string_view operation : owners_operations)
+        if (std::ranges::find(operations, operation) == operations.end()) operations.push_back(std::format("!{}", operation));
+    restrictions.operations = std::move(operations);
+    return restrictions;
+}
+
 }  // namespace
+
+// --- invitations and trust ---
+
+std::string Invitation::signed_text() const {
+    return std::format("invitation@1\n{}\n{}\n{}\n{}\n{}\n{}\n{}", number, authority.hex(), at, target, openas::format(grant), to ? to->hex() : std::string(), code);
+}
+
+std::string Invitation::json() const {
+    std::string out = std::format(R"({{"$format":"invitation@1","invitation":{{"number":{},"authority":{},"at":{},"target":{},"grant":{})", json_text(number),
+                                  json_text(authority.hex()), json_text(at), json_text(target), json_text(openas::format(grant)));
+    if (to) out += std::format(R"(,"to":{})", json_text(to->hex()));
+    if (!code.empty()) out += std::format(R"(,"code":{})", json_text(code));
+    return out + std::format(R"(,"signature":{}}}}})", json_text(signature.hex()));
+}
+
+std::expected<Invitation, std::string> read_invitation(std::string_view json) {
+    auto parsed = mlibs::json::Document::parse(json, "invitation");
+    if (!parsed) return std::unexpected(parsed.error().text());
+    const auto root = parsed->root();
+    if (root["$format"].text().value_or("") != "invitation@1") return std::unexpected(std::string("/$format: an invitation is `invitation@1`"));
+    const auto body = root["invitation"];
+    if (!body.is_object()) return std::unexpected(std::string("/invitation: an object"));
+    Invitation invitation;
+    auto number = text_member(body, "number");
+    auto authority = text_member(body, "authority");
+    auto at = text_member(body, "at");
+    auto grant = text_member(body, "grant");
+    auto signature = text_member(body, "signature");
+    for (const auto* field : {&number, &authority, &at, &grant, &signature})
+        if (!*field) return std::unexpected(field->error());
+    invitation.number = *number;
+    invitation.at = *at;
+    invitation.target = body["target"].text().value_or("/agent");
+    invitation.code = body["code"].text().value_or("");
+    auto key = crypto::PublicKey::from_hex(*authority);
+    if (!key) return std::unexpected(std::format("/invitation/authority: {}", key.error().text()));
+    invitation.authority = *key;
+    auto read_grant = openas::parse_grant(*grant);
+    if (!read_grant) return std::unexpected(std::format("/invitation/grant: `{}` is no grant as openas writes one", *grant));
+    invitation.grant = std::move(*read_grant);
+    if (const auto to = body["to"].text()) {
+        auto for_key = crypto::PublicKey::from_hex(*to);
+        if (!for_key) return std::unexpected(std::format("/invitation/to: {}", for_key.error().text()));
+        invitation.to = *for_key;
+    }
+    if (!invitation.to && invitation.code.empty()) return std::unexpected(std::string("/invitation: one for a key (`to`) or for whoever holds its code (`code`)"));
+    auto signed_with = crypto::Signature::from_hex(*signature);
+    if (!signed_with) return std::unexpected(std::format("/invitation/signature: {}", signed_with.error().text()));
+    invitation.signature = *signed_with;
+    return invitation;
+}
+
+std::string Trust::json() const {
+    std::string out = R"({"$format":"trust@1","trust":{"bound":{)";
+    bool first = true;
+    for (const auto& [number, key] : bound) {
+        out += std::format("{}{}:{}", first ? "" : ",", json_text(number), json_text(key.hex()));
+        first = false;
+    }
+    out += R"(},"revoked":[)";
+    for (std::size_t index = 0; index < revoked.size(); ++index) out += std::format("{}{}", index ? "," : "", json_text(revoked[index].hex()));
+    out += R"(],"withdrawn":[)";
+    for (std::size_t index = 0; index < withdrawn.size(); ++index) out += std::format("{}{}", index ? "," : "", json_text(withdrawn[index]));
+    return out + "]}}";
+}
+
+std::expected<Trust, std::string> read_trust(std::string_view json) {
+    auto parsed = mlibs::json::Document::parse(json, "trust");
+    if (!parsed) return std::unexpected(parsed.error().text());
+    const auto root = parsed->root();
+    if (root["$format"].text().value_or("") != "trust@1") return std::unexpected(std::string("/$format: an authority's trust is `trust@1`"));
+    const auto body = root["trust"];
+    Trust trust;
+    for (const auto& [number, key] : body["bound"].members()) {
+        auto read = crypto::PublicKey::from_hex(key.text().value_or(""));
+        if (!read) return std::unexpected(std::format("{}: {}", key.pointer(), read.error().text()));
+        trust.bound.emplace(number, *read);
+    }
+    for (const auto& key : body["revoked"].items()) {
+        auto read = crypto::PublicKey::from_hex(key.text().value_or(""));
+        if (!read) return std::unexpected(std::format("{}: {}", key.pointer(), read.error().text()));
+        trust.revoked.push_back(*read);
+    }
+    for (const auto& number : body["withdrawn"].items()) trust.withdrawn.push_back(number.text().value_or(""));
+    return trust;
+}
+
+std::expected<crypto::PublicKey, std::string> verify(const Fact& fact) {
+    if (fact.seal.empty()) return std::unexpected(std::string("the fact keeps no seal: it was asked in a local session, which signs nothing"));
+    auto parsed = mlibs::json::Document::parse(fact.seal, "seal");
+    if (!parsed || !parsed->root().is_object()) return std::unexpected(std::string("the fact's seal is no JSON object"));
+    const auto seal = parsed->root();
+    auto by = crypto::PublicKey::from_hex(seal["by"].text().value_or(""));
+    auto binding = crypto::from_hex(seal["binding"].text().value_or(""));
+    auto digest = crypto::from_hex(seal["digest"].text().value_or(""));
+    auto signature = crypto::Signature::from_hex(seal["signature"].text().value_or(""));
+    const auto seq = seal["seq"].integer();
+    if (!by || !binding || !digest || digest->size() != 32 || !signature || !seq || *seq <= 0)
+        return std::unexpected(std::string("the fact's seal lacks `by`, `seq`, `binding`, `digest` or `signature`"));
+    if (!crypto::verify(*by, signed_bytes(*binding, static_cast<std::uint64_t>(*seq), *digest), *signature))
+        return std::unexpected(std::format("the seal's signature is not {}…'s over its binding, number and digest", short_key(*by)));
+    const auto kept = mlibs::hash::sha256(fact.request);
+    if (!crypto::equal(kept, *digest))
+        return std::unexpected(std::format("the signature is {}…'s, over a request other than the one kept (one rewritten after it was signed, from `$last`)", short_key(*by)));
+    return *by;
+}
 
 // --- the authority ---
 
@@ -45,28 +215,140 @@ bool ends_answer(std::string_view record) { return record.starts_with(R"({"kind"
 // and sent by the connection's thread (the channel's cipher states are that thread's alone).
 struct Connection {
     Participant participant;
+    crypto::PublicKey identity;
+    std::string invitation;                // the invitation that admitted it, by number ("": a key the authority knows)
+    std::optional<openas::Grant> grant;    // its grant, given while it is connected
+    std::uint64_t given = 0;               // that grant's number in the access
+    std::vector<std::uint8_t> binding;
     std::mutex mutex;
     std::deque<std::string> asked, answered;
     bool closed = false;
-    std::unique_ptr<SubjectSession> session;  // made and used on the owner's thread
+    std::string revoked;                   // why it was revoked: its thread closes it, saying so
+    // On the owner's thread: the last request number taken, the session and its layer.
+    std::uint64_t last = 0;
+    std::unique_ptr<SubjectSession> session;
+    std::shared_ptr<const control::Session> layer;
+    // The owner's own operations, answered as the host's are: by ownership, not by the policy they set.
+    std::unique_ptr<SubjectSession> owned;
+};
+
+class AuthoritySubject final : public Subject {
+public:
+    explicit AuthoritySubject(Authority::State& state) : state_(state) {}
+    std::string_view name() const noexcept override { return "authority"; }
+    std::string_view interface_name() const noexcept override { return "meng.agent.authority@1"; }
+    Capabilities capabilities() const noexcept override { return {.observation = true, .control = true}; }
+    std::span<const control::CatalogEntry> operations() const noexcept override { return catalog::catalog; }
+    std::string_view listing() const noexcept override { return catalog::listing; }
+    control::Guide guide() const noexcept override { return catalog::guide; }
+    void operate(std::string_view operation, const Request& request, Answer& answer) override;
+private:
+    Authority::State& state_;
 };
 
 struct Authority::State {
     std::vector<Subject*> subjects;
     AuthorityOptions options;
+    crypto::PublicKey owner;
+    std::optional<noise::StaticKey> channel;
     std::unique_ptr<mlibs::http::Server> server;
-    mutable std::mutex mutex;
+    std::unique_ptr<AuthoritySubject> subject;
+    mutable std::mutex mutex;  // the connections, the trust and the facts noted on connections' threads
     std::vector<std::shared_ptr<Connection>> connections;
+    Trust trust;
+    std::map<std::string, std::uint64_t, std::less<>> given;  // an invitation's grant as the access numbers it
+    std::deque<Fact> noted;
+    Connection* serving = nullptr;  // the connection whose request the owner serves now
 
-    // On a connection's thread: the handshake as the responder, the peer admitted by its key, then its requests passed
-    // to the owner and its answers sent back, until either side ends.
+    [[nodiscard]] std::chrono::sys_seconds now() const {
+        return options.access ? options.access->now() : std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
+    }
+    [[nodiscard]] std::string address() const { return options.address.empty() ? server->local().to_string() : options.address; }
+
+    // A fact of a connection's thread, recorded at the owner's next safe point.
+    void note(std::string_view operation, openas::Effect effect, const openas::Actor& actor, std::string_view outcome, std::string text, std::string request) {
+        std::scoped_lock lock(mutex);
+        noted.push_back({.id = 0, .subject = "authority", .operation = std::string(operation), .effect = effect, .actor = actor, .outcome = std::string(outcome),
+                         .text = std::move(text), .request = std::move(request), .at = {}, .basis = {}, .seal = {}});
+    }
+
+    struct Admitted {
+        Participant participant;
+        crypto::PublicKey identity;
+        std::string invitation;
+        std::optional<openas::Grant> grant;
+    };
+
+    // Who the peer is, from what it showed at the end of the handshake (its identity, an invitation, a code) and the
+    // channel key it holds. On a connection's thread: the trust under the lock, the host's `admit` outside it.
+    std::expected<Admitted, std::string> admit(std::string_view shown, const noise::Key& channel_key) {
+        auto payload = mlibs::json::Document::parse(shown, "joining");
+        if (!payload || !payload->root().is_object()) return std::unexpected(std::string("the handshake carried no identity: join with RemoteSession::connect or join"));
+        const auto root = payload->root();
+        auto identity = crypto::PublicKey::from_hex(root["identity"].text().value_or(""));
+        if (!identity) return std::unexpected(std::format("the identity shown is no key: {}", identity.error().text()));
+        const auto converted = noise::channel_key(*identity);
+        if (!converted || *converted != channel_key) return std::unexpected(std::string("the identity shown is not the key that holds the channel"));
+        const std::string way = "ask the workspace's owner for a new invitation";
+        {
+            std::scoped_lock lock(mutex);
+            if (std::ranges::contains(trust.revoked, *identity)) return std::unexpected(std::format("the key {}… was revoked: {}", short_key(*identity), way));
+        }
+        if (root["invitation"]) {
+            auto invitation = read_invitation(root["invitation"].dump());
+            if (!invitation) return std::unexpected(std::format("the invitation is not readable ({}): {}", invitation.error(), way));
+            if (invitation->authority != options.identity.public_key() || !crypto::verify(invitation->authority, invitation->signed_text(), invitation->signature))
+                return std::unexpected(std::format("the invitation is not this authority's: another key signed it, or it was altered after it was signed; {}", way));
+            if (invitation->grant.until && now() >= *invitation->grant.until)
+                return std::unexpected(std::format("the invitation ended at {}: {}", openas::format_time(*invitation->grant.until), way));
+            if (invitation->to && *invitation->to != *identity)
+                return std::unexpected(std::format("the invitation is for the key {}…: join with that key, or ask for an invitation for this one", short_key(*invitation->to)));
+            {
+                std::scoped_lock lock(mutex);
+                if (std::ranges::contains(trust.withdrawn, invitation->number)) return std::unexpected(std::format("the invitation {} was revoked: {}", invitation->number, way));
+                if (!invitation->to) {
+                    const auto bound = trust.bound.find(invitation->number);
+                    if (bound != trust.bound.end() && bound->second != *identity)
+                        return std::unexpected(std::format("the invitation's code was used by another key: it admits that key alone; {}", way));
+                    if (bound == trust.bound.end()) {
+                        const std::string code = root["code"].text().value_or("");
+                        if (code.empty()) return std::unexpected(std::string("the invitation is for whoever holds its code: join with the code that came with it"));
+                        const auto digest = mlibs::hash::sha256_hex(code);
+                        if (!crypto::equal(bytes_of(digest), bytes_of(invitation->code)))
+                            return std::unexpected(std::string("the code is not the invitation's: check it, or ask the workspace's owner for a new invitation"));
+                        trust.bound.emplace(invitation->number, *identity);
+                    }
+                }
+            }
+            Participant participant{.actor = invitation->grant.actor, .restrictions = control::restrictions_of(invitation->grant)};
+            if (*identity != owner) participant.restrictions = narrowed(std::move(participant.restrictions));
+            return Admitted{std::move(participant), *identity, invitation->number, invitation->grant};
+        }
+        // A key the authority knows: the owner always; another as the host's `admit` says.
+        std::expected<Participant, std::string> known = std::unexpected(std::format("this authority admits keys it knows and its invitations: {}", way));
+        if (options.admit) known = options.admit(*identity);
+        if (*identity == owner) {
+            if (!known) known = Participant{.actor = {openas::Kind::person, "owner", {}}, .restrictions = {}};
+            return Admitted{std::move(*known), *identity, {}, std::nullopt};
+        }
+        if (!known) return std::unexpected(known.error());
+        known->restrictions = narrowed(std::move(known->restrictions));
+        return Admitted{std::move(*known), *identity, {}, std::nullopt};
+    }
+
+    // On a connection's thread: the handshake as the responder, the peer admitted by what it showed, the admission
+    // sent on the channel, then its requests passed to the owner and its answers sent back, until either side ends.
     void serve(mlibs::http::Socket& socket) {
-        auto handshake = noise::Handshake::responder(options.key);
+        auto handshake = noise::Handshake::responder(*channel);
         if (!handshake) return (void)socket.close(1011, "the authority could not begin a handshake");
+        std::string shown;
         while (handshake->next() == noise::Handshake::Next::read || handshake->next() == noise::Handshake::Next::write) {
             if (handshake->next() == noise::Handshake::Next::read) {
                 auto message = receive_binary(socket, options.wait);
-                if (!message || !handshake->read(bytes_of(*message))) return (void)socket.close(1008, "the handshake failed");
+                if (!message) return (void)socket.close(1008, "the handshake failed");
+                auto payload = handshake->read(bytes_of(*message));
+                if (!payload) return (void)socket.close(1008, "the handshake failed");
+                shown = std::string(text_of(*payload));
             } else {
                 auto message = handshake->write();
                 if (!message || !socket.send(text_of(*message), true)) return;
@@ -74,36 +356,65 @@ struct Authority::State {
         }
         const auto peer = handshake->remote_key();
         if (handshake->next() != noise::Handshake::Next::split || !peer) return (void)socket.close(1008, "the handshake failed");
-        std::expected<Participant, std::string> admitted = std::unexpected(std::string("this authority admits no one"));
-        if (options.admit) admitted = options.admit(*peer);
-        if (!admitted) {
-            remote_log.info("a peer was refused: {}", admitted.error());
-            return (void)socket.close(1008, std::format("not admitted: {}", admitted.error()));
-        }
+        auto binding = handshake->hash();
         auto transport = handshake->split();
         if (!transport) return (void)socket.close(1011, "the channel could not be made");
+        auto admitted = admit(shown, *peer);
+        if (!admitted) {
+            remote_log.info("a peer was refused: {}", admitted.error());
+            note("join", openas::Effect::read, {openas::Kind::agent, "unadmitted", {}}, "refused", admitted.error(), R"({"op":"join"})");
+            if (auto sealed = transport->seal(bytes_of(std::format(R"({{"kind":"refused","text":{}}})", json_text(admitted.error()))))) (void)socket.send(text_of(*sealed), true);
+            return (void)socket.close(1008, "not admitted");
+        }
         auto connection = std::make_shared<Connection>();
-        connection->participant = std::move(*admitted);
+        connection->participant = std::move(admitted->participant);
+        connection->invitation = std::move(admitted->invitation);
+        connection->grant = std::move(admitted->grant);
+        connection->identity = admitted->identity;
+        connection->binding = std::move(binding);
+        // An invitation's grant is given once, whenever its participant joins again: its budget is not renewed.
+        if (connection->grant && options.access) {
+            std::scoped_lock lock(mutex);
+            const auto found = given.find(connection->invitation);
+            connection->given = found != given.end() ? found->second : given.emplace(connection->invitation, options.access->give(*connection->grant)).first->second;
+        }
+        const std::string actor = openas::format(connection->participant.actor);
+        note("join", openas::Effect::read, connection->participant.actor, "done",
+             connection->invitation.empty() ? std::format("{} joined with the key {}…", actor, short_key(connection->identity))
+                                            : std::format("{} joined with the key {}… on the invitation {}", actor, short_key(connection->identity), connection->invitation),
+             std::format(R"({{"op":"join","key":{}{}}})", json_text(connection->identity.hex()),
+                         connection->invitation.empty() ? std::string() : std::format(R"(,"invitation":{})", json_text(connection->invitation))));
+        const std::string welcome = std::format(R"({{"kind":"admitted","actor":{}}})", json_text(actor));
+        auto sealed = transport->seal(bytes_of(welcome));
+        if (!sealed || !socket.send(text_of(*sealed), true)) return;
         {
             std::scoped_lock lock(mutex);
             connections.push_back(connection);
         }
-        remote_log.info("{} joined", openas::format(connection->participant.actor));
+        remote_log.info("{} joined", actor);
         while (true) {
-            // What the owner answered, sealed and sent in order.
+            // What the owner answered, sealed and sent in order; a revocation said and the connection closed.
             {
                 std::unique_lock lock(connection->mutex);
                 while (!connection->answered.empty()) {
                     const std::string record = std::move(connection->answered.front());
                     connection->answered.pop_front();
                     lock.unlock();
-                    auto sealed = transport->seal(bytes_of(record));
-                    if (!sealed || !socket.send(text_of(*sealed), true)) {
+                    auto answer = transport->seal(bytes_of(record));
+                    if (!answer || !socket.send(text_of(*answer), true)) {
                         lock.lock();
                         connection->closed = true;
                         break;
                     }
                     lock.lock();
+                }
+                if (!connection->revoked.empty()) {
+                    const std::string why = connection->revoked;
+                    connection->closed = true;
+                    lock.unlock();
+                    if (auto said = transport->seal(bytes_of(std::format(R"({{"kind":"closed","code":"refused","text":{}}})", json_text(why))))) (void)socket.send(text_of(*said), true);
+                    (void)socket.close(1008, "revoked");
+                    break;
                 }
                 if (connection->closed) break;
             }
@@ -125,17 +436,230 @@ struct Authority::State {
             std::scoped_lock lock(connection->mutex);
             connection->closed = true;
         }
-        remote_log.info("{} left", openas::format(connection->participant.actor));
+        remote_log.info("{} left", actor);
+    }
+
+    // One participant's signed request, at the owner's safe point: its number and signature checked, then served
+    // through its session with the seal kept in its facts. A request refused here is answered and on record.
+    void serve_request(Connection& connection, std::string_view message, const Reply& reply) {
+        auto parsed = mlibs::json::Document::parse(message, "request");
+        const auto root = parsed ? parsed->root() : mlibs::json::Node{};
+        const std::string line = root ? root["line"].text().value_or("") : std::string();
+        const auto seq = root ? root["seq"].integer() : std::nullopt;
+        auto signature = crypto::Signature::from_hex(root ? root["signature"].text().value_or("") : std::string());
+        const std::string who = openas::format(connection.participant.actor);
+        const std::string ways = std::format("[{}]", way_out("who this session is and what it may do", R"({"op":"authority.who"})"));
+        const auto refuse = [&](std::string_view code, const std::string& text) {
+            Answer answer(reply, mlibs::json::Document::parse(line, "request").transform([](const mlibs::json::Document& asked) { return asked.root()["re"].dump(); }).value_or(""));
+            const std::uint64_t number = options.facts->reserve();
+            answer.fact(number);
+            answer.fail(code, text, openas::exit_code::failed, ways);
+            const auto asked = mlibs::json::Document::parse(line, "request");
+            options.facts->record({.id = number, .subject = {}, .operation = asked ? asked->root()["op"].text().value_or("") : std::string(), .effect = openas::Effect::read,
+                                   .actor = connection.participant.actor, .outcome = std::string(code), .text = text,
+                                   .request = asked ? line : line.empty() ? std::string("null") : json_text(line),
+                                   .at = {}, .basis = {}, .seal = {}});
+        };
+        if (!root || !seq || *seq <= 0 || !signature || line.empty())
+            return refuse(openas::error_code::invalid_argument, "a participant's request is {\"seq\",\"line\",\"signature\"}: send it through RemoteSession::request");
+        if (static_cast<std::uint64_t>(*seq) <= connection.last)
+            return refuse(openas::error_code::refused,
+                          std::format("request {} of this session was answered already (the last was {}): a request is answered once; sign it again under a later number",
+                                      *seq, connection.last));
+        const auto digest = mlibs::hash::sha256(line);
+        if (!crypto::verify(connection.identity, signed_bytes(connection.binding, static_cast<std::uint64_t>(*seq), digest), *signature))
+            return refuse(openas::error_code::refused,
+                          std::format("the request's signature is not {}'s over this session's binding, its number and its line: sign it with the key you joined with", who));
+        connection.last = static_cast<std::uint64_t>(*seq);
+        const std::string seal = std::format(R"({{"by":{},"seq":{},"binding":{},"digest":{},"signature":{}}})", json_text(connection.identity.hex()), *seq,
+                                             json_text(crypto::to_hex(connection.binding)), json_text(crypto::to_hex(digest)), json_text(signature->hex()));
+        const auto op = mlibs::json::Document::parse(line, "request").transform([](const mlibs::json::Document& asked) { return asked.root()["op"].text().value_or(""); });
+        SubjectSession* through = connection.session.get();
+        if (connection.identity == owner && op && std::ranges::contains(owners_operations, *op)) {
+            if (!connection.owned)
+                connection.owned = std::make_unique<SubjectSession>(std::vector<Subject*>{subject.get()},
+                                                                    SessionOptions{.actor = connection.participant.actor, .facts = options.facts, .changes = options.changes, .clock = options.clock});
+            through = connection.owned.get();
+        }
+        serving = &connection;
+        through->request(line, seal, reply);
+        serving = nullptr;
+    }
+
+    // The keys or the invitation revoked: refused from now on, the sessions they admitted closed, their grants taken back.
+    std::size_t revoke(std::optional<crypto::PublicKey> key, std::string_view invitation, std::string_view why) {
+        std::vector<std::shared_ptr<Connection>> closing;
+        std::uint64_t withdrawn = 0;
+        {
+            std::scoped_lock lock(mutex);
+            if (key && !std::ranges::contains(trust.revoked, *key)) trust.revoked.push_back(*key);
+            if (!invitation.empty() && !std::ranges::contains(trust.withdrawn, invitation)) trust.withdrawn.emplace_back(invitation);
+            if (const auto found = given.find(invitation); !invitation.empty() && found != given.end()) {
+                withdrawn = found->second;
+                given.erase(found);
+            }
+            for (const auto& connection : connections)
+                if ((key && connection->identity == *key) || (!invitation.empty() && connection->invitation == invitation)) closing.push_back(connection);
+        }
+        if (withdrawn && options.access) options.access->revoke(withdrawn);
+        for (const auto& connection : closing) {
+            {
+                std::scoped_lock lock(connection->mutex);
+                connection->revoked = std::string(why);
+                connection->asked.clear();
+            }
+            if (options.access) {
+                if (connection->given) options.access->revoke(connection->given);
+                if (connection->layer) options.access->revoke_session(*connection->layer);
+            }
+        }
+        return closing.size();
+    }
+
+    std::expected<Invited, std::string> invite(openas::Grant grant, std::optional<crypto::PublicKey> to) {
+        if (grant.actor.name.empty()) return std::unexpected(std::format("the grant `{}` names no actor: an invitation admits one (`agent:ada=…`)", openas::format(grant)));
+        Invited invited;
+        Invitation& invitation = invited.invitation;
+        invitation.number = new_number();
+        invitation.authority = options.identity.public_key();
+        invitation.at = address();
+        invitation.target = options.target;
+        invitation.grant = std::move(grant);
+        invitation.to = to;
+        if (!to) {
+            invited.code = new_code();
+            invitation.code = mlibs::hash::sha256_hex(invited.code);
+        } else {
+            // An invitation for a revoked key is the owner's decision to admit it again.
+            std::scoped_lock lock(mutex);
+            std::erase(trust.revoked, *to);
+        }
+        invitation.signature = options.identity.sign(invitation.signed_text());
+        return invited;
     }
 };
+
+void AuthoritySubject::operate(std::string_view operation, const Request& request, Answer& answer) {
+    Connection* asker = state_.serving;
+    const bool owner = !asker || asker->identity == state_.owner;  // the host's local sessions are the authority's own
+    // The owner's operations, for another participant: named by its grant or its layer, never by a wildcard alone.
+    if (!owner && std::ranges::contains(owners_operations, operation)) {
+        const auto names = [&](const std::vector<std::string>& patterns) { return std::ranges::contains(patterns, operation); };
+        if (!(asker->grant && names(asker->grant->scope)) && !(asker->participant.restrictions.operations && names(*asker->participant.restrictions.operations)))
+            return answer.fail(openas::error_code::refused,
+                               std::format("`{}` is the workspace owner's: it runs for a participant whose grant names it, which {}'s does not",
+                                           operation, openas::format(asker->participant.actor)),
+                               openas::exit_code::failed, std::format("[{}]", way_out("who you are here and your grant", R"({"op":"authority.who"})")));
+    }
+    if (operation == "authority.who") {
+        std::string participants = "[";
+        {
+            std::scoped_lock lock(state_.mutex);
+            for (const auto& connection : state_.connections) {
+                std::scoped_lock inner(connection->mutex);
+                if (connection->closed) continue;
+                participants += std::format(R"({}{{"actor":{},"key":{}{}}})", participants.size() > 1 ? "," : "", json_text(openas::format(connection->participant.actor)),
+                                            json_text(connection->identity.hex()),
+                                            connection->invitation.empty() ? std::string() : std::format(R"(,"invitation":{})", json_text(connection->invitation)));
+            }
+        }
+        participants += "]";
+        const std::string you = asker ? std::format(R"({{"actor":{},"key":{},"owner":{}}})", json_text(openas::format(asker->participant.actor)), json_text(asker->identity.hex()), owner)
+                                      : std::format(R"({{"actor":{},"local":true}})", json_text(openas::format(request.actor)));
+        Trust trust;
+        {
+            std::scoped_lock lock(state_.mutex);
+            trust = state_.trust;
+        }
+        return answer.data(std::format(R"({{"authority":{},"at":{},"target":{},"owner":{},"participants":{},"you":{},"trust":{}}})", json_text(state_.options.identity.public_key().hex()),
+                                       json_text(state_.address()), json_text(state_.options.target), json_text(state_.owner.hex()), participants, you, trust.json()));
+    }
+    if (operation == "authority.invite") {
+        const std::string text = request["grant"].text().value_or("");
+        auto grant = openas::parse_grant(text);
+        const std::string example = std::format("[{}]", way_out("an invitation for an agent to change designs", R"({"op":"authority.invite","grant":"agent:ada=reversible@design.*"})"));
+        if (!grant) return answer.fail(openas::error_code::invalid_argument, std::format("`{}` is no grant as openas writes one (`agent:ada=reversible@design.*#poster|until=…|runs=…`)", text),
+                                       openas::exit_code::failed, example);
+        std::optional<crypto::PublicKey> to;
+        if (const auto key = request["to"].text()) {
+            auto read = crypto::PublicKey::from_hex(*key);
+            if (!read) return answer.fail(openas::error_code::invalid_argument, std::format("`to` is no key: {}", read.error().text()));
+            to = *read;
+        }
+        // A participant's invitation grants no more than its own grant does: delegation never widens.
+        if (!owner && (!asker->grant || !within(*grant, *asker->grant)))
+            return answer.fail(openas::error_code::refused,
+                               asker->grant ? std::format("an invitation grants no more than its inviter's grant (`{}`): narrow `{}` within it", openas::format(*asker->grant), text)
+                                            : std::string("a participant admitted without a grant invites no one: the workspace's owner does, or one invited with a grant"),
+                               openas::exit_code::failed, std::format("[{}]", way_out("who you are here and your grant", R"({"op":"authority.who"})")));
+        auto invited = state_.invite(std::move(*grant), to);
+        if (!invited) return answer.fail(openas::error_code::invalid_argument, invited.error(), openas::exit_code::failed, example);
+        const std::string undo = std::format(R"({{"op":"authority.revoke","invitation":{}}})", json_text(invited->invitation.number));
+        answer.changed(std::format("invitations/{}", invited->invitation.number), {}, "insert");
+        answer.undo(undo);
+        return answer.data(std::format(R"({{"invitation":{}{},"undo":{}}})", invited->invitation.json(),
+                                       invited->code.empty() ? std::string() : std::format(R"(,"code":{})", json_text(invited->code)), undo));
+    }
+    if (operation == "authority.revoke") {
+        std::optional<crypto::PublicKey> key;
+        if (const auto text = request["key"].text()) {
+            auto read = crypto::PublicKey::from_hex(*text);
+            if (!read) return answer.fail(openas::error_code::invalid_argument, std::format("`key` is no key: {}", read.error().text()));
+            key = *read;
+        }
+        const std::string invitation = request["invitation"].text().value_or("");
+        if (!key && invitation.empty())
+            return answer.fail(openas::error_code::invalid_argument, "`authority.revoke` names a `key` or an `invitation`", openas::exit_code::failed,
+                               std::format("[{}]", way_out("who is here, by key and invitation", R"({"op":"authority.who"})")));
+        const std::string by = openas::format(request.actor);
+        const std::size_t closed = state_.revoke(key, invitation, std::format("{} revoked {}: ask the workspace's owner for a new invitation", by,
+                                                                             key ? std::format("the key {}…", short_key(*key)) : std::format("the invitation {}", invitation)));
+        answer.changed(key ? std::format("keys/{}", key->hex()) : std::format("invitations/{}", invitation), {}, "remove");
+        return answer.data(std::format(R"({{"revoked":{},"closed":{}}})", json_text(key ? key->hex() : invitation), closed));
+    }
+    if (operation == "authority.policy") {
+        const auto& levels = state_.options.levels;
+        return answer.data(std::format(R"({{"policy":{},"owner":{}}})", levels ? control::write_levels(*levels) : std::string("null"), json_text(state_.owner.hex())));
+    }
+    if (operation == "authority.policy.set") {
+        auto& levels = state_.options.levels;
+        if (!levels) return answer.fail(openas::error_code::not_found, "this authority keeps no policy: its host gives it one (AuthorityOptions::levels)");
+        auto read = control::read_levels(request["policy"].dump());
+        if (!read)
+            return answer.fail(openas::error_code::invalid_argument, read.error(), openas::exit_code::failed,
+                               std::format("[{}]", way_out("the policy as it is, to change from", R"({"op":"authority.policy"})")));
+        const std::string before = control::write_levels(*levels);
+        *levels = std::move(*read);
+        // The level for every agent is the access's user layer and mode; the developer's layer and the cap stay.
+        if (const auto& access = state_.options.access) {
+            control::Policy next = control::policy_of(levels->level, levels->merges);
+            const control::Policy current = access->policy();
+            next.cap = current.cap;
+            next.enabled = current.enabled;
+            next.input = current.input;
+            next.developer = current.developer;
+            access->set_policy(std::move(next));
+        }
+        const std::string undo = std::format(R"({{"op":"authority.policy.set","policy":{}}})", before);
+        answer.changed("policy", {}, "set", control::write_levels(*levels));
+        answer.undo(undo);
+        return answer.data(std::format(R"({{"policy":{},"undo":{}}})", control::write_levels(*levels), undo));
+    }
+    answer.fail(openas::error_code::not_found, std::format("the authority has no operation `{}`", operation));
+}
 
 Authority::Authority(std::unique_ptr<State> state) : state_(std::move(state)) {}
 Authority::~Authority() { close(); }
 
 std::expected<std::unique_ptr<Authority>, std::string> Authority::start(std::vector<Subject*> subjects, AuthorityOptions options) {
     auto state = std::make_unique<State>();
-    state->subjects = std::move(subjects);
     state->options = std::move(options);
+    state->owner = state->options.owner.value_or(state->options.identity.public_key());
+    state->channel = noise::StaticKey::from_identity(state->options.identity);
+    state->trust = state->options.trust;
+    state->subject = std::make_unique<AuthoritySubject>(*state);
+    state->subjects = std::move(subjects);
+    state->subjects.push_back(state->subject.get());
     if (!state->options.facts) state->options.facts = std::make_shared<Facts>();
     if (!state->options.changes) state->options.changes = std::make_shared<Changes>();
     State* held = state.get();
@@ -154,46 +678,58 @@ std::expected<std::unique_ptr<Authority>, std::string> Authority::start(std::vec
 }
 
 mcpplibs::os::net::endpoint Authority::local() const { return state_->server->local(); }
-const noise::Key& Authority::public_key() const noexcept { return state_->options.key.public_key(); }
+const crypto::PublicKey& Authority::public_key() const noexcept { return state_->options.identity.public_key(); }
+Subject& Authority::subject() noexcept { return *state_->subject; }
+
+std::expected<Invited, std::string> Authority::invite(openas::Grant grant, std::optional<crypto::PublicKey> to) { return state_->invite(std::move(grant), to); }
+
+Trust Authority::trust() const {
+    std::scoped_lock lock(state_->mutex);
+    return state_->trust;
+}
 
 std::size_t Authority::poll() {
     std::vector<std::shared_ptr<Connection>> connections;
+    std::deque<Fact> noted;
     {
         std::scoped_lock lock(state_->mutex);
+        noted.swap(state_->noted);
         std::erase_if(state_->connections, [](const std::shared_ptr<Connection>& one) {
             std::scoped_lock inner(one->mutex);
             return one->closed && one->asked.empty();
         });
         connections = state_->connections;
     }
+    for (Fact& fact : noted) state_->options.facts->record(std::move(fact));
     std::size_t served = 0;
     for (const auto& connection : connections) {
         std::deque<std::string> asked;
         {
             std::scoped_lock lock(connection->mutex);
+            if (!connection->revoked.empty()) continue;
             asked.swap(connection->asked);
         }
         if (asked.empty()) continue;
         if (!connection->session) {
             const AuthorityOptions& options = state_->options;
-            connection->session = std::make_unique<SubjectSession>(
-                state_->subjects, SessionOptions{.carried = {},
-                                                 .access = options.access,
-                                                 .session = options.access ? options.access->open_session(connection->participant.restrictions) : nullptr,
-                                                 .actor = connection->participant.actor,
-                                                 .facts = options.facts,
-                                                 .changes = options.changes,
-                                                 .claims = options.claims,
-                                                 .clock = options.clock,
-                                                 .wake = {},
-                                                 .approvals = options.approvals,
-                                                 .levels = options.levels,
-                                                 .last = {},
-                                                 .command_line = false});
+            connection->layer = options.access ? options.access->open_session(connection->participant.restrictions) : nullptr;
+            connection->session = std::make_unique<SubjectSession>(state_->subjects, SessionOptions{.carried = {},
+                                                                                                   .access = options.access,
+                                                                                                   .session = connection->layer,
+                                                                                                   .actor = connection->participant.actor,
+                                                                                                   .facts = options.facts,
+                                                                                                   .changes = options.changes,
+                                                                                                   .claims = options.claims,
+                                                                                                   .clock = options.clock,
+                                                                                                   .wake = {},
+                                                                                                   .approvals = options.approvals,
+                                                                                                   .levels = options.levels,
+                                                                                                   .last = {},
+                                                                                                   .command_line = false});
         }
-        for (const std::string& line : asked) {
+        for (const std::string& message : asked) {
             std::vector<std::string> records;
-            connection->session->request(line, [&](std::string_view record) { records.emplace_back(record); });
+            state_->serve_request(*connection, message, [&](std::string_view record) { records.emplace_back(record); });
             ++served;
             std::scoped_lock lock(connection->mutex);
             for (std::string& record : records) connection->answered.push_back(std::move(record));
@@ -220,9 +756,73 @@ void Authority::close() {
 struct RemoteSession::State {
     std::optional<mlibs::http::Socket> socket;
     std::optional<noise::Transport> transport;
+    std::optional<crypto::SigningKey> identity;
     std::vector<std::uint8_t> binding;
+    openas::Actor actor{openas::Kind::agent, {}, {}};
+    std::uint64_t seq = 0;
+    std::string ended;  // why the authority ended the session, once it has
     std::chrono::milliseconds wait{5000};
 };
+
+namespace {
+
+// The channel to an authority: the WebSocket, the handshake (the identity's channel key, the authority's checked as
+// soon as it is shown, `shown` carried in the last message), then the authority's admission or refusal.
+std::expected<std::unique_ptr<RemoteSession::State>, std::string> open_channel(mcpplibs::os::net::endpoint at, std::string_view target, const crypto::SigningKey& identity,
+                                                                               const crypto::PublicKey& authority, std::string_view shown, std::chrono::milliseconds patience) {
+    const auto expected = noise::channel_key(authority);
+    if (!expected) return std::unexpected(std::format("the authority's key is no identity: {}", expected.error().text()));
+    auto connection = mcpplibs::os::net::connect(at);
+    if (!connection) return std::unexpected(std::format("no authority at {}: {}", at.to_string(), connection.error().message()));
+    auto socket = mlibs::http::Socket::connect(std::move(*connection), target, at.to_string(), patience);
+    if (!socket) return std::unexpected(std::format("the authority at {} did not take a WebSocket: {}", at.to_string(), socket.error()));
+    const noise::StaticKey channel = noise::StaticKey::from_identity(identity);
+    auto handshake = noise::Handshake::initiator(channel);
+    if (!handshake) return std::unexpected(std::string("a handshake could not begin"));
+    while (handshake->next() == noise::Handshake::Next::read || handshake->next() == noise::Handshake::Next::write) {
+        if (handshake->next() == noise::Handshake::Next::write) {
+            // What it shows goes in the last message, encrypted to the authority already checked.
+            auto message = handshake->remote_key() ? handshake->write(bytes_of(shown)) : handshake->write();
+            if (!message || !socket->send(text_of(*message), true)) return std::unexpected(std::string("the handshake could not be sent"));
+        } else {
+            auto message = receive_binary(*socket, patience);
+            if (!message) return std::unexpected(std::format("the handshake ended: {}", message.error()));
+            if (!handshake->read(bytes_of(*message))) return std::unexpected(std::string("the authority's handshake was not authentic"));
+            // The authority's key, as soon as it is shown: another one is not the authority meant.
+            if (const auto key = handshake->remote_key(); key && *key != *expected) {
+                (void)socket->close(1008, "not the authority expected");
+                return std::unexpected(std::string("the peer's key is not the authority's expected: the connection is ended"));
+            }
+        }
+    }
+    auto state = std::make_unique<RemoteSession::State>();
+    state->binding = handshake->hash();
+    auto transport = handshake->split();
+    if (!transport) return std::unexpected(std::string("the channel could not be made"));
+    // The authority's decision, the first message on the channel: admitted as an actor, or refused with why.
+    auto first = receive_binary(*socket, patience);
+    if (!first) return std::unexpected(std::format("the authority did not admit this identity: {}", first.error()));
+    auto opened = transport->open(bytes_of(*first));
+    if (!opened) return std::unexpected(std::string("the authority's admission was not authentic"));
+    auto said = mlibs::json::Document::parse(text_of(*opened), "admission");
+    if (!said) return std::unexpected(std::string("the authority's admission is no JSON"));
+    const auto kind = said->root()["kind"].text().value_or("");
+    if (kind == "refused") return std::unexpected(std::format("the authority refused this identity: {}", said->root()["text"].text().value_or("")));
+    if (kind != "admitted") return std::unexpected(std::format("the authority said `{}` where it admits or refuses", kind));
+    const std::string actor = said->root()["actor"].text().value_or("");
+    state->actor = openas::parse(actor).value_or(openas::Actor{openas::Kind::agent, actor, {}});
+    auto kept = crypto::SigningKey::from_seed(identity.seed().view());
+    if (!kept) return std::unexpected(kept.error().text());
+    state->identity.emplace(std::move(*kept));
+    state->transport.emplace(std::move(*transport));
+    state->socket.emplace(std::move(*socket));
+    state->wait = patience;
+    return state;
+}
+
+std::string shown_identity(const crypto::SigningKey& identity) { return std::format(R"({{"identity":{}}})", json_text(identity.public_key().hex())); }
+
+}  // namespace
 
 RemoteSession::RemoteSession(std::unique_ptr<State> state) : state_(std::move(state)) {}
 RemoteSession::~RemoteSession() {
@@ -232,73 +832,80 @@ RemoteSession::~RemoteSession() {
     }
 }
 
-std::expected<std::unique_ptr<RemoteSession>, std::string> RemoteSession::connect(mcpplibs::os::net::endpoint at, std::string_view target, const noise::StaticKey& key,
-                                                                                  const noise::Key& authority, std::chrono::milliseconds patience) {
-    auto connection = mcpplibs::os::net::connect(at);
-    if (!connection) return std::unexpected(std::format("no authority at {}: {}", at.to_string(), connection.error().message()));
-    auto socket = mlibs::http::Socket::connect(std::move(*connection), target, at.to_string(), patience);
-    if (!socket) return std::unexpected(std::format("the authority at {} did not take a WebSocket: {}", at.to_string(), socket.error()));
-    auto handshake = noise::Handshake::initiator(key);
-    if (!handshake) return std::unexpected(std::string("a handshake could not begin"));
-    while (handshake->next() == noise::Handshake::Next::read || handshake->next() == noise::Handshake::Next::write) {
-        if (handshake->next() == noise::Handshake::Next::write) {
-            auto message = handshake->write();
-            if (!message || !socket->send(text_of(*message), true)) return std::unexpected(std::string("the handshake could not be sent"));
-        } else {
-            auto message = receive_binary(*socket, patience);
-            if (!message) return std::unexpected(std::format("the handshake ended: {}", message.error()));
-            if (!handshake->read(bytes_of(*message))) return std::unexpected(std::string("the authority's handshake was not authentic"));
-            // The authority's key, as soon as it is shown: another one is not the authority meant.
-            if (const auto shown = handshake->remote_key(); shown && *shown != authority) {
-                (void)socket->close(1008, "not the authority expected");
-                return std::unexpected(std::string("the peer's key is not the authority's expected: the connection is ended"));
-            }
-        }
-    }
-    auto state = std::make_unique<State>();
-    state->binding = handshake->hash();
-    auto transport = handshake->split();
-    if (!transport) return std::unexpected(std::string("the channel could not be made"));
-    // The authority decides once the handshake is through: a refusal closes at once.
-    auto first = socket->receive(std::chrono::milliseconds(100));
-    if (first && !*first && socket->closed()) return std::unexpected(std::format("the authority refused this key: {}", socket->closed()->reason));
-    state->transport.emplace(std::move(*transport));
-    state->socket.emplace(std::move(*socket));
-    state->wait = patience;
-    if (first && *first) {
-        // Nothing is sent before a request: a message now is the authority's mistake.
-        return std::unexpected(std::string("the authority spoke before it was asked"));
-    }
-    return std::make_unique<RemoteSession>(std::move(state));
+std::expected<std::unique_ptr<RemoteSession>, std::string> RemoteSession::connect(mcpplibs::os::net::endpoint at, std::string_view target, const crypto::SigningKey& identity,
+                                                                                  const crypto::PublicKey& authority, std::chrono::milliseconds patience) {
+    auto state = open_channel(at, target, identity, authority, shown_identity(identity), patience);
+    if (!state) return std::unexpected(state.error());
+    return std::make_unique<RemoteSession>(std::move(*state));
 }
 
-void RemoteSession::request(std::string_view line, const Reply& reply) {
-    const auto fail = [&](std::string_view why) {
+std::expected<std::unique_ptr<RemoteSession>, std::string> RemoteSession::join(const Invitation& invitation, const crypto::SigningKey& identity, std::string_view code,
+                                                                               std::chrono::milliseconds patience) {
+    const auto at = mcpplibs::os::net::endpoint::parse(invitation.at);
+    if (!at) return std::unexpected(std::format("the invitation's address `{}` is no `host:port`", invitation.at));
+    std::string shown = std::format(R"({{"identity":{},"invitation":{})", json_text(identity.public_key().hex()), invitation.json());
+    if (!code.empty()) shown += std::format(R"(,"code":{})", json_text(code));
+    shown += "}";
+    auto state = open_channel(*at, invitation.target, identity, invitation.authority, shown, patience);
+    if (!state) return std::unexpected(state.error());
+    return std::make_unique<RemoteSession>(std::move(*state));
+}
+
+Sealed RemoteSession::seal(std::string_view line) {
+    Sealed sealed{.seq = ++state_->seq, .line = canonical(line), .signature = {}};
+    sealed.signature = state_->identity->sign(signed_bytes(state_->binding, sealed.seq, mlibs::hash::sha256(sealed.line)));
+    return sealed;
+}
+
+void RemoteSession::request(std::string_view line, const Reply& reply) { send(seal(line), reply); }
+
+void RemoteSession::send(const Sealed& sealed, const Reply& reply) {
+    const auto fail = [&](std::string_view code, std::string_view why) {
         if (!reply) return;
-        reply(std::format(R"({{"kind":"error","code":"unavailable","text":{}}})", json_text(why)));
+        reply(std::format(R"({{"kind":"error","code":{},"text":{}}})", json_text(code), json_text(why)));
         reply(R"({"kind":"result","exitCode":1})");
     };
-    if (!state_->socket || !state_->transport) return fail("the session with the authority is closed");
-    auto sealed = state_->transport->seal(bytes_of(line));
-    if (!sealed || !state_->socket->send(text_of(*sealed), true)) return fail("the request could not be sent to the authority");
+    if (!state_->socket || !state_->transport) return fail("unavailable", "the session with the authority is closed");
+    // What the authority said while nothing was asked: a session it ended (a revocation) is refused as it said.
+    while (state_->ended.empty()) {
+        auto got = state_->socket->receive(std::chrono::milliseconds(0));
+        if (!got || !*got) break;
+        auto opened = state_->transport->open(bytes_of((*got)->data));
+        if (!opened) break;
+        if (const std::string_view record = text_of(*opened); record.starts_with(R"({"kind":"closed")")) {
+            auto said = mlibs::json::Document::parse(record, "closed");
+            state_->ended = said ? said->root()["text"].text().value_or("the authority ended the session") : std::string("the authority ended the session");
+        }
+    }
+    if (!state_->ended.empty()) return fail("refused", state_->ended);
+    const std::string message = std::format(R"({{"seq":{},"line":{},"signature":{}}})", sealed.seq, json_text(sealed.line), json_text(sealed.signature.hex()));
+    auto encrypted = state_->transport->seal(bytes_of(message));
+    if (!encrypted || !state_->socket->send(text_of(*encrypted), true)) return fail("unavailable", "the request could not be sent to the authority");
     // The answer's records, until its result: the authority answers when its owner polls.
     const auto deadline = std::chrono::steady_clock::now() + std::max(state_->wait, std::chrono::milliseconds(30000));
     while (std::chrono::steady_clock::now() < deadline) {
         auto got = state_->socket->receive(std::chrono::milliseconds(50));
-        if (!got) return fail(std::format("the connection to the authority was lost: {}", got.error()));
+        if (!got) return fail("unavailable", std::format("the connection to the authority was lost: {}", got.error()));
         if (!*got) {
-            if (const auto closed = state_->socket->closed()) return fail(std::format("the authority closed the session: {}", closed->reason));
+            if (const auto closed = state_->socket->closed()) return fail("unavailable", std::format("the authority closed the session: {}", closed->reason));
             continue;
         }
         auto opened = state_->transport->open(bytes_of((*got)->data));
-        if (!opened) return fail("an answer was not authentic");
+        if (!opened) return fail("unavailable", "an answer was not authentic");
         const std::string_view record = text_of(*opened);
+        // The authority ended the session (a revocation): said once, and every request after it refused the same.
+        if (record.starts_with(R"({"kind":"closed")")) {
+            auto said = mlibs::json::Document::parse(record, "closed");
+            state_->ended = said ? said->root()["text"].text().value_or("the authority ended the session") : std::string("the authority ended the session");
+            return fail("refused", state_->ended);
+        }
         if (reply) reply(record);
         if (ends_answer(record)) return;
     }
-    fail("the authority did not answer in time");
+    fail("unavailable", "the authority did not answer in time");
 }
 
 const std::vector<std::uint8_t>& RemoteSession::binding() const noexcept { return state_->binding; }
+const openas::Actor& RemoteSession::actor() const noexcept { return state_->actor; }
 
 }  // namespace meng::agent::remote

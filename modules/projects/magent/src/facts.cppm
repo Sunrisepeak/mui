@@ -34,6 +34,8 @@ struct Fact {
     std::string    at;           // where the subject's own record has the change (Subject::recorded): a JSON object, or empty
     std::string    basis;        // why it ran, asked first or was refused: the layer, the grant, or the cap and the mode
                                  // (Access::decide_with_basis; empty where no one decides)
+    std::string    seal;         // a remote participant's signature of the request (meng.agent.remote, MK4): a JSON object
+                                 // {"by","seq","binding","signature"} the authority checked; empty: none
 };
 
 // A fact as a line a person reads: "agent:ada matter.place → done", "agent matter.heat → invalid-argument: …".

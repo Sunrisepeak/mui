@@ -1,43 +1,97 @@
-// meng.agent.remote (the feature `remote`; the plan's MK3, the design 2026-12-21 §4.8) — a session with a workspace's
-// authority over the network. The authority is the server: a WebSocket (mlibs.http) whose binary messages are a
-// Noise channel (`Noise_XX_25519_ChaChaPoly_SHA256`, mlibs.crypto.noise). The two parties authenticate each other by
-// their static keys, so neither the channel's secrecy nor its authenticity rests on certificates. The authority admits
-// a peer by its key: the key says who the participant is (an actor) and under which layer its session works (an
-// invitation's grant, `control::restrictions_of`). A participant whose key is not admitted is refused when the
-// handshake ends. A participant that finds another key where it expected the authority's ends the connection.
+// meng.agent.remote (the feature `remote`; the plan's MK3 and MK4, the design 2026-12-21 §4.8) — a session with a
+// workspace's authority over the network. The authority is the server: a WebSocket (mlibs.http) whose binary messages
+// are a Noise channel (`Noise_XX_25519_ChaChaPoly_SHA256`, mlibs.crypto.noise). Every party's identity is an Ed25519
+// key (mlibs.crypto) and its channel key is the one that identity converts to, so the key that signs is the party of
+// the channel and neither secrecy nor authenticity rests on certificates.
 //
-// What a participant asks is a request as a local session takes it. The authority serves it at its owner's safe
-// point (`Authority::poll`) through the participant's session — decided, recorded under the participant's actor, its
-// changes in the books every session shares — and sends the answer's records back over the channel.
+// Who may join. The authority admits a participant by its identity: a key it knows (`admit`), or an invitation — a
+// grant the authority signed, with its key and where it listens, for one key or for whoever holds its one-time code
+// (bound to the first key that uses it). The admission decides the actor the participant's requests are decided and
+// recorded as, and the layer its session works under (`control::restrictions_of` of the grant). A key not admitted, a
+// forged, ended, withdrawn or used invitation, and a revoked key are refused when the handshake ends, with the way
+// out. A participant that finds another key where it expected the authority's ends the connection.
 //
-//     auto authority = remote::Authority::start({&world}, {.key = authority_key, .admit = admit, .access = access});
-//     auto session = remote::RemoteSession::connect((*authority)->local(), "/agent", my_key, authority_key.public_key());
+// What a participant asks. Each request is signed over the handshake's hash, a number that rises by one in the
+// session and the request's SHA-256, so a request sent again, or in another session, is refused; the authority serves
+// it at its owner's safe point (`Authority::poll`) through the participant's session, and the facts it makes keep the
+// signature (`Fact::seal`), which `verify` checks from the book alone.
+//
+// The workspace's owner. The policy's owner is a key (the one that made the workspace; the authority's own by
+// default). The authority's own operations — `authority.invite`, `authority.revoke`, `authority.policy.set` — run for
+// the owner, for the authority's host, and for a participant whose grant names them; a revocation closes the revoked
+// participant's sessions at once. Each is a fact, signed when a participant asked it.
+//
+//     auto authority = remote::Authority::start({&world}, {.identity = std::move(mine), .access = access});
+//     auto invited = (*authority)->invite(*openas::parse_grant("agent:ada=reversible@design.*"));
+//     auto session = remote::RemoteSession::join(invited->invitation, ada_identity, invited->code);
 //     (*session)->request(R"({"op":"subjects"})", print);     // answered once the owner polls
 export module meng.agent.remote;
 
 import std;
 export import meng.agent;
 export import meng.agent.control;
-export import mlibs.crypto.noise;
+export import mlibs.crypto;
+export import :catalog;
 import mcpplibs.os;
 
 export namespace meng::agent::remote {
 
-// Who a peer is, by its key: the actor its requests are decided and recorded as, and the layer its session works
-// under (none: the access's policy alone).
+// Who a peer is: the actor its requests are decided and recorded as, and the layer its session works under (none:
+// the access's policy alone).
 struct Participant {
     openas::Actor actor{openas::Kind::agent, {}, {}};
     control::Restrictions restrictions;
 };
 
+// A grant the authority signed (`invitation@1`): what it lets — its actor, operations, places, end and budget — the
+// authority's identity and where it listens, and for whom: one key, or whoever holds its one-time code.
+struct Invitation {
+    std::string number;                            // 16 random bytes as hex: what a revocation and a code's binding name
+    mlibs::crypto::PublicKey authority;            // what a joiner checks the authority's handshake against
+    std::string at;                                // `host:port`
+    std::string target = "/agent";
+    openas::Grant grant;
+    std::optional<mlibs::crypto::PublicKey> to;    // for this key alone
+    std::string code;                              // the code's SHA-256 (hex): for whoever holds it, until it is used
+    mlibs::crypto::Signature signature;            // the authority's, over `signed_text`
+
+    // What the authority signs: every member above but the signature, a line each, in that order.
+    [[nodiscard]] std::string signed_text() const;
+    // `{"$format":"invitation@1","invitation":{…}}`: the same invitation, the same bytes.
+    [[nodiscard]] std::string json() const;
+};
+// An invitation from its JSON, or what is wrong with it. Its signature is checked where it is used.
+[[nodiscard]] std::expected<Invitation, std::string> read_invitation(std::string_view json);
+
+// What an authority has decided about keys, which its host keeps across runs (`trust@1`): the key each invitation's
+// code was bound to, the keys revoked, the invitations withdrawn.
+struct Trust {
+    std::map<std::string, mlibs::crypto::PublicKey, std::less<>> bound;
+    std::vector<mlibs::crypto::PublicKey> revoked;
+    std::vector<std::string> withdrawn;
+    [[nodiscard]] std::string json() const;
+};
+[[nodiscard]] std::expected<Trust, std::string> read_trust(std::string_view json);
+
+// The key a fact's seal names, when its signature is that key's over the request the fact keeps; why not otherwise
+// (no seal, a request rewritten after it was signed, a signature that does not verify).
+[[nodiscard]] std::expected<mlibs::crypto::PublicKey, std::string> verify(const Fact& fact);
+
 struct AuthorityOptions {
-    // The authority's static key: what a participant checks it is talking to.
-    mlibs::crypto::noise::StaticKey key = mlibs::crypto::noise::StaticKey::generate();
+    // The authority's identity: what invitations are signed with and what a participant checks it is talking to.
+    mlibs::crypto::SigningKey identity = mlibs::crypto::SigningKey::generate();
+    // The workspace policy's owner (the key that made the workspace). None: the authority's identity.
+    std::optional<mlibs::crypto::PublicKey> owner;
     // Where it listens: the loopback by default; `any_v4` for other machines. Port 0: the system's choice.
     mcpplibs::os::net::endpoint at{mcpplibs::os::net::address::loopback_v4(), 0};
     std::string target = "/agent";
-    // Who a peer's key is. None: refused when the handshake ends, with why (the connection closed 1008).
-    std::function<std::expected<Participant, std::string>(const mlibs::crypto::noise::Key& peer)> admit;
+    // Where participants reach it, as its invitations say (`host:port`): none, where it listens — give the address
+    // others reach when it listens on `any_v4` or behind a translation.
+    std::string address;
+    // Who a key it knows is (asked on a connection's thread). None, or an error: only invitations admit.
+    std::function<std::expected<Participant, std::string>(const mlibs::crypto::PublicKey& identity)> admit;
+    // What it decided before (its host's record of the last run).
+    Trust trust;
     // The access every request is decided by and the books it shares with the owner's local sessions.
     std::shared_ptr<control::Access> access;
     std::shared_ptr<Facts> facts;
@@ -50,6 +104,12 @@ struct AuthorityOptions {
     std::chrono::milliseconds wait{5000};
 };
 
+// An invitation made, with its code when it is for whoever holds one (shown here once; the authority keeps its hash).
+struct Invited {
+    Invitation invitation;
+    std::string code;
+};
+
 class Authority {
 public:
     [[nodiscard]] static std::expected<std::unique_ptr<Authority>, std::string> start(std::vector<Subject*> subjects, AuthorityOptions options);
@@ -59,8 +119,16 @@ public:
 
     // Where it listens (the port the system chose).
     [[nodiscard]] mcpplibs::os::net::endpoint local() const;
-    // The authority's public key: what a participant expects.
-    [[nodiscard]] const mlibs::crypto::noise::Key& public_key() const noexcept;
+    // The authority's identity: what a participant expects.
+    [[nodiscard]] const mlibs::crypto::PublicKey& public_key() const noexcept;
+    // Its own subject, `authority` (meng.agent.authority@1): who is here, invitations, revocations and the policy, for
+    // the host's local sessions too. Participants reach it already.
+    [[nodiscard]] Subject& subject() noexcept;
+    // An invitation for `grant`, signed: for `to`, or (none) for whoever holds the code it makes. Error: the grant
+    // names no actor.
+    [[nodiscard]] std::expected<Invited, std::string> invite(openas::Grant grant, std::optional<mlibs::crypto::PublicKey> to = std::nullopt);
+    // What it has decided about keys now: what its host keeps.
+    [[nodiscard]] Trust trust() const;
     // What the participants asked, served at the owner's safe point through each one's session; the requests served.
     std::size_t poll();
     // Participants connected now.
@@ -74,21 +142,40 @@ private:
     std::unique_ptr<State> state_;
 };
 
+// A request as a participant signs it: its number in the session, its line (as JSON writes it), the signature over
+// the handshake's hash, the number and the line's SHA-256.
+struct Sealed {
+    std::uint64_t seq = 0;
+    std::string line;
+    mlibs::crypto::Signature signature;
+};
+
 // A session with an authority over the network, the same as a local one: what `request` sends is answered by the
-// authority's subjects (when its owner polls), as the participant this key is. `request` waits for the answer's result.
+// authority's subjects (when its owner polls), as the participant this identity is. `request` waits for the result.
 class RemoteSession final : public Session {
 public:
-    // The channel made: the WebSocket at `at` and `target`, then the handshake as the initiator. Error: no connection,
-    // another key where `authority` was expected, or the authority refused this key (its reason).
+    // The channel made: the WebSocket at `at` and `target`, then the handshake as the initiator, then the authority's
+    // admission. Error: no connection, another key where `authority` was expected, or the authority refused this
+    // identity (its reason and the way out).
     [[nodiscard]] static std::expected<std::unique_ptr<RemoteSession>, std::string>
-    connect(mcpplibs::os::net::endpoint at, std::string_view target, const mlibs::crypto::noise::StaticKey& key, const mlibs::crypto::noise::Key& authority,
+    connect(mcpplibs::os::net::endpoint at, std::string_view target, const mlibs::crypto::SigningKey& identity, const mlibs::crypto::PublicKey& authority,
             std::chrono::milliseconds patience = std::chrono::milliseconds(5000));
+    // The same on an invitation: where it says, to the authority it names, shown in the handshake with `code` when it
+    // is for whoever holds one.
+    [[nodiscard]] static std::expected<std::unique_ptr<RemoteSession>, std::string>
+    join(const Invitation& invitation, const mlibs::crypto::SigningKey& identity, std::string_view code = {},
+         std::chrono::milliseconds patience = std::chrono::milliseconds(5000));
     ~RemoteSession() override;
-    // One request; each record of its answer given to `reply` as it arrives, the result last. A connection lost ends it
-    // with an error record (`unavailable`) and a result of exit code 1.
+    // One request, signed; each record of its answer given to `reply` as it arrives, the result last. A connection
+    // lost ends it with an error record (`unavailable`) and a result of exit code 1.
     void request(std::string_view line, const Reply& reply) override;
-    // The handshake's hash: the same on both sides, what a signature binds a request to (MK4).
+    // L3: the next request signed, without sending it; and a signed request sent as it is.
+    [[nodiscard]] Sealed seal(std::string_view line);
+    void send(const Sealed& sealed, const Reply& reply);
+    // The handshake's hash: the same on both sides, what every signature binds a request to.
     [[nodiscard]] const std::vector<std::uint8_t>& binding() const noexcept;
+    // The actor the authority admitted this identity as.
+    [[nodiscard]] const openas::Actor& actor() const noexcept;
 
     struct State;
     explicit RemoteSession(std::unique_ptr<State> state);

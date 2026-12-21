@@ -39,7 +39,8 @@ remote = { sources = ["src/remote/*.cppm", "src/remote/*.cpp"] }
 nlohmann.json = "3.12.0"
 
 # A session with a workspace's authority over the network (meng.agent.remote): a WebSocket whose
-# messages are a Noise XX channel (the plan's MK3).
+# messages are a Noise XX channel keyed by Ed25519 identities; invitations, signed requests, revocation
+# (the plan's MK3, MK4).
 [feature-deps.remote]
 mlibs.http = { path = "../../base/http" }
 mlibs.crypto = { path = "../../base/crypto", features = ["noise"] }
@@ -63,4 +64,4 @@ mcpplibs.mtest = "0.11.6"
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major
 # version, and the define module a data module imports each from (none: only tools write it).
 [package.metadata.openmui.xdef]
-kinds = { endpoint = 1, replay = 1, session = 1 }
+kinds = { endpoint = 1, invitation = 1, replay = 1, session = 1, trust = 1 }

@@ -258,6 +258,11 @@ void Access::set_clock(std::function<std::chrono::sys_seconds()> clock) {
     std::scoped_lock lock(mutex_);
     clock_ = std::move(clock);
 }
+std::chrono::sys_seconds Access::now() const {
+    std::scoped_lock lock(mutex_);
+    return now_locked();
+}
+
 std::chrono::sys_seconds Access::now_locked() const {
     return clock_ ? clock_() : std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
 }

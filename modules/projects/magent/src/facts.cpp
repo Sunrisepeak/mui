@@ -24,6 +24,7 @@ std::string json_of(const Fact& fact) {
     if (!fact.text.empty()) out += std::format(",\"text\":{}", json_text(fact.text));
     if (!fact.at.empty()) out += std::format(",\"at\":{}", fact.at);
     if (!fact.basis.empty()) out += std::format(",\"basis\":{}", json_text(fact.basis));
+    if (!fact.seal.empty()) out += std::format(",\"seal\":{}", fact.seal);
     return out + std::format(",\"request\":{}}}", fact.request.empty() ? std::string_view("null") : std::string_view(fact.request));
 }
 
@@ -47,7 +48,8 @@ std::shared_ptr<Facts> Facts::kept_in(std::filesystem::path file, std::size_t ca
                   .text = root["text"].text().value_or(""),
                   .request = root["request"].is_null() ? std::string() : root["request"].dump(),
                   .at = root["at"] ? root["at"].dump() : std::string(),
-                  .basis = root["basis"].text().value_or("")};
+                  .basis = root["basis"].text().value_or(""),
+                  .seal = root["seal"] ? root["seal"].dump() : std::string()};
         book->last_ = std::max(book->last_, fact.id);
         if (capacity == 0) continue;
         if (book->kept_.size() >= capacity) book->kept_.pop_front();

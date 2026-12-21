@@ -326,6 +326,12 @@ std::string SubjectSession::ways_to_places(std::string_view subject) const {
     return out + std::format("{}{}]", out.size() > 1 ? "," : "", way_out(std::format("what `{}` is", subject), describing_subject(subject)));
 }
 
+void SubjectSession::request(std::string_view line, std::string_view seal, const Reply& reply) {
+    seal_ = std::string(seal);
+    request(line, reply);
+    seal_.clear();
+}
+
 void SubjectSession::request(std::string_view line, const Reply& reply) {
     if (!last_) last_ = std::make_shared<std::string>();
     // What this answers is what the next request may take a value from.
@@ -423,7 +429,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         if (others > 0)
             options_.facts->record({.id = 0, .subject = subject.value_or(""), .operation = "log", .effect = openas::Effect::read, .actor = options_.actor, .outcome = "done",
                                     .text = std::format("read {} facts of others{}", others, whose.empty() ? std::string() : std::format(" ({})", whose)),
-                                    .request = std::string(line), .at = {}, .basis = {}});
+                                    .request = std::string(line), .at = {}, .basis = {}, .seal = seal_});
         return;
     }
     // `changes`, `undo`: the book of changes, by address; a participant's own last change taken back.
@@ -535,7 +541,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         }
         if (!named && count > 1) designed = nullptr;
         answer.ended([facts = options_.facts, fact = Fact{.id = 0, .subject = designed ? std::string(designed->name()) : std::string(), .operation = request.op,
-                                                          .effect = openas::Effect::read, .actor = options_.actor, .outcome = {}, .text = {}, .request = std::string(line)}](
+                                                          .effect = openas::Effect::read, .actor = options_.actor, .outcome = {}, .text = {}, .request = std::string(line), .at = {}, .basis = {}, .seal = seal_}](
                          std::string_view code, std::string_view text) mutable {
             if (code.empty()) return;  // a reading is on record when it failed
             fact.outcome = std::string(code);
@@ -602,7 +608,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         answer.fact(number);
         answer.fail(code, text, exit_code, next);
         options_.facts->record({.id = number, .subject = subject ? std::string(subject->name()) : std::string(), .operation = request.op, .effect = effect, .actor = options_.actor,
-                                .outcome = std::string(code), .text = text, .request = std::string(line), .at = {}, .basis = basis});
+                                .outcome = std::string(code), .text = text, .request = std::string(line), .at = {}, .basis = basis, .seal = seal_});
     };
     if (!found) {
         // A carried subject's: run nothing; answer the command that reaches it, and the operation described.
@@ -616,7 +622,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                     answer.error(openas::error_code::not_found, text, ways({way_out(std::format("what `{}` takes and answers", request.op), describing(request.op))}), command);
                     answer.result(openas::exit_code::failed);
                     options_.facts->record({.id = number, .subject = std::string(carried->name()), .operation = request.op, .effect = entry.operation.effect, .actor = options_.actor,
-                                            .outcome = std::string(openas::error_code::not_found), .text = text, .request = std::string(line)});
+                                            .outcome = std::string(openas::error_code::not_found), .text = text, .request = std::string(line), .at = {}, .basis = {}, .seal = seal_});
                     return;
                 }
         fail(openas::Effect::read, openas::error_code::not_found, std::format("no subject here has an operation `{}` (ask `subjects`, then `describe` one)", request.op),
@@ -799,7 +805,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     answer.fact(number);
     answer.ended([facts = options_.facts, changes, subject, book = options_.changes, noted = answer.noted(), reverting = reverting_, pending = open_,
                   fact = Fact{.id = number, .subject = std::string(subject->name()), .operation = decided.op, .effect = found->operation.effect, .actor = decided.actor, .outcome = {},
-                              .text = {}, .request = std::string(line), .at = {}, .basis = basis}](std::string_view code, std::string_view text) mutable {
+                              .text = {}, .request = std::string(line), .at = {}, .basis = basis, .seal = seal_}](std::string_view code, std::string_view text) mutable {
         // What it changed, by address: held back in a transaction under way, else published as one batch.
         if (code.empty() && !noted->changes.empty()) {
             std::vector<Delta> batch;
@@ -1007,7 +1013,7 @@ void SubjectSession::approvals_request(const Request& request, Answer& answer) {
     // On record: who answered, for whom, and — an approver — by which approval, its chain of delegation written out.
     options_.facts->record({.id = 0, .subject = answered->subject, .operation = "approve", .effect = openas::Effect::read, .actor = answering, .outcome = "done",
                             .text = std::format("answered approval {} ({}'s `{}`): {}", answered->id, openas::short_form(answered->actor), answered->operation, said),
-                            .request = request.document->root().dump(), .at = {}, .basis = approver ? approver->basis : std::string("a person's answer")});
+                            .request = request.document->root().dump(), .at = {}, .basis = approver ? approver->basis : std::string("a person's answer"), .seal = seal_});
     answer.data(json_of(*answered));
     answer.result();
 }

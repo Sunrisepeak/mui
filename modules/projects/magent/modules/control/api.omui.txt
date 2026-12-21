@@ -94,6 +94,7 @@ namespace meng::agent::control {
     [[nodiscard]] std::vector<openas::Grant> grants() const;
     [[nodiscard]] std::vector<Given> given() const;
     void set_clock(std::function<std::chrono::sys_seconds()> clock);
+    [[nodiscard]] std::chrono::sys_seconds now() const;
     [[nodiscard]] openas::Decision decide(std::string_view name, openas::Effect effect, bool person, const openas::Actor& actor, const Session* session = nullptr, std::string_view operation = {…}, std::optional<std::string_view> place = std::nullopt) const;
     struct Decided {
       openas::Decision decision = openas::Decision::refuse;

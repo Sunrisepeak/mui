@@ -263,6 +263,68 @@ UTest cases{"hanim machine", [] {
         }();
     };
 
+    "conditions as text, a batch, an internal transition (CV1.3): the same run, one change, the layers left alone"_test = [] {
+        // One machine written twice: its conditions structured, and as text.
+        constexpr std::string_view head = R"json({ "$format": "machine@1", "machine": {
+  "inputs": [{ "name": "hovered", "type": "boolean" }, { "name": "speed", "type": "number" }],
+  "events": ["tap"],
+  "states": [{ "name": "idle", "play": { "source": "rest" } }, { "name": "run", "play": { "source": "run", "length": 1 } }],)json";
+        const auto structured = hm::read(std::string(head) + R"json(
+  "transitions": [{ "from": "idle", "to": "run", "when": { "all": [{ "input": "hovered", "is": true }, { "input": "speed", ">": 2 }] }, "fade": 0.25 },
+                  { "from": "run", "to": "idle", "when": { "input": "speed", "<=": 2 } },
+                  { "from": "run", "on": "tap" }] } })json", "structured.machine.xdef.json");
+        const auto text = hm::read(std::string(head) + R"json(
+  "transitions": [{ "from": "idle", "to": "run", "when": "hovered && speed > 2", "fade": 0.25 },
+                  { "from": "run", "to": "idle", "when": "speed <= 2" },
+                  { "from": "run", "on": "tap" }] } })json", "text.machine.xdef.json");
+        expect(fatal(structured.has_value() && text.has_value())) << (structured ? (text ? "" : text.error().text()) : structured.error().text());
+        auto one = hm::Machine::start(structured->description), two = hm::Machine::start(text->description);
+        expect(fatal(one.has_value() && two.has_value()));
+        const sc::Chart& chart = text->description->chart;
+        const sc::InputId hovered = *chart.input("hovered"), speed = *chart.input("speed");
+        const sc::StateId run = *chart.state("run");
+        // Hovered and fast in one batch on one machine, one write after the other on the twin: the same run, the
+        // batch one change of the recording (its writes and its commit at one instant).
+        const std::array<sc::Write, 2> both{sc::Write{hovered, 1}, sc::Write{speed, 3}};
+        one->advance(seconds{0.5});
+        two->advance(seconds{0.5});
+        expect(one->apply(both).has_value());
+        expect(two->set(hovered, 1).has_value() && two->set(speed, 3).has_value());
+        expect(one->run().active(run) && two->run().active(run));
+        expect(eq(one->digest(), two->digest())) << "the batch takes what the two writes take, at the same instant";
+        // Mid-fade, the event answered by the internal transition: nothing exited or entered, the fade goes on.
+        one->advance(seconds{0.1});
+        const auto before = one->head();
+        expect(fatal(before.has_value()));
+        expect(before->progress < 1);
+        expect(one->send(*chart.event("tap")).has_value());
+        const auto after = one->head();
+        expect(fatal(after.has_value()));
+        expect(after->state == run && after->at == before->at && after->progress == before->progress) << "an internal transition hands nothing over";
+        expect(one->run().entered(run) == sc::flicks(0.5)) << "nor re-enters its state";
+        // Sought back and forth through the batch and the event: the same bits.
+        const std::uint64_t now = one->digest();
+        expect(one->seek(seconds{0.2}).has_value() && !one->run().active(run));
+        expect(one->seek(seconds{0.6}).has_value() && eq(one->digest(), now));
+        // A chain that never settles (a ⇄ b while `spin` holds) takes more steps than the effects kept: the layer
+        // follows the run, its newest entry the state the run stopped in.
+        sc::Builder b;
+        const auto spin = b.boolean("spin");
+        const auto a = b.state("a"), other = b.state("b");
+        b.transition({.from = a, .to = other, .when = sc::Condition::is(spin)});
+        b.transition({.from = other, .to = a, .when = sc::Condition::is(spin)});
+        auto spinning = std::make_shared<hm::Description>();
+        auto built = b.build();
+        expect(fatal(built.has_value()));
+        spinning->chart = std::move(*built);
+        auto looped = hm::Machine::start(spinning);
+        expect(fatal(looped.has_value()));
+        expect(looped->set(spin, 1).has_value() && looped->run().stalled());
+        const auto stopped = looped->head();
+        expect(fatal(stopped.has_value()));
+        expect(looped->run().active(stopped->state)) << "the layer's newest entry is the state the run is in";
+    };
+
     "a machine document that does not read: each problem at its pointer, with its way out"_test = [] {
         const auto problem = [](std::string_view text) {
             const auto file = hm::read(text, "x.machine.xdef.json");

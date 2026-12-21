@@ -1454,6 +1454,7 @@ namespace hanim::machine {
     std::expected<void, sc::Error> set(sc::InputId input, double value);
     std::expected<void, sc::Error> fire(sc::InputId trigger);
     std::expected<void, sc::Error> send(sc::EventId event);
+    std::expected<void, sc::Error> apply(std::span<const sc::Write> writes, std::optional<sc::EventId> event = std::nullopt);
     void advance(seconds by);
     void advance_to(sc::Flicks to);
     std::expected<void, sc::Error> seek(seconds at);

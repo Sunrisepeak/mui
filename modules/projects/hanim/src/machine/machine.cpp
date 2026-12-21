@@ -12,45 +12,9 @@ constexpr std::size_t mark_every = 32;  // writes between two marks (a mark: the
 
 bool finite(seconds value) { return std::isfinite(value.count()); }
 
-// The child of `parent` that holds `state` (`state` strictly below `parent`).
-sc::StateId child_toward(const sc::Chart& chart, sc::StateId parent, sc::StateId state) {
-    sc::StateId at = state;
-    while (chart.parent(at) != parent) at = chart.parent(at);
-    return at;
-}
-
-// Whether `state` is active once the transition is taken, for a state below the transition's domain (all of which
-// it exits): on the target's path, on the target's default descent, or in a region a parallel state on the path
-// enters by default (SCXML's entry set).
-bool entered_by(const sc::Chart& chart, std::size_t transition, sc::StateId state) {
-    const sc::StateId target = chart.transitions()[transition].to;
-    if (chart.within(target, state)) return true;  // on the path from the domain down to the target
-    // The nearest ancestor of `state` (itself included) the entry reaches: from there down, defaults only.
-    sc::StateId below = state;
-    sc::StateId at = chart.parent(state);
-    while (true) {
-        if (chart.within(target, at)) {
-            // `at` is on the path (or is the target): its child `below` is entered when `at` is the target or below
-            // it by default, or when `at` is parallel (every region).
-            if (at == target) {
-                if (chart.kind(at) == sc::StateKind::compound && chart.initial(at) != below) return false;
-                break;
-            }
-            if (chart.kind(at) != sc::StateKind::parallel) return false;  // a compound's one child on the path is not this
-            break;
-        }
-        if (at == sc::root) return false;
-        below = at;
-        at = chart.parent(at);
-    }
-    // From `below` down to `state`: each compound's initial child, every child of a parallel state.
-    for (sc::StateId step = state; step != below;) {
-        const sc::StateId parent = chart.parent(step);
-        if (chart.kind(parent) == sc::StateKind::compound && chart.initial(parent) != step) return false;
-        step = parent;
-    }
-    return true;
-}
+// What a machine's run keeps between two frames: the transitions taken (a trial's spans, a host's last move) and
+// their effects (the layers' entries), room for a seek forward over many writes and dwells.
+constexpr sc::RunOptions run_options{.taken = 256, .effects = 1024};
 
 // Whether an ease only rises over [0, 1] (sampled finely; the curves that overshoot or step back fail it).
 bool monotone(const Ease& ease) {
@@ -125,7 +89,7 @@ std::expected<Machine, Error> Machine::start(std::shared_ptr<const Description> 
 }
 
 Machine::Machine(std::shared_ptr<const Description> description, sc::Retention retention, bool seekable)
-    : description_(std::move(description)), recording_(description_->chart, retention), seekable_(seekable) {
+    : description_(std::move(description)), recording_(description_->chart, retention, 0, run_options), seekable_(seekable) {
     if (description_->layers.empty()) layers_.push_back({.state = sc::root});
     for (const sc::StateId layer : description_->layers) layers_.push_back({.state = layer});
     sources_.reserve(layers_.size() * most);
@@ -153,7 +117,7 @@ std::expected<Machine, Error> Machine::resume(std::shared_ptr<const Description>
     if (auto checked = check(*description); !checked) return std::unexpected(std::move(checked.error()));
     const std::size_t layers = std::max<std::size_t>(1, description->layers.size());
     if (image.layers.size() != layers) return std::unexpected(Error{Errc::table, std::format("an image of {} layers for a description of {}", image.layers.size(), layers)});
-    sc::Run from(description->chart, image.now);
+    sc::Run from(description->chart, image.now, run_options);
     if (image.run.now != image.now || !from.restore(image.run)) return std::unexpected(Error{Errc::table, "an image of another chart's tables"});
     for (const auto& entries : image.layers)
         for (const Fade& fade : entries)
@@ -184,7 +148,8 @@ sc::Flicks Machine::fade_of(const Blend& blend, sc::Flicks at) const noexcept {
         const auto changes = recording_.changes();
         std::optional<double> given;
         for (std::size_t index = changes.size(); index-- > 0;)
-            if (changes[index].kind == sc::Change::Kind::set && changes[index].index == blend.fade_input->index && changes[index].at <= at) {
+            if ((changes[index].kind == sc::Change::Kind::set || changes[index].kind == sc::Change::Kind::stage) && changes[index].index == blend.fade_input->index &&
+                changes[index].at <= at) {
                 given = changes[index].value;
                 break;
             }
@@ -212,44 +177,95 @@ double Machine::progress(const Entry& entry, sc::Flicks at) const noexcept {
     return std::clamp(static_cast<double>(at - entry.at) / static_cast<double>(entry.fade), 0.0, 1.0);
 }
 
-void Machine::take(std::span<const sc::Taken> taken) {
+void Machine::hand(Layer& layer, sc::StateId child, sc::Flicks at, const Blend& blend) {
+    if (layer.count == 0) {  // entered from outside: nothing to fade from
+        layer.entries[0] = {.state = child, .at = at};
+        layer.count = 1;
+        return;
+    }
+    // The entries a finished fade has covered go; a full layer lets its oldest go.
+    std::size_t keep_from = 0;
+    for (std::size_t index = layer.count; index-- > 1;)
+        if (progress(layer.entries[index], at) >= 1) {
+            keep_from = index;
+            break;
+        }
+    if (layer.count - keep_from == most) ++keep_from;
+    std::copy(layer.entries.begin() + static_cast<std::ptrdiff_t>(keep_from), layer.entries.begin() + layer.count, layer.entries.begin());
+    layer.count = static_cast<std::uint8_t>(layer.count - keep_from);
+    const sc::Flicks fade = fade_of(blend, at);
+    layer.entries[layer.count++] = {.state = child, .at = at, .fade = fade, .ease = blend.ease};
+    if (fade <= 0) {  // a cut: the new entry alone
+        layer.entries[0] = layer.entries[layer.count - 1];
+        layer.count = 1;
+    }
+}
+
+void Machine::take(std::span<const sc::Effect> effects) {
+    // The run's effects, a step at a time in SCXML's order — its exits, its transitions, its entries. A layer whose
+    // state a step exits and does not enter again is left empty; a child of a layer's state the step enters is the
+    // layer's new entry, handed over by the step's transition whose domain holds it. The kernel says what is exited and
+    // entered; nothing here works it out again.
     const Description& description = *description_;
     const sc::Chart& chart = description.chart;
-    for (const sc::Taken& one : taken) {
-        const sc::StateId domain = chart.domain(one.transition);
-        const sc::StateId target = chart.transitions()[one.transition].to;
-        const Blend& blend = one.transition < description.blends.size() ? description.blends[one.transition] : description.blend;
-        for (Layer& layer : layers_) {
-            // A transition inside the layer's child leaves the layer alone.
-            if (!chart.within(layer.state, domain)) continue;
-            const bool active = layer.state == domain || entered_by(chart, one.transition, layer.state);
-            if (!active) {
+    std::size_t first = 0, end = 0;  // the step's transitions: effects [first, end)
+    const auto close_step = [&] {
+        for (Layer& layer : layers_)
+            if (layer.leaving) {
                 layer.count = 0;
-                continue;
+                layer.leaving = false;
             }
-            const sc::StateId child = chart.within(target, layer.state) && target != layer.state ? child_toward(chart, layer.state, target) : chart.initial(layer.state);
-            if (layer.count == 0) {  // entered from outside: nothing to fade from
-                layer.entries[0] = {.state = child, .at = one.at};
-                layer.count = 1;
-                continue;
-            }
-            // The entries a finished fade has covered go; a full layer lets its oldest go.
-            std::size_t keep_from = 0;
-            for (std::size_t index = layer.count; index-- > 1;)
-                if (progress(layer.entries[index], one.at) >= 1) {
-                    keep_from = index;
-                    break;
+    };
+    for (std::size_t index = 0; index < effects.size(); ++index) {
+        const sc::Effect& effect = effects[index];
+        const bool step_begins = index > 0 && ((effect.kind == sc::Effect::Kind::exit && effects[index - 1].kind != sc::Effect::Kind::exit) ||
+                                               (effect.kind == sc::Effect::Kind::transition && effects[index - 1].kind == sc::Effect::Kind::enter));
+        if (step_begins) close_step();
+        switch (effect.kind) {
+            case sc::Effect::Kind::exit:
+                for (Layer& layer : layers_)
+                    if (layer.state.index == effect.index) layer.leaving = true;
+                break;
+            case sc::Effect::Kind::transition:
+                if (step_begins || index == 0 || effects[index - 1].kind != sc::Effect::Kind::transition) first = index;
+                end = index + 1;
+                break;
+            case sc::Effect::Kind::enter: {
+                const sc::StateId state{effect.index};
+                for (Layer& layer : layers_) {
+                    if (layer.state == state) layer.leaving = false;
+                    if (chart.parent(state) != layer.state) continue;
+                    // The step's transition that entered it: the one whose domain holds it.
+                    std::size_t by = end;
+                    for (std::size_t at = first; at < end; ++at) {
+                        const sc::StateId domain = chart.domain(effects[at].index);
+                        if (state != domain && chart.within(state, domain)) {
+                            by = at;
+                            break;
+                        }
+                    }
+                    const std::size_t transition = by < end ? effects[by].index : description.blends.size();
+                    hand(layer, state, effect.at, transition < description.blends.size() ? description.blends[transition] : description.blend);
                 }
-            if (layer.count - keep_from == most) ++keep_from;
-            std::copy(layer.entries.begin() + static_cast<std::ptrdiff_t>(keep_from), layer.entries.begin() + layer.count, layer.entries.begin());
-            layer.count = static_cast<std::uint8_t>(layer.count - keep_from);
-            const sc::Flicks fade = fade_of(blend, one.at);
-            layer.entries[layer.count++] = {.state = child, .at = one.at, .fade = fade, .ease = blend.ease};
-            if (fade <= 0) {  // a cut: the new entry alone
-                layer.entries[0] = layer.entries[layer.count - 1];
-                layer.count = 1;
+                break;
             }
         }
+    }
+    close_step();
+    // Effects past what the run keeps (a chain of transitions that did not settle) are not here: each layer is put
+    // where the run is, its active child handed over at the instant it was entered.
+    if (recording_.run().effects_lost() > 0) follow_run();
+}
+
+void Machine::follow_run() {
+    const sc::Chart& chart = description_->chart;
+    for (Layer& layer : layers_) {
+        if (!run().active(layer.state)) {
+            layer.count = 0;
+            continue;
+        }
+        for (const sc::StateId child : chart.children(layer.state))
+            if (run().active(child) && (layer.count == 0 || layer.entries[layer.count - 1].state != child)) hand(layer, child, run().entered(child), description_->blend);
     }
 }
 
@@ -295,7 +311,7 @@ std::expected<void, sc::Error> Machine::written(std::expected<void, sc::Error> w
         return seek(now());
     }
     if (auto reached = recording_.seek(now_); !reached) return reached;
-    take(recording_.run().taken());
+    take(recording_.run().effects());
     sample();
     return {};
 }
@@ -305,6 +321,8 @@ std::expected<void, sc::Error> Machine::set(sc::InputId input, double value) { r
 std::expected<void, sc::Error> Machine::fire(sc::InputId trigger) { return written(recording_.fire(now_, trigger)); }
 
 std::expected<void, sc::Error> Machine::send(sc::EventId event) { return written(recording_.send(now_, event)); }
+
+std::expected<void, sc::Error> Machine::apply(std::span<const sc::Write> writes, std::optional<sc::EventId> event) { return written(recording_.apply(now_, writes, event)); }
 
 void Machine::advance(seconds by) { advance_to(now_ + mlibs::time::from_seconds(by.count())); }
 
@@ -318,7 +336,7 @@ void Machine::advance_to(sc::Flicks to) {
     }
     if (to <= now_) return;
     if (!recording_.seek(to)) return;  // not reached: nothing kept there (it is after the earliest kept, so this does not happen)
-    take(recording_.run().taken());
+    take(recording_.run().effects());
     now_ = to;
     sample();
 }
@@ -336,7 +354,7 @@ std::expected<void, sc::Error> Machine::seek(seconds at) {
         now_ = from->at;
     }
     if (auto reached = recording_.seek(to); !reached) return reached;
-    take(recording_.run().taken());
+    take(recording_.run().effects());
     now_ = to;
     sample();
     return {};

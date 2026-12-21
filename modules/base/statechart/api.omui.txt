@@ -149,6 +149,7 @@ namespace mlibs::statechart {
     enum class Kind : std::uint8_t { exit, transition, enter };
     Kind kind = Kind::enter;
     std::uint16_t index = 0;
+    Flicks at = 0;
   };
   struct Write {
     InputId input{…};

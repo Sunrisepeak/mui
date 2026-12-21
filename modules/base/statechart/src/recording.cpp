@@ -8,14 +8,16 @@ namespace mlibs::statechart {
 Recording::Recording(const Chart& chart, Retention retention, Flicks start, RunOptions options)
     : chart_(&chart), retention_(retention), head_(chart, start, options), cursor_(head_) {
     retention_.every = std::max<std::uint32_t>(1, retention_.every);
-    checkpoints_.push_back({start, 0, head_});
+    checkpoints_.push_back({start, 0, head_.image()});
 }
 
 Recording::Recording(const Chart& chart, Retention retention, const Run& from) : chart_(&chart), retention_(retention), head_(from), cursor_(head_) {
     retention_.every = std::max<std::uint32_t>(1, retention_.every);
     head_.clear_taken();
+    head_.clear_effects();
     cursor_.clear_taken();
-    checkpoints_.push_back({head_.now(), 0, head_});
+    cursor_.clear_effects();
+    checkpoints_.push_back({head_.now(), 0, head_.image()});
 }
 
 void Recording::reserve(std::size_t changes) {
@@ -36,53 +38,61 @@ void Recording::apply(Run& run, const Change& change) noexcept {
 
 std::expected<void, Error> Recording::set(Flicks at, InputId input, double value) {
     if (input.index >= chart_->inputs()) return std::unexpected(Error{Errc::unknown, "an input this chart does not have"});
-    return write({.at = at, .kind = Change::Kind::set, .index = input.index, .value = value});
+    const Change change{.at = at, .kind = Change::Kind::set, .index = input.index, .value = value};
+    return write(std::span(&change, 1));
 }
 
 std::expected<void, Error> Recording::fire(Flicks at, InputId trigger) {
     if (trigger.index >= chart_->inputs()) return std::unexpected(Error{Errc::unknown, "an input this chart does not have"});
-    return write({.at = at, .kind = Change::Kind::fire, .index = trigger.index});
+    const Change change{.at = at, .kind = Change::Kind::fire, .index = trigger.index};
+    return write(std::span(&change, 1));
 }
 
 std::expected<void, Error> Recording::send(Flicks at, EventId event) {
     if (event.index >= chart_->events()) return std::unexpected(Error{Errc::unknown, "an event this chart does not have"});
-    return write({.at = at, .kind = Change::Kind::send, .index = event.index});
+    const Change change{.at = at, .kind = Change::Kind::send, .index = event.index};
+    return write(std::span(&change, 1));
 }
 
 std::expected<void, Error> Recording::apply(Flicks at, std::span<const Write> writes, std::optional<EventId> event) {
     for (const Write& one : writes)
         if (one.input.index >= chart_->inputs()) return std::unexpected(Error{Errc::unknown, "an input this chart does not have"});
     if (event && event->index >= chart_->events()) return std::unexpected(Error{Errc::unknown, "an event this chart does not have"});
-    if (at < earliest()) return std::unexpected(Error{Errc::not_kept, std::format("a change at {} flicks; the earliest kept is {}", at, earliest())});
-    for (const Write& one : writes)
-        if (auto written = write({.at = at, .kind = Change::Kind::stage, .index = one.input.index, .value = one.value}); !written) return written;
-    return write({.at = at, .kind = Change::Kind::commit, .index = event ? event->index : std::uint16_t{0}, .value = event ? 1.0 : 0.0});
+    // The batch's changes are made where they are kept: a write appends without a scratch list.
+    batch_.clear();
+    for (const Write& one : writes) batch_.push_back({.at = at, .kind = Change::Kind::stage, .index = one.input.index, .value = one.value});
+    batch_.push_back({.at = at, .kind = Change::Kind::commit, .index = event ? event->index : std::uint16_t{0}, .value = event ? 1.0 : 0.0});
+    return write(batch_);
 }
 
-std::expected<void, Error> Recording::write(Change change) {
-    if (change.at < earliest())
-        return std::unexpected(Error{Errc::not_kept, std::format("a change at {} flicks; the earliest kept is {}", change.at, earliest())});
-    if (change.at < latest()) {
+std::expected<void, Error> Recording::write(std::span<const Change> batch) {
+    // One write: a change, or a batch's changes, all at one instant.
+    const Flicks at = batch.front().at;
+    if (at < earliest()) return std::unexpected(Error{Errc::not_kept, std::format("a change at {} flicks; the earliest kept is {}", at, earliest())});
+    if (at < latest()) {
         // A new branch at `at`: the changes after it forgotten, the head replayed from the last checkpoint left.
         std::size_t kept = changes_.size();
-        while (kept > 0 && changes_[kept - 1].at > change.at) --kept;
+        while (kept > 0 && changes_[kept - 1].at > at) --kept;
         changes_.resize(kept);
         const std::size_t total = dropped_ + kept;
         while (checkpoints_.size() > 1 && checkpoints_.back().next > total) checkpoints_.pop_back();
-        head_ = checkpoints_.back().run;
+        (void)head_.restore(checkpoints_.back().state);
         for (std::size_t index = checkpoints_.back().next; index < total; ++index) apply(head_, this->change(index));
         cursor_valid_ = false;
     }
-    changes_.push_back(change);
-    apply(head_, changes_.back());
+    const std::size_t first = dropped_ + changes_.size();
+    for (const Change& change : batch) {
+        changes_.push_back(change);
+        apply(head_, changes_.back());
+        const std::size_t total = dropped_ + changes_.size();
+        if (total % retention_.every == 0) checkpoints_.push_back({change.at, total, head_.image()});
+    }
     head_.clear_taken();  // the head is not read for its transitions or effects: kept from growing
     head_.clear_effects();
-    const std::size_t total = dropped_ + changes_.size();
-    if (total % retention_.every == 0) checkpoints_.push_back({change.at, total, head_});
-    // A cursor past this instant lacks it; one at it stays good when it has every change before this one (its next
-    // seek applies this one, and its taken list then holds what this change took: a player writing at its present).
-    const std::size_t index = total - 1;
-    if (cursor_valid_ && (cursor_.now() > change.at || (cursor_.now() == change.at && cursor_next_ != index))) cursor_valid_ = false;
+    // A cursor past this instant lacks the write; one at it stays good when it has every change before the write's
+    // first (its next seek applies the write, and its taken list and effects then hold what it did: a player writing
+    // at its present).
+    if (cursor_valid_ && (cursor_.now() > at || (cursor_.now() == at && cursor_next_ != first))) cursor_valid_ = false;
     forget_older();
     return {};
 }
@@ -111,16 +121,20 @@ std::expected<void, Error> Recording::seek(Flicks at) noexcept {
             if (checkpoint.at > at) break;
             from = &checkpoint;
         }
-        cursor_ = from->run;
+        (void)cursor_.restore(from->state);
         cursor_next_ = from->next;
         cursor_valid_ = true;
         restored = true;
     }
     cursor_.clear_taken();
+    cursor_.clear_effects();
     const std::size_t total = dropped_ + changes_.size();
     while (cursor_next_ < total && change(cursor_next_).at <= at) apply(cursor_, change(cursor_next_++));
     cursor_.advance(at);
-    if (restored) cursor_.clear_taken();
+    if (restored) {
+        cursor_.clear_taken();
+        cursor_.clear_effects();
+    }
     return {};
 }
 

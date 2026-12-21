@@ -53,8 +53,9 @@ UTest cases{"hanim.skeleton", [] {
         }
         std::println("crowd of 16, 240 steps: {:016x}", hashes[0]);
         expect(hashes[0] == hashes[1] && hashes[1] == hashes[2]) << "0, 1 and 4 workers";
-        // Pinned again with HA1 (2): the machine is hanim's, whose transitions are taken as the writes make them hold.
-        expect(eq(hashes[0], 0x81b4f776c2a1c903ull)) << std::format("pinned: {:016x}", hashes[0]);
+        // Pinned again with CV1.3: the disturbance leaves a chain of transitions that does not settle; its layers now
+        // follow the run (the head is the state the run is in), where they kept the first 256 transitions' entries.
+        expect(eq(hashes[0], 0x93a22a980cd77ea2ull)) << std::format("pinned: {:016x}", hashes[0]);
     };
 
     "a clip is a pure function of time: its keys where they are, the same pose for the same time"_test = [] {

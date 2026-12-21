@@ -30,11 +30,12 @@ struct Taken {
 
 // What a step did, in SCXML's order: the states it exited (deepest first), the transitions it took (in order), then
 // the states it entered (shallowest first). A host runs its own actions for each — a state's exit and entry, a
-// transition's — in this order; the run knows nothing of them.
+// transition's — in this order; the run knows nothing of them. A step's effects share its instant.
 struct Effect {
     enum class Kind : std::uint8_t { exit, transition, enter };
     Kind          kind = Kind::enter;
     std::uint16_t index = 0;  // the state's, or the transition's
+    Flicks        at = 0;
 };
 
 // An input written in a batch (`Run::apply`).
@@ -88,12 +89,19 @@ public:
     // The present moved on to `to` (no earlier than now): every dwell that falls due before it taken at its instant.
     void advance(Flicks to) noexcept;
 
-    // The transitions taken since the last `clear_taken`, in order.
+    // The transitions taken since the last `clear_taken`, in order; `lost()` counts those past the bound since then.
     [[nodiscard]] std::span<const Taken> taken() const noexcept { return taken_; }
-    void clear_taken() noexcept { taken_.clear(); }
-    // What the steps since the last `clear_effects` did, in order: the initial configuration's entries first.
+    void clear_taken() noexcept {
+        taken_.clear();
+        lost_ = 0;
+    }
+    // What the steps since the last `clear_effects` did, in order: the initial configuration's entries first;
+    // `effects_lost()` counts those past the bound since then (the newest are the ones lost).
     [[nodiscard]] std::span<const Effect> effects() const noexcept { return effects_; }
-    void clear_effects() noexcept { effects_.clear(); }
+    void clear_effects() noexcept {
+        effects_.clear();
+        effects_lost_ = 0;
+    }
     [[nodiscard]] std::size_t effects_lost() const noexcept { return effects_lost_; }
     [[nodiscard]] std::size_t lost() const noexcept { return lost_; }
     // Whether a write reached `RunOptions::steps` with a transition still enabled (a cycle of enabled transitions).

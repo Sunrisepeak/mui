@@ -56,6 +56,7 @@ std::expected<Opened, std::string> open(const std::filesystem::path& path) {
 
 std::string condition_label(const Node& when) {
     if (when.boolean()) return *when.boolean() ? "always" : "never";
+    if (const auto text = when.text()) return std::string(*text);  // a condition written as text (D-398)
     if (when["all"]) return "all of …";
     if (when["any"]) return "any of …";
     if (const Node inner = when["not"]) return "not " + condition_label(inner);

@@ -338,8 +338,17 @@ void MachineStage::took(std::uint64_t step) {
             for (const std::uint32_t parameter : compiled_->triggers[which])
                 if (count < cleared.size()) cleared[count++] = parameter;
         }
-        if (count == 0) return;
-        for (std::size_t index = 0; index < count; ++index) write(cleared[index], 0.0f);
+        // The triggers a step consumed, cleared together: one write at its instant (whatever they take, taken once).
+        std::array<sc::Write, 32> writes{};
+        std::size_t changed = 0;
+        for (std::size_t index = 0; index < count; ++index) {
+            values_[cleared[index]] = 0.0f;
+            const sc::InputId input = compiled_->inputs[cleared[index]];
+            if (run_->run().value(input) != 0.0 && std::ranges::none_of(std::span(writes.data(), changed), [&](const sc::Write& one) { return one.input == input; }))
+                writes[changed++] = {.input = input, .value = 0.0};
+        }
+        if (changed == 0) return;
+        static_cast<void>(run_->apply(std::span<const sc::Write>(writes.data(), changed)));
     }
 }
 

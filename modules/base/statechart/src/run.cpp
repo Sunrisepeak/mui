@@ -123,7 +123,7 @@ bool Run::enabled(std::size_t index, std::optional<EventId> event) const noexcep
 
 void Run::effect(Effect::Kind kind, std::uint16_t index) noexcept {
     if (options_.effects == 0) return;
-    if (effects_.size() < options_.effects) effects_.push_back({kind, index});
+    if (effects_.size() < options_.effects) effects_.push_back({kind, index, now_});
     else ++effects_lost_;
 }
 

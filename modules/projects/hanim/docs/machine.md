@@ -4,11 +4,11 @@
 
 ## A function of the input timeline
 
-A machine is written to at instants (`set`, `fire`, `send`) and advanced in time. Dwells are taken at their own instants, not at the frame that passes them. Its state at any instant is a function of the writes before it: `seek` reaches any kept instant, earlier or later, and gives the same bits as playing to it (marks every 32 writes, the statechart's recording between them). Played twice, a trial gives the same digest frame by frame (`tests/machine/machine_test.cpp`).
+A machine is written to at instants (`set`, `fire`, `send`, and `apply`: a batch of inputs with an optional event, one step and the steps after it, kept as one change) and advanced in time. Dwells are taken at their own instants, not at the frame that passes them. Its state at any instant is a function of the writes before it: `seek` reaches any kept instant, earlier or later, and gives the same bits as playing to it (marks every 32 writes, the statechart's recording between them). Played twice, a trial gives the same digest frame by frame (`tests/machine/machine_test.cpp`).
 
 ## Layers and crossfades
 
-Each layer is a compound state (the chart's root when none is named) that crossfades its active child. A transition that exits and enters a layer's child adds an entry `(state, at, fade, ease)` to that layer. The weight of entry k is
+Each layer is a compound state (the chart's root when none is named) that crossfades its active child. The layers follow the run's effects (CV1.3): a child of a layer's state that a step enters adds an entry `(state, at, fade, ease)` to that layer, handed over by the step's transition whose domain holds it; a layer whose state a step exits and does not enter again is emptied. The statechart says what is exited and entered; the machine does not derive the entry set again, and an internal transition, which exits and enters nothing, leaves the layers alone. The weight of entry k is
 
   w_k · Π_{j>k} (1 − w_j),  w_j = ease((t − at_j) / fade_j),
 
@@ -20,7 +20,7 @@ A binding maps an input to a named property at each safe point: as it is, by a r
 
 ## Documents (`machine@1`)
 
-A machine is data: `{ "$format": "machine@1", "machine": { … } }`, written by `defineMachine` from `"hanim/define"` or as JSON (`*.machine.xdef.json`). The section is `mlibs.statechart`'s chart (`inputs`, `events`, `states`, `initial`, `transitions`) with hanim's keys beside it:
+A machine is data: `{ "$format": "machine@1", "machine": { … } }`, written by `defineMachine` from `"hanim/define"` or as JSON (`*.machine.xdef.json`). The section is `mlibs.statechart`'s chart (`inputs`, `events`, `states`, `initial`, `transitions`; a transition's `when` structured or as text, `"hovered && speed > 2"`, D-398) with hanim's keys beside it:
 
 | Key | Where | Meaning |
 |---|---|---|

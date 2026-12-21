@@ -340,6 +340,15 @@ UTest cases{"statechart", [] {
         run.advance(flicks(0.1));
         expect(run.apply({}, move) && run.active(dragging) && run.entered(dragging) == entered);
         expect(run.effects().size() == 1u && run.effects()[0].kind == sc::Effect::Kind::transition && run.effects()[0].index == 1);
+        expect(run.effects()[0].at == flicks(0.1) && pressed[0].at == 0) << "each effect at its step's instant";
+        // A recording asked for effects: a seek forward holds what it passed, each at its instant; a seek back none.
+        sc::Recording recording(*chart, {.every = 1}, 0, {.effects = 64});
+        expect(recording.apply(flicks(0.2), on_workspace, down).has_value() && recording.apply(flicks(0.4), {}, move).has_value());
+        expect(recording.seek(flicks(0.1)).has_value() && recording.run().effects().empty());
+        expect(recording.seek(flicks(0.5)).has_value());
+        const auto passed = recording.run().effects();
+        expect(passed.size() == 4u && passed.front().at == flicks(0.2) && passed.back().kind == sc::Effect::Kind::transition && passed.back().at == flicks(0.4));
+        expect(recording.seek(flicks(0.3)).has_value() && recording.run().effects().empty() && recording.run().active(dragging)) << "back: restored from its checkpoint";
         // A refused chart: an internal transition without an event; a choice compared with no name of its.
         sc::Builder wrong;
         const auto alone = wrong.state("alone");

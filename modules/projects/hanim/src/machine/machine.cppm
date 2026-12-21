@@ -12,9 +12,9 @@
 //     machine->advance(seconds{1.0 / 120});
 //     for (const auto& s : machine->sources()) …                   // s.source at s.time, weighted s.weight
 //
-// Layers: each is a compound state (the chart's root when none is named) that crossfades its active child. A
-// transition that exits and enters a layer's child adds an entry to that layer; a transition inside the child leaves
-// it alone. The weights are nested crossfades — the entry k weighs w_k · Π_{j>k} (1 − w_j), w_j = ease((t − at_j) /
+// Layers: each is a compound state (the chart's root when none is named) that crossfades its active child. A child
+// the run's effects say a step entered adds an entry to that layer; a transition inside the child, or an internal one,
+// leaves it alone. The weights are nested crossfades — the entry k weighs w_k · Π_{j>k} (1 − w_j), w_j = ease((t − at_j) /
 // fade_j) — so an interrupted fade blends on from the mix as it was going (continuous, and with an ease that starts
 // flat, its rate too), and the whole is a function of the entries' instants and t alone.
 export module hanim.machine;
@@ -191,6 +191,9 @@ public:
     std::expected<void, sc::Error> set(sc::InputId input, double value);
     std::expected<void, sc::Error> fire(sc::InputId trigger);
     std::expected<void, sc::Error> send(sc::EventId event);
+    // A batch at the present (a host's one event with its data): every input written, then one step with the event,
+    // then the steps after it; kept as one change of the recording.
+    std::expected<void, sc::Error> apply(std::span<const sc::Write> writes, std::optional<sc::EventId> event = std::nullopt);
     // Time on: the dwells that fall due taken at their own instants; nothing allocates.
     void advance(seconds by);
     // The same to an instant (no earlier than now).
@@ -227,6 +230,7 @@ private:
         sc::StateId                state{};
         std::array<Entry, most>    entries{};
         std::uint8_t               count = 0;
+        bool                       leaving = false;  // within a step's effects: its state exited, not yet entered again
     };
     struct Mark {
         sc::Flicks         at = 0;
@@ -238,7 +242,9 @@ private:
     Machine(std::shared_ptr<const Description> description, sc::Retention retention, bool seekable, const sc::Run& from, const Image& image);
     [[nodiscard]] sc::Flicks fade_of(const Blend& blend, sc::Flicks at) const noexcept;
     void enter_initial();
-    void take(std::span<const sc::Taken> taken);
+    void take(std::span<const sc::Effect> effects);
+    void follow_run();
+    void hand(Layer& layer, sc::StateId child, sc::Flicks at, const Blend& blend);
     void sample();
     [[nodiscard]] double progress(const Entry& entry, sc::Flicks at) const noexcept;
     std::expected<void, sc::Error> written(std::expected<void, sc::Error> wrote);

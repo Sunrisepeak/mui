@@ -56,8 +56,9 @@ public:
     // A batch at `at` (`Run::apply`): kept as its writes and one commit, replayed the same.
     std::expected<void, Error> apply(Flicks at, std::span<const Write> writes, std::optional<EventId> event = std::nullopt);
 
-    // The run at `at`: refused before `earliest()`. Forward from the last seek, its taken list holds the transitions
-    // taken on the way (a player's frame); after a seek back, which restores a checkpoint and replays, it is empty.
+    // The run at `at`: refused before `earliest()`. Forward from the last seek, its taken list and its effects hold
+    // what was done on the way (a player's frame); after a seek back, which restores a checkpoint and replays, both are
+    // empty.
     std::expected<void, Error> seek(Flicks at) noexcept;
     [[nodiscard]] const Run& run() const noexcept { return cursor_; }
 
@@ -69,12 +70,14 @@ public:
     [[nodiscard]] std::size_t checkpoints() const noexcept { return checkpoints_.size(); }
 
 private:
+    // A checkpoint keeps the run's state alone (its image): restored into the head or the cursor, which keep their
+    // storage, so neither allocates.
     struct Checkpoint {
         Flicks      at = 0;    // the instant of its last change (the start for the first)
-        std::size_t next = 0;  // the changes before this one are in its run (an index among all ever kept)
-        Run         run;
+        std::size_t next = 0;  // the changes before this one are in its state (an index among all ever kept)
+        Run::Image  state;
     };
-    std::expected<void, Error> write(Change change);
+    std::expected<void, Error> write(std::span<const Change> batch);
     void apply(Run& run, const Change& change) noexcept;
     void forget_older();
     [[nodiscard]] const Change& change(std::size_t absolute) const noexcept { return changes_[absolute - dropped_]; }
@@ -82,6 +85,7 @@ private:
     const Chart*            chart_;
     Retention               retention_;
     std::vector<Change>     changes_;
+    std::vector<Change>     batch_;        // a batch's changes as `apply` makes them
     std::size_t             dropped_ = 0;  // changes folded away from the front
     std::vector<Checkpoint> checkpoints_;
     Run                     head_;         // every change applied, at the latest one's instant

@@ -13,6 +13,11 @@ import mlibs.simulation;
 import mlibs.json;
 import mlibs.apart;
 import mlibs.hash;
+import mlibs.geom;
+import mlibs.math;
+import meng.particles;
+import meng.matter.json;
+import hanim.core;
 
 namespace meng::runtime {
 
@@ -45,6 +50,22 @@ struct Cast {
     std::vector<std::size_t> seats;  // a seat's index → its entity's
     std::vector<Driven> driven;
     std::size_t outputs = 0;         // how many entities a behaviour drives
+    // The emitters, each as hanim's rule of births (its seed its place among them) and the material it pours; the
+    // fixed boxes their particles meet, and the surfaces that are views of them.
+    struct Pouring {
+        hanim::Emitter births;
+        meng::matter::MaterialId material = 0;
+        std::optional<float> kelvin;
+        float size = 0.02f;
+    };
+    std::vector<Pouring> emitters;
+    struct Solid {
+        mlibs::geom::Mesh mesh;
+        mlibs::geom::Bvh tree;
+        mlibs::math::Mat4 place;
+    };
+    std::vector<Solid> solids;
+    std::vector<meng::particles::Surface> surfaces;
 };
 
 std::string triple(rigid3::Vec value) { return std::format("[{:.3f},{:.3f},{:.3f}]", value.x, value.y, value.z); }
@@ -56,6 +77,17 @@ std::optional<rigid3::Vec> where(const rigid3::World& world, const Cast::One& on
         if (const auto pose = world.pose(*one.body)) return pose->at;
     }
     return std::nullopt;
+}
+
+// Where an entity is and how it is turned (a character stands upright), as hanim's placement.
+hanim::Placement placement_of(const rigid3::World& world, const Cast::One& one) {
+    hanim::Placement out;
+    if (one.character) {
+        if (const auto state = world.character(*one.character)) out.translation = state->at;
+    } else if (one.body) {
+        if (const auto pose = world.pose(*one.body)) out.translation = pose->at, out.rotation = pose->turn;
+    }
+    return out;
 }
 
 // What an entity does in a step, as a seat's actions or a behaviour's outputs say: a character walks (x, z) and
@@ -103,6 +135,8 @@ struct Played {
         std::shared_ptr<const Cast> cast;
         std::int64_t frame = 0;
         std::vector<std::array<double, 3>> outputs;  // each driven entity's move_x, move_z, jump, as its behaviour left them
+        std::vector<hanim::Placement> before;        // each entity where it was a step ago: a picture between the two
+        std::optional<meng::particles::Cloud> cloud; // the emitters' particles, when the world has emitters
     };
     struct Input {
         std::array<meng::Actions, most_seats> seats{};
@@ -113,6 +147,8 @@ struct Played {
     static void step(State& state, const Input& input) {
         rigid3::World& world = *state.world;
         const Cast& cast = *state.cast;
+        state.before.resize(cast.entities.size());
+        for (std::size_t index = 0; index < cast.entities.size(); ++index) state.before[index] = placement_of(world, cast.entities[index]);
         const auto occupied = [&](const Cast::One& one) { return one.seat && *one.seat < most_seats && input.occupied[*one.seat] != 0; };
         // The behaviours first, each over its entities in one batch: what is not sat in plays itself.
         thread_local std::vector<design::Brain> brains;
@@ -148,13 +184,34 @@ struct Played {
             drive(world, one, static_cast<float>(actions.axis(0)), static_cast<float>(actions.axis(1)), (actions.held & 1u) != 0);
         }
         world.step();
+        // The emitters' births this step, by hanim's rule, then the particles' flight against the fixed boxes and a
+        // tick of matter.
+        if (state.cloud) {
+            thread_local std::vector<meng::particles::Spawn> spawns;
+            spawns.clear();
+            for (const Cast::Pouring& pouring : cast.emitters) {
+                const auto [first, last] = hanim::born_within(pouring.births, static_cast<double>(state.frame) / Hz, static_cast<double>(state.frame + 1) / Hz);
+                for (std::uint64_t index = first; index < last; ++index) {
+                    const hanim::Birth born = hanim::birth(pouring.births, index);
+                    spawns.push_back({.at = {static_cast<float>(born.at.x), static_cast<float>(born.at.y), static_cast<float>(born.at.z)},
+                                      .velocity = {static_cast<float>(born.velocity.x), static_cast<float>(born.velocity.y), static_cast<float>(born.velocity.z)},
+                                      .size = pouring.size,
+                                      .life = static_cast<float>(born.life),
+                                      .material = pouring.material,
+                                      .kelvin = pouring.kelvin});
+                }
+            }
+            state.cloud->emit(spawns);
+            (void)state.cloud->step(cast.surfaces);
+        }
         ++state.frame;
     }
     static void occupied(Input& input, std::size_t seat, bool sitting) {
         if (seat < most_seats) input.occupied[seat] = sitting ? 1 : 0;
     }
     static std::uint64_t checksum(const State& state) noexcept {
-        const std::array<std::uint64_t, 2> parts{state.world ? state.world->state_hash() : 0, static_cast<std::uint64_t>(state.frame)};
+        const std::array<std::uint64_t, 3> parts{state.world ? state.world->state_hash() : 0, static_cast<std::uint64_t>(state.frame),
+                                                 state.cloud ? state.cloud->fingerprint() : 0};
         return mlibs::hash::fnv1a(std::as_bytes(std::span(parts)));
     }
     // What a person is shown: where each entity is.
@@ -165,7 +222,21 @@ struct Played {
             const auto at = where(*state.world, one);
             out += std::format("{}{{\"id\":{},\"at\":{}}}", index ? "," : "", meng::agent::json_text(one.id), at ? triple(*at) : std::string("null"));
         }
-        return out + "]}";
+        out += "]";
+        // The emitters' particles, counted by material.
+        if (state.cloud) {
+            std::map<std::string, std::size_t> by;
+            for (std::size_t index = 0; index < state.cloud->size(); ++index) {
+                const auto materials = state.cloud->program().materials();
+                const auto material = state.cloud->material(index);
+                ++by[material < materials.size() ? materials[material].name : std::string("?")];
+            }
+            out += std::format(",\"particles\":{{\"count\":{},\"by\":{{", state.cloud->size());
+            bool first = true;
+            for (const auto& [name, count] : by) out += std::format("{}{}:{}", std::exchange(first, false) ? "" : ",", meng::agent::json_text(name), count);
+            out += "}}";
+        }
+        return out + "}";
     }
     // What the entity a seat drives perceives: where it is, and the others within reach, nearest first.
     static std::string sense(const State& state, std::size_t seat) {
@@ -303,6 +374,45 @@ struct World::Impl {
             }
             cast->entities.push_back(std::move(one));
         }
+        // The emitters: each material of meng.matter's table, born by hanim's rule; the fixed boxes their particles meet.
+        std::optional<meng::particles::Cloud> cloud;
+        if (!spec->emitters.empty()) {
+            if (!matter) {
+                auto standard = meng::matter::standard();
+                if (!standard) return answer.fail(openas::error_code::failed, "meng.matter's standard table does not prepare");
+                matter = std::make_shared<const meng::matter::Program>(std::move(*standard));
+            }
+            for (std::size_t index = 0; index < spec->emitters.size(); ++index) {
+                const design::EmitterSpec& emitter = spec->emitters[index];
+                const auto material = matter->material(emitter.material);
+                if (!material)
+                    return answer.fail(openas::error_code::invalid_argument, std::format("emitter `{}`: `{}` is no material of meng.matter's table", emitter.id, emitter.material),
+                                       openas::exit_code::failed, way("the materials there are", R"({"op":"describe","subject":"world"})"));
+                hanim::Emitter births{.seed = index, .at = {emitter.at[0], emitter.at[1], emitter.at[2]}, .direction = {emitter.direction[0], emitter.direction[1], emitter.direction[2]},
+                                      .cone = emitter.cone, .speed = emitter.speed, .rate = emitter.rate, .count = emitter.rate > 0 ? 0u : 1u, .life = emitter.life};
+                cast->emitters.push_back({births, *material, emitter.kelvin ? std::optional<float>(static_cast<float>(*emitter.kelvin)) : std::nullopt,
+                                          static_cast<float>(emitter.size)});
+            }
+            for (const design::Entity& entity : spec->entities) {
+                if (entity.character || entity.body != design::Body::fixed || entity.shape.form != design::ShapeSpec::Form::box) continue;
+                Cast::Solid solid;
+                solid.mesh = mlibs::geom::box({static_cast<float>(entity.shape.half[0] * entity.scale[0]), static_cast<float>(entity.shape.half[1] * entity.scale[1]),
+                                               static_cast<float>(entity.shape.half[2] * entity.scale[2])});
+                solid.tree = mlibs::geom::bvh_of(solid.mesh);
+                solid.place = mlibs::math::Transform{.translation = {static_cast<float>(entity.at[0]), static_cast<float>(entity.at[1]), static_cast<float>(entity.at[2])},
+                                                     .rotation = {static_cast<float>(entity.turn[0]), static_cast<float>(entity.turn[1]), static_cast<float>(entity.turn[2]),
+                                                                  static_cast<float>(entity.turn[3])}}
+                                  .matrix();
+                cast->solids.push_back(std::move(solid));
+            }
+            for (const Cast::Solid& solid : cast->solids) cast->surfaces.push_back({&solid.mesh, &solid.tree, solid.place});
+            const auto& gravity = spec->settings.gravity;
+            auto made = meng::particles::Cloud::make(matter, {.gravity = {static_cast<float>(gravity[0]), static_cast<float>(gravity[1]), static_cast<float>(gravity[2])},
+                                                              .step = 1.0f / static_cast<float>(hz),
+                                                              .ambient = matter->material("air").value_or(meng::matter::none)});
+            if (!made) return answer.fail(openas::error_code::failed, std::format("the emitters' particles do not start: {}", made.error()));
+            cloud = std::move(*made);
+        }
         // The seats' words first, where they stay while the runtime plays; then the runtime with views of them.
         stop();
         seat_words = std::move(words);
@@ -318,8 +428,33 @@ struct World::Impl {
         }
         const auto start = [&]<int Hz>() {
             typename Played<Hz>::State state{mlibs::simulation::Branching<rigid3::World>(std::move(built->world)), cast, 0,
-                                             std::vector<std::array<double, 3>>(cast->outputs, std::array<double, 3>{0, 0, 0})};
-            playing = std::make_unique<Runtime<Played<Hz>>>(state, std::move(options));
+                                             std::vector<std::array<double, 3>>(cast->outputs, std::array<double, 3>{0, 0, 0}), {}, std::move(cloud)};
+            for (const Cast::One& one : cast->entities) state.before.push_back(placement_of(*state.world, one));
+            auto runtime = std::make_unique<Runtime<Played<Hz>>>(state, std::move(options));
+            const Runtime<Played<Hz>>* const held = runtime.get();
+            placed_at = [held](double between) {
+                const auto& now = held->state();
+                std::vector<Placed> out;
+                for (std::size_t index = 0; index < now.cast->entities.size(); ++index) {
+                    const hanim::Placement mixed = hanim::lerp(now.before[index], placement_of(*now.world, now.cast->entities[index]), between);
+                    out.push_back({now.cast->entities[index].id, {mixed.translation.x, mixed.translation.y, mixed.translation.z},
+                                   {mixed.rotation.x, mixed.rotation.y, mixed.rotation.z, mixed.rotation.w}});
+                }
+                return out;
+            };
+            particles_now = [held] {
+                const auto& now = held->state();
+                std::vector<Particle> out;
+                if (!now.cloud) return out;
+                const auto materials = now.cloud->program().materials();
+                for (std::size_t index = 0; index < now.cloud->size(); ++index) {
+                    const auto at = now.cloud->at()[index];
+                    const auto material = now.cloud->material(index);
+                    out.push_back({{at.x, at.y, at.z}, now.cloud->sizes()[index], material < materials.size() ? materials[material].name : std::string()});
+                }
+                return out;
+            };
+            playing = std::move(runtime);
         };
         if (hz == 60) start.template operator()<60>();
         else start.template operator()<120>();
@@ -333,6 +468,8 @@ struct World::Impl {
                                 meng::agent::json_text(meng::agent::name_of(*pace)), seats_listed));
     }
     void stop() {
+        placed_at = {};
+        particles_now = {};
         playing.reset();
         played.reset();
     }
@@ -401,6 +538,9 @@ struct World::Impl {
     std::optional<std::string> played;
     std::vector<SeatWords> seat_words;
     std::map<std::string, std::string, std::less<>> sitters;  // by seat, as the kernel told them, played or not
+    std::shared_ptr<const meng::matter::Program> matter;      // the table emitters pour from (made when first needed)
+    std::function<std::vector<Placed>(double)> placed_at;     // the played world's, while it plays
+    std::function<std::vector<Particle>()> particles_now;
 };
 
 World::World(std::filesystem::path directory) : impl_(std::make_unique<Impl>(std::move(directory))) {}
@@ -449,5 +589,7 @@ void World::seated(std::string_view at, std::string_view actor, bool sitting) {
     if (impl_->playing) impl_->playing->seated(at, actor, sitting);
 }
 std::optional<std::string> World::played() const { return impl_->played; }
+std::vector<World::Placed> World::placed(double between) const { return impl_->placed_at ? impl_->placed_at(std::clamp(between, 0.0, 1.0)) : std::vector<Placed>{}; }
+std::vector<World::Particle> World::particles() const { return impl_->particles_now ? impl_->particles_now() : std::vector<Particle>{}; }
 
 }  // namespace meng::runtime

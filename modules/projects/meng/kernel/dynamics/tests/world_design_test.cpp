@@ -243,6 +243,16 @@ static UTest cases{"dynamics.world.design", [] {
         const auto both = design::read_world(two->root());
         expect(fatal(both.has_value()));
         expect(both->entities[0].seat->view == "player" && both->entities[1].seat->view == "senses" && both->entities[1].seat->who == std::vector<std::string>{"agent:*"});
+        // Emitters (§5.6): read with their numbers; a cone past π, a still direction, an id taken and no material refused.
+        const auto poured = mlibs::json::Document::parse(
+            R"({"entities":[{"id":"floor","body":"fixed"}],"emitters":[{"id":"drip","at":[0,2,0],"direction":[0,-1,0],"rate":30,"material":"water","kelvin":280}]})", "poured");
+        const auto emitters = design::read_world(poured->root());
+        expect(fatal(emitters.has_value() && emitters->emitters.size() == 1));
+        expect(emitters->emitters[0].material == "water" && emitters->emitters[0].kelvin == 280.0 && emitters->emitters[0].direction[1] == -1);
+        const auto wrong = mlibs::json::Document::parse(R"({"entities":[{"id":"floor"}],"emitters":[{"id":"floor","cone":4,"direction":[0,0,0]}]})", "wrong");
+        const auto refusals = design::read_world(wrong->root());
+        expect(fatal(!refusals.has_value()));
+        expect(refusals.error().size() == 4u) << std::format("{}", refusals.error());
     };
 
     "a behaviour in TypeScript: `each` kept as its text, read as assignments, compiled and run over a batch; what it cannot say refused"_test = [] {

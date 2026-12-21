@@ -20,6 +20,7 @@
 //   :range     which of many elements (a text's letters) an effect reaches, and how much
 //   :camera    a camera's pose and its courses: orbit, dolly (and dolly zoom), follow, look at
 //   :shutter   motion blur: the instants of a frame's exposure and what each weighs
+//   :emitter   particles that are only seen, alive at a moment found from that moment alone
 export module hanim.core;
 
 export import :math;
@@ -38,6 +39,7 @@ export import :trim;
 export import :repeater;
 export import :range;
 export import :shutter;
+export import :emitter;
 
 export namespace hanim {
 

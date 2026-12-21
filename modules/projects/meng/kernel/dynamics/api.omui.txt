@@ -250,11 +250,19 @@ namespace meng::dynamics::design {
     std::vector<std::string> rows;
     std::vector<SceneryArea> scenery;
   };
+  struct EmitterSpec {
+    std::string id;
+    std::array<double, 3> at{…}, direction{…};
+    double cone = 0.3, speed = 2, rate = 30, life = 2, size = 0.02;
+    std::string material;
+    std::optional<double> kelvin;
+  };
   struct WorldSpec {
     std::string label;
     Settings settings;
     std::optional<CellsSpec> cells;
     std::vector<Entity> entities;
+    std::vector<EmitterSpec> emitters;
     std::string components = "{}";
   };
   [[nodiscard]] std::expected<WorldSpec, std::vector<std::string>> read_world(const mlibs::json::Node& value);

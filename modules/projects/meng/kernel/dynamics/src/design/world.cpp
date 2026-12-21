@@ -208,7 +208,7 @@ std::expected<WorldSpec, std::vector<std::string>> read_world(const mlibs::json:
     Reader reader;
     WorldSpec out;
     if (!value.is_object()) return std::unexpected(std::vector<std::string>{"/: a world is an object of `settings`, `cells` and `entities`"});
-    reader.only(value, std::array<std::string_view, 6>{"label", "settings", "cells", "entities", "components", "expectations"}, "a world");
+    reader.only(value, std::array<std::string_view, 7>{"label", "settings", "cells", "entities", "emitters", "components", "expectations"}, "a world");
     if (const auto label = value["label"]) {
         if (!label.text()) reader.problem(label, "`label` is a string: the world's name as shown");
         else out.label = *label.text();
@@ -233,6 +233,35 @@ std::expected<WorldSpec, std::vector<std::string>> read_world(const mlibs::json:
         Entity entity = reader.entity(node);
         if (!entity.id.empty() && !ids.insert(entity.id).second) reader.problem(node["id"], std::format("`{}` is another entity's id too", entity.id));
         out.entities.push_back(std::move(entity));
+    }
+    for (const auto& node : value["emitters"].items()) {
+        static constexpr std::array<std::string_view, 10> known{"id", "at", "direction", "cone", "speed", "rate", "life", "size", "material", "kelvin"};
+        EmitterSpec emitter;
+        if (!node.is_object()) {
+            reader.problem(node, "an emitter is an object with an `id`: {id, at, direction, cone, speed, rate, life, size, material, kelvin}");
+            continue;
+        }
+        reader.only(node, known, "an emitter");
+        emitter.id = node["id"].text().value_or("");
+        if (emitter.id.empty()) reader.problem(node, "an emitter has an `id`");
+        else if (!ids.insert(emitter.id).second) reader.problem(node["id"], std::format("`{}` is another entity's or emitter's id too", emitter.id));
+        if (const auto at = node["at"]) emitter.at = reader.numbers<3>(at, "`at`").value_or(emitter.at);
+        if (const auto direction = node["direction"]) {
+            const auto read = reader.numbers<3>(direction, "`direction`");
+            if (read && (*read)[0] == 0 && (*read)[1] == 0 && (*read)[2] == 0) reader.problem(direction, "`direction` is a way, not [0, 0, 0]");
+            else if (read) emitter.direction = *read;
+        }
+        if (node["cone"]) emitter.cone = reader.number(node["cone"], 0, std::numbers::pi, "`cone` (radians either side)").value_or(emitter.cone);
+        if (node["speed"]) emitter.speed = reader.number(node["speed"], 0, 1000, "`speed` (m/s)").value_or(emitter.speed);
+        if (node["rate"]) emitter.rate = reader.number(node["rate"], 0, 10000, "`rate` (a second)").value_or(emitter.rate);
+        if (node["life"]) emitter.life = reader.number(node["life"], 0.001, 3600, "`life` (seconds)").value_or(emitter.life);
+        if (node["size"]) emitter.size = reader.number(node["size"], 0.001, 10, "`size` (m across)").value_or(emitter.size);
+        if (const auto material = node["material"]; !material || !material.text() || material.text()->empty())
+            reader.problem(material ? material : node, "an emitter's `material` is what its particles are: a material of meng.matter's table, by name");
+        else
+            emitter.material = *material.text();
+        if (node["kelvin"]) emitter.kelvin = reader.number(node["kelvin"], 0, 100000, "`kelvin`");
+        out.emitters.push_back(std::move(emitter));
     }
     if (!reader.problems.empty()) return std::unexpected(std::move(reader.problems));
     return out;

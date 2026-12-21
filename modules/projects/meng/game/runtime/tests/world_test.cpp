@@ -62,10 +62,10 @@ std::string read_file(const std::filesystem::path& file) {
     return {std::istreambuf_iterator<char>(in), {}};
 }
 
-double x_of(const Said& seen, std::string_view id) {
+double x_of(const Said& seen, std::string_view id, std::size_t axis = 0) {
     const auto document = seen.json();
     for (const auto& entity : document.root()["view"]["entities"].items())
-        if (entity["id"].text() == id) return entity["at"][0].number().value_or(-1e9);
+        if (entity["id"].text() == id) return entity["at"][axis].number().value_or(-1e9);
     return -1e9;
 }
 
@@ -198,6 +198,61 @@ static UTest cases{"runtime.world", [] {
         const double each = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count() / 60;
         std::println("    a step of 1000 bodies driven by one behaviour: {:.3f} ms", each);
         expect(each < 50) << each;
+    };
+
+    "a picture between two steps: places mixed straight, turns along the shortest arc — 120 frames a second over 60 steps"_test = [] {
+        const auto directory = fresh("between");
+        std::ofstream(directory / "fall.world.xdef.json", std::ios::binary) << R"({"$format":"world@2","world":{"settings":{"hz":60},"entities":[
+  {"id":"floor","body":"fixed","shape":{"box":[10,0.5,10]},"at":[0,-0.5,0]},
+  {"id":"crate","shape":{"box":[0.25,0.25,0.25]},"at":[0,5,0],"spin":[0,3,1]}]}})";
+        meng::runtime::World world(directory);
+        agent::SubjectSession session({&world});
+        expect(world.placed().empty()) << "nothing played, nothing placed";
+        expect(fatal(ask(session, R"({"op":"world.play","node":"fall"})").done));
+        double last = 1e9;
+        for (int frame = 0; frame < 40; ++frame) {
+            if (frame % 2 == 0) (void)ask(session, R"({"op":"world.step","steps":1})");
+            const double between = frame % 2 == 0 ? 0.5 : 1.0;  // a 120 Hz picture: halfway, then the step itself
+            const auto placed = world.placed(between);
+            const auto crate = std::ranges::find(placed, std::string("crate"), &meng::runtime::World::Placed::id);
+            expect(fatal(crate != placed.end()));
+            expect(crate->at[1] < last) << std::format("frame {}: {} after {}", frame, crate->at[1], last);
+            last = crate->at[1];
+            const double length = std::sqrt(crate->turn[0] * crate->turn[0] + crate->turn[1] * crate->turn[1] + crate->turn[2] * crate->turn[2] + crate->turn[3] * crate->turn[3]);
+            expect(std::abs(length - 1) < 1e-5) << "a turn between two turns is a turn";
+        }
+        const auto before = world.placed(0), now = world.placed(1), half = world.placed(0.5);
+        const auto y_of = [](const std::vector<meng::runtime::World::Placed>& placed) { return std::ranges::find(placed, std::string("crate"), &meng::runtime::World::Placed::id)->at[1]; };
+        expect(std::abs(y_of(half) - (y_of(before) + y_of(now)) / 2) < 1e-5) << "halfway between the two steps";
+        expect(std::abs(y_of(now) - x_of(ask(session, R"({"op":"world.observe"})"), "crate", 1)) < 1e-3) << "a whole step is where the world is";
+    };
+
+    "a world's emitter pours particles of matter: born by hanim's rule, landing on the floor, counted by material, the same bits twice"_test = [] {
+        const auto directory = fresh("pour");
+        std::ofstream(directory / "rain.world.xdef.json", std::ios::binary) << R"({"$format":"world@2","world":{"settings":{"hz":60},"entities":[
+  {"id":"floor","body":"fixed","shape":{"box":[10,0.5,10]},"at":[0,-0.5,0]}],
+  "emitters":[{"id":"drip","at":[0,2,0],"direction":[0,-1,0],"cone":0.2,"speed":1,"rate":60,"life":3,"material":"water"}]}})";
+        std::uint64_t hashes[2]{};
+        for (std::uint64_t& hash : hashes) {
+            meng::runtime::World world(directory);
+            agent::SubjectSession session({&world});
+            expect(fatal(ask(session, R"({"op":"world.play","node":"rain"})").done));
+            (void)ask(session, R"({"op":"world.step","steps":90})");
+            const auto particles = world.particles();
+            expect(particles.size() >= 88 && particles.size() <= 91) << particles.size();
+            expect(std::ranges::all_of(particles, [](const auto& one) { return one.at[1] > -0.05 && one.material == "water"; })) << "none fell through the floor";
+            expect(std::ranges::count_if(particles, [](const auto& one) { return one.at[1] < 0.1; }) > 30) << "the first have landed";
+            const Said seen = ask(session, R"({"op":"world.observe"})");
+            expect(seen.json().root()["view"]["particles"]["by"]["water"].integer() == static_cast<std::int64_t>(particles.size())) << seen.data;
+            hash = world.state_hash();
+        }
+        expect(hashes[0] == hashes[1]) << "two plays, one hash";
+        std::ofstream(directory / "odd.world.xdef.json", std::ios::binary)
+            << R"({"$format":"world@2","world":{"entities":[],"emitters":[{"id":"glow","material":"unobtainium"}]}})";
+        meng::runtime::World world(directory);
+        agent::SubjectSession session({&world});
+        const Said odd = ask(session, R"({"op":"world.play","node":"odd"})");
+        expect(odd.code == "invalid-argument" && odd.text.contains("unobtainium")) << odd.text;
     };
 
     "the same play, the same bits: two plays of one document with the same actions end on one hash"_test = [] {

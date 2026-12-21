@@ -46,6 +46,23 @@ public:
     // The world played (its name), none when none is.
     [[nodiscard]] std::optional<std::string> played() const;
 
+    // Where each entity of the played world is `between` its last two steps (0: a step ago, 1: now) — what a picture
+    // drawn at 120 frames a second between a world's 60 steps shows: places mixed straight, turns along the shortest
+    // arc (hanim's values). Empty when nothing is played.
+    struct Placed {
+        std::string id;
+        std::array<double, 3> at{0, 0, 0};
+        std::array<double, 4> turn{0, 0, 0, 1};
+    };
+    [[nodiscard]] std::vector<Placed> placed(double between = 1) const;
+    // The particles the played world's emitters made, where they are now, and of what.
+    struct Particle {
+        std::array<double, 3> at{0, 0, 0};
+        double size = 0;
+        std::string material;
+    };
+    [[nodiscard]] std::vector<Particle> particles() const;
+
     struct Impl;
 
 private:

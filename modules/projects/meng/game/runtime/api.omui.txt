@@ -160,6 +160,18 @@ namespace meng::runtime {
     [[nodiscard]] std::vector<meng::agent::SeatInfo> seats() const override;
     void seated(std::string_view at, std::string_view actor, bool sitting) override;
     [[nodiscard]] std::optional<std::string> played() const;
+    struct Placed {
+      std::string id;
+      std::array<double, 3> at{…};
+      std::array<double, 4> turn{…};
+    };
+    [[nodiscard]] std::vector<Placed> placed(double between = 1) const;
+    struct Particle {
+      std::array<double, 3> at{…};
+      double size = 0;
+      std::string material;
+    };
+    [[nodiscard]] std::vector<Particle> particles() const;
     struct Impl;
   };
 }

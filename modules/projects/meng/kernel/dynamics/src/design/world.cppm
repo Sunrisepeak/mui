@@ -67,11 +67,25 @@ struct CellsSpec {
     std::vector<SceneryArea> scenery;
 };
 
+// A source of particles that carry matter (meng.particles; the world plan §5.6): `rate` a second born at `at`, thrown
+// along `direction` within `cone` radians at `speed` m/s, each `size` across and living `life` seconds, of `material`
+// (a material of meng.matter's table) at `kelvin` (none: its material's own start). Played, they fly, land on the
+// world's fixed boxes and take part in matter's laws — a drop near a fire boils. Particles that are only seen are
+// hanim's (`hanim::Emitter`), not the world's.
+struct EmitterSpec {
+    std::string id;
+    std::array<double, 3> at{0, 0, 0}, direction{0, 1, 0};
+    double cone = 0.3, speed = 2, rate = 30, life = 2, size = 0.02;
+    std::string material;  // required: what they are made of
+    std::optional<double> kelvin;
+};
+
 struct WorldSpec {
     std::string label;
     Settings settings;
     std::optional<CellsSpec> cells;
     std::vector<Entity> entities;
+    std::vector<EmitterSpec> emitters;
     std::string components = "{}";  // the world's own, by component, as JSON (a game's numbers for it)
 };
 

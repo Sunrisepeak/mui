@@ -41,6 +41,12 @@ world = { sources = ["src/world/*.cppm", "src/world/*.cpp"] }
 meng.dynamics    = { path = "../../kernel/dynamics", features = ["design"] }
 meng.matter      = { path = "../../kernel/matter" }  # the one build of it meng.dynamics' design takes
 mlibs.utils      = { path = "../../../../base/utils" }
+# A world's emitters (the world plan §5.6): particles that carry matter, born by hanim's rule (hanim.core:emitter),
+# flying against the world's fixed boxes; and a picture between two steps, hanim's values mixed.
+meng.particles     = { path = "../../kernel/particles" }
+mlibs.geom         = { path = "../../../../base/geom" }
+mlibs.math         = { path = "../../../../base/math" }
+sunrisepeak.hanim  = { path = "../../../hanim", default-features = false }
 
 [feature-deps.lines]
 mcpplibs.os      = "0.4.21"

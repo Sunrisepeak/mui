@@ -115,6 +115,7 @@ export import :trim;
 export import :repeater;
 export import :range;
 export import :shutter;
+export import :emitter;
 namespace hanim {
   inline constexpr int version_major = 0;
   inline constexpr int version_minor = 1;
@@ -241,6 +242,44 @@ namespace hanim {
   [[nodiscard]] std::string to_string(const Ease& e);
   [[nodiscard]] std::optional<Ease> parse_ease(std::string_view text);
   [[nodiscard]] double window(double time, double from, double to, const Ease& ease = Ease{…}) noexcept;
+}
+== hanim.core:emitter
+namespace hanim {
+  struct Emitter {
+    std::uint64_t seed = 0;
+    Vec3 at{…};
+    Vec3 scatter{…};
+    Vec3 direction{…};
+    double cone = 0.5;
+    double speed = 2;
+    double speed_spread = 0;
+    double rate = 0;
+    std::uint32_t count = 32;
+    double start = 0;
+    double life = 1;
+    double life_spread = 0;
+    Vec3 gravity{…};
+    double drag = 0;
+    double size_from = 0.05, size_to = 0;
+    Rgba color_from{…}, color_to{…};
+  };
+  struct EmittedParticle {
+    std::uint32_t index = 0;
+    double age = 0;
+    Vec3 at, velocity;
+    double size = 0;
+    Rgba color;
+  };
+  struct Birth {
+    double time = 0;
+    Vec3 at, velocity;
+    double life = 0;
+  };
+  [[nodiscard]] Birth birth(const Emitter& emitter, std::uint64_t index) noexcept;
+  [[nodiscard]] std::pair<std::uint64_t, std::uint64_t> born_within(const Emitter& emitter, double from, double to) noexcept;
+  void sample(const Emitter& emitter, double time, std::vector<EmittedParticle>& out);
+  [[nodiscard]] std::vector<EmittedParticle> sample(const Emitter& emitter, double time);
+  [[nodiscard]] std::size_t most_alive(const Emitter& emitter) noexcept;
 }
 == hanim.core:math
 export import mlibs.math;

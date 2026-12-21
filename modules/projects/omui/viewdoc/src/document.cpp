@@ -82,8 +82,8 @@ std::string at(std::string_view pointer, std::string_view key) { return std::for
 std::string at(std::string_view pointer, std::size_t index) { return std::format("{}/{}", pointer, index); }
 
 // Every function a call names, for a check before it runs.
-void calls(const expr::Node& n, std::vector<std::pair<std::string, std::uint32_t>>& out) {
-    if (n.op == expr::Op::call) out.emplace_back(n.name, n.at);
+void calls(const mlibs::expr::Node& n, std::vector<std::pair<std::string, std::uint32_t>>& out) {
+    if (n.op == mlibs::expr::Op::call) out.emplace_back(n.name, n.at);
     for (const auto& a : n.args) calls(*a, out);
 }
 
@@ -422,12 +422,12 @@ private:
         return std::pair{static_cast<std::uint32_t>(start->line), column};
     }
 
-    std::optional<expr::Expr> expression(const Value& v, const std::string& p, const Scope& scope) {
+    std::optional<mlibs::expr::Expr> expression(const Value& v, const std::string& p, const Scope& scope) {
         if (v.type() != Value::Type::text) {
             error(p, "expression", "an expression is a string of CEL", R"("count + 1")");
             return std::nullopt;
         }
-        auto e = expr::parse(v.as_string());
+        auto e = mlibs::expr::parse(v.as_string());
         if (!e) {
             Diagnostic d;
             d.pointer = p;
@@ -498,14 +498,14 @@ private:
                 return b;
             }
             // Its arguments by name, each an expression (MessageFormat 2's).
-            std::vector<std::pair<std::string, expr::Expr>> args;
+            std::vector<std::pair<std::string, mlibs::expr::Expr>> args;
             if (const Value* a = v.get("args")) {
                 if (!a->map()) error(at(p, "args"), "tr", "`args` names the message's arguments", R"({"tr": "inbox.count", "args": {"count": "count"}})");
                 else
                     for (const auto& [name, e] : *a->map())
                         if (auto x = expression(e, at(at(p, "args"), name), scope)) args.emplace_back(name, std::move(*x));
             }
-            b.expr = expr::tr(expr::Expr(key.as_string()), std::move(args));
+            b.expr = mlibs::expr::tr(mlibs::expr::Expr(key.as_string()), std::move(args));
             return b;
         }
         if (only({"value"})) {
@@ -557,7 +557,7 @@ private:
                 } else if (e) {
                     if (auto x = expression(*e, at(q, "expr"), scope)) op.value = std::move(*x);
                 } else {
-                    op.value = expr::lit(*value);
+                    op.value = expr::literal(*value);
                     if (const SignalDecl* s = doc_.signal(op.target); s && !coerce(s->type, *value))
                         error(at(q, "value"), "type", std::format("`{}` is a {}; {} is not", op.target, s->type, value->json()));
                 }
@@ -613,7 +613,7 @@ private:
             if (x.type() == Value::Type::text) {
                 if (auto e = expression(x, at(at(q, "args"), name), scope)) op.args.emplace_back(name, std::move(*e));
             } else {
-                op.args.emplace_back(name, expr::lit(x));
+                op.args.emplace_back(name, expr::literal(x));
             }
         }
     }

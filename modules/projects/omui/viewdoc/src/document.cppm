@@ -45,7 +45,7 @@ struct Binding {
     enum class Kind : std::uint8_t { constant, expr, bind, tr };
     Kind        kind = Kind::constant;
     Value       value;     // constant
-    expr::Expr  expr;      // expr; tr: the call tr(key, args…)
+    mlibs::expr::Expr  expr;      // expr; tr: the call tr(key, args…)
     std::string name;      // bind: the signal or property
     std::string pointer;
 };
@@ -55,8 +55,8 @@ struct Op {
     enum class Kind : std::uint8_t { set, verb, emit };
     Kind                                            kind = Kind::set;
     std::string                                     target;  // the signal, verb or event
-    expr::Expr                                      value;   // set
-    std::vector<std::pair<std::string, expr::Expr>> args;    // verb, emit (by name)
+    mlibs::expr::Expr                                      value;   // set
+    std::vector<std::pair<std::string, mlibs::expr::Expr>> args;    // verb, emit (by name)
     std::string                                     pointer;
 };
 
@@ -76,7 +76,7 @@ struct Node {
     std::vector<std::pair<std::string, Transition>> animate;
     std::vector<Node>                               children;   // element; when: then; each: body
     std::vector<Node>                               otherwise;  // when: else
-    expr::Expr                                      condition;  // when: if; each: where
+    mlibs::expr::Expr                                      condition;  // when: if; each: where
     bool                                            filtered = false;  // each: has a where
     std::string                                     variable;   // each: the row's name
     std::string                                     model;      // each: in

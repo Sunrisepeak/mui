@@ -1,21 +1,47 @@
-// omui.expr:ast — the expression AST and the combinators that build it.
+// mlibs.expr:ast — the expression tree and the combinators that build it.
 //
 // An Expr is an immutable tree of nodes; combinators share their arguments'
 // subtrees, so building is cheap and an expression can be reused anywhere.
-// The operators and functions are registry/expr.json's; their C++ spellings
-// are the registry's `combinators.cpp` names (`not_`, `and_`, `fmt` …).
+// A literal is a scalar (null, a boolean, an integer, a double, a string);
+// a list and a map are nodes of the tree. The operators and functions are
+// registry/expr.json's; their C++ spellings are the registry's
+// `combinators.cpp` names (`not_`, `and_`, `fmt` …).
 //
-//     using namespace omui::expr;
+//     using namespace mlibs::expr;
 //     Expr e = fmt("{} of {} done", ref("done"), size(ref("tasks")));
 //     Expr f = select(ref("count") > 0, "some", "none");
-export module omui.expr:ast;
+export module mlibs.expr:ast;
 
 import std;
-import openmui.spec;
 
-export namespace omui::expr {
+export namespace mlibs::expr {
 
-using spec::Value;
+// A literal: CEL's scalars. Two are the same when their types and values are (a NaN is the same as a NaN: the
+// tree is data, compared as written).
+class Scalar {
+public:
+    enum class Type : std::uint8_t { null, boolean, integer, real, text };
+
+    Scalar() = default;
+    Scalar(bool value) : value_(value) {}
+    Scalar(int value) : value_(static_cast<std::int64_t>(value)) {}
+    Scalar(std::int64_t value) : value_(value) {}
+    Scalar(double value) : value_(value) {}
+    Scalar(const char* value) : value_(std::string(value)) {}
+    Scalar(std::string value) : value_(std::move(value)) {}
+    Scalar(std::string_view value) : value_(std::string(value)) {}
+
+    [[nodiscard]] Type type() const noexcept { return static_cast<Type>(value_.index()); }
+    [[nodiscard]] bool is_number() const noexcept { return type() == Type::integer || type() == Type::real; }
+    [[nodiscard]] bool as_bool() const noexcept { return std::get<bool>(value_); }
+    [[nodiscard]] std::int64_t as_int() const noexcept { return std::get<std::int64_t>(value_); }
+    [[nodiscard]] double as_double() const noexcept { return std::get<double>(value_); }
+    [[nodiscard]] const std::string& as_string() const noexcept { return std::get<std::string>(value_); }
+    [[nodiscard]] bool operator==(const Scalar& other) const noexcept;
+
+private:
+    std::variant<std::monostate, bool, std::int64_t, double, std::string> value_;
+};
 
 enum class Op : std::uint8_t {
     literal,   // value
@@ -34,7 +60,7 @@ enum class Op : std::uint8_t {
 
 struct Node {
     Op                                       op = Op::literal;
-    Value                                    value;  // literal
+    Scalar                                   value;  // literal
     std::string                              name;   // ref, member, call, has
     std::vector<std::shared_ptr<const Node>> args;
     std::uint32_t                            at = 0;  // byte offset in the text it was parsed from
@@ -43,15 +69,15 @@ struct Node {
 
 class Expr {
 public:
-    Expr() : Expr(Value{}) {}
-    Expr(Value v);  // a literal
-    Expr(bool v) : Expr(Value(v)) {}
-    Expr(int v) : Expr(Value(v)) {}
-    Expr(std::int64_t v) : Expr(Value(v)) {}
-    Expr(double v) : Expr(Value(v)) {}
-    Expr(const char* v) : Expr(Value(v)) {}
-    Expr(std::string v) : Expr(Value(std::move(v))) {}
-    Expr(std::string_view v) : Expr(Value(v)) {}
+    Expr() : Expr(Scalar{}) {}
+    Expr(Scalar value);  // a literal
+    Expr(bool value) : Expr(Scalar(value)) {}
+    Expr(int value) : Expr(Scalar(value)) {}
+    Expr(std::int64_t value) : Expr(Scalar(value)) {}
+    Expr(double value) : Expr(Scalar(value)) {}
+    Expr(const char* value) : Expr(Scalar(value)) {}
+    Expr(std::string value) : Expr(Scalar(std::move(value))) {}
+    Expr(std::string_view value) : Expr(Scalar(value)) {}
     explicit Expr(std::shared_ptr<const Node> n) : node_(std::move(n)) {}
 
     [[nodiscard]] const Node& node() const noexcept { return *node_; }
@@ -76,7 +102,7 @@ private:
 // ── combinators (registry/expr.json) ──
 
 [[nodiscard]] Expr ref(std::string name);
-[[nodiscard]] Expr lit(Value v);
+[[nodiscard]] Expr lit(Scalar value);
 [[nodiscard]] Expr neg(Expr a);
 [[nodiscard]] Expr not_(Expr a);
 [[nodiscard]] Expr mul(Expr a, Expr b);
@@ -138,4 +164,4 @@ template <class... A>
 [[nodiscard]] inline Expr operator&&(Expr a, Expr b) { return and_(std::move(a), std::move(b)); }
 [[nodiscard]] inline Expr operator||(Expr a, Expr b) { return or_(std::move(a), std::move(b)); }
 
-}  // namespace omui::expr
+}  // namespace mlibs::expr

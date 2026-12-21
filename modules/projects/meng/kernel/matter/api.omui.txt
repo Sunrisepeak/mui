@@ -1,0 +1,331 @@
+== meng.matter
+namespace meng::matter {
+  enum class Phase : std::uint8_t { solid, soft, granular, liquid, gas };
+  inline constexpr std::array<std::string_view, 5> phase_names{…};
+  enum class ColumnKind : std::uint8_t { number, phase, material };
+  struct Column {
+    std::string name;
+    ColumnKind kind = ColumnKind::number;
+    std::string unit;
+    std::string doc;
+    std::uint32_t fraction = 0;
+    double least = 0, most = 4294967295.0;
+    double initial = 0;
+    bool extensive = false;
+  };
+  using MaterialId = std::uint32_t;
+  inline constexpr MaterialId none = 0xffffffffu;
+  struct Property {
+    std::string column;
+    std::variant<double, std::string> value;
+  };
+  struct MaterialSpec {
+    std::string name;
+    std::vector<Property> properties;
+    std::vector<std::string> tags;
+  };
+  struct ChannelSpec {
+    std::string name;
+    std::string unit;
+    std::string doc;
+    double initial = 0;
+    std::uint32_t fraction = 0;
+    std::string from;
+    bool resets = false;
+    std::string rise, fall;
+  };
+  struct Effect {
+    std::string target;
+    std::string amount;
+  };
+  struct LawSpec {
+    std::string name;
+    std::string when;
+    std::string transfer, by;
+    std::uint32_t multiply = 1, shift = 6;
+    std::vector<Effect> add, take, set;
+    std::vector<Effect> raise, lower;
+    std::string flag;
+    std::string become;
+    std::string event;
+    bool recipe = false;
+    struct Move {
+      bool said = false;
+      std::string down, up, by;
+      double from = 0, speed = 0, force = 0;
+      double toward_x = 0, toward_y = 0, accel = 0;
+      bool toward = false;
+    } move;
+  };
+  struct Definition {
+    std::vector<Column> columns;
+    std::vector<ChannelSpec> channels;
+    std::vector<MaterialSpec> materials;
+    std::vector<LawSpec> laws;
+    [[nodiscard]] static Definition standard();
+  };
+  struct Clash {
+    std::string part;
+    std::string name;
+    std::string why;
+  };
+  [[nodiscard]] std::expected<Definition, std::vector<Clash>> overlay(Definition base, const Definition& pack);
+  [[nodiscard]] std::string said(std::span<const Clash> clashes);
+  enum class Errc : std::uint8_t { name, value, expression, law, names_material, limit, unprepared, shape, pair, unstable };
+  [[nodiscard]] constexpr mlibs::error::Description describe(Errc code) noexcept;
+  using Failure = mlibs::error::Error<Errc, std::string>;
+  struct Limits {
+    std::uint32_t max_columns = 64, max_channels = 16, max_materials = 4096, max_laws = 128;
+    std::uint32_t max_terms = 16;
+  };
+  enum class LawKind : std::uint8_t { transfer, adjust, reaction, conversion, motion };
+  inline constexpr std::array<std::string_view, 5> law_kind_names{…};
+  enum class Source : std::uint8_t { constant, property, channel, near_property, near_channel };
+  struct Term {
+    Source source = Source::constant;
+    std::uint32_t index = 0;
+    std::uint32_t multiply = 1, shift = 0;
+    bool negative = false;
+  };
+  struct Sum {
+    std::vector<Term> terms;
+  };
+  enum class Compare : std::uint8_t { greater_equal, less_equal, greater, less, equal, not_equal };
+  struct Test {
+    Sum left, right;
+    Compare compare = Compare::greater_equal;
+  };
+  enum class Change : std::uint8_t { add, take, set };
+  struct Write {
+    std::uint32_t target = 0;
+    Change change = Change::add;
+    Sum amount;
+  };
+  struct Law {
+    std::string name;
+    LawKind kind = LawKind::reaction;
+    bool recipe = false;
+    std::string text;
+    std::vector<Test> when;
+    std::vector<Write> writes;
+    std::optional<std::uint32_t> flag;
+    std::optional<std::uint32_t> become;
+    std::optional<std::uint32_t> event;
+    std::uint32_t quantity = 0, by = 0, multiply = 1, shift = 6;
+    std::optional<std::uint32_t> along, scale;
+    bool up = false;
+    double from = 0, speed = 0, force = 0;
+    double toward_x = 0, toward_y = 0, accel = 0;
+  };
+  struct Channel {
+    std::string name, unit, doc;
+    std::uint32_t initial = 0;
+    std::uint32_t fraction = 0;
+    std::optional<std::uint32_t> from;
+    bool resets = false;
+    std::optional<std::uint32_t> rise, fall;
+  };
+  struct Material {
+    std::string name;
+    std::vector<std::string> tags;
+  };
+  struct Pair {
+    std::uint32_t first = 0, second = 0, weight = 1;
+  };
+  struct Carrier {
+    std::size_t instances = 0;
+    std::span<const Pair> pairs;
+    bool crowded = false;
+    std::span<const std::uint32_t> capacity;
+    std::span<const std::uint32_t> exposed;
+    std::span<std::int32_t> residue;
+  };
+  enum class EventKind : std::uint8_t { became, rose, fell };
+  struct Event {
+    EventKind kind = EventKind::became;
+    std::uint32_t instance = 0;
+    std::uint32_t name = 0;
+    std::uint32_t law = 0;
+    std::uint32_t channel = 0;
+    std::uint32_t from = 0, to = 0;
+    std::uint32_t material = 0;
+  };
+  struct Impact {
+    std::uint32_t instance = 0, material = 0;
+    float speed = 0;
+  };
+  struct Report {
+    std::uint64_t instances = 0, pairs = 0;
+    std::uint64_t held = 0;
+    std::uint64_t became = 0;
+    std::uint64_t changed = 0;
+  };
+  struct Reading {
+    Source source = Source::constant;
+    std::uint32_t index = 0, value = 0;
+  };
+  struct Judged {
+    std::uint32_t law = 0;
+    bool holds = false;
+    std::uint32_t failed = 0;
+    std::vector<Reading> readings;
+  };
+  struct Flowed {
+    std::uint32_t law = 0, beside = 0, amount = 0;
+    bool in = false;
+  };
+  struct Summed {
+    Source source = Source::near_property;
+    std::uint32_t index = 0, beside = 0, amount = 0;
+  };
+  struct Why {
+    std::vector<Judged> laws;
+    std::vector<Flowed> flows;
+    std::vector<Summed> near;
+    std::vector<std::uint32_t> properties;
+    std::vector<std::uint32_t> after;
+    std::optional<std::uint32_t> became_by;
+  };
+  class Workspace {
+    Workspace() = default;
+  };
+  class Program {
+    Program() = default;
+    [[nodiscard]] static std::expected<Program, Failure> prepare(const Definition& definition, Limits limits = {…});
+    [[nodiscard]] std::span<const Column> columns() const noexcept;
+    [[nodiscard]] std::size_t transfers() const noexcept;
+    [[nodiscard]] std::span<const Channel> channels() const noexcept;
+    [[nodiscard]] std::span<const Material> materials() const noexcept;
+    [[nodiscard]] std::span<const Law> laws() const noexcept;
+    [[nodiscard]] std::span<const std::string> event_names() const noexcept;
+    [[nodiscard]] std::optional<std::uint32_t> column(std::string_view name) const noexcept;
+    [[nodiscard]] std::optional<std::uint32_t> channel(std::string_view name) const noexcept;
+    [[nodiscard]] std::optional<MaterialId> material(std::string_view name) const noexcept;
+    [[nodiscard]] std::uint32_t value(MaterialId material, std::uint32_t column) const noexcept;
+    [[nodiscard]] double number(MaterialId material, std::uint32_t column) const noexcept;
+    [[nodiscard]] Phase phase(MaterialId material) const noexcept;
+    [[nodiscard]] std::size_t recipes() const noexcept;
+    [[nodiscard]] std::string describe() const;
+    [[nodiscard]] std::size_t values(std::size_t instances) const noexcept;
+    [[nodiscard]] std::vector<std::uint32_t> fresh(std::size_t instances, MaterialId material) const;
+    void place(std::span<std::uint32_t> state, std::size_t instances, std::size_t instance, MaterialId material) const noexcept;
+    [[nodiscard]] std::expected<Report, Failure> step(Carrier carrier, std::span<const std::uint32_t> input, std::span<std::uint32_t> output, Workspace& workspace, std::vector<Event>* events = nullptr) const noexcept;
+    [[nodiscard]] std::uint32_t initial(MaterialId material, std::uint32_t channel) const noexcept;
+    [[nodiscard]] Why why(Carrier carrier, std::span<const std::uint32_t> input, std::size_t instance) const;
+  };
+  inline constexpr std::uint32_t no_carrier = 0xffffffffu;
+  struct Who {
+    std::uint32_t carrier = no_carrier;
+    std::uint64_t id = 0;
+    [[nodiscard]] explicit operator bool() const noexcept;
+    friend bool operator==(Who one, Who other) noexcept;
+    friend bool operator<(Who one, Who other) noexcept;
+  };
+  enum class CauseKind : std::uint8_t { became, rose, fell, applied, struck };
+  struct Cause {
+    std::uint64_t step = 0;
+    CauseKind kind = CauseKind::applied;
+    std::uint32_t law = 0;
+    std::uint32_t channel = 0;
+    std::uint32_t event = 0;
+    std::uint32_t inflow = 0;
+    Who from;
+    std::optional<std::array<float, 3>> through;
+  };
+  struct Explained {
+    Who who;
+    Cause cause;
+  };
+  using CameFrom = std::optional<std::pair<Who, std::optional<std::array<float, 3>>>>;
+  class Causes {
+    static constexpr std::size_t kept = 32;
+    void keep(Who who, Cause cause);
+    [[nodiscard]] std::span<const Cause> of(Who who) const noexcept;
+    void forget(Who who);
+    [[nodiscard]] bool empty() const noexcept;
+    [[nodiscard]] static Cause judged(const Program& program, const Event& event, const std::optional<Why>& why, std::uint64_t step, const std::function<CameFrom(std::uint32_t instance)>& source);
+    [[nodiscard]] static std::vector<Explained> explain(Who who, const std::function<std::span<const Cause>(Who)>& of, std::size_t depth = 32, std::optional<std::uint32_t> about = std::nullopt);
+    [[nodiscard]] std::vector<Explained> explain(Who who, std::size_t depth = 32, std::optional<std::uint32_t> about = std::nullopt) const;
+  };
+}
+== meng.matter.appearance
+export import mlibs.math;
+export import meng.matter;
+export import :standard_appearance_snapshot;
+namespace meng::matter {
+  struct BaseSpec {
+    std::string name;
+    std::string color;
+    std::optional<double> grain;
+  };
+  struct StateSpec {
+    std::string name;
+    std::string by;
+    double from = 0;
+    std::variant<double, std::string> to = 0.0;
+    std::string color;
+    double mix = 1;
+    bool emits = false;
+    std::optional<double> rough;
+    std::vector<std::string> of;
+  };
+  struct Appearance {
+    std::vector<BaseSpec> phases;
+    std::vector<BaseSpec> materials;
+    std::vector<StateSpec> states;
+    std::string nothing;
+  };
+  struct StateLook {
+    std::string name;
+    std::uint32_t channel = 0;
+    std::uint32_t from = 0;
+    std::vector<std::uint32_t> to;
+    std::uint32_t color = 0;
+    bool emits = false;
+    float rough = -1;
+  };
+  struct Surface {
+    mlibs::math::Vec3 base{…}, light{…};
+    float roughness = 1;
+  };
+  class Look {
+    Look() = default;
+    [[nodiscard]] static std::expected<Look, Failure> prepare(const Program& program, const Appearance& appearance);
+    [[nodiscard]] std::span<const std::uint32_t> base() const noexcept;
+    [[nodiscard]] std::span<const std::uint8_t> grain() const noexcept;
+    [[nodiscard]] std::span<const StateLook> states() const noexcept;
+    [[nodiscard]] std::uint32_t nothing() const noexcept;
+    [[nodiscard]] bool named(MaterialId material) const noexcept;
+    [[nodiscard]] std::span<const std::string> unused() const noexcept;
+    [[nodiscard]] std::string describe(const Program& program) const;
+    [[nodiscard]] mlibs::math::color::Shade shade() const;
+    [[nodiscard]] Surface surface(std::span<const std::uint32_t> cells, std::size_t area, std::size_t index, float roughness) const noexcept;
+  };
+  [[nodiscard]] std::expected<Appearance, std::vector<mlibs::json::Problem>> read_appearance(std::string_view text, std::string_view file);
+  [[nodiscard]] std::expected<Look, std::vector<mlibs::json::Problem>> look_document(const Program& program, std::string_view text, std::string_view file);
+  [[nodiscard]] std::expected<Look, std::vector<mlibs::json::Problem>> standard_look(const Program& program);
+}
+== meng.matter.appearance:standard_appearance_snapshot
+namespace meng::matter {
+  inline constexpr std::string_view standard_appearance_snapshot = R"…";
+}
+== meng.matter.json
+export import meng.matter;
+export import :standard_snapshot;
+export import :convection_snapshot;
+namespace meng::matter {
+  [[nodiscard]] std::expected<Definition, std::vector<mlibs::json::Problem>> read(std::string_view text, std::string_view file);
+  [[nodiscard]] std::expected<Program, std::vector<mlibs::json::Problem>> prepare_document(std::string_view text, std::string_view file, Limits limits = {…});
+  [[nodiscard]] std::expected<Definition, std::vector<mlibs::json::Problem>> read_pack(std::string_view text, std::string_view file);
+  [[nodiscard]] std::expected<Program, std::string> standard_with(std::span<const Definition> packs, Limits limits = {…});
+  [[nodiscard]] std::expected<Program, std::vector<mlibs::json::Problem>> standard();
+  [[nodiscard]] std::expected<Definition, std::vector<mlibs::json::Problem>> convection();
+}
+== meng.matter.json:convection_snapshot
+namespace meng::matter {
+  inline constexpr std::string_view convection_snapshot = R"…";
+}
+== meng.matter.json:standard_snapshot
+namespace meng::matter {
+  inline constexpr std::string_view standard_snapshot = R"…";
+}

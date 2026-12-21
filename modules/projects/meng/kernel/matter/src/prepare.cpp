@@ -4,6 +4,7 @@ module meng.matter;
 
 import std;
 import mlibs.error;
+import mlibs.expr;
 import mlibs.names;
 import mlibs.trace;
 
@@ -47,227 +48,220 @@ struct Names {
     }
 };
 
-// A condition's or an amount's text, read left to right. Terms are read with the bits after the point their
-// names have; a comparison or an amount is then brought to one number of them.
+// A condition's or an amount's text, read as mlibs.expr's tree (D-389, the world plan §5.4) and lowered: terms are
+// read with the bits after the point their names have; a comparison or an amount is then brought to one number of
+// them. A condition is comparisons joined by `&&`; an amount is a sum of terms, each a name or a whole number times
+// whole numbers over powers of two.
 class Parser {
 public:
     Parser(std::string_view text, const Names& names, bool recipe, std::uint32_t max_terms) : text_(text), names_(names), recipe_(recipe), max_terms_(max_terms) {}
 
     // comparisons joined by `&&`
     [[nodiscard]] std::expected<std::vector<Test>, Failure> condition() {
+        const auto tree = read();
+        if (!tree) return std::unexpected(tree.error());
+        std::vector<const Node*> comparisons;
+        joined(tree->node(), comparisons);
         std::vector<Test> tests;
-        for (;;) {
+        for (const Node* node : comparisons) {
+            static constexpr std::array<std::pair<Op, Compare>, 6> operators{{{Op::ge, Compare::greater_equal}, {Op::le, Compare::less_equal}, {Op::eq, Compare::equal},
+                                                                             {Op::ne, Compare::not_equal},     {Op::gt, Compare::greater},     {Op::lt, Compare::less}}};
+            const auto found = std::ranges::find(operators, node->op, &std::pair<Op, Compare>::first);
+            if (found == operators.end())
+                return fail(*node, Errc::expression, node->op == Op::or_ ? "conditions are joined by `&&`" : "a comparison is expected here (>=, <=, >, <, ==, !=)");
             Test test;
-            auto left = sum();
-            if (!left) return std::unexpected(left.error());
-            skip();
-            static constexpr std::array<std::pair<std::string_view, Compare>, 6> operators{{{">=", Compare::greater_equal}, {"<=", Compare::less_equal}, {"==", Compare::equal},
-                                                                                           {"!=", Compare::not_equal},     {">", Compare::greater},     {"<", Compare::less}}};
-            bool found = false;
-            for (const auto& [sign, compare] : operators)
-                if (text_.substr(at_).starts_with(sign)) {
-                    test.compare = compare;
-                    at_ += sign.size();
-                    found = true;
-                    break;
-                }
-            if (!found) return fail(Errc::expression, "a comparison is expected here (>=, <=, >, <, ==, !=)");
-            auto right = sum();
-            if (!right) return std::unexpected(right.error());
+            test.compare = found->second;
+            std::vector<Loose> left, right;
+            if (auto summed = sum(*node->args[0], false, left); !summed) return std::unexpected(summed.error());
+            if (auto summed = sum(*node->args[1], false, right); !summed) return std::unexpected(summed.error());
             // Both sides in the finest unit either has.
             std::uint32_t fraction = 0;
-            for (const auto* side : {&*left, &*right})
+            for (const auto* side : {&left, &right})
                 for (const Loose& loose : *side)
                     if (loose.term.source != Source::constant) fraction = std::max(fraction, loose.fraction);
-            auto one = aligned(*left, fraction), other = aligned(*right, fraction);
+            auto one = aligned(left, fraction, *node), other = aligned(right, fraction, *node);
             if (!one) return std::unexpected(one.error());
             if (!other) return std::unexpected(other.error());
             test.left = std::move(*one);
             test.right = std::move(*other);
             tests.push_back(std::move(test));
-            skip();
-            if (at_ == text_.size()) return tests;
-            if (!text_.substr(at_).starts_with("&&")) return fail(Errc::expression, "conditions are joined by `&&`");
-            at_ += 2;
         }
+        return tests;
     }
-    // a whole amount: a sum and nothing after it, in its target's unit
+    // a whole amount: a sum, in its target's unit
     [[nodiscard]] std::expected<Sum, Failure> amount(std::uint32_t fraction) {
-        auto out = sum();
-        if (!out) return std::unexpected(out.error());
-        skip();
-        if (at_ != text_.size()) return fail(Errc::expression, "an amount is a sum of terms: nothing follows it");
-        return aligned(*out, fraction);
+        const auto tree = read();
+        if (!tree) return std::unexpected(tree.error());
+        const Op root = tree->node().op;
+        if (root == Op::and_ || root == Op::or_ || root == Op::not_ || root == Op::select || (root >= Op::lt && root <= Op::in))
+            return fail(tree->node(), Errc::expression, "an amount is a sum of terms, not a comparison or a condition");
+        std::vector<Loose> terms;
+        if (auto summed = sum(tree->node(), false, terms); !summed) return std::unexpected(summed.error());
+        return aligned(terms, fraction, tree->node());
     }
     [[nodiscard]] bool reads_near() const noexcept { return reads_near_; }
 
 private:
+    using Node = mlibs::expr::Node;
+    using Op = mlibs::expr::Op;
     // A term as read, and the bits after the point of what it names.
     struct Loose {
         Term          term;
         std::uint32_t fraction = 0;
     };
-    [[nodiscard]] std::unexpected<Failure> fail(Errc code, std::string message) const {
-        return std::unexpected(Failure{code, std::format("{} — at column {} of `{}`", message, at_ + 1, text_), {}, {}});
+    [[nodiscard]] std::unexpected<Failure> fail(const Node& at, Errc code, std::string message) const {
+        return std::unexpected(Failure{code, std::format("{} — at column {} of `{}`", message, at.at + 1, text_), {}, {}});
+    }
+    [[nodiscard]] std::expected<mlibs::expr::Expr, Failure> read() const {
+        auto parsed = mlibs::expr::parse(text_);
+        if (!parsed)
+            return std::unexpected(Failure{Errc::expression,
+                                           std::format("{}{} — at column {} of `{}`", parsed.error().message, parsed.error().hint.empty() ? std::string() : std::format(" ({})", parsed.error().hint),
+                                                       parsed.error().at + 1, text_),
+                                           {}, {}});
+        return std::move(*parsed);
+    }
+    // The comparisons of `a && b && …`, in order.
+    static void joined(const Node& node, std::vector<const Node*>& out) {
+        if (node.op != Op::and_) return out.push_back(&node);
+        joined(*node.args[0], out);
+        joined(*node.args[1], out);
     }
     // Every term to `fraction` bits after the point: a number × 2^fraction, a name shifted by the difference.
-    [[nodiscard]] std::expected<Sum, Failure> aligned(const std::vector<Loose>& terms, std::uint32_t fraction) const {
+    [[nodiscard]] std::expected<Sum, Failure> aligned(const std::vector<Loose>& terms, std::uint32_t fraction, const Node& at) const {
         Sum out;
         for (const Loose& loose : terms) {
             Term term = loose.term;
             if (term.source == Source::constant) {
                 const std::uint64_t scaled = static_cast<std::uint64_t>(term.index) << fraction;
-                if (scaled > std::numeric_limits<std::uint32_t>::max()) return fail(Errc::expression, std::format("{} is beyond what {} bits after the point leave room for", term.index, fraction));
+                if (scaled > std::numeric_limits<std::uint32_t>::max())
+                    return fail(at, Errc::expression, std::format("{} is beyond what {} bits after the point leave room for", term.index, fraction));
                 term.index = static_cast<std::uint32_t>(scaled);
             } else if (fraction >= loose.fraction) {
                 const std::uint64_t factor = static_cast<std::uint64_t>(term.multiply) << (fraction - loose.fraction);
-                if (factor > std::numeric_limits<std::uint32_t>::max()) return fail(Errc::expression, "a factor beyond 4294967295 once brought to its target's unit");
+                if (factor > std::numeric_limits<std::uint32_t>::max()) return fail(at, Errc::expression, "a factor beyond 4294967295 once brought to its target's unit");
                 term.multiply = static_cast<std::uint32_t>(factor);
             } else {
                 term.shift += loose.fraction - fraction;
-                if (term.shift > 31) return fail(Errc::expression, "a divisor beyond 2^31 once brought to its target's unit");
+                if (term.shift > 31) return fail(at, Errc::expression, "a divisor beyond 2^31 once brought to its target's unit");
             }
             out.terms.push_back(term);
         }
         return out;
     }
-    void skip() {
-        while (at_ < text_.size() && (text_[at_] == ' ' || text_[at_] == '\t')) ++at_;
-    }
-    [[nodiscard]] std::optional<std::uint32_t> whole() {
-        skip();
-        std::uint64_t value = 0;
-        const std::size_t start = at_;
-        while (at_ < text_.size() && text_[at_] >= '0' && text_[at_] <= '9') {
-            value = value * 10 + static_cast<std::uint64_t>(text_[at_] - '0');
-            if (value > std::numeric_limits<std::uint32_t>::max()) return std::nullopt;
-            ++at_;
+    // terms added and taken, left to right
+    [[nodiscard]] std::expected<void, Failure> sum(const Node& node, bool negative, std::vector<Loose>& out) {
+        if (node.op == Op::add || node.op == Op::sub) {
+            if (auto left = sum(*node.args[0], negative, out); !left) return left;
+            return sum(*node.args[1], node.op == Op::sub ? !negative : negative, out);
         }
-        if (at_ == start) return std::nullopt;
-        return static_cast<std::uint32_t>(value);
+        auto next = term(node);
+        if (!next) return std::unexpected(next.error());
+        next->term.negative = negative;
+        out.push_back(*next);
+        if (out.size() > max_terms_) return fail(node, Errc::limit, std::format("a sum has at most {} terms", max_terms_));
+        return {};
     }
-    // terms added and taken
-    [[nodiscard]] std::expected<std::vector<Loose>, Failure> sum() {
-        std::vector<Loose> out;
-        bool negative = false;
-        for (;;) {
-            auto next = term();
-            if (!next) return std::unexpected(next.error());
-            next->term.negative = negative;
-            out.push_back(*next);
-            if (out.size() > max_terms_) return fail(Errc::limit, std::format("a sum has at most {} terms", max_terms_));
-            skip();
-            if (at_ < text_.size() && (text_[at_] == '+' || (text_[at_] == '-'))) {
-                negative = text_[at_] == '-';
-                ++at_;
-                continue;
-            }
-            return out;
+    // What a term multiplies and divides, read from its products and quotients.
+    struct Product {
+        std::optional<Loose>       named;
+        std::vector<std::uint64_t> numbers;  // in the order written
+        std::uint32_t              shift = 0;
+    };
+    [[nodiscard]] std::expected<void, Failure> product(const Node& node, Product& out) {
+        if (node.op == Op::mul) {
+            if (auto left = product(*node.args[0], out); !left) return left;
+            return product(*node.args[1], out);
         }
-    }
-    [[nodiscard]] static bool digit(char letter) noexcept { return letter >= '0' && letter <= '9'; }
-    [[nodiscard]] static bool letter_of_name(char letter) noexcept { return (letter >= 'a' && letter <= 'z') || (letter >= 'A' && letter <= 'Z') || letter == '_' || digit(letter); }
-    [[nodiscard]] char peek() {
-        skip();
-        return at_ < text_.size() ? text_[at_] : '\0';
+        if (node.op == Op::div) {
+            if (auto left = product(*node.args[0], out); !left) return left;
+            const Node& by = *node.args[1];
+            const bool power = by.op == Op::literal && by.value.type() == mlibs::expr::Scalar::Type::integer && by.value.as_int() > 0 &&
+                               by.value.as_int() <= std::numeric_limits<std::uint32_t>::max() && std::has_single_bit(static_cast<std::uint64_t>(by.value.as_int()));
+            if (!power) return fail(by, Errc::expression, "a term is divided by a power of two (2, 4, 8 …): the same on every machine");
+            out.shift += static_cast<std::uint32_t>(std::countr_zero(static_cast<std::uint64_t>(by.value.as_int())));
+            if (out.shift > 31) return fail(by, Errc::expression, "a divisor beyond 2^31");
+            return {};
+        }
+        if (node.op == Op::literal) {
+            if (node.value.type() != mlibs::expr::Scalar::Type::integer || node.value.as_int() < 0 || node.value.as_int() > std::numeric_limits<std::uint32_t>::max())
+                return fail(node, Errc::expression, "a whole number up to 4294967295");
+            out.numbers.push_back(static_cast<std::uint64_t>(node.value.as_int()));
+            return {};
+        }
+        if (node.op == Op::ref || node.op == Op::member) {
+            if (out.named) return fail(node, Errc::expression, "a term is multiplied by a whole number");
+            auto read = name(node);
+            if (!read) return std::unexpected(read.error());
+            out.named = *read;
+            return {};
+        }
+        return fail(node, Errc::expression, "a name or a whole number is expected here");
     }
     // a name or a whole number, × whole numbers, / powers of two: `wetness * 40`, `3 * heat / 8`, `12`
-    [[nodiscard]] std::expected<Loose, Failure> term() {
+    [[nodiscard]] std::expected<Loose, Failure> term(const Node& node) {
+        Product read;
+        if (auto made = product(node, read); !made) return std::unexpected(made.error());
         Loose out;
         std::uint64_t factor = 1;
-        if (digit(peek())) {
-            const auto value = whole();
-            if (!value) return fail(Errc::expression, "a whole number up to 4294967295");
-            // `40 * wetness`: a number before a name is its factor
-            std::size_t after = at_;
-            while (after < text_.size() && text_[after] == ' ') ++after;
-            std::size_t named = after + 1;
-            while (named < text_.size() && text_[named] == ' ') ++named;
-            if (after < text_.size() && text_[after] == '*' && named < text_.size() && !digit(text_[named])) {
-                at_ = named;
-                auto read = name();
-                if (!read) return read;
-                out = *read;
-                factor = *value;
-            } else {
-                out.term.index = *value;
-            }
+        std::size_t first = 0;
+        if (read.named) {
+            out = *read.named;
         } else {
-            auto read = name();
-            if (!read) return read;
-            out = *read;
+            out.term.index = static_cast<std::uint32_t>(read.numbers.front());  // a number alone is its value
+            first = 1;
         }
-        for (;;) {
-            const char next = peek();
-            if (next == '*') {
-                ++at_;
-                const auto by = whole();
-                if (!by) return fail(Errc::expression, "a term is multiplied by a whole number");
-                factor *= *by;
-                if (factor > std::numeric_limits<std::uint32_t>::max()) return fail(Errc::expression, "a factor beyond 4294967295");
-            } else if (next == '/') {
-                ++at_;
-                const auto by = whole();
-                if (!by || !std::has_single_bit(*by)) return fail(Errc::expression, "a term is divided by a power of two (2, 4, 8 …): the same on every machine");
-                out.term.shift += static_cast<std::uint32_t>(std::countr_zero(*by));
-                if (out.term.shift > 31) return fail(Errc::expression, "a divisor beyond 2^31");
-            } else {
-                break;
-            }
+        for (std::size_t index = first; index < read.numbers.size(); ++index) {
+            factor *= read.numbers[index];
+            if (factor > std::numeric_limits<std::uint32_t>::max()) return fail(node, Errc::expression, "a factor beyond 4294967295");
         }
+        out.term.shift += read.shift;
+        if (out.term.shift > 31) return fail(node, Errc::expression, "a divisor beyond 2^31");
         out.term.multiply = static_cast<std::uint32_t>(factor);
         if (out.term.source == Source::constant) {
             // A number alone is its value: folded now.
-            const std::uint64_t product = static_cast<std::uint64_t>(out.term.index) * out.term.multiply;
-            out.term.index = static_cast<std::uint32_t>(std::min<std::uint64_t>(product, std::numeric_limits<std::uint32_t>::max()) >> out.term.shift);
+            const std::uint64_t folded = static_cast<std::uint64_t>(out.term.index) * out.term.multiply;
+            out.term.index = static_cast<std::uint32_t>(std::min<std::uint64_t>(folded, std::numeric_limits<std::uint32_t>::max()) >> out.term.shift);
             out.term.multiply = 1;
             out.term.shift = 0;
         }
         return out;
     }
-    [[nodiscard]] std::string_view word() {
-        const std::size_t start = at_;
-        while (at_ < text_.size() && letter_of_name(text_[at_])) ++at_;
-        return text_.substr(start, at_ - start);
-    }
-    [[nodiscard]] std::expected<Loose, Failure> name() {
-        skip();
-        std::string_view read = word();
-        if (read.empty() || digit(read.front())) return fail(Errc::expression, "a name or a whole number is expected here");
+    [[nodiscard]] std::expected<Loose, Failure> name(const Node& node) {
         bool near = false;
-        if (read == "near" && at_ < text_.size() && text_[at_] == '.') {
-            ++at_;
-            read = word();
+        std::string_view read = node.name;
+        if (node.op == Op::member) {
+            if (node.args[0]->op != Op::ref || node.args[0]->name != "near")
+                return fail(node, Errc::expression, std::format("`.{}`: only `near.` reads what is summed over the neighbours", node.name));
             near = true;
-            if (read.empty()) return fail(Errc::expression, "`near.` is followed by what is summed over the neighbours");
         }
         Loose loose;
         Term& out = loose.term;
         if (const auto channel = names_.channel(read)) {
             if (*channel == 0 && !recipe_)
-                return fail(Errc::names_material, "a law reads properties, not which material a thing is (a special case says `recipe: true`)");
+                return fail(node, Errc::names_material, "a law reads properties, not which material a thing is (a special case says `recipe: true`)");
             out.source = near ? Source::near_channel : Source::channel;
             out.index = *channel;
             loose.fraction = names_.channels[*channel].fraction;
         } else if (const auto column = names_.column(read)) {
             if (near && names_.columns[*column].kind != ColumnKind::number)
-                return fail(Errc::expression, std::format("`near.{}`: only a number is summed over the neighbours", read));
+                return fail(node, Errc::expression, std::format("`near.{}`: only a number is summed over the neighbours", read));
             out.source = near ? Source::near_property : Source::property;
             out.index = *column;
             loose.fraction = names_.columns[*column].kind == ColumnKind::number ? names_.columns[*column].fraction : 0;
         } else if (near) {
-            return fail(Errc::name, std::format("`near.{}`: no channel or property of that name ({})", read, names_.nearest(read)));
+            return fail(node, Errc::name, std::format("`near.{}`: no channel or property of that name ({})", read, names_.nearest(read)));
         } else if (const auto phase = std::ranges::find(phase_names, read); phase != phase_names.end()) {
             out.index = static_cast<std::uint32_t>(phase - phase_names.begin());
         } else if (read == "none") {
             out.index = none;
         } else if (const auto material = names_.material(read)) {
             if (!recipe_)
-                return fail(Errc::names_material,
+                return fail(node, Errc::names_material,
                             std::format("`{}` is a material: a law reads properties, so that whatever has them takes part (a special case says `recipe: true`)", read));
             out.index = *material;
         } else {
-            return fail(Errc::name, std::format("`{}` is no channel, property or phase ({})", read, names_.nearest(read)));
+            return fail(node, Errc::name, std::format("`{}` is no channel, property or phase ({})", read, names_.nearest(read)));
         }
         reads_near_ |= near;
         return loose;
@@ -277,7 +271,6 @@ private:
     const Names&     names_;
     bool             recipe_;
     std::uint32_t    max_terms_;
-    std::size_t      at_ = 0;
     bool             reads_near_ = false;
 };
 

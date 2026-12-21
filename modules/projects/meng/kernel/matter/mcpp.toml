@@ -29,6 +29,7 @@ cxxflags = ["-fno-fast-math", "-ffp-contract=off", "-O2"]
 
 [dependencies]
 mlibs.utils = { path = "../../../../base/utils" }
+mlibs.expr  = { path = "../../../../base/expr" }  # a law's `when` and amounts, read as the one tree and lowered
 
 # A definition from its JSON snapshot (src/json/, module meng.matter.json), and the standard one carried
 # in the program. A feature, on by default: the kernel alone — what a carrier's adapter takes (the lattice's,

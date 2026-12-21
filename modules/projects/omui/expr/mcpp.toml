@@ -7,14 +7,14 @@
 namespace   = "omui"
 name        = "expr"
 version     = "0.1.0"
-description = "openmui expressions: a CEL-compatible AST, parser, printer and evaluator for bindings"
+description = "openmui expressions evaluated: bindings over openmui values with the registry's functions"
 license     = "Apache-2.0"
 repo        = "https://github.com/Sunrisepeak/mui"
 
 [package.metadata.openmui]
 maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "library: expressions for views, themes and bindings"
-reexports = ["openlifa.openmui"]  # what its interface re-exports (lint module-closure)
+reexports = ["openlifa.openmui", "mlibs.expr"]  # what its interface re-exports (lint module-closure)
 kind = "runtime"
 agent = { library = "expressions evaluated: a function of the expression and its scope" }
 
@@ -27,6 +27,7 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
 openlifa.openmui = { path = "../../../../spec" }
+mlibs.expr     = { path = "../../../base/expr" }  # the tree, its text and diagnostics (the world plan §5.4)
 mlibs.unicode  = { path = "../../../base/unicode" }
 sunrisepeak.hanim            = { path = "../../hanim", default-features = false }
 mlibs.i18n     = { path = "../../../content/i18n" }

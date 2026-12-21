@@ -19,7 +19,7 @@ A capability below its package's label is marked in its project's feature table 
 | mrender | 12 | 11 | 0 |
 | meng | 2 | 21 | 4 |
 | gongfu | 0 | 0 | 6 |
-| mlibs | 33 | 14 | 0 |
+| mlibs | 34 | 14 | 0 |
 | examples | 11 | 0 | 0 |
 | magent | 4 | 0 | 0 |
 | build plugins (mcpp) | 1 | 0 | 0 |
@@ -168,6 +168,7 @@ A capability below its package's label is marked in its project's feature table 
 | `mlibs.compose` | [modules/base/compose](../../modules/base/compose) | preview |
 | `mlibs.cts` | [modules/base/cts](../../modules/base/cts) | stable |
 | `mlibs.delivery` | [modules/base/delivery](../../modules/base/delivery) | preview |
+| `mlibs.expr` | [modules/base/expr](../../modules/base/expr) | stable |
 | `mlibs.dynamics` | [modules/base/dynamics](../../modules/base/dynamics) | preview |
 | `mlibs.geom` | [modules/base/geom](../../modules/base/geom) | stable |
 | `mlibs.http` | [modules/base/http](../../modules/base/http) | preview |

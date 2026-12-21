@@ -22,7 +22,7 @@ namespace omui::viewdoc {
     enum class Kind : std::uint8_t { constant, expr, bind, tr };
     Kind kind = Kind::constant;
     Value value;
-    expr::Expr expr;
+    mlibs::expr::Expr expr;
     std::string name;
     std::string pointer;
   };
@@ -30,8 +30,8 @@ namespace omui::viewdoc {
     enum class Kind : std::uint8_t { set, verb, emit };
     Kind kind = Kind::set;
     std::string target;
-    expr::Expr value;
-    std::vector<std::pair<std::string, expr::Expr>> args;
+    mlibs::expr::Expr value;
+    std::vector<std::pair<std::string, mlibs::expr::Expr>> args;
     std::string pointer;
   };
   struct Reaction {
@@ -49,7 +49,7 @@ namespace omui::viewdoc {
     std::vector<std::pair<std::string, Transition>> animate;
     std::vector<Node> children;
     std::vector<Node> otherwise;
-    expr::Expr condition;
+    mlibs::expr::Expr condition;
     bool filtered = false;
     std::string variable;
     std::string model;

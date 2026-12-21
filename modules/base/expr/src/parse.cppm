@@ -1,4 +1,4 @@
-// omui.expr:parse — CEL-compatible text to the AST.
+// mlibs.expr:parse — CEL-compatible text to the tree.
 //
 // The subset of registry/expr.json: literals (null, booleans, ints, doubles,
 // strings with escapes, lists, maps), names, member access, indexing,
@@ -6,13 +6,12 @@
 // arithmetic, comparison and logical operators, `in`, and `c ? a : b`.
 // Errors carry where and what, and a suggestion; nesting deeper than
 // max_depth is an error rather than a stack overflow (the parser is fuzzed).
-export module omui.expr:parse;
+export module mlibs.expr:parse;
 
 import std;
-import openmui.spec;
 import :ast;
 
-export namespace omui::expr {
+export namespace mlibs::expr {
 
 struct Diagnostic {
     std::uint32_t at = 0;            // byte offset in the text the node was parsed from
@@ -30,4 +29,4 @@ inline constexpr int max_depth = 200;
 
 [[nodiscard]] std::expected<Expr, Diagnostic> parse(std::string_view text);
 
-}  // namespace omui::expr
+}  // namespace mlibs::expr

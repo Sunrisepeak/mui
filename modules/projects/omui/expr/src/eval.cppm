@@ -15,10 +15,11 @@ export module omui.expr:eval;
 
 import std;
 import openmui.spec;
-import :ast;
-import :parse;
+import mlibs.expr;
 
 export namespace omui::expr {
+
+using spec::Value;
 
 // What a name means: its value, or nothing when it is not defined.
 using Resolve = std::function<std::optional<Value>(std::string_view name)>;
@@ -31,14 +32,19 @@ struct Context {
 };
 
 struct Result {
-    Value                   value;
-    std::vector<Diagnostic> errors;  // empty: it evaluated
+    Value                                 value;
+    std::vector<mlibs::expr::Diagnostic> errors;  // empty: it evaluated
     [[nodiscard]] bool ok() const noexcept { return errors.empty(); }
 };
 
-[[nodiscard]] Result evaluate(const Expr& e, const Resolve& names, const Context& context = {});
+[[nodiscard]] Result evaluate(const mlibs::expr::Expr& e, const Resolve& names, const Context& context = {});
 // A map of names, for tests and constant folding.
-[[nodiscard]] Result evaluate(const Expr& e, const Value::Map& names, const Context& context = {});
+[[nodiscard]] Result evaluate(const mlibs::expr::Expr& e, const Value::Map& names, const Context& context = {});
+
+// A value of openmui's as an expression's tree: a scalar a literal, a list and a map their nodes.
+[[nodiscard]] mlibs::expr::Expr literal(const Value& value);
+// A literal's value.
+[[nodiscard]] Value value_of(const mlibs::expr::Scalar& scalar);
 
 // The names of the registry's functions (registry/expr.json), sorted.
 [[nodiscard]] std::span<const std::string_view> functions() noexcept;

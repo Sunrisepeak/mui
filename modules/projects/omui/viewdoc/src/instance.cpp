@@ -92,7 +92,7 @@ std::optional<Value> lookup(const Env& env, std::string_view name) {
     return std::nullopt;
 }
 
-std::optional<Value> eval(const Env& env, const expr::Expr& e, std::string_view pointer) {
+std::optional<Value> eval(const Env& env, const mlibs::expr::Expr& e, std::string_view pointer) {
     expr::Context ctx;
     // tr(): the person's language (omui.view's languages), redone when it changes.
     ctx.translate = [](std::string_view key, const Value& args) { return omui::translate(key, args); };
@@ -104,7 +104,7 @@ std::optional<Value> eval(const Env& env, const expr::Expr& e, std::string_view 
     return std::move(r.value);
 }
 
-bool truthy(const Env& env, const expr::Expr& e, std::string_view pointer) {
+bool truthy(const Env& env, const mlibs::expr::Expr& e, std::string_view pointer) {
     auto v = eval(env, e, pointer);
     if (!v) return false;
     if (v->type() != Value::Type::boolean) {

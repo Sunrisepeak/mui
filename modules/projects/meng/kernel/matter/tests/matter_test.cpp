@@ -438,7 +438,7 @@ UTest cases{"meng.matter", [] {
         expect(special.has_value() && eq(special->recipes(), std::size_t{1}) && special->describe().contains(R"("recipe":true)"));
         // Names.
         expect(eq(refusal(with([](matter::Definition& d) { d.laws.push_back({.when = "temprature >= 400", .add = {{"temperature", "1"}}}); })),
-                  std::string("matter.name at /laws/24/when: `temprature` is no channel, property or phase (did you mean `temperature`?) — at column 11 of `temprature >= 400`")));
+                  std::string("matter.name at /laws/24/when: `temprature` is no channel, property or phase (did you mean `temperature`?) — at column 1 of `temprature >= 400`")));
         expect(refusal(with([](matter::Definition& d) { d.materials[0].properties.push_back(P{"densty", 3.0}); })).starts_with("matter.name at /materials/air/densty: material `air`: no property `densty` (did you mean `density`?)"));
         expect(refusal(with([](matter::Definition& d) { d.materials[1].properties.push_back(P{"melted", "larva"}); })).starts_with("matter.name at /materials/stone/melted: material `stone` says `melted` twice"));
         expect(refusal(with([](matter::Definition& d) { d.materials.push_back({"mud", {P{"frozen", "drymud"}}, {}}); })).starts_with("matter.name at /materials/mud/frozen: `frozen` of `mud` is a material's name"));
@@ -473,8 +473,11 @@ UTest cases{"meng.matter", [] {
         expect(refusal(with([](matter::Definition& d) { d.laws.push_back({.move = Move{.said = true, .down = "pressure", .speed = 1, .toward_y = 1, .accel = 9.8, .toward = true}}); })).starts_with("matter.law at /laws/24/move: a motion is down a channel's slope (`down`), up it"));
         expect(refusal(with([](matter::Definition& d) { d.laws.push_back({.move = Move{.said = true, .toward_x = 3, .accel = 9.8, .toward = true}}); })).starts_with("matter.value at /laws/24/move: toward a direction of length 1"));
         // Conditions and amounts.
-        expect(refusal(with([](matter::Definition& d) { d.laws.push_back({.when = "temperature >= ", .add = {{"temperature", "1"}}}); })).starts_with("matter.expression at /laws/24/when: a name or a whole number is expected here"));
-        expect(refusal(with([](matter::Definition& d) { d.laws.push_back({.when = "temperature 400", .add = {{"temperature", "1"}}}); })).starts_with("matter.expression at /laws/24/when: a comparison is expected here"));
+        expect(refusal(with([](matter::Definition& d) { d.laws.push_back({.when = "temperature >= ", .add = {{"temperature", "1"}}}); })).starts_with("matter.expression at /laws/24/when: the expression ends early"));
+        expect(refusal(with([](matter::Definition& d) { d.laws.push_back({.when = "temperature 400", .add = {{"temperature", "1"}}}); })).starts_with("matter.expression at /laws/24/when: expected an operator or the end"));
+        expect(refusal(with([](matter::Definition& d) { d.laws.push_back({.when = "temperature + 400", .add = {{"temperature", "1"}}}); })).starts_with("matter.expression at /laws/24/when: a comparison is expected here"));
+        expect(refusal(with([](matter::Definition& d) { d.laws.push_back({.when = "wetness > 0 || burning > 0", .add = {{"temperature", "1"}}}); })).starts_with("matter.expression at /laws/24/when: conditions are joined by `&&`"));
+        expect(refusal(with([](matter::Definition& d) { d.laws.push_back({.when = "wetness * heat > 0", .add = {{"temperature", "1"}}}); })).starts_with("matter.expression at /laws/24/when: a term is multiplied by a whole number"));
         expect(refusal(with([](matter::Definition& d) { d.laws.push_back({.add = {{"temperature", "heat / 3"}}}); })).starts_with("matter.expression at /laws/24/add/temperature: a term is divided by a power of two"));
         expect(refusal(with([](matter::Definition& d) { d.laws.push_back({.add = {{"temperature", "heat > 3"}}}); })).starts_with("matter.expression at /laws/24/add/temperature: an amount is a sum of terms"));
         // Limits: refused as such.

@@ -1,0 +1,27 @@
+# mlibs.expr — the expression language's one tree (the world plan §5.4, D-389): CEL-compatible text, the nodes and
+# their combinators, printing that parses back, diagnostics with a fix. Its readers evaluate it their own way:
+# omui.expr over openmui's values (bindings), meng.matter lowered to fixed point (a law's `when`).
+[package]
+namespace   = "mlibs"
+name        = "expr"
+version     = "0.1.0"
+description = "The expression language's one tree: CEL-compatible text, its nodes, printing and diagnostics"
+license     = "Apache-2.0"
+platforms   = ["linux", "macos", "windows", "emscripten"]
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "library: one expression tree for interface bindings, a matter's laws and a game's rules"
+kind = "module"
+agent = { library = "expressions read and printed: functions of their text" }
+
+[targets.mlibs-expr]
+kind = "lib"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp"]
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.6"
+mlibs.math = { path = "../math" }  # tests: the fuzz cases' sequence, the same on every platform

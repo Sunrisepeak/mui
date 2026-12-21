@@ -1,11 +1,11 @@
-module omui.expr;
+// mlibs.expr:parse — CEL-compatible text to the tree (see parse.cppm).
+module mlibs.expr;
 
 import std;
-import openmui.spec;
 import :ast;
 import :parse;
 
-namespace omui::expr {
+namespace mlibs::expr {
 
 namespace {
 
@@ -378,8 +378,8 @@ private:
             if (cur_.kind == Tok::integer || cur_.kind == Tok::real) {
                 Expr inner = postfix();
                 const Node& n = inner.node();
-                if (n.op == Op::literal && n.value.type() == Value::Type::integer) return located(Expr(Value(-n.value.as_int())), at);
-                if (n.op == Op::literal && n.value.type() == Value::Type::real) return located(Expr(Value(-n.value.as_double())), at);
+                if (n.op == Op::literal && n.value.type() == Scalar::Type::integer) return located(Expr(Scalar(-n.value.as_int())), at);
+                if (n.op == Op::literal && n.value.type() == Scalar::Type::real) return located(Expr(Scalar(-n.value.as_double())), at);
                 return located(neg(std::move(inner)), at);
             }
             return located(neg(unary()), at);
@@ -431,12 +431,12 @@ private:
     Expr primary() {
         const Token t = cur_;
         switch (t.kind) {
-            case Tok::integer: advance(); return located(Expr(Value(t.i)), t.at);
-            case Tok::real: advance(); return located(Expr(Value(t.d)), t.at);
-            case Tok::string: advance(); return located(Expr(Value(t.text)), t.at);
+            case Tok::integer: advance(); return located(Expr(Scalar(t.i)), t.at);
+            case Tok::real: advance(); return located(Expr(Scalar(t.d)), t.at);
+            case Tok::string: advance(); return located(Expr(Scalar(t.text)), t.at);
             case Tok::true_: advance(); return located(Expr(true), t.at);
             case Tok::false_: advance(); return located(Expr(false), t.at);
-            case Tok::null_: advance(); return located(Expr(Value{}), t.at);
+            case Tok::null_: advance(); return located(Expr(Scalar{}), t.at);
             case Tok::lparen: {
                 advance();
                 Expr e = expression();
@@ -527,4 +527,4 @@ std::expected<Expr, Diagnostic> parse(std::string_view text) {
     return p.run();
 }
 
-}  // namespace omui::expr
+}  // namespace mlibs::expr

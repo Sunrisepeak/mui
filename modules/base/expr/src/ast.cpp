@@ -1,14 +1,14 @@
-module omui.expr;
+// mlibs.expr:ast — the tree printed as CEL, compared, and built (see ast.cppm).
+module mlibs.expr;
 
 import std;
-import openmui.spec;
 import :ast;
 
-namespace omui::expr {
+namespace mlibs::expr {
 
 namespace {
 
-std::shared_ptr<const Node> leaf(Op op, Value v, std::string name) {
+std::shared_ptr<const Node> leaf(Op op, Scalar v, std::string name) {
     auto n = std::make_shared<Node>();
     n->op = op;
     n->value = std::move(v);
@@ -60,16 +60,16 @@ void quote(std::string& out, std::string_view s) {
     out += '"';
 }
 
-void literal(std::string& out, const Value& v) {
+void literal(std::string& out, const Scalar& v) {
     switch (v.type()) {
-        case Value::Type::null: out += "null"; break;
-        case Value::Type::boolean: out += v.as_bool() ? "true" : "false"; break;
-        case Value::Type::integer:
+        case Scalar::Type::null: out += "null"; break;
+        case Scalar::Type::boolean: out += v.as_bool() ? "true" : "false"; break;
+        case Scalar::Type::integer:
             // The lexer reads the digits before the sign, and 2^63 is not an int.
             if (v.as_int() == std::numeric_limits<std::int64_t>::min()) out += "(-9223372036854775807 - 1)";
             else out += std::to_string(v.as_int());
             break;
-        case Value::Type::real: {
+        case Scalar::Type::real: {
             const double d = v.as_double();
             if (!std::isfinite(d)) {  // no literal spells these; double() reads them
                 out += d != d ? "double(\"nan\")" : d > 0 ? "double(\"inf\")" : "double(\"-inf\")";
@@ -83,31 +83,7 @@ void literal(std::string& out, const Value& v) {
             out += s;
             break;
         }
-        case Value::Type::text: quote(out, v.as_string()); break;
-        case Value::Type::list: {
-            out += '[';
-            bool first = true;
-            for (const Value& x : *v.list()) {
-                if (!first) out += ", ";
-                first = false;
-                literal(out, x);
-            }
-            out += ']';
-            break;
-        }
-        case Value::Type::map: {
-            out += '{';
-            bool first = true;
-            for (const auto& [k, x] : *v.map()) {
-                if (!first) out += ", ";
-                first = false;
-                quote(out, k);
-                out += ": ";
-                literal(out, x);
-            }
-            out += '}';
-            break;
-        }
+        case Scalar::Type::text: quote(out, v.as_string()); break;
     }
 }
 
@@ -116,8 +92,8 @@ void print(std::string& out, const Node& n, int context);
 // A negative number prints with its sign, so it binds like unary minus.
 int precedence(const Node& n) noexcept {
     if (n.op == Op::literal) {
-        if (n.value.type() == Value::Type::integer && n.value.as_int() < 0) return 6;
-        if (n.value.type() == Value::Type::real && std::signbit(n.value.as_double())) return 6;
+        if (n.value.type() == Scalar::Type::integer && n.value.as_int() < 0) return 6;
+        if (n.value.type() == Scalar::Type::real && std::signbit(n.value.as_double())) return 6;
     }
     return precedence(n.op);
 }
@@ -234,7 +210,7 @@ std::string_view name(Op op) noexcept {
     return names[static_cast<std::size_t>(op)];
 }
 
-Expr::Expr(Value v) : node_(leaf(Op::literal, std::move(v), {})) {}
+Expr::Expr(Scalar value) : node_(leaf(Op::literal, std::move(value), {})) {}
 
 std::string Expr::text() const {
     std::string out;
@@ -267,7 +243,7 @@ Expr make(Op op, std::vector<Expr> args, std::string name) {
 }
 
 Expr ref(std::string name) { return Expr(leaf(Op::ref, {}, std::move(name))); }
-Expr lit(Value v) { return Expr(std::move(v)); }
+Expr lit(Scalar value) { return Expr(std::move(value)); }
 Expr neg(Expr a) { return make(Op::neg, {std::move(a)}); }
 Expr not_(Expr a) { return make(Op::not_, {std::move(a)}); }
 Expr mul(Expr a, Expr b) { return make(Op::mul, {std::move(a), std::move(b)}); }
@@ -297,4 +273,16 @@ Expr map(std::vector<std::pair<Expr, Expr>> entries) {
 }
 Expr call(std::string function, std::vector<Expr> args) { return make(Op::call, std::move(args), std::move(function)); }
 
-}  // namespace omui::expr
+bool Scalar::operator==(const Scalar& other) const noexcept {
+    if (type() != other.type()) return false;
+    switch (type()) {
+        case Type::null: return true;
+        case Type::boolean: return as_bool() == other.as_bool();
+        case Type::integer: return as_int() == other.as_int();
+        case Type::real: return std::bit_cast<std::uint64_t>(as_double()) == std::bit_cast<std::uint64_t>(other.as_double()) || as_double() == other.as_double();
+        case Type::text: return as_string() == other.as_string();
+    }
+    return false;
+}
+
+}  // namespace mlibs::expr

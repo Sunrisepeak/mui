@@ -44,13 +44,13 @@ enum class Op : std::uint8_t {
 // An operation, its arguments compiled.
 struct Step {
     Op                      op = Op::capture;
-    std::vector<expr::Expr> args;
+    std::vector<mlibs::expr::Expr> args;
     std::string             text;  // as written, for the log
     int                     line = 0;
 };
 
 struct Transition {
-    std::optional<expr::Expr> when;
+    std::optional<mlibs::expr::Expr> when;
     int                       to = -1;  // -1: stays
     std::vector<Step>         steps;
 };
@@ -65,7 +65,7 @@ struct ActionDef {
     std::string                                       name, doc, answer;
     spec::Effect                                      effect = spec::Effect::reversible;
     std::vector<std::pair<std::string, std::string>> args;
-    std::optional<expr::Expr>                         when;
+    std::optional<mlibs::expr::Expr>                         when;
     std::vector<Step>                                 steps;
 };
 

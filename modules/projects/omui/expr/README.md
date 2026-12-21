@@ -1,33 +1,21 @@
 # omui.expr
 
 The expression language of bindings (`view-data-files` §4,
-`spec/registry/expr.toml`): one AST, written two ways — combinators in code,
-CEL-compatible text in view documents and behaviours — and evaluated
-synchronously by native code.
+`spec/registry/expr.toml`) evaluated: synchronously, by native code, over
+openmui's values. The tree, its CEL-compatible text, printing and syntax
+diagnostics are [mlibs.expr](../../../base/expr)'s (the world plan §5.4); this
+package evaluates it with the registry's functions, i18n and hanim's curves.
 
 ```cpp
-using namespace omui::expr;
-auto e = parse("count > 0 ? format('{} left', count) : 'done'");
-auto r = evaluate(*e, Value::Map{{"count", Value(3)}});   // r.value == "3 left"
-
-Expr same = select(ref("count") > 0, fmt("{} left", ref("count")), "done");
-same.same(*e);   // true
-same.text();     // count > 0 ? format("{} left", count) : "done"
+auto parsed = mlibs::expr::parse("count > 0 ? format('{} left', count) : 'done'");
+auto result = omui::expr::evaluate(*parsed, Value::Map{{"count", Value(3)}});   // result.value == "3 left"
+mlibs::expr::Expr list = omui::expr::literal(Value(Value::List{Value(1), Value("a")}));  // [1, "a"]: a node of the tree
 ```
 
-- **Text**: CEL's literals (ints, hex, `u` suffix, doubles, strings in four
-  quotings with every escape, raw strings, lists, maps), names, member
-  access, indexing, `has(a.b)`, calls in both forms (`size(x)`, `x.size()`),
-  `- ! * / % + - < <= > >= == != in && || ?:` with CEL's precedence. A
-  conditional is also accepted in the middle branch (`a ? b ? c : d : e`).
-- **Printing**: `text()` is CEL that parses back to the same tree — the round
-  trip is fuzzed with random well-formed and random malformed input.
-- **Diagnostics**: syntax errors carry line, column and a fix
-  (`count = 3` → "compare with `==`"; `a and b` → "CEL writes && for and").
-  Evaluation never throws: an error makes the value null and gives a
-  diagnostic at the failing node (`locate()` adds line and column), with a
-  hint where one is known (`user.email` → "test it first: has(….email)";
-  `sise(x)` → "did you mean `size`?").
+- **Diagnostics**: evaluation never throws: an error makes the value null and
+  gives a diagnostic at the failing node (`mlibs::expr::locate()` adds line
+  and column), with a hint where one is known (`user.email` → "test it first:
+  has(….email)"; `sise(x)` → "did you mean `size`?").
 - **Semantics**: CEL's, with one deliberate difference for interfaces —
   arithmetic mixing int and double is done in double. ints are 64-bit and
   their overflow, division and modulus by zero are errors; equality and
@@ -40,9 +28,7 @@ same.text();     // count > 0 ? format("{} left", count) : "done"
   `lookup`, `tr` (the context's catalogue), and for motion `interpolate`,
   `ease` and `spring` — the same curves and closed-form springs as
   `hanim`, so a binding and an animation agree to the bit.
-- **Bounded**: no tree is taller than `max_depth` (200) — parentheses,
-  prefix operators and long chains alike — so parsing, evaluating, printing
-  and comparing never overflow the stack; trees built in code are checked
-  before they are evaluated.
+- **Bounded**: a tree taller than `mlibs::expr::max_depth` (200) is refused
+  before it is evaluated, so evaluation never overflows the stack.
 
-Depends on `openmui.spec`, `openmui.unicode` and `hanim`.
+Depends on `mlibs.expr`, `openmui.spec`, `openmui.unicode` and `hanim`.

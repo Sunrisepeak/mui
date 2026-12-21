@@ -172,13 +172,13 @@ struct Compiler {
 
     // Every call in it is one of the expression language's functions, and
     // every name it reads is one the place offers.
-    bool check(const expr::Node& node, const Tree* at, std::span<const std::string_view> names, std::string_view where) {
+    bool check(const mlibs::expr::Node& node, const Tree* at, std::span<const std::string_view> names, std::string_view where) {
         bool ok = true;
-        if (node.op == expr::Op::call && std::ranges::find(expr::functions(), node.name) == expr::functions().end()) {
+        if (node.op == mlibs::expr::Op::call && std::ranges::find(expr::functions(), node.name) == expr::functions().end()) {
             error(at, std::format("{}: `{}` is not a function of expressions", where, node.name), did_you_mean(node.name, expr::functions(), "functions"));
             ok = false;
         }
-        if (node.op == expr::Op::ref && std::ranges::find(names, node.name) == names.end()) {
+        if (node.op == mlibs::expr::Op::ref && std::ranges::find(names, node.name) == names.end()) {
             error(at, std::format("{}: there is no `{}` here", where, node.name), did_you_mean(node.name, names, "names here"));
             ok = false;
         }
@@ -186,8 +186,8 @@ struct Compiler {
         return ok;
     }
 
-    std::optional<expr::Expr> parse(const Tree* n, std::string_view where) {
-        auto e = expr::parse(n->text);
+    std::optional<mlibs::expr::Expr> parse(const Tree* n, std::string_view where) {
+        auto e = mlibs::expr::parse(n->text);
         if (!e) {
             // The column inside the string, past its opening quote.
             out.push_back({file, n->line, n->column + 1 + static_cast<int>(e.error().at), std::format("{}: {}", where, e.error().message), e.error().hint});
@@ -196,7 +196,7 @@ struct Compiler {
         return std::move(*e);
     }
 
-    std::optional<expr::Expr> condition(const Tree* n, std::span<const std::string_view> names, std::string_view where) {
+    std::optional<mlibs::expr::Expr> condition(const Tree* n, std::span<const std::string_view> names, std::string_view where) {
         auto s = text(n, where);
         if (!s) return std::nullopt;
         auto e = parse(n, where);
@@ -223,8 +223,8 @@ struct Compiler {
             }
             auto e = parse(item, where);
             if (!e) continue;
-            const expr::Node& call = e->node();
-            if (call.op != expr::Op::call) {
+            const mlibs::expr::Node& call = e->node();
+            if (call.op != mlibs::expr::Op::call) {
                 error(item, std::format("{}: `{}` is not an operation", where, item->text), "an operation is a call: `move(hit.node, delta.world)`");
                 continue;
             }
@@ -551,7 +551,7 @@ private:
         return {};
     }
 
-    expr::Result evaluate(const expr::Expr& e, const Env& env) const {
+    expr::Result evaluate(const mlibs::expr::Expr& e, const Env& env) const {
         return expr::evaluate(e, [&](std::string_view name) -> std::optional<Value> { return resolve(env, name); });
     }
 
@@ -613,7 +613,7 @@ private:
     std::optional<std::string> run(Env& env, const Step& st) {
         std::vector<Value> a;
         a.reserve(st.args.size());
-        for (const expr::Expr& e : st.args) {
+        for (const mlibs::expr::Expr& e : st.args) {
             expr::Result r = evaluate(e, env);
             if (!r.ok()) return r.errors.front().message;
             a.push_back(std::move(r.value));

@@ -5,11 +5,16 @@ import openmui.spec;
 import mlibs.unicode;
 import hanim.core;
 import mlibs.i18n;
-import :ast;
-import :parse;
+import mlibs.expr;
 import :eval;
 
 namespace omui::expr {
+
+using mlibs::expr::Diagnostic;
+using mlibs::expr::Expr;
+using mlibs::expr::Node;
+using mlibs::expr::Op;
+using mlibs::expr::max_depth;
 
 namespace {
 
@@ -167,7 +172,7 @@ struct Eval {
 
     R dispatch(const Node& n) {
         switch (n.op) {
-            case Op::literal: return n.value;
+            case Op::literal: return value_of(n.value);
             case Op::ref: {
                 if (names)
                     if (auto v = names(n.name)) return std::move(*v);
@@ -659,6 +664,39 @@ std::string text_of(const Value& v) {
 }
 
 std::span<const std::string_view> functions() noexcept { return function_names; }
+
+Expr literal(const Value& value) {
+    switch (value.type()) {
+        case Value::Type::null: return Expr(mlibs::expr::Scalar{});
+        case Value::Type::boolean: return Expr(value.as_bool());
+        case Value::Type::integer: return Expr(value.as_int());
+        case Value::Type::real: return Expr(value.as_double());
+        case Value::Type::text: return Expr(std::string(value.as_string()));
+        case Value::Type::list: {
+            std::vector<Expr> items;
+            for (const Value& item : *value.list()) items.push_back(literal(item));
+            return mlibs::expr::list(std::move(items));
+        }
+        case Value::Type::map: {
+            std::vector<std::pair<Expr, Expr>> entries;
+            for (const auto& [key, item] : *value.map()) entries.emplace_back(Expr(std::string(key)), literal(item));
+            return mlibs::expr::map(std::move(entries));
+        }
+    }
+    return Expr(mlibs::expr::Scalar{});
+}
+
+Value value_of(const mlibs::expr::Scalar& scalar) {
+    using Type = mlibs::expr::Scalar::Type;
+    switch (scalar.type()) {
+        case Type::null: return Value{};
+        case Type::boolean: return Value(scalar.as_bool());
+        case Type::integer: return Value(scalar.as_int());
+        case Type::real: return Value(scalar.as_double());
+        case Type::text: return Value(scalar.as_string());
+    }
+    return Value{};
+}
 
 Result evaluate(const Expr& e, const Resolve& names, const Context& context) {
     Result r;

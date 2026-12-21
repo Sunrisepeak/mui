@@ -8,6 +8,7 @@ using namespace mlibs::testing;
 // mtest by name: omui.expr's builders (eq, ne, lt …) are what the tests test.
 using mcpplibs::mtest::UTest, mcpplibs::mtest::expect, mcpplibs::mtest::operator""_test;
 using namespace omui::expr;
+using namespace mlibs::expr;
 
 namespace {
 
@@ -392,27 +393,6 @@ UTest cases{"expr", [] {
         expect(mcpplibs::mtest::eq(d.text(), std::string("2:7: no field `email` (test it first: has(….email))")));
     };
 
-    "syntax errors say where and how to fix it"_test = [] {
-        syntax("count = 3", "1:7: `=` is not an operator here (compare with `==`");
-        syntax("a & b", "write `&&`");
-        syntax("a | b", "write `||`");
-        syntax("a and b", "CEL writes && for and");
-        syntax("1 +", "1:4: the expression ends early");
-        syntax("(1 + 2", "`)`");
-        syntax("[1, 2", "`]`");
-        syntax("{'a' 1}", "`:`");
-        syntax("'unterminated", "ends");
-        syntax("'a\nb'", "a string ends at the end of its line");
-        syntax("99999999999999999999", "does not fit in an int");
-        syntax("has(x)", "has() takes a field");
-        syntax("'\\q'", "\\q");
-        syntax("1 2", "expected an operator or the end");
-        syntax("#", "cannot start");
-        syntax("", "ends early");
-        auto e = parse("x +\n  * 2");
-        expect(!e && e.error().line == 2 && e.error().column == 3);
-    };
-
     "nesting is bounded, not a stack overflow"_test = [] {
         syntax(std::string(10000, '('), "nested deeper than");
         syntax(std::string(10000, '-') + "x", "nested deeper than");
@@ -437,73 +417,20 @@ UTest cases{"expr", [] {
         expect(!r.ok() && r.errors[0].message.find("nested deeper") != std::string::npos);
     };
 
-    "printing round-trips"_test = [] {
-        round_trip("count > 0 ? format(\"{} left\", count) : \"done\"");
-        round_trip("(a + b) * c");
-        round_trip("a + b * c");
-        round_trip("a - (b - c)");
-        round_trip("a - b - c");
-        round_trip("-a.b");
-        round_trip("(-a).b");
-        round_trip("!(a && b) || c");
-        round_trip("a ? b : c ? d : e");
-        round_trip("(a ? b : c) ? d : e");
-        round_trip("a[0].b[\"c\"]");
-        round_trip("has(a.b.c)");
-        round_trip("x in [1, 2.5, -3, \"s\", null, true]");
-        round_trip("{\"k\": [1], \"j\": {}}");
-        round_trip("(a < b) == (c < d)");
-        round_trip("x - -5");
-        round_trip("(-5).abs()", "abs(-5)");
-        round_trip("name.size()", "size(name)");
-        round_trip("1.0 + 2.5e-8 + 1e+300", "1.0 + 2.5e-08 + 1e+300");
-        round_trip("'it\\'s'", "\"it's\"");
-        round_trip("\"q\\\"\\\\\\n\\x01\"");
-        round_trip("'é😀'", "\"é😀\"");
-    };
-
-    "combinators build what the text says"_test = [] {
-        const auto same = [](const Expr& built, std::string_view text, std::source_location where = std::source_location::current()) {
-            auto parsed = parse(text);
-            expect(parsed.has_value(), where) << text;
-            if (parsed && !built.same(*parsed)) expect(false, where) << std::format("built `{}`, text `{}`", built.text(), text);
-        };
-        same(select(ref("count") > 0, fmt("{} left", ref("count")), "done"), "count > 0 ? format('{} left', count) : 'done'");
-        same(ref("a") + ref("b") * 2, "a + b * 2");
-        same((ref("a") + ref("b")) * 2.5, "(a + b) * 2.5");
-        same(!(ref("ok") && ref("a") <= ref("b")), "!(ok && a <= b)");
-        same(ref("user").field("name"), "user.name");
-        same(ref("tags")[0], "tags[0]");
-        same(has(ref("user"), "email"), "has(user.email)");
-        same(in("a", ref("tags")), "'a' in tags");
-        same(size(ref("tags")), "size(tags)");
-        same(lookup(ref("m"), "k", 0), "lookup(m, 'k', 0)");
-        same(tr("hello", {{"name", ref("name")}}), "tr('hello', {'name': name})");
-        same(interpolate(ref("t"), list({0, 1}), list({0, 10}), "out_cubic"), "interpolate(t, [0, 1], [0, 10], 'out_cubic')");
-        same(map({{"a", 1}}), "{'a': 1}");
-        same(call("clamp", {ref("x"), 0, 1}), "clamp(x, 0, 1)");
-        same(spring(ref("t"), 0, 1), "spring(t, 0, 1)");
-        same(ne(ref("a") % 2, 0) || ref("b") >= -1, "a % 2 != 0 || b >= -1");
-
-        // Literals that no single token spells still evaluate to themselves.
+    "literals no single token spells still evaluate to themselves"_test = [] {
         for (double d : {std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()}) {
-            auto back = parse(lit(Value(d)).text());
+            auto back = parse(lit(d).text());
             expect(back && evaluate(*back, env).value.as_double() == d);
         }
-        auto nan = parse(lit(Value(std::numeric_limits<double>::quiet_NaN())).text());
+        auto nan = parse(lit(std::numeric_limits<double>::quiet_NaN()).text());
         expect(nan && std::isnan(evaluate(*nan, env).value.as_double()));
-        auto smallest = parse(lit(Value(std::numeric_limits<std::int64_t>::min())).text());
+        auto smallest = parse(lit(std::numeric_limits<std::int64_t>::min()).text());
         expect(smallest && evaluate(*smallest, env).value.as_int() == std::numeric_limits<std::int64_t>::min());
-        auto negative = parse((lit(Value(-2)) * 3).text());
+        auto negative = parse((lit(-2) * 3).text());
         expect(negative && evaluate(*negative, env).value.as_int() == -6);
-        expect(mcpplibs::mtest::eq((lit(Value(-2)).field("x")).text(), std::string("(-2).x")));
-    };
-
-    "references are the names read, sorted, once"_test = [] {
-        auto e = parse("a.b + c[d] + size(a) + has(e.f) + (c ? g : 1)");
-        expect(e.has_value());
-        expect(e->references() == std::vector<std::string>{"a", "c", "d", "e", "g"});
-        expect(parse("1 + 2")->references().empty());
+        // A value of openmui's as a tree: a list and a map are nodes.
+        const Value listed(Value::List{Value(1), Value("a"), Value(Value::Map{{"k", Value(0.5)}})});
+        expect(literal(listed).text() == "[1, \"a\", {\"k\": 0.5}]" && evaluate(literal(listed), env).value == listed) << literal(listed).text();
     };
 
     "the function list is sorted and complete"_test = [] {

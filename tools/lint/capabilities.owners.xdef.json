@@ -255,6 +255,20 @@
         "text": "std::expected<std::string, std::string> set(std::string_view text, std::string_view pointer, std::string_view value) {"
       },
       "pattern_doc": "A function that changes a document's text at a JSON pointer: where a value is written and how it changes are mlibs.ts:source's (D-389); a rule over it (hanim's documents have no null values) calls it."
+    },
+    {
+      "name": "expression-text",
+      "owner": "mlibs.expr",
+      "use": "mlibs::expr::parse, the tree (Expr, Node, Op, Scalar), text(), references(), Diagnostic; a reader lowers the tree to its own evaluation",
+      "paths": [
+        "mlibs:modules/base/expr/"
+      ],
+      "pattern": "\\{\\s*\">=\",\\s*\\w+::\\w+\\s*\\}",
+      "pattern_doc": "A table of comparison operators a hand-written expression parser reads (`{\">=\", Compare::greater_equal}`): an expression's text is mlibs.expr's (D-389), its readers lower the tree.",
+      "sample": {
+        "path": "modules/ui/core/src/rule.cpp",
+        "text": "static constexpr std::array operators{{{\">=\", Compare::greater_equal}, {\"<=\", Compare::less_equal}}};"
+      }
     }
   ]
 }

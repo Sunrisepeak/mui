@@ -168,6 +168,10 @@ struct Head {
 };
 
 [[nodiscard]] Digest link_hash(const Digest& previous, std::uint64_t index, const Digest& entry) noexcept;
+// A digest as 64 lower-case hex digits, and back (another length or character: none) — how a record
+// that is text keeps a link or a head.
+[[nodiscard]] std::string hex(const Digest& digest);
+[[nodiscard]] std::optional<Digest> digest_of_hex(std::string_view text) noexcept;
 
 // What verification found, at the first place it went wrong.
 struct Break {
@@ -183,6 +187,8 @@ struct Break {
     std::uint64_t index = 0;
     [[nodiscard]] std::string text() const;
 };
+// A fault's word, as a record writes it: "altered", "reordered", "forged", "truncated", "extended", "unmatched".
+[[nodiscard]] std::string_view fault_name(Break::Fault fault) noexcept;
 
 class Chain {
 public:

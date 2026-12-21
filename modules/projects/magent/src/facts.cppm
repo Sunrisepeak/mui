@@ -19,6 +19,7 @@ export module meng.agent:facts;
 
 import std;
 import openas;
+import mlibs.hash;
 
 export namespace meng::agent {
 
@@ -66,11 +67,30 @@ public:
     [[nodiscard]] std::vector<Fact> read(const Asked& asked) const;
     [[nodiscard]] std::uint64_t last() const noexcept { return last_; }
 
+    // The chain over what was recorded (mlibs.hash; the design 2026-12-21 §4.8): each fact's JSON line an entry, in
+    // the order recorded, a line in a file carrying its link's hash (`"link"`). Its head: how many, the last hash.
+    [[nodiscard]] mlibs::hash::Head head() const noexcept { return chain_.head(); }
+    // Its links from a place (0, 1, …), at most `limit`: what a participant checks a head it kept against.
+    [[nodiscard]] std::vector<mlibs::hash::Link> links(std::uint64_t from, std::size_t limit = 1024) const;
+    struct Verified {
+        mlibs::hash::Head head;
+        std::uint64_t unlinked = 0;  // lines written before books had chains: linked as they were read, not before
+    };
+    // Whether the book is as its chain says: one in a file, each line against its link and the whole against the
+    // head held here, so a line altered, moved, removed or added is found; one kept for the run, its links.
+    [[nodiscard]] std::expected<Verified, mlibs::hash::Break> verify() const;
+
 private:
     std::size_t      capacity_;
     std::uint64_t    last_ = 0;
     std::deque<Fact> kept_;
     std::filesystem::path file_;  // empty: kept for the run alone
+    mlibs::hash::Chain chain_;
 };
+
+// A book in a file checked without its writer: each line against its link and, given one, against a head kept
+// elsewhere (a head an authority signed). The head the file comes to, or the first break.
+[[nodiscard]] std::expected<Facts::Verified, mlibs::hash::Break> verify_book(const std::filesystem::path& file,
+                                                                             std::optional<mlibs::hash::Head> head = std::nullopt);
 
 }  // namespace meng::agent

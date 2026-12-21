@@ -189,6 +189,25 @@ std::expected<Trust, std::string> read_trust(std::string_view json) {
     return trust;
 }
 
+std::string SignedHead::signed_text() const { return std::format("facts-head@1\n{}\n{}", head.count, mlibs::hash::hex(head.hash)); }
+
+std::string SignedHead::json() const {
+    return std::format(R"({{"count":{},"hash":{},"authority":{},"signature":{}}})", head.count, json_text(mlibs::hash::hex(head.hash)), json_text(authority.hex()),
+                       json_text(signature.hex()));
+}
+
+std::expected<SignedHead, std::string> read_head(std::string_view json) {
+    auto parsed = mlibs::json::Document::parse(json, "head");
+    if (!parsed || !parsed->root().is_object()) return std::unexpected(std::string("a signed head is a JSON object {count, hash, authority, signature}"));
+    const auto root = parsed->root();
+    const auto count = root["count"].integer();
+    const auto hash = mlibs::hash::digest_of_hex(root["hash"].text().value_or(""));
+    auto authority = crypto::PublicKey::from_hex(root["authority"].text().value_or(""));
+    auto signature = crypto::Signature::from_hex(root["signature"].text().value_or(""));
+    if (!count || *count < 0 || !hash || !authority || !signature) return std::unexpected(std::string("a signed head has `count`, `hash`, `authority` and `signature`"));
+    return SignedHead{.head = {.count = static_cast<std::uint64_t>(*count), .hash = *hash}, .authority = *authority, .signature = *signature};
+}
+
 std::expected<crypto::PublicKey, std::string> verify(const Fact& fact) {
     if (fact.seal.empty()) return std::unexpected(std::string("the fact keeps no seal: it was asked in a local session, which signs nothing"));
     auto parsed = mlibs::json::Document::parse(fact.seal, "seal");
@@ -264,6 +283,11 @@ struct Authority::State {
         return options.access ? options.access->now() : std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
     }
     [[nodiscard]] std::string address() const { return options.address.empty() ? server->local().to_string() : options.address; }
+    [[nodiscard]] SignedHead signed_head(const mlibs::hash::Head& head) const {
+        SignedHead out{.head = head, .authority = options.identity.public_key(), .signature = {}};
+        out.signature = options.identity.sign(out.signed_text());
+        return out;
+    }
 
     // A fact of a connection's thread, recorded at the owner's next safe point.
     void note(std::string_view operation, openas::Effect effect, const openas::Actor& actor, std::string_view outcome, std::string text, std::string request) {
@@ -683,6 +707,8 @@ Subject& Authority::subject() noexcept { return *state_->subject; }
 
 std::expected<Invited, std::string> Authority::invite(openas::Grant grant, std::optional<crypto::PublicKey> to) { return state_->invite(std::move(grant), to); }
 
+SignedHead Authority::head() const { return state_->signed_head(state_->options.facts->head()); }
+
 Trust Authority::trust() const {
     std::scoped_lock lock(state_->mutex);
     return state_->trust;
@@ -725,7 +751,10 @@ std::size_t Authority::poll() {
                                                                                                    .approvals = options.approvals,
                                                                                                    .levels = options.levels,
                                                                                                    .last = {},
-                                                                                                   .command_line = false});
+                                                                                                   .command_line = false,
+                                                                                                   .sign_head = [state = state_.get()](const mlibs::hash::Head& head) {
+                                                                                                       return state->signed_head(head).json();
+                                                                                                   }});
         }
         for (const std::string& message : asked) {
             std::vector<std::string> records;
@@ -759,6 +788,8 @@ struct RemoteSession::State {
     std::optional<crypto::SigningKey> identity;
     std::vector<std::uint8_t> binding;
     openas::Actor actor{openas::Kind::agent, {}, {}};
+    crypto::PublicKey authority;
+    std::optional<SignedHead> head;  // the last checked
     std::uint64_t seq = 0;
     std::string ended;  // why the authority ended the session, once it has
     std::chrono::milliseconds wait{5000};
@@ -811,6 +842,7 @@ std::expected<std::unique_ptr<RemoteSession::State>, std::string> open_channel(m
     if (kind != "admitted") return std::unexpected(std::format("the authority said `{}` where it admits or refuses", kind));
     const std::string actor = said->root()["actor"].text().value_or("");
     state->actor = openas::parse(actor).value_or(openas::Actor{openas::Kind::agent, actor, {}});
+    state->authority = authority;
     auto kept = crypto::SigningKey::from_seed(identity.seed().view());
     if (!kept) return std::unexpected(kept.error().text());
     state->identity.emplace(std::move(*kept));
@@ -904,6 +936,80 @@ void RemoteSession::send(const Sealed& sealed, const Reply& reply) {
     }
     fail("unavailable", "the authority did not answer in time");
 }
+
+namespace {
+
+// The data of an answer's records, or why there is none.
+std::expected<mlibs::json::Document, std::string> data_of(const std::vector<std::string>& records) {
+    for (const std::string& record : records) {
+        auto parsed = mlibs::json::Document::parse(record, "record");
+        if (!parsed) continue;
+        const auto kind = parsed->root()["kind"].text().value_or("");
+        if (kind == "data") {
+            auto data = mlibs::json::Document::parse(parsed->root()["data"].dump(), "data");
+            if (!data) return std::unexpected(data.error().text());
+            return std::move(*data);
+        }
+        if (kind == "error") return std::unexpected(parsed->root()["text"].text().value_or("the authority answered an error"));
+    }
+    return std::unexpected(std::string("the authority answered no data"));
+}
+
+}  // namespace
+
+std::expected<SignedHead, std::string> RemoteSession::check(const std::optional<SignedHead>& kept) {
+    const auto ask = [&](std::string_view line) {
+        std::vector<std::string> records;
+        request(line, [&](std::string_view record) { records.emplace_back(record); });
+        return data_of(records);
+    };
+    if (kept && kept->authority != state_->authority) return std::unexpected(std::string("the head kept is another authority's: check it against that authority"));
+    const std::uint64_t from = kept && kept->head.count > 0 ? kept->head.count - 1 : 0;
+    auto first = ask(kept && kept->head.count > 0 ? std::format(R"({{"op":"chain","from":{},"limit":4096}})", from) : std::string(R"({"op":"chain"})"));
+    if (!first) return std::unexpected(std::format("the authority's head could not be read: {}", first.error()));
+    auto now = read_head(first->root()["signed"].dump());
+    if (!now) return std::unexpected(std::format("the authority's head is not signed: {}", now.error()));
+    if (now->authority != state_->authority || !crypto::verify(now->authority, now->signed_text(), now->signature))
+        return std::unexpected(std::string("the authority's head is not signed by the authority this session reached"));
+    if (kept && kept->head.count > 0) {
+        const std::uint64_t count = kept->head.count;
+        const std::string rewritten = std::format("the authority's book differs from the head kept at {} facts: its history was rewritten since (keep the head and the facts "
+                                                  "you saw: they show it, signed)", count);
+        if (now->head.count < count) return std::unexpected(std::format("the authority's book holds {} facts, fewer than the {} of the head kept: its history was cut", now->head.count, count));
+        // The kept head's link, then each link after it following from the one before, to the head now.
+        std::optional<mlibs::hash::Link> before;
+        for (auto page = std::move(*first);;) {
+            const auto links = page.root()["links"].items();
+            if (links.empty()) return std::unexpected(rewritten);
+            for (const auto& item : links) {
+                const auto index = item["index"].integer();
+                const auto entry = mlibs::hash::digest_of_hex(item["entry"].text().value_or(""));
+                const auto previous = mlibs::hash::digest_of_hex(item["previous"].text().value_or(""));
+                const auto hash = mlibs::hash::digest_of_hex(item["hash"].text().value_or(""));
+                if (!index || !entry || !previous || !hash) return std::unexpected(std::string("the authority's links are malformed"));
+                const mlibs::hash::Link link{.index = static_cast<std::uint64_t>(*index), .entry = *entry, .previous = *previous, .hash = *hash};
+                if (!before) {
+                    if (link.index != count - 1 || link.hash != kept->head.hash) return std::unexpected(rewritten);
+                } else if (link.index != before->index + 1 || link.previous != before->hash || link.hash != mlibs::hash::link_hash(link.previous, link.index, link.entry)) {
+                    return std::unexpected(std::format("the authority's link {} does not follow from the one before it: its history is not one chain", link.index));
+                }
+                before = link;
+                if (link.index + 1 == now->head.count) {
+                    if (link.hash != now->head.hash) return std::unexpected(std::string("the authority's links do not come to the head it signed"));
+                    state_->head = *now;
+                    return *now;
+                }
+            }
+            auto next = ask(std::format(R"({{"op":"chain","from":{},"limit":4096}})", before->index + 1));
+            if (!next) return std::unexpected(std::format("the authority's links could not be read: {}", next.error()));
+            page = std::move(*next);
+        }
+    }
+    state_->head = *now;
+    return *now;
+}
+
+const std::optional<SignedHead>& RemoteSession::head() const noexcept { return state_->head; }
 
 const std::vector<std::uint8_t>& RemoteSession::binding() const noexcept { return state_->binding; }
 const openas::Actor& RemoteSession::actor() const noexcept { return state_->actor; }

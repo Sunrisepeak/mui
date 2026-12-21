@@ -87,6 +87,55 @@ bool polled_until(remote::Authority& authority, const std::function<bool()>& don
 
 std::chrono::sys_seconds at(std::string_view text) { return *openas::parse_time(text); }
 
+// What `work` gives, done on another thread while the owner polls (a participant's call that waits for answers).
+template <class Work>
+auto while_polled(remote::Authority& authority, Work work) {
+    std::optional<std::invoke_result_t<Work>> out;
+    std::atomic<bool> finished{false};
+    {
+        std::jthread participant([&] {
+            out.emplace(work());
+            finished = true;
+        });
+        while (!finished) {
+            authority.poll();
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+    }
+    return std::move(*out);
+}
+
+// An authority over a tally and a book, with an identity made from `seed` (the same identity across its restarts).
+std::unique_ptr<remote::Authority> authority_of(Tally& tally, std::shared_ptr<agent::Facts> facts, std::span<const std::uint8_t> seed, const crypto::PublicKey& ada) {
+    auto started = remote::Authority::start({&tally}, {.identity = *crypto::SigningKey::from_seed(seed),
+                                                       .owner = {},
+                                                       .at = {mcpplibs::os::net::address::loopback_v4(), 0},
+                                                       .target = "/agent",
+                                                       .address = {},
+                                                       .admit = [ada](const crypto::PublicKey& identity) -> std::expected<remote::Participant, std::string> {
+                                                           if (identity != ada) return std::unexpected(std::string("an unknown key"));
+                                                           return remote::Participant{.actor = {openas::Kind::agent, "ada", {}}, .restrictions = {}};
+                                                       },
+                                                       .trust = {},
+                                                       .access = {},
+                                                       .facts = std::move(facts),
+                                                       .changes = {},
+                                                       .claims = {},
+                                                       .approvals = {},
+                                                       .levels = {},
+                                                       .clock = {},
+                                                       .wait = std::chrono::milliseconds(5000)});
+    expect(fatal(started.has_value())) << (started ? "" : started.error());
+    return std::move(*started);
+}
+
+std::vector<std::string> lines_of(const std::filesystem::path& file) {
+    std::vector<std::string> lines;
+    std::ifstream in(file, std::ios::binary);
+    for (std::string line; std::getline(in, line);) lines.push_back(line);
+    return lines;
+}
+
 struct World {
     Tally tally;
     std::shared_ptr<control::Access> access = std::make_shared<control::Access>(control::policy_of(control::Level::edit, std::vector<std::string>{}));
@@ -151,6 +200,65 @@ std::optional<agent::Fact> last_fact(const agent::Facts& facts, std::string_view
 }  // namespace
 
 static UTest cases{"agent.remote", [] {
+    "a participant keeps the head the authority signed: an honest restart follows from it; a history rewritten since is found"_test = [] {
+        Tally tally;
+        const auto directory = std::filesystem::temp_directory_path() / "openmui-tests" / "agent-remote";
+        const auto book = directory / "facts.jsonl", rewritten_book = directory / "rewritten.jsonl";
+        std::filesystem::create_directories(directory);
+        std::filesystem::remove(book);
+        std::filesystem::remove(rewritten_book);
+        const crypto::SigningKey authority_identity = crypto::SigningKey::generate();
+        const auto seed = authority_identity.seed();
+        const crypto::SigningKey ada = crypto::SigningKey::generate();
+        std::optional<remote::SignedHead> kept;
+        {
+            auto authority = authority_of(tally, agent::Facts::kept_in(book), seed.view(), ada.public_key());
+            auto session = remote::RemoteSession::connect(authority->local(), "/agent", ada, authority->public_key());
+            expect(fatal(session.has_value())) << (session ? "" : session.error());
+            for (int count = 0; count < 3; ++count) expect(asked(*authority, **session, R"({"op":"tally.add"})").done());
+            auto checked = while_polled(*authority, [&] { return (*session)->check(); });
+            expect(fatal(checked.has_value())) << (checked ? "" : checked.error());
+            expect(checked->head.count >= 3u && checked->authority == authority->public_key() && (*session)->head().has_value());
+            expect(checked->head == authority->head().head);
+            kept = *checked;
+        }
+        {
+            // The same book again: the head it signs now follows from the one kept.
+            auto authority = authority_of(tally, agent::Facts::kept_in(book), seed.view(), ada.public_key());
+            auto session = remote::RemoteSession::connect(authority->local(), "/agent", ada, authority->public_key());
+            expect(fatal(session.has_value())) << (session ? "" : session.error());
+            expect(asked(*authority, **session, R"({"op":"tally.add"})").done());
+            auto checked = while_polled(*authority, [&] { return (*session)->check(kept); });
+            expect(checked.has_value() && checked->head.count > kept->head.count) << (checked ? "" : checked.error());
+        }
+        {
+            // The book rewritten by its authority: the first fact changed and every link made again. The book alone
+            // verifies; the head the participant kept does not follow.
+            std::ofstream out(rewritten_book, std::ios::binary);
+            mlibs::hash::Digest previous{};
+            std::uint64_t index = 0;
+            for (std::string line : lines_of(book)) {
+                std::string entry = line.substr(0, line.find(",\"link\":\"")) + "}";
+                if (index == 0) entry.replace(entry.find("agent"), 5, "other");
+                previous = mlibs::hash::link_hash(previous, index++, mlibs::hash::sha256(entry));
+                out << entry.substr(0, entry.size() - 1) << ",\"link\":\"" << mlibs::hash::hex(previous) << "\"}\n";
+            }
+        }
+        auto rewritten = agent::Facts::kept_in(rewritten_book);
+        expect(rewritten->verify().has_value()) << "a chain made again is a chain";
+        auto authority = authority_of(tally, rewritten, seed.view(), ada.public_key());
+        auto session = remote::RemoteSession::connect(authority->local(), "/agent", ada, authority->public_key());
+        expect(fatal(session.has_value())) << (session ? "" : session.error());
+        auto checked = while_polled(*authority, [&] { return (*session)->check(kept); });
+        expect(!checked.has_value() && checked.error().contains("rewritten")) << (checked ? "it followed" : checked.error());
+        // A head signed by another key is no head of this authority.
+        remote::SignedHead forged = *kept;
+        forged.head.count += 1;
+        expect(!crypto::verify(forged.authority, forged.signed_text(), forged.signature).has_value());
+        const auto read = remote::read_head(kept->json());
+        expect(read.has_value() && read->json() == kept->json());
+    };
+
     "a participant admitted by its key asks and changes; the fact names its actor and keeps its verified signature"_test = [] {
         World world;
         auto session = world.connected(world.ada);

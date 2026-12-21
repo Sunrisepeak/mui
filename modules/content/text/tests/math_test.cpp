@@ -372,6 +372,134 @@ UTest cases{"text.math", [] {
         expect(near(box_of(outside, outside_placed, "cell.0.0").y, 0.0f)) << "on the formula's baseline";
     };
 
+    "macros: \\def with arguments in groups, \\gdef, \\edef, \\newcommand with a default, \\let, \\expandafter"_test = [] {
+        const auto squared = read(R"(\def\sq#1{#1^2} \sq{y})");
+        expect(squared.find("0")->kind == math::Kind::scripts && squared.find("0.base")->text == U"𝑦" && squared.find("0.sup")->text == U"2");
+        expect(eq(squared.find("0")->source_begin, 16u) && eq(squared.find("0")->source_end, 22u)) << "an expansion's nodes keep their call's bytes";
+        expect(!math::parse(R"({\def\a{x}\a}\a)")) << "\\def holds to its group";
+        expect(read(R"({\gdef\a{x}}\a)").find("1")->text == U"𝑥") << "\\gdef does not";
+        expect(read(R"(\def\foo{a}\edef\fcopy{\foo}\def\foo{b}\fcopy)").find("0")->text == U"𝑎") << "\\edef keeps what it expanded to";
+        const auto pair = read(R"(\newcommand{\pair}[2][0]{(#1,#2)}\pair{5}\pair[1]{6})");
+        expect(eq(pair.find("")->children.size(), std::size_t{10}) && pair.find("1")->text == U"0" && pair.find("6")->text == U"1");
+        expect(read(R"(\let\foo=\alpha \foo)").find("0")->text == U"𝛼");
+        const auto after = read(R"(\def\b{{x}{y}}\expandafter\frac\b)");
+        expect(after.find("0")->kind == math::Kind::fraction && after.find("0.num")->text == U"𝑥" && after.find("0.den")->text == U"𝑦");
+        for (const auto latex : {R"(\renewcommand\nothing{x})", R"(\newcommand\alpha{x})", R"(\def\a{\a}\a)", R"(\def\a#2{x})"}) {
+            const auto refused = math::parse(latex);
+            expect(!refused && !refused.error().way.empty()) << latex;
+        }
+    };
+
+    "math alphabets and text: \\mathbb, \\mathbf, the old switches; \\text's words, spaces, escapes, ligatures, math in it"_test = [] {
+        expect(read(R"(\mathbb{R} \mathbf{x1})").find("0")->text == U"ℝ" && read(R"(\mathbf{x1})").find("0.0")->text == U"𝐱" &&
+               read(R"(\mathbf{x1})").find("0.1")->text == U"𝟏");
+        expect(read(R"({\rm ab})").find("0.0")->text == U"a" && read(R"({\rm ab})").find("0.0")->upright);
+        const auto words = read(R"(\text{if a})");
+        expect(words.find("0")->kind == math::Kind::row && words.find("0.0")->text == U"if" && words.find("0.1")->kind == math::Kind::space &&
+               words.find("0.2")->text == U"a" && words.find("0.2")->upright);
+        const auto mixed = read(R"(\text{\textbf{b} \& $x^2$ -- \'e})");
+        bool math_inside = false, dash = false, accented = false, bold = false;
+        for (const auto& node : mixed.nodes) {
+            math_inside |= node.kind == math::Kind::scripts;
+            dash |= node.text.contains(U'–');
+            accented |= node.text.contains(U"e\u0301");
+            bold |= node.text == U"𝐛";
+        }
+        expect(math_inside && dash && accented && bold);
+        expect(read(R"(\verb!\x y!)").find("0")->text == U"\\𝚡 𝚢") << "\\verb: its bytes, monospace";
+        expect(read(R"(\char"41)").find("0")->text == U"A");
+    };
+
+    "colours, sizes, styles and classes: on the glyphs, the lengths and the spaces"_test = [] {
+        const auto coloured = set(read(R"(\color{red} x \textcolor{#00f}{y} z)"));
+        expect(coloured.glyphs.size() == 3 && eq(coloured.glyphs[0].color, 0xff0000ffu) && eq(coloured.glyphs[1].color, 0x0000ffffu) &&
+               eq(coloured.glyphs[2].color, 0xff0000ffu)) << "\\color to its group's end, \\textcolor inside it";
+        expect(eq(set(read(R"(\color{red}x)")).glyphs[0].color, 0xff0000ffu) && eq(set(read("x")).glyphs[0].color, 0u));
+        expect(near(set(read(R"(\large x)")).glyphs[0].size, 120.0f) && near(set(read(R"(\scriptstyle x)")).glyphs[0].size, 70.0f));
+        const auto related = read(R"(a\mathrel{x}b)");
+        const auto spaced = set(related);
+        expect(near(box_of(related, spaced, "1").x - 50, 500.0f / 18)) << "\\mathrel: a thick space before";
+        expect(!math::parse(R"(\color{nocolour} x)")) << "a colour CSS does not name";
+    };
+
+    "fractions without rules, \\over, \\genfrac; \\big; \\left … \\middle … \\right; \\not"_test = [] {
+        const auto binomial = read(R"(\binom{a}{b})");
+        const auto laid = set(binomial);
+        expect(laid.rules.empty() && binomial.find("0")->text == std::u32string{U'(', U')'});
+        expect(std::ranges::any_of(laid.glyphs, [](const auto& glyph) { return glyph.glyph == U'(' || glyph.glyph == paren_large || glyph.glyph == paren_huge; }));
+        const auto infix = read(R"({a+1 \over b}+c)");
+        expect(infix.find("0.0")->kind == math::Kind::fraction && infix.find("0.0.num")->children.size() == 3 && infix.find("0.0.den")->text == U"𝑏");
+        const auto general = read(R"(\genfrac(]{0pt}{0}{a}{b})");
+        expect(general.find("0")->style == math::Style::display && general.find("0")->thickness == 0.0f &&
+               general.find("0")->text == std::u32string{U'(', U']'});
+        const auto big = set(read(R"(\big()"));
+        expect(big.glyphs.size() == 1 && eq(big.glyphs[0].glyph, paren_large)) << "\\big: grown to 1.2 em";
+        const auto fenced = read(R"(\left( a \middle| b \right))");
+        expect(fenced.find("0")->text == U"(|)" && fenced.find("0.body") != nullptr && fenced.find("0.part.1") != nullptr);
+        expect(read(R"(\not=)").find("0")->text == U"\u2260" && read(R"(\not\prec)").find("0")->text == U"\u2280");
+        expect(read(R"(\not\succeq)").find("0")->text == U"\u2AB0\u0338" && read(R"(\not\succeq)").find("0")->atom == math::AtomClass::rel)
+            << "a slash over it where Unicode has no negated character";
+    };
+
+    "operators by name with limits; stacks: braces with labels, extensible arrows, \\overset"_test = [] {
+        const auto argmax = read(R"(\operatorname*{arg\,max}_x)");
+        const auto placed = set(argmax);
+        expect(argmax.find("0.name") != nullptr && box_of(argmax, placed, "0.sub").y > box_of(argmax, placed, "0.name").y + 50) << "below it";
+        const auto inline_limits = read(R"(\lim\nolimits_x)");
+        const auto beside = set(inline_limits);
+        expect(box_of(inline_limits, beside, "0.sub").x >= 150 - 1e-3f && !inline_limits.find("0")->limits) << "beside it";
+        const auto brace = read(R"(\overbrace{ab}^{n})");
+        const auto braced = set(brace);
+        expect(brace.find("0.over") != nullptr && box_of(brace, braced, "0.over").y < box_of(brace, braced, "0.body").y - 70) << "above the brace";
+        const auto arrow = read(R"(\xrightarrow{abc})");
+        const auto stretched = set(arrow);
+        expect(arrow.find("0")->atom == math::AtomClass::rel && stretched.width >= box_of(arrow, stretched, "0.over").width + 50 - 1e-3f);
+        expect(read(R"(\overset{!}{=})").find("0")->atom == math::AtomClass::rel);
+    };
+
+    "enclosures, adjustments, rules, choices, links"_test = [] {
+        expect(eq(set(read(R"(\boxed{x})")).rules.size(), std::size_t{4}));
+        const auto boxed = set(read(R"(\colorbox{red}{x})"));
+        expect(!boxed.rules.empty() && eq(boxed.rules[0].shape, 1u) && eq(boxed.rules[0].color, 0xff0000ffu)) << "a background, under the glyphs";
+        const auto cancelled = set(read(R"(\cancel{x})"));
+        expect(cancelled.rules.size() == 1 && eq(cancelled.rules[0].shape, 2u) && cancelled.rules[0].run < 0) << "a line up and right";
+        const auto phantom = read(R"(\phantom{x}y)");
+        const auto hidden = set(phantom);
+        expect(hidden.glyphs.size() == 1 && near(hidden.glyphs[0].x, 50.0f)) << "its room, not its ink";
+        expect(near(set(read(R"(\smash{x})")).ascent, 0.0f));
+        const auto lapped = set(read(R"(\mathllap{x}y)"));
+        expect(lapped.glyphs.size() == 2 && near(lapped.glyphs[0].x, -50.0f) && near(lapped.glyphs[1].x, 0.0f));
+        const auto raised = set(read(R"(\raisebox{10pt}{x})"));
+        expect(near(raised.glyphs[0].y, -100.0f));
+        const auto rule = set(read(R"(\rule{1em}{0.5em})"));
+        expect(rule.rules.size() == 1 && near(rule.rules[0].width, 100.0f) && near(rule.rules[0].height, 50.0f));
+        const auto chosen = set(read(R"(\mathchoice{a}{b}{c}{d})"), math::Style::text);
+        expect(chosen.glyphs.size() == 1 && eq(chosen.glyphs[0].glyph, std::uint32_t{U'𝑏'}));
+        expect(read(R"(\href{https://example.org}{y})").find("0")->link == "https://example.org");
+        const auto data = read(R"(\htmlData{k=v, l=w}{x})").find("0")->attributes;
+        expect(data.size() == 2 && data[0].first == "data-k" && data[1].second == "w");
+        const auto mirrored = set(read(R"(\reflectbox{ab})"));
+        expect(mirrored.glyphs.size() == 2 && eq(mirrored.glyphs[0].mirrored, 1u) && near(mirrored.glyphs[0].x, 100.0f));
+    };
+
+    "CD diagrams, lines, \\Braket and \\set"_test = [] {
+        const auto diagram = read(R"(\begin{CD} A @>a>> B \\ @VbVV @AAcA \\ C @= D \end{CD})");
+        expect(fatal(diagram.find("0") != nullptr && diagram.find("0.cell.1.1") != nullptr));
+        expect(diagram.find("0")->kind == math::Kind::matrix && eq(diagram.find("0")->columns, std::uint16_t{3}) &&
+               eq(diagram.find("0")->children.size(), std::size_t{9}));
+        expect(diagram.find("0.cell.0.1.0") != nullptr && diagram.find("0.cell.0.1.0")->kind == math::Kind::stack &&
+               diagram.find("0.cell.1.1")->children.empty());
+        const auto lines = read(R"(a \\ b)");
+        expect(lines.find("")->kind == math::Kind::matrix && eq(lines.find("")->children.size(), std::size_t{2}));
+        expect(near(box_of(lines, set(lines), "cell.0.0").y, 0.0f)) << "the first line on the formula's baseline";
+        const auto braket = read(R"(\Braket{a|b})");
+        expect(fatal(braket.find("0.0") != nullptr));
+        expect(braket.find("0.0")->kind == math::Kind::fenced && braket.find("0.0")->text == U"⟨|⟩");
+        bool mid = false;
+        for (const auto& node : read(R"(\set{x|x>0})").nodes) mid |= node.text == U"∣";
+        expect(mid) << "\\set's first bar a \\mid";
+    };
+
     "an environment refused names its fault and the way out"_test = [] {
         for (const auto latex : {R"(\begin{array}{cx} a \end{array})", R"(\begin{array}{c} a & b \end{array})", R"(\begin{split} a & b & c \end{split})",
                                  R"(\begin{foo} a \end{foo})", R"(\begin{pmatrix} a \end{bmatrix})", R"(\begin{alignat}{} a \end{alignat})",

@@ -101,6 +101,30 @@ UTest cases{"mrender.text.math", [] {
         expect(eq(drawn->frame.at(1, 1).layer, -1));
     };
 
+    "an item's colour over the formula's paint, a background under its glyphs, a cancel's diagonal"_test = [] {
+        const auto drawn = draw(fonts, *face, R"(\textcolor{red}{x} \colorbox{#00c000}{y} \cancel{z})");
+        // The pixels of a node's box that meet `test`.
+        const auto count = [&](std::string_view address, auto test) {
+            const auto& box = drawn->placed.nodes[static_cast<std::size_t>(drawn->formula.find(address) - drawn->formula.nodes.data())];
+            int found = 0;
+            for (int y = static_cast<int>(drawn->origin.y + box.y - box.ascent); y < static_cast<int>(drawn->origin.y + box.y + box.descent); ++y)
+                for (int x = static_cast<int>(drawn->origin.x + box.x); x < static_cast<int>(drawn->origin.x + box.x + box.width); ++x)
+                    found += test(drawn->surface.pixels()[static_cast<std::size_t>(y * drawn->surface.width() + x)]) ? 1 : 0;
+            return found;
+        };
+        const auto red = [](mrender::raster::Rgba8 pixel) { return pixel.r > 200 && pixel.g < 80 && pixel.b < 80; };
+        const auto green = [](mrender::raster::Rgba8 pixel) { return pixel.g > 150 && pixel.r < 60 && pixel.b < 60; };
+        const auto ink = [](mrender::raster::Rgba8 pixel) { return pixel.r < 60 && pixel.g < 60 && pixel.b < 80; };
+        expect(fatal(drawn->formula.find("0") != nullptr && drawn->formula.find("1") != nullptr && drawn->formula.find("2") != nullptr));
+        expect(count("0", red) > 20) << "x in red";
+        expect(count("1", green) > 200 && count("1", ink) > 20) << "y's background green, y drawn over it";
+        // The diagonal: ink past the letter, in the box's corners.
+        const auto& cancelled = drawn->placed.nodes[static_cast<std::size_t>(drawn->formula.find("2") - drawn->formula.nodes.data())];
+        const auto corner = drawn->surface.pixels()[static_cast<std::size_t>(
+            static_cast<int>(drawn->origin.y + cancelled.y + cancelled.descent - 2) * drawn->surface.width() + static_cast<int>(drawn->origin.x + cancelled.x + 2))];
+        expect(ink(corner) || corner.r < 160) << "the line at the bottom left corner";
+    };
+
     "the same formula, the same pixels; x^2 → x^3 changes only the exponent's"_test = [] {
         const auto square = draw(fonts, *face, "x^2"), again = draw(fonts, *face, "x^2"), cube = draw(fonts, *face, "x^3");
         expect(eq(square->surface.hash(), again->surface.hash()));

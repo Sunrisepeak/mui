@@ -35,13 +35,16 @@ struct Box {
 struct Mode {
     Style style = Style::display;
     bool  cramped = false;
+    float magnify = 1;  // a size's (\large): every length times this
 };
-Mode superscript_of(Mode mode) { return {mode.style <= Style::text ? Style::script : Style::script_script, mode.cramped}; }
-Mode subscript_of(Mode mode) { return {superscript_of(mode).style, true}; }
+// The mode in another style, cramped or not, its size kept.
+Mode in_style(Mode mode, Style style, bool cramped) { return {style, cramped, mode.magnify}; }
+Mode superscript_of(Mode mode) { return in_style(mode, mode.style <= Style::text ? Style::script : Style::script_script, mode.cramped); }
+Mode subscript_of(Mode mode) { return in_style(mode, superscript_of(mode).style, true); }
 Mode numerator_of(Mode mode) {
-    return {mode.style == Style::display ? Style::text : mode.style == Style::text ? Style::script : Style::script_script, mode.cramped};
+    return in_style(mode, mode.style == Style::display ? Style::text : mode.style == Style::text ? Style::script : Style::script_script, mode.cramped);
 }
-Mode denominator_of(Mode mode) { return {numerator_of(mode).style, true}; }
+Mode denominator_of(Mode mode) { return in_style(mode, numerator_of(mode).style, true); }
 
 // The space between two atoms, in mu (TeXbook ch. 18): 0, thin 3, medium 4, thick 5; negative: only in display and
 // text styles.
@@ -76,6 +79,26 @@ public:
             case Kind::operator_: made = operator_(one, mode); break;
             case Kind::accent: made = accent(one, mode); break;
             case Kind::matrix: made = matrix(one, mode); break;
+            case Kind::group: made = group(one, mode); break;
+            case Kind::enclose: made = enclose(one, mode); break;
+            case Kind::adjust: made = adjust(one, mode); break;
+            case Kind::stack: made = stack(one, mode); break;
+            case Kind::choice: {
+                const std::size_t pick = std::min<std::size_t>(static_cast<std::size_t>(mode.style), one.children.size() - 1);
+                made = node(one.children[pick], mode);
+                break;
+            }
+            case Kind::rule: {
+                Box rule;
+                const float size = em(mode);
+                rule.width = std::max(0.0f, one.space * size);
+                rule.ascent = (one.raise + one.height) * size;
+                rule.descent = -one.raise * size;
+                if (rule.width > 0 && one.height > 0) rule.rules.push_back({one.id, 0, -rule.ascent, rule.width, one.height * size});
+                rule.ascent = std::max(rule.ascent, 0.0f), rule.descent = std::max(rule.descent, 0.0f);
+                made = std::move(rule);
+                break;
+            }
             case Kind::space: {
                 Box space;
                 space.width = one.space * em(mode);
@@ -90,9 +113,9 @@ public:
 private:
     // A style's size: the text's, or the table's percentage of it for scripts.
     [[nodiscard]] float scale(Mode mode) const {
-        if (mode.style == Style::script) return static_cast<float>(constant(MathConstant::script_percent_scale_down)) / 100.0f;
-        if (mode.style == Style::script_script) return static_cast<float>(constant(MathConstant::script_script_percent_scale_down)) / 100.0f;
-        return 1.0f;
+        if (mode.style == Style::script) return mode.magnify * static_cast<float>(constant(MathConstant::script_percent_scale_down)) / 100.0f;
+        if (mode.style == Style::script_script) return mode.magnify * static_cast<float>(constant(MathConstant::script_script_percent_scale_down)) / 100.0f;
+        return mode.magnify;
     }
     [[nodiscard]] float em(Mode mode) const { return size_ * scale(mode); }
     [[nodiscard]] std::int32_t constant(MathConstant which) const { return math_.constant(which); }
@@ -115,7 +138,13 @@ private:
 
     // A character's glyph, its script-style form in scripts (the face's optical sizes).
     std::expected<std::uint32_t, LayoutError> glyph_of(char32_t code, const Node& node, std::uint8_t level = 0) const {
-        const std::uint32_t glyph = level == 0 ? face_.glyph(code) : face_.script_glyph(code, level);
+        std::uint32_t glyph = level == 0 ? face_.glyph(code) : face_.script_glyph(code, level);
+        // A math alphabet's letter the face lacks (Latin Modern Math has no script lower case): the math italic one.
+        if (glyph == 0 && code >= U'\U0001D400' && code <= U'\U0001D6A3') {
+            const char32_t offset = (code - U'\U0001D400') % 52;
+            const char32_t plain = offset < 26 ? U'\U0001D434' + offset : offset == 26 + 7 ? U'ℎ' : U'\U0001D44E' + (offset - 26);
+            glyph = level == 0 ? face_.glyph(plain) : face_.script_glyph(plain, level);
+        }
         if (glyph == 0)
             return std::unexpected(LayoutError{std::format("the face has no glyph for U+{:04X}", static_cast<std::uint32_t>(code)),
                                                "set the formula in a math face that has it (Latin Modern Math: mlibs.text.fonts.math)", node.address});
@@ -134,16 +163,49 @@ private:
         into.take(std::move(next), at, 0);
     }
 
+    // A combining mark: drawn over the glyph before it (U+0338's slash through it, the others above it), no advance.
+    static bool combining(char32_t code) { return (code >= 0x300 && code <= 0x36f) || (code >= 0x20d0 && code <= 0x20ff); }
+
     std::expected<Box, LayoutError> atom(const Node& one, Mode mode) {
+        if (one.height > 0 && one.text.size() == 1) {  // \big( and its kin: grown to its height on the axis
+            if (one.text[0] == 0) {
+                Box none;
+                none.width = 0.12f * em(mode);  // \nulldelimiterspace
+                return none;
+            }
+            return on_axis(one.text[0], one.height * em(mode), one, mode);
+        }
         Box out;
         bool first = true;
         const std::uint8_t level = mode.style == Style::script ? 1 : mode.style == Style::script_script ? 2 : 0;
+        // Where the last glyph was: a mark goes over it.
+        float last_x = 0, last_width = 0, last_ascent = 0;
+        std::optional<float> last_attachment;
         for (const char32_t code : one.text) {
-            auto glyph = glyph_of(code, one, level);
+            auto glyph = glyph_of(code, one, combining(code) ? 0 : level);
             if (!glyph) return std::unexpected(glyph.error());
             Box piece = glyph_box(*glyph, one.id, mode);
-            if (first) out = std::move(piece);
-            else append(out, std::move(piece), 0);
+            if (combining(code) && !first) {
+                const float mark_point = piece.attachment.value_or(piece.width / 2);
+                const float base_point = last_attachment.value_or(last_width / 2);
+                const bool overlay = code == U'\u0338' || code == U'\u20D2';
+                const float raise = overlay ? 0 : std::max(0.0f, last_ascent - length(MathConstant::accent_base_height, mode));
+                out.ascent = std::max(out.ascent, piece.ascent + raise);
+                out.descent = std::max(out.descent, piece.descent);
+                // A mark's own advance is 0 or its ink's; it is placed by its attachment, not after the base.
+                const float mark_x = overlay ? last_x + (last_width - piece.width) / 2 : last_x + base_point - mark_point;
+                for (auto& item : piece.glyphs) item.x += mark_x, item.y -= raise;
+                out.glyphs.insert(out.glyphs.end(), piece.glyphs.begin(), piece.glyphs.end());
+                continue;
+            }
+            last_width = piece.width, last_ascent = piece.ascent, last_attachment = piece.attachment;
+            if (first) {
+                last_x = 0;
+                out = std::move(piece);
+            } else {
+                last_x = out.width + out.italic;
+                append(out, std::move(piece), 0);
+            }
             first = false;
         }
         out.character = one.text.size() == 1;
@@ -154,9 +216,17 @@ private:
     [[nodiscard]] AtomClass class_of(std::uint32_t index) const {
         const Node& one = formula_.nodes[index];
         switch (one.kind) {
-            case Kind::atom: case Kind::operator_: return one.atom;
+            case Kind::atom: case Kind::operator_: case Kind::stack: return one.atom;
             case Kind::scripts: return class_of(one.children[0]);
             case Kind::fraction: case Kind::fenced: return AtomClass::inner;
+            case Kind::group: {
+                // A class given (\mathrel{…}), else its body's where that is one item (\color{red}{=} stays a relation).
+                if (one.classed) return one.atom;
+                const Node& body = formula_.nodes[one.children[0]];
+                if (body.kind == Kind::row) return body.children.size() == 1 ? class_of(body.children[0]) : AtomClass::ord;
+                return class_of(one.children[0]);
+            }
+            case Kind::adjust: return class_of(one.children[0]);
             default: return AtomClass::ord;
         }
     }
@@ -210,6 +280,9 @@ private:
         return out;
     }
 
+    // A fraction (TeX's rule 15): with its rule, the numerator and denominator kept their gaps from it; without one
+    // (\binom, \atop), from each other by the stack's constants. Delimiters around it (\binom's parentheses) grow to
+    // TeX's \delim1 (2.39 em) in display style, \delim2 (1.01 em) else.
     std::expected<Box, LayoutError> fraction(const Node& one, Mode mode) {
         if (one.style) mode.style = *one.style;
         auto top = node(one.children[0], numerator_of(mode));
@@ -217,14 +290,25 @@ private:
         auto bottom = node(one.children[1], denominator_of(mode));
         if (!bottom) return bottom;
         const bool display = mode.style == Style::display;
-        const float axis = length(MathConstant::axis_height, mode), rule = length(MathConstant::fraction_rule_thickness, mode);
-        float up = length(display ? MathConstant::fraction_numerator_display_style_shift_up : MathConstant::fraction_numerator_shift_up, mode);
-        float down = length(display ? MathConstant::fraction_denominator_display_style_shift_down : MathConstant::fraction_denominator_shift_down, mode);
-        const float above_gap = length(display ? MathConstant::fraction_num_display_style_gap_min : MathConstant::fraction_numerator_gap_min, mode);
-        const float below_gap = length(display ? MathConstant::fraction_denom_display_style_gap_min : MathConstant::fraction_denominator_gap_min, mode);
-        up = std::max(up, axis + rule / 2 + above_gap + top->descent);
-        down = std::max(down, below_gap + bottom->ascent - axis + rule / 2);
-        const float padding = 0.12f * em(mode);  // TeX's null delimiters, 1.2 pt each side of a 10 pt fraction
+        const float axis = length(MathConstant::axis_height, mode);
+        const float rule = one.thickness ? *one.thickness * em(mode) : length(MathConstant::fraction_rule_thickness, mode);
+        float up = 0, down = 0;
+        if (rule > 0) {
+            up = length(display ? MathConstant::fraction_numerator_display_style_shift_up : MathConstant::fraction_numerator_shift_up, mode);
+            down = length(display ? MathConstant::fraction_denominator_display_style_shift_down : MathConstant::fraction_denominator_shift_down, mode);
+            const float above_gap = length(display ? MathConstant::fraction_num_display_style_gap_min : MathConstant::fraction_numerator_gap_min, mode);
+            const float below_gap = length(display ? MathConstant::fraction_denom_display_style_gap_min : MathConstant::fraction_denominator_gap_min, mode);
+            up = std::max(up, axis + rule / 2 + above_gap + top->descent);
+            down = std::max(down, below_gap + bottom->ascent - axis + rule / 2);
+        } else {
+            up = length(display ? MathConstant::stack_top_display_style_shift_up : MathConstant::stack_top_shift_up, mode);
+            down = length(display ? MathConstant::stack_bottom_display_style_shift_down : MathConstant::stack_bottom_shift_down, mode);
+            const float least = length(display ? MathConstant::stack_display_style_gap_min : MathConstant::stack_gap_min, mode);
+            const float gap = (up - top->descent) - (bottom->ascent - down);
+            if (gap < least) up += (least - gap) / 2, down += (least - gap) / 2;
+        }
+        const bool fenced_by = one.text.size() == 2 && (one.text[0] != 0 || one.text[1] != 0);
+        const float padding = fenced_by ? 0 : 0.12f * em(mode);  // TeX's null delimiters, 1.2 pt each side of a 10 pt fraction
         const float inner = std::max(top->width + top->italic, bottom->width + bottom->italic);
         Box out;
         out.width = inner + 2 * padding;
@@ -233,8 +317,25 @@ private:
         const float top_width = top->width + top->italic, bottom_width = bottom->width + bottom->italic;
         out.take(std::move(*top), padding + (inner - top_width) / 2, -up);
         out.take(std::move(*bottom), padding + (inner - bottom_width) / 2, down);
-        out.rules.push_back({one.id, padding, -(axis + rule / 2), inner, rule});
-        return out;
+        if (rule > 0) out.rules.push_back({one.id, padding, -(axis + rule / 2), inner, rule});
+        if (!fenced_by) return out;
+        const float target = (display ? 2.39f : 1.01f) * em(mode);
+        Box whole;
+        bool first = true;
+        if (one.text[0] != 0) {
+            auto open = on_axis(one.text[0], std::max(target, 2 * std::max(out.ascent - axis, out.descent + axis)), one, mode);
+            if (!open) return open;
+            whole = std::move(*open), first = false;
+        }
+        if (first) whole = std::move(out);
+        else append(whole, std::move(out), 0);
+        if (one.text[1] != 0) {
+            auto close = on_axis(one.text[1], std::max(target, 2 * std::max(whole.ascent - axis, whole.descent + axis)), one, mode);
+            if (!close) return close;
+            append(whole, std::move(*close), 0);
+        }
+        whole.character = false;
+        return whole;
     }
 
     std::expected<Box, LayoutError> scripts(const Node& one, Mode mode) {
@@ -374,33 +475,44 @@ private:
         return made;
     }
 
+    // \left … \middle … \right: every delimiter grown to cover the tallest body around the axis (TeX's
+    // \delimiterfactor 901 and \delimitershortfall 5 pt), a missing one (`.`) \nulldelimiterspace wide (1.2 pt).
     std::expected<Box, LayoutError> fenced(const Node& one, Mode mode) {
-        auto body = node(one.children[0], mode);
-        if (!body) return body;
+        std::vector<Box> bodies;
+        for (const auto child : one.children) {
+            auto body = node(child, mode);
+            if (!body) return body;
+            bodies.push_back(std::move(*body));
+        }
         const float axis = length(MathConstant::axis_height, mode);
-        const float half = std::max(body->ascent - axis, body->descent + axis);
-        // TeX's \delimiterfactor 901 and \delimitershortfall 5 pt (of a 10 pt em).
+        float half = 0;
+        for (const auto& body : bodies) half = std::max({half, body.ascent - axis, body.descent + axis});
         const float target = std::max(half * 2 * 0.901f, half * 2 - 0.5f * em(mode));
         Box out;
         bool first = true;
-        if (one.text.size() > 0 && one.text[0] != 0) {
-            auto open = on_axis(one.text[0], target, one, mode);
-            if (!open) return open;
-            out = std::move(*open), first = false;
-        }
-        if (first) out = std::move(*body), first = false;
-        else append(out, std::move(*body), 0);
-        if (one.text.size() > 1 && one.text[1] != 0) {
-            auto close = on_axis(one.text[1], target, one, mode);
-            if (!close) return close;
-            append(out, std::move(*close), 0);
+        const auto put = [&](Box next) {
+            if (first) out = std::move(next), first = false;
+            else append(out, std::move(next), 0);
+        };
+        for (std::size_t at = 0; at < one.text.size(); ++at) {
+            const char32_t code = one.text[at];
+            if (code == 0) {
+                Box none;
+                none.width = 0.12f * em(mode);
+                put(std::move(none));
+            } else {
+                auto delimiter = on_axis(code, target, one, mode);
+                if (!delimiter) return delimiter;
+                put(std::move(*delimiter));
+            }
+            if (at < bodies.size()) put(std::move(bodies[at]));
         }
         out.character = false;
         return out;
     }
 
     std::expected<Box, LayoutError> radical(const Node& one, Mode mode) {
-        auto body = node(one.children[0], {mode.style, true});
+        auto body = node(one.children[0], in_style(mode, mode.style, true));
         if (!body) return body;
         const float rule = length(MathConstant::radical_rule_thickness, mode);
         float gap = length(mode.style == Style::display ? MathConstant::radical_display_style_vertical_gap : MathConstant::radical_vertical_gap, mode);
@@ -419,7 +531,7 @@ private:
         Box out;
         float x = 0;
         if (one.children[1] != no_node) {
-            auto index = node(one.children[1], {Style::script_script, false});
+            auto index = node(one.children[1], in_style(mode, Style::script_script, false));
             if (!index) return index;
             const float before = length(MathConstant::radical_kern_before_degree, mode), after = length(MathConstant::radical_kern_after_degree, mode);
             const float raise = static_cast<float>(constant(MathConstant::radical_degree_bottom_raise_percent)) / 100.0f * sign_height - sign_descent;
@@ -462,6 +574,12 @@ private:
             base.character = false;
             slant = base.italic;
             base.italic = 0;
+        } else if (one.children.size() > 2 && one.children[2] != no_node) {  // \operatorname{…}, \mathop{…}
+            auto body = node(one.children[2], mode);
+            if (!body) return body;
+            base = std::move(*body);
+            base.italic = 0;
+            base.character = false;
         } else {
             auto word = atom(one, mode);
             if (!word) return word;
@@ -510,7 +628,7 @@ private:
     }
 
     std::expected<Box, LayoutError> accent(const Node& one, Mode mode) {
-        auto base = node(one.children[0], {mode.style, true});
+        auto base = node(one.children[0], in_style(mode, mode.style, true));
         if (!base) return base;
         auto mark = glyph_of(one.text[0], one);
         if (!mark) return std::unexpected(mark.error());
@@ -562,7 +680,7 @@ private:
         const Table& table = one.table;
         const std::size_t columns = std::max<std::size_t>(one.columns, 1);
         const std::size_t rows = one.children.size() / (columns + (table.tagged ? 1 : 0));
-        const Mode inner = table.cells ? Mode{*table.cells, false} : mode;
+        const Mode inner = table.cells ? in_style(mode, *table.cells, false) : mode;
         const float size = em(inner);
         const auto at_or = [](const auto& values, std::size_t at, auto otherwise) { return at < values.size() ? values[at] : otherwise; };
         std::vector<Box> cells;
@@ -585,7 +703,7 @@ private:
             for (std::size_t row_index = 0; row_index < rows; ++row_index) {
                 const std::uint32_t child = one.children[rows * columns + row_index];
                 if (child == no_node) continue;
-                auto made = node(child, {Style::text, false});
+                auto made = node(child, in_style(mode, Style::text, false));
                 if (!made) return made;
                 ascents[row_index] = std::max(ascents[row_index], made->ascent);
                 descents[row_index] = std::max(descents[row_index], made->descent);
@@ -651,6 +769,239 @@ private:
         out.width = tagged_width;
         out.ascent = -top;
         out.descent = total + top;
+        return out;
+    }
+
+    // The items of `box` with no colour of their own take `color`.
+    static void paint(Box& box, std::uint32_t color) {
+        if (color == 0) return;
+        for (auto& glyph : box.glyphs)
+            if (glyph.color == 0) glyph.color = color;
+        for (auto& rule : box.rules)
+            if (rule.color == 0) rule.color = color;
+    }
+
+    // A group: its body in its style (\displaystyle), at its size (\large: of the text's), in its colour.
+    std::expected<Box, LayoutError> group(const Node& one, Mode mode) {
+        Mode inner = mode;
+        if (one.style) inner = in_style(mode, *one.style, false);
+        if (one.scale != 1) inner.magnify = one.scale;
+        auto body = node(one.children[0], inner);
+        if (!body) return body;
+        paint(*body, one.color);
+        return body;
+    }
+
+    // An enclosure: its body padded, a background under it, a frame, strikes and diagonals over it (\fboxsep 0.3 em,
+    // \fboxrule 0.04 em).
+    std::expected<Box, LayoutError> enclose(const Node& one, Mode mode) {
+        auto body = node(one.children[0], mode);
+        if (!body) return body;
+        const float size = em(mode), padding = one.space * size;
+        const float line = one.thickness.value_or(0.04f) * size;
+        const bool framed = one.notation & Notation::frame;
+        const float edge = padding + (framed ? line : 0);
+        const float phase = one.notation & Notation::phasor ? 0.5f * (body->ascent + body->descent + 2 * padding) : 0;
+        Box out;
+        const float body_width = body->width + body->italic;
+        out.width = phase + body_width + 2 * edge;
+        out.ascent = body->ascent + edge;
+        out.descent = body->descent + edge;
+        const float top = -out.ascent, height = out.ascent + out.descent;
+        const std::uint32_t border = one.border;
+        if (one.notation & Notation::background) out.rules.push_back({one.id, 0, top, out.width, height, one.color, 1, 0});
+        out.take(std::move(*body), phase + edge, 0);
+        if (framed) {
+            out.rules.push_back({one.id, 0, top, out.width, line, border, 0, 0});
+            out.rules.push_back({one.id, 0, out.descent - line, out.width, line, border, 0, 0});
+            out.rules.push_back({one.id, 0, top, line, height, border, 0, 0});
+            out.rules.push_back({one.id, out.width - line, top, line, height, border, 0, 0});
+        }
+        if (one.notation & Notation::up_diagonal) out.rules.push_back({one.id, phase, out.descent, out.width - phase, line, border, 2, -height});
+        if (one.notation & Notation::down_diagonal) out.rules.push_back({one.id, phase, top, out.width - phase, line, border, 2, height});
+        if (one.notation & Notation::strike) {
+            const float axis = length(MathConstant::axis_height, mode);
+            out.rules.push_back({one.id, 0, -axis - line / 2, out.width, line, border, 0, 0});
+        }
+        if (one.notation & Notation::top_line) out.rules.push_back({one.id, 0, top, out.width, line, border, 0, 0});
+        if (one.notation & Notation::right_line) out.rules.push_back({one.id, out.width - line, top, line, height, border, 0, 0});
+        if (one.notation & Notation::phasor) {
+            out.rules.push_back({one.id, 0, out.descent - line, out.width, line, border, 0, 0});
+            out.rules.push_back({one.id, 0, out.descent, phase, line, border, 2, -height});
+        }
+        return out;
+    }
+
+    // An adjustment: its body hidden, smashed, lapped, raised, centred on the axis or mirrored.
+    std::expected<Box, LayoutError> adjust(const Node& one, Mode mode) {
+        auto body = node(one.children[0], mode);
+        if (!body) return body;
+        Box out = std::move(*body);
+        const std::uint8_t how = one.notation;
+        if (how & Adjustment::centred) {
+            const float shift = (out.ascent - out.descent) / 2 - length(MathConstant::axis_height, mode);
+            out.move(0, shift);
+            out.ascent -= shift, out.descent += shift;
+        }
+        if (one.raise != 0) {
+            const float up = one.raise * em(mode);
+            out.move(0, -up);
+            out.ascent += up, out.descent -= up;
+        }
+        if (how & Adjustment::hidden) out.glyphs.clear(), out.rules.clear();
+        const float width = out.width + out.italic;
+        if (how & Adjustment::mirrored) {
+            for (auto& glyph : out.glyphs) glyph.x = width - glyph.x, glyph.mirrored ^= 1;
+            for (auto& rule : out.rules) {
+                if (rule.shape == 2) rule.x = width - rule.x, rule.width = -rule.width;
+                else rule.x = width - (rule.x + rule.width);
+            }
+            for (auto& placed : out.nodes) placed.x = width - (placed.x + placed.width);
+        }
+        if (how & Adjustment::no_width) {
+            if (how & Adjustment::lap_left) out.move(-width, 0);
+            else if (how & Adjustment::lap_centre) out.move(-width / 2, 0);
+            out.width = 0, out.italic = 0;
+        }
+        if (how & Adjustment::no_height) out.ascent = 0;
+        if (how & Adjustment::no_depth) out.descent = 0;
+        out.character = false;
+        out.attachment.reset();
+        return out;
+    }
+
+    // A mark stretched across `width`: a glyph's variants or assembly; U+0305 and U+0332 a rule; U+20E9 and U+032A
+    // a segment with its two ends; `=` two rules.
+    std::expected<Box, LayoutError> mark(char32_t code, float width, const Node& one, Mode mode) {
+        const float rule = length(MathConstant::overbar_rule_thickness, mode);
+        Box out;
+        out.width = width;
+        if (code == U'\u0305' || code == U'\u0332') {
+            out.ascent = rule;
+            out.rules.push_back({one.id, 0, -rule, width, rule});
+            return out;
+        }
+        if (code == U'\u20E9' || code == U'\u032A') {
+            const float tick = 0.2f * em(mode);
+            const bool over_it = code == U'\u20E9';
+            out.ascent = over_it ? tick : rule;
+            out.descent = over_it ? 0 : tick - rule;
+            const float bar = over_it ? -tick : -rule;
+            out.rules.push_back({one.id, 0, bar, width, rule});
+            out.rules.push_back({one.id, 0, -out.ascent, rule, out.ascent + out.descent});
+            out.rules.push_back({one.id, width - rule, -out.ascent, rule, out.ascent + out.descent});
+            return out;
+        }
+        if (code == U'=') {
+            const float axis = length(MathConstant::axis_height, mode), apart = 0.11f * em(mode);
+            out.ascent = axis + apart + rule / 2;
+            out.descent = -(axis - apart - rule / 2);
+            out.rules.push_back({one.id, 0, -(axis + apart + rule / 2), width, rule});
+            out.rules.push_back({one.id, 0, -(axis - apart + rule / 2), width, rule});
+            return out;
+        }
+        auto glyph = glyph_of(code, one);
+        if (!glyph) return std::unexpected(glyph.error());
+        auto made = grown(*glyph, width, false, one.id, mode);
+        if (!made) return made;
+        // Centred across the width it was asked for (a glyph a little wider or narrower than it).
+        const float slack = width - made->width;
+        made->move(slack / 2, 0);
+        made->width = std::max(width, made->width);
+        made->italic = 0;
+        return made;
+    }
+
+    // A stack: a body with a mark stretched over or under it (\overbrace, \overrightarrow, \underline), labels over
+    // and under (\overset, a brace's limits, \xrightarrow's), or an arrow alone stretched across its labels.
+    std::expected<Box, LayoutError> stack(const Node& one, Mode mode) {
+        const char32_t base_mark = one.text.size() > 0 ? one.text[0] : 0, over_mark = one.text.size() > 1 ? one.text[1] : 0,
+                       under_mark = one.text.size() > 2 ? one.text[2] : 0;
+        std::optional<Box> over, under;
+        if (one.children[1] != no_node) {
+            auto made = node(one.children[1], superscript_of(mode));
+            if (!made) return made;
+            over = std::move(*made);
+        }
+        if (one.children[2] != no_node) {
+            auto made = node(one.children[2], subscript_of(mode));
+            if (!made) return made;
+            under = std::move(*made);
+        }
+        const float size = em(mode);
+        const auto width_of = [](const std::optional<Box>& box) { return box ? box->width + box->italic : 0.0f; };
+        Box middle;
+        bool arrow = false;
+        if (one.children[0] == no_node) {
+            // An extensible arrow: across its labels and a little more (KaTeX's 0.5 em), never shorter than itself.
+            arrow = true;
+            auto glyph = base_mark == U'=' ? std::expected<std::uint32_t, LayoutError>(0u) : glyph_of(base_mark, one);
+            if (!glyph) return std::unexpected(glyph.error());
+            const float natural = base_mark == U'=' ? 0.0f : glyph_box(*glyph, one.id, mode).width;
+            const float target = std::max({natural, width_of(over) + 0.5f * size, width_of(under) + 0.5f * size, 1.0f * size});
+            auto made = mark(base_mark, target, one, mode);
+            if (!made) return made;
+            middle = std::move(*made);
+        } else {
+            auto body = node(one.children[0], mode);
+            if (!body) return body;
+            middle = std::move(*body);
+            const float body_width = middle.width + middle.italic;
+            if (over_mark != 0) {
+                auto made = mark(over_mark, body_width, one, mode);
+                if (!made) return made;
+                const float gap = length(MathConstant::overbar_vertical_gap, mode);
+                const float bottom = -(middle.ascent + gap);  // where the mark's ink ends below, y down
+                const float mark_width = made->width, mark_descent = made->descent;
+                const float mark_top = -bottom + made->ascent + mark_descent;  // its ink's top, above the baseline
+                middle.take(std::move(*made), (body_width - mark_width) / 2, bottom - mark_descent);
+                middle.ascent = std::max(middle.ascent, mark_top);
+                if (over_mark == U'\u0305') middle.ascent += length(MathConstant::overbar_extra_ascender, mode);
+            }
+            if (under_mark != 0) {
+                auto made = mark(under_mark, body_width, one, mode);
+                if (!made) return made;
+                const bool bar = under_mark == U'\u0332';
+                const float gap = length(bar ? MathConstant::underbar_vertical_gap : MathConstant::overbar_vertical_gap, mode);
+                const float top = middle.descent + gap;  // the mark's ink top, below the baseline
+                const float mark_width = made->width;
+                const float mark_height = made->ascent + made->descent;
+                middle.take(std::move(*made), (body_width - mark_width) / 2, top + made->ascent);
+                middle.descent = std::max(middle.descent, top + mark_height);
+                if (bar) middle.descent += length(MathConstant::underbar_extra_descender, mode);
+            }
+            middle.width = std::max(middle.width, body_width);
+        }
+        if (!over && !under) {
+            middle.character = false;
+            return middle;
+        }
+        // The labels: as limits over and under (TeX's rule 13a), an arrow's by the stretch stack's constants.
+        const float width = std::max({middle.width + middle.italic, width_of(over), width_of(under)});
+        Box out;
+        out.width = width;
+        out.ascent = middle.ascent;
+        out.descent = middle.descent;
+        if (over) {
+            const float rise = arrow ? std::max(length(MathConstant::stretch_stack_top_shift_up, mode),
+                                                middle.ascent + length(MathConstant::stretch_stack_gap_below_min, mode) + over->descent)
+                                     : std::max(middle.ascent + length(MathConstant::upper_limit_gap_min, mode) + over->descent,
+                                                middle.ascent + length(MathConstant::upper_limit_baseline_rise_min, mode));
+            out.ascent = std::max(out.ascent, rise + over->ascent);
+            const float over_width = width_of(over);
+            out.take(std::move(*over), (width - over_width) / 2, -rise);
+        }
+        if (under) {
+            const float drop = arrow ? std::max(length(MathConstant::stretch_stack_bottom_shift_down, mode),
+                                                middle.descent + length(MathConstant::stretch_stack_gap_above_min, mode) + under->ascent)
+                                     : std::max(middle.descent + length(MathConstant::lower_limit_gap_min, mode) + under->ascent,
+                                                middle.descent + length(MathConstant::lower_limit_baseline_drop_min, mode));
+            out.descent = std::max(out.descent, drop + under->descent);
+            const float under_width = width_of(under);
+            out.take(std::move(*under), (width - under_width) / 2, drop);
+        }
+        const float middle_width = middle.width + middle.italic;
+        out.take(std::move(middle), (width - middle_width) / 2, 0);
         return out;
     }
 

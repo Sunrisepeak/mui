@@ -367,7 +367,7 @@ namespace mlibs::text {
 == mlibs.text.math
 export import mlibs.text;
 namespace mlibs::text::math {
-  enum class Kind : std::uint8_t { row, atom, fraction, scripts, radical, fenced, operator_, accent, matrix, space };
+  enum class Kind : std::uint8_t { row, atom, fraction, scripts, radical, fenced, operator_, accent, matrix, space, group, enclose, adjust, stack, rule, choice };
   enum class AtomClass : std::uint8_t { ord, op, bin, rel, open, close, punct, inner };
   enum class Style : std::uint8_t { display, text, script, script_script };
   inline constexpr std::uint32_t no_node = 0xffffffffu;
@@ -385,6 +385,8 @@ namespace mlibs::text::math {
     bool tagged = false;
     bool centred = true;
   };
+  enum Notation : std::uint8_t { frame = 1, background = 2, up_diagonal = 4, down_diagonal = 8, strike = 16, top_line = 32, right_line = 64, phasor = 128 };
+  enum Adjustment : std::uint8_t { hidden = 1, no_width = 2, no_height = 4, no_depth = 8, lap_left = 16, lap_centre = 32, centred = 64, mirrored = 128, };
   struct Node {
     Kind kind = Kind::row;
     AtomClass atom = AtomClass::ord;
@@ -401,6 +403,16 @@ namespace mlibs::text::math {
     std::uint16_t columns = 0;
     std::optional<Style> style;
     Table table;
+    float height = 0;
+    float raise = 0;
+    std::optional<float> thickness;
+    float scale = 1;
+    std::uint32_t color = 0;
+    std::uint32_t border = 0;
+    std::uint8_t notation = 0;
+    bool classed = false;
+    std::string link;
+    std::vector<std::pair<std::string, std::string>> attributes;
   };
   struct Formula {
     std::vector<Node> nodes;
@@ -424,10 +436,15 @@ namespace mlibs::text::math {
     std::uint32_t glyph = 0;
     float x = 0, y = 0;
     float size = 0;
+    std::uint32_t color = 0;
+    std::uint32_t mirrored = 0;
   };
   struct RuleItem {
     NodeId node = 0;
     float x = 0, y = 0, width = 0, height = 0;
+    std::uint32_t color = 0;
+    std::uint32_t shape = 0;
+    float run = 0;
   };
   struct NodeBox {
     NodeId node = 0;

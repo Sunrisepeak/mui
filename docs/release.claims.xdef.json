@@ -141,6 +141,22 @@
       ],
       "date": "2026-12-20",
       "hardware": "speak-pc-32t (the development machine: 32 threads), 15 alternating rounds, 1-minute load 47–51 (shared)"
+    },
+    {
+      "id": "mlibs.signal.beats",
+      "where": "modules/base/signal/README.md",
+      "says": "on 120 GuitarSet recordings (60 accompaniments, 60 solos) the beats' mean F-measure 0.571 against librosa 0.11's 0.514 (1.11×, par) and the onsets' 0.746 against 0.726 (1.03×, par), scored as mir_eval scores",
+      "kind": "quality",
+      "evidence": [
+        {
+          "ledger": "signal.beats.guitarset.f_measure"
+        },
+        {
+          "ledger": "signal.onsets.guitarset.f_measure"
+        }
+      ],
+      "date": "2026-12-21",
+      "hardware": "speak-pc-32t (the development machine: 32 threads), 15 alternating rounds; the F-measures are the same every round (busy 62–80 %, shared)"
     }
   ]
 }

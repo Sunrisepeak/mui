@@ -77,6 +77,8 @@
 | mlibs | `text.paragraph.ms` | — | skparagraph | — | 计划中 |
 | mlibs | `layout.flex-grid-5000.ms` | — | taffy, yoga | — | 计划中 |
 | mlibs | `markdown.html.web.median_ms` | mlibs.markdown-wasm 21.336 | md4w 20.788 | 0.97× [0.96, 0.98] | **par** |
+| mlibs | `signal.beats.guitarset.f_measure` | mlibs.signal 0.5708 | librosa 0.5136 | 1.11× [1.11, 1.11] | **par** |
+| mlibs | `signal.onsets.guitarset.f_measure` | mlibs.signal 0.7464 | librosa 0.7257 | 1.03× [1.03, 1.03] | **par** |
 | mlibs | `markdown.commonmark.pass` | — | md4c, cmark-gfm | — | 计划中 |
 | mlibs | `i18n.data.bytes` | — | icu4x | — | 计划中 |
 | mlibs | `geom.outline.area_error` | — | skia-pathops | — | 计划中 |

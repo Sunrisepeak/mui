@@ -27,6 +27,15 @@ How it hears:
 
 On 120 recordings of GuitarSet (Xi et al., ISMIR 2018; CC BY 4.0; solo guitar played to a click — the beats annotated are the click's, the onsets every string's notes from a hexaphonic pickup; every third excerpt by name, sixty accompaniments and sixty solos), scored as MIREX and mir_eval score, beside librosa 0.11 at its defaults (`tests/bench/competitors`: `omui-bench-beats` and `py/beats.py`; the lead ledger's `signal.beats.guitarset.f_measure` and `signal.onsets.guitarset.f_measure`). The pulse's defaults (200 Hz, four times, four multiples) were chosen among a few on the accompaniments and checked on the solos, where the first choice (each part in its own deviations) had made the beats worse and was dropped.
 
+| | mlibs.signal | librosa 0.11 | |
+|---|---|---|---|
+| beats, mean F-measure | 0.571 | 0.514 | 1.11×, par |
+| onsets, mean F-measure | 0.746 | 0.726 | 1.03×, par |
+| tempo within 4 % | 68 % | 60 % | |
+| seconds of sound a second | about 700 | about 190 | one thread each |
+
+Beats level with librosa's on this corpus, ahead of it by a ninth <!-- claim:mlibs.signal.beats -->. The ledger's rule for ahead is 1.2×: the gap that remains is the beat's phase in off-beat accompaniments and the metrical level of triplet feels (a tempo a third off), both where librosa fails too.
+
 ## Agent surface
 
 A library: a sound's events are data (times in seconds, strengths, LUFS). An agent reads them through the catalog of the program that imported the sound (mstudio's assets put beats and onsets on the timeline as markers).

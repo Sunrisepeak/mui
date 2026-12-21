@@ -38,12 +38,13 @@ The game is a `Subject` of the agent kernel ([meng.agent](../../../magent)); eve
 | History | Not here: `capabilities.history` is false (commits and branches are the kernel's, when a design adapter needs them) |
 | What the game says of itself | Beside `Playable`, as static data: `controls` (a name and a summary each: a button, an axis pushed one way, or the pointer) and `tasks` (moves: controls held for so many steps). `world.state` lists the controls, each with the members of the `world.act` that holds it; `find` finds one by what is wanted; `describe` lists the game's tasks before the runtime's, as requests to send as they are. What does not hold together does not compile (`told_well`). A game that says nothing is played by numbers: `buttons: [0]` |
 | A program over lines | The `lines` feature (module `meng.runtime.lines`): `play_over_lines<Game>(argc, argv, {.program = {.name, .about}, .begin = …})` is a game's whole program — `<name> run [--session FILE] [--tier human\|assist] [--actor ACTOR] [--seed N]`, a JSON request a line on standard input, the records on standard output; the session's file is the game (`meng.agent`'s `converse`). Kiln's and Swarm's programs are this call. A feature because a command line and standard input are the native systems', and the runtime also builds for the Web |
+| Seats and pace | A game offers seats (`seats`: a place, a view — `player`, or `senses`, what the one it drives perceives, `G::sense` — a tier, who may sit); one that says none offers `player`. A non-player character and a player are seated the same way, through the kernel's `seats`, `sit`, `leave`; `seat` on `world.act`, `world.observe`, `world.branch` names the one acted or seen from, and only its sitter acts from it. `Options::pace`: `live`, `lockstep` (the game waits for every seated participant each step; `world.step` answers `waiting`), `turns`. Every action is kept by its step with who gave it (`inputs()`) |
 | Budgets and tiers | `Options::tier` (reaction, actions a second, full view), `most_steps` a request, `keep` steps of history |
 
 The same requests at the same frames give the same bits: an agent's actions are recorded in the timeline as a person's are. The agent contract's suite ([meng.agent.cts](../../../magent/modules/cts)) runs on it in `tests/runtime_test.cpp`: what it has passes; causes, the source of what it puts out and a budget are reported unsupported.
 
 ```sh
-mcpp test -p meng.runtime      # a small chase of its own: tiers, branch, seek, the same bits, an endpoint
+mcpp test -p meng.runtime      # a chase: tiers, branch, seek, the same bits, an endpoint; a yard: seats, lockstep, turns
 ```
 
 ## Rollback netcode (feature `net`, experimental)

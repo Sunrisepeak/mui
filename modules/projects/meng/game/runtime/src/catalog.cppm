@@ -7,7 +7,11 @@ import meng.agent.control;
 
 export namespace meng::runtime {
 
-inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_world_act{{
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_world_observe{{
+    {"seat", "string", "a seat of the game (`world.state` lists them): its view (the first seat's when none)", true},
+}};
+inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_world_act{{
+    {"seat", "string", "the seat it acts from, sat in through `sit` (the first seat when none)", true},
     {"seen", "integer", "the frame they were decided on (the latest played when none is given)", true},
     {"buttons", "json", "the buttons held, by index: [0] (what each is, where the game says: `controls` in the answer of world.state)", true},
     {"axis", "json", "up to four axes, each -1 to 1: [1] (what each is, where the game says: `controls` in the answer of world.state)", true},
@@ -21,8 +25,9 @@ inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_world
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_world_seek{{
     {"frame", "integer", "the frame to return to", false},
 }};
-inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_world_branch{{
+inline constexpr std::array<meng::agent::control::Parameter, 8> parameters_world_branch{{
     {"steps", "integer", "how far ahead (1 when none is given)", true},
+    {"seat", "string", "the seat the actions would come from, one the asker sits in (the first seat when none)", true},
     {"buttons", "json", "held from when the action takes effect, pressed as it does", true},
     {"axis", "json", "", true},
     {"pointer", "json", "", true},
@@ -31,7 +36,7 @@ inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_world
     {"every", "integer", "with `watch`: read every this many steps (1 when none is given), and after the last; at most 600 readings", true},
 }};
 inline constexpr std::array<std::string_view, 1> examples_world_observe{{
-    "{\"op\":\"world.observe\"}",
+    "{\"op\":\"world.observe\",\"seat\":\"player\"}",
 }};
 inline constexpr std::array<std::string_view, 1> examples_world_state{{
     "{\"op\":\"world.state\"}",
@@ -61,14 +66,18 @@ inline constexpr std::array<meng::agent::control::Way, 1> next_world_seek{{
 
 // Observe a game running on its own, play it as a person does, step and seek its time, and ask what would be. A game's endpoint is listed by name with the interface `meng.world@0.1`; ask `subjects` first: the subject `world` says what it can do (observation, control, time, preview) and what it cannot yet (causes, history). What the game draws is its renderer's (mrender) and, in a window, omui's; why a state is what it is comes with the kernels' records of causes. A game shown in omui is played through the same actions (`meng.ui`, the bridge).
 inline constexpr std::array<meng::agent::control::CatalogEntry, 6> catalog{{
-    {{"world.observe", openas::Effect::read, false}, "What a player on this tier is shown at this frame, with the frame and the state's hash", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_world_observe},
-    {{"world.state", openas::Effect::read, false}, "The frame, the state's hash, whether the game is over, and the frames it can be sought within", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_world_state},
-    {{"world.act", openas::Effect::reversible, false}, "A player's actions, as a person's: the state shows them from `effective`, no sooner than the tier's reaction after `seen`, and they hold until the next", parameters_world_act, "json", meng::agent::control::Cost::instant, "world.seek to the frame before it took effect", false, false, false, examples_world_act, "", next_world_act},
-    {{"world.step", openas::Effect::reversible, false}, "Plays steps; only where the agent steps the game (an owner's clock refuses it)", parameters_world_step, "json", meng::agent::control::Cost::bounded, "world.seek to the frame it began at", false, false, false, examples_world_step, "trace sample follow changes rises falls during while", next_world_step},
+    {{"world.observe", openas::Effect::read, false}, "What a player on this tier is shown at this frame, with the frame and the state's hash; from a seat, what its sitter is shown (a person's view, or the senses of the one it drives)", parameters_world_observe, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_world_observe},
+    {{"world.state", openas::Effect::read, false}, "The frame, the state's hash, whether the game is over, the frames it can be sought within, its pace (live, lockstep, turns) and its seats with who sits in each", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_world_state},
+    {{"world.act", openas::Effect::reversible, false}, "A player's actions, as a person's: the state shows them from `effective`, no sooner than the tier's reaction after `seen`, and they hold until the next. From a seat its sitter alone acts; naming none, the first seat, while no one else sits in it", parameters_world_act, "json", meng::agent::control::Cost::instant, "world.seek to the frame before it took effect", false, false, false, examples_world_act, "", next_world_act},
+    {{"world.step", openas::Effect::reversible, false}, "Plays steps; only where the agent steps the game (an owner's clock refuses it). A game at the pace lockstep stops where a seated participant has not acted for the next step, turns where the seat whose turn it is has not: the answer's `waiting` says for whom", parameters_world_step, "json", meng::agent::control::Cost::bounded, "world.seek to the frame it began at", false, false, false, examples_world_step, "trace sample follow changes rises falls during while", next_world_step},
     {{"world.seek", openas::Effect::reversible, false}, "Returns to a frame within the history kept; what is played from there is a new branch", parameters_world_seek, "json", meng::agent::control::Cost::bounded, "none within the runtime: what came after the frame is another branch's", false, false, false, examples_world_seek, "", next_world_seek},
     {{"world.branch", openas::Effect::read, false}, "What would be if given actions were given now: the future's view and hash some steps ahead — the actions taking effect as the tier's reaction allows, as `world.act` would have them; the game itself untouched", parameters_world_branch, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_world_branch},
 }};
 
+inline constexpr std::array<std::string_view, 2> steps_take_a_seat{{
+    "{\"op\":\"world.state\"}",
+    "{\"op\":\"world.observe\",\"seat\":\"player\"}",
+}};
 inline constexpr std::array<std::string_view, 2> steps_look_at_the_game{{
     "{\"op\":\"world.observe\"}",
     "{\"op\":\"world.state\"}",
@@ -91,7 +100,8 @@ inline constexpr std::array<std::string_view, 3> steps_go_back_and_try_otherwise
     "{\"op\":\"world.seek\",\"frame\":0}",
     "{\"op\":\"world.state\"}",
 }};
-inline constexpr std::array<meng::agent::control::Task, 5> guide_tasks{{
+inline constexpr std::array<meng::agent::control::Task, 6> guide_tasks{{
+    {"take-a-seat", "Sit in a seat of the game and play from it: a player's slot or a character's, the same way", steps_take_a_seat, "`seats` with `subject: \"world\"` lists the game's seats: what each shows its sitter (`player`, or `senses`: what the one it drives perceives), its tier, who may sit and who does. `sit` takes one for a while (renew it by sitting again); then `world.act` and `world.observe` name it with `seat`. Under the pace lockstep the game waits for every seated participant each step; `leave` lets the seat go."},
     {"look-at-the-game", "Read what a player is shown and where the game's time is", steps_look_at_the_game, "`world.state` says the frame, the state's hash, and whether the agent steps the game or its owner's clock does. `world.observe` says what a player is shown, on the tier played on: `human` is shown what a person sees and acts as a person can; `assist` is privileged and is not a fair player. Look first, and decide on that frame."},
     {"play-a-moment", "Hold an axis as a player does, play half a second, and look again", steps_play_a_moment, "Act with `world.act`, saying the frame decided on (`seen`). Its answer says the frame from which the state shows it (`effective`): on the `human` tier no sooner than a tenth of a second after `seen`. An action holds, like a key, until the next; a press is a change from not held to held. Where the agent steps the game, `world.step` plays it on: step past `effective` before judging what the action did. Where the owner's clock steps it, observe again instead. A refused action says why (more often than the tier allows, a frame not yet played): slow down or observe again, do not repeat it."},
     {"watch-it-change", "Hold an axis and read what the player is shown every ten steps while half a second is played: one request for the whole stretch (`watch` takes a place in the view, as \"/score\"; \"\" is all of it)", steps_watch_it_change},
@@ -104,23 +114,23 @@ inline constexpr meng::agent::control::Guide guide{"Observe a game running on it
 // The listing (world.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace meng::runtime::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8931\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "10393\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "world",
   "doc": "Observe a game running on its own, play it as a person does, step and seek its time, and ask what would be. A game's endpoint is listed by name with the interface `meng.world@0.1`; ask `subjects` first: the subject `world` says what it can do (observation, control, time, preview) and what it cannot yet (causes, history). What the game draws is its renderer's (mrender) and, in a window, omui's; why a state is what it is comes with the kernels' records of causes. A game shown in omui is played through the same actions (`meng.ui`, the bridge).",
   "tools": [
-    {"name": "world.observe", "description": "What a player on this tier is shown at this frame, with the frame and the state's hash", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
-     "examples": [{"op":"world.observe"}],
-     "inputSchema": {"type": "object", "properties": {}, "required": []}},
-    {"name": "world.state", "description": "The frame, the state's hash, whether the game is over, and the frames it can be sought within", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+    {"name": "world.observe", "description": "What a player on this tier is shown at this frame, with the frame and the state's hash; from a seat, what its sitter is shown (a person's view, or the senses of the one it drives)", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"world.observe","seat":"player"}],
+     "inputSchema": {"type": "object", "properties": {"seat": {"type": "string", "description": "a seat of the game (`world.state` lists them): its view (the first seat's when none)"}}, "required": []}},
+    {"name": "world.state", "description": "The frame, the state's hash, whether the game is over, the frames it can be sought within, its pace (live, lockstep, turns) and its seats with who sits in each", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"world.state"}],
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
-    {"name": "world.act", "description": "A player's actions, as a person's: the state shows them from `effective`, no sooner than the tier's reaction after `seen`, and they hold until the next", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "world.seek to the frame before it took effect", "undoable": false, "cancellable": false, "result": "json",
+    {"name": "world.act", "description": "A player's actions, as a person's: the state shows them from `effective`, no sooner than the tier's reaction after `seen`, and they hold until the next. From a seat its sitter alone acts; naming none, the first seat, while no one else sits in it", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "world.seek to the frame before it took effect", "undoable": false, "cancellable": false, "result": "json",
      "next": [{"why": "play steps on: the action shows from `effective`", "request": {"op":"world.step"}}, {"why": "read what a player is shown now", "request": {"op":"world.observe"}}],
      "examples": [{"op":"world.act","axis":[1]}],
-     "inputSchema": {"type": "object", "properties": {"seen": {"type": "integer", "description": "the frame they were decided on (the latest played when none is given)"}, "buttons": {"description": "the buttons held, by index: [0] (what each is, where the game says: `controls` in the answer of world.state)"}, "axis": {"description": "up to four axes, each -1 to 1: [1] (what each is, where the game says: `controls` in the answer of world.state)"}, "pointer": {"description": "[x, y], each 0 to 1 of the game's area", "x-space": "plane"}}, "required": []}},
-    {"name": "world.step", "description": "Plays steps; only where the agent steps the game (an owner's clock refuses it)", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "world.seek to the frame it began at", "undoable": false, "cancellable": false, "result": "json",
+     "inputSchema": {"type": "object", "properties": {"seat": {"type": "string", "description": "the seat it acts from, sat in through `sit` (the first seat when none)"}, "seen": {"type": "integer", "description": "the frame they were decided on (the latest played when none is given)"}, "buttons": {"description": "the buttons held, by index: [0] (what each is, where the game says: `controls` in the answer of world.state)"}, "axis": {"description": "up to four axes, each -1 to 1: [1] (what each is, where the game says: `controls` in the answer of world.state)"}, "pointer": {"description": "[x, y], each 0 to 1 of the game's area", "x-space": "plane"}}, "required": []}},
+    {"name": "world.step", "description": "Plays steps; only where the agent steps the game (an owner's clock refuses it). A game at the pace lockstep stops where a seated participant has not acted for the next step, turns where the seat whose turn it is has not: the answer's `waiting` says for whom", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "world.seek to the frame it began at", "undoable": false, "cancellable": false, "result": "json",
      "next": [{"why": "read what a player is shown now", "request": {"op":"world.observe"}}],
      "examples": [{"op":"world.step","steps":30}],
      "keywords": ["trace", "sample", "follow", "changes", "rises", "falls", "during", "while"],
@@ -131,13 +141,17 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8931\0" "" R"lis
      "inputSchema": {"type": "object", "properties": {"frame": {"type": "integer", "description": "the frame to return to"}}, "required": ["frame"]}},
     {"name": "world.branch", "description": "What would be if given actions were given now: the future's view and hash some steps ahead — the actions taking effect as the tier's reaction allows, as `world.act` would have them; the game itself untouched", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"world.branch","steps":30,"axis":[1]}],
-     "inputSchema": {"type": "object", "properties": {"steps": {"type": "integer", "description": "how far ahead (1 when none is given)"}, "buttons": {"description": "held from when the action takes effect, pressed as it does"}, "axis": {}, "pointer": {"x-space": "plane"}, "then": {"description": "what follows: actions each with `after`, the step of the branch it is given at (a press and its release)"}, "watch": {"type": "string", "description": "a place in the future's view, read as its steps go by: a JSON pointer (\"/score\"). The answer's `watched` is [{frame, value}]"}, "every": {"type": "integer", "description": "with `watch`: read every this many steps (1 when none is given), and after the last; at most 600 readings"}}, "required": []}}
+     "inputSchema": {"type": "object", "properties": {"steps": {"type": "integer", "description": "how far ahead (1 when none is given)"}, "seat": {"type": "string", "description": "the seat the actions would come from, one the asker sits in (the first seat when none)"}, "buttons": {"description": "held from when the action takes effect, pressed as it does"}, "axis": {}, "pointer": {"x-space": "plane"}, "then": {"description": "what follows: actions each with `after`, the step of the branch it is given at (a press and its release)"}, "watch": {"type": "string", "description": "a place in the future's view, read as its steps go by: a JSON pointer (\"/score\"). The answer's `watched` is [{frame, value}]"}, "every": {"type": "integer", "description": "with `watch`: read every this many steps (1 when none is given), and after the last; at most 600 readings"}}, "required": []}}
   ],
   "tiers": [
     {"name": "human", "view": "drawn", "reaction_ms": 100, "actions_per_second": 10, "doc": "As a person plays: shown what is drawn, a tenth of a second's reaction, ten actions a second.", "operations": ["world.observe", "world.state", "world.act", "world.step", "world.seek", "world.branch"]},
     {"name": "assist", "view": "full", "reaction_ms": 0, "actions_per_second": 0, "doc": "Privileged: shown everything, no reaction time, no limit.", "operations": ["world.observe", "world.state", "world.act", "world.step", "world.seek", "world.branch"]}
   ],
   "tasks": [
+    {"name": "take-a-seat", "summary": "Sit in a seat of the game and play from it: a player's slot or a character's, the same way", "doc": "`seats` with `subject: \"world\"` lists the game's seats: what each shows its sitter (`player`, or `senses`: what the one it drives perceives), its tier, who may sit and who does. `sit` takes one for a while (renew it by sitting again); then `world.act` and `world.observe` name it with `seat`. Under the pace lockstep the game waits for every seated participant each step; `leave` lets the seat go.", "steps": [
+      {"op":"world.state"},
+      {"op":"world.observe","seat":"player"}
+    ]},
     {"name": "look-at-the-game", "summary": "Read what a player is shown and where the game's time is", "doc": "`world.state` says the frame, the state's hash, and whether the agent steps the game or its owner's clock does. `world.observe` says what a player is shown, on the tier played on: `human` is shown what a person sees and acts as a person can; `assist` is privileged and is not a fair player. Look first, and decide on that frame.", "steps": [
       {"op":"world.observe"},
       {"op":"world.state"}
@@ -166,5 +180,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8931\0" "" R"lis
 }  // namespace meng::runtime::carried
 
 export namespace meng::runtime {
-inline constexpr std::string_view listing{carried::listing + 22, 8931};
+inline constexpr std::string_view listing{carried::listing + 23, 10393};
 }  // namespace meng::runtime

@@ -6,7 +6,9 @@
 // hashed, what a player is shown is a projection the game writes, an agent
 // plays through the same actions a person does, held to a tier (how soon
 // after what it saw, how often), and time is the game's steps: stepped,
-// sought, branched ahead without touching what is played.
+// sought, branched ahead without touching what is played. A game offers
+// seats — a player's slot and a character's alike — that participants take
+// through the kernel's `sit`, at the game's pace (live, lockstep, turns).
 //
 //   struct Play {                                   // what a game gives (Playable)
 //       using State = …; using Input = …;           // mlibs.simulation's Model
@@ -152,6 +154,29 @@ concept SaysTasks = SaysControls<G> && requires {
     return out;
 }
 
+// A seat a game offers (D-395; the world plan §4.2): its place (`at`, a word: "player", "guard"), what its sitter
+// sees (`player`: what a person is shown, by its tier; `senses`: what the one it drives perceives, G::sense), its
+// tier, and who may sit (actor patterns: `*`, `agent:*`, `person:*`, or one actor). A participant sits through the
+// kernel's `sit` and acts from the seat; a non-player character and a player are seated the same way. A game that
+// says none offers one seat, `player`, open to anyone, on the runtime's tier.
+struct SeatSpec {
+    std::string_view at;
+    std::string_view view = "player";
+    meng::PlayTier tier{.name = "human", .reaction_steps = 12, .actions_per_second = 10, .full_view = false};
+    std::array<std::string_view, 4> who{"*"};
+};
+// A game with seats of its own: their list, and each seat's actions played into a step's input.
+template <class G>
+concept SaysSeats = requires(typename G::Input& input, const meng::Actions& actions) {
+    { G::seats } -> std::convertible_to<std::span<const SeatSpec>>;
+    G::play(input, std::size_t{}, actions);
+};
+// What the one behind a seat perceives (the view `senses`), as JSON.
+template <class G>
+concept Senses = requires(const typename G::State& state) {
+    { G::sense(state, std::size_t{}) } -> std::convertible_to<std::string>;
+};
+
 // Who steps the game: its owner's loop (a host's clock, a server's), or the
 // agent that plays it (nothing moves between its requests: a playtest, a test).
 enum class Stepping : std::uint8_t { owner, agent };
@@ -168,6 +193,9 @@ struct Options {
     Seat              seat = Seat::agent;
     std::int64_t      keep = 3600;        // steps of history kept, to seek within
     std::int64_t      most_steps = 3600;  // the most one request steps or branches ahead
+    // Whether the game waits for its seated participants: `live` never; `lockstep` until every occupied seat has
+    // acted for the step (tests, evaluations, training); `turns` for the seat whose turn it is.
+    meng::agent::Pace pace = meng::agent::Pace::live;
     // Keep every step's input since the first: what plays this game again anywhere, bit for bit
     // (`recorded()`). Off: only the `keep` steps a seek needs.
     bool              record = false;
@@ -180,18 +208,33 @@ public:
     using Input = typename G::Input;
 
     explicit Runtime(const State& initial, Options options = {})
-        : options_(std::move(options)), timeline_(initial, options_.keep), lane_(options_.tier, G::steps_per_second) {}
+        : options_(std::move(options)), timeline_(initial, options_.keep), gate_(options_.pace) {
+        if constexpr (SaysSeats<G>) {
+            for (const SeatSpec& spec : G::seats) seats_.push_back({spec, meng::AgentLane(spec.tier, G::steps_per_second), {}});
+        } else {
+            seats_.push_back({SeatSpec{.at = "player", .view = "player", .tier = options_.tier}, meng::AgentLane(options_.tier, G::steps_per_second), {}});
+        }
+    }
 
-    // One step: the owner's input for it; where the agent has the seat, its actions of this step put in.
+    // One step: the owner's input for it; where the agents have the seats, each seat's actions of this step put in.
     void step(Input input = {}) {
-        if (options_.seat == Seat::agent) G::play(input, lane_.take(timeline_.frame()));
+        const std::int64_t at = timeline_.frame();
+        if (options_.seat == Seat::agent) play_seats(input, seats_, at);
         if (options_.record) {
-            recorded_.resize(static_cast<std::size_t>(timeline_.frame()));  // a step after a seek back: what followed is another branch's
+            recorded_.resize(static_cast<std::size_t>(at));  // a step after a seek back: what followed is another branch's
             recorded_.push_back(input);
         }
         timeline_.step(input);
+        gate_.stepped(static_cast<std::uint64_t>(at));
         if (stepped_) stepped_(timeline_.state());
     }
+    // Whether the pace lets the game take its next step (an owner's loop asks before `step`): live always; lockstep
+    // when every occupied seat has acted for it; turns when the seat whose turn it is has.
+    [[nodiscard]] bool ready() const { return gate_.ready(static_cast<std::uint64_t>(timeline_.frame())); }
+    [[nodiscard]] meng::agent::Pace pace() const noexcept { return gate_.pace(); }
+    void set_pace(meng::agent::Pace pace) noexcept { gate_.set_pace(pace); }
+    // Every seat's actions by the step they take effect at, who gave each, in the order they came.
+    [[nodiscard]] const meng::agent::Inputs& inputs() const noexcept { return inputs_; }
     // Who is told what the game's time did: after each step, and after it went back to a frame (a seek, its
     // owner's or a request's). What keeps something beside the game that follows its time — a world's record
     // of causes — is told here; the game knows nothing of it. A step run ahead on a copy (world.branch) tells no one.
@@ -201,7 +244,8 @@ public:
     [[nodiscard]] const State& state() const noexcept { return timeline_.state(); }
     [[nodiscard]] std::int64_t frame() const noexcept { return timeline_.frame(); }
     [[nodiscard]] bool over() const { return G::over(timeline_.state()); }
-    [[nodiscard]] const meng::PlayTier& tier() const noexcept { return lane_.tier(); }
+    // The first seat's tier (the one seat of a game that says none).
+    [[nodiscard]] const meng::PlayTier& tier() const noexcept { return seats_.front().lane.tier(); }
 
     // ── the owner's own way in (a host's loop, a game's rules for rewinding) ──
     // The history: its frames kept (`earliest()` … `latest()`), each step's input while kept.
@@ -218,8 +262,8 @@ public:
         timeline_.branch();
         if (options_.record) recorded_.resize(static_cast<std::size_t>(timeline_.frame()));
     }
-    // The agent player's lane: an owner that seats the agent by its own rules submits and takes here.
-    [[nodiscard]] meng::AgentLane& lane() noexcept { return lane_; }
+    // The first seat's lane: an owner that seats the agent by its own rules submits and takes here.
+    [[nodiscard]] meng::AgentLane& lane() noexcept { return seats_.front().lane; }
     // Every step's input since the first, on this branch (with `Options::record`): played on a game begun
     // from the same state with `Seat::owner`, the same bits.
     [[nodiscard]] std::span<const Input> recorded() const noexcept { return recorded_; }
@@ -279,8 +323,31 @@ public:
     }
     [[nodiscard]] std::uint64_t state_hash() const override { return G::checksum(timeline_.state()); }
 
+    // ── its seats: the kernel's `seats`, `sit`, `leave` (D-395) ──
+    [[nodiscard]] std::vector<meng::agent::SeatInfo> seats() const override {
+        std::vector<meng::agent::SeatInfo> out;
+        for (const Place& place : seats_) {
+            meng::agent::SeatInfo info{std::string(place.spec.at), std::string(place.spec.view), std::string(place.spec.tier.name), {}};
+            for (const std::string_view pattern : place.spec.who)
+                if (!pattern.empty()) info.who.emplace_back(pattern);
+            out.push_back(std::move(info));
+        }
+        return out;
+    }
+    void seated(std::string_view at, std::string_view actor, bool sitting) override {
+        const auto place = std::ranges::find(seats_, at, [](const Place& one) { return one.spec.at; });
+        if (place == seats_.end()) return;
+        if (sitting) {
+            place->sitter = actor, gate_.sat(at);
+            return;
+        }
+        // Who stood up held nothing from then on: the seat's lane begins again.
+        place->sitter.clear(), gate_.stood(at);
+        place->lane = meng::AgentLane(place->spec.tier, G::steps_per_second);
+    }
+
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override {
-        if (operation == "world.observe") return answer.data(view(timeline_.state(), timeline_.frame()));
+        if (operation == "world.observe") return observe(request, answer);
         if (operation == "world.state") return answer.data(status());
         if (operation == "world.act") return act(request, answer);
         if (operation == "world.step") return play(request, answer);
@@ -289,9 +356,79 @@ public:
     }
 
 private:
-    [[nodiscard]] std::string view(const State& state, std::int64_t frame) const {
-        return std::format("{{\"frame\":{},\"hash\":\"{:016x}\",\"over\":{},\"tier\":{},\"view\":{}}}", frame, G::checksum(state), G::over(state),
-                           meng::agent::json_text(lane_.tier().name), G::observe(state, lane_.tier().full_view));
+    // A seat: what the game says of it, its lane of actions, and who sits in it (none: no one).
+    struct Place {
+        SeatSpec spec;
+        meng::AgentLane lane;
+        std::string sitter;
+    };
+    static void play_seats(Input& input, std::vector<Place>& seats, std::int64_t step) {
+        for (std::size_t index = 0; index < seats.size(); ++index) {
+            const meng::Actions actions = seats[index].lane.take(step);
+            if constexpr (SaysSeats<G>) G::play(input, index, actions);
+            else G::play(input, actions);
+        }
+    }
+    // What the seat's sitter is shown: a person's view by its tier, or the senses of the one it drives.
+    [[nodiscard]] static std::string seen_from(const State& state, const Place& place, std::size_t seat) {
+        if (place.spec.view == "senses") {
+            if constexpr (Senses<G>) return G::sense(state, seat);
+            else return "null";
+        }
+        return G::observe(state, place.lane.tier().full_view);
+    }
+    // The view as the first seat has it; with `named`, the seat's own, saying which.
+    [[nodiscard]] std::string view(const State& state, std::int64_t frame, std::size_t seat = 0, bool named = false) const {
+        const Place& place = seats_[seat];
+        return std::format("{{\"frame\":{},\"hash\":\"{:016x}\",\"over\":{},{}\"tier\":{},\"view\":{}}}", frame, G::checksum(state), G::over(state),
+                           named ? std::format("\"seat\":{},", meng::agent::json_text(place.spec.at)) : std::string(),
+                           meng::agent::json_text(place.lane.tier().name), seen_from(state, place, seat));
+    }
+    void observe(const meng::agent::Request& request, meng::agent::Answer& answer) const {
+        if (!request["seat"]) return answer.data(view(timeline_.state(), timeline_.frame()));
+        const auto seat = seat_named(request, answer);
+        if (!seat) return;
+        answer.data(view(timeline_.state(), timeline_.frame(), *seat, true));
+    }
+    // The seat a request names, or why not (answered).
+    [[nodiscard]] std::optional<std::size_t> seat_named(const meng::agent::Request& request, meng::agent::Answer& answer) const {
+        const std::string named(request["seat"].text().value_or(""));
+        for (std::size_t index = 0; index < seats_.size(); ++index)
+            if (seats_[index].spec.at == named) return index;
+        std::string listed;
+        for (const Place& place : seats_) listed += std::format("{}`{}`", listed.empty() ? "" : ", ", place.spec.at);
+        answer.fail(openas::error_code::not_found, std::format("`{}` is no seat of this game (its seats: {})", named, listed), openas::exit_code::failed, seats_way());
+        return std::nullopt;
+    }
+    [[nodiscard]] std::string seats_way() const {
+        return std::format("[{}]", meng::agent::way_out("the seats and who sits in each", std::format(R"({{"op":"seats","subject":{}}})", meng::agent::json_text(name()))));
+    }
+    // The seat a request acts from: the one it names, which only its sitter acts from; or, naming none, the first,
+    // which the session acts from while no one else sits in it.
+    [[nodiscard]] std::optional<std::size_t> seat_acting(const meng::agent::Request& request, meng::agent::Answer& answer) const {
+        const std::string actor = openas::format(request.actor);
+        const auto sit = [&](std::string_view at) {
+            return std::format("[{}]", meng::agent::way_out("sit in it first", std::format(R"({{"op":"sit","subject":{},"at":{}}})", meng::agent::json_text(name()),
+                                                                                             meng::agent::json_text(at))));
+        };
+        if (!request["seat"]) {
+            const Place& first = seats_.front();
+            if (!first.sitter.empty() && first.sitter != actor)
+                answer.fail(openas::error_code::refused, std::format("`{}` is taken by {}: act from a seat you sit in (`seat`)", first.spec.at, first.sitter),
+                            openas::exit_code::failed, seats_way());
+            else return 0;
+            return std::nullopt;
+        }
+        const auto seat = seat_named(request, answer);
+        if (!seat) return std::nullopt;
+        if (seats_[*seat].sitter != actor) {
+            answer.fail(openas::error_code::refused,
+                        std::format("`{}` is played by whoever sits in it{}", seats_[*seat].spec.at,
+                                    seats_[*seat].sitter.empty() ? std::string(": no one does yet") : std::format(" ({})", seats_[*seat].sitter)),
+                        openas::exit_code::failed, sit(seats_[*seat].spec.at));
+            return std::nullopt;
+        }
+        return seat;
     }
     [[nodiscard]] static constexpr std::string_view said_about() noexcept {
         if constexpr (SaysAbout<G>) return G::about;
@@ -325,7 +462,13 @@ private:
                                    meng::agent::json_text(controls[index].summary), held_alone(controls[index]));
             out += ']';
         }
-        return out + "}";
+        // Its pace and its seats: what each shows its sitter, the tier, and who sits there.
+        out += std::format(R"(,"pace":{},"seats":[)", meng::agent::json_text(meng::agent::name_of(gate_.pace())));
+        for (std::size_t index = 0; index < seats_.size(); ++index)
+            out += std::format(R"({}{{"at":{},"view":{},"tier":{},"sitter":{}}})", index ? "," : "", meng::agent::json_text(seats_[index].spec.at),
+                               meng::agent::json_text(seats_[index].spec.view), meng::agent::json_text(seats_[index].lane.tier().name),
+                               seats_[index].sitter.empty() ? std::string("null") : meng::agent::json_text(seats_[index].sitter));
+        return out + "]}";
     }
     // A player's actions as a request writes them: `buttons` held (their indices), `axis` (−1 … 1 each), `pointer` ([x, y], 0 … 1).
     [[nodiscard]] static std::expected<meng::Actions, std::string> actions_of(const meng::agent::Request& request) { return actions_of(request.document->root()); }
@@ -357,18 +500,37 @@ private:
     void act(const meng::agent::Request& request, meng::agent::Answer& answer) {
         auto actions = actions_of(request);
         if (!actions) return answer.fail(openas::error_code::invalid_argument, actions.error());
+        const auto seat = seat_acting(request, answer);
+        if (!seat) return;
+        Place& place = seats_[*seat];
+        // Under turns, the seat whose turn it is acts; the others wait for theirs.
+        const auto next = static_cast<std::uint64_t>(timeline_.frame());
+        if (!place.sitter.empty() && gate_.pace() == meng::agent::Pace::turns && gate_.turn(next) != std::optional<std::string>(place.spec.at))
+            return answer.fail(openas::error_code::refused, std::format("step {} is `{}`'s turn", next, gate_.turn(next).value_or("no one's")));
         // The lane counts steps as they are played (the step that makes frame f + 1 is step f). A request arrives
         // between steps: the latest step played is frame − 1, and a view at frame f showed step f − 1.
         const std::int64_t seen = request["seen"].integer().value_or(timeline_.frame());
-        auto due = lane_.submit(timeline_.frame() - 1, seen - 1, *actions);
+        auto due = place.lane.submit(timeline_.frame() - 1, seen - 1, *actions);
         if (!due) {
             if (due.error() == meng::AgentLane::Refusal::unseen)
                 return answer.fail(openas::error_code::invalid_argument, std::format("`seen` is step {}, and step {} is the latest played", seen, timeline_.frame()));
-            return answer.fail(openas::error_code::refused, std::format("more often than the `{}` tier allows ({} actions a second)", lane_.tier().name,
-                                                                         lane_.tier().actions_per_second));
+            return answer.fail(openas::error_code::refused, std::format("more often than the `{}` tier allows ({} actions a second)", place.lane.tier().name,
+                                                                         place.lane.tier().actions_per_second));
         }
+        // A seated participant has acted for the step the pace waits on; every action is kept by the step it takes
+        // effect at, with who gave it: what plays the game again without its participants.
+        if (!place.sitter.empty()) (void)gate_.act(place.spec.at, static_cast<std::uint64_t>(*due), next);
+        inputs_.record({.step = static_cast<std::uint64_t>(*due), .seat = std::string(place.spec.at), .actor = openas::format(request.actor), .action = written(*actions)});
         // The frame from which the state shows it: the step it is first held in, played.
         answer.data(std::format("{{\"effective\":{},\"frame\":{}}}", *due + 1, timeline_.frame()));
+    }
+    // Actions as a request writes them.
+    [[nodiscard]] static std::string written(const meng::Actions& actions) {
+        std::string buttons;
+        for (unsigned index = 0; index < 32; ++index)
+            if (actions.held & (1u << index)) buttons += std::format("{}{}", buttons.empty() ? "" : ",", index);
+        return std::format(R"({{"buttons":[{}],"axis":[{},{},{},{}],"pointer":[{},{}]}})", buttons, actions.axes[0], actions.axes[1], actions.axes[2], actions.axes[3],
+                           actions.pointer_x, actions.pointer_y);
     }
 
     void play(const meng::agent::Request& request, meng::agent::Answer& answer) {
@@ -389,19 +551,34 @@ private:
         }
         std::string watched;
         std::int64_t played = 0;
+        bool waiting = false;
         for (; played < steps && !G::over(timeline_.state());) {
+            // The pace: lockstep waits for every seated participant's action, turns for the one whose turn it is.
+            if (!ready()) {
+                waiting = true;
+                break;
+            }
             step();
             ++played;
             if (watch && (played % every == 0 || played == steps || G::over(timeline_.state())))
                 watched += std::format("{}{{\"frame\":{},\"value\":{}}}", watched.empty() ? "" : ",", timeline_.frame(),
                                        read_of(timeline_.state(), *watch).value_or("null"));
         }
-        answer.data(std::format("{{\"played\":{},\"frame\":{},\"hash\":\"{:016x}\",\"over\":{}{}}}", played, timeline_.frame(), G::checksum(timeline_.state()),
-                                G::over(timeline_.state()), watch ? std::format(",\"watched\":[{}]", watched) : std::string()));
+        answer.data(std::format("{{\"played\":{},\"frame\":{},\"hash\":\"{:016x}\",\"over\":{}{}{}}}", played, timeline_.frame(), G::checksum(timeline_.state()),
+                                G::over(timeline_.state()), watch ? std::format(",\"watched\":[{}]", watched) : std::string(), waiting ? waiting_for() : std::string()));
+    }
+    // Whom the game waits for at its next step (`,"waiting":{…}`).
+    [[nodiscard]] std::string waiting_for() const {
+        const auto next = static_cast<std::uint64_t>(timeline_.frame());
+        if (gate_.pace() == meng::agent::Pace::turns)
+            return std::format(R"(,"waiting":{{"pace":"turns","step":{},"turn":{}}})", next, meng::agent::json_text(gate_.turn(next).value_or("")));
+        std::string seated;
+        for (const std::string& at : gate_.occupied()) seated += std::format("{}{}", seated.empty() ? "" : ",", meng::agent::json_text(at));
+        return std::format(R"(,"waiting":{{"pace":"lockstep","step":{},"seated":[{}]}})", next, seated);
     }
     // What the player's tier is shown at a place of the view, as JSON (nothing when the view has no such place).
     [[nodiscard]] std::optional<std::string> read_of(const State& state, std::string_view pointer) const {
-        const auto view = mlibs::json::Document::parse(G::observe(state, lane_.tier().full_view), "view");
+        const auto view = mlibs::json::Document::parse(G::observe(state, seats_.front().lane.tier().full_view), "view");
         if (!view) return std::nullopt;
         const mlibs::json::Node found = view->root().at(pointer);
         return found ? std::optional(found.dump()) : std::nullopt;
@@ -426,8 +603,10 @@ private:
         if (!seek(*frame))
             return answer.fail(openas::error_code::stale, std::format("step {} is outside the history kept ({} … {})", *frame, timeline_.earliest(), timeline_.latest()));
         branch();
-        // What the player held belonged to the steps left behind.
-        lane_ = meng::AgentLane(options_.tier, G::steps_per_second);
+        // What the players held belonged to the steps left behind, and so did their actions after it.
+        for (Place& place : seats_) place.lane = meng::AgentLane(place.spec.tier, G::steps_per_second);
+        if (*frame > 0) inputs_.cut_after(static_cast<std::uint64_t>(*frame - 1));  // step f makes frame f + 1: steps from f on are gone
+        else inputs_ = {};
         answer.data(status());
     }
 
@@ -437,13 +616,16 @@ private:
         const std::int64_t steps = request["steps"].integer().value_or(1);
         if (steps < 1 || steps > options_.most_steps)
             return answer.fail(openas::error_code::invalid_argument, std::format("`steps` is 1 … {}", options_.most_steps));
-        // What would be if the actions were given now: on a copy of the player's lane, so they take effect as
-        // the tier's reaction allows and what is held until then is held — the future `world.act` and
+        // What would be if the actions were given now from the seat: on a copy of the seats' lanes, so they take
+        // effect as the tier's reaction allows and what is held until then is held — the future `world.act` and
         // `world.step` would play, not one a person could not have.
-        meng::AgentLane lane = lane_;
+        const auto seat = seat_acting(request, answer);
+        if (!seat) return;
+        std::vector<Place> lanes = seats_;
+        meng::AgentLane& lane = lanes[*seat].lane;
         if (!lane.submit(timeline_.frame() - 1, timeline_.frame() - 1, *actions))
             return answer.fail(openas::error_code::refused, std::format("more often than the `{}` tier allows ({} actions a second): the action itself would be refused",
-                                                                         lane_.tier().name, lane_.tier().actions_per_second));
+                                                                         lane.tier().name, lane.tier().actions_per_second));
         // And what would follow it: `then`, each an action given so many steps after the branch begins (a
         // press and its release, a run and a jump) — what a player does next, tried with what it does first.
         struct Later {
@@ -476,19 +658,19 @@ private:
                 const std::int64_t latest = timeline_.frame() + played - 1;
                 if (!lane.submit(latest, latest, then[next].actions))
                     return answer.fail(openas::error_code::refused, std::format("`then` at step {}: more often than the `{}` tier allows ({} actions a second)", played,
-                                                                                 lane_.tier().name, lane_.tier().actions_per_second));
+                                                                                 lane.tier().name, lane.tier().actions_per_second));
                 ++next;
             }
             Input input{};
             // Whoever seats the agent for real (the runtime, or an owner by its own rules), what is asked is
-            // what its actions would do: they are played here.
-            G::play(input, lane.take(timeline_.frame() + played));
+            // what its actions would do: they are played here, with what the other seats hold.
+            play_seats(input, lanes, timeline_.frame() + played);
             G::step(future, input);
             if (watch && ((played + 1) % every == 0 || played + 1 == steps || G::over(future)))
                 watched += std::format("{}{{\"frame\":{},\"value\":{}}}", watched.empty() ? "" : ",", timeline_.frame() + played + 1,
                                        read_of(future, *watch).value_or("null"));
         }
-        std::string seen = view(future, timeline_.frame() + played);
+        std::string seen = view(future, timeline_.frame() + played, *seat, request["seat"].is_string());
         if (watch) seen.insert(seen.size() - 1, std::format(",\"watched\":[{}]", watched));
         answer.data(seen);
     }
@@ -496,7 +678,9 @@ private:
     Options                        options_;
     mlibs::simulation::Timeline<G> timeline_;
     std::function<void(const State&)> stepped_, rewound_;
-    meng::AgentLane             lane_;
+    std::vector<Place>             seats_;
+    meng::agent::Gate              gate_;
+    meng::agent::Inputs            inputs_;
     std::vector<Input>             recorded_;
     // The guide as last asked: the game's tasks as requests, and what views them.
     mutable bool                              told_ = false;

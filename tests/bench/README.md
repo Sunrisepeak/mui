@@ -59,7 +59,8 @@ WebAssembly, with the method and the numbers.
 | `breakout/seek` | a rewind of the widget breakout: the timeline seeking 0.5–30 s back |
 | `gongfu/present2d` | one frame's picture built as a display list by a `Painter`: the stage, two skeletons, effects (allocations: none) |
 | `wall/sharpen` | the camera stops over the wall: until every window on screen is sharp |
-| `canvas-kit/drag-100k` | 10 chosen windows of 100,000 dragged every frame with select, drag, snap, grid and minimap on |
+| `canvas-kit/drag-100k` | 10 chosen windows of 100,000 dragged every frame with select, drag, snap, grid and minimap on (drag, select and the minimap are behaviour files, D-401) |
+| `canvas-kit/behavior-event` | **CV1.8**: one event of drag's gesture on its statechart — the record written, a step, the effects listed; at most 2 µs, no allocation (2026-12-22, release: median 64 ns, p95 152 ns, 0 allocations) |
 
 Each result has min, mean, p50, p95, p99 and max per iteration (nearest
 rank), the cost per item, heap allocations per iteration (of the thread that runs it; the program counts

@@ -59,6 +59,7 @@ sunrisepeak.hanim = { path = "../../modules/projects/hanim", features = ["timeli
 "sunrisepeak.hanim.visual" = { path = "../../modules/projects/hanim/modules/visual" }  # hanim.render.vector, the bridge to mrender (modules/visual)
 "meng.audio.timeline" = { path = "../../modules/projects/meng/kernel/audio/timeline" }
 omui.ui.canvas       = { path = "../../modules/projects/omui/components/canvas" }
+mlibs.statechart     = { path = "../../modules/base/statechart" }  # canvas-kit/behavior-event: a behaviour's event on its chart (CV1.8)
 omui.gallery.markdown_wall   = { path = "../../showcase/markdown-wall" }
 omui.gallery.style_gallery = { path = "../../showcase/style-gallery" }
 showcase.fighting = { path = "../../showcase/fighting" }

@@ -587,6 +587,7 @@ mbedTLS 已在集合包，本方案用在一处：`mlibs.http` 的 feature `tls`
 | MK7 | magent | 代为审批的执行者 | SD2 | S | 事实记下委派链 |
 | MK8 | magent | `role@1` | — | S | 读取与检查；会话载入 |
 | CV1.1–CV1.8 | mlibs（`mlibs.statechart`）、hanim、omui（`omui.ui.canvas.kit`）、mstudio | 画布行为收敛到状态机内核：枚举输入、内部转移、效果顺序、批量写入；文本条件；hanim 改用；kit 的编译与运行；Agent 面与设计器；内置行为改为数据；基准（§4.14 与子方案 §5） | WO4（3） | M×4、S×4 | 子方案 §6 的六条 |
+| CV1.9 | omui、mstudio、`mlibs.ts` | 状态机设计器打开行为文件：`behavior` 主体、已挂载画布换用新 chart、TS 数据模块按指针改写（子方案 §9） | CV1.6 | M | 子方案 §6 第 6 条的设计器部分 |
 
 ### 5.7 Meng Studio（ED、DS、WB、CO、PL、AS）
 
@@ -698,7 +699,7 @@ mstudio   AS1 ─► AS2、AS4    WB4 ─► PL4 ─► SD3    PL2 ─► EV1   
 | 5 三维 | ED4、DS4、DS5、MK6、MK7、MK3（开始） | ML20、ML19、SD1、ML5 | HA9、HA6、EV3、EV4 | 三维视口与设计器；骨骼设计器 |
 | 6 公式、声音与会话 | DS3、EV7、AS4、MK3（完成）、MK4、MK5、ED5 | ML6、ML7、ML15 | PL1、OM8 | 公式设计器；对齐到节拍的动画；Noise 通道上的会话与身份；回放编辑 |
 | 7 工作台 | WB5、WB3、WB1、ED6、ED8、EG4、WB2；世界方案的 WO1、WO2、WO6、WO7 | HX5、EG6 | EV5、AS5 | 多窗口的工作台、批注、运行模式；Web 版；页面运行时；来源与写回、结构表、座位 |
-| 8 协作与分发 | CO1、CO2、CO3、MK8、PL3、PL2、WB4；WO3、WO4、WO5、WO8；CV1.1–CV1.8（§4.14） | EG5 | — | 两台机器上的协作；授予的范围、期限与预算；带签名的哈希链；连接器与打包；状态机只有一处实现 |
+| 8 协作与分发 | CO1、CO2、CO3、MK8、PL3、PL2、WB4；WO3、WO4、WO5、WO8；CV1.1–CV1.9（§4.14） | EG5 | — | 两台机器上的协作；授予的范围、期限与预算；带签名的哈希链；连接器与打包；状态机只有一处实现 |
 | 9 世界 | WO9–WO16（世界方案 §12.3） | — | — | NPC、玩家、开发者在同一个世界里；后果与试玩 |
 | 10 生态与收尾 | PL4、SD3、EV6 | mwrap 的发布（§12.4） | EV1 | 插件目录；各项并排入台账；九个库进入索引；最终的矩阵与 32 条验收的对账（§12.6） |
 

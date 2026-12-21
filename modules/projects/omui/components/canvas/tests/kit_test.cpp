@@ -630,7 +630,7 @@ UTest cases{"ui.canvas.kit", [] {
     "declarative, the agent's face (CV1.6): its state read from the tree, what it did on the record, a drag replayed to the same scene"_test = [] {
         expect(fatal(world::load_behaviors(group_drag, "group-drag.behavior.xdef.json").has_value()));
         // One run: the gesture given as a person does, the recorder keeping everything (development).
-        const auto run = [](const std::optional<Value>& scenario, std::vector<std::string>& states, std::vector<std::string>& said) {
+        const auto run = [](const std::optional<Value>& scenario, std::vector<std::string>& states, std::vector<std::string>& said, std::string& mid) {
             auto& sc = board("agent-face");
             sc.add({.kind = "label", .x = -300, .y = -200, .width = 120, .height = 30, .key = "g1", .fill = Color::hex(0xfacc15)});
             std::vector<std::string> chosen;
@@ -655,14 +655,19 @@ UTest cases{"ui.canvas.kit", [] {
                 h.step({press(screen(-250, -190))});
                 for (int i = 1; i <= 4; ++i) h.step({drag_to(screen(-250 + 10 * i, -190 + 7.5 * i))});
                 states.push_back(doing());  // mid-gesture: read without the pixels
+                mid = doing() + " " + state_of(sc, chosen);
                 h.step({release(screen(-210, -160))});
             } else {
+                std::size_t given = 0;
                 for (const Value& frame : *scenario->get("frames")->list()) {
                     std::vector<InputEvent> events;
                     if (const Value* list = frame.get("events"))
                         for (const Value& one : *list->list())
                             if (auto event = event_from_value(one)) events.push_back(*event);
+                    const bool input = !events.empty();
                     (void)h.step(std::move(events), seconds{frame.get("t")->as_double()});
+                    // Reached mid-gesture (the press and four moves): the state and the scene as they were then.
+                    if (input && ++given == 5) mid = doing() + " " + state_of(sc, chosen);
                 }
             }
             h.settle();
@@ -672,16 +677,18 @@ UTest cases{"ui.canvas.kit", [] {
             return std::pair{state_of(sc, chosen), h.runtime().input_scenario()};
         };
         std::vector<std::string> states, said, replayed_states, replayed_said;
-        const auto [scene, scenario] = run(std::nullopt, states, said);
+        std::string mid, replayed_mid;
+        const auto [scene, scenario] = run(std::nullopt, states, said, mid);
         expect(eq(states, std::vector<std::string>{"idle", "dragging", "idle"})) << "the state on the canvas's node, as it goes";
         expect(fatal(said.size() >= 3u));
         expect(said.front().starts_with("group-drag on pointer_down: idle → dragging (when hit != null && hit.kind == 'label')")) << said.front();
         expect(said.front().contains("capture();") && said.front().contains("raise(hit.node);")) << "the operations it ran, entry included";
         expect(said.back().contains("on pointer_up: dragging → idle") && said.back().contains("commit('group.left'")) << said.back();
         // The same input timeline replayed in a fresh instance: the same scene to the byte, the same steps said.
-        const auto [again, unused] = run(scenario, replayed_states, replayed_said);
+        const auto [again, unused] = run(scenario, replayed_states, replayed_said, replayed_mid);
         expect(eq(again, scene)) << "replayed, the scene is the same";
         expect(eq(replayed_said, said)) << "and the behaviour did the same";
+        expect(mid.starts_with("dragging") && eq(replayed_mid, mid)) << "mid-gesture, the replay is where the gesture was: its state and its scene";
     };
 
     "declarative: a condition the chart cannot read is refused at its line, with what to write instead (D-399)"_test = [] {

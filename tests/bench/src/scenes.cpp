@@ -17,6 +17,8 @@ import hanim.core;
 import mlibs.markdown;
 import omui.ui.canvas;
 import omui.ui.canvas.kit;
+import mlibs.statechart;
+import mlibs.expr;
 import omui.gallery.markdown_wall;
 import omui.gallery.style_gallery;
 import omui.theme.styles;
@@ -705,6 +707,55 @@ void add_framework_benchmarks() {
             s.counter("display_commands", static_cast<double>(h.runtime().display_list().size()));
         }
         h.step({PointerEvent{.kind = PointerKind::up, .position = grab, .button = MouseButton::left}});
+    });
+
+    // CV1.8: what a canvas behaviour's event costs the statechart it runs on — drag's gesture (canvas-kit's
+    // drag.behavior.xdef.ts: idle, held{pressed{chosen, added}, dragging, cancelled}, its conditions compiled from
+    // the same text, one a predicate) — an event's record written, its step and the steps after, its effects listed.
+    // A lap is one event of a press, eight moves (travelling past 3 px at the third) and a release.
+    add("canvas-kit/behavior-event", "one event of a drag gesture on its statechart: the record (11 fields) written, a step, the effects listed (no operation run)", [](State& s) {
+        namespace sc = mlibs::statechart;
+        sc::Builder b;
+        const auto down = b.event("pointer_down"), move = b.event("pointer_move"), up = b.event("pointer_up"), key = b.event("key");
+        const std::array inputs{b.boolean("hit"), b.boolean("hit.chosen"), b.boolean("hit.bar"), b.boolean("hit.title"), b.choice("pointer.button", {"left"}),
+                                b.number("pointer.clicks"), b.boolean("mods.alt"), b.boolean("mods.shift"), b.number("travel.x"), b.number("travel.y"),
+                                b.choice("key", {"Escape"})};
+        const auto cancelled = b.boolean("vars.cancelled");
+        const auto idle = b.state("idle"), held = b.state("held");
+        const auto pressed = b.state("pressed", held), chosen = b.state("chosen", pressed), added = b.state("added", pressed);
+        const auto dragging = b.state("dragging", held), stopped = b.state("cancelled", held);
+        b.initial(sc::root, idle);
+        b.initial(held, pressed);
+        b.initial(pressed, added);
+        const auto when = [&](std::string_view text) { return *b.condition(*mlibs::expr::parse(text), std::string(text)); };
+        const std::string press = "hit && pointer.button == 'left' && pointer.clicks < 2 && !mods.alt && (!hit.bar || hit.title)";
+        b.transition({.from = idle, .to = chosen, .on = down, .when = when(press + " && hit.chosen")});
+        b.transition({.from = idle, .to = added, .on = down, .when = when(press)});
+        b.transition({.from = pressed, .to = dragging, .on = move, .when = when("!vars.cancelled && travel.x * travel.x + travel.y * travel.y > 9")});
+        b.transition({.from = pressed, .to = idle, .on = up});
+        b.transition({.from = dragging, .to = dragging, .on = move, .internal = true});
+        b.transition({.from = dragging, .to = idle, .on = up});
+        b.transition({.from = dragging, .to = stopped, .on = key, .when = when("key == 'Escape'")});
+        b.transition({.from = stopped, .to = idle, .on = up});
+        (void)cancelled;
+        auto chart = b.build();
+        if (!chart) {
+            warn("canvas-kit/behavior-event: {}", chart.error().text());
+            return;
+        }
+        sc::Run run(*chart, 0, {.taken = 0, .effects = 256});
+        std::array<sc::Write, 11> record{};
+        for (std::size_t i = 0; i < inputs.size(); ++i) record[i].input = inputs[i];
+        std::size_t lap = 0, taken = 0;
+        while (s.next()) {
+            const std::size_t at = lap++ % 10;  // 0: press, 1–8: moves, 9: release
+            record[0].value = 1, record[3].value = 1, record[4].value = 1, record[5].value = 1;
+            record[8].value = at == 0 || at == 9 ? 0 : 1.5 * static_cast<double>(at), record[9].value = static_cast<double>(at % 3);
+            taken += run.apply(record, at == 0 ? down : at == 9 ? up : move) ? 1 : 0;
+            run.clear_effects();
+        }
+        s.counter("transitions_taken", static_cast<double>(taken));
+        s.counter("chart_states", static_cast<double>(chart->states()));
     });
 
     // ── S1, the Markdown wall at 1080p (canvas-markdown §3.5): what a frame

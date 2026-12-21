@@ -1,0 +1,97 @@
+// mlibs.ts:source — where each value of a document is written, and the document changed there (D-389). A
+// document is a JSON text or a data module's TypeScript; a value is named by a JSON pointer into what it evaluates
+// to (a data module's: the first argument of its default export's define call, through the `const` it names).
+//
+// Each value is written as itself (a literal) or computed (a name, a call, a spread, an operation). A change is
+// spliced into its literal, the rest of the text byte for byte as it was; what is added follows its neighbours'
+// layout (one line, or one a line at their indentation), so that a change and its inverse give the text back and a
+// line-based history merges what two people changed apart. A computed value is not guessed at: the change is
+// refused with its two ways out — change the code that computes it, or override it by id in a layer of its own
+// (mlibs.xdef).
+//
+//     auto text = source::set(module, "/objects/1/fill", R"("#3366ff")");   // replaced where it is written
+//     auto where = source::place(module, "/theme/accent");                  // 12:7, computed by a call
+export module mlibs.ts:source;
+
+import std;
+
+export namespace mlibs::ts::source {
+
+// A text lexed once: strings, templates, comments and regular expressions taken whole, so the brackets left are
+// the code's and each has its partner. TypeScript is lexed as the JavaScript under it (its types blanked, every
+// offset the same), so a type never reads as a value; JSON is lexed as it is.
+class Code {
+public:
+    enum class Kind : std::uint8_t { name, punct, literal };
+    struct Token {
+        Kind kind = Kind::punct;
+        std::size_t begin = 0, end = 0;
+    };
+
+    // Error: the text is not read (a string, comment or bracket not closed; TypeScript that is not erasable).
+    [[nodiscard]] static std::expected<Code, std::string> of(std::string_view text);
+
+    // The text as it was given (TypeScript with its types).
+    [[nodiscard]] std::string_view text() const noexcept { return text_; }
+    // Whether the text is one JSON value (an object or an array) rather than a module.
+    [[nodiscard]] bool json() const noexcept { return json_; }
+    [[nodiscard]] std::size_t size() const noexcept { return tokens_.size(); }
+    [[nodiscard]] const Token& token(std::size_t index) const { return tokens_[index]; }
+    [[nodiscard]] std::string_view word(std::size_t index) const;
+    [[nodiscard]] bool is(std::size_t index, std::string_view word) const;
+    // A bracket's partner; npos for any other token.
+    [[nodiscard]] std::size_t partner(std::size_t index) const;
+    // The first token that ends past `offset` (size() when none).
+    [[nodiscard]] std::size_t at(std::size_t offset) const;
+    // The items between a bracket and its partner (arguments, members, elements): each one's first and last token.
+    [[nodiscard]] std::vector<std::pair<std::size_t, std::size_t>> items(std::size_t open) const;
+    // The last member of the object at `open` written with the key `name` (`name: …`, `"name": …`, `{ name }`).
+    [[nodiscard]] std::optional<std::pair<std::size_t, std::size_t>> member(std::size_t open, std::string_view name) const;
+    // A byte's line and column, from 1.
+    [[nodiscard]] std::pair<std::size_t, std::size_t> line_column(std::size_t offset) const;
+
+private:
+    std::string text_;
+    bool json_ = false;
+    std::vector<Token> tokens_;
+    std::vector<std::size_t> partners_;
+    std::vector<std::size_t> line_starts_;
+};
+
+// Splices on a container by its opening token. Each gives the whole text changed.
+// `name: value` in the object at `object`: replaced where it is written, else added after its last member (a key
+// written as its neighbours write theirs: quoted in JSON and where they are quoted, a bare name elsewhere).
+[[nodiscard]] std::string with_member(const Code& code, std::size_t object, std::string_view name, std::string_view value);
+// `value` into the list at `open` before its item `index` (at its end when absent or past it).
+[[nodiscard]] std::string with_item(const Code& code, std::size_t open, std::optional<std::size_t> index, std::string_view value);
+// The item `first`..`last` taken out of the list it is in, with its comma and, when it had the line to itself, its
+// line.
+[[nodiscard]] std::string without_item(const Code& code, std::size_t first, std::size_t last);
+
+// Where a value is written: its bytes, the line and column it begins at, and whether it is written as itself.
+struct Place {
+    std::size_t begin = 0, end = 0;
+    std::size_t line = 0, column = 0;
+    bool literal = true;
+    std::string what;  // what computes it, when it is computed: "a call", "a name", "a spread" …
+};
+
+// The place of the value `pointer` names. A value under a computed one is placed at what computes it. Error: the
+// pointer leads nowhere written (a member the object lacks, an index past the end), or the text is not read.
+[[nodiscard]] std::expected<Place, std::string> place(std::string_view text, std::string_view pointer);
+// The value at `pointer` as it is written, when it is written as itself.
+[[nodiscard]] std::optional<std::string_view> value_at(std::string_view text, std::string_view pointer);
+
+// `value` (JSON text) at `pointer`: replaced where it is written, or added to the object it belongs in. Error: the
+// pointer leads nowhere, or the value is computed (the message names where, and the two ways out).
+[[nodiscard]] std::expected<std::string, std::string> set(std::string_view text, std::string_view pointer, std::string_view value);
+// `value` into the array at `array` before its element `index` (its length or more: at its end).
+[[nodiscard]] std::expected<std::string, std::string> insert(std::string_view text, std::string_view array, std::size_t index,
+                                                             std::string_view value);
+// The member or element at `pointer` taken out, with its separator.
+[[nodiscard]] std::expected<std::string, std::string> remove(std::string_view text, std::string_view pointer);
+// The element at `pointer` into the array at `to` before its element `index` (as `to` is before the move).
+[[nodiscard]] std::expected<std::string, std::string> move(std::string_view text, std::string_view pointer, std::string_view to,
+                                                           std::size_t index);
+
+}  // namespace mlibs::ts::source

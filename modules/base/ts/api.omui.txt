@@ -2,6 +2,7 @@
 export import :error;
 export import :strip;
 export import :data;
+export import :source;
 == mlibs.ts:data
 namespace mlibs::ts {
   struct NamedModule {
@@ -33,6 +34,43 @@ namespace mlibs::ts {
   enum class TsError : std::uint8_t { unreadable, syntax, not_here, evaluation_failed, unfinished };
   [[nodiscard]] constexpr mlibs::error::Description describe(TsError error) noexcept;
   using TsFailure = mlibs::error::Error<TsError>;
+}
+== mlibs.ts:source
+namespace mlibs::ts::source {
+  class Code {
+    enum class Kind : std::uint8_t { name, punct, literal };
+    struct Token {
+      Kind kind = Kind::punct;
+      std::size_t begin = 0, end = 0;
+    };
+    [[nodiscard]] static std::expected<Code, std::string> of(std::string_view text);
+    [[nodiscard]] std::string_view text() const noexcept;
+    [[nodiscard]] bool json() const noexcept;
+    [[nodiscard]] std::size_t size() const noexcept;
+    [[nodiscard]] const Token& token(std::size_t index) const;
+    [[nodiscard]] std::string_view word(std::size_t index) const;
+    [[nodiscard]] bool is(std::size_t index, std::string_view word) const;
+    [[nodiscard]] std::size_t partner(std::size_t index) const;
+    [[nodiscard]] std::size_t at(std::size_t offset) const;
+    [[nodiscard]] std::vector<std::pair<std::size_t, std::size_t>> items(std::size_t open) const;
+    [[nodiscard]] std::optional<std::pair<std::size_t, std::size_t>> member(std::size_t open, std::string_view name) const;
+    [[nodiscard]] std::pair<std::size_t, std::size_t> line_column(std::size_t offset) const;
+  };
+  [[nodiscard]] std::string with_member(const Code& code, std::size_t object, std::string_view name, std::string_view value);
+  [[nodiscard]] std::string with_item(const Code& code, std::size_t open, std::optional<std::size_t> index, std::string_view value);
+  [[nodiscard]] std::string without_item(const Code& code, std::size_t first, std::size_t last);
+  struct Place {
+    std::size_t begin = 0, end = 0;
+    std::size_t line = 0, column = 0;
+    bool literal = true;
+    std::string what;
+  };
+  [[nodiscard]] std::expected<Place, std::string> place(std::string_view text, std::string_view pointer);
+  [[nodiscard]] std::optional<std::string_view> value_at(std::string_view text, std::string_view pointer);
+  [[nodiscard]] std::expected<std::string, std::string> set(std::string_view text, std::string_view pointer, std::string_view value);
+  [[nodiscard]] std::expected<std::string, std::string> insert(std::string_view text, std::string_view array, std::size_t index, std::string_view value);
+  [[nodiscard]] std::expected<std::string, std::string> remove(std::string_view text, std::string_view pointer);
+  [[nodiscard]] std::expected<std::string, std::string> move(std::string_view text, std::string_view pointer, std::string_view to, std::size_t index);
 }
 == mlibs.ts:strip
 namespace mlibs::ts {

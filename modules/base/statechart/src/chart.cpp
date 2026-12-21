@@ -2,6 +2,7 @@
 module mlibs.statechart;
 
 import std;
+import mlibs.expr;
 
 namespace mlibs::statechart {
 
@@ -27,11 +28,25 @@ Condition Condition::is(InputId input, bool value) { return compare(input, Compa
 
 Condition Condition::fired(InputId trigger) { return compare(trigger, Compare::equal, 1); }
 
+Condition Condition::program(mlibs::expr::Program program) {
+    Condition out;
+    out.programs_.push_back(std::make_shared<const mlibs::expr::Program>(std::move(program)));
+    out.terms_.push_back({.op = Term::Op::program, .input = InputId{0}});
+    return out;
+}
+
 Condition Condition::join(Condition a, Condition b, Term::Op op) {
     // `always` and anything is that thing; `always` or anything is always.
     if (a.always() || b.always()) return op == Term::Op::any ? Condition{} : (a.always() ? std::move(b) : std::move(a));
-    a.terms_.insert(a.terms_.end(), b.terms_.begin(), b.terms_.end());
+    // b's predicates after a's: its program terms renumbered.
+    const auto offset = static_cast<std::uint16_t>(a.programs_.size());
+    for (Term term : b.terms_) {
+        if (term.op == Term::Op::program) term.input.index = static_cast<std::uint16_t>(term.input.index + offset);
+        a.terms_.push_back(term);
+    }
+    a.programs_.insert(a.programs_.end(), b.programs_.begin(), b.programs_.end());
     a.terms_.push_back({.op = op});
+    a.source_.clear();
     return a;
 }
 
@@ -42,6 +57,7 @@ Condition operator||(Condition a, Condition b) { return Condition::join(std::mov
 Condition operator!(Condition a) {
     // Not always is never: the program [negate] alone, which a run reads as the negation of always.
     a.terms_.push_back({.op = Condition::Term::Op::negate});
+    a.source_.clear();
     return a;
 }
 
@@ -70,6 +86,16 @@ double Chart::choice(InputId input, std::string_view name) const noexcept {
     const auto at = std::ranges::find(names, name);
     return at == names.end() ? 0.0 : static_cast<double>(at - names.begin() + 1);
 }
+
+std::vector<mlibs::expr::Field> Chart::fields_of(std::span<const InputData> inputs) {
+    std::vector<mlibs::expr::Field> out;
+    for (std::size_t index = 0; index < inputs.size(); ++index) out.push_back({inputs[index].name, mlibs::expr::Kind::f64, index * sizeof(double)});
+    out.push_back({std::string(truth_field), mlibs::expr::Kind::boolean, inputs.size() * sizeof(double)});
+    return out;
+}
+
+std::vector<mlibs::expr::Field> Chart::fields() const { return fields_of(inputs_); }
+std::vector<mlibs::expr::Field> Builder::fields() const { return Chart::fields_of(inputs_); }
 
 std::span<const StateId> Chart::children(StateId state) const noexcept {
     const auto& data = states_[state.index];
@@ -210,6 +236,17 @@ std::expected<Chart, Error> Builder::build() const {
         if (transition.after && *transition.after < 0) return std::unexpected(refused(Errc::dwell, std::format("after {} flicks", *transition.after), where));
         std::size_t depth = 0;
         for (const auto& term : transition.when.terms()) {
+            if (term.op == Condition::Term::Op::program) {
+                // A predicate reads the inputs alone and writes its truth.
+                const auto& program = *transition.when.programs()[term.input.index];
+                for (const std::string& read : program.reads())
+                    if (std::ranges::none_of(inputs_, [&](const Chart::InputData& input) { return input.name == read; }))
+                        return std::unexpected(refused(Errc::condition, std::format("a predicate reads `{}`, which is no input of the chart", read), where));
+                if (program.writes() != std::vector<std::string>{std::string(truth_field)})
+                    return std::unexpected(refused(Errc::condition, "a predicate writes its truth (`$truth`) alone", where));
+                if (++depth > condition_depth) return std::unexpected(refused(Errc::condition, "nested deeper than 16", where));
+                continue;
+            }
             if (term.op != Condition::Term::Op::compare) {
                 if (term.op != Condition::Term::Op::negate) --depth;
                 continue;

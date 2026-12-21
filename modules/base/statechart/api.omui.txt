@@ -36,7 +36,7 @@ namespace mlibs::statechart {
   using Error = mlibs::error::Error<Errc>;
   class Condition {
     struct Term {
-      enum class Op : std::uint8_t { compare, all, any, negate };
+      enum class Op : std::uint8_t { compare, all, any, negate, program };
       Op op = Op::compare;
       Compare how = Compare::equal;
       InputId input{…};
@@ -46,12 +46,17 @@ namespace mlibs::statechart {
     [[nodiscard]] static Condition compare(InputId input, Compare how, double value);
     [[nodiscard]] static Condition is(InputId input, bool value = true);
     [[nodiscard]] static Condition fired(InputId trigger);
+    [[nodiscard]] static Condition program(mlibs::expr::Program program);
     friend Condition operator&&(Condition a, Condition b);
     friend Condition operator||(Condition a, Condition b);
     friend Condition operator!(Condition a);
     [[nodiscard]] bool always() const noexcept;
     [[nodiscard]] std::span<const Term> terms() const noexcept;
+    [[nodiscard]] std::span<const std::shared_ptr<const mlibs::expr::Program>> programs() const noexcept;
+    [[nodiscard]] const std::string& source() const noexcept;
+    Condition& from_text(std::string text);
   };
+  inline constexpr std::string_view truth_field = "$truth";
   struct Transition {
     StateId from{…};
     StateId to{…};
@@ -81,6 +86,7 @@ namespace mlibs::statechart {
     [[nodiscard]] double initial(InputId input) const noexcept;
     [[nodiscard]] std::span<const std::string> choices(InputId input) const noexcept;
     [[nodiscard]] double choice(InputId input, std::string_view name) const noexcept;
+    [[nodiscard]] std::vector<mlibs::expr::Field> fields() const;
     [[nodiscard]] std::span<const StateId> order() const noexcept;
     [[nodiscard]] std::uint16_t place(StateId state) const noexcept;
     [[nodiscard]] std::uint16_t extent(StateId state) const noexcept;
@@ -99,6 +105,7 @@ namespace mlibs::statechart {
     StateId state(std::string_view name, StateId parent = root);
     StateId parallel(std::string_view name, StateId parent = root);
     void initial(StateId compound, StateId child);
+    [[nodiscard]] std::vector<mlibs::expr::Field> fields() const;
     void transition(Transition transition);
     [[nodiscard]] std::expected<Chart, Error> build() const;
   };

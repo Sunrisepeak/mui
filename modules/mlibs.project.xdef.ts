@@ -41,8 +41,8 @@ export default defineProject({
             // the solver core (D-133, D-231): the small tools alone — no UI, game, renderer, GPU, agent kernel or table;
             // what hanim's engine links (hanim's consumer probes hold hanim to that)
             { package: "mlibs.dynamics", only: ["mlibs.dynamics", "mlibs.utils"] },
-            // the state machine kernel (D-358): below every domain, the small tools alone
-            { package: "mlibs.statechart", only: ["mlibs.statechart", "mlibs.utils"] },
+            // the state machine kernel (D-358): below every domain, the small tools and the one expression tree alone (D-398)
+            { package: "mlibs.statechart", only: ["mlibs.statechart", "mlibs.utils", "mlibs.expr"] },
             // the Lottie format (D-359, D-377): below every engine, JSON alone — no renderer, animation engine or text layout
             { package: "mlibs.lottie", only: ["mlibs.lottie", "mlibs.json"] },
         ],

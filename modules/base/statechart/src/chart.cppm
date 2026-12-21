@@ -11,6 +11,7 @@
 export module mlibs.statechart:chart;
 
 import std;
+import mlibs.expr;
 import mlibs.time;
 import mlibs.error;
 
@@ -86,13 +87,16 @@ constexpr mlibs::error::Description describe(Errc code) noexcept {
 
 using Error = mlibs::error::Error<Errc>;
 
-// A condition over the inputs: comparisons combined with and, or and not. There is no expression language here: a
-// kernel below every domain compares values (an interface's expressions are the specification's, above it).
+// A condition over the inputs: comparisons combined with and, or and not, and — what comparisons cannot say
+// (arithmetic, two inputs compared, min and max) — a predicate compiled by mlibs.expr over the chart's inputs
+// (`Builder::fields`), evaluated without allocation (D-398). Text is not read here: a reader of text (the feature
+// `json`) lowers what it can to comparisons and compiles the rest; the condition keeps the text it came from.
 class Condition {
 public:
-    // A term of its postfix program: comparisons push a truth, `all`, `any` and `negate` combine the ones before.
+    // A term of its postfix program: comparisons and predicates push a truth, `all`, `any` and `negate` combine the
+    // ones before. A predicate's term names its program by place (`input.index`).
     struct Term {
-        enum class Op : std::uint8_t { compare, all, any, negate };
+        enum class Op : std::uint8_t { compare, all, any, negate, program };
         Op      op = Op::compare;
         Compare how = Compare::equal;
         InputId input{};
@@ -105,6 +109,8 @@ public:
     [[nodiscard]] static Condition is(InputId input, bool value = true);
     // A trigger fired in this step.
     [[nodiscard]] static Condition fired(InputId trigger);
+    // A predicate: a program compiled against the chart's fields (`Builder::fields`) that writes the field `$truth`.
+    [[nodiscard]] static Condition program(mlibs::expr::Program program);
 
     friend Condition operator&&(Condition a, Condition b);
     friend Condition operator||(Condition a, Condition b);
@@ -112,11 +118,23 @@ public:
 
     [[nodiscard]] bool always() const noexcept { return terms_.empty(); }
     [[nodiscard]] std::span<const Term> terms() const noexcept { return terms_; }
+    [[nodiscard]] std::span<const std::shared_ptr<const mlibs::expr::Program>> programs() const noexcept { return programs_; }
+    // The text it was read from (a reader of text keeps it, and writes it back as it was); empty for one built in code.
+    [[nodiscard]] const std::string& source() const noexcept { return source_; }
+    Condition& from_text(std::string text) {
+        source_ = std::move(text);
+        return *this;
+    }
 
 private:
     [[nodiscard]] static Condition join(Condition a, Condition b, Term::Op op);
     std::vector<Term> terms_;
+    std::vector<std::shared_ptr<const mlibs::expr::Program>> programs_;
+    std::string source_;
 };
+
+// The field a predicate writes its truth to, after the inputs' fields.
+inline constexpr std::string_view truth_field = "$truth";
 
 // A transition: from a state (the chart's root: from every state) to another, taken when its event is sent (none:
 // as soon as it is enabled), its condition holds and its source has been active for `after`.
@@ -161,6 +179,9 @@ public:
     [[nodiscard]] std::span<const std::string> choices(InputId input) const noexcept { return inputs_[input.index].choices; }
     // The value a choice has for `name` (0 for a name it does not have).
     [[nodiscard]] double choice(InputId input, std::string_view name) const noexcept;
+    // The inputs as a predicate reads them — each a 64-bit double by its name, in the inputs' order — and `$truth`
+    // (a boolean) after them: what a condition's program is compiled against.
+    [[nodiscard]] std::vector<mlibs::expr::Field> fields() const;
 
     // The states in document order (depth first, children in the order they were made), the root first; a state's
     // subtree is the run that starts at it and is `extent(state)` long.
@@ -199,6 +220,7 @@ private:
     };
     std::vector<StateData>     states_;
     std::vector<StateId>       child_list_;
+    [[nodiscard]] static std::vector<mlibs::expr::Field> fields_of(std::span<const InputData> inputs);
     std::vector<InputData>     inputs_;
     std::vector<std::string>   events_;
     std::vector<Transition>    transitions_;
@@ -225,6 +247,8 @@ public:
     StateId parallel(std::string_view name, StateId parent = root);
     // A compound state's initial child (its first child when not said).
     void initial(StateId compound, StateId child);
+    // The fields a predicate over these inputs is compiled against (`Chart::fields`, the same).
+    [[nodiscard]] std::vector<mlibs::expr::Field> fields() const;
     void transition(Transition transition);
 
     [[nodiscard]] std::expected<Chart, Error> build() const;

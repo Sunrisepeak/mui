@@ -3,6 +3,7 @@
 import std;
 import mcpplibs.mtest;
 import mlibs.statechart;
+import mlibs.statechart.json;
 
 using namespace mcpplibs::mtest;
 namespace sc = mlibs::statechart;
@@ -90,6 +91,26 @@ UTest cases{"statechart allocation", [] {
         const std::size_t made = allocations.load() - before;
         expect(eq(made, std::size_t{0}));
         expect(effects > 0u && run.effects_lost() == 0u && !run.stalled());
+    };
+
+    "a predicate's condition allocates nothing as it runs (CV1.2)"_test = [] {
+        auto chart = sc::read(R"json({"inputs":[{"name":"speed","type":"number"},{"name":"limit","type":"number","initial":2}],"states":[{"name":"slow"},{"name":"fast"}],)json"
+                              R"json("transitions":[{"from":"slow","to":"fast","when":"speed > limit * 1.5 + min(1, limit)"},)json"
+                              R"json({"from":"fast","to":"slow","when":"speed * 2 < limit"}]})json",
+                              "predicate.json");
+        expect(fatal(chart.has_value())) << (chart ? "" : chart.error().text());
+        sc::Run run(*chart);
+        const auto speed = *chart->input("speed");
+        const std::size_t before = allocations.load();
+        std::size_t fast = 0;
+        for (int frame = 0; frame < 2000; ++frame) {
+            run.set(speed, (frame % 100) / 10.0);
+            fast += run.active(*chart->state("fast")) ? 1 : 0;
+            run.clear_taken();
+        }
+        const std::size_t made = allocations.load() - before;
+        expect(eq(made, std::size_t{0}));
+        expect(fast > 0u && fast < 2000u);
     };
 
     "a recording's seeks allocate nothing once its checkpoints exist"_test = [] {

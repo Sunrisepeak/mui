@@ -133,6 +133,8 @@ private:
     std::vector<std::uint8_t>   active_;
     std::vector<Flicks>         entered_;
     std::vector<double>         values_;
+    // A predicate's record: the inputs copied, then its truth (sized once; a condition is read on a const run).
+    mutable std::vector<double> record_;
     std::vector<Taken>          taken_;
     std::vector<Effect>         effects_;
     std::size_t                 lost_ = 0;

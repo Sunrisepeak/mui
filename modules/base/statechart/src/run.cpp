@@ -13,6 +13,7 @@ Run::Run(const Chart& chart, Flicks start, RunOptions options)
       active_(chart.states(), 0),
       entered_(chart.states(), start),
       values_(chart.inputs(), 0),
+      record_(chart.inputs() + 1, 0),
       exiting_(chart.states(), 0) {
     for (std::size_t index = 0; index < chart.inputs(); ++index) values_[index] = chart.initial(InputId{static_cast<std::uint16_t>(index)});
     reserve();
@@ -27,6 +28,7 @@ Run::Run(const Run& other)
       active_(other.active_),
       entered_(other.entered_),
       values_(other.values_),
+      record_(other.record_),
       taken_(other.taken_),
       effects_(other.effects_),
       lost_(other.lost_),
@@ -46,6 +48,7 @@ Run& Run::operator=(const Run& other) {
     active_ = other.active_;
     entered_ = other.entered_;
     values_ = other.values_;
+    record_ = other.record_;
     taken_ = other.taken_;
     effects_ = other.effects_;
     lost_ = other.lost_;
@@ -97,6 +100,14 @@ bool Run::holds(const Condition& condition) const noexcept {
                 if (depth == 0) stack[depth++] = false;  // the negation of always
                 else stack[depth - 1] = !stack[depth - 1];
                 break;
+            case Condition::Term::Op::program: {
+                // The inputs copied into the record, the predicate run over it, its truth read back.
+                std::ranges::copy(values_, record_.begin());
+                record_.back() = 0;
+                condition.programs()[term.input.index]->run(std::as_writable_bytes(std::span<double>(record_)), record_.size() * sizeof(double));
+                stack[depth++] = *reinterpret_cast<const std::uint8_t*>(&record_.back()) != 0;
+                break;
+            }
         }
     }
     return depth == 0 || stack[depth - 1];

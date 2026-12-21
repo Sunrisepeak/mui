@@ -16,10 +16,13 @@
 //                       { "from": "*", "to": "idle", "on": "reset" }]
 //     }
 //
-// A condition is one comparison (`==`, `!=`, `<`, `<=`, `>`, `>=` with a number; `is` with a boolean; `fired`: true
-// for a trigger), `all`, `any`, `not` of conditions, or `true` (always) and `false` (never). `from: "*"` is the chart
-// (from every other state); `after` is seconds. Every problem is a `statechart.format` error at its JSON pointer, line
-// and column.
+// A condition is one comparison (`==`, `!=`, `<`, `<=`, `>`, `>=` with a number, or with a name for a choice; `is`
+// with a boolean; `fired`: true for a trigger), `all`, `any`, `not` of conditions, `true` (always) and `false`
+// (never), or text (D-398): mlibs.expr's — `"speed >= 2 && !hovered"`, `"kind == 'walk'"`, `"speed > limit * 2"` —
+// lowered to comparisons when it is only those (the same run as the structured form), else compiled to a predicate
+// over the inputs; written back as the same text. A choice input lists its names (`"choices"`); a transition without
+// `to` is internal. `from: "*"` is the chart (from every other state); `after` is seconds. Every problem is a
+// `statechart.format` error at its JSON pointer, line and column.
 export module mlibs.statechart.json;
 
 import std;

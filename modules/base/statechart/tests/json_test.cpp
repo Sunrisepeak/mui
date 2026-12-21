@@ -91,6 +91,55 @@ UTest cases{"statechart json", [] {
         expect(refused(R"({"states":[{"name":"s"}],"transitions":[{"from":"s"}]})").contains("internal"));
     };
 
+    "a condition as text (CV1.2): lowered when it is only comparisons — the same run as the structured form — else a predicate"_test = [] {
+        const auto chart_with = [](std::string_view when) {
+            return std::format(R"({{"inputs":[{{"name":"speed","type":"number"}},{{"name":"limit","type":"number","initial":3}},)"
+                               R"({{"name":"hovered","type":"boolean"}},{{"name":"gait","type":"choice","choices":["walk","run"]}}],)"
+                               R"("states":[{{"name":"idle"}},{{"name":"on"}}],"transitions":[{{"from":"idle","to":"on","when":{}}}]}})",
+                               when);
+        };
+        // Lowered: the text's chart and the structured chart run alike, and the text is written back as it was.
+        auto text = sc::read(chart_with(R"("speed >= 2 && !hovered && gait == 'run'")"), "text.json");
+        auto data = sc::read(chart_with(R"({"all":[{"all":[{"input":"speed",">=":2},{"not":{"input":"hovered","is":true}}]},{"input":"gait","==":"run"}]})"),
+                             "data.json");
+        expect(fatal(text.has_value() && data.has_value())) << (text ? "" : text.error().text()) << (data ? "" : data.error().text());
+        expect(text->transitions()[0].when.programs().empty()) << "comparisons alone: no predicate";
+        expect(sc::write(*text).contains(R"("when":"speed >= 2 && !hovered && gait == 'run'")")) << sc::write(*text);
+        auto again = sc::read(sc::write(*text), "again.json");
+        expect(again.has_value() && sc::write(*again) == sc::write(*text)) << "read and written back the same";
+        for (const double speed : {0.0, 1.5, 2.0, 4.0})
+            for (const double gait : {1.0, 2.0})
+                for (const double hovered : {0.0, 1.0}) {
+                    sc::Run left(*text), right(*data);
+                    for (auto* run : {&left, &right}) {
+                        run->set(*run->chart().input("gait"), gait);
+                        run->set(*run->chart().input("hovered"), hovered);
+                        run->set(*run->chart().input("speed"), speed);
+                    }
+                    expect(left.digest() == right.digest()) << speed << " " << gait << " " << hovered;
+                }
+        // Compiled: what comparisons cannot say — two inputs, arithmetic, a function — is a predicate over the inputs.
+        auto computed = sc::read(chart_with(R"("speed > limit * 0.5 + min(1, limit) && gait != 'walk'")"), "computed.json");
+        expect(fatal(computed.has_value())) << (computed ? "" : computed.error().text());
+        expect(computed->transitions()[0].when.programs().size() == 1u);
+        sc::Run run(*computed);
+        run.set(*computed->input("gait"), 2);
+        run.set(*computed->input("speed"), 2.4);
+        expect(run.active(*computed->state("idle"))) << "2.4 > 1.5 + 1 is false";
+        run.set(*computed->input("speed"), 2.6);
+        expect(run.active(*computed->state("on")));
+        // Refused, at the transition, with the nearest name: an input it does not have, a name a choice does not have,
+        // a text that is not an expression, a value the kernel would not compare the same everywhere.
+        const auto refused = [&](std::string_view when) {
+            const auto read = sc::read(chart_with(when), "x.json");
+            return read ? std::string() : read.error().text();
+        };
+        expect(refused(R"("sped > 2")").contains("`sped` is no input") && refused(R"("sped > 2")").contains("speed")) << refused(R"("sped > 2")");
+        expect(refused(R"("gait == 'rn'")").contains("none of `gait`'s names")) << refused(R"("gait == 'rn'")");
+        expect(!refused(R"("speed >")").empty() && refused(R"("speed >")").contains("/transitions/0/when"));
+        expect(!refused(R"("speed > 'fast'")").empty()) << "a text is no number";
+    };
+
     "each problem at its pointer, line and column, with its fix"_test = [] {
         const auto problem = [](std::string_view text) {
             auto chart = sc::read(text, "x.json");

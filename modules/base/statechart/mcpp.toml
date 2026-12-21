@@ -27,6 +27,7 @@ cxxflags = ["-fno-fast-math", "-ffp-contract=off"]  # a condition compares numbe
 
 [dependencies]
 mlibs.utils = { path = "../utils" }  # mlibs.time (exact instants), mlibs.error (refusals with their way out)
+mlibs.expr  = { path = "../expr" }   # a condition's predicate: mlibs.expr's Program over the inputs (D-398), its text read in `json`
 
 [features]
 # A chart's structure read from and written to JSON (module mlibs.statechart.json): what a domain's kind of data holds.

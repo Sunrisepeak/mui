@@ -38,9 +38,11 @@ public:
     // The design (over a directory).
     [[nodiscard]] meng::agent::Design* design() noexcept override { return directory_.empty() ? nullptr : this; }
     [[nodiscard]] meng::agent::Facets facets() const noexcept override {
-        return {.sources = true, .operations = true, .structure = true, .properties = true, .preview = false, .time = true};
+        return {.sources = true, .operations = true, .structure = true, .properties = true, .preview = false, .time = true, .reach = true};
     }
     [[nodiscard]] meng::agent::Sources* sources() noexcept override { return this; }
+    // A `timeline.edit`'s place: the clip (`<stem>/<track>/<clip>`), the property it writes, and its reach — the clip's
+    // stretch of time before and after the edit.
     [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;

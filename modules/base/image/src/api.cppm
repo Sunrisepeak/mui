@@ -45,6 +45,11 @@ struct View {
 void premultiply(Image& img);
 void unpremultiply(Image& img);
 
+// The picture halved until its longer side is at most `longest` (at least 1): each halving a pixel the mean of the
+// 2 × 2 it covers (the last row or column of an odd side alone where it has no pair), its colour weighted by its
+// alpha, in integers — the same bytes everywhere. A picture already within: itself. Its alpha as the view's.
+[[nodiscard]] Image reduced(const View& pixels, int longest);
+
 struct PngOptions {
     bool sixteen_bit = false;  // reserved: 8 bits per channel is written
 };

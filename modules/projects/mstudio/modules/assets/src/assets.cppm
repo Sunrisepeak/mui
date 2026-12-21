@@ -37,8 +37,8 @@ struct Origin {
 // An asset's description: what `asset@1` holds.
 struct Description {
     std::string id;
-    std::string kind;    // image, font
-    std::string format;  // its working form: image/png, font/otf, font/ttf
+    std::string kind;    // image, font, drawing, animation, scene
+    std::string format;  // its working form: image/png, font/otf, font/ttf, image/svg+xml, video/lottie+json, model/gltf-binary, model/gltf+json
     std::string hash;    // "sha256:<hex>" of the block
     std::uint64_t bytes = 0;
     std::string label;   // a line a person reads ("" its id)
@@ -71,15 +71,34 @@ private:
     std::filesystem::path directory_;
 };
 
+// What an import takes as settings (the plan 2026-12-21's AS2), JSON: `max_side` — an image's longer side at most, the
+// picture halved until within (mlibs.image's `reduced`) — and `platforms`, each platform's derivation (`desktop`, `web`,
+// `mobile`: an image's `max_side` and `format`, png or webp). Anything else is refused, naming what it takes.
+inline constexpr std::array<std::string_view, 3> platforms{"desktop", "web", "mobile"};
+
 // An import's result before it is kept: the content in its working form and what the importer read of it.
 struct Imported {
     std::string kind, format, bytes, facts = "{}";
     std::string importer;  // its name and version ("mstudio.image@1")
 };
-// The importers built in: an image (PNG, WebP, JPEG) into PNG, decoded and written again so that its bytes depend on
-// its pixels alone; a font (OpenType: TrueType or CFF outlines) kept as it is, its names read. Error: not a file of a
-// kind imported here, or one that does not read.
+// The importers: an image (PNG, WebP, JPEG) into PNG, decoded and written again so that its bytes depend on its pixels
+// alone; a font (OpenType: TrueType or CFF outlines) kept as it is, its names read; and, dispatched to the formats'
+// owners (the plan 2026-12-21's AS1), an SVG drawing (`drawing`: mlibs.svg and hanim.svg; its text with one kind of
+// line end), a Lottie animation (`animation`: mlibs.lottie and hanim.lottie; as mlibs.lottie writes it) and a glTF
+// scene (`scene`: mrender.asset; a .glb, or a .gltf holding its buffers and pictures), each with what the mapping did
+// not take in its facts. Error: not a file of a kind imported here, or one that does not read.
 [[nodiscard]] std::expected<Imported, std::string> import_bytes(std::string_view bytes, std::string_view settings = "{}");
+
+// What an asset is made into for a platform (`asset.derive`; the design 2026-12-20 §15.1): a product outside the
+// history, kept in `.studio/derived` by the hash of what it is made from — the block, the platform and its settings,
+// the deriver — so the same inputs are made once and a change of any is made anew. `same`: the working form serves the
+// platform as it is (no file).
+struct Derived {
+    std::string platform, format, hash;
+    std::uint64_t bytes = 0;
+    std::filesystem::path file;  // empty when `same`
+    bool cached = false, same = false;
+};
 
 class Assets final : public meng::agent::DesignSubject, public meng::agent::Sources {
 public:
@@ -100,17 +119,21 @@ public:
 
     // The design's facets.
     [[nodiscard]] meng::agent::Facets facets() const noexcept override {
-        return {.sources = true, .operations = true, .structure = true, .properties = true, .preview = true};
+        return {.sources = true, .operations = true, .structure = true, .properties = true, .preview = true, .assets = true};
     }
     [[nodiscard]] meng::agent::Sources* sources() noexcept override { return this; }
     [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
     [[nodiscard]] std::vector<std::string> formats() const override;
-    // An image asset's picture (`at` its id), RGBA8 at its own size.
+    // An asset's picture (`asset` its id, or `at`), RGBA8: an image at its own size, a drawing and an animation (at
+    // `time`; 0: half way) at theirs times the scale, a scene 256 pixels a side times the scale.
     [[nodiscard]] std::expected<meng::agent::Picture, std::string> preview(const meng::agent::PreviewAsk& ask) override;
     // What drew a pixel of an image asset's picture: the asset itself, inside it.
     [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
+    // The `assets` facet (the plan 2026-12-21's AS3): every asset with its hash, where it came from and its licence; what
+    // it is made from (`uses`, its `derived_from`) and the assets made from it (`used_by`, their addresses).
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignAsset>, std::string> assets() override;
 
     // Its sources: the descriptions, by their paths under the project ("assets/logo.asset.xdef.json").
     [[nodiscard]] std::map<std::string, std::string> texts() override;
@@ -120,6 +143,8 @@ public:
     // In the process: the descriptions, and a block's bytes.
     [[nodiscard]] std::vector<Description> list() const;
     [[nodiscard]] std::optional<Description> find(std::string_view id) const;
+    // An asset made into a platform's form (`asset.derive`). Error: no such asset or platform, or the making failed.
+    [[nodiscard]] std::expected<Derived, std::string> derive(std::string_view id, std::string_view platform);
     [[nodiscard]] Store& store() noexcept;
     [[nodiscard]] const std::filesystem::path& project() const noexcept;
 
@@ -131,5 +156,14 @@ private:
 
 // Whether an id may name an asset: 1–64 of letters, digits, '-' and '_'.
 [[nodiscard]] bool valid_id(std::string_view id) noexcept;
+
+}  // namespace mstudio::assets
+
+namespace mstudio::assets {
+
+// The formats others own (formats.cpp): an SVG drawing, a Lottie animation or a glTF scene imported — none when the
+// bytes are none of them — and the picture of one kept, at a moment (an animation; 0: half way) and a scale.
+[[nodiscard]] std::optional<std::expected<Imported, std::string>> import_owned(std::string_view bytes);
+[[nodiscard]] std::expected<meng::agent::Picture, std::string> owned_picture(const Description& description, std::string_view block, double time, double scale);
 
 }  // namespace mstudio::assets

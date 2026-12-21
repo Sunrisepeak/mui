@@ -45,6 +45,9 @@ public:
     std::expected<agent::Picture, std::string> preview(const agent::PreviewAsk& ask) override { return poster_.preview(ask); }
     std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override { return poster_.at(of, x, y, time); }
     std::expected<std::vector<agent::DesignBox>, std::string> boxes(std::string_view of, double time) override { return poster_.boxes(of, time); }
+    std::optional<Place> place_of(const agent::Request& request) const override { return poster_.place_of(request); }
+    std::expected<std::unique_ptr<agent::Design>, std::string> version(const std::map<std::string, std::string>& texts) override { return poster_.version(texts); }
+    std::expected<std::vector<agent::DesignAsset>, std::string> assets() override { return poster_.assets(); }
 
 private:
     contract::Poster poster_;
@@ -148,5 +151,91 @@ static UTest cases{"agent.design", [] {
         expect(ended(asked(person, R"({"op":"poster.set","at":"sky/sun","property":"fill","value":"#000000"})")).contains("\"exitCode\":0"));
         const std::string listed = joined(asked(helper, R"({"op":"claim","list":true})"));
         expect(listed.contains("\"held\":[]")) << listed;
+    };
+
+    "two states differ by address: the fewest moved that account for an order, a node added and removed, a value"_test = [] {
+        const auto state = [](std::vector<std::string> order) {
+            agent::DesignState out;
+            for (std::size_t index = 0; index < order.size(); ++index) out.nodes[order[index]] = {.kind = "step", .parent = "", .index = index, .values = {{"x", "1"}}};
+            return out;
+        };
+        const auto rotated = agent::diff(state({"a", "b", "c", "d"}), state({"b", "c", "d", "a"}));
+        expect(rotated.size() == 1 && rotated.front().address == "a" && rotated.front().kind == agent::DesignChange::Kind::moved) << "a taken to the end";
+        expect(rotated.front().before == R"({"parent":"","index":0})" && rotated.front().after == R"({"parent":"","index":3})") << rotated.front().after;
+        agent::DesignState after = state({"a", "c", "e"});
+        after.nodes["c"].values["x"] = "1.0";  // the same value, written another way
+        after.nodes["a"].values["x"] = "2";
+        const auto changed = agent::diff(state({"a", "b", "c"}), after);
+        std::vector<std::string> said;
+        for (const auto& change : changed) said.push_back(std::format("{} {} {}", agent::change_name(change.kind), change.address, change.property));
+        expect(said == std::vector<std::string>{"changed a x", "removed b ", "added e "}) << said.size();
+    };
+
+    "diff: another state of the poster against now, by address, as any designed subject answers it"_test = [] {
+        contract::Poster poster;
+        agent::SubjectSession session({&poster});
+        const std::string before = std::format(R"({{"poster.json":{}}})", agent::json_text(poster.text()));
+        for (const std::string_view line : {R"({"op":"poster.move","at":"ground","parent":"","index":0})", R"({"op":"poster.insert","parent":"sky","kind":"circle","id":"moon"})",
+                                            R"({"op":"poster.remove","at":"ground/field"})", R"({"op":"poster.set","at":"sky/sun","property":"fill","value":"#3366ff"})"})
+            expect(asked(session, line).back().contains("\"exitCode\":0")) << line;
+        const std::string answer = asked(session, std::format(R"({{"op":"diff","subject":"poster","from":{}}})", before)).front();
+        expect(answer.contains(R"({"address":"ground","change":"moved","before":{"parent":"","index":1},"after":{"parent":"","index":0}})")) << answer;
+        expect(answer.contains(R"({"address":"ground/field","change":"removed","before":"shape","after":null})")) << answer;
+        expect(answer.contains(R"({"address":"sky/moon","change":"added","before":null,"after":"shape"})")) << answer;
+        expect(answer.contains(R"({"address":"sky/sun","change":"changed","property":"fill","before":"#ffcc33","after":"#3366ff"})")) << answer;
+        expect(answer.contains(R"("count":4,"whole":true)")) << "nothing else: " << answer;
+        const std::string under = asked(session, std::format(R"({{"op":"diff","subject":"poster","from":{},"at":"sky"}})", before)).front();
+        expect(under.contains("sky/moon") && !under.contains("ground/field")) << "`at`: under the node alone: " << under;
+        const std::string paged = asked(session, std::format(R"({{"op":"diff","subject":"poster","from":{},"limit":1}})", before)).front();
+        expect(paged.contains(R"("cursor":1)")) << paged;
+    };
+
+    "claim units: a write reaches its shape's span and box; claims elsewhere in time or space stand beside it"_test = [] {
+        agent::Claims book;
+        const auto on = [](std::optional<std::array<double, 2>> span, std::optional<std::array<double, 4>> region = std::nullopt) {
+            return agent::ClaimRequest{.part = "doc/track", .property = "", .subtree = true, .intent = {}, .seconds = 30, .reach = {.span = span, .region = region}};
+        };
+        expect(book.claim(on(std::array{0.0, 2.0}), "agent:a", 0).has_value());
+        expect(book.claim(on(std::array{2.0, 4.0}), "agent:b", 0).has_value()) << "[0, 2) and [2, 4) share no moment";
+        expect(!book.claim(on(std::array{1.0, 1.0}), "agent:c", 0).has_value()) << "the moment 1 is a's";
+        expect(!book.claim(on(std::nullopt), "agent:c", 0).has_value()) << "the whole track meets both";
+        expect(book.claim(on(std::array{0.0, 1.0}, std::array{0.0, 0.0, 10.0, 10.0}), "agent:a", 0).has_value()) << "a's own, a claim beside its span";
+        expect(!book.claim(on(std::nullopt, std::array{0.0, 0.0, 10.0, 10.0}), "agent:c", 0).has_value()) << "an area at every moment meets b's span";
+        expect(book.claim(on(std::array{0.0, 1.0}, std::array{20.0, 0.0, 10.0, 10.0}), "agent:b", 0).has_value() == false) << "a holds [0, 2) whole";
+        expect(agent::overlap({.span = std::nullopt, .region = std::array{0.0, 0.0, 10.0, 10.0}}, {.span = std::nullopt, .region = std::array{5.0, 5.0, 1.0, 1.0}}));
+        expect(!agent::overlap({.span = std::nullopt, .region = std::array{0.0, 0.0, 10.0, 10.0}}, {.span = std::nullopt, .region = std::array{10.0, 0.0, 5.0, 5.0}}))
+            << "edge to edge: apart";
+        expect(!agent::read_reach(std::vector{2.0, 1.0}, std::nullopt).has_value() && !agent::read_reach(std::nullopt, std::vector{0.0, 0.0, -1.0, 1.0}).has_value());
+
+        contract::Poster poster;
+        auto claims = std::make_shared<agent::Claims>();
+        const auto now = [] { return 1.0; };
+        agent::SubjectSession holder({&poster}, {.actor = {openas::Kind::agent, "holder", {}}, .claims = claims, .clock = now});
+        agent::SubjectSession writer({&poster}, {.actor = {openas::Kind::agent, "writer", {}}, .claims = claims, .clock = now});
+        const auto done = [](agent::Session& session, std::string_view line) { return asked(session, line).back().contains("\"exitCode\":0"); };
+        // The ground's left half: the house (24…64) is in it, the field (0…160) reaches into it, the sun (112…144) is not.
+        expect(done(holder, R"({"op":"claim","subject":"poster","at":"ground","subtree":true,"region":[0,0,80,96]})"));
+        expect(!done(writer, R"({"op":"poster.set","at":"ground/house","property":"fill","value":"#000000"})")) << "the house is held";
+        expect(!done(writer, R"({"op":"poster.set","at":"ground/field","property":"fill","value":"#000000"})")) << "the field reaches into the half";
+        expect(done(writer, R"({"op":"poster.set","at":"sky/sun","property":"fill","value":"#000000"})"));
+        // The sky's first half second: the sun (shown 0…2) is in it; moving the house's start to 0.25 reaches it too.
+        expect(done(holder, R"({"op":"claim","subject":"poster","at":"sky","subtree":true,"span":[0,0.5]})"));
+        expect(!done(writer, R"({"op":"poster.set","at":"sky/sun","property":"x","value":10})"));
+        const std::string listed = asked(holder, R"({"op":"claim","list":true})").front();
+        expect(listed.contains(R"("part":"poster/sky","property":"","span":[0,0.5])") && listed.contains(R"("region":[0,0,80,96])")) << listed;
+        const std::string wrong = asked(holder, R"({"op":"claim","subject":"poster","at":"sky","span":[1]})").front();
+        expect(wrong.contains("\"code\":\"invalid-argument\"") && wrong.contains("a span is [start, end]")) << wrong;
+    };
+
+    "assets: the poster's patterns, the shapes filled with each, and each pattern's picture"_test = [] {
+        contract::Poster poster;
+        agent::SubjectSession session({&poster});
+        const std::string listed = asked(session, R"({"op":"assets","subject":"poster"})").front();
+        expect(listed.contains(R"("id":"brick","kind":"pattern")") && listed.contains(R"("license":"CC0-1.0")") && listed.contains(R"("used_by":["ground/house"])")) << listed;
+        expect(asked(session, R"({"op":"assets","subject":"poster","at":"sky"})").front().contains(R"("assets":[])")) << "nothing in the sky uses one";
+        const std::string picture = asked(session, R"({"op":"preview","subject":"poster","asset":"brick","bytes":false})").front();
+        expect(picture.contains(R"("width":16,"height":16)")) << picture;
+        expect(asked(session, R"({"op":"poster.set","at":"ground/house","property":"pattern","value":null})").back().contains("\"exitCode\":0"));
+        expect(asked(session, R"({"op":"assets","subject":"poster"})").front().contains(R"("used_by":[])")) << "a pattern no shape uses any longer";
     };
 }};

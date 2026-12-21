@@ -1,5 +1,7 @@
 // The suite's sample domain: a poster of shapes on layers (meng.agent.cts's Poster). Its state is its one source,
-// `poster.json`, read whole and written in one canonical form; every facet of meng.agent.design@1 is answered from it.
+// `poster.json`, read whole and written in one canonical form; every facet of meng.agent.design@1 is answered from it:
+// its assets are patterns (two colours in a check) that shapes are filled with, and a write reaches the shape's span
+// of time and its box.
 module meng.agent.cts;
 
 import std;
@@ -17,6 +19,14 @@ struct Shape {
     double x = 0, y = 0, w = 16, h = 16;
     std::string fill = "#808080";
     double start = 0, length = 1;
+    std::string pattern;  // an asset's id: filled with its check in place of `fill` ("" none)
+};
+// A pattern: two colours in a check of `cell` units, with where it came from and its licence.
+struct Pattern {
+    std::string id;
+    std::array<std::string, 2> colors{"#ffffff", "#000000"};
+    double cell = 4;
+    std::string origin, license;
 };
 struct Layer {
     std::string id;
@@ -25,6 +35,7 @@ struct Layer {
 };
 struct Poster::State {
     double width = 160, height = 96, duration = 2;
+    std::vector<Pattern> patterns;
     std::vector<Layer> layers;
 };
 
@@ -34,17 +45,30 @@ using State = Poster::State;
 
 std::string number(double value) { return std::format("{}", value); }
 
-// The canonical text: members in one order, numbers in their shortest form, a shape a line.
+// The canonical text: members in one order, numbers in their shortest form, a pattern and a shape a line; patterns
+// and a shape's `pattern` only where there are any.
 std::string write(const State& state) {
-    std::string out = std::format("{{\"width\":{},\"height\":{},\"duration\":{},\"layers\":[\n", number(state.width), number(state.height), number(state.duration));
+    std::string out = std::format("{{\"width\":{},\"height\":{},\"duration\":{},", number(state.width), number(state.height), number(state.duration));
+    if (!state.patterns.empty()) {
+        out += "\"patterns\":[\n";
+        for (std::size_t index = 0; index < state.patterns.size(); ++index) {
+            const Pattern& pattern = state.patterns[index];
+            out += std::format("{{\"id\":{},\"colors\":[{},{}],\"cell\":{},\"origin\":{},\"license\":{}}}{}\n", json_text(pattern.id), json_text(pattern.colors[0]),
+                               json_text(pattern.colors[1]), number(pattern.cell), json_text(pattern.origin), json_text(pattern.license),
+                               index + 1 < state.patterns.size() ? "," : "");
+        }
+        out += "],";
+    }
+    out += "\"layers\":[\n";
     for (std::size_t index = 0; index < state.layers.size(); ++index) {
         const Layer& layer = state.layers[index];
         out += std::format("{{\"id\":{},\"visible\":{},\"shapes\":[\n", json_text(layer.id), layer.visible);
         for (std::size_t at = 0; at < layer.shapes.size(); ++at) {
             const Shape& shape = layer.shapes[at];
-            out += std::format("{{\"id\":{},\"kind\":{},\"x\":{},\"y\":{},\"w\":{},\"h\":{},\"fill\":{},\"start\":{},\"length\":{}}}{}\n", json_text(shape.id),
+            out += std::format("{{\"id\":{},\"kind\":{},\"x\":{},\"y\":{},\"w\":{},\"h\":{},\"fill\":{},\"start\":{},\"length\":{}{}}}{}\n", json_text(shape.id),
                                json_text(shape.kind), number(shape.x), number(shape.y), number(shape.w), number(shape.h), json_text(shape.fill), number(shape.start),
-                               number(shape.length), at + 1 < layer.shapes.size() ? "," : "");
+                               number(shape.length), shape.pattern.empty() ? std::string() : std::format(",\"pattern\":{}", json_text(shape.pattern)),
+                               at + 1 < layer.shapes.size() ? "," : "");
         }
         out += std::format("]}}{}\n", index + 1 < state.layers.size() ? "," : "");
     }
@@ -64,6 +88,12 @@ bool color(std::string_view text) {
 std::optional<std::string> wrong(const State& state) {
     if (!(state.width > 0 && state.height > 0 && state.width <= 4096 && state.height <= 4096)) return "the size is 1 … 4096 a side";
     if (!(state.duration >= 0)) return "the duration is not negative";
+    std::set<std::string> patterns;
+    for (const Pattern& pattern : state.patterns) {
+        if (!word(pattern.id) || !patterns.insert(pattern.id).second) return std::format("a pattern's id is a word, once: `{}`", pattern.id);
+        if (!color(pattern.colors[0]) || !color(pattern.colors[1])) return std::format("`{}`: its colours are #rrggbb or #rrggbbaa", pattern.id);
+        if (!(pattern.cell > 0 && pattern.cell <= 1024)) return std::format("`{}`: its cell is above 0, at most 1024", pattern.id);
+    }
     std::set<std::string> ids;
     for (const Layer& layer : state.layers) {
         if (!word(layer.id) || !ids.insert(layer.id).second) return std::format("a layer's id is a word, once: `{}`", layer.id);
@@ -74,6 +104,7 @@ std::optional<std::string> wrong(const State& state) {
             if (!(shape.w >= 0 && shape.h >= 0)) return std::format("`{}`: its size is not negative", shape.id);
             if (!(shape.start >= 0 && shape.length >= 0)) return std::format("`{}`: its start and length are not negative", shape.id);
             if (!color(shape.fill)) return std::format("`{}`: its fill is #rrggbb or #rrggbbaa", shape.id);
+            if (!shape.pattern.empty() && !patterns.contains(shape.pattern)) return std::format("`{}`: no pattern `{}` is here", shape.id, shape.pattern);
         }
     }
     return std::nullopt;
@@ -88,6 +119,17 @@ std::expected<State, std::string> read(std::string_view text) {
     state.width = root["width"].number().value_or(state.width);
     state.height = root["height"].number().value_or(state.height);
     state.duration = root["duration"].number().value_or(state.duration);
+    for (const auto& item : root["patterns"].items()) {
+        Pattern pattern;
+        pattern.id = item["id"].text().value_or("");
+        const auto colors = item["colors"].items();
+        if (colors.size() != 2) return std::unexpected(std::format("pattern `{}`: `colors` is two colours", pattern.id));
+        pattern.colors = {colors[0].text().value_or(""), colors[1].text().value_or("")};
+        pattern.cell = item["cell"].number().value_or(pattern.cell);
+        pattern.origin = item["origin"].text().value_or("");
+        pattern.license = item["license"].text().value_or("");
+        state.patterns.push_back(std::move(pattern));
+    }
     for (const auto& item : root["layers"].items()) {
         Layer layer{.id = item["id"].text().value_or(""), .visible = item["visible"].boolean().value_or(true), .shapes = {}};
         for (const auto& each : item["shapes"].items()) {
@@ -101,6 +143,7 @@ std::expected<State, std::string> read(std::string_view text) {
             shape.fill = each["fill"].text().value_or(shape.fill);
             shape.start = each["start"].number().value_or(0);
             shape.length = each["length"].number().value_or(shape.length);
+            shape.pattern = each["pattern"].text().value_or("");
             layer.shapes.push_back(std::move(shape));
         }
         state.layers.push_back(std::move(layer));
@@ -111,13 +154,14 @@ std::expected<State, std::string> read(std::string_view text) {
 
 State first_state() {
     State state;
+    state.patterns.push_back({.id = "brick", .colors = {"#c0392b", "#8e2b20"}, .cell = 4, .origin = "drawn by hand for the suite", .license = "CC0-1.0"});
     state.layers.push_back({.id = "sky",
                             .visible = true,
                             .shapes = {{.id = "sun", .kind = "circle", .x = 112, .y = 8, .w = 32, .h = 32, .fill = "#ffcc33", .start = 0, .length = 2}}});
     state.layers.push_back({.id = "ground",
                             .visible = true,
                             .shapes = {{.id = "field", .kind = "rect", .x = 0, .y = 64, .w = 160, .h = 32, .fill = "#2e7d32", .start = 0, .length = 2},
-                                       {.id = "house", .kind = "rect", .x = 24, .y = 40, .w = 40, .h = 32, .fill = "#c0392b", .start = 0.5, .length = 1.5}}});
+                                       {.id = "house", .kind = "rect", .x = 24, .y = 40, .w = 40, .h = 32, .fill = "#c0392b", .start = 0.5, .length = 1.5, .pattern = "brick"}}});
     return state;
 }
 
@@ -137,6 +181,16 @@ Found find(State& state, std::string_view address) {
     return shape == layer->shapes.end() ? Found{} : Found{.layer = &*layer, .shape = &*shape};
 }
 
+// A shape by its address, read only.
+const Shape* shape_at(const State& state, std::string_view address) {
+    const auto slash = address.find('/');
+    if (slash == std::string_view::npos) return nullptr;
+    const auto layer = std::ranges::find(state.layers, address.substr(0, slash), &Layer::id);
+    if (layer == state.layers.end()) return nullptr;
+    const auto shape = std::ranges::find(layer->shapes, address.substr(slash + 1), &Shape::id);
+    return shape == layer->shapes.end() ? nullptr : &*shape;
+}
+
 std::string write_of(std::string_view address, std::string_view property) {
     return std::format(R"({{"op":"poster.set","at":{},"property":{},"value":{{"$value":{{}}}}}})", json_text(address), json_text(property));
 }
@@ -147,6 +201,19 @@ std::array<std::uint8_t, 4> rgba(std::string_view fill) {
 }
 
 bool shown(const Shape& shape, double time) { return time >= shape.start && time < shape.start + shape.length; }
+
+// A pattern's colour at a point: the check's cells counted from (0, 0).
+std::string_view check(const Pattern& pattern, double x, double y) {
+    const auto cell = [&](double at) { return static_cast<std::int64_t>(std::floor(at / pattern.cell)); };
+    return pattern.colors[static_cast<std::size_t>((cell(x) + cell(y)) & 1)];
+}
+
+// The colour a shape gives a point: its pattern's there, or its fill.
+std::string_view paint_at(const State& state, const Shape& shape, double x, double y) {
+    if (!shape.pattern.empty())
+        if (const auto pattern = std::ranges::find(state.patterns, shape.pattern, &Pattern::id); pattern != state.patterns.end()) return check(*pattern, x, y);
+    return shape.fill;
+}
 
 bool covers(const Shape& shape, double x, double y) {
     if (x < shape.x || y < shape.y || x >= shape.x + shape.w || y >= shape.y + shape.h) return false;
@@ -254,6 +321,7 @@ private:
 }  // namespace
 
 Poster::Poster() : state_(std::make_unique<State>(first_state())) {}
+Poster::Poster(std::unique_ptr<State> state) : state_(std::move(state)) {}
 Poster::~Poster() = default;
 
 std::span<const control::CatalogEntry> Poster::operations() const noexcept { return catalog; }
@@ -265,7 +333,7 @@ std::uint64_t Poster::state_hash() const { return mlibs::hash::fnv1a(write(*stat
 std::string Poster::text() const { return write(*state_); }
 
 Facets Poster::facets() const noexcept {
-    return {.sources = true, .operations = true, .structure = true, .properties = true, .preview = true, .time = true, .space = true};
+    return {.sources = true, .operations = true, .structure = true, .properties = true, .preview = true, .time = true, .space = true, .diff = true, .reach = true, .assets = true};
 }
 
 // Made once, holding the state by reference: the texts are the state's.
@@ -326,6 +394,14 @@ std::expected<std::vector<DesignProperty>, std::string> Poster::properties(std::
         {.name = "start", .type = ValueType::duration, .value = number(shape.start), .unit = "s", .minimum = 0.0, .write = write_of(at, "start")},
         {.name = "length", .type = ValueType::duration, .value = number(shape.length), .unit = "s", .minimum = 0.0, .write = write_of(at, "length")},
     };
+    std::string patterns;
+    for (const Pattern& pattern : state_->patterns) patterns += std::format("{}{}", patterns.empty() ? "" : " ", pattern.id);
+    out.push_back({.name = "pattern",
+                   .type = ValueType::choice,
+                   .value = shape.pattern.empty() ? std::string("null") : json_text(shape.pattern),
+                   .values = patterns,
+                   .optional = true,
+                   .write = write_of(at, "pattern")});
     out[4].minimum = 0.0;
     out[5].minimum = 0.0;
     return out;
@@ -351,20 +427,41 @@ std::vector<std::string> Poster::formats() const { return {std::string(rgba8), "
 std::expected<Picture, std::string> Poster::preview(const PreviewAsk& ask) {
     const State& state = *state_;
     const double scale = ask.scale > 0 ? ask.scale : 1;
+    if (!ask.asset.empty()) {
+        // A pattern's picture: four cells a side, RGBA8.
+        const auto pattern = std::ranges::find(state.patterns, ask.asset, &Pattern::id);
+        if (pattern == state.patterns.end()) return std::unexpected(std::format("no pattern `{}` is here (ask `assets`)", ask.asset));
+        const auto side = static_cast<std::uint32_t>(std::max(1.0, std::ceil(pattern->cell * 4 * scale)));
+        Picture picture{.format = std::string(rgba8), .width = side, .height = side, .bytes = {}};
+        picture.bytes.resize(static_cast<std::size_t>(side) * side * 4);
+        for (std::uint32_t row = 0; row < side; ++row)
+            for (std::uint32_t column = 0; column < side; ++column)
+                std::ranges::copy(rgba(check(*pattern, (column + 0.5) / scale, (row + 0.5) / scale)),
+                                  reinterpret_cast<std::uint8_t*>(picture.bytes.data()) + (static_cast<std::size_t>(row) * side + column) * 4);
+        return picture;
+    }
     if (ask.format == "image/svg+xml") {
         std::string out = std::format(R"(<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}" viewBox="0 0 {} {}"><rect width="{}" height="{}" fill="#101418"/>)",
                                       number(state.width * scale), number(state.height * scale), number(state.width), number(state.height), number(state.width),
                                       number(state.height));
+        for (const Pattern& pattern : state.patterns)
+            out += std::format(R"(<pattern id="pattern-{}" patternUnits="userSpaceOnUse" width="{}" height="{}"><rect width="{}" height="{}" fill="{}"/>)"
+                               R"(<rect x="{}" width="{}" height="{}" fill="{}"/><rect y="{}" width="{}" height="{}" fill="{}"/><rect x="{}" y="{}" width="{}" height="{}" fill="{}"/></pattern>)",
+                               pattern.id, number(pattern.cell * 2), number(pattern.cell * 2), number(pattern.cell), number(pattern.cell), pattern.colors[0],
+                               number(pattern.cell), number(pattern.cell), number(pattern.cell), pattern.colors[1], number(pattern.cell), number(pattern.cell),
+                               number(pattern.cell), pattern.colors[1], number(pattern.cell), number(pattern.cell), number(pattern.cell), number(pattern.cell),
+                               pattern.colors[0]);
         for (const Layer& layer : state.layers) {
             if (!layer.visible) continue;
             for (const Shape& shape : layer.shapes) {
                 if (!shown(shape, ask.time)) continue;
+                const std::string fill = shape.pattern.empty() ? shape.fill : std::format("url(#pattern-{})", shape.pattern);
                 if (shape.kind == "rect")
                     out += std::format(R"(<rect id="{}/{}" x="{}" y="{}" width="{}" height="{}" fill="{}"/>)", layer.id, shape.id, number(shape.x), number(shape.y),
-                                       number(shape.w), number(shape.h), shape.fill);
+                                       number(shape.w), number(shape.h), fill);
                 else
                     out += std::format(R"(<ellipse id="{}/{}" cx="{}" cy="{}" rx="{}" ry="{}" fill="{}"/>)", layer.id, shape.id, number(shape.x + shape.w / 2),
-                                       number(shape.y + shape.h / 2), number(shape.w / 2), number(shape.h / 2), shape.fill);
+                                       number(shape.y + shape.h / 2), number(shape.w / 2), number(shape.h / 2), fill);
             }
         }
         const auto width = static_cast<std::uint32_t>(std::ceil(state.width * scale)), height = static_cast<std::uint32_t>(std::ceil(state.height * scale));
@@ -377,8 +474,9 @@ std::expected<Picture, std::string> Poster::preview(const PreviewAsk& ask) {
     constexpr std::array<std::uint8_t, 4> background{0x10, 0x14, 0x18, 0xff};
     for (std::uint32_t row = 0; row < height; ++row)
         for (std::uint32_t column = 0; column < width; ++column) {
-            const auto top = on_top(state, (column + 0.5) / scale, (row + 0.5) / scale, ask.time);
-            const auto colour = top ? rgba(top->second->fill) : background;
+            const double x = (column + 0.5) / scale, y = (row + 0.5) / scale;
+            const auto top = on_top(state, x, y, ask.time);
+            const auto colour = top ? rgba(paint_at(state, *top->second, x, y)) : background;
             std::ranges::copy(colour, reinterpret_cast<std::uint8_t*>(picture.bytes.data()) + (static_cast<std::size_t>(row) * width + column) * 4);
         }
     return picture;
@@ -441,6 +539,10 @@ void Poster::operate(std::string_view operation, const Request& request, Answer&
             } else if (property == "kind" && value.text()) {
                 before = json_text(shape.kind);
                 shape.kind = *value.text();
+                taken = true;
+            } else if (property == "pattern" && (value.text() || value.is_null())) {
+                before = shape.pattern.empty() ? std::string("null") : json_text(shape.pattern);
+                shape.pattern = value.text().value_or("");
                 taken = true;
             }
         }
@@ -516,10 +618,59 @@ void Poster::operate(std::string_view operation, const Request& request, Answer&
     answer.result();
 }
 
+// A write's place: the node and property, and for a shape its span of time and its box — before and after a write
+// of its place, size, start or length.
 std::optional<Design::Place> Poster::place_of(const Request& request) const {
     const auto at = request["at"].text();
     if (!at || request.op == "poster.insert") return std::nullopt;
-    return Place{.address = *at, .property = request["property"].text().value_or("")};
+    Place place{.address = *at, .property = request["property"].text().value_or(""), .reach = {}};
+    if (const Shape* shape = shape_at(*state_, *at)) {
+        Shape after = *shape;
+        if (const auto value = request["value"].number(); value && request.op == "poster.set") {
+            const std::string& property = place.property;
+            if (property == "x") after.x = *value;
+            else if (property == "y") after.y = *value;
+            else if (property == "w") after.w = std::max(0.0, *value);
+            else if (property == "h") after.h = std::max(0.0, *value);
+            else if (property == "start") after.start = std::max(0.0, *value);
+            else if (property == "length") after.length = std::max(0.0, *value);
+        }
+        const double start = std::min(shape->start, after.start), end = std::max(shape->start + shape->length, after.start + after.length);
+        const double left = std::min(shape->x, after.x), top = std::min(shape->y, after.y);
+        const double right = std::max(shape->x + shape->w, after.x + after.w), bottom = std::max(shape->y + shape->h, after.y + after.h);
+        place.reach.span = std::array{start, end};
+        place.reach.region = std::array{left, top, right - left, bottom - top};
+    }
+    return place;
+}
+
+std::expected<std::unique_ptr<Design>, std::string> Poster::version(const std::map<std::string, std::string>& texts) {
+    for (const auto& [path, text] : texts)
+        if (path != "poster.json") return std::unexpected(std::format("a poster's sources are `poster.json` alone, not `{}`", path));
+    const auto given = texts.find("poster.json");
+    auto state = read(given == texts.end() ? write(*state_) : given->second);
+    if (!state) return std::unexpected(std::format("poster.json: {}", state.error()));
+    return std::unique_ptr<Design>(new Poster(std::make_unique<State>(std::move(*state))));
+}
+
+// Its patterns, each with the shapes filled with it.
+std::expected<std::vector<DesignAsset>, std::string> Poster::assets() {
+    std::vector<DesignAsset> out;
+    for (const Pattern& pattern : state_->patterns) {
+        DesignAsset asset{.id = pattern.id,
+                          .kind = "pattern",
+                          .label = std::format("{} ({} and {})", pattern.id, pattern.colors[0], pattern.colors[1]),
+                          .hash = std::format("sha256:{}", mlibs::hash::sha256_hex(std::format("{} {} {}", pattern.colors[0], pattern.colors[1], number(pattern.cell)))),
+                          .origin = pattern.origin,
+                          .license = pattern.license,
+                          .uses = {},
+                          .used_by = {}};
+        for (const Layer& layer : state_->layers)
+            for (const Shape& shape : layer.shapes)
+                if (shape.pattern == pattern.id) asset.used_by.push_back(std::format("{}/{}", layer.id, shape.id));
+        out.push_back(std::move(asset));
+    }
+    return out;
 }
 
 DesignProbe Poster::probe() {

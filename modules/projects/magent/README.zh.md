@@ -26,7 +26,7 @@ meng.agent = { git = "https://github.com/meng-engine/magent", rev = "…" }  # i
 
 ## Agent 面
 
-magent 本身就是这一面：程序的主体（`meng::agent::Subject`）经它的端点被发现、描述和操作，内核自己的请求（`subjects`、`describe`、`find`、`log`）对每个主体同样作答；被设计的主体的侧面（`tree`、`props`、`time`、`preview`、`at`）也一样。契约见 [CONTRACT.md](CONTRACT.md)，详细说明见 [docs/kernel.md](docs/kernel.md)。
+magent 本身就是这一面：程序的主体（`meng::agent::Subject`）经它的端点被发现、描述和操作，内核自己的请求（`subjects`、`describe`、`find`、`log`）对每个主体同样作答；被设计的主体的侧面（`tree`、`props`、`time`、`preview`、`at`、`space`、`diff`、`assets`）也一样，认领可以只占一个节点的一段时间或一块区域（`claim` 的 `span`、`region`）。契约见 [CONTRACT.md](CONTRACT.md)，详细说明见 [docs/kernel.md](docs/kernel.md)。
 
 ## 包
 

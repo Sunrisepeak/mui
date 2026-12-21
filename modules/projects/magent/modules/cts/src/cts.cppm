@@ -101,10 +101,11 @@ struct DesignProbe {
 // Every case against the probe's subject: mtest's conformance cases `<subject>/design.<case>`.
 void declare_design(const DesignProbe& probe, mlibs::cts::Against who = {}, std::source_location at = std::source_location::current());
 
-// The suite's sample domain (the plan's K1): a poster of shapes on layers, each shape shown for a span of time — every
-// facet of meng.agent.design@1 in one small subject, so that a generic editor is developed against it before a real
-// domain joins. Its source is one text, `poster.json`, written in one canonical form (the same state, the same bytes);
-// its catalog writes it: `poster.set`, `poster.insert`, `poster.remove`, `poster.move`.
+// The suite's sample domain (the plan's K1): a poster of shapes on layers, each shape shown for a span of time and
+// filled with a colour or a pattern (its assets) — every facet of meng.agent.design@1 in one small subject, so that a
+// generic editor is developed against it before a real domain joins. Its source is one text, `poster.json`, written in
+// one canonical form (the same state, the same bytes); its catalog writes it: `poster.set`, `poster.insert`,
+// `poster.remove`, `poster.move`. A write to a shape reaches the shape's span and box (claim units).
 class Poster final : public DesignSubject {
 public:
     Poster();                           // its first state: two layers, three shapes
@@ -131,6 +132,8 @@ public:
     [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
     [[nodiscard]] std::expected<std::vector<DesignBox>, std::string> boxes(std::string_view of, double time) override;
     [[nodiscard]] std::optional<Place> place_of(const Request& request) const override;
+    [[nodiscard]] std::expected<std::unique_ptr<Design>, std::string> version(const std::map<std::string, std::string>& texts) override;
+    [[nodiscard]] std::expected<std::vector<DesignAsset>, std::string> assets() override;
 
     // Its source as it is now: `poster.json`'s text.
     [[nodiscard]] std::string text() const;
@@ -140,6 +143,7 @@ public:
     struct State;
 
 private:
+    explicit Poster(std::unique_ptr<State> state);  // another state of it (`version`)
     std::unique_ptr<State> state_;
     std::unique_ptr<Sources> sources_;  // over the state, made when first asked
 };

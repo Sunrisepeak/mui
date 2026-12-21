@@ -162,6 +162,22 @@ Read read_property(Session& session, std::string_view subject, std::string_view 
     return out;
 }
 
+// Its sources' texts as a JSON object by path: what `diff` takes as a state.
+std::string texts_json(Design& design) {
+    std::string out = "{";
+    if (Sources* sources = design.sources())
+        for (const auto& [path, text] : sources->texts()) out += std::format("{}{}:{}", out.size() > 1 ? "," : "", json_text(path), json_text(text));
+    return out + "}";
+}
+
+// A reach as a claim's members, apart from `reach` in time and space: after its stretch, beyond its area.
+std::string apart_from(const Reach& reach) {
+    Reach apart;
+    if (reach.span) apart.span = std::array{(*reach.span)[1] + 1, (*reach.span)[1] + 2};
+    if (reach.region) apart.region = std::array{(*reach.region)[0] + (*reach.region)[2] + 1, (*reach.region)[1] + (*reach.region)[3] + 1, 1.0, 1.0};
+    return reach_members(apart);
+}
+
 std::string texts_of(Design& design) {
     std::string out;
     if (Sources* sources = design.sources())
@@ -445,6 +461,127 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
                                              }
                                      }
                                      check.that(drawn, std::format("the box of `{}`, which drew ({}, {}), holds that pixel", probe.drawn, probe.x, probe.y));
+                                 }},
+                                at);
+            // Another state's texts read as it is: from the texts before a write, the write is what differs, at its
+            // address and property, with the value written; from the texts now, nothing; `to` the same as `from`, nothing.
+            mlibs::cts::declare({.id = "design.diff.changes",
+                                 .contract = of,
+                                 .level = Level::exact,
+                                 .needs = {"diff", "sources", "properties", "operations"},
+                                 .body = [&probe](Check& check) {
+                                     auto subject = probe.make();
+                                     SubjectSession session({subject.get()});
+                                     const std::string name = json_text(subject->name());
+                                     const std::string before = texts_json(*subject);
+                                     const Read property = read_property(session, subject->name(), probe.address, probe.property);
+                                     if (!check.that(property.found && !property.write.empty(), "the property is written by a request")) return;
+                                     const auto request = fill(property.write, {.value = probe.value});
+                                     if (!check.that(request && ask(session, *request).done, "the write is done")) return;
+                                     auto data = parse(ask(session, std::format(R"({{"op":"diff","subject":{},"from":{}}})", name, before)).data);
+                                     if (!check.that(data.has_value(), "`diff` answers")) return;
+                                     auto value = parse(probe.value);
+                                     bool found = false;
+                                     for (const auto& change : data->root()["changes"].items())
+                                         if (change["address"].text() == probe.address && change["property"].text() == probe.property) {
+                                             found = true;
+                                             check.equal(change["change"].text().value_or(""), std::string("changed"), "a value changed");
+                                             check.equal(change["after"].dump(), value ? value->root().dump() : probe.value, "to the value written");
+                                             auto was = parse(property.value);
+                                             check.equal(change["before"].dump(), was ? was->root().dump() : property.value, "from the value it had");
+                                         }
+                                     check.that(found, std::format("the write is a change at `{}`, `{}`", probe.address, probe.property));
+                                     check.that(data->root()["whole"].boolean().value_or(false), "both states read whole");
+                                     auto now = parse(ask(session, std::format(R"({{"op":"diff","subject":{},"from":{}}})", name, texts_json(*subject))).data);
+                                     check.that(now && now->root()["changes"].size() == 0, "from the texts now: nothing differs");
+                                     auto same = parse(ask(session, std::format(R"({{"op":"diff","subject":{},"from":{},"to":{}}})", name, before, before)).data);
+                                     check.that(same && same->root()["changes"].size() == 0, "`to` the same as `from`: nothing differs");
+                                     check.equal(ask(session, std::format(R"({{"op":"diff","subject":{},"from":{{"no such source":"x"}}}})", name)).code,
+                                                 std::string(openas::error_code::invalid_argument), "a state that does not read is refused");
+                                 }},
+                                at);
+            // Claim units: a write reaches a stretch of its node's time or an area of it; another's claim on the same node
+            // and property elsewhere in time and space stands beside it and lets the write through; one where it reaches
+            // holds it.
+            mlibs::cts::declare({.id = "design.reach.claims",
+                                 .contract = of,
+                                 .level = Level::exact,
+                                 .needs = {"reach", "properties", "operations"},
+                                 .body = [&probe](Check& check) {
+                                     auto subject = probe.make();
+                                     auto book = std::make_shared<Claims>();
+                                     const auto clock = [] { return 10.0; };
+                                     SubjectSession holder({subject.get()}, {.actor = {openas::Kind::agent, "holder", {}}, .claims = book, .clock = clock});
+                                     SubjectSession writer({subject.get()}, {.actor = {openas::Kind::agent, "writer", {}}, .claims = book, .clock = clock});
+                                     const std::string name = json_text(subject->name());
+                                     const Read property = read_property(writer, subject->name(), probe.address, probe.property);
+                                     if (!check.that(property.found && !property.write.empty(), "the property is written by a request")) return;
+                                     const auto forth = fill(property.write, {.value = probe.value});
+                                     const auto back = fill(property.write, {.value = property.value});
+                                     if (!check.that(forth && back, "its write takes the values")) return;
+                                     const auto place_of = [&](const std::string& line) -> std::optional<Design::Place> {
+                                         auto parsed = parse_request(line);
+                                         return parsed ? subject->place_of(*parsed) : std::nullopt;
+                                     };
+                                     const auto first = place_of(*forth);
+                                     if (!check.that(first && (first->reach.span || first->reach.region), "the write reaches a stretch of time or an area")) return;
+                                     const std::string claim = std::format(R"({{"op":"claim","subject":{},"at":{},"property":{})", name, json_text(first->address), json_text(first->property));
+                                     check.that(ask(holder, std::format("{}{}}}", claim, apart_from(first->reach))).done, "a claim elsewhere in time and space is taken");
+                                     check.that(ask(writer, *forth).done, "it does not hold the write");
+                                     const auto second = place_of(*back);
+                                     if (!check.that(second.has_value(), "the write back has a place")) return;
+                                     check.that(ask(holder, std::format("{}{}}}", claim, reach_members(second->reach))).done, "a claim where the write reaches is taken beside it");
+                                     check.equal(ask(writer, *back).code, std::string(openas::error_code::refused), "it holds the write");
+                                     check.equal(ask(writer, std::format("{}{}}}", claim, reach_members(second->reach))).code, std::string(openas::error_code::refused),
+                                                 "and another's claim on the same stretch and area waits");
+                                 }},
+                                at);
+            // The assets it holds or uses (none is an answer too): each named once; each use a node of its structure;
+            // `at` and `id` pick among them; an asset's picture where it draws pictures.
+            mlibs::cts::declare({.id = "design.assets.references", .contract = of, .level = Level::semantic, .needs = {"assets", "structure"}, .body = [&probe](Check& check) {
+                                     auto subject = probe.make();
+                                     SubjectSession session({subject.get()});
+                                     const std::string name = json_text(subject->name());
+                                     const Walked walked = walk(session, subject->name());
+                                     auto data = parse(ask(session, std::format(R"({{"op":"assets","subject":{}}})", name)).data);
+                                     if (!check.that(data.has_value(), "`assets` answers")) return;
+                                     std::set<std::string> ids;
+                                     std::string used, user;
+                                     for (const auto& asset : data->root()["assets"].items()) {
+                                         const std::string id = asset["id"].text().value_or("");
+                                         check.that(!id.empty() && ids.insert(id).second, std::format("the asset `{}` is named once", id));
+                                         check.that(!asset["kind"].text().value_or("").empty(), std::format("`{}` has a kind", id));
+                                         if (const auto hash = asset["hash"].text()) check.that(hash->starts_with("sha256:") && hash->size() == 71, std::format("`{}`'s hash is a sha256", id));
+                                         for (const auto& address : asset["used_by"].items()) {
+                                             check.that(std::ranges::contains(walked.addresses, address.text().value_or("")),
+                                                        std::format("`{}` is used by `{}`, a node", id, address.text().value_or("")));
+                                             if (used.empty()) used = id, user = address.text().value_or("");
+                                         }
+                                     }
+                                     // None held or used (a design without any yet): the answer's shape alone is checked.
+                                     check.equal(ask(session, std::format(R"({{"op":"assets","subject":{},"id":"no such asset"}})", name)).code, std::string(openas::error_code::not_found),
+                                                 "an id it has not is not found");
+                                     if (ids.empty()) return;
+                                     const std::string first = *ids.begin();
+                                     auto one = parse(ask(session, std::format(R"({{"op":"assets","subject":{},"id":{}}})", name, json_text(first))).data);
+                                     check.that(one && one->root()["assets"].size() == 1, "`id` names one");
+                                     if (!user.empty()) {
+                                         auto under = parse(ask(session, std::format(R"({{"op":"assets","subject":{},"at":{}}})", name, json_text(user))).data);
+                                         bool listed = false;
+                                         if (under)
+                                             for (const auto& asset : under->root()["assets"].items()) {
+                                                 listed = listed || asset["id"].text() == used;
+                                                 check.that(std::ranges::any_of(asset["used_by"].items(), [&](const mlibs::json::Node& address) {
+                                                                return within(address.text().value_or(""), user);
+                                                            }),
+                                                            "`at`: those used at or under the node alone");
+                                             }
+                                         check.that(listed, std::format("`at` `{}`: `{}`, which it uses", user, used));
+                                     }
+                                     if (subject->facets().preview) {
+                                         auto picture = parse(ask(session, std::format(R"({{"op":"preview","subject":{},"asset":{},"bytes":false}})", name, json_text(first))).data);
+                                         check.that(picture && picture->root()["size"].integer().value_or(0) > 0, std::format("`{}` is drawn as a picture", first));
+                                     }
                                  }},
                                 at);
             mlibs::cts::declare({.id = "design.read.decided", .contract = of, .level = Level::semantic, .needs = {"structure"}, .body = [&probe](Check& check) {

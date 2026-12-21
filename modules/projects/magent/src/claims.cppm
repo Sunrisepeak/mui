@@ -2,13 +2,31 @@
 // any domain). A part is addressed by a path of words ("main/settings/notifications" in an interface,
 // "materials/wood" or "laws/burns" in a definition of matter): the part itself, one property of it, or it and
 // everything inside it. Claims stand together unless they meet; one that meets another's waits. A claim is a
-// lease: it ends unless renewed. What a claim keeps others from doing — and that a person is never held — is
-// the subject's to enforce where its operations are decided; this is the book.
+// lease: it ends unless renewed. A claim may hold a part's stretch of time or area alone (its reach, the plan
+// 2026-12-21's MK1): two on the same part stand together when their reaches do not overlap — two agents on one track,
+// one before a moment and one after it; two on one layer, one on each half. What a claim keeps others from doing —
+// and that a person is never held — is the subject's to enforce where its operations are decided; this is the book.
 export module meng.agent:claims;
 
 import std;
 
 export namespace meng::agent {
+
+// How far within a part a claim holds or a write reaches: a stretch of its time and an area of its space, each in the
+// part's own units. None of either: all of it.
+struct Reach {
+    std::optional<std::array<double, 2>> span;    // seconds [start, end); start = end: one moment
+    std::optional<std::array<double, 4>> region;  // x, y, width, height; a width or height of 0: a line or a point
+    [[nodiscard]] bool operator==(const Reach& other) const noexcept { return span == other.span && region == other.region; }
+};
+// Whether two reaches share a moment and a point: spans when both have one, regions when both have one (a moment or a
+// point inside the other's, or on its start edge, is shared; a stretch's end is not).
+[[nodiscard]] bool overlap(const Reach& one, const Reach& other) noexcept;
+// A reach read from a request's `span` ([start, end]) and `region` ([x, y, width, height]): none where it has neither.
+// Error: one given that is not finite numbers of that count, a span that ends before it starts, a negative size.
+[[nodiscard]] std::expected<Reach, std::string> read_reach(std::optional<std::vector<double>> span, std::optional<std::vector<double>> region);
+// The reach as JSON members after a comma (`,"span":[…],"region":[…]`), or nothing.
+[[nodiscard]] std::string reach_members(const Reach& reach);
 
 struct Claim {
     std::string part;             // the part's path
@@ -18,6 +36,7 @@ struct Claim {
     std::string intent;           // what it is doing there, as it said
     double      since = 0, until = 0;  // the lease, in seconds of the owner's clock
     double      first = 0;             // when it was first taken: renewals keep it
+    Reach       reach;                 // a stretch of its time or an area alone; none: all of it
 };
 
 // What a claim asks for: the part, what for, and how long (renewed by asking again).
@@ -27,6 +46,7 @@ struct ClaimRequest {
     bool        subtree = false;
     std::string intent;
     double      seconds = 30;
+    Reach       reach;
 };
 
 // `inner` is `outer` or inside it, by path ("main/a" holds "main/a/b", not "main/ab").
@@ -42,21 +62,22 @@ public:
     static constexpr double gesture_seconds = 2;
 
     // The part for `actor`, from `now` for the seconds asked (1 … 600). Two claims meet when they name the same
-    // part (itself, or the same property), or one's subtree holds the other's part. The same actor asking for
-    // the same part again renews it (and says its intent anew). Error: the claim in the way — or, for a renewal
+    // part (itself, or the same property), or one's subtree holds the other's part, and their reaches overlap. The
+    // same actor asking for the same part and reach again renews it (and says its intent anew); another reach of it
+    // is a claim beside. Error: the claim in the way — or, for a renewal
     // past `renew_limit` while another waits, the one waiting (its intent "waiting"), the claim let go.
     // Whoever is refused waits for the part for the seconds it asked.
     std::expected<Claim, Claim> claim(const ClaimRequest& request, std::string_view actor, double now);
-    // Lets go of the part as `actor` holds it — or as anyone does, when `anyones` (a person's word). Whether
-    // one was held.
+    // Lets go of the part as `actor` holds it, every reach of it — or as anyone does, when `anyones` (a person's
+    // word). Whether one was held.
     bool release(std::string_view part, std::string_view property, std::string_view actor, bool anyones = false);
     // Every claim let go: a person took over.
     void clear() noexcept { held_.clear(); }
     // The claims that hold at `now`, oldest first.
     [[nodiscard]] std::vector<Claim> held(double now) const;
     // The claim another than `actor` holds over a part at `now` — on the part itself or a property of it, or a
-    // subtree around it — if one.
-    [[nodiscard]] std::optional<Claim> over(std::string_view part, std::string_view actor, double now) const;
+    // subtree around it — where it overlaps `reach`, if one.
+    [[nodiscard]] std::optional<Claim> over(std::string_view part, std::string_view actor, double now, const Reach& reach = {}) const;
     [[nodiscard]] bool empty() const noexcept { return held_.empty(); }
 
     // Who waits for a part at `now` (refused, still within the seconds they asked), oldest first.

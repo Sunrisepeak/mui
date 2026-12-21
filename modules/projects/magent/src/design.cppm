@@ -11,6 +11,9 @@
 //   → {"op":"time","subject":"poster"}                             its length, markers, and when each timed node runs
 //   → {"op":"preview","subject":"poster","time":0.5}               a moment as a picture: a format and its bytes
 //   → {"op":"at","subject":"poster","x":120,"y":40,"time":0.5}     the node that drew a pixel, then those bearing on it
+//   → {"op":"space","subject":"poster","time":0.5}                 where each node is drawn, and what moves and sizes it
+//   → {"op":"diff","subject":"poster","from":{"poster.json":"…"}}   what differs from another state, by address
+//   → {"op":"assets","subject":"poster"}                           the assets it holds or uses, and where each is used
 // A subject of several documents draws and times one at a time: `at` names it for `time` and `preview`, `of` for `at`.
 //
 // A picture is a format and bytes, so the kernel knows no renderer (its closure stays the standard library's); what
@@ -18,6 +21,7 @@
 export module meng.agent:design;
 
 import std;
+import :claims;
 import :envelope;
 import :history;
 
@@ -36,6 +40,9 @@ struct Facets {
     bool preview = false;     // a moment as a picture, and what drew a pixel of it
     bool time = false;        // its length, markers, and when each timed node runs
     bool space = false;       // where each node is drawn at a moment, and the properties that place and size it
+    bool diff = false;        // another state of its sources read as it is (`version`): what differs, by address
+    bool reach = false;       // its writes' places name the stretch of time and the area they reach (claim units)
+    bool assets = false;      // the assets it holds or uses, and the nodes that use each
 };
 // Its facets' names, in the order above ("sources", "operations", …).
 [[nodiscard]] std::vector<std::string_view> facet_names(const Facets& facets);
@@ -125,6 +132,7 @@ struct DesignBox {
 
 struct PreviewAsk {
     std::string at;      // the node drawn (a document of several); empty: the subject's own picture
+    std::string asset;   // an asset's picture (a thumbnail; `assets`) in place of a node's
     double time = 0;     // seconds
     std::string format;  // one of `formats()`; empty: its first
     double scale = 1;    // pixels a unit of the subject's own
@@ -137,6 +145,41 @@ struct Picture {
     std::string bytes;
 };
 
+// A state of a design as its structure and properties read it (the `diff` facet's two sides; D-349): every node by
+// its address, with its kind, its parent and its place among its siblings, and its properties' values (JSON).
+struct DesignState {
+    struct Node {
+        std::string kind, parent;
+        std::size_t index = 0;
+        std::map<std::string, std::string> values;
+    };
+    std::map<std::string, Node> nodes;
+    bool whole = true;  // false: larger than was read
+};
+
+// What differs between two states at one address: a node added or removed (`before`, `after` its kind), its kind
+// changed, moved (`before`, `after` where: {"parent":…,"index":…}) — into another parent, or out of the order of
+// the siblings it kept (the fewest that account for the new order) —, or a property's value changed (`before`,
+// `after` as JSON, "null" where it had none). In the order of the addresses, then of the properties.
+struct DesignChange {
+    enum class Kind : std::uint8_t { added, removed, retyped, moved, changed };
+    std::string address;
+    Kind kind = Kind::changed;
+    std::string property, before, after;
+};
+
+// An asset a design holds or uses (the `assets` facet; the design 2026-12-20 §15): its stable id — what a reference
+// names, so that a reference outlives a move of its file —, its kind, its content's hash, where it came from, its
+// licence, the assets it is made from or refers to, and the nodes of this design that use it.
+struct DesignAsset {
+    std::string id, kind, label;
+    std::string hash;     // "sha256:<hex>" of its content; empty: not known here
+    std::string origin;   // where it came from, a line a person reads; empty: not known here
+    std::string license;  // its licence (SPDX); empty: not known here
+    std::vector<std::string> uses;     // the assets it is made from or refers to, by id
+    std::vector<std::string> used_by;  // this design's nodes that use it, by address
+};
+
 // What a designed subject answers beside its catalog. Each facet's functions are asked only when `facets()` says it
 // has the facet; the defaults say it has not. Asked at the owner's safe point, as operations are.
 class Design {
@@ -147,9 +190,12 @@ public:
     [[nodiscard]] virtual Sources* sources() noexcept { return nullptr; }
     // The place a request of its catalog writes — a node's address and a property ("" the node whole) — or none
     // (not a write of one place): what the kernel holds claims against (the design 2026-12-20 §13.2). Only the
-    // domain knows its requests' shape (`at`, `node`, …).
+    // domain knows its requests' shape (`at`, `node`, …). With the `reach` facet, the stretch of time and the area of
+    // the node it reaches (a key's moment, a clip's span before and after it moves; a box before and after): claims on
+    // other stretches and areas of the node stand beside it.
     struct Place {
         std::string address, property;
+        Reach reach;
     };
     [[nodiscard]] virtual std::optional<Place> place_of(const Request& request) const {
         (void)request;
@@ -172,7 +218,19 @@ public:
     [[nodiscard]] virtual std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time);
     // `space`: the nodes a document (`of`) draws at a moment, each with its box and how a move and a resize are written.
     [[nodiscard]] virtual std::expected<std::vector<DesignBox>, std::string> boxes(std::string_view of, double time);
+    // `diff`: the design as other texts of its sources make it (each path its sources have; one not given as it is
+    // now), read only — a state of its history, another branch, a proposal. Error: a text that does not read, and where.
+    [[nodiscard]] virtual std::expected<std::unique_ptr<Design>, std::string> version(const std::map<std::string, std::string>& texts);
+    // `assets`: those it holds or uses, in its own order.
+    [[nodiscard]] virtual std::expected<std::vector<DesignAsset>, std::string> assets();
 };
+
+// A design's nodes under `at` ("" all of them), depth first, at most `most`. Error: it has no structure, or no node
+// is at `at`.
+[[nodiscard]] std::expected<DesignState, std::string> read_state(Design& design, std::string_view at = {}, std::size_t most = 100000);
+// What differs from `before` to `after`, found from the two states alone: the same for every domain.
+[[nodiscard]] std::vector<DesignChange> diff(const DesignState& before, const DesignState& after);
+[[nodiscard]] std::string_view change_name(DesignChange::Kind kind) noexcept;
 
 // A request with a value put in its place: each `{"$value":{}}` in `request` replaced by `value` (JSON text), each
 // `{"$parent":{}}`, `{"$address":{}}` and `{"$index":{}}` by those given. What an editor sends after an edit. Error:

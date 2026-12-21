@@ -7,6 +7,7 @@ import hanim.studio;
 import meng.agent.cts;
 import mcpplibs.mtest;
 import mcpplibs.os;
+import mlibs.hash;
 
 using namespace mcpplibs::mtest;
 namespace agent = meng::agent;
@@ -183,6 +184,37 @@ static UTest cases{"studio.design", [] {
         expect(asked(session, R"({"op":"document.move","node":"bounce/program/0","into":"bounce/program","index":7})").back().contains("\"exitCode\":0"));
         expect(asked(session, R"({"op":"document.remove","node":"bounce/program/6"})").back().contains("\"exitCode\":0"));
         expect(read_text(directory / "bounce.animation.xdef.json") == before) << "in, to the end, and out: as it was";
+    };
+
+    "diff: the documents' state before an insertion and a fill against now, by address"_test = [] {
+        const auto directory = fresh("bounce");
+        studio::Documents documents(directory);
+        agent::SubjectSession session({&documents});
+        const std::string before = std::format(R"({{"bounce.animation.xdef.json":{}}})", agent::json_text(read_text(directory / "bounce.animation.xdef.json")));
+        expect(asked(session, R"({"op":"document.insert","node":"bounce/program","index":0,"value":{"do":"wait","duration":0.25}})").back().contains("\"exitCode\":0"));
+        expect(asked(session, R"({"op":"document.set","node":"bounce/objects/ball","property":"fill","value":"#3366ff"})").back().contains("\"exitCode\":0"));
+        const std::string answer = asked(session, std::format(R"({{"op":"diff","subject":"document","from":{}}})", before)).front();
+        expect(answer.contains(R"("address":"bounce/objects/ball","change":"changed","property":"fill")") && answer.contains(R"("after":"#3366ff")")) << answer;
+        expect(answer.contains(R"("change":"added")") && answer.contains(R"("whole":true)")) << "the step inserted, the steps after it by their places: " << answer;
+        const std::string bad = asked(session, R"({"op":"diff","subject":"document","from":{"bounce.animation.xdef.json":"{"}})").front();
+        expect(bad.contains("\"code\":\"invalid-argument\"")) << bad;
+    };
+
+    "assets: the files the documents name beside them, by name, content and the world nodes naming them"_test = [] {
+        const auto directory = fresh("bounce");
+        const std::string_view scene = R"({"version": 1, "size": [64, 64], "world": {"camera": {"at": [0, 1, 3], "look": [0, 0, 0], "fov": 45}, "light": [0, -1, 0],
+  "nodes": [{"id": "model", "mesh": {"gltf": "model.glb"}}, {"id": "copy", "mesh": {"gltf": "model.glb"}, "at": [1, 0, 0]}, {"id": "box", "mesh": {"box": [1, 1, 1]}}]},
+  "objects": [], "program": {"do": "sequence", "items": []}}
+)";
+        (void)mcpplibs::os::fs::write_atomic(directory / "scene.animation.xdef.json", scene);
+        (void)mcpplibs::os::fs::write_atomic(directory / "model.glb", std::string_view("glTF bytes as a file holds them"));
+        studio::Documents documents(directory);
+        agent::SubjectSession session({&documents});
+        const std::string listed = asked(session, R"({"op":"assets","subject":"document"})").front();
+        const std::string hash = "sha256:" + mlibs::hash::sha256_hex("glTF bytes as a file holds them");
+        expect(listed.contains(std::format(R"({{"id":"model.glb","kind":"scene","label":"model.glb","hash":"{}")", hash))) << listed;
+        expect(listed.contains(R"("used_by":["scene/world/model","scene/world/copy"])")) << "both nodes, the box not: " << listed;
+        expect(asked(session, R"({"op":"assets","subject":"document","at":"bounce"})").front().contains(R"("assets":[])")) << "the bounce names none";
     };
 
     "the time of a document is its steps' spans; a pixel names its object and the steps moving it"_test = [] {

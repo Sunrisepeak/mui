@@ -11,11 +11,19 @@ inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_asset
     {"id", "string", "", false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_asset_import{{
-    {"file", "path", "the file: PNG, WebP or JPEG for an image; OpenType (.otf, .ttf) for a font", false},
+    {"file", "path", "the file: PNG, WebP or JPEG for an image; OpenType (.otf, .ttf) for a font; SVG for a drawing; Lottie (.json) for an animation; glTF (.glb, or a .gltf holding its buffers) for a scene", false},
     {"license", "string", "its licence, an SPDX identifier (CC0-1.0, OFL-1.1, LicenseRef-…)", false},
     {"id", "string", "its id: letters, digits, '-' and '_' (none: the file's name without its extension)", true},
     {"author", "string", "who made it", true},
     {"settings", "json", "the importer's settings, kept with the origin (none: {})", true},
+}};
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_settings{{
+    {"id", "string", "", false},
+    {"settings", "json", "an image's `max_side` (its longer side at most, halved until within); `platforms`: each platform's (desktop, web, mobile) `max_side` and `format` (png, webp) for an image", false},
+}};
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_derive{{
+    {"id", "string", "", false},
+    {"platform", "string", "", false, "desktop web mobile"},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_asset_set{{
     {"id", "string", "", false},
@@ -44,6 +52,12 @@ inline constexpr std::array<std::string_view, 1> examples_asset_get{{
 inline constexpr std::array<std::string_view, 1> examples_asset_import{{
     "{\"op\":\"asset.import\",\"file\":\"art/logo.png\",\"license\":\"CC0-1.0\",\"author\":\"the studio\"}",
 }};
+inline constexpr std::array<std::string_view, 1> examples_asset_settings{{
+    "{\"op\":\"asset.settings\",\"id\":\"logo\",\"settings\":{\"max_side\":1024,\"platforms\":{\"mobile\":{\"max_side\":256}}}}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_asset_derive{{
+    "{\"op\":\"asset.derive\",\"id\":\"logo\",\"platform\":\"web\"}",
+}};
 inline constexpr std::array<std::string_view, 1> examples_asset_set{{
     "{\"op\":\"asset.set\",\"id\":\"logo\",\"property\":\"author\",\"value\":\"the studio\"}",
 }};
@@ -57,11 +71,13 @@ inline constexpr std::array<std::string_view, 1> examples_asset_references{{
     "{\"op\":\"asset.references\",\"id\":\"logo\"}",
 }};
 
-// A project's assets: images and fonts imported into their working form (PNG, OpenType), each described by `asset@1` — its identity, its content's hash, where it came from, its licence and author, whether a person has looked at it — with the content kept once, by its hash, beside the history.
-inline constexpr std::array<meng::agent::control::CatalogEntry, 8> catalog{{
+// A project's assets: images, fonts, drawings, animations and scenes imported into their working form (PNG, OpenType, SVG, Lottie, glTF), each described by `asset@1` — its identity, its content's hash, where it came from, its licence and author, whether a person has looked at it — with the content kept once, by its hash, beside the history.
+inline constexpr std::array<meng::agent::control::CatalogEntry, 10> catalog{{
     {{"asset.list", openas::Effect::read, false}, "The project's assets: each one's id, kind, content hash, licence and whether a person has reviewed it", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_asset_list},
     {{"asset.get", openas::Effect::read, false}, "An asset's description (`asset@1`): its identity, content, origin, licence, rights and review", parameters_asset_get, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_asset_get},
-    {{"asset.import", openas::Effect::reversible, false}, "Import a file as an asset in its working form — an image as PNG, a font as OpenType — its origin and licence recorded; the same file with the same settings gives the same asset", parameters_asset_import, "json", meng::agent::control::Cost::bounded, "asset.remove of the answer's `id`", false, false, false, examples_asset_import},
+    {{"asset.import", openas::Effect::reversible, false}, "Import a file as an asset in its working form — an image as PNG, a font as OpenType, an SVG drawing, a Lottie animation, a glTF scene — its origin and licence recorded, what the format's owner did not take listed in its facts; the same file with the same settings gives the same asset", parameters_asset_import, "json", meng::agent::control::Cost::bounded, "asset.remove of the answer's `id`", false, false, false, examples_asset_import},
+    {{"asset.settings", openas::Effect::reversible, false}, "Change an imported asset's settings: it is imported again from the file it came from, kept beside the store, and its working form and facts follow", parameters_asset_settings, "json", meng::agent::control::Cost::bounded, "the answer's `undo`: the settings before", false, false, false, examples_asset_settings},
+    {{"asset.derive", openas::Effect::read, false}, "An asset made into a platform's form (desktop, web, mobile): a product outside the history, made once for the same block, platform, settings and deriver and found again after; an image is WebP on the Web, at the size its settings say", parameters_asset_derive, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_asset_derive},
     {{"asset.set", openas::Effect::reversible, false}, "Set what a person says of an asset: its licence, author, rights or label", parameters_asset_set, "json", meng::agent::control::Cost::instant, "the answer's `undo`", false, false, false, examples_asset_set},
     {{"asset.review", openas::Effect::reversible, false}, "Mark an asset reviewed (an agent's or a generator's work looked at), or not: a person's to say, an agent's request is refused", parameters_asset_review, "json", meng::agent::control::Cost::instant, "the answer's `undo`", false, false, false, examples_asset_review},
     {{"asset.remove", openas::Effect::reversible, false}, "Take an asset's description out of the project; its content stays in the store", parameters_asset_remove, "json", meng::agent::control::Cost::instant, "asset.put of the description it answers", false, false, false, examples_asset_remove},
@@ -77,17 +93,17 @@ inline constexpr std::array<std::string_view, 3> steps_import_an_image{{
 inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{{
     {"import-an-image", "Import an image with its licence, read its description back, and see that it is not reviewed yet", steps_import_an_image, "An import answers the description and `undo`. The same file with the same settings gives the same content hash and the same description, wherever it is imported."},
 }};
-inline constexpr meng::agent::control::Guide guide{"A project's assets: images and fonts imported into their working form (PNG, OpenType), each described by `asset@1` — its identity, its content's hash, where it came from, its licence and author, whether a person has looked at it — with the content kept once, by its hash, beside the history.", guide_tasks};
+inline constexpr meng::agent::control::Guide guide{"A project's assets: images, fonts, drawings, animations and scenes imported into their working form (PNG, OpenType, SVG, Lottie, glTF), each described by `asset@1` — its identity, its content's hash, where it came from, its licence and author, whether a person has looked at it — with the content kept once, by its hash, beside the history.", guide_tasks};
 }  // namespace mstudio::assets::catalog
 
 // The listing (asset.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::assets::catalog::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "5435\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "7213\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "asset",
-  "doc": "A project's assets: images and fonts imported into their working form (PNG, OpenType), each described by `asset@1` — its identity, its content's hash, where it came from, its licence and author, whether a person has looked at it — with the content kept once, by its hash, beside the history.",
+  "doc": "A project's assets: images, fonts, drawings, animations and scenes imported into their working form (PNG, OpenType, SVG, Lottie, glTF), each described by `asset@1` — its identity, its content's hash, where it came from, its licence and author, whether a person has looked at it — with the content kept once, by its hash, beside the history.",
   "tools": [
     {"name": "asset.list", "description": "The project's assets: each one's id, kind, content hash, licence and whether a person has reviewed it", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"asset.list"}],
@@ -95,9 +111,15 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "5435\0" "" R"lis
     {"name": "asset.get", "description": "An asset's description (`asset@1`): its identity, content, origin, licence, rights and review", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"asset.get","id":"logo"}],
      "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
-    {"name": "asset.import", "description": "Import a file as an asset in its working form — an image as PNG, a font as OpenType — its origin and licence recorded; the same file with the same settings gives the same asset", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "asset.remove of the answer's `id`", "undoable": false, "cancellable": false, "result": "json",
+    {"name": "asset.import", "description": "Import a file as an asset in its working form — an image as PNG, a font as OpenType, an SVG drawing, a Lottie animation, a glTF scene — its origin and licence recorded, what the format's owner did not take listed in its facts; the same file with the same settings gives the same asset", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "asset.remove of the answer's `id`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"asset.import","file":"art/logo.png","license":"CC0-1.0","author":"the studio"}],
-     "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path: the file: PNG, WebP or JPEG for an image; OpenType (.otf, .ttf) for a font"}, "license": {"type": "string", "description": "its licence, an SPDX identifier (CC0-1.0, OFL-1.1, LicenseRef-…)"}, "id": {"type": "string", "description": "its id: letters, digits, '-' and '_' (none: the file's name without its extension)"}, "author": {"type": "string", "description": "who made it"}, "settings": {"description": "the importer's settings, kept with the origin (none: {})"}}, "required": ["file", "license"]}},
+     "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path: the file: PNG, WebP or JPEG for an image; OpenType (.otf, .ttf) for a font; SVG for a drawing; Lottie (.json) for an animation; glTF (.glb, or a .gltf holding its buffers) for a scene"}, "license": {"type": "string", "description": "its licence, an SPDX identifier (CC0-1.0, OFL-1.1, LicenseRef-…)"}, "id": {"type": "string", "description": "its id: letters, digits, '-' and '_' (none: the file's name without its extension)"}, "author": {"type": "string", "description": "who made it"}, "settings": {"description": "the importer's settings, kept with the origin (none: {})"}}, "required": ["file", "license"]}},
+    {"name": "asset.settings", "description": "Change an imported asset's settings: it is imported again from the file it came from, kept beside the store, and its working form and facts follow", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "the answer's `undo`: the settings before", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"asset.settings","id":"logo","settings":{"max_side":1024,"platforms":{"mobile":{"max_side":256}}}}],
+     "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "settings": {"description": "an image's `max_side` (its longer side at most, halved until within); `platforms`: each platform's (desktop, web, mobile) `max_side` and `format` (png, webp) for an image"}}, "required": ["id", "settings"]}},
+    {"name": "asset.derive", "description": "An asset made into a platform's form (desktop, web, mobile): a product outside the history, made once for the same block, platform, settings and deriver and found again after; an image is WebP on the Web, at the size its settings say", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"asset.derive","id":"logo","platform":"web"}],
+     "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "platform": {"type": "string", "enum": ["desktop", "web", "mobile"]}}, "required": ["id", "platform"]}},
     {"name": "asset.set", "description": "Set what a person says of an asset: its licence, author, rights or label", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"asset.set","id":"logo","property":"author","value":"the studio"}],
      "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "property": {"type": "string", "enum": ["license", "author", "rights", "label"]}, "value": {"type": "string"}}, "required": ["id", "property", "value"]}},
@@ -126,5 +148,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "5435\0" "" R"lis
 }  // namespace mstudio::assets::catalog::carried
 
 export namespace mstudio::assets::catalog {
-inline constexpr std::string_view listing{carried::listing + 22, 5435};
+inline constexpr std::string_view listing{carried::listing + 22, 7213};
 }  // namespace mstudio::assets::catalog

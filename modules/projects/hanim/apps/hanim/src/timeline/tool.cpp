@@ -357,7 +357,23 @@ std::optional<meng::agent::Design::Place> Timelines::place_of(const Request& req
     if (!track || !clip) return Place{.address = stem, .property = {}};
     const std::string kind = request["edit"].text().value_or("");
     const std::string property = kind == "move" ? "at" : kind == "trim" ? "length" : kind == "keys" ? "keys." + request["property"].text().value_or("") : "";
-    return Place{.address = std::format("{}/{}/{}", stem, *track, *clip), .property = property};
+    Place place{.address = std::format("{}/{}/{}", stem, *track, *clip), .property = property, .reach = {}};
+    // Its reach: the clip's stretch of the timeline, before the edit and after it (a move keeps the length; a trim
+    // names both), so claims on other stretches of the same track stand beside it.
+    if (auto opened = open(file_of(request["file"].text().value_or(""))); opened && *track >= 0 && *clip >= 0) {
+        const auto& tracks = opened->timeline.tracks;
+        const auto on = static_cast<std::size_t>(*track), at = static_cast<std::size_t>(*clip);
+        if (on < tracks.size() && at < tracks[on].clips.size()) {
+            const tl::Clip& item = tracks[on].clips[at];
+            double start = mlibs::time::to_seconds(item.at), end = mlibs::time::to_seconds(item.end());
+            if (const auto moved = request["at_seconds"].number(); moved && std::isfinite(*moved) && (kind == "move" || kind == "trim")) {
+                const double length = kind == "trim" ? request["length_seconds"].number().value_or(end - start) : end - start;
+                if (std::isfinite(length) && length >= 0) start = std::min(start, *moved), end = std::max(end, *moved + length);
+            }
+            place.reach.span = std::array{start, end};
+        }
+    }
+    return place;
 }
 
 namespace {

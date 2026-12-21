@@ -22,6 +22,7 @@ namespace mlibs::image {
   [[nodiscard]] View view(const Image& img) noexcept;
   void premultiply(Image& img);
   void unpremultiply(Image& img);
+  [[nodiscard]] Image reduced(const View& pixels, int longest);
   struct PngOptions {
     bool sixteen_bit = false;
   };

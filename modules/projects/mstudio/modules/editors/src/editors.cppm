@@ -24,24 +24,6 @@ import openas;
 
 export namespace mstudio::editors {
 
-// A designed domain's state as its facets answer it — each node by its address, its kind and its properties'
-// values (JSON) — read in the process at the owner's safe point, as a picture is (Studio::picture).
-struct Snapshot {
-    struct Node {
-        std::string kind;
-        std::map<std::string, std::string> values;
-    };
-    std::map<std::string, Node> nodes;
-};
-// What differs between two states at one address: a node added or removed, its kind changed, or a property's value
-// changed (`before` and `after` as JSON, "null" where it had none). In the order of the addresses, then properties.
-struct Difference {
-    enum class Kind : std::uint8_t { added, removed, retyped, changed };
-    std::string address;
-    Kind kind = Kind::changed;
-    std::string property, before, after;
-};
-[[nodiscard]] std::vector<Difference> differences(const Snapshot& before, const Snapshot& after);
 
 // A moment of a document in vectors, where its domain can give them: drawn by the window's own renderer on its device,
 // no picture read back (D-184). Its display list is at the document's own size and valid until the domain is asked again.
@@ -89,12 +71,13 @@ public:
     [[nodiscard]] std::map<std::string, std::string> sources();
     // The designed subject the editors open: the first of the domains that is designed ("" none).
     [[nodiscard]] std::string domain() const;
-    // The designed domain's state now (its structure and properties). Error: no domain here has a structure.
-    [[nodiscard]] std::expected<Snapshot, std::string> snapshot();
+    // The designed domain's state now (its structure and properties, meng.agent's `read_state`). Error: no domain here
+    // has a structure.
+    [[nodiscard]] std::expected<meng::agent::DesignState, std::string> snapshot();
     // The state the history compares with: now. Until marked, the state when the history first asked.
     void mark();
-    // What differs between the state marked and now, by address (the history's differences).
-    [[nodiscard]] std::vector<Difference> since_mark();
+    // What differs between the state marked and now, by address (meng.agent's `diff`, what the facet `diff` answers).
+    [[nodiscard]] std::vector<meng::agent::DesignChange> since_mark();
     // Keyed properties written back as the person (the editor `keys`, a plugin view's `studio.keys`): `rows` as a dope
     // sheet or a curve editor hands them out ({ id, keys: [{ at, value, ease? }] } on the document's time), `places` the
     // rows as they were read, each saying where it is written ({ id, at: the node, property, offset: where the node's

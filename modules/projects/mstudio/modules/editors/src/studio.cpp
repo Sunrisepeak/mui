@@ -51,7 +51,7 @@ struct Studio::Impl {
     };
     std::map<std::string, Shown, std::less<>> images;
     // The state the history compares with.
-    std::optional<Snapshot> marked;
+    std::optional<meng::agent::DesignState> marked;
     // The domains that draw their moments in vectors, by subject.
     std::map<std::string, Drawer, std::less<>> drawers;
     // The window's runtime (attach), and each plugin view shown: by area, the plugin, its file, the code it was read
@@ -183,33 +183,11 @@ std::string Studio::domain() const {
     return subject ? std::string(subject->name()) : std::string();
 }
 
-std::expected<Snapshot, std::string> Studio::snapshot() {
+std::expected<meng::agent::DesignState, std::string> Studio::snapshot() {
     meng::agent::Subject* subject = impl_->designed();
     meng::agent::Design* design = subject ? subject->design() : nullptr;
     if (!design || !design->facets().structure) return std::unexpected(std::string("no domain here has a structure"));
-    const bool properties = design->facets().properties;
-    // Depth first from the top; a tree larger than this is read no further (a state is compared as far as it goes).
-    constexpr std::size_t most = 100000;
-    Snapshot out;
-    std::vector<std::string> pending{""};
-    while (!pending.empty() && out.nodes.size() < most) {
-        const std::string at = std::move(pending.back());
-        pending.pop_back();
-        auto children = design->children(at);
-        if (!children) {
-            if (at.empty()) return std::unexpected(children.error());
-            continue;
-        }
-        for (meng::agent::DesignNode& node : *children) {
-            Snapshot::Node one{.kind = std::move(node.kind), .values = {}};
-            if (properties)
-                if (auto values = design->properties(node.address))
-                    for (meng::agent::DesignProperty& property : *values) one.values.emplace(std::move(property.name), std::move(property.value));
-            if (node.children > 0) pending.push_back(node.address);
-            out.nodes.insert_or_assign(std::move(node.address), std::move(one));
-        }
-    }
-    return out;
+    return meng::agent::read_state(*design);
 }
 
 void Studio::draws(std::string_view subject, Drawer drawer) { impl_->drawers.insert_or_assign(std::string(subject), std::move(drawer)); }
@@ -226,47 +204,14 @@ void Studio::mark() {
     if (auto now = snapshot()) impl_->marked = std::move(*now);
 }
 
-std::vector<Difference> Studio::since_mark() {
+std::vector<meng::agent::DesignChange> Studio::since_mark() {
     auto now = snapshot();
     if (!now) return {};
     if (!impl_->marked) {
         impl_->marked = std::move(*now);
         return {};
     }
-    return differences(*impl_->marked, *now);
-}
-
-std::vector<Difference> differences(const Snapshot& before, const Snapshot& after) {
-    std::vector<Difference> out;
-    auto old = before.nodes.begin();
-    auto now = after.nodes.begin();
-    // Both maps in address order: one pass, as a merge.
-    while (old != before.nodes.end() || now != after.nodes.end()) {
-        if (now == after.nodes.end() || (old != before.nodes.end() && old->first < now->first)) {
-            out.push_back({.address = old->first, .kind = Difference::Kind::removed, .property = {}, .before = old->second.kind, .after = {}});
-            ++old;
-            continue;
-        }
-        if (old == before.nodes.end() || now->first < old->first) {
-            out.push_back({.address = now->first, .kind = Difference::Kind::added, .property = {}, .before = {}, .after = now->second.kind});
-            ++now;
-            continue;
-        }
-        if (old->second.kind != now->second.kind)
-            out.push_back({.address = now->first, .kind = Difference::Kind::retyped, .property = {}, .before = old->second.kind, .after = now->second.kind});
-        std::set<std::string> names;
-        for (const auto& [name, value] : old->second.values) names.insert(name);
-        for (const auto& [name, value] : now->second.values) names.insert(name);
-        for (const std::string& name : names) {
-            const auto was = old->second.values.find(name);
-            const auto is = now->second.values.find(name);
-            const std::string from = was == old->second.values.end() ? "null" : was->second, to = is == now->second.values.end() ? "null" : is->second;
-            if (from != to) out.push_back({.address = now->first, .kind = Difference::Kind::changed, .property = name, .before = from, .after = to});
-        }
-        ++old;
-        ++now;
-    }
-    return out;
+    return meng::agent::diff(*impl_->marked, *now);
 }
 
 void Studio::share(const Governance& governance) {

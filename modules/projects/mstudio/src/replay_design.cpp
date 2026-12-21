@@ -157,7 +157,11 @@ void ReplayDesign::operate(std::string_view operation, const meng::agent::Reques
         if (*step < *to) std::rotate(steps.begin() + static_cast<std::ptrdiff_t>(*step - 1), steps.begin() + static_cast<std::ptrdiff_t>(*step), steps.begin() + static_cast<std::ptrdiff_t>(*to));
         else if (*step > *to) std::rotate(steps.begin() + static_cast<std::ptrdiff_t>(*to - 1), steps.begin() + static_cast<std::ptrdiff_t>(*step - 1), steps.begin() + static_cast<std::ptrdiff_t>(*step));
         if (!written()) return;
-        answer.changed(std::to_string(*to), "", "moved", std::to_string(*step));
+        // Each step whose place changed, as a move to its new address (what follows a node there follows it).
+        for (std::size_t index = std::min(*step, *to); index <= std::max(*step, *to); ++index) {
+            const std::size_t after = index == *step ? *to : *step < *to ? index - 1 : index + 1;
+            answer.changed(std::to_string(index), "", "move", json_text(std::to_string(after)));
+        }
         answer.undo(std::format(R"({{"op":"replay.move","step":{},"to":{}}})", *to, *step));
         answer.data(std::format(R"({{"step":{},"to":{},"caption":{}}})", *step, *to, json_text(steps[*to - 1].caption)));
         return answer.result();
@@ -177,7 +181,9 @@ void ReplayDesign::operate(std::string_view operation, const meng::agent::Reques
         for (std::size_t index = *step; index <= through; ++index) cut += (cut.empty() ? "" : ",") + step_json(steps[index - 1]);
         steps.erase(steps.begin() + static_cast<std::ptrdiff_t>(*step - 1), steps.begin() + static_cast<std::ptrdiff_t>(through));
         if (!written()) return;
-        for (std::size_t index = *step; index <= through; ++index) answer.changed(std::to_string(index), "", "removed");
+        for (std::size_t index = *step; index <= through; ++index) answer.changed(std::to_string(index), "", "remove");
+        for (std::size_t index = through + 1; index <= count; ++index)
+            answer.changed(std::to_string(index), "", "move", json_text(std::to_string(index - (through - *step + 1))));
         answer.undo(std::format(R"({{"op":"replay.put","at":{},"step":[{}]}})", *step, cut));
         answer.data(std::format(R"({{"cut":{},"steps":{}}})", through - *step + 1, steps.size()));
         return answer.result();
@@ -202,7 +208,8 @@ void ReplayDesign::operate(std::string_view operation, const meng::agent::Reques
         const std::size_t added = put.size();
         steps.insert(steps.begin() + static_cast<std::ptrdiff_t>(*at - 1), std::make_move_iterator(put.begin()), std::make_move_iterator(put.end()));
         if (!written()) return;
-        for (std::size_t index = *at; index < *at + added; ++index) answer.changed(std::to_string(index), "", "added");
+        for (std::size_t index = *at; index <= count; ++index) answer.changed(std::to_string(index), "", "move", json_text(std::to_string(index + added)));
+        for (std::size_t index = *at; index < *at + added; ++index) answer.changed(std::to_string(index), "", "insert");
         answer.undo(std::format(R"({{"op":"replay.cut","step":{},"through":{}}})", *at, *at + added - 1));
         answer.data(std::format(R"({{"put":{},"steps":{}}})", added, steps.size()));
         return answer.result();

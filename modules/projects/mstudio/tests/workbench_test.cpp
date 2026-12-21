@@ -125,6 +125,31 @@ static UTest cases{"mstudio.workbench", [] {
         expect(!last.done && last.error.contains("last area")) << last.error;
     };
 
+    "an area in a window of its own and back: its id, editor and state the same; each taken back byte for byte"_test = [] {
+        Desk desk;
+        expect(fatal(desk.ask(R"({"op":"workbench.area.state","area":"outline","state":{"scroll":40}})").done));
+        std::string said;
+        expect(desk.takes_back(R"({"op":"workbench.area.detach","area":"outline"})", &said)) << said;
+        const Desk::Reply detached = desk.ask(R"({"op":"workbench.area.detach","area":"outline","title":"Outline"})");
+        expect(fatal(detached.done)) << detached.error;
+        expect(detached.data.contains(R"("window":"window-outline")")) << detached.data;
+        const mstudio::Layout& layout = desk.workbench->layout();
+        expect(fatal(layout.windows.size() == 2));
+        expect(layout.windows[1].title == "Outline" && layout.windows[1].root.kind == mstudio::LayoutNode::Kind::area && layout.windows[1].root.area.id == "outline");
+        expect(layout.windows[1].root.area.state.contains("40")) << "its state with it";
+        expect(!std::ranges::contains(ids(mstudio::Layout{.home = {}, .windows = {layout.windows.front()}, .canvas = {}}), std::string("outline")));
+        // Once alone in a window, detached again is refused; the main window's last area is kept.
+        expect(desk.ask(R"({"op":"workbench.area.detach","area":"outline"})").error.contains("alone in its window"));
+        // Back beside the properties, in the main window: the window gone, the same area.
+        expect(desk.takes_back(R"({"op":"workbench.area.dock","area":"outline","beside":"properties","side":"bottom"})", &said)) << said;
+        expect(fatal(desk.ask(R"({"op":"workbench.area.dock","area":"outline","beside":"properties","side":"bottom"})").done));
+        expect(desk.workbench->layout().windows.size() == 1);
+        const mstudio::Area* back = mstudio::find_area(const_cast<mstudio::Layout&>(desk.workbench->layout()), "outline");
+        expect(fatal(back != nullptr));
+        expect(back->editor == "outline" && back->state.contains("40"));
+        expect(desk.ask(R"({"op":"workbench.area.dock","area":"outline"})").error.contains("main window"));
+    };
+
     "a card and an area are one editor placed two ways: expanded and collapsed, its state kept"_test = [] {
         Desk bench;
         expect(bench.ask(R"({"op":"workbench.area.state","area":"preview","state":{"time":1.5}})").done);

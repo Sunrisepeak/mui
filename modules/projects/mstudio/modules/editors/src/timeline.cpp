@@ -25,14 +25,6 @@ std::string document_of(const std::string& of, const std::vector<std::string>& s
     return selected.front().substr(0, selected.front().find('/'));
 }
 
-// An area's state with its `time` set (the other members kept).
-std::string with_time(std::string_view state, double time) {
-    std::string out = "{";
-    if (auto parsed = mlibs::json::Document::parse(state.empty() ? std::string_view("{}") : state, "state"); parsed && parsed->root().is_object())
-        for (const auto& [key, value] : parsed->root().members())
-            if (key != "time") out += std::format("{}:{},", mlibs::json::quote(key), value.dump());
-    return out + std::format("\"time\":{}}}", time);
-}
 
 // The moment the previews of a document show: the first one's.
 double moment_of(const Layout& layout, std::string_view document) {
@@ -45,6 +37,15 @@ double moment_of(const Layout& layout, std::string_view document) {
 float share(double part, double whole) { return whole > 0 ? static_cast<float>(std::clamp(part / whole, 0.0, 1.0) * 100.0) : 0.0f; }
 
 }  // namespace
+
+// An area's state with its `time` set (the other members kept).
+std::string with_time(std::string_view state, double time) {
+    std::string out = "{";
+    if (auto parsed = mlibs::json::Document::parse(state.empty() ? std::string_view("{}") : state, "state"); parsed && parsed->root().is_object())
+        for (const auto& [key, value] : parsed->root().members())
+            if (key != "time") out += std::format("{}:{},", mlibs::json::quote(key), value.dump());
+    return out + std::format("\"time\":{}}}", time);
+}
 
 omui::Element timeline(Studio& studio, const Area& area) {
     const std::string area_id = area.id, of = area.of;

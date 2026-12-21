@@ -1280,6 +1280,7 @@ namespace omui {
       std::shared_ptr<meng::agent::Claims> claims;
       std::shared_ptr<meng::agent::Approvals> approvals;
       std::shared_ptr<meng::agent::control::Levels> levels;
+      std::shared_ptr<meng::agent::Annotations> annotations;
       std::function<std::vector<meng::agent::Subject*>(std::string_view operation)> wake;
     };
     [[nodiscard]] KernelBooks& kernel_books() noexcept;

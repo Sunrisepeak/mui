@@ -149,6 +149,11 @@ namespace omui {
     std::string read;
     std::string expect;
   };
+  class Windows {
+    virtual ~Windows() = default;
+    virtual std::expected<Runtime*, std::string> open(std::string_view id, std::string_view title) = 0;
+    virtual void close(std::string_view id) = 0;
+  };
   struct AppSpec {
     std::string id = "openmui-app";
     std::string title = "openmui";
@@ -163,6 +168,7 @@ namespace omui {
     std::function<std::expected<std::string, std::string>(const std::filesystem::path&)> effect_data;
     std::function<void(Runtime&)> setup;
     std::function<void(Runtime&)> teardown;
+    std::function<void(Windows&)> windows;
     std::function<bool()> ready;
     std::string source_language = "en";
     std::filesystem::path messages;

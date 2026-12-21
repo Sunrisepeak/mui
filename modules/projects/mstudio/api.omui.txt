@@ -18,6 +18,8 @@ namespace mstudio::catalog {
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_area_close{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_area_switch{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_area_move{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_area_detach{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_area_dock{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_area_show{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workbench_area_state{…};
   inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_workbench_canvas_place{…};
@@ -45,6 +47,8 @@ namespace mstudio::catalog {
   inline constexpr std::array<std::string_view, 1> examples_workbench_area_close{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_area_switch{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_area_move{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_area_detach{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_area_dock{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_area_show{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_area_state{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_place{…};
@@ -65,7 +69,7 @@ namespace mstudio::catalog {
   inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_disable{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_reload{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_settings_set{…};
-  inline constexpr std::array<meng::agent::control::CatalogEntry, 34> catalog{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 36> catalog{…};
   inline constexpr std::array<std::string_view, 3> steps_lay_out_the_workbench{…};
   inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
   inline constexpr meng::agent::control::Guide guide{…};
@@ -439,6 +443,7 @@ namespace mstudio {
     std::shared_ptr<meng::agent::Claims> claims;
     std::shared_ptr<meng::agent::Facts> facts;
     std::shared_ptr<meng::agent::Changes> changes;
+    std::shared_ptr<meng::agent::Annotations> annotations;
     std::function<double()> clock;
   };
   struct View {

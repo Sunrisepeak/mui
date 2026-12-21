@@ -48,6 +48,26 @@ int shown(const AppSpec& app, const RunOptions& o, const Prepare& prepare) {
     std::optional<mlibs::trace::Span> preparing{std::in_place, "start.application", "app"};  // its setup: its views, its scripts
     const auto kept = prepare(desktop.runtime());
     preparing.reset();
+    // More windows beside the first, where the application asks for them: the desktop's, with this one's options.
+    struct Opener final : Windows {
+        Desktop& desktop;
+        DesktopOptions options;
+        explicit Opener(Desktop& host, DesktopOptions given) : desktop(host), options(std::move(given)) {}
+        std::expected<Runtime*, std::string> open(std::string_view id, std::string_view title) override {
+            WindowOptions window;
+            window.name = std::string(id);
+            window.title = std::string(title);
+            window.size = options.size;
+            auto made = desktop.open_window(std::move(window));
+            if (!made) return std::unexpected(made.error().message);
+            return &(*made)->runtime();
+        }
+        void close(std::string_view id) override {
+            if (DesktopWindow* window = desktop.window(id)) window->close();
+        }
+    };
+    Opener opener(desktop, d);
+    if (app.windows) app.windows(opener);
     if (o.frames) {
         // --frames N: N frames stepped, as a headless run steps them, and as many more as it takes for the first to
         // be shown (within ten seconds); it says when the first was shown (RC3.6: the first frame's time).

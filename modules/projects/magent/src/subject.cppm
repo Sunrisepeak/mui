@@ -59,6 +59,7 @@ import std;
 import openas;
 import meng.agent.control;
 import mlibs.hash;
+import :annotations;
 import :approvals;
 import :changes;
 import :claims;
@@ -170,6 +171,9 @@ struct SessionOptions {
     // Where what changed goes, by address (meng.agent:changes). None: the session keeps a book of its own; a host
     // that gives every session the same one lets each read, and take back, what the others changed.
     std::shared_ptr<Changes> changes;
+    // Remarks on places and their threads (meng.agent:annotations): `annotate`, `annotations`, `resolve`; each batch of
+    // changes published moves, detaches or attaches them. None: the session keeps a book of its own.
+    std::shared_ptr<Annotations> annotations;
     // Who holds which place while working on it (meng.agent:claims), and the clock its leases run on (seconds).
     // None: claims are not held here. A host gives its sessions the same book, so that a person's gesture holds a
     // property against an agent's write (refused, with when to try again) and a person's write takes an agent's
@@ -236,6 +240,7 @@ private:
     [[nodiscard]] std::string through(const Subject& subject, std::string_view operation) const;
     // `changes` and `undo`, the kernel's requests on the book of changes.
     void changes_request(const Request& request, Answer& answer);
+    void annotations_request(const Request& request, Answer& answer);
     void undo_request(const Request& request, Answer& answer);
     // `place`: a node of a world put at a place, turn and size (the facet `world`), written by the requests its
     // placement names, as this participant's, in one transaction.

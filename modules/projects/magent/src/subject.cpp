@@ -235,6 +235,7 @@ std::string with_word(const Request& request, std::string_view name, std::string
 SubjectSession::SubjectSession(std::vector<Subject*> subjects, SessionOptions options) : subjects_(std::move(subjects)), options_(std::move(options)) {
     if (!options_.facts) options_.facts = std::make_shared<Facts>();
     if (!options_.changes) options_.changes = std::make_shared<Changes>();
+    if (!options_.annotations) options_.annotations = std::make_shared<Annotations>();
     last_ = options_.last;
 }
 
@@ -479,6 +480,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         answer.data(std::format(R"({{"reviewed":{}}})", marked));
         return answer.result();
     }
+    if (request.op == "annotate" || request.op == "annotations" || request.op == "resolve") return annotations_request(request, answer);
     if (request.op == "undo") return undo_request(request, answer);
     if (request.op == "place") return place_request(request, answer);
     // `find`: what answers an intent, across the subjects.
@@ -836,7 +838,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     const bool changes = found->operation.effect != openas::Effect::read;
     const std::uint64_t number = changes ? options_.facts->reserve() : 0;
     answer.fact(number);
-    answer.ended([facts = options_.facts, changes, subject, book = options_.changes, noted = answer.noted(), reverting = reverting_, pending = open_,
+    answer.ended([facts = options_.facts, changes, subject, book = options_.changes, annotations = options_.annotations, noted = answer.noted(), reverting = reverting_, pending = open_,
                   fact = Fact{.id = number, .subject = std::string(subject->name()), .operation = decided.op, .effect = found->operation.effect, .actor = decided.actor, .outcome = {},
                               .text = {}, .request = std::string(line), .at = {}, .basis = basis, .seal = seal_}](std::string_view code, std::string_view text) mutable {
         // What it changed, by address: held back in a transaction under way, else published as one batch.
@@ -851,6 +853,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                 std::ranges::move(batch, std::back_inserter(pending->deltas));
                 if (!noted->undo.empty()) pending->undos.push_back(noted->undo);
             } else {
+                if (annotations) annotations->follow(batch);
                 const std::uint64_t published = book->publish(std::move(batch));
                 if (reverting) book->mark_reverting(published);
             }
@@ -987,6 +990,7 @@ void SubjectSession::transaction_request(const Request& request, Answer& answer)
     undo += "]";
     for (Delta& delta : pending->deltas) delta.undo = undo;
     const std::size_t count = pending->deltas.size();
+    options_.annotations->follow(pending->deltas);
     const std::uint64_t batch = options_.changes->publish(std::move(pending->deltas));
     answer.data(std::format(R"({{"committed":{},"batch":{}}})", count, batch));
     answer.result();
@@ -1049,6 +1053,53 @@ void SubjectSession::approvals_request(const Request& request, Answer& answer) {
                             .request = request.document->root().dump(), .at = {}, .basis = approver ? approver->basis : std::string("a person's answer"), .seal = seal_});
     answer.data(json_of(*answered));
     answer.result();
+}
+
+// `annotate`, `annotations`, `resolve`: remarks on places, and their threads. Anyone here annotates and replies; a
+// person's review resolves a thread (or opens it again). What a remark says comes back as data, with its author.
+void SubjectSession::annotations_request(const Request& request, Answer& answer) {
+    Annotations& book = *options_.annotations;
+    const std::string by = openas::format(options_.actor);
+    if (request.op == "annotations") {
+        const std::string subject = request["subject"].text().value_or(""), at = request["at"].text().value_or("");
+        std::string out;
+        for (const Annotation& one : book.read({.subject = subject, .at = at, .open = request["open"].boolean().value_or(false)}))
+            out += (out.empty() ? "" : ",") + json_of(one);
+        answer.data(std::format(R"({{"annotations":[{}]}})", out));
+        return answer.result();
+    }
+    const auto id = request["id"].integer();
+    if (request.op == "resolve") {
+        if (options_.actor.kind != openas::Kind::person)
+            return answer.fail(openas::error_code::refused, "a person's review resolves a thread; an agent replies to it (`annotate` with its `id`)", openas::exit_code::failed);
+        if (!id) return answer.fail(openas::error_code::invalid_argument, "`resolve` names the thread: `id` (as `annotations` lists them)", openas::exit_code::failed);
+        const bool open = request["open"].boolean().value_or(false);
+        if (auto done = book.resolve(static_cast<std::uint64_t>(*id), by, now(), open); !done)
+            return answer.fail(openas::error_code::not_found, done.error(), openas::exit_code::failed, ways({way_out("the threads here", R"({"op":"annotations"})")}));
+        answer.data(std::format(R"({{"id":{},"resolved":{}}})", *id, !open));
+        return answer.result();
+    }
+    const std::string text = request["text"].text().value_or("");
+    if (text.empty()) return answer.fail(openas::error_code::invalid_argument, "an annotation says something: `text`", openas::exit_code::failed);
+    if (id) {
+        if (auto done = book.reply(static_cast<std::uint64_t>(*id), {.by = by, .text = text, .at = now()}); !done)
+            return answer.fail(openas::error_code::not_found, done.error(), openas::exit_code::failed, ways({way_out("the threads here", R"({"op":"annotations"})")}));
+        answer.data(std::format(R"({{"id":{},"replied":true}})", *id));
+        return answer.result();
+    }
+    const std::string subject = request["subject"].text().value_or(""), at = request["at"].text().value_or("");
+    const auto found = std::ranges::find(subjects_, subject, [](const Subject* each) { return each->name(); });
+    if (found == subjects_.end())
+        return answer.fail(openas::error_code::not_found, std::format("no subject `{}` here: an annotation names a subject and an address in it (`at`)", subject), openas::exit_code::failed,
+                           ways({way_out("who is here", R"({"op":"subjects"})")}));
+    // Its place: a node the subject's structure has, where it has one.
+    if (Design* design = (*found)->design(); design && design->facets().structure && !at.empty())
+        if (auto known = design->children(at); !known)
+            return answer.fail(openas::error_code::not_found, std::format("`{}` has no node `{}`: {}", subject, at, known.error()), openas::exit_code::failed,
+                               ways({way_out("its nodes", std::format(R"({{"op":"tree","subject":{}}})", json_text(subject)))}));
+    const std::uint64_t made = book.add(subject, at, request["property"].text().value_or(""), {.by = by, .text = text, .at = now()});
+    answer.data(std::format(R"({{"id":{}}})", made));
+    return answer.result();
 }
 
 void SubjectSession::changes_request(const Request& request, Answer& answer) {

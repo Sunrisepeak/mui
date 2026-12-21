@@ -26,7 +26,7 @@ A subject asked over the protocol and from a command line, the same answer: [hos
 
 ## Agent surface
 
-magent is the surface itself: a program's subjects (`meng::agent::Subject`) are found, described and operated through its endpoint, and the kernel's own requests (`subjects`, `describe`, `find`, `log`) answer for every subject alike; a designed subject's facets (`tree`, `props`, `time`, `preview`, `at`, `space`, `diff`, `assets`) too, and claims on a node's stretch of time or area (`claim` with `span`, `region`). Contract: [CONTRACT.md](CONTRACT.md). In depth: [docs/kernel.md](docs/kernel.md).
+magent is the surface itself: a program's subjects (`meng::agent::Subject`) are found, described and operated through its endpoint, and the kernel's own requests (`subjects`, `describe`, `find`, `log`) answer for every subject alike; a designed subject's facets (`tree`, `props`, `time`, `preview`, `at`, `space`, `diff`, `assets`) too, and claims on a node's stretch of time or area (`claim` with `span`, `region`). Remarks on places and their threads are a book the sessions share (`annotate`, `annotations`, and a person's `resolve`): a remark follows its node as changes move, remove and put it back, and what it says reaches an agent as data with its author, never as guidance. Contract: [CONTRACT.md](CONTRACT.md). In depth: [docs/kernel.md](docs/kernel.md).
 
 ## Packages
 

@@ -327,12 +327,59 @@ omui::Element preview(Studio& studio, const Area& area) {
         }
     };
     auto placed = std::make_shared<Placed>();
-    const auto moment = [&studio, area_id] {
+    // Run mode (the plan 2026-12-21's ED8): the document played on the window's clock from the moment it is at, looped
+    // over its length, the moment a slider of the window shows — what an agent reads of it through the window's
+    // interface, and moves to seek; paused, the moment it stopped at becomes the area's (one request).
+    struct Run {
+        bool playing = false;
+        double from = 0, started = 0, length = 0;
+        omui::Services* services = nullptr;
+        omui::NodeId node{};
+        std::uint64_t timer = 0;
+    };
+    auto run = std::make_shared<Run>();
+    auto clock = omui::signal<double>(0.0);
+    auto playing = omui::signal<bool>(false);
+    const auto stated = [&studio, area_id] {
         const auto& held = studio.states.peek();
         const auto found = held.find(area_id);
         if (found == held.end() || found->second.empty()) return 0.0;
         auto state = mlibs::json::Document::parse(found->second, "state");
         return state ? state->root()["time"].number().value_or(0) : 0.0;
+    };
+    const auto moment = [stated, run, clock] { return run->playing ? clock.peek() : stated(); };
+    // A frame's step of the run: the clock moved, the picture drawn again, the next step asked for while it plays — an
+    // ambient timer, as a caret's blink: the window wakes for it, a run waiting for the window to settle does not.
+    auto tick = std::make_shared<std::function<void()>>();
+    *tick = [run, clock, weak = std::weak_ptr<std::function<void()>>(tick)] {
+        run->timer = 0;
+        if (!run->playing || !run->services) return;
+        const double elapsed = run->services->now().count() - run->started;
+        const double at = run->length > 0 ? std::fmod(run->from + elapsed, run->length) : run->from + elapsed;
+        clock.set(at);
+        if (run->node) run->services->invalidate_paint(run->node);
+        if (auto next = weak.lock()) run->timer = run->services->ambient_after(omui::seconds(1.0 / 60.0), *next);
+    };
+    const auto start = [&studio, of, run, clock, playing, stated, tick](double from) {
+        if (!run->services) return;
+        auto timed = mlibs::json::Document::parse(studio.ask(std::format(R"({{"op":"time","subject":{},"at":{}}})", mlibs::json::quote(studio.domain()), mlibs::json::quote(of))).data,
+                                                  "time");
+        const double length = timed ? timed->root()["duration"].number().value_or(0) : 0;
+        run->length = timed && timed->root()["ends"].boolean().value_or(false) ? length : 0;
+        run->from = from, run->started = run->services->now().count(), run->playing = true;
+        clock.set(from);
+        playing.set(true);
+        if (!run->timer) (*tick)();
+    };
+    const auto stop = [&studio, area_id, run, clock, playing] {
+        if (!run->playing) return;
+        run->playing = false;
+        if (run->timer && run->services) run->services->cancel(run->timer);
+        run->timer = 0;
+        playing.set(false);
+        for (const Area* each : areas_of(studio.workbench().layout()))
+            if (each->id == area_id)
+                (void)studio.ask(std::format(R"({{"op":"workbench.area.state","area":{},"state":{}}})", mlibs::json::quote(area_id), with_time(each->state, clock.peek())));
     };
     // Above the picture, who else is inside what it shows (their selections and claims), when anyone is.
     auto marks = omui::dynamic([&studio, area_id, of] {
@@ -348,7 +395,8 @@ omui::Element preview(Studio& studio, const Area& area) {
          .role = omui::Role::image,
          .label = words("preview.picture", omui::Value{}.set("of", of)),
          .paint =
-             [&studio, area_id, of, placed, moment](omui::PaintContext& context) {
+             [&studio, area_id, of, placed, moment, run](omui::PaintContext& context) {
+                 run->services = &context.services, run->node = context.node;
                  if (!placed->watch.active()) {
                      Placed* held = placed.get();
                      placed->watch = omui::Watch([&studio, held, services = &context.services, node = context.node] {
@@ -425,9 +473,30 @@ omui::Element preview(Studio& studio, const Area& area) {
                  context.stop();
                  return true;
              }});
+    // Run mode's controls: Play or Pause, and the moment it is at (a slider an agent reads and moves).
+    const std::string run_id = "preview." + id_of(area_id) + ".run";
+    auto controls = omui::row(
+        {.id = run_id, .padding = omui::Edges(2, 4), .gap = 6, .align = "center"},
+        {omui::button({.id = run_id + ".play",
+                       .text = omui::derive([playing] { return words(playing.get() ? "preview.pause" : "preview.play"); }),
+                       .variant = omui::ButtonVariant::ghost,
+                       .on_activated = [run, start, stop, stated] {
+                           if (run->playing) stop();
+                           else start(stated());
+                       }}),
+         omui::slider({.id = run_id + ".moment",
+                       .label = words("preview.moment", omui::Value{}.set("of", of)),
+                       .max = 600.0,
+                       .min = 0.0,
+                       .step = 1.0 / 60.0,
+                       .value = omui::derive([clock, playing, stated] { return playing.get() ? clock.get() : stated(); }),
+                       .on_changed = [run, start](double time) {
+                           if (run->playing) start(time);
+                       },
+                       .grow = 1})});
     // The picture, and over it the boxes a person moves by hand.
     return omui::column({.gap = 4, .align = "stretch", .grow = 1},
-                        {std::move(marks), omui::stack({.grow = 1}, {std::move(picture), manipulation(studio, area_id, of)})});
+                        {std::move(marks), std::move(controls), omui::stack({.grow = 1}, {std::move(picture), manipulation(studio, area_id, of)})});
 }
 
 void add_editors(Workbench& workbench) {
@@ -443,6 +512,7 @@ void add_editors(Workbench& workbench) {
     workbench.add_editor({.id = "source", .opens = {"sources"}, .plugin = {}});
     workbench.add_editor({.id = "history", .opens = {"changes"}, .plugin = {}});
     workbench.add_editor({.id = "commits", .opens = {"commits"}, .plugin = {}});
+    workbench.add_editor({.id = "annotations", .opens = {"annotations"}, .plugin = {}});
     workbench.add_editor({.id = "participants", .opens = {"participants"}, .plugin = {}});
     workbench.add_editor({.id = "activity", .opens = {"facts"}, .plugin = {}});
     workbench.add_editor({.id = "assets", .opens = {"asset"}, .plugin = {}});
@@ -464,6 +534,7 @@ EditorView view_of(std::string_view editor) {
     if (editor == "source") return source;
     if (editor == "history") return history;
     if (editor == "commits") return commits;
+    if (editor == "annotations") return annotations;
     if (editor == "participants") return participants;
     if (editor == "activity") return activity;
     // Any other type is a plugin's: its view document, or why there is none.

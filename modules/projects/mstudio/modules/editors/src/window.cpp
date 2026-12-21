@@ -99,6 +99,63 @@ omui::Element status_bar(Studio& studio) {
                                     }})});
 }
 
+omui::Element window_of(Studio& studio, std::string_view window) {
+    return omui::column({.id = std::format("workbench.{}", id_of(window)), .grow = 1, .background = "background"},
+                        {omui::dynamic([&studio, window = std::string(window)] {
+                            (void)studio.layout.get();
+                            omui::languages().track();
+                            const Layout& layout = studio.workbench().layout();
+                            std::vector<omui::Element> out;
+                            const auto found = std::ranges::find(layout.windows, window, &Window::id);
+                            if (found == layout.windows.end()) out.push_back(omui::text({.id = std::format("workbench.{}.empty", id_of(window)), .text = words("window.empty"), .color = "text_muted"}));
+                            else out.push_back(node_view(studio, found->root));
+                            return out;
+                        })});
+}
+
+struct FollowedWindows::Impl {
+    Studio& studio;
+    WindowsHost host;
+    std::vector<std::string> opened;
+    std::optional<omui::Watch> watch;
+    // The host's windows made to be the layout's: those it has opened, those it has not closed.
+    void follow() {
+        const Layout& layout = studio.workbench().layout();
+        std::vector<std::string> wanted;
+        for (std::size_t index = 1; index < layout.windows.size(); ++index) wanted.push_back(layout.windows[index].id);
+        for (const std::string& gone : std::vector<std::string>(opened))
+            if (!std::ranges::contains(wanted, gone)) {
+                if (host.close) host.close(gone);
+                std::erase(opened, gone);
+            }
+        for (std::size_t index = 1; index < layout.windows.size(); ++index) {
+            const Window& window = layout.windows[index];
+            if (std::ranges::contains(opened, window.id) || !host.open) continue;
+            auto made = host.open(window.id, window.title);
+            if (!made || !*made) continue;
+            (*made)->mount("main", window_of(studio, window.id));
+            opened.push_back(window.id);
+        }
+    }
+};
+
+FollowedWindows::FollowedWindows(Studio& studio, WindowsHost host) : impl_(std::make_unique<Impl>(Impl{.studio = studio, .host = std::move(host), .opened = {}, .watch = {}})) {
+    Impl* held = impl_.get();
+    impl_->watch.emplace([held] {
+        (void)held->studio.layout.get();
+        // What opening a window reads (its view mounted) is not what this follows: the layout alone.
+        omui::untracked([held] { held->follow(); });
+    });
+}
+
+FollowedWindows::~FollowedWindows() {
+    impl_->watch.reset();
+    for (const std::string& window : impl_->opened)
+        if (impl_->host.close) impl_->host.close(window);
+}
+
+std::vector<std::string> FollowedWindows::open() const { return impl_->opened; }
+
 omui::Element window(Studio& studio) {
     return omui::column({.id = "workbench", .grow = 1, .background = "background"}, {omui::dynamic([&studio] {
                             (void)studio.layout.get();
@@ -126,6 +183,7 @@ void attach(Studio& studio, omui::Runtime& runtime) {
                                                                                                          : meng::agent::control::Level::edit;
     }
     if (!books.approvals) books.approvals = std::make_shared<meng::agent::Approvals>();
+    if (!books.annotations) books.annotations = std::make_shared<meng::agent::Annotations>();
     // An operation an agent asks that no subject serves yet: the plugins that activate on it (their manifests'
     // `activation.operations`) activated, their subjects served from then on and the request answered by them.
     books.wake = [&studio](std::string_view operation) {
@@ -137,7 +195,7 @@ void attach(Studio& studio, omui::Runtime& runtime) {
         return out;
     };
     const Governance governance{.access = access, .levels = books.levels, .approvals = books.approvals, .claims = books.claims, .facts = books.facts,
-                                .changes = books.changes, .clock = [&runtime] { return runtime.now().count(); }};
+                                .changes = books.changes, .annotations = books.annotations, .clock = [&runtime] { return runtime.now().count(); }};
     studio.workbench().govern(governance);
     studio.share(governance);
     runtime.ambient_after(omui::seconds(0.25), [&studio, &runtime] { follow(studio, runtime); });

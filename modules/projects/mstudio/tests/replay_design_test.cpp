@@ -162,4 +162,19 @@ static UTest cases{"mstudio.replay_design", [] {
         expect(film.done && film.data.contains(R"("frames":40)") && film.data.contains("main.film")) << film.data << film.text;
         expect(filmed.front() == "4/4 · step 4") << "the owner films the replay as edited";
     };
+
+    "an annotation on a step follows it as the steps are reordered and cut"_test = [] {
+        const auto file = written("replay-design-annotated");
+        auto design = mstudio::ReplayDesign::open(file);
+        expect(fatal(design.has_value()));
+        agent::SubjectSession person({design->get()}, {.actor = {openas::Kind::person, "ana", {}}});
+        expect(fatal(ask(person, R"({"op":"annotate","subject":"replay","at":"3","text":"this step first"})").done));
+        expect(ask(person, R"({"op":"replay.move","step":3,"to":1})").done);
+        expect(ask(person, R"({"op":"annotations"})").data.contains(R"("address":"1")")) << "moved with its step";
+        expect(ask(person, R"({"op":"replay.cut","step":1})").done);
+        const std::string detached = ask(person, R"({"op":"annotations"})").data;
+        expect(detached.contains(R"("address":"1")") && detached.contains(R"("detached":true)")) << detached;
+        expect(ask(person, R"({"op":"undo"})").done);
+        expect(ask(person, R"({"op":"annotations"})").data.contains(R"("detached":false)")) << "its step put back: attached again";
+    };
 }};

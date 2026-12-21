@@ -282,7 +282,16 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
     spec.size = {1280, 800};
     spec.view = [&studio] { return editors::window(studio); };
     spec.setup = [&studio](omui::Runtime& runtime) { editors::attach(studio, runtime); };
-    spec.teardown = [&studio](omui::Runtime& runtime) { editors::detach(studio, runtime); };
+    // The layout's other windows (an area detached) on the desktop beside the first, followed while it runs.
+    std::optional<editors::FollowedWindows> followed;
+    spec.windows = [&studio, &followed](omui::Windows& windows) {
+        followed.emplace(studio, editors::WindowsHost{.open = [&windows](std::string_view id, std::string_view title) { return windows.open(id, title); },
+                                                      .close = [&windows](std::string_view id) { windows.close(id); }});
+    };
+    spec.teardown = [&studio, &followed](omui::Runtime& runtime) {
+        followed.reset();
+        editors::detach(studio, runtime);
+    };
     const int code = omui::run(std::move(spec), options);
     out << std::format(R"({{"dir":{},"domain":{},"exit":{}}})", mlibs::json::quote(mcpplibs::os::fs::utf8(std::filesystem::absolute(dir))),
                        mlibs::json::quote(studio.domain()), code)

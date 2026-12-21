@@ -321,6 +321,8 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
     Impl& impl = *impl_;
     const std::string before = strip(write_layout(impl.layout));
     const auto lookup_ways = meng::agent::way_out("the layout, its areas and cards by id", R"({"op":"workbench.layout.get"})");
+    // A request well formed that the layout as it stands does not allow (an area alone in its window detached again).
+    const auto cannot = [&](std::string text) { answer.fail(openas::error_code::failed, text); };
     const auto missing = [&](std::string text) { answer.fail(openas::error_code::not_found, text, openas::exit_code::failed, std::format("[{}]", lookup_ways)); };
     const auto wrong = [&](std::string text) { answer.fail(openas::error_code::invalid_argument, text); };
     // A change of the layout: answered with what it made and the request that puts the layout before back.
@@ -387,6 +389,52 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             beside = areas.front()->id;
         }
         const std::string id = area.id;
+        if (auto placed = arrange::place(impl.layout, beside, std::move(area), *side); !placed) {
+            (void)read_layout(before, "before").transform([&](Layout restored) { impl.layout = std::move(restored); return 0; });
+            return missing(placed.error());
+        }
+        return laid(std::format("\"area\":{}", json_text(id)));
+    }
+    // A window of its own for an area (WB1), and back: the area keeps its id, editor, what it shows and its state, so
+    // what names it — a selection, a claim, an agent's request — names it in either place.
+    if (operation == "workbench.area.detach") {
+        const std::string id = request["area"].text().value_or("");
+        const auto holding = std::ranges::find_if(impl.layout.windows, [&](const Window& window) {
+            return std::ranges::any_of(areas_of(Layout{.home = {}, .windows = {window}, .canvas = {}}), [&](const Area* each) { return each->id == id; });
+        });
+        if (holding == impl.layout.windows.end()) return missing(std::format("no area `{}` is here (ask workbench.layout.get)", id));
+        if (holding != impl.layout.windows.begin() && holding->root.kind == LayoutNode::Kind::area)
+            return cannot(std::format("`{}` is alone in its window already: workbench.area.dock puts it back", id));
+        auto taken = arrange::take(impl.layout, id);
+        if (!taken) return wrong(taken.error());
+        std::string name = request["window"].text().value_or(std::format("window-{}", id));
+        if (std::ranges::any_of(impl.layout.windows, [&](const Window& window) { return window.id == name; }))
+            return cannot(std::format("a window `{}` is here already: name another (`window`)", name));
+        const std::string title = request["title"].text().value_or(taken->of.empty() ? taken->editor : std::format("{} · {}", taken->editor, taken->of));
+        impl.layout.windows.push_back({.id = name, .title = title, .root = arrange::area_node(std::move(*taken))});
+        return laid(std::format("\"area\":{},\"window\":{}", json_text(id), json_text(name)));
+    }
+    if (operation == "workbench.area.dock") {
+        const std::string id = request["area"].text().value_or("");
+        const auto holding = std::ranges::find_if(impl.layout.windows, [&](const Window& window) {
+            return std::ranges::any_of(areas_of(Layout{.home = {}, .windows = {window}, .canvas = {}}), [&](const Area* each) { return each->id == id; });
+        });
+        if (holding == impl.layout.windows.end()) return missing(std::format("no area `{}` is here (ask workbench.layout.get)", id));
+        if (holding == impl.layout.windows.begin()) return cannot(std::format("`{}` is in the main window: workbench.area.detach gives it a window of its own", id));
+        const auto side = arrange::parse_side(request["side"].text().value_or("tab"));
+        if (!side) return wrong("`side` is tab, left, right, top or bottom");
+        Area area;
+        if (holding->root.kind == LayoutNode::Kind::area) {
+            area = std::move(holding->root.area);
+            impl.layout.windows.erase(holding);
+        } else {
+            auto taken = arrange::take(impl.layout, id);
+            if (!taken) return wrong(taken.error());
+            area = std::move(*taken);
+        }
+        std::string beside = request["beside"].text().value_or("");
+        if (beside.empty())
+            if (const auto main_areas = areas_of(Layout{.home = {}, .windows = {impl.layout.windows.front()}, .canvas = {}}); !main_areas.empty()) beside = main_areas.front()->id;
         if (auto placed = arrange::place(impl.layout, beside, std::move(area), *side); !placed) {
             (void)read_layout(before, "before").transform([&](Layout restored) { impl.layout = std::move(restored); return 0; });
             return missing(placed.error());

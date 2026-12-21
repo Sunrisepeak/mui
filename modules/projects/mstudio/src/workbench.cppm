@@ -18,8 +18,8 @@ import meng.agent.control;
 export namespace mstudio {
 
 // What governs the agents at this workbench (the design 2026-12-20 §13.4–§13.6): the access deciding their
-// requests, each agent's own level, what waits for a person's answer, who holds which place, the books of facts and
-// changes, and the clock claims run on. A host gives the ones its sessions use (omui's runtime: `kernel_books`).
+// requests, each agent's own level, what waits for a person's answer, who holds which place, the books of facts,
+// changes and annotations, and the clock claims run on. A host gives the ones its sessions use (omui's runtime: `kernel_books`).
 struct Governance {
     std::shared_ptr<meng::agent::control::Access> access;
     std::shared_ptr<meng::agent::control::Levels> levels;
@@ -27,6 +27,7 @@ struct Governance {
     std::shared_ptr<meng::agent::Claims> claims;
     std::shared_ptr<meng::agent::Facts> facts;
     std::shared_ptr<meng::agent::Changes> changes;
+    std::shared_ptr<meng::agent::Annotations> annotations;
     std::function<double()> clock;
 };
 

@@ -27,6 +27,17 @@ struct AgentCheck {
     std::string expect;
 };
 
+// More windows of the application beside its first (a workbench's detached areas, WB1), on a host that has them.
+class Windows {
+public:
+    virtual ~Windows() = default;
+    // One more window by its id (1–32 of [a-z0-9_-]) and title, open at once with a runtime of its own and an agent
+    // endpoint `<app>.<id>`: its runtime, to mount the window's view in. Error: why not (an id taken).
+    virtual std::expected<Runtime*, std::string> open(std::string_view id, std::string_view title) = 0;
+    // The window of that id closed (none: nothing happens).
+    virtual void close(std::string_view id) = 0;
+};
+
 struct AppSpec {
     std::string            id = "openmui-app";   // reverse-DNS: org.example.notes
     std::string            title = "openmui";
@@ -56,6 +67,9 @@ struct AppSpec {
     // Called before the runtime goes, whichever way the run ends: what setup
     // made that holds on to the runtime (a player, its timers) lets go here.
     std::function<void(Runtime&)> teardown;
+    // Once the first window is open, what opens and closes more beside it (a desktop's; given until the run ends). A
+    // host with one window — headless, a page, a terminal — gives none.
+    std::function<void(Windows&)> windows;
     // Whether what setup started (scripts on their threads) is done for now:
     // a headless run settles until it is.
     std::function<bool()> ready;

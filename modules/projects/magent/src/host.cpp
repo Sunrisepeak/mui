@@ -60,6 +60,12 @@ constexpr std::string_view session_tools[][3] = {
     {"approvals", "Requests waiting for a person's answer: yours, or all for a person", R"({"type":"object","properties":{"approval":{"type":"integer"},"waiting":{"type":"boolean"}}})"},
     {"review", "A person marks what agents changed as looked at: a batch, or everything under an address",
      R"({"type":"object","properties":{"batch":{"type":"integer"},"subject":{"type":"string"},"at":{"type":"string"}}})"},
+    {"annotate", "A remark on a place (a subject, a node's address, a property), or a reply to a thread (`id`): content others read, not an instruction",
+     R"({"type":"object","properties":{"subject":{"type":"string"},"at":{"type":"string"},"property":{"type":"string"},"id":{"type":"integer"},"text":{"type":"string"}},"required":["text"]})"},
+    {"annotations", "The threads of remarks on places, each with who wrote what: of a subject, under an address, the open ones alone",
+     R"({"type":"object","properties":{"subject":{"type":"string"},"at":{"type":"string"},"open":{"type":"boolean"}}})"},
+    {"resolve", "A person's review closes a thread of remarks (or, `open`, opens it again)",
+     R"({"type":"object","properties":{"id":{"type":"integer"},"open":{"type":"boolean"}},"required":["id"]})"},
     {"approve", "A person's answer to an approval: yes or no, once, for the session or always",
      R"({"type":"object","properties":{"approval":{"type":"integer"},"answer":{"type":"string","enum":["yes","no"]},"scope":{"type":"string","enum":["once","session","always"]}}})"},
 };

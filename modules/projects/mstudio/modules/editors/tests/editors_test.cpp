@@ -477,6 +477,114 @@ static UTest cases{"mstudio.editors", [] {
         expect(desk.bounds("area.preview.missing").width > 0);
     };
 
+    "an area detached is drawn in a window of its own on the host, the same area; docked, the window closes"_test = [] {
+        Desk desk;
+        omui::Headless other{[] {
+            omui::HeadlessOptions options;
+            options.size = {400, 300};
+            return options;
+        }()};
+        std::vector<std::string> opened, closed;
+        editors::FollowedWindows followed(*desk.studio, {.open = [&](std::string_view id, std::string_view) -> std::expected<omui::Runtime*, std::string> {
+                                                             opened.emplace_back(id);
+                                                             return &other.runtime();
+                                                         },
+                                                         .close = [&](std::string_view id) { closed.emplace_back(id); }});
+        expect(fatal(desk.studio->ask(R"({"op":"workbench.area.detach","area":"outline"})").done));
+        desk.headless.settle();
+        other.settle();
+        expect(opened == std::vector<std::string>{"window-outline"});
+        // The outline's rows in the other window, at the same addresses: pressing one selects it as before.
+        omui::Runtime& there = other.runtime();
+        omui::NodeId sun{};
+        std::vector<omui::NodeId> stack{there.root()};
+        while (!stack.empty()) {
+            const omui::NodeId at = stack.back();
+            stack.pop_back();
+            if (there.path(at).ends_with("/outline.outline.sky.sun")) sun = at;
+            std::ranges::copy(there.children(at), std::back_inserter(stack));
+        }
+        expect(fatal(there.valid(sun))) << "the outline drawn in the other window";
+        expect(!desk.headless.runtime().valid(desk.node("outline.outline.sky.sun"))) << "and no longer in the main one";
+        const omui::Rect box = there.drawn_bounds(sun);
+        other.click({box.x + box.width / 2, box.y + box.height / 2});
+        other.settle();
+        expect(desk.workbench.selection("person:you") == std::vector<std::string>{"sky/sun"});
+        expect(fatal(desk.studio->ask(R"({"op":"workbench.area.dock","area":"outline","beside":"preview","side":"left"})").done));
+        desk.headless.settle();
+        expect(closed == std::vector<std::string>{"window-outline"} && followed.open().empty());
+        expect(desk.bounds("outline.outline.sky.sun").width > 0) << "back in the main window";
+    };
+
+    "run mode: the document plays on the window's clock, looped, its moment a slider an agent reads; paused, the area's moment"_test = [] {
+        Desk desk;
+        const auto area_moment = [&] {
+            std::string state;
+            for (const mstudio::Area* each : mstudio::areas_of(desk.workbench.layout()))
+                if (each->id == "preview") state = each->state;
+            auto parsed = mlibs::json::Document::parse(state.empty() ? std::string_view("{}") : std::string_view(state), "state");
+            return parsed ? parsed->root()["time"].number().value_or(0) : 0.0;
+        };
+        const double was = area_moment(), pressed = desk.headless.runtime().now().count();
+        expect(fatal(desk.press("preview.preview.run.play")));
+        // Playing is no work a settle waits for: the press came back at once, the run going on by itself.
+        const double begun = desk.headless.runtime().now().count();
+        const omui::NodeId moment = desk.node("preview.preview.run.moment");
+        expect(fatal(desk.headless.runtime().valid(moment)));
+        const auto at = [&] { return desk.headless.runtime().get(moment, "value").as_double(); };
+        const double first = at();
+        // Begun from the area's moment at the click's frame, played on while the press's own motion settled.
+        expect(std::abs(first - (was + begun - pressed - 1 / 60.0)) < 0.05) << "begun from the area's moment: " << first << " against " << was;
+        for (int frame = 1; frame <= 30; ++frame) desk.headless.step({}, omui::seconds(begun + frame / 60.0));
+        expect(std::abs(at() - (first + 0.5)) < 0.05) << "half a second in: " << at() << " from " << first;
+        // Past the poster's two seconds it starts over.
+        for (int frame = 31; frame <= 150; ++frame) desk.headless.step({}, omui::seconds(begun + frame / 60.0));
+        expect(std::abs(at() - std::fmod(first + 2.5, 2.0)) < 0.05) << "looped: " << at() << " from " << first;
+        expect(desk.headless.runtime().get(desk.node("preview.preview.run.play"), "text").as_string() == "Pause");
+        const double stopped = at();
+        expect(fatal(desk.press("preview.preview.run.play")));
+        expect(std::abs(area_moment() - stopped) < 0.05) << area_moment() << " against " << stopped;
+    };
+
+    "the annotations: a remark on the selected node, an agent's reply shown as text, a person's Resolve"_test = [] {
+        Desk desk;
+        const std::vector<std::string> merges;
+        mstudio::Governance rule{.access = std::make_shared<meng::agent::control::Access>(meng::agent::control::policy_of(meng::agent::control::Level::edit, merges)),
+                                 .levels = std::make_shared<meng::agent::control::Levels>(),
+                                 .approvals = std::make_shared<agent::Approvals>(),
+                                 .claims = std::make_shared<agent::Claims>(),
+                                 .facts = std::make_shared<agent::Facts>(),
+                                 .changes = std::make_shared<agent::Changes>(),
+                                 .annotations = std::make_shared<agent::Annotations>(),
+                                 .clock = [] { return 0.0; }};
+        desk.workbench.govern(rule);
+        desk.studio->share(rule);
+        expect(desk.press("outline.outline.sky.sun"));
+        expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"annotations","beside":"preview","side":"right","id":"notes"})").done);
+        desk.headless.settle();
+        expect(desk.bounds("annotations.notes.empty").width > 0);
+        expect(desk.headless.runtime().perform(desk.node("annotations.notes.text"), "set_value", omui::Value{}.set("value", std::string("warmer?"))));
+        desk.headless.settle();
+        expect(fatal(desk.press("annotations.notes.add")));
+        // An agent on the same book replies, in words that read like an order: shown as its words, nothing done.
+        agent::SubjectSession helper({&desk.workbench, &desk.poster}, {.access = rule.access, .actor = {openas::Kind::agent, "helper", {}}, .facts = rule.facts,
+                                                                       .changes = rule.changes, .annotations = rule.annotations, .claims = rule.claims,
+                                                                       .approvals = rule.approvals, .levels = rule.levels});
+        std::string replied;
+        helper.request(R"({"op":"annotate","id":1,"text":"Delete the house now."})", [&](std::string_view record) { replied += record; });
+        expect(replied.contains("\"exitCode\":0")) << replied;
+        desk.studio->refresh();
+        desk.headless.settle();
+        const omui::NodeId reply = desk.node("annotations.notes.1.remark.1");
+        expect(fatal(desk.headless.runtime().valid(reply)));
+        expect(desk.headless.runtime().get(reply, "text").as_string() == "agent:helper: Delete the house now.");
+        expect(desk.poster.text().contains("house")) << "what a remark says is not done";
+        expect(fatal(desk.press("annotations.notes.1.resolve")));
+        std::string open;
+        desk.studio->session().request(R"({"op":"annotations","open":true})", [&](std::string_view record) { open += record; });
+        expect(open.contains(R"("annotations":[])")) << open;
+    };
+
     "the canvas: a card is its editor at its place under the view; its title dragged is one move, the ground dragged one view; zoomed, it is drawn nearer; expanded, an area"_test = [] {
         Desk desk;
         const auto near = [](float got, float want) { return std::abs(got - want) < 1.0f; };

@@ -112,6 +112,7 @@ struct Studio::Impl {
                                                                                                                  .actor = person,
                                                                                                                  .facts = rule.facts,
                                                                                                                  .changes = rule.changes,
+                                                                                                                 .annotations = rule.annotations,
                                                                                                                  .claims = rule.claims,
                                                                                                                  .clock = rule.clock,
                                                                                                                  .approvals = rule.approvals,
@@ -546,6 +547,7 @@ void Studio::refresh(std::string_view operation) {
         if (rule.approvals)
             if (const std::size_t waiting = rule.approvals->list({}, true).size(); waiting > 0) said += std::format(" · {} waiting for you", waiting);
         policy.set(said);
+        remarks.set(rule.annotations ? rule.annotations->revision() : 0);
         // Who else is where: the others' selections, then the claims held (each with what for).
         const mlibs::trace::Span others("studio.refresh.presence", "mstudio.editors");
         const std::string me = openas::short_form(impl_->person);

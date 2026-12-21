@@ -119,6 +119,8 @@ public:
     // Who else is where (the design 2026-12-20, O2): every other participant's selection and every claim held, by
     // address, each actor in the colour of the order it came in. What shows an address marks it (presence_at).
     omui::Signal<std::vector<omui::PresenceMark>> presence = omui::signal<std::vector<omui::PresenceMark>>({});
+    // The book of annotations' revision (0 the workbench governs none): the annotations follow it, whoever wrote.
+    omui::Signal<std::uint64_t> remarks = omui::signal<std::uint64_t>(0);
     // The marks of an address: at it, or holding a part around it (a claim of the part and everything inside).
     [[nodiscard]] std::vector<omui::PresenceMark> presence_at(std::string_view address) const;
     // The marks within what an area or card shows (`of`; "" all): at it or anywhere inside it.
@@ -211,6 +213,9 @@ void register_components();
 // first parent by source and line; a commit's state seen, a branch made there, a branch switched to, what runs
 // committed — each the domain's own request, sent as the person; the branch and commit shown are the area's state.
 [[nodiscard]] omui::Element commits(Studio& studio, const Area& area);
+// The annotations (`annotations`, annotations.cpp): remarks on places and their threads (meng.agent:annotations), each
+// at its address with its remarks and who wrote them, a reply, a person's Resolve; a remark begun on the selected node.
+[[nodiscard]] omui::Element annotations(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element participants(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element activity(Studio& studio, const Area& area);
 // The asset browser (`assets`): the project's assets with their thumbnails, kind, licence and where each is used,
@@ -222,6 +227,31 @@ void register_components();
 // The workbench's main window as a view: its splits as rows and columns, its tab groups with their tabs, each area
 // its editor's view under a title. Laid out again after each change.
 [[nodiscard]] omui::Element window(Studio& studio);
+// One window of the layout as a view (WB1): its splits, tabs and areas, as `window` lays out the main one; an empty
+// view saying so when the layout has no such window.
+[[nodiscard]] omui::Element window_of(Studio& studio, std::string_view window);
+// What opens and closes a host's windows beside its first (omui's `Windows`, a test's own runtimes): a window by its id
+// and title, its runtime answered to mount the window's view in; and closed by id.
+struct WindowsHost {
+    std::function<std::expected<omui::Runtime*, std::string>(std::string_view window, std::string_view title)> open;
+    std::function<void(std::string_view window)> close;
+};
+// The layout's windows beyond the main one followed by the host's (WB1): each opened with its view mounted (`window_of`)
+// when the layout has it, closed when it does not any more — an area detached is in a window of its own, docked it is
+// back, its id and state the same. Kept while it lives.
+class FollowedWindows {
+public:
+    FollowedWindows(Studio& studio, WindowsHost host);
+    ~FollowedWindows();
+    FollowedWindows(const FollowedWindows&) = delete;
+    FollowedWindows& operator=(const FollowedWindows&) = delete;
+    // The windows open now, by id.
+    [[nodiscard]] std::vector<std::string> open() const;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
 // What the application does once its runtime exists (its setup): its endpoint serves agents the workbench and the
 // domains beside the interface, each request decided by the application's access, and the signals are read four
 // times a second, so what an agent changes shows. `detach` lets go (its teardown).
@@ -239,4 +269,10 @@ void detach(Studio& studio, omui::Runtime& runtime);
 [[nodiscard]] omui::Source spoken(std::string key, std::vector<omui::TrArg> args = {});
 void load_words();
 
+}  // namespace mstudio::editors
+
+namespace mstudio::editors {
+// An area's state with its `time` set, its other members kept (timeline.cpp): what the timeline and the preview's run
+// mode write when they move a document's moment.
+[[nodiscard]] std::string with_time(std::string_view state, double time);
 }  // namespace mstudio::editors

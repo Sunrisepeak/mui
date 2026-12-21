@@ -761,6 +761,8 @@ public:
         std::shared_ptr<meng::agent::Claims>         claims;
         std::shared_ptr<meng::agent::Approvals>      approvals;
         std::shared_ptr<meng::agent::control::Levels> levels;
+        // Remarks on places and their threads (meng.agent:annotations), read alike by every session here.
+        std::shared_ptr<meng::agent::Annotations>    annotations;
         // What brings a subject for an operation none of its subjects has (SessionOptions::wake): a host's plugins.
         std::function<std::vector<meng::agent::Subject*>(std::string_view operation)> wake;
     };

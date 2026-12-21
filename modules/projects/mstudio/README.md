@@ -70,7 +70,6 @@ Preview. The designer passes omui's designer slot suite on TypeScript (an edit o
 
 ### Known limitations
 
-- **The workbench has one window** (specialised): a canvas home, areas and docking, editor types switched in place; separate and detached windows are not here yet.
 - **Not yet here** (specialised): the external service tier; the Web edition; collaboration across machines in the workbench; packaging and distribution.
 
 ## In the system

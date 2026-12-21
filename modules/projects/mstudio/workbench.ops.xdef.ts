@@ -47,6 +47,16 @@ export default defineOps({
       undo: "the answer's `undo`", examples: [{ op: "workbench.area.move", area: "properties", beside: "outline", side: "bottom" }],
     },
     {
+      name: "workbench.area.detach", effect: "reversible", summary: "An area in a window of its own (the host opens one beside the main window), keeping its id, editor, what it shows and its state", result: "json", cost: "frame",
+      params: [{ name: "area", type: "string" }, { name: "window", type: "string", doc: "the new window's id (none: window-<area>)", optional: true }, { name: "title", type: "string", doc: "its title (none: the editor and what it shows)", optional: true }],
+      undo: "the answer's `undo`", examples: [{ op: "workbench.area.detach", area: "properties" }],
+    },
+    {
+      name: "workbench.area.dock", effect: "reversible", summary: "An area of a window of its own put back in the main window beside another (its window closes when it held only it), keeping its id and state", result: "json", cost: "frame",
+      params: [{ name: "area", type: "string" }, { name: "beside", type: "string", doc: "the area it goes beside (none: the main window's first)", optional: true }, { name: "side", type: "string", values: ["tab", "left", "right", "top", "bottom"], optional: true }],
+      undo: "the answer's `undo`", examples: [{ op: "workbench.area.dock", area: "properties", beside: "preview", side: "right" }],
+    },
+    {
       name: "workbench.area.show", effect: "reversible", summary: "Bring an area to the front of its tab group", result: "json", cost: "instant",
       params: [{ name: "area", type: "string" }], undo: "the answer's `undo`", examples: [{ op: "workbench.area.show", area: "source" }],
     },

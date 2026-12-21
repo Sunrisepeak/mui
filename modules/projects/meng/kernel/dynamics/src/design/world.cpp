@@ -3,6 +3,7 @@ module meng.dynamics.design;
 
 import std;
 import mlibs.json;
+import mlibs.delivery;
 import meng.dynamics.rigid3;
 
 namespace meng::dynamics::design {
@@ -76,8 +77,8 @@ struct Reader {
     }
 
     Entity entity(const mlibs::json::Node& node) {
-        static constexpr std::array<std::string_view, 14> known{"id",       "label", "body",     "shape",    "character",  "at",       "turn",
-                                                                "scale",    "velocity", "spin",  "material", "components", "seat",     "behavior"};
+        static constexpr std::array<std::string_view, 15> known{"id",       "label", "body",     "shape",    "character",  "at",       "turn",
+                                                                "scale",    "velocity", "spin",  "material", "components", "seat",     "behavior", "look"};
         Entity out;
         if (!node.is_object()) {
             problem(node, "an entity is an object with an `id`");
@@ -133,6 +134,12 @@ struct Reader {
         if (const auto components = node["components"]) {
             if (!components.is_object()) problem(components, "`components` is an object, a member a component");
             else out.components = components.dump();
+        }
+        if (const auto look = node["look"]) {
+            only(look, std::array<std::string_view, 2>{"kind", "hash"}, "a look");
+            mlibs::delivery::AssetRef reference{std::string(look["kind"].text().value_or("")), std::string(look["hash"].text().value_or(""))};
+            if (const auto wrong = mlibs::delivery::check(reference)) problem(look, std::format("`look` is an asset by what it is, {{kind, hash}}: {}", *wrong));
+            else out.look = std::move(reference);
         }
         if (const auto seat = node["seat"]; seat && seat.is_string()) {
             // A preset (the world plan §4.3): a player's seat, or a character's that any agent may play by its senses.

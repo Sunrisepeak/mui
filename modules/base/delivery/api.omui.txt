@@ -41,6 +41,18 @@ namespace mlibs::delivery {
   [[nodiscard]] constexpr std::string_view name(Measure measure) noexcept;
   [[nodiscard]] constexpr std::string_view name(Over over) noexcept;
 }
+== mlibs.delivery.cts
+export import mlibs.delivery;
+namespace mlibs::delivery::cts {
+  inline constexpr std::string_view resolver_contract = "mlibs.delivery.resolver@1";
+  struct ResolverProbe {
+    std::function<std::unique_ptr<Resolver>()> make;
+    std::vector<std::pair<AssetRef, std::string>> held;
+    std::string platform = "linux";
+    std::optional<std::pair<AssetRef, std::string>> derived;
+  };
+  void declare_resolver(const ResolverProbe& probe, mlibs::cts::Against who, std::source_location at = std::source_location::current());
+}
 == mlibs.delivery:assets
 namespace mlibs::delivery {
   struct AssetRef {

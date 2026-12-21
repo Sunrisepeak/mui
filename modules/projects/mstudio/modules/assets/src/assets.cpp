@@ -328,6 +328,20 @@ void Assets::operate(std::string_view operation, const meng::agent::Request& req
                                 .derived_from = {}, .facts = imported->facts};
         description.origin = {.by = "import", .file = os::fs::utf8(file.filename()), .source_hash = "sha256:" + mlibs::hash::sha256_hex(*bytes),
                               .importer = imported->importer, .settings = settings, .agent = {}, .model = {}, .prompt = {}, .request = {}, .seed = {}};
+        // A generator's output: where it came from is the generator's model, prompt, seed and request, and who asked.
+        if (const auto generated = request["generated"]) {
+            if (!generated.is_object()) return wrong("`generated`: {model, prompt, seed, request} — what made it");
+            for (const auto& [key, value] : generated.members())
+                if (key != "model" && key != "prompt" && key != "seed" && key != "request")
+                    return wrong(std::format("`generated` has no `{}` (it has model, prompt, seed, request)", key));
+            if ((generated["model"] && !generated["model"].is_string()) || (generated["prompt"] && !generated["prompt"].is_string()) ||
+                (generated["seed"] && !generated["seed"].integer()))
+                return wrong("`generated`: `model` and `prompt` are words, `seed` a whole number");
+            description.origin = {.by = "generated", .file = {}, .source_hash = {}, .importer = {}, .settings = {},
+                                  .agent = request.actor.kind == openas::Kind::agent ? openas::format(request.actor) : std::string(),
+                                  .model = std::string(generated["model"].text().value_or("")), .prompt = std::string(generated["prompt"].text().value_or("")),
+                                  .request = generated["request"] ? generated["request"].dump() : std::string(), .seed = generated["seed"].integer()};
+        }
         if (const auto there = impl.find(named)) {
             // The same import again: the same asset, nothing changed. Another under its id: said, with the ways on.
             if (write_description(*there) == write_description(description)) {

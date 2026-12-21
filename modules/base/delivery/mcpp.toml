@@ -29,5 +29,16 @@ mcpplibs.mwrap.zlib = "1.3.2"
 mlibs.utils         = { path = "../utils" }  # mlibs.hash: a block's hash
 mcpplibs.os         = "0.4.21"
 
+# The resolver's contract (src/cts/, module mlibs.delivery.cts; WO5): one suite a project's store and a release's pack
+# both pass — the contract's owner carries it (D-65). A feature: a resolver links no suite.
+[features]
+cts = { sources = ["src/cts/*.cppm", "src/cts/*.cpp"] }
+
+[feature-deps.cts]
+mlibs.cts = { path = "../cts" }
+
+[test]
+features = ["cts"]  # tests/assets_test.cpp runs it on a pack
+
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"

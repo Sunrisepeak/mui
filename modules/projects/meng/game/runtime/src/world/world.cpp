@@ -18,6 +18,7 @@ import mlibs.math;
 import meng.particles;
 import meng.matter.json;
 import hanim.core;
+import mlibs.delivery;
 
 namespace meng::runtime {
 
@@ -413,8 +414,24 @@ struct World::Impl {
             if (!made) return answer.fail(openas::error_code::failed, std::format("the emitters' particles do not start: {}", made.error()));
             cloud = std::move(*made);
         }
+        // What the entities look like, loaded through the host's resolver before anything plays; one it cannot load
+        // refuses the play, with the way to bring it.
+        std::map<std::string, std::pair<std::string, std::string>, std::less<>> looks;  // by hash: its kind and bytes
+        std::set<std::string, std::less<>> named;
+        for (const design::Entity& entity : spec->entities) {
+            if (!entity.look || !named.insert(entity.look->hash).second) continue;
+            if (!resolver) continue;
+            auto bytes = resolver->load(*entity.look, platform);
+            if (!bytes) {
+                for (const auto& [hash, kept] : looks) resolver->release({kept.first, hash});
+                return answer.fail(openas::error_code::not_found, std::format("`{}`'s look ({} {}) does not load: {}", entity.id, entity.look->kind, entity.look->hash, bytes.error()),
+                                   openas::exit_code::failed, way("the assets the worlds use, and those it has", R"({"op":"assets","subject":"world"})"));
+            }
+            looks.emplace(entity.look->hash, std::pair{entity.look->kind, std::move(*bytes)});
+        }
         // The seats' words first, where they stay while the runtime plays; then the runtime with views of them.
         stop();
+        loaded = std::move(looks);
         seat_words = std::move(words);
         // Ten seconds of history to seek within: a snapshot is a copy of the whole world (rigid3's branch).
         // Every step kept from the first: an episode replays to the same bits (`world.replay`).
@@ -465,10 +482,13 @@ struct World::Impl {
             if (const auto sitter = sitters.find(seat.at); sitter != sitters.end()) playing->seated(seat.at, sitter->second, true);
         std::string seats_listed;
         for (const SeatWords& seat : seat_words) seats_listed += (seats_listed.empty() ? "" : ",") + meng::agent::json_text(seat.at);
-        answer.data(std::format(R"({{"playing":{},"hz":{},"pace":{},"frame":0,"seats":[{}]}})", meng::agent::json_text(node), hz,
-                                meng::agent::json_text(meng::agent::name_of(*pace)), seats_listed));
+        answer.data(std::format(R"({{"playing":{},"hz":{},"pace":{},"frame":0,"seats":[{}],"looks":{{"named":{},"loaded":{}}}}})", meng::agent::json_text(node), hz,
+                                meng::agent::json_text(meng::agent::name_of(*pace)), seats_listed, named.size(), loaded.size()));
     }
     void stop() {
+        if (resolver)
+            for (const auto& [hash, kept] : loaded) resolver->release({kept.first, hash});
+        loaded.clear();
         placed_at = {};
         particles_now = {};
         playing.reset();
@@ -540,6 +560,9 @@ struct World::Impl {
     std::vector<SeatWords> seat_words;
     std::map<std::string, std::string, std::less<>> sitters;  // by seat, as the kernel told them, played or not
     std::shared_ptr<const meng::matter::Program> matter;      // the table emitters pour from (made when first needed)
+    mlibs::delivery::Resolver* resolver = nullptr;            // the host's: where looks are loaded from
+    std::string platform = "linux";
+    std::map<std::string, std::pair<std::string, std::string>, std::less<>> loaded;  // the played world's looks: by hash, kind and bytes
     std::function<std::vector<Placed>(double)> placed_at;     // the played world's, while it plays
     std::function<std::vector<Particle>()> particles_now;
 };
@@ -591,6 +614,14 @@ void World::seated(std::string_view at, std::string_view actor, bool sitting) {
 }
 std::optional<std::string> World::played() const { return impl_->played; }
 std::vector<World::Placed> World::placed(double between) const { return impl_->placed_at ? impl_->placed_at(std::clamp(between, 0.0, 1.0)) : std::vector<Placed>{}; }
+void World::resolve_with(mlibs::delivery::Resolver* resolver, std::string platform) {
+    impl_->resolver = resolver;
+    impl_->platform = std::move(platform);
+}
+std::optional<std::string_view> World::asset(std::string_view hash) const {
+    const auto found = impl_->loaded.find(hash);
+    return found == impl_->loaded.end() ? std::nullopt : std::optional<std::string_view>(found->second.second);
+}
 std::vector<World::Particle> World::particles() const { return impl_->particles_now ? impl_->particles_now() : std::vector<Particle>{}; }
 
 }  // namespace meng::runtime

@@ -48,4 +48,6 @@ mcpplibs.os     = "0.4.21"
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"
 meng.agent.cts = { path = "../../../magent/modules/cts" }
+# The resolver's contract a release's pack keeps too (mlibs.delivery.resolver@1, WO5): the project's store held to it.
+mlibs.delivery = { path = "../../../../base/delivery", features = ["cts"] }
 mlibs.text     = { path = "../../../../content/text" }  # Inter, installed beside the tests (a font imported)

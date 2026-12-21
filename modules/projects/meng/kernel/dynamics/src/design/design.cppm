@@ -43,6 +43,8 @@ public:
 
     // ── its design (meng.agent.design@1) ──
     [[nodiscard]] meng::agent::Facets facets() const noexcept override;
+    // The assets the worlds' entities look like, each with the entities that use it (`assets`).
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignAsset>, std::string> assets() override;
     [[nodiscard]] meng::agent::Sources* sources() noexcept override { return this; }
     [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;

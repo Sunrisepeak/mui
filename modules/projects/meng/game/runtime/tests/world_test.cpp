@@ -8,6 +8,7 @@ import meng.agent;
 import meng.agent.cts;
 import mlibs.json;
 import meng.runtime.world;
+import mlibs.delivery;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
@@ -272,6 +273,36 @@ static UTest cases{"runtime.world", [] {
         agent::SubjectSession session({&world});
         const Said odd = ask(session, R"({"op":"world.play","node":"odd"})");
         expect(odd.code == "invalid-argument" && odd.text.contains("unobtainium")) << odd.text;
+    };
+
+    "an entity's look: loaded through the host's resolver when played, its users listed; one that does not load refuses the play"_test = [] {
+        const auto directory = fresh("looks");
+        // A release's pack holding the crate's mesh (mlibs.delivery): the same contract a project's store keeps.
+        const std::string mesh = "crate mesh bytes";
+        const mlibs::delivery::AssetRef crate{"mesh", mlibs::delivery::hash_of(mesh)};
+        const std::array wanted{crate};
+        expect(fatal(mlibs::delivery::write_pack(directory / "pack", wanted, [&](const mlibs::delivery::AssetRef&) { return std::optional(mesh); }).has_value()));
+        mlibs::delivery::PackResolver pack(directory / "pack");
+        std::ofstream(directory / "dressed.world.xdef.json", std::ios::binary) << std::format(R"({{"$format":"world@2","world":{{"entities":[
+  {{"id":"floor","body":"fixed","shape":{{"box":[5,0.5,5]}},"at":[0,-0.5,0]}},
+  {{"id":"crate","shape":{{"box":[0.5,0.5,0.5]}},"at":[0,1,0],"look":{{"kind":"mesh","hash":"{}"}}}},
+  {{"id":"twin","shape":{{"box":[0.5,0.5,0.5]}},"at":[2,1,0],"look":{{"kind":"mesh","hash":"{}"}}}}]}}}})", crate.hash, crate.hash);
+        meng::runtime::World world(directory);
+        agent::SubjectSession session({&world});
+        const Said used = ask(session, R"({"op":"assets","subject":"world"})");
+        expect(used.data.contains(std::format(R"("id":"{}")", crate.hash)) && used.data.contains(R"("dressed/entities/crate")") && used.data.contains(R"("dressed/entities/twin")"))
+            << used.data;
+        const Said unloaded = ask(session, R"({"op":"world.play","node":"dressed"})");
+        expect(unloaded.done && unloaded.data.contains(R"("looks":{"named":1,"loaded":0})")) << "no resolver: named, not loaded" << unloaded.data;
+        world.resolve_with(&pack);
+        const Said played = ask(session, R"({"op":"world.play","node":"dressed"})");
+        expect(played.done && played.data.contains(R"("looks":{"named":1,"loaded":1})")) << played.data;
+        expect(world.asset(crate.hash) == std::optional<std::string_view>(mesh)) << "the mesh's bytes, held while it plays";
+        expect(ask(session, R"({"op":"world.stop"})").done && !world.asset(crate.hash) && pack.held() == 0u) << "stopped: let go";
+        std::ofstream(directory / "bare.world.xdef.json", std::ios::binary) << std::format(R"({{"$format":"world@2","world":{{"entities":[
+  {{"id":"ghost","shape":{{"box":[0.5,0.5,0.5]}},"look":{{"kind":"mesh","hash":"{}"}}}}]}}}})", mlibs::delivery::hash_of("nothing here"));
+        const Said missing = ask(session, R"({"op":"world.play","node":"bare"})");
+        expect(missing.code == "not-found" && missing.text.contains("`ghost`'s look")) << missing.text;
     };
 
     "the same play, the same bits: two plays of one document with the same actions end on one hash"_test = [] {

@@ -26,6 +26,7 @@ export default defineOps({
         { name: "id", type: "string", doc: "its id: letters, digits, '-' and '_' (none: the file's name without its extension)", optional: true },
         { name: "author", type: "string", doc: "who made it", optional: true },
         { name: "settings", type: "json", doc: "the importer's settings, kept with the origin (none: {})", optional: true },
+        { name: "generated", type: "json", doc: "a generator's output: {model, prompt, seed, request} — kept as its origin, with the agent that asked; it waits for a person's review", optional: true },
       ],
       undo: "asset.remove of the answer's `id`",
       examples: [{ op: "asset.import", file: "art/logo.png", license: "CC0-1.0", author: "the studio" }],

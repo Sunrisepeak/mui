@@ -47,6 +47,8 @@ meng.particles     = { path = "../../kernel/particles" }
 mlibs.geom         = { path = "../../../../base/geom" }
 mlibs.math         = { path = "../../../../base/math" }
 sunrisepeak.hanim  = { path = "../../../hanim", default-features = false }
+# An entity's look, loaded when the world is played through the resolver its host gives (a project's store, a pack).
+mlibs.delivery     = { path = "../../../../base/delivery" }
 
 [feature-deps.lines]
 mcpplibs.os      = "0.4.21"

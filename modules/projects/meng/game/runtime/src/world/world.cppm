@@ -15,6 +15,7 @@ export module meng.runtime.world;
 import std;
 import meng.agent;
 import meng.agent.control;
+export import mlibs.delivery;
 export import :catalog;  // world.play.ops.xdef.ts, ops-gen
 
 export namespace meng::runtime {
@@ -55,6 +56,12 @@ public:
         std::array<double, 4> turn{0, 0, 0, 1};
     };
     [[nodiscard]] std::vector<Placed> placed(double between = 1) const;
+    // What its entities look like is loaded through `resolver` when a world is played (between frames, never in one),
+    // as `platform` takes it — a project's store while it is made, a release's pack after; none: looks are named and
+    // not loaded. The resolver outlives the plays.
+    void resolve_with(mlibs::delivery::Resolver* resolver, std::string platform = "linux");
+    // A look the played world loaded, by its hash; none when it is not loaded.
+    [[nodiscard]] std::optional<std::string_view> asset(std::string_view hash) const;
     // The particles the played world's emitters made, where they are now, and of what.
     struct Particle {
         std::array<double, 3> at{0, 0, 0};

@@ -718,7 +718,25 @@ void Worlds::operate(std::string_view operation, const agent::Request& request, 
 // ── its design ───────────────────────────────────────────────────────────────
 
 agent::Facets Worlds::facets() const noexcept {
-    return {.sources = true, .operations = true, .structure = true, .properties = true, .time = true, .diff = true, .world = true};
+    return {.sources = true, .operations = true, .structure = true, .properties = true, .time = true, .diff = true, .assets = true, .world = true};
+}
+
+std::expected<std::vector<agent::DesignAsset>, std::string> Worlds::assets() {
+    std::vector<agent::DesignAsset> out;
+    for (const std::string& file : impl_->files()) {
+        if (impl_->part(file)) continue;
+        const std::string world = stem_of(file);
+        auto loaded = impl_->loaded(world);
+        if (!loaded) continue;  // a world that does not read uses nothing yet
+        for (const Entity& entity : loaded->spec->entities) {
+            if (!entity.look) continue;
+            auto found = std::ranges::find(out, entity.look->hash, &agent::DesignAsset::hash);
+            if (found == out.end()) found = out.insert(out.end(), agent::DesignAsset{.id = entity.look->hash, .kind = entity.look->kind, .label = {}, .hash = entity.look->hash,
+                                                                                      .origin = {}, .license = {}, .uses = {}, .used_by = {}});
+            found->used_by.push_back(std::format("{}/entities/{}", world, entity.id));
+        }
+    }
+    return out;
 }
 
 std::optional<agent::Design::Place> Worlds::place_of(const agent::Request& request) const {
@@ -840,6 +858,8 @@ std::expected<std::vector<agent::DesignProperty>, std::string> Worlds::propertie
                 }
             }
     out.push_back({.name = "behavior", .type = ValueType::text, .value = json_text(entity.behavior), .optional = true, .write = set_request(address, "behavior")});
+    out.push_back({.name = "look", .type = ValueType::json, .value = written["look"] ? written["look"].dump() : std::string("null"), .optional = true,
+                   .write = set_request(address, "look")});
     return out;
 }
 

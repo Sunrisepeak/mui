@@ -10,12 +10,13 @@ export namespace mstudio::assets::catalog {
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_asset_get{{
     {"id", "string", "", false},
 }};
-inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_asset_import{{
+inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_asset_import{{
     {"file", "path", "the file: PNG, WebP or JPEG for an image; OpenType (.otf, .ttf) for a font; SVG for a drawing; Lottie (.json) for an animation; glTF (.glb, or a .gltf holding its buffers) for a scene; WAV for a sound", false},
     {"license", "string", "its licence, an SPDX identifier (CC0-1.0, OFL-1.1, LicenseRef-…)", false},
     {"id", "string", "its id: letters, digits, '-' and '_' (none: the file's name without its extension)", true},
     {"author", "string", "who made it", true},
     {"settings", "json", "the importer's settings, kept with the origin (none: {})", true},
+    {"generated", "json", "a generator's output: {model, prompt, seed, request} — kept as its origin, with the agent that asked; it waits for a person's review", true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_settings{{
     {"id", "string", "", false},
@@ -167,7 +168,7 @@ inline constexpr meng::agent::control::Guide guide{"A project's assets: images, 
 // The listing (asset.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::assets::catalog::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "13501\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "13669\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "asset",
@@ -181,7 +182,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "13501\0" "" R"li
      "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
     {"name": "asset.import", "description": "Import a file as an asset in its working form — an image as PNG, a font as OpenType, an SVG drawing, a Lottie animation, a glTF scene, a sound (WAV) with its tempo, beats and onsets — its origin and licence recorded, what the format's owner did not take listed in its facts; the same file with the same settings gives the same asset", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "asset.remove of the answer's `id`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"asset.import","file":"art/logo.png","license":"CC0-1.0","author":"the studio"}],
-     "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path: the file: PNG, WebP or JPEG for an image; OpenType (.otf, .ttf) for a font; SVG for a drawing; Lottie (.json) for an animation; glTF (.glb, or a .gltf holding its buffers) for a scene; WAV for a sound"}, "license": {"type": "string", "description": "its licence, an SPDX identifier (CC0-1.0, OFL-1.1, LicenseRef-…)"}, "id": {"type": "string", "description": "its id: letters, digits, '-' and '_' (none: the file's name without its extension)"}, "author": {"type": "string", "description": "who made it"}, "settings": {"description": "the importer's settings, kept with the origin (none: {})"}}, "required": ["file", "license"]}},
+     "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path: the file: PNG, WebP or JPEG for an image; OpenType (.otf, .ttf) for a font; SVG for a drawing; Lottie (.json) for an animation; glTF (.glb, or a .gltf holding its buffers) for a scene; WAV for a sound"}, "license": {"type": "string", "description": "its licence, an SPDX identifier (CC0-1.0, OFL-1.1, LicenseRef-…)"}, "id": {"type": "string", "description": "its id: letters, digits, '-' and '_' (none: the file's name without its extension)"}, "author": {"type": "string", "description": "who made it"}, "settings": {"description": "the importer's settings, kept with the origin (none: {})"}, "generated": {"description": "a generator's output: {model, prompt, seed, request} — kept as its origin, with the agent that asked; it waits for a person's review"}}, "required": ["file", "license"]}},
     {"name": "asset.settings", "description": "Change an imported asset's settings: it is imported again from the file it came from, kept beside the store, and its working form and facts follow", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "the answer's `undo`: the settings before", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"asset.settings","id":"logo","settings":{"max_side":1024,"platforms":{"mobile":{"max_side":256}}}}],
      "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "settings": {"description": "an image's `max_side` (its longer side at most, halved until within); `platforms`: each platform's (desktop, web, mobile) `max_side` and `format` (png, webp) for an image"}}, "required": ["id", "settings"]}},
@@ -245,5 +246,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "13501\0" "" R"li
 }  // namespace mstudio::assets::catalog::carried
 
 export namespace mstudio::assets::catalog {
-inline constexpr std::string_view listing{carried::listing + 23, 13501};
+inline constexpr std::string_view listing{carried::listing + 23, 13669};
 }  // namespace mstudio::assets::catalog

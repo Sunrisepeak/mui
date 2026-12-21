@@ -14,6 +14,7 @@ import mlibs.base64;
 import mlibs.hash;
 import mlibs.image;
 import mlibs.delivery;
+import mlibs.delivery.cts;
 import mlibs.json;
 import mlibs.text;
 import mlibs.signal;
@@ -345,6 +346,42 @@ static UTest cases{"mstudio.assets", [] {
         expect(fatal(properties.has_value()));
         expect(std::ranges::any_of(*properties, [](const agent::DesignProperty& one) { return one.name == "settings" && one.write.contains("asset.settings"); }))
             << "the settings a property the generic editor writes";
+    };
+
+    "the project's store keeps the resolver's contract a release's pack keeps (mlibs.delivery.resolver@1, WO5)"_test = [] {
+        // One project made and its logo imported, once; each resolver the suite makes opens it as it is.
+        static const auto where = [] {
+            const auto directory = project();
+            assets::Assets made(directory);
+            agent::SubjectSession session({&made});
+            expect(say(session, logo).done);
+            return directory;
+        }();
+        assets::Assets opened(where);
+        const auto listed = opened.list();
+        expect(fatal(!listed.empty()));
+        const mlibs::delivery::AssetRef reference{listed.front().kind, listed.front().hash};
+        const auto block = opened.store().get(reference.hash);
+        expect(fatal(block.has_value()));
+        mlibs::delivery::cts::declare_resolver({.make = [] { return std::make_unique<assets::Assets>(where); },
+                                                .held = {{reference, *block}},
+                                                .platform = "desktop",
+                                                .derived = std::pair{reference, std::string("web")}},
+                                               {.subject = "mstudio.assets"});
+    };
+
+    "a generated asset: its model, prompt, seed and request kept with it, made by the agent that asked, not reviewed"_test = [] {
+        const auto where = project();
+        assets::Assets kept(where);
+        agent::SubjectSession helper({&kept}, {.actor = {openas::Kind::agent, "painter", {}}});
+        const Said made = say(helper, R"({"op":"asset.import","file":"art/logo.png","license":"CC0-1.0","id":"sky",)"
+                                      R"("generated":{"model":"image-model-2","prompt":"a red half and a blue half","seed":7,"request":{"size":[12,8]}}})");
+        expect(fatal(made.done)) << made.records;
+        const Said got = say(helper, R"({"op":"asset.get","id":"sky"})");
+        expect(got.data.contains(R"("by":"generated","agent":"agent:painter","model":"image-model-2","prompt":"a red half and a blue half","seed":7,"request":{"size":[12,8]})"))
+            << got.data;
+        expect(got.data.contains(R"("reviewed":false)")) << "a generator's work waits for a person's look";
+        expect(say(helper, R"({"op":"asset.import","file":"art/logo.png","license":"CC0-1.0","id":"odd","generated":{"prompt":3}})").code == "invalid-argument");
     };
 
     "AS2: made for each platform once, by the hash of what it is made from; a change of settings made anew"_test = [] {

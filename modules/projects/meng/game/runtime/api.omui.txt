@@ -139,6 +139,7 @@ namespace meng::runtime {
   template <Playable G> int play_over_lines(int argc, char** argv, const Lines<G>& lines);
 }
 == meng.runtime.world
+export import mlibs.delivery;
 export import :catalog;
 namespace meng::runtime {
   class World final : public meng::agent::Subject {
@@ -166,6 +167,8 @@ namespace meng::runtime {
       std::array<double, 4> turn{…};
     };
     [[nodiscard]] std::vector<Placed> placed(double between = 1) const;
+    void resolve_with(mlibs::delivery::Resolver* resolver, std::string platform = "linux");
+    [[nodiscard]] std::optional<std::string_view> asset(std::string_view hash) const;
     struct Particle {
       std::array<double, 3> at{…};
       double size = 0;

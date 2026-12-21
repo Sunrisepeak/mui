@@ -4,11 +4,38 @@
 import std;
 import mcpplibs.mtest;
 import mlibs.delivery;
+import mlibs.delivery.cts;
 
 using namespace mcpplibs::mtest;
 namespace delivery = mlibs::delivery;
 
 static UTest cases{"delivery.assets", [] {
+    "a release's pack keeps the resolver's contract (mlibs.delivery.resolver@1)"_test = [] {
+        const auto directory = temp_dir() / "pack-contract";
+        const std::vector<std::pair<delivery::AssetRef, std::string>> held{{{"mesh", delivery::hash_of("crate mesh")}, "crate mesh"},
+                                                                           {{"sound", delivery::hash_of("beep")}, "beep"}};
+        std::vector<delivery::AssetRef> wanted;
+        for (const auto& [reference, bytes] : held) wanted.push_back(reference);
+        const std::array<std::pair<std::string, delivery::Derive>, 1> platforms{
+            {{"web", [](const delivery::AssetRef& reference, std::string_view block) -> std::optional<std::string> {
+                  if (reference.kind != "mesh") return std::nullopt;
+                  return "web:" + std::string(block);
+              }}}};
+        std::filesystem::remove_all(directory);
+        expect(fatal(delivery::write_pack(directory, wanted,
+                                          [&](const delivery::AssetRef& reference) -> std::optional<std::string> {
+                                              const auto found = std::ranges::find(held, reference, &std::pair<delivery::AssetRef, std::string>::first);
+                                              return found == held.end() ? std::nullopt : std::optional(found->second);
+                                          },
+                                          platforms)
+                         .has_value()));
+        mlibs::delivery::cts::declare_resolver({.make = [directory] { return std::make_unique<delivery::PackResolver>(directory); },
+                                                .held = held,
+                                                .platform = "linux",
+                                                .derived = std::pair{held.front().first, std::string("web")}},
+                                               {.subject = "mlibs.delivery.pack"});
+    };
+
     "a reference names its kind and a whole hash"_test = [] {
         const std::string hash = delivery::hash_of("crate");
         expect(!delivery::check({"mesh", hash}).has_value() && hash.size() == 7 + 64);

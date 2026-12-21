@@ -48,8 +48,9 @@ editors::Drawer animation_drawer(hanim::studio::Documents* const& documents) {
 // meng's worlds as a built-in domain plugin: the subject `world` — its documents designed (outline, properties, the
 // 3D designer, the timeline with its consequences) and played from them (seats, pace).
 struct WorldDomain final : Plugin {
+    mstudio::assets::Assets looks;  // the project's store: what its entities look like, loaded when a world is played
     meng::runtime::World world;
-    explicit WorldDomain(const std::filesystem::path& directory) : world(directory) {}
+    explicit WorldDomain(const std::filesystem::path& directory) : looks(directory), world(directory) { world.resolve_with(&looks, "desktop"); }
     std::vector<meng::agent::Subject*> subjects() override { return {&world}; }
 };
 

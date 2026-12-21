@@ -85,6 +85,7 @@ namespace meng::dynamics::design {
     [[nodiscard]] std::uint64_t state_hash() const override;
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
     [[nodiscard]] meng::agent::Facets facets() const noexcept override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignAsset>, std::string> assets() override;
     [[nodiscard]] meng::agent::Sources* sources() noexcept override;
     [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
@@ -242,6 +243,7 @@ namespace meng::dynamics::design {
     std::string components = "{}";
     std::optional<SeatSpec> seat;
     std::string behavior;
+    std::optional<mlibs::delivery::AssetRef> look;
   };
   struct SceneryArea {
     std::array<int, 4> at{…};

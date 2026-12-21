@@ -9,6 +9,7 @@ export module meng.dynamics.design:world;
 
 import std;
 import mlibs.json;
+import mlibs.delivery;
 import meng.dynamics.rigid3;
 
 export namespace meng::dynamics::design {
@@ -52,6 +53,9 @@ struct Entity {
     std::string components = "{}";  // by component, as JSON (their fields are the game's schema's)
     std::optional<SeatSpec> seat;
     std::string behavior;            // the behaviour it runs, by name
+    // What it looks like: an asset by what it is (`{kind, hash}`, mlibs.delivery), loaded through a resolver when
+    // the world is played — a project's store while it is made, a release's pack after.
+    std::optional<mlibs::delivery::AssetRef> look;
 };
 
 // A world's lattice (meng.cellular's cells): rows of characters, the first row the top, a character a cell, and what

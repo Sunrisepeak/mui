@@ -33,7 +33,7 @@ sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
 [dependencies]
 meng.agent             = { path = "../../../magent" }
 mlibs.image             = { path = "../../../../base/image" }
-openlifa.openas         = "0.2.6"
+openlifa.openas         = "0.2.8"
 sunrisepeak.hanim          = { path = "../../../hanim", default-features = false, features = ["timeline"] }
 meng.audio           = { path = "../../kernel/audio" }
 "meng.audio.timeline" = { path = "../../kernel/audio/timeline" }

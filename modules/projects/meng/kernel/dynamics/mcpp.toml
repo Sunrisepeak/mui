@@ -75,7 +75,7 @@ mlibs.simulation = { path = "../../../../base/simulation" }
 meng.agent      = { path = "../../../magent" }
 "meng.agent.control"    = { path = "../../../magent/modules/control" }
 mlibs.json       = { path = "../../../../base/json" }
-openlifa.openas  = "0.2.6"
+openlifa.openas  = "0.2.8"
 
 [feature-deps.matter]
 # The kernel alone — the table and its plan, no JSON.
@@ -104,7 +104,7 @@ meng.matter = { path = "../matter", default-features = false }
 [feature-deps.design]
 meng.agent           = { path = "../../../magent" }
 "meng.agent.control" = { path = "../../../magent/modules/control" }
-openlifa.openas      = "0.2.6"
+openlifa.openas      = "0.2.8"
 mcpplibs.os          = "0.4.21"
 mlibs.json           = { path = "../../../../base/json" }
 mlibs.ts             = { path = "../../../../base/ts" }

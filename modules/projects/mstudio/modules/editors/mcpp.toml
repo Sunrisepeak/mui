@@ -27,7 +27,7 @@ sources = ["src/*.cppm", "src/*.cpp"]
 [dependencies]
 mstudio       = { path = "../.." }
 meng.agent    = { path = "../../../magent" }
-openlifa.openas = "0.2.6"
+openlifa.openas = "0.2.8"
 omui.view     = { path = "../../../omui/view" }
 omui.ui.base  = { path = "../../../omui/components/base" }  # buttons, tabs
 omui.ui.curve = { path = "../../../omui/components/curve" }  # the curve editor (`curves`)

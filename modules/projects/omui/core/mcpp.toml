@@ -39,7 +39,7 @@ sunrisepeak.hanim            = { path = "../../hanim", default-features = false 
 mlibs.geom     = { path = "../../../base/geom" }
 mlibs.memory   = { path = "../../../base/memory" }
 mlibs.json     = { path = "../../../base/json" }
-openlifa.openas        = "0.2.6"
+openlifa.openas        = "0.2.8"
 nlohmann.json          = "3.12.0"
 taskflow.taskflow      = "4.1.0"
 mcpplibs.mwrap.concurrentqueue = "1.0.5"

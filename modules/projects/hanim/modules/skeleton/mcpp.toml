@@ -57,7 +57,7 @@ mlibs.xdef = { path = "../../../../base/xdef" }
 meng.agent     = { path = "../../../magent" }
 "meng.agent.control"   = { path = "../../../magent/modules/control" }
 mlibs.json      = { path = "../../../../base/json" }
-openlifa.openas = "0.2.6"
+openlifa.openas = "0.2.8"
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): a two-dimensional rig (hanim.skeleton.rig);
 # no define module: tools and Agents write it.

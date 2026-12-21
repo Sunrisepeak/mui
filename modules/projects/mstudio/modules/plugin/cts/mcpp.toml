@@ -30,7 +30,7 @@ mstudio        = { path = "../../.." }
 meng.agent     = { path = "../../../../magent" }
 "meng.agent.control" = { path = "../../../../magent/modules/control" }
 "meng.agent.cts" = { path = "../../../../magent/modules/cts" }
-openlifa.openas = "0.2.6"
+openlifa.openas = "0.2.8"
 mlibs.cts      = { path = "../../../../../base/cts" }
 mlibs.json     = { path = "../../../../../base/json" }
 omui.viewdoc   = { path = "../../../../omui/viewdoc" }

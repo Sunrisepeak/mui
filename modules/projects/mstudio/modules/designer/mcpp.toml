@@ -40,7 +40,7 @@ omui.player   = { path = "../../../omui/player" }
 omui.agent    = { path = "../../../omui/agent" }
 # The catalog's table (src/catalog): meng.agent.control's entries, openas's effects.
 "meng.agent.control" = { path = "../../../magent/modules/control" }
-openlifa.openas = "0.2.6"
+openlifa.openas = "0.2.8"
 # The design's history — the store and its operations — is the agent kernel's (D-173: one for every domain);
 # the verbs' arguments go to it as JSON.
 meng.agent   = { path = "../../../magent" }

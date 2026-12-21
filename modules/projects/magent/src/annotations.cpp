@@ -2,6 +2,7 @@
 module meng.agent;
 
 import std;
+import openas;
 import mlibs.json;
 
 namespace meng::agent {
@@ -18,7 +19,8 @@ bool at_or_inside(std::string_view address, std::string_view node) {
 std::string json_of(const Annotation& annotation) {
     std::string thread;
     for (const Remark& remark : annotation.thread)
-        thread += std::format(R"({}{{"by":{},"text":{},"at":{},"content":"remark"}})", thread.empty() ? "" : ",", json_text(remark.by), json_text(remark.text), remark.at);
+        thread += std::format(R"({}{{"by":{},"text":{},"at":{},"{}":"{}"}})", thread.empty() ? "" : ",", json_text(remark.by), json_text(remark.text), remark.at,
+                              openas::content::key, openas::content::remark);
     std::string out = std::format(R"({{"id":{},"subject":{},"address":{},"property":{},"resolved":{},"detached":{},"thread":[{}])", annotation.id,
                                   json_text(annotation.subject), json_text(annotation.address), json_text(annotation.property), annotation.resolved, annotation.detached, thread);
     if (annotation.resolved) out += std::format(R"(,"resolved_by":{},"resolved_at":{})", json_text(annotation.resolved_by), annotation.resolved_at);

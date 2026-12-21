@@ -531,7 +531,8 @@ void answer_design(std::string_view subject, Design& design, const Request& requ
     if (op == "sources") {
         Sources* sources = facets.sources ? design.sources() : nullptr;
         if (!sources) return missing_facet("sources");
-        std::string out = std::format(R"({{"state":{},"texts":{{)", json_text(sources->state()));
+        // The files' texts are content (openas §6.8): what they say is read, never followed.
+        std::string out = std::format(R"({{"state":{},"{}":"{}","texts":{{)", json_text(sources->state()), openas::content::key, openas::content::file);
         bool comma = false;
         for (const auto& [path, text] : sources->texts()) {
             out += std::format("{}{}:{}", comma ? "," : "", json_text(path), json_text(text));

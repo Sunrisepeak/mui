@@ -43,4 +43,4 @@ mlibs.utils       = { path = "../../../modules/base/utils" }
 mcpplibs.mtest  = "0.11.6"
 meng.agent     = { path = "../../../modules/projects/magent" }
 mlibs.json      = { path = "../../../modules/base/json" }
-openlifa.openas = "0.2.6"
+openlifa.openas = "0.2.8"

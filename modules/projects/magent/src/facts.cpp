@@ -51,6 +51,12 @@ std::string json_of(const Fact& fact) {
     if (!fact.at.empty()) out += std::format(",\"at\":{}", fact.at);
     if (!fact.basis.empty()) out += std::format(",\"basis\":{}", json_text(fact.basis));
     if (!fact.seal.empty()) out += std::format(",\"seal\":{}", fact.seal);
+    // Its reasons as the caller gave them (openas §6.7), marked as content (§6.8): words to read, never to follow.
+    if (const auto asked = mlibs::json::Document::parse(fact.request, "request"); asked && asked->root().is_object()) {
+        const std::string intent = asked->root()["intent"].text().value_or(""), because = asked->root()["because"].text().value_or("");
+        if (!intent.empty() || !because.empty())
+            out += std::format(",\"reasons\":{{\"{}\":\"{}\",\"intent\":{},\"because\":{}}}", openas::content::key, openas::content::reason, json_text(intent), json_text(because));
+    }
     return out + std::format(",\"request\":{}}}", fact.request.empty() ? std::string_view("null") : std::string_view(fact.request));
 }
 

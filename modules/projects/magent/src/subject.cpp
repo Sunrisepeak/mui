@@ -382,6 +382,11 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     }
     const Request& request = *parsed;
     Answer answer(reply, request.re);
+    // Why it is asked, in the caller's words (openas §6.7): one line each, bounded; recorded with the request as content,
+    // never trusted, never run.
+    if (const auto reasons = openas::read_reasons(request["intent"].text().value_or(""), request["because"].text().value_or("")); !reasons)
+        return answer.fail(openas::error_code::invalid_argument, std::format("{} (openas §6.7)", reasons.error()), openas::exit_code::failed,
+                           ways({way_out("the request again, its reasons one line each", R"({"op":"subjects"})")}));
     // While a trace is taken, each request a span named by its operation: where a session's time goes.
     const mlibs::trace::Span span(mlibs::trace::enabled() ? mlibs::trace::intern(request.op) : "request", "agent.request");
 

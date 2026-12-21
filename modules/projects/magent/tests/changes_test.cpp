@@ -186,4 +186,15 @@ static UTest cases{"agent.changes", [] {
         notes.follow(elsewhere);
         expect(notes.find(third)->address == "list/3");
     };
+
+    "a request's reasons: recorded with it and given back as content; a reason of two lines refused (openas §6.7, §6.8)"_test = [] {
+        Board board;
+        agent::SubjectSession ada({&board}, {.actor = {openas::Kind::agent, "ada", {}}});
+        expect(ask(ada, R"({"op":"board.set","cell":"a","value":"x","intent":"label the first cell","because":"the person asked for a title"})").done);
+        const Said log = ask(ada, R"({"op":"log"})");
+        expect(log.data.contains(R"("reasons":{"content":"reason","intent":"label the first cell","because":"the person asked for a title"})")) << log.data;
+        const Said refused = ask(ada, "{\"op\":\"board.set\",\"cell\":\"b\",\"value\":\"y\",\"intent\":\"one\\ntwo\"}");
+        expect(!refused.done && refused.code == "invalid-argument" && refused.text.contains("`intent` is one line")) << refused.text;
+        expect(!board.cells.contains("b")) << "nothing ran";
+    };
 }};

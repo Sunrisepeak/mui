@@ -42,7 +42,7 @@ mlibs.compose = { path = "../../../../base/compose" }
 meng.agent   = { path = "../../../magent" }
 "meng.agent.control" = { path = "../../../magent/modules/control" }
 mlibs.utils   = { path = "../../../../base/utils" }
-openlifa.openas = "0.2.6"
+openlifa.openas = "0.2.8"
 mcpplibs.os   = "0.4.21"  # raw keys, the terminal's size, the standard streams
 
 [dev-dependencies]

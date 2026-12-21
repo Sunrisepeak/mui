@@ -36,7 +36,7 @@ sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
 # The tool kernel (T0): the subject `mstudio`, its command line and MCP entries.
 meng.agent      = { path = "../../../magent" }
 "meng.agent.control"    = { path = "../../../magent/modules/control" }
-openlifa.openas  = "0.2.6"
+openlifa.openas  = "0.2.8"
 # The development player found as omui dev finds it (design film).
 mlibs.project    = { path = "../../../../base/project" }
 # omui's agent command and MCP server, which carry the designer's catalog here.

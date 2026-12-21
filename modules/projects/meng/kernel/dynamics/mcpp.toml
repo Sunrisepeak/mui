@@ -66,6 +66,9 @@ rigid3-scene = { implies = ["rigid3-matter"], sources = ["src/scene/*.cppm", "sr
 # CPU reference today, a SIMD or GPU tier later — run through each family's cases. A feature of its owner (release
 # plan §4.2 rule 2): its tests take it, as a later tier's tests will.
 cts = { implies = ["matter"], sources = ["src/cts/*.cppm", "src/cts/*.cpp"] }
+# A world's design service (module meng.dynamics.design; the world plan §6): world documents (world@2) read, composed
+# by id, written where each value is written, placed in three dimensions by running them.
+design = { implies = ["rigid3"], sources = ["src/design/*.cppm", "src/design/*.cpp"] }
 
 [feature-deps.agent]
 mlibs.simulation = { path = "../../../../base/simulation" }
@@ -98,6 +101,16 @@ mlibs.math = { path = "../../../../base/math" }
 # What a body is made of: a material's mechanical columns (material_of), the matter kernel alone.
 meng.matter = { path = "../matter", default-features = false }
 
+[feature-deps.design]
+meng.agent           = { path = "../../../magent" }
+"meng.agent.control" = { path = "../../../magent/modules/control" }
+openlifa.openas      = "0.2.6"
+mcpplibs.os          = "0.4.21"
+mlibs.json           = { path = "../../../../base/json" }
+mlibs.ts             = { path = "../../../../base/ts" }
+mlibs.xdef           = { path = "../../../../base/xdef", features = ["compose"] }
+meng.matter          = { path = "../matter" }  # the same features as cts takes: one build of it (rigid3 takes it without)
+
 [feature-deps.cts]
 mlibs.cts        = { path = "../../../../base/cts" }
 mlibs.simulation = { path = "../../../../base/simulation" }
@@ -107,7 +120,7 @@ meng.matter   = { path = "../matter" }
 
 [test]
 # Every family, the bodies as an agent's subject and the suite (mcpp 2026.11.16.1, #941).
-features = ["agent", "matter", "rigid", "rigid3", "rigid3-agent", "rigid3-matter", "rigid3-scene", "cts"]
+features = ["agent", "matter", "rigid", "rigid3", "rigid3-agent", "rigid3-matter", "rigid3-scene", "cts", "design"]
 
 [dev-dependencies]
 mcpplibs.mtest   = "0.11.6"

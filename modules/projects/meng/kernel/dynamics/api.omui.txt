@@ -1,0 +1,642 @@
+== meng.dynamics
+export import mlibs.dynamics;
+== meng.dynamics.agent
+export import :catalog;
+namespace meng::dynamics::agent {
+  struct Options {
+    mlibs::dynamics::BodyInput input;
+    std::int64_t keep = 3600;
+    std::int64_t most_steps = 3600;
+  };
+  class Body final : public meng::agent::Subject {
+    explicit Body(const mlibs::dynamics::SoftBody& initial, Options options = {…});
+    void step();
+    [[nodiscard]] const mlibs::dynamics::SoftBody& state() const noexcept;
+    [[nodiscard]] std::int64_t frame() const noexcept;
+    [[nodiscard]] std::string_view name() const noexcept override;
+    [[nodiscard]] std::string_view interface_name() const noexcept override;
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] std::string_view listing() const noexcept override;
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+    [[nodiscard]] static std::uint64_t hash_of(const mlibs::dynamics::SoftBody& body) noexcept;
+  };
+}
+== meng.dynamics.agent:catalog
+namespace meng::dynamics::agent {
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_body_observe{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_body_push{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_body_step{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_body_seek{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_body_branch{…};
+  inline constexpr std::array<std::string_view, 1> examples_body_observe{…};
+  inline constexpr std::array<std::string_view, 1> examples_body_push{…};
+  inline constexpr std::array<std::string_view, 1> examples_body_step{…};
+  inline constexpr std::array<std::string_view, 1> examples_body_seek{…};
+  inline constexpr std::array<std::string_view, 1> examples_body_branch{…};
+  inline constexpr std::array<std::string_view, 1> examples_body_contacts{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_body_push{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_body_step{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_body_seek{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 7> catalog{…};
+  inline constexpr std::array<std::string_view, 2> steps_see_where_it_is{…};
+  inline constexpr std::array<std::string_view, 3> steps_push_and_watch{…};
+  inline constexpr std::array<std::string_view, 2> steps_ask_before_pushing{…};
+  inline constexpr std::array<std::string_view, 3> steps_go_back_and_try_otherwise{…};
+  inline constexpr std::array<meng::agent::control::Task, 4> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace meng::dynamics::agent {
+  inline constexpr std::string_view listing{…};
+}
+== meng.dynamics.cts
+export import mlibs.cts;
+namespace meng::dynamics::cts {
+  struct Subject {
+    std::string name = "cpu-reference";
+    std::vector<std::string> families{…};
+  };
+  void declare(Subject subject = {…}, mlibs::cts::Against who = {…}, std::source_location at = std::source_location::current());
+  [[nodiscard]] std::size_t case_count() noexcept;
+  template <class F> concept RigidFamily = mlibs::cts::world::World<F> && std::equality_comparable<typename F::Body> && requires(F& family, typename F::State& world, const typename F::State& fixed, typename F::Body body) {…};
+  inline constexpr std::string_view rigid_contract = "meng.dynamics.rigid@1";
+  template <RigidFamily F> void declare_rigid(F family, mlibs::cts::world::Run run = {…});
+  template <RigidFamily F> [[nodiscard]] constexpr std::size_t rigid_case_count() noexcept;
+}
+== meng.dynamics.design
+export import :world;
+export import :catalog;
+namespace meng::dynamics::design {
+  class Worlds final : public meng::agent::DesignSubject, public meng::agent::Sources {
+    explicit Worlds(std::filesystem::path directory);
+    ~Worlds() override;
+    Worlds(const Worlds&) = delete;
+    Worlds& operator=(const Worlds&) = delete;
+    [[nodiscard]] std::string_view name() const noexcept override;
+    [[nodiscard]] std::string_view interface_name() const noexcept override;
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] std::string_view listing() const noexcept override;
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+    [[nodiscard]] meng::agent::Facets facets() const noexcept override;
+    [[nodiscard]] meng::agent::Sources* sources() noexcept override;
+    [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
+    [[nodiscard]] std::vector<meng::agent::NodeKind> kinds() const override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
+    [[nodiscard]] std::expected<meng::agent::DesignTime, std::string> time(std::string_view at) override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignPlacement>, std::string> placements(std::string_view of, double time) override;
+    [[nodiscard]] std::expected<std::unique_ptr<meng::agent::Design>, std::string> version(const std::map<std::string, std::string>& texts) override;
+    [[nodiscard]] std::map<std::string, std::string> texts() override;
+    std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
+    [[nodiscard]] std::string state() override;
+    [[nodiscard]] std::expected<WorldSpec, std::vector<std::string>> world(std::string_view name);
+    struct Impl;
+  };
+}
+== meng.dynamics.design:catalog
+namespace meng::dynamics::design {
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_world_get{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_world_check{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_world_set{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_world_add{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_world_remove{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_world_restore{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_world_move{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_world_edit{…};
+  inline constexpr std::array<std::string_view, 1> examples_world_get{…};
+  inline constexpr std::array<std::string_view, 1> examples_world_check{…};
+  inline constexpr std::array<std::string_view, 1> examples_world_set{…};
+  inline constexpr std::array<std::string_view, 1> examples_world_add{…};
+  inline constexpr std::array<std::string_view, 1> examples_world_edit{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_world_set{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 8> catalog{…};
+  inline constexpr std::array<std::string_view, 2> steps_see_a_world{…};
+  inline constexpr std::array<std::string_view, 2> steps_move_and_look{…};
+  inline constexpr std::array<meng::agent::control::Task, 2> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace meng::dynamics::design {
+  inline constexpr std::string_view listing{…};
+}
+== meng.dynamics.design:world
+namespace meng::dynamics::design {
+  struct Settings {
+    int hz = 60;
+    std::array<double, 3> gravity{…};
+    double duration = 10;
+  };
+  enum class Body : std::uint8_t { moving, fixed, kinematic };
+  [[nodiscard]] std::string_view name_of(Body body) noexcept;
+  struct ShapeSpec {
+    enum class Form : std::uint8_t { box, sphere, capsule } form = Form::box;
+    std::array<double, 3> half{…};
+    double radius = 0.5, half_height = 0.5;
+  };
+  struct MaterialSpec {
+    double density = 1000, friction = 0.6, restitution = 0;
+  };
+  struct CharacterSpec {
+    double height = 1.8, radius = 0.3;
+  };
+  struct SeatSpec {
+    std::string view = "player", tier = "human";
+    std::vector<std::string> who{…};
+  };
+  struct Entity {
+    std::string id, label;
+    Body body = Body::moving;
+    ShapeSpec shape;
+    std::optional<CharacterSpec> character;
+    std::array<double, 3> at{…}, scale{…}, velocity{…}, spin{…};
+    std::array<double, 4> turn{…};
+    MaterialSpec material;
+    std::string components = "{}";
+    std::optional<SeatSpec> seat;
+    std::string behavior;
+  };
+  struct WorldSpec {
+    Settings settings;
+    std::vector<Entity> entities;
+  };
+  [[nodiscard]] std::expected<WorldSpec, std::vector<std::string>> read_world(const mlibs::json::Node& value);
+  struct Built {
+    rigid3::World world;
+    std::vector<std::pair<std::string, rigid3::BodyId>> bodies;
+    std::vector<std::pair<std::string, rigid3::CharacterId>> characters;
+  };
+  [[nodiscard]] std::expected<Built, std::string> build(const WorldSpec& spec);
+  [[nodiscard]] std::pair<std::string, std::array<double, 3>> extent_of(const Entity& entity);
+}
+== meng.dynamics.matter
+export import mlibs.dynamics.xpbd;
+export import meng.matter;
+namespace meng::dynamics {
+  [[nodiscard]] mlibs::dynamics::BodyParams params_of(const meng::matter::Program& matter, meng::matter::MaterialId material, double area = 1, mlibs::dynamics::BodyParams base = {…}) noexcept;
+}
+== meng.dynamics.objects
+export import meng.dynamics.rigid3;
+export import meng.matter;
+export import meng.field;
+namespace meng::dynamics::rigid3 {
+  namespace matter = meng::matter;
+  struct ObjectsOptions {
+    float margin = 0.02f;
+    float unit = 0.25f;
+    std::uint32_t most = 1;
+    matter::MaterialId ambient = matter::none;
+    float ambient_kelvin = 293;
+    std::uint32_t ambient_weight = 1;
+    float capacity_unit = 50;
+    float air_density = 1.2f;
+    float drag = 1.0f;
+  };
+  inline constexpr std::uint32_t bodies_carrier = 1;
+  [[nodiscard]] inline matter::Who who(BodyId body) noexcept;
+  [[nodiscard]] inline BodyId body_of(matter::Who who) noexcept;
+  class Objects {
+    [[nodiscard]] static std::expected<Objects, std::string> make(const matter::Program& program, ObjectsOptions options = {…});
+    bool add(BodyId body, matter::MaterialId material);
+    bool remove(BodyId body);
+    [[nodiscard]] std::size_t size() const noexcept;
+    [[nodiscard]] std::span<const BodyId> bodies() const noexcept;
+    [[nodiscard]] std::optional<std::uint32_t> get(BodyId body, std::uint32_t channel) const noexcept;
+    bool set(BodyId body, std::uint32_t channel, std::uint32_t value);
+    [[nodiscard]] std::optional<matter::MaterialId> material(BodyId body) const noexcept;
+    [[nodiscard]] std::expected<matter::Report, matter::Failure> step(const World& world);
+    [[nodiscard]] std::expected<matter::Report, matter::Failure> step(const World& world, meng::field::Field& air);
+    [[nodiscard]] meng::field::Guests guests_in(const World& world, meng::field::Field& air);
+    void joined(const meng::field::Field& air, std::size_t group, const std::function<matter::Who(std::uint32_t instance)>& others = {…});
+    void blow(World& world, const meng::field::Field& air) const;
+    void thrown(World& world, const meng::field::Field& air) const;
+    void rain(const World& world, std::uint32_t wetness, std::optional<std::uint32_t> most = std::nullopt);
+    struct Strike {
+      std::uint32_t charge = 1000;
+      float kelvin = 800;
+      float sky = 60;
+    };
+    std::optional<BodyId> lightning(const World& world, Strike strike);
+    std::optional<BodyId> lightning(const World& world);
+    [[nodiscard]] bool open_to_sky(const World& world, BodyId body, float sky = 60) const noexcept;
+    [[nodiscard]] std::span<const matter::Event> events() const noexcept;
+    [[nodiscard]] BodyId body_of(std::uint32_t instance) const noexcept;
+    void impacts(const World& world, std::vector<matter::Impact>& out) const;
+    [[nodiscard]] std::span<const matter::Pair> pairs() const noexcept;
+    [[nodiscard]] std::optional<matter::Why> why(BodyId body) const;
+    [[nodiscard]] std::optional<matter::Why> why(BodyId body, const meng::field::Field& air) const;
+    [[nodiscard]] std::vector<matter::Explained> explain(BodyId body, std::size_t depth = 16) const;
+    [[nodiscard]] std::span<const matter::Cause> causes(BodyId body) const noexcept;
+    [[nodiscard]] const matter::Causes& causes() const noexcept;
+    [[nodiscard]] std::uint64_t steps() const noexcept;
+    [[nodiscard]] std::uint64_t state_hash() const noexcept;
+    [[nodiscard]] const matter::Program& program() const noexcept;
+  };
+}
+== meng.dynamics.rigid
+export import mlibs.math;
+namespace meng::dynamics::rigid {
+  using Vec = mlibs::math::Vec2;
+  enum class Kind : std::uint8_t { fixed, moving, kinematic };
+  struct Material {
+    float density = 1.0f;
+    float friction = 0.6f;
+    float restitution = 0.0f;
+  };
+  struct Shape {
+    enum class Form : std::uint8_t { box, circle, polygon, segment } form = Form::box;
+    Vec half{…};
+    Vec centre;
+    float radius = 0.5f;
+    float angle = 0;
+    std::vector<Vec> points;
+    [[nodiscard]] static Shape box(float half_width, float half_height);
+    [[nodiscard]] static Shape circle(float radius);
+    [[nodiscard]] static Shape polygon(std::vector<Vec> points, float radius = 0);
+    [[nodiscard]] static Shape segment(Vec from, Vec to);
+  };
+  struct BodyDef {
+    Kind kind = Kind::moving;
+    Vec at;
+    float angle = 0;
+    Vec velocity;
+    float spin = 0;
+    bool bullet = false;
+    bool fixed_rotation = false;
+  };
+  struct BodyId {
+    std::int32_t index = 0;
+    std::uint16_t generation = 0;
+    bool operator==(const BodyId&) const = default;
+    [[nodiscard]] explicit operator bool() const noexcept;
+  };
+  struct Pose {
+    Vec at;
+    float angle = 0;
+    Vec velocity;
+    float spin = 0;
+    bool awake = true;
+    Vec rotation{…};
+    Vec centre;
+    float mass = 0;
+  };
+  struct Contact {
+    BodyId one, other;
+    bool began = true;
+    Vec point, normal;
+    float approach = 0;
+  };
+  struct Options {
+    Vec gravity{…};
+    float step = 1.0f / 60.0f;
+    int substeps = 4;
+  };
+  enum class Errc : std::uint8_t { shape, body, state, limit };
+  struct Error {
+    Errc code = Errc::body;
+    std::string text;
+  };
+  class World {
+    [[nodiscard]] static std::expected<World, Error> make(const Options& options = {…});
+    World(World&&) noexcept;
+    World& operator=(World&&) noexcept;
+    World(const World&) = delete;
+    World& operator=(const World&) = delete;
+    ~World();
+    [[nodiscard]] std::expected<BodyId, Error> add(const BodyDef& body, const Shape& shape, const Material& material = {…});
+    [[nodiscard]] std::expected<void, Error> attach(BodyId body, const Shape& shape, const Material& material = {…});
+    void remove(BodyId body) noexcept;
+    [[nodiscard]] bool has(BodyId body) const noexcept;
+    [[nodiscard]] std::optional<Pose> pose(BodyId body) const noexcept;
+    [[nodiscard]] std::vector<BodyId> bodies() const;
+    void push(BodyId body, Vec impulse, std::optional<Vec> at = std::nullopt) noexcept;
+    void set_velocity(BodyId body, Vec velocity, float spin) noexcept;
+    void apply(BodyId body, Vec impulse, float angular) noexcept;
+    [[nodiscard]] std::expected<void, Error> reshape(BodyId body, std::span<const Shape> shapes, std::span<const Material> materials);
+    [[nodiscard]] std::expected<BodyId, Error> add(const BodyDef& body, std::span<const Shape> shapes, std::span<const Material> materials);
+    void step() noexcept;
+    [[nodiscard]] std::span<const Contact> contacts() const noexcept;
+    void touching(BodyId body, std::vector<BodyId>& out) const;
+    [[nodiscard]] std::uint64_t steps() const noexcept;
+    [[nodiscard]] const Options& options() const noexcept;
+    [[nodiscard]] std::vector<std::uint8_t> save() const;
+    [[nodiscard]] std::expected<void, Error> restore(std::span<const std::uint8_t> saved);
+    [[nodiscard]] std::expected<World, Error> branch() const;
+    [[nodiscard]] static std::expected<World, Error> from(std::span<const std::uint8_t> saved, const Options& options = {…});
+    [[nodiscard]] std::uint64_t state_hash() const noexcept;
+  };
+  struct Piece {
+    BodyDef body;
+    Shape shape;
+    Material material;
+  };
+  class Direct {
+    [[nodiscard]] static std::expected<Direct, Error> make(std::span<const Piece> pieces, const Options& options = {…});
+    Direct(Direct&&) noexcept;
+    Direct& operator=(Direct&&) noexcept;
+    ~Direct();
+    void step() noexcept;
+    [[nodiscard]] Vec at(std::size_t index) const noexcept;
+  };
+}
+== meng.dynamics.rigid3
+export import mlibs.math;
+namespace meng::dynamics::rigid3 {
+  using Vec = mlibs::math::Vec3;
+  using Turn = mlibs::math::Quat;
+  enum class Kind : std::uint8_t { fixed, moving, kinematic };
+  struct Material {
+    float density = 1000.0f;
+    float friction = 0.6f;
+    float restitution = 0.0f;
+  };
+  [[nodiscard]] Material material_of(const meng::matter::Program& matter, meng::matter::MaterialId material, Material base = {…}) noexcept;
+  struct Part;
+  struct Shape {
+    enum class Form : std::uint8_t { box, sphere, capsule, hull, mesh, compound } form = Form::box;
+    Vec half{…};
+    float radius = 0.5f;
+    float half_height = 0.5f;
+    std::vector<Vec> points;
+    std::vector<std::uint32_t> corners;
+    std::vector<Part> parts;
+    bool movable_parts = false;
+    [[nodiscard]] static Shape box(Vec half);
+    [[nodiscard]] static Shape sphere(float radius);
+    [[nodiscard]] static Shape capsule(float half_height, float radius);
+    [[nodiscard]] static Shape hull(std::vector<Vec> points);
+    [[nodiscard]] static Shape mesh(std::vector<Vec> points, std::vector<std::uint32_t> corners);
+    [[nodiscard]] static Shape compound(std::vector<Part> parts, bool movable = false);
+  };
+  struct Part {
+    Shape shape;
+    Vec at;
+    Turn turn;
+  };
+  inline Shape Shape::box(Vec half);
+  inline Shape Shape::sphere(float radius);
+  inline Shape Shape::capsule(float half_height, float radius);
+  inline Shape Shape::hull(std::vector<Vec> points);
+  inline Shape Shape::mesh(std::vector<Vec> points, std::vector<std::uint32_t> corners);
+  inline Shape Shape::compound(std::vector<Part> parts, bool movable);
+  struct BodyDef {
+    Kind kind = Kind::moving;
+    Vec at;
+    Turn turn;
+    Vec velocity;
+    Vec spin;
+    bool bullet = false;
+    bool sensor = false;
+  };
+  struct BodyId {
+    std::uint32_t value = 0;
+    bool operator==(const BodyId&) const = default;
+    std::strong_ordering operator<=>(const BodyId&) const = default;
+    [[nodiscard]] explicit operator bool() const noexcept;
+  };
+  struct Pose {
+    Vec at;
+    Turn turn;
+    Vec velocity, spin;
+    bool awake = true;
+    Vec centre;
+    float mass = 0;
+  };
+  struct Contact {
+    BodyId one, other;
+    bool began = true;
+    bool sensor = false;
+    Vec point, normal;
+    float approach = 0;
+  };
+  struct Touch {
+    BodyId one, other;
+    float area = 0;
+    Vec point;
+  };
+  struct RayHit {
+    BodyId body;
+    float fraction = 0;
+    Vec point, normal;
+  };
+  struct JointId {
+    std::uint32_t value = 0;
+    bool operator==(const JointId&) const = default;
+    std::strong_ordering operator<=>(const JointId&) const = default;
+    [[nodiscard]] explicit operator bool() const noexcept;
+  };
+  struct Motor {
+    enum class Mode : std::uint8_t { off, velocity, position } mode = Mode::off;
+    float target = 0;
+    float most = std::numeric_limits<float>::max();
+    float frequency = 2, damping = 1;
+  };
+  struct Joint {
+    enum class Form : std::uint8_t { fixed, hinge, slider, distance, point, cone } form = Form::point;
+    BodyId one, other;
+    Vec at;
+    Vec to;
+    Vec axis{…};
+    float lower = -std::numeric_limits<float>::infinity(), upper = std::numeric_limits<float>::infinity();
+    float half_angle = 0.5f;
+    Motor motor;
+    [[nodiscard]] static Joint fixed(BodyId one, BodyId other);
+    [[nodiscard]] static Joint hinge(BodyId one, BodyId other, Vec at, Vec axis);
+    [[nodiscard]] static Joint slider(BodyId one, BodyId other, Vec at, Vec axis);
+    [[nodiscard]] static Joint distance(BodyId one, BodyId other, Vec at, Vec to);
+    [[nodiscard]] static Joint point(BodyId one, BodyId other, Vec at);
+    [[nodiscard]] static Joint cone(BodyId one, BodyId other, Vec at, Vec axis, float half_angle);
+  };
+  struct JointState {
+    JointId id;
+    Joint::Form form = Joint::Form::point;
+    BodyId one, other;
+    float value = 0;
+    Motor::Mode drive = Motor::Mode::off;
+    float target = 0;
+  };
+  struct CharacterId {
+    std::uint32_t value = 0;
+    bool operator==(const CharacterId&) const = default;
+    std::strong_ordering operator<=>(const CharacterId&) const = default;
+    [[nodiscard]] explicit operator bool() const noexcept;
+  };
+  struct CharacterDef {
+    Vec at;
+    float height = 1.8f, radius = 0.3f;
+    float steepest = 0.8727f;
+    float step = 0.4f;
+    float stick = 0.5f;
+    float mass = 70, strength = 100;
+  };
+  enum class Ground : std::uint8_t { on_ground, on_steep_ground, not_supported, in_air };
+  struct CharacterState {
+    CharacterId id;
+    Vec at, velocity;
+    Ground ground = Ground::in_air;
+    BodyId standing_on;
+    Vec ground_point, ground_normal;
+    Vec walk;
+  };
+  struct Options {
+    Vec gravity{…};
+    float step = 1.0f / 60.0f;
+    int collision_steps = 1;
+    int workers = 0;
+    std::uint32_t most_bodies = 65536;
+  };
+  enum class Errc : std::uint8_t { shape, body, state, limit };
+  struct Error {
+    Errc code = Errc::body;
+    std::string text;
+  };
+  class World {
+    [[nodiscard]] static std::expected<World, Error> make(const Options& options = {…});
+    World(World&&) noexcept;
+    World& operator=(World&&) noexcept;
+    World(const World&) = delete;
+    World& operator=(const World&) = delete;
+    ~World();
+    [[nodiscard]] std::expected<BodyId, Error> add(const BodyDef& body, const Shape& shape, const Material& material = {…});
+    void remove(BodyId body) noexcept;
+    [[nodiscard]] bool has(BodyId body) const noexcept;
+    [[nodiscard]] std::optional<Pose> pose(BodyId body) const noexcept;
+    struct Bounds {
+      Vec low, high;
+    };
+    [[nodiscard]] std::optional<Bounds> bounds(BodyId body) const noexcept;
+    bool triangles(BodyId body, std::vector<Vec>& out) const;
+    [[nodiscard]] std::span<const BodyId> bodies() const noexcept;
+    void push(BodyId body, Vec impulse, std::optional<Vec> at = std::nullopt) noexcept;
+    void set_velocity(BodyId body, Vec velocity, Vec spin) noexcept;
+    void step() noexcept;
+    [[nodiscard]] std::span<const Contact> contacts() const noexcept;
+    void touching(std::vector<Touch>& out, float margin = 0.02f) const;
+    [[nodiscard]] std::uint64_t steps() const noexcept;
+    [[nodiscard]] const Options& options() const noexcept;
+    [[nodiscard]] std::optional<RayHit> ray(Vec from, Vec to) const;
+    [[nodiscard]] std::optional<RayHit> cast(const Shape& shape, Turn turn, Vec from, Vec to) const;
+    [[nodiscard]] std::expected<void, Error> move_part(BodyId body, std::size_t part, Vec at, Turn turn);
+    [[nodiscard]] std::expected<JointId, Error> join(const Joint& joint);
+    void unjoin(JointId joint) noexcept;
+    [[nodiscard]] std::span<const JointId> joints() const noexcept;
+    [[nodiscard]] std::optional<JointState> joint(JointId joint) const noexcept;
+    [[nodiscard]] std::expected<void, Error> drive(JointId joint, Motor::Mode mode, float target);
+    [[nodiscard]] std::expected<CharacterId, Error> add(const CharacterDef& character);
+    void remove(CharacterId character) noexcept;
+    [[nodiscard]] std::span<const CharacterId> characters() const noexcept;
+    [[nodiscard]] std::optional<CharacterState> character(CharacterId character) const noexcept;
+    void walk(CharacterId character, Vec velocity) noexcept;
+    void jump(CharacterId character, float speed) noexcept;
+    [[nodiscard]] std::span<const CharacterState> grounds() const noexcept;
+    void overlapping(const Shape& shape, Vec at, Turn turn, std::vector<BodyId>& out) const;
+    [[nodiscard]] std::vector<std::uint8_t> save() const;
+    [[nodiscard]] std::expected<void, Error> restore(std::span<const std::uint8_t> saved);
+    [[nodiscard]] std::expected<World, Error> branch() const;
+    [[nodiscard]] static std::expected<World, Error> from(std::span<const std::uint8_t> saved, const Options& options = {…});
+    [[nodiscard]] std::uint64_t state_hash() const noexcept;
+  };
+  struct Piece {
+    BodyDef body;
+    Shape shape;
+    Material material;
+  };
+  class Direct {
+    [[nodiscard]] static std::expected<Direct, Error> make(std::span<const Piece> pieces, const Options& options = {…});
+    Direct(Direct&&) noexcept;
+    Direct& operator=(Direct&&) noexcept;
+    ~Direct();
+    void step() noexcept;
+    [[nodiscard]] Vec at(std::size_t index) const noexcept;
+  };
+}
+== meng.dynamics.rigid3.agent
+export import :catalog;
+namespace meng::dynamics::rigid3::agent {
+  struct Options {
+    std::int64_t keep = 3600;
+    std::int64_t every = 60;
+    std::int64_t most_steps = 3600;
+  };
+  class Scene final : public meng::agent::Subject {
+    explicit Scene(World world, Options options = {…});
+    void step();
+    [[nodiscard]] const World& world() const noexcept;
+    [[nodiscard]] std::int64_t frame() const noexcept;
+    [[nodiscard]] std::int64_t earliest() const noexcept;
+    [[nodiscard]] std::string_view name() const noexcept override;
+    [[nodiscard]] std::string_view interface_name() const noexcept override;
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] std::string_view listing() const noexcept override;
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+  };
+}
+== meng.dynamics.rigid3.agent:catalog
+namespace meng::dynamics::rigid3::agent {
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_rigid3_observe{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_rigid3_ray{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_rigid3_cast{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_rigid3_drive{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_rigid3_move{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_rigid3_jump{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_rigid3_where{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_rigid3_push{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_rigid3_step{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_rigid3_seek{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_rigid3_branch{…};
+  inline constexpr std::array<std::string_view, 1> examples_rigid3_observe{…};
+  inline constexpr std::array<std::string_view, 1> examples_rigid3_bodies{…};
+  inline constexpr std::array<std::string_view, 1> examples_rigid3_ray{…};
+  inline constexpr std::array<std::string_view, 1> examples_rigid3_cast{…};
+  inline constexpr std::array<std::string_view, 1> examples_rigid3_joints{…};
+  inline constexpr std::array<std::string_view, 1> examples_rigid3_drive{…};
+  inline constexpr std::array<std::string_view, 1> examples_rigid3_move{…};
+  inline constexpr std::array<std::string_view, 1> examples_rigid3_jump{…};
+  inline constexpr std::array<std::string_view, 1> examples_rigid3_where{…};
+  inline constexpr std::array<std::string_view, 1> examples_rigid3_ground{…};
+  inline constexpr std::array<std::string_view, 1> examples_rigid3_push{…};
+  inline constexpr std::array<std::string_view, 1> examples_rigid3_step{…};
+  inline constexpr std::array<std::string_view, 1> examples_rigid3_seek{…};
+  inline constexpr std::array<std::string_view, 1> examples_rigid3_branch{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_rigid3_drive{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_rigid3_move{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_rigid3_jump{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_rigid3_push{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_rigid3_step{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_rigid3_seek{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 14> catalog{…};
+  inline constexpr std::array<std::string_view, 3> steps_see_what_is_there{…};
+  inline constexpr std::array<std::string_view, 3> steps_push_and_watch{…};
+  inline constexpr std::array<std::string_view, 4> steps_walk_a_character{…};
+  inline constexpr std::array<std::string_view, 4> steps_turn_a_motor{…};
+  inline constexpr std::array<std::string_view, 2> steps_ask_before_pushing{…};
+  inline constexpr std::array<std::string_view, 1> steps_ask_whether_it_fits{…};
+  inline constexpr std::array<std::string_view, 3> steps_go_back_and_try_otherwise{…};
+  inline constexpr std::array<meng::agent::control::Task, 7> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace meng::dynamics::rigid3::agent {
+  inline constexpr std::string_view listing{…};
+}
+== meng.dynamics.scene
+export import meng.dynamics.objects;
+export import meng.particles;
+export import meng.field;
+namespace meng::dynamics::rigid3 {
+  class Scene {
+    [[nodiscard]] std::span<const mlibs::math::Vec3> winds(const meng::field::Field& air, const meng::particles::Cloud& cloud);
+    [[nodiscard]] std::expected<meng::matter::Report, meng::matter::Failure> step(const World& world, Objects& objects, meng::particles::Cloud& cloud, std::span<const BodyId> surface_bodies, meng::field::Field& air);
+    [[nodiscard]] std::span<const meng::field::Between> between() const noexcept;
+    [[nodiscard]] static std::vector<meng::matter::Explained> explain(meng::matter::Who who, const Objects& objects, const meng::particles::Cloud& cloud, std::size_t depth = 32, std::optional<std::uint32_t> about = std::nullopt);
+    [[nodiscard]] std::span<const meng::particles::Surface> surfaces(const World& world);
+    [[nodiscard]] std::span<const BodyId> surface_bodies() const noexcept;
+    void forget(BodyId body);
+    [[nodiscard]] std::expected<meng::matter::Report, meng::matter::Failure> advance(World& world, Objects& objects, meng::particles::Cloud& cloud, meng::field::Field& air);
+  };
+}

@@ -1,0 +1,75 @@
+// meng.dynamics.design:world — a world document's value (`world@2`, the world plan §6) read and built. A world is its
+// settings (steps a second, gravity, how long it runs) and its entities, each by a stable id: a body (moving, fixed
+// or kinematic, a box, sphere or capsule, a material's mechanical numbers) or a character, placed (`at`, `turn`,
+// `scale`) and set going (`velocity`, `spin`), with the components its game declares, a seat a participant may take,
+// and a behaviour it runs. Reading is strict: every problem is at its pointer, with what to write instead. A world is
+// built before it is written: what does not build is never kept.
+export module meng.dynamics.design:world;
+
+import std;
+import mlibs.json;
+import meng.dynamics.rigid3;
+
+export namespace meng::dynamics::design {
+
+struct Settings {
+    int hz = 60;                                // steps a second
+    std::array<double, 3> gravity{0, -9.81, 0};  // m/s²
+    double duration = 10;                       // seconds a design looks over
+};
+
+enum class Body : std::uint8_t { moving, fixed, kinematic };
+[[nodiscard]] std::string_view name_of(Body body) noexcept;
+
+struct ShapeSpec {
+    enum class Form : std::uint8_t { box, sphere, capsule } form = Form::box;
+    std::array<double, 3> half{0.5, 0.5, 0.5};  // a box's half extents
+    double radius = 0.5, half_height = 0.5;     // a sphere's, a capsule's
+};
+
+struct MaterialSpec {
+    double density = 1000, friction = 0.6, restitution = 0;
+};
+
+struct CharacterSpec {
+    double height = 1.8, radius = 0.3;
+};
+
+struct SeatSpec {
+    std::string view = "player", tier = "human";
+    std::vector<std::string> who{"*"};
+};
+
+struct Entity {
+    std::string id, label;
+    Body body = Body::moving;
+    ShapeSpec shape;
+    std::optional<CharacterSpec> character;  // a character in place of a body
+    std::array<double, 3> at{0, 0, 0}, scale{1, 1, 1}, velocity{0, 0, 0}, spin{0, 0, 0};
+    std::array<double, 4> turn{0, 0, 0, 1};
+    MaterialSpec material;
+    std::string components = "{}";  // by component, as JSON (their fields are the game's schema's)
+    std::optional<SeatSpec> seat;
+    std::string behavior;            // the behaviour it runs, by name
+};
+
+struct WorldSpec {
+    Settings settings;
+    std::vector<Entity> entities;
+};
+
+// A world's value read (the composed document's `world`). Error: every problem, each `<pointer>: <what>, <way out>`.
+[[nodiscard]] std::expected<WorldSpec, std::vector<std::string>> read_world(const mlibs::json::Node& value);
+
+// A world built: its rigid world, and the body or character each entity is, by id.
+struct Built {
+    rigid3::World world;
+    std::vector<std::pair<std::string, rigid3::BodyId>> bodies;
+    std::vector<std::pair<std::string, rigid3::CharacterId>> characters;
+};
+[[nodiscard]] std::expected<Built, std::string> build(const WorldSpec& spec);
+
+// The size an editor draws an entity at (its shape's extents times its scale) and the shape's name.
+[[nodiscard]] std::pair<std::string, std::array<double, 3>> extent_of(const Entity& entity);
+
+}  // namespace meng::dynamics::design

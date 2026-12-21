@@ -112,7 +112,7 @@ void check(Answer& answer, const std::filesystem::path& path) {
         const sc::InputId input{index};
         const auto kind = chart.kind(input);
         inputs.push_back({{"name", std::string(chart.name(input))},
-                          {"type", kind == sc::InputKind::boolean ? "boolean" : kind == sc::InputKind::number ? "number" : "trigger"}});
+                          {"type", kind == sc::InputKind::boolean ? "boolean" : kind == sc::InputKind::number ? "number" : kind == sc::InputKind::choice ? "choice" : "trigger"}});
     }
     Json transitions = Json::array();
     const auto written = machine["transitions"].items();

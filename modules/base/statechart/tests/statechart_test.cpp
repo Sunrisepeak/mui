@@ -308,4 +308,74 @@ UTest cases{"statechart", [] {
         const auto late = recording.set(flicks(1), m.hovered, 1);
         expect(!late && late.error().code == sc::Errc::not_kept);
     };
+
+    "a gesture (CV1.1): a choice input, an internal transition, effects in SCXML's order, a batch that answers whether it was taken"_test = [] {
+        sc::Builder b;
+        const auto present = b.boolean("hit.present");
+        const auto kind = b.choice("hit.kind", {"workspace", "note"});
+        const auto down = b.event("pointer_down"), move = b.event("pointer_move"), up = b.event("pointer_up");
+        const auto idle = b.state("idle"), dragging = b.state("dragging");
+        b.transition({.from = idle, .to = dragging, .on = down, .when = Condition::is(present) && Condition::compare(kind, sc::Compare::equal, 1)});
+        b.transition({.from = dragging, .to = dragging, .on = move, .internal = true});
+        b.transition({.from = dragging, .to = idle, .on = up});
+        auto chart = b.build();
+        expect(fatal(chart.has_value())) << (chart ? "" : chart.error().text());
+        expect(chart->choice(kind, "note") == 2.0 && chart->choice(kind, "other") == 0.0 && chart->choices(kind).size() == 2u);
+        sc::Run run(*chart, 0, {.effects = 64});
+        expect(run.effects().size() == 1u && run.effects()[0].kind == sc::Effect::Kind::enter && run.effects()[0].index == idle.index) << "the initial entry";
+        run.clear_effects();
+        // A press on a note: not taken (the claim passes); on the workspace: taken, idle exited, the transition, dragging entered.
+        const std::array<sc::Write, 2> on_note{{{present, 1}, {kind, 2}}};
+        expect(!run.apply(on_note, down) && run.active(idle) && run.effects().empty());
+        const std::array<sc::Write, 2> on_workspace{{{present, 1}, {kind, 1}}};
+        expect(run.apply(on_workspace, down) && run.active(dragging));
+        const std::vector<sc::Effect> pressed(run.effects().begin(), run.effects().end());
+        expect(fatal(pressed.size() == 3u));
+        expect(pressed[0].kind == sc::Effect::Kind::exit && pressed[0].index == idle.index);
+        expect(pressed[1].kind == sc::Effect::Kind::transition && pressed[1].index == 0);
+        expect(pressed[2].kind == sc::Effect::Kind::enter && pressed[2].index == dragging.index);
+        run.clear_effects();
+        // A move: the internal transition alone — nothing exited or entered, the state entered when it was.
+        const auto entered = run.entered(dragging);
+        run.advance(flicks(0.1));
+        expect(run.apply({}, move) && run.active(dragging) && run.entered(dragging) == entered);
+        expect(run.effects().size() == 1u && run.effects()[0].kind == sc::Effect::Kind::transition && run.effects()[0].index == 1);
+        // A refused chart: an internal transition without an event; a choice compared with no name of its.
+        sc::Builder wrong;
+        const auto alone = wrong.state("alone");
+        wrong.transition({.from = alone, .to = alone, .internal = true});
+        expect(!wrong.build().has_value() && wrong.build().error().code == sc::Errc::internal);
+        sc::Builder far;
+        const auto picked = far.choice("picked", {"a", "b"});
+        const auto one = far.state("one"), two = far.state("two");
+        far.transition({.from = one, .to = two, .when = Condition::compare(picked, sc::Compare::equal, 3)});
+        expect(!far.build().has_value() && far.build().error().code == sc::Errc::condition);
+    };
+
+    "a batch is recorded as one: replayed and sought, the same run as the one that wrote it"_test = [] {
+        sc::Builder b;
+        const auto x = b.number("pointer.x"), pressed = b.boolean("press");
+        const auto down = b.event("down");
+        const auto idle = b.state("idle"), far_right = b.state("far");
+        b.transition({.from = idle, .to = far_right, .on = down, .when = Condition::is(pressed) && Condition::compare(x, sc::Compare::greater, 100)});
+        b.transition({.from = far_right, .to = idle, .when = !Condition::is(pressed)});
+        auto chart = b.build();
+        expect(fatal(chart.has_value()));
+        sc::Recording recording(*chart, {.every = 2});
+        const std::array<sc::Write, 2> press{{{x, 140}, {pressed, 1}}};
+        expect(recording.apply(flicks(0.5), press, down).has_value());
+        const std::array<sc::Write, 1> release{{{pressed, 0}}};
+        expect(recording.apply(flicks(1), release).has_value());
+        sc::Run live(*chart);
+        live.advance(flicks(0.5));
+        (void)live.apply(press, down);
+        expect(live.active(far_right));
+        sc::Run later = live;
+        later.advance(flicks(0.75));
+        expect(recording.seek(flicks(0.75)).has_value() && recording.run().active(far_right) && recording.run().same(later)) << "a batch replayed whole";
+        expect(recording.seek(flicks(2)).has_value() && recording.run().active(idle));
+        sc::Run back = live;
+        back.advance(flicks(0.6));
+        expect(recording.seek(flicks(0.6)).has_value() && recording.run().same(back)) << "sought back to the batch, from a checkpoint";
+    };
 }};

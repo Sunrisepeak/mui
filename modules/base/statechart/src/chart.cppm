@@ -38,8 +38,9 @@ struct EventId {
 inline constexpr StateId root{0};
 
 enum class StateKind : std::uint8_t { atomic, compound, parallel };
-// A boolean is 0 or 1; a number any finite value; a trigger is 1 for the step it was fired in and 0 otherwise.
-enum class InputKind : std::uint8_t { boolean, number, trigger };
+// A boolean is 0 or 1; a number any finite value; a trigger is 1 for the step it was fired in and 0 otherwise; a
+// choice one of its names by place — 1 the first, 2 the second … — and 0 none of them.
+enum class InputKind : std::uint8_t { boolean, number, trigger, choice };
 enum class Compare : std::uint8_t { equal, not_equal, less, less_equal, greater, greater_equal };
 
 enum class Errc : std::uint8_t {
@@ -53,6 +54,7 @@ enum class Errc : std::uint8_t {
     too_large,     // more than 65,535 states, inputs or events
     not_kept,      // an instant before what a recording keeps
     format,        // a chart's JSON that does not read (the feature `json`)
+    internal,      // an internal transition without an event
 };
 
 constexpr mlibs::error::Description describe(Errc code) noexcept {
@@ -75,6 +77,9 @@ constexpr mlibs::error::Description describe(Errc code) noexcept {
             return {"statechart.not-kept", Kind::refused, "an instant before the earliest one the recording keeps",
                     "seek at or after `earliest()`, or keep more (a longer `Retention::keep`)"};
         case Errc::format: return {"statechart.format", Kind::invalid_argument, "a chart's JSON that does not read", "correct it at the pointer the message names"};
+        case Errc::internal:
+            return {"statechart.internal", Kind::invalid_argument, "an internal transition without an event",
+                    "give it the event it answers: without one it would be taken again at once, forever"};
     }
     return {"statechart.?", Kind::internal};
 }
@@ -115,12 +120,15 @@ private:
 
 // A transition: from a state (the chart's root: from every state) to another, taken when its event is sent (none:
 // as soon as it is enabled), its condition holds and its source has been active for `after`.
+// An internal transition (`internal`) is taken without leaving its source: no state is exited or entered, its `to`
+// is its `from`, and it has an event (one without would be taken again at once).
 struct Transition {
     StateId                from{};
     StateId                to{};
     std::optional<EventId> on;
     Condition              when;
     std::optional<Flicks>  after;
+    bool                   internal = false;
 };
 
 // A duration in seconds as flicks (the nearest).
@@ -149,6 +157,10 @@ public:
     [[nodiscard]] StateId initial(StateId state) const noexcept { return states_[state.index].initial; }
     [[nodiscard]] InputKind kind(InputId input) const noexcept { return inputs_[input.index].kind; }
     [[nodiscard]] double initial(InputId input) const noexcept { return inputs_[input.index].initial; }
+    // A choice's names, in place order (its value is a name's place plus one; 0 none of them); empty for another kind.
+    [[nodiscard]] std::span<const std::string> choices(InputId input) const noexcept { return inputs_[input.index].choices; }
+    // The value a choice has for `name` (0 for a name it does not have).
+    [[nodiscard]] double choice(InputId input, std::string_view name) const noexcept;
 
     // The states in document order (depth first, children in the order they were made), the root first; a state's
     // subtree is the run that starts at it and is `extent(state)` long.
@@ -180,9 +192,10 @@ private:
         std::uint16_t place = 0, extent = 1;
     };
     struct InputData {
-        std::string name;
-        InputKind   kind = InputKind::number;
-        double      initial = 0;
+        std::string              name;
+        InputKind                kind = InputKind::number;
+        double                   initial = 0;
+        std::vector<std::string> choices;  // a choice's names
     };
     std::vector<StateData>     states_;
     std::vector<StateId>       child_list_;
@@ -203,6 +216,8 @@ public:
     InputId boolean(std::string_view name, bool initial = false);
     InputId number(std::string_view name, double initial = 0);
     InputId trigger(std::string_view name);
+    // A choice among `names` (its value 0 when none is chosen, the place of `initial` plus one when one is).
+    InputId choice(std::string_view name, std::vector<std::string> names, std::string_view initial = {});
     EventId event(std::string_view name);
     // A state under `parent`: atomic until it has children, then compound.
     StateId state(std::string_view name, StateId parent = root);

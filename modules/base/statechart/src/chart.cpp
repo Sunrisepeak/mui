@@ -65,6 +65,12 @@ std::optional<EventId> Chart::event(std::string_view name) const noexcept {
     return std::nullopt;
 }
 
+double Chart::choice(InputId input, std::string_view name) const noexcept {
+    const auto& names = inputs_[input.index].choices;
+    const auto at = std::ranges::find(names, name);
+    return at == names.end() ? 0.0 : static_cast<double>(at - names.begin() + 1);
+}
+
 std::span<const StateId> Chart::children(StateId state) const noexcept {
     const auto& data = states_[state.index];
     return std::span<const StateId>(child_list_).subspan(data.first_child, data.children);
@@ -91,6 +97,13 @@ InputId Builder::number(std::string_view name, double initial) {
 
 InputId Builder::trigger(std::string_view name) {
     inputs_.push_back({std::string(name), InputKind::trigger, 0});
+    return InputId{static_cast<std::uint16_t>(std::min(inputs_.size() - 1, most))};
+}
+
+InputId Builder::choice(std::string_view name, std::vector<std::string> names, std::string_view initial) {
+    const auto at = std::ranges::find(names, initial);
+    const double value = initial.empty() || at == names.end() ? 0.0 : static_cast<double>(at - names.begin() + 1);
+    inputs_.push_back({std::string(name), InputKind::choice, value, std::move(names)});
     return InputId{static_cast<std::uint16_t>(std::min(inputs_.size() - 1, most))};
 }
 
@@ -184,11 +197,15 @@ std::expected<Chart, Error> Builder::build() const {
 
     const auto known_input = [&](InputId input) { return input.index < inputs_.size(); };
     for (std::size_t index = 0; index < transitions_.size(); ++index) {
-        const Transition& transition = transitions_[index];
+        Transition transition = transitions_[index];
         const std::string where = std::format("transition {}", index);
+        if (transition.internal) {
+            if (!transition.on) return std::unexpected(refused(Errc::internal, "an internal transition answers an event", where));
+            transition.to = transition.from;
+        }
         if (transition.from.index >= count || transition.to.index >= count)
             return std::unexpected(refused(Errc::unknown, "a transition between states this chart does not have", where));
-        if (transition.to == root) return std::unexpected(refused(Errc::unknown, "a transition goes to a state, not to the chart", where));
+        if (transition.to == root && !transition.internal) return std::unexpected(refused(Errc::unknown, "a transition goes to a state, not to the chart", where));
         if (transition.on && transition.on->index >= events_.size()) return std::unexpected(refused(Errc::unknown, "an event this chart does not have", where));
         if (transition.after && *transition.after < 0) return std::unexpected(refused(Errc::dwell, std::format("after {} flicks", *transition.after), where));
         std::size_t depth = 0;
@@ -204,6 +221,11 @@ std::expected<Chart, Error> Builder::build() const {
                 return std::unexpected(refused(Errc::condition, std::format("the trigger `{}` is compared; a trigger is only `fired`", input), where));
             if (kind == InputKind::boolean && (!(term.how == Compare::equal || term.how == Compare::not_equal) || !(term.value == 0 || term.value == 1)))
                 return std::unexpected(refused(Errc::condition, std::format("the boolean `{}` is compared with other than true or false", input), where));
+            if (kind == InputKind::choice) {
+                const double most_value = static_cast<double>(inputs_[term.input.index].choices.size());
+                if (!(term.how == Compare::equal || term.how == Compare::not_equal) || term.value != std::floor(term.value) || term.value < 0 || term.value > most_value)
+                    return std::unexpected(refused(Errc::condition, std::format("the choice `{}` is compared with other than one of its names", input), where));
+            }
             if (!std::isfinite(term.value)) return std::unexpected(refused(Errc::condition, std::format("`{}` is compared with {}", input, term.value), where));
             if (++depth > condition_depth) return std::unexpected(refused(Errc::condition, "nested deeper than 16", where));
         }
@@ -216,6 +238,10 @@ std::expected<Chart, Error> Builder::build() const {
     for (std::size_t index = 0; index < chart.transitions_.size(); ++index) {
         const Transition& transition = chart.transitions_[index];
         leaving[transition.from.index].push_back(static_cast<std::uint16_t>(index));
+        if (transition.internal) {
+            chart.domains_[index] = transition.from;  // nothing exited or entered
+            continue;
+        }
         StateId domain = transition.from == root ? root : chart.parent(transition.from);
         while (domain != root && !(chart.within(transition.to, domain) && chart.kind(domain) != StateKind::parallel)) domain = chart.parent(domain);
         chart.domains_[index] = domain;

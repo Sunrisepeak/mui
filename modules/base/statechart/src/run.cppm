@@ -28,9 +28,27 @@ struct Taken {
     Flicks        at = 0;
 };
 
+// What a step did, in SCXML's order: the states it exited (deepest first), the transitions it took (in order), then
+// the states it entered (shallowest first). A host runs its own actions for each — a state's exit and entry, a
+// transition's — in this order; the run knows nothing of them.
+struct Effect {
+    enum class Kind : std::uint8_t { exit, transition, enter };
+    Kind          kind = Kind::enter;
+    std::uint16_t index = 0;  // the state's, or the transition's
+};
+
+// An input written in a batch (`Run::apply`).
+struct Write {
+    InputId input{};
+    double  value = 0;
+};
+
 struct RunOptions {
     // How many taken transitions are kept until `clear_taken`; further ones are counted in `lost()`.
     std::size_t taken = 256;
+    // How many effects are kept until `clear_effects` (further ones counted in `effects_lost()`); 0: none kept — a host
+    // that runs no actions of its own.
+    std::size_t effects = 0;
     // The most steps one write takes (a chart whose transitions enable each other forever stops there: `stalled()`).
     std::size_t steps = 1024;
 };
@@ -60,12 +78,23 @@ public:
     void fire(InputId trigger) noexcept;
     // An event sent at the present: one step that takes it, then the steps without one.
     void send(EventId event) noexcept;
+    // A batch at the present: every input written first, then one step with the event (if any), then the steps without
+    // one until none is enabled — what a host's one event with its data is. A trigger written 1 is 1 for these steps
+    // only. Whether any transition was taken (the event answered: a host's claim).
+    bool apply(std::span<const Write> writes, std::optional<EventId> event = std::nullopt) noexcept;
+    // The two halves of `apply`, as a recording keeps a batch: an input written without a step, and the steps.
+    void stage(InputId input, double value) noexcept;
+    bool commit(std::optional<EventId> event) noexcept;
     // The present moved on to `to` (no earlier than now): every dwell that falls due before it taken at its instant.
     void advance(Flicks to) noexcept;
 
     // The transitions taken since the last `clear_taken`, in order.
     [[nodiscard]] std::span<const Taken> taken() const noexcept { return taken_; }
     void clear_taken() noexcept { taken_.clear(); }
+    // What the steps since the last `clear_effects` did, in order: the initial configuration's entries first.
+    [[nodiscard]] std::span<const Effect> effects() const noexcept { return effects_; }
+    void clear_effects() noexcept { effects_.clear(); }
+    [[nodiscard]] std::size_t effects_lost() const noexcept { return effects_lost_; }
     [[nodiscard]] std::size_t lost() const noexcept { return lost_; }
     // Whether a write reached `RunOptions::steps` with a transition still enabled (a cycle of enabled transitions).
     [[nodiscard]] bool stalled() const noexcept { return stalled_; }
@@ -96,6 +125,7 @@ private:
     void settle() noexcept;
     void enter(StateId state) noexcept;
     void enter_default(StateId state) noexcept;
+    void effect(Effect::Kind kind, std::uint16_t index) noexcept;
 
     const Chart*                chart_;
     RunOptions                  options_;
@@ -104,7 +134,10 @@ private:
     std::vector<Flicks>         entered_;
     std::vector<double>         values_;
     std::vector<Taken>          taken_;
+    std::vector<Effect>         effects_;
     std::size_t                 lost_ = 0;
+    std::size_t                 effects_lost_ = 0;
+    std::uint64_t               moves_ = 0;  // transitions taken, ever (what `commit` compares)
     bool                        stalled_ = false;
     // Scratch, sized once: a step's transitions, the states it exits, the states left to enter, a target's path.
     std::vector<std::uint16_t>  selected_;

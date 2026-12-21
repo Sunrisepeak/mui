@@ -74,6 +74,24 @@ UTest cases{"statechart allocation", [] {
         expect(!run.stalled() && run.lost() == 0u);
     };
 
+    "a host's batches with their effects allocate nothing (CV1.1)"_test = [] {
+        const Machine m = machine();
+        sc::Run run(m.chart, 0, {.effects = 128});
+        const std::size_t before = allocations.load();
+        std::size_t effects = 0;
+        for (int frame = 0; frame < 2000; ++frame) {
+            run.advance(sc::flicks(frame / 120.0));
+            const std::array<sc::Write, 2> writes{{{m.speed, (frame % 240) / 40.0}, {m.jump, frame % 90 == 0 ? 1.0 : 0.0}}};
+            (void)run.apply(writes, frame % 90 == 30 ? std::optional<sc::EventId>(m.land) : std::nullopt);
+            effects += run.effects().size();
+            run.clear_effects();
+            run.clear_taken();
+        }
+        const std::size_t made = allocations.load() - before;
+        expect(eq(made, std::size_t{0}));
+        expect(effects > 0u && run.effects_lost() == 0u && !run.stalled());
+    };
+
     "a recording's seeks allocate nothing once its checkpoints exist"_test = [] {
         const Machine m = machine();
         sc::Recording recording(m.chart, {.every = 16});

@@ -29,6 +29,7 @@ struct Reader {
     Builder                              builder;
     std::map<std::string, StateId, std::less<>> states;
     std::map<std::string, InputId, std::less<>> inputs;
+    std::map<std::string, std::vector<std::string>, std::less<>> choice_names;  // a choice input's names, by the input
     std::map<std::string, EventId, std::less<>> events;
     std::map<std::uint16_t, StateId>             parents;  // each state's, as the builder was given it
 
@@ -116,6 +117,13 @@ struct Reader {
         }
         for (const auto& [key, how] : comparisons)
             if (const Node value = node[key]) {
+                // A choice is compared with one of its names.
+                if (const auto names = choice_names.find(*input.text()); names != choice_names.end()) {
+                    const auto at = value.text() ? std::ranges::find(names->second, *value.text()) : names->second.end();
+                    if (at == names->second.end() || (how != Compare::equal && how != Compare::not_equal))
+                        return std::unexpected(problem(value, std::format("the choice `{}` is compared, `==` or `!=`, with one of its names", *input.text())));
+                    return Condition::compare(found->second, how, static_cast<double>(at - names->second.begin() + 1));
+                }
                 if (!value.number()) return std::unexpected(problem(value, std::format("`{}` takes a number", key)));
                 return Condition::compare(found->second, how, *value.number());
             }
@@ -129,7 +137,7 @@ struct Reader {
             if (!list.is_array()) return std::unexpected(problem(list, "`inputs` is not an array"));
             for (const Node& item : list.items()) {
                 if (!item.is_object()) return std::unexpected(problem(item, "an input is an object", "`{ \"name\": \"speed\", \"type\": \"number\" }`"));
-                if (auto wrong = keys(item, {"name", "type", "initial", "doc"}, "an input")) return std::unexpected(std::move(*wrong));
+                if (auto wrong = keys(item, {"name", "type", "initial", "choices", "doc"}, "an input")) return std::unexpected(std::move(*wrong));
                 auto named = name(item, "an input");
                 if (!named) return std::unexpected(named.error());
                 const std::string type = item["type"].text().value_or("");
@@ -144,8 +152,21 @@ struct Reader {
                 } else if (type == "trigger") {
                     if (initial) return std::unexpected(problem(initial, "a trigger has no initial value"));
                     input = builder.trigger(*named);
+                } else if (type == "choice") {
+                    const Node list = item["choices"];
+                    if (!list.is_array() || list.size() == 0) return std::unexpected(problem(list ? list : item, "a choice lists its names", "`\"choices\": [\"walk\", \"run\"]`"));
+                    std::vector<std::string> names;
+                    for (const Node& one : list.items()) {
+                        if (!one.text() || one.text()->empty()) return std::unexpected(problem(one, "a choice's name is a text"));
+                        if (std::ranges::contains(names, *one.text())) return std::unexpected(problem(one, std::format("`{}` is named twice", *one.text())));
+                        names.emplace_back(*one.text());
+                    }
+                    if (initial && (!initial.text() || !std::ranges::contains(names, *initial.text())))
+                        return std::unexpected(problem(initial, "a choice's initial value is one of its names"));
+                    choice_names[*named] = names;
+                    input = builder.choice(*named, std::move(names), initial ? *initial.text() : std::string_view{});
                 } else {
-                    return std::unexpected(problem(item["type"] ? item["type"] : item, "an input's type is `boolean`, `number` or `trigger`"));
+                    return std::unexpected(problem(item["type"] ? item["type"] : item, "an input's type is `boolean`, `number`, `trigger` or `choice`"));
                 }
                 if (!inputs.emplace(*named, input).second) return std::unexpected(problem(item["name"], std::format("the input `{}` is named twice", *named)));
             }
@@ -177,8 +198,10 @@ struct Reader {
                 if (from.text() == "*") transition.from = root;
                 else if (const auto found = from.text() ? states.find(*from.text()) : states.end(); found != states.end()) transition.from = found->second;
                 else return std::unexpected(problem(from ? from : item, "`from` is not a state of the chart", "name a state, or `*` for every state"));
-                if (const auto found = to.text() ? states.find(*to.text()) : states.end(); found != states.end()) transition.to = found->second;
-                else return std::unexpected(problem(to ? to : item, "`to` is not a state of the chart", "name a state"));
+                // Without `to`: internal, taken without leaving its source (it answers an event).
+                if (!to) transition.internal = true;
+                else if (const auto found = to.text() ? states.find(*to.text()) : states.end(); found != states.end()) transition.to = found->second;
+                else return std::unexpected(problem(to, "`to` is not a state of the chart", "name a state, or leave `to` out for an internal transition"));
                 if (const Node on = item["on"]) {
                     const auto found = on.text() ? events.find(*on.text()) : events.end();
                     if (found == events.end()) return std::unexpected(problem(on, "`on` is not an event of the chart", "name one of `events`"));
@@ -223,6 +246,13 @@ std::string condition_text(const Chart& chart, const Condition& condition) {
                     case InputKind::number: {
                         const auto found = std::ranges::find(comparisons, term.how, [](const auto& pair) { return pair.second; });
                         stack.push_back(std::format(R"({{"input":{},"{}":{}}})", input, found->first, number_text(term.value)));
+                        break;
+                    }
+                    case InputKind::choice: {
+                        const auto names = chart.choices(term.input);
+                        const auto place = static_cast<std::size_t>(term.value);
+                        stack.push_back(std::format(R"({{"input":{},"{}":{}}})", input, term.how == Compare::equal ? "==" : "!=",
+                                                    mlibs::json::quote(place >= 1 && place <= names.size() ? names[place - 1] : std::string())));
                         break;
                     }
                 }
@@ -285,7 +315,15 @@ std::string write(const Chart& chart) {
             const InputId input{static_cast<std::uint16_t>(index)};
             const InputKind kind = chart.kind(input);
             out += std::format("{}{{\"name\":{},\"type\":\"{}\"", index ? "," : "", mlibs::json::quote(chart.name(input)),
-                               kind == InputKind::boolean ? "boolean" : kind == InputKind::number ? "number" : "trigger");
+                               kind == InputKind::boolean ? "boolean" : kind == InputKind::number ? "number" : kind == InputKind::trigger ? "trigger" : "choice");
+            if (kind == InputKind::choice) {
+                out += ",\"choices\":[";
+                const auto names = chart.choices(input);
+                for (std::size_t at = 0; at < names.size(); ++at) out += std::format("{}{}", at ? "," : "", mlibs::json::quote(names[at]));
+                out += "]";
+                if (const auto place = static_cast<std::size_t>(chart.initial(input)); place >= 1 && place <= names.size())
+                    out += std::format(",\"initial\":{}", mlibs::json::quote(names[place - 1]));
+            }
             if (kind == InputKind::boolean && chart.initial(input) != 0) out += ",\"initial\":true";
             if (kind == InputKind::number && chart.initial(input) != 0) out += std::format(",\"initial\":{}", number_text(chart.initial(input)));
             out += "}";
@@ -306,8 +344,8 @@ std::string write(const Chart& chart) {
         out += ",\"transitions\":[";
         bool first = true;
         for (const Transition& transition : chart.transitions()) {
-            out += std::format("{}{{\"from\":{},\"to\":{}", first ? "" : ",", transition.from == root ? std::string("\"*\"") : mlibs::json::quote(chart.name(transition.from)),
-                               mlibs::json::quote(chart.name(transition.to)));
+            out += std::format("{}{{\"from\":{}", first ? "" : ",", transition.from == root ? std::string("\"*\"") : mlibs::json::quote(chart.name(transition.from)));
+            if (!transition.internal) out += std::format(",\"to\":{}", mlibs::json::quote(chart.name(transition.to)));
             first = false;
             if (transition.on) out += std::format(",\"on\":{}", mlibs::json::quote(chart.name(*transition.on)));
             if (!transition.when.always()) out += std::format(",\"when\":{}", condition_text(chart, transition.when));

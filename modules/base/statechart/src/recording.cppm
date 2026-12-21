@@ -29,12 +29,13 @@ struct Retention {
 };
 
 // A change at an instant.
+// A batch (`Run::apply`) is kept as its writes (`stage`) followed by one `commit`, all at its instant.
 struct Change {
-    enum class Kind : std::uint8_t { set, fire, send };
+    enum class Kind : std::uint8_t { set, fire, send, stage, commit };
     Flicks        at = 0;
     Kind          kind = Kind::set;
-    std::uint16_t index = 0;  // the input's, or the event's
-    double        value = 0;  // what `set` gives
+    std::uint16_t index = 0;  // the input's, or the event's (`commit`: its event when `value` is 1)
+    double        value = 0;  // what `set` and `stage` give; `commit`: 1 with an event, 0 without
 };
 
 class Recording {
@@ -52,6 +53,8 @@ public:
     std::expected<void, Error> set(Flicks at, InputId input, double value);
     std::expected<void, Error> fire(Flicks at, InputId trigger);
     std::expected<void, Error> send(Flicks at, EventId event);
+    // A batch at `at` (`Run::apply`): kept as its writes and one commit, replayed the same.
+    std::expected<void, Error> apply(Flicks at, std::span<const Write> writes, std::optional<EventId> event = std::nullopt);
 
     // The run at `at`: refused before `earliest()`. Forward from the last seek, its taken list holds the transitions
     // taken on the way (a player's frame); after a seek back, which restores a checkpoint and replays, it is empty.

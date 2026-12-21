@@ -71,6 +71,26 @@ UTest cases{"statechart json", [] {
         expect(a.digest() == b.digest());
     };
 
+    "a choice and an internal transition read and written back the same (CV1.1)"_test = [] {
+        constexpr std::string_view gesture = R"({"inputs":[{"name":"hit.kind","type":"choice","choices":["workspace","note"],"initial":"note"}],)"
+                                             R"("events":["down","move"],"states":[{"name":"idle"},{"name":"dragging"}],)"
+                                             R"("transitions":[{"from":"idle","to":"dragging","on":"down","when":{"input":"hit.kind","==":"workspace"}},)"
+                                             R"({"from":"dragging","on":"move"}]})";
+        auto chart = sc::read(gesture, "gesture.json");
+        expect(fatal(chart.has_value())) << (chart ? "" : chart.error().text());
+        const auto kind = *chart->input("hit.kind");
+        expect(chart->initial(kind) == 2.0 && chart->transitions()[1].internal);
+        expect(sc::write(*chart) == gesture) << sc::write(*chart);
+        const auto refused = [](std::string_view text) {
+            const auto read = sc::read(text, "x.json");
+            return read ? std::string() : read.error().text();
+        };
+        expect(refused(R"({"inputs":[{"name":"k","type":"choice","choices":["a"]}],"states":[{"name":"s"},{"name":"t"}],)"
+                       R"("transitions":[{"from":"s","to":"t","when":{"input":"k","==":"b"}}]})")
+                   .contains("one of its names"));
+        expect(refused(R"({"states":[{"name":"s"}],"transitions":[{"from":"s"}]})").contains("internal"));
+    };
+
     "each problem at its pointer, line and column, with its fix"_test = [] {
         const auto problem = [](std::string_view text) {
             auto chart = sc::read(text, "x.json");
@@ -85,7 +105,7 @@ UTest cases{"statechart json", [] {
   "transitions": [{ "from": "a", "to": "b", "when": { "input": "missing", "is": true } }] })");
         expect(bad_input.contains("x.json:2:") && bad_input.contains("/transitions/0/when/input") && bad_input.contains("name one of `inputs`")) << bad_input;
         const std::string bad_type = problem(R"({ "inputs": [{ "name": "n", "type": "integer" }], "states": [{ "name": "a" }] })");
-        expect(bad_type.contains("/inputs/0/type") && bad_type.contains("`boolean`, `number` or `trigger`")) << bad_type;
+        expect(bad_type.contains("/inputs/0/type") && bad_type.contains("`boolean`, `number`, `trigger` or `choice`")) << bad_type;
         const std::string trigger_compared = problem(R"({ "inputs": [{ "name": "t", "type": "trigger" }], "states": [{ "name": "a" }, { "name": "b" }],
   "transitions": [{ "from": "a", "to": "b", "when": { "input": "t", ">": 0 } }] })");
         expect(trigger_compared.contains("statechart.format") && trigger_compared.contains("only `fired`")) << trigger_compared;

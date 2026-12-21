@@ -29,6 +29,8 @@ void Recording::apply(Run& run, const Change& change) noexcept {
         case Change::Kind::set: run.set(InputId{change.index}, change.value); break;
         case Change::Kind::fire: run.fire(InputId{change.index}); break;
         case Change::Kind::send: run.send(EventId{change.index}); break;
+        case Change::Kind::stage: run.stage(InputId{change.index}, change.value); break;
+        case Change::Kind::commit: (void)run.commit(change.value == 1 ? std::optional<EventId>(EventId{change.index}) : std::nullopt); break;
     }
 }
 
@@ -47,6 +49,16 @@ std::expected<void, Error> Recording::send(Flicks at, EventId event) {
     return write({.at = at, .kind = Change::Kind::send, .index = event.index});
 }
 
+std::expected<void, Error> Recording::apply(Flicks at, std::span<const Write> writes, std::optional<EventId> event) {
+    for (const Write& one : writes)
+        if (one.input.index >= chart_->inputs()) return std::unexpected(Error{Errc::unknown, "an input this chart does not have"});
+    if (event && event->index >= chart_->events()) return std::unexpected(Error{Errc::unknown, "an event this chart does not have"});
+    if (at < earliest()) return std::unexpected(Error{Errc::not_kept, std::format("a change at {} flicks; the earliest kept is {}", at, earliest())});
+    for (const Write& one : writes)
+        if (auto written = write({.at = at, .kind = Change::Kind::stage, .index = one.input.index, .value = one.value}); !written) return written;
+    return write({.at = at, .kind = Change::Kind::commit, .index = event ? event->index : std::uint16_t{0}, .value = event ? 1.0 : 0.0});
+}
+
 std::expected<void, Error> Recording::write(Change change) {
     if (change.at < earliest())
         return std::unexpected(Error{Errc::not_kept, std::format("a change at {} flicks; the earliest kept is {}", change.at, earliest())});
@@ -63,7 +75,8 @@ std::expected<void, Error> Recording::write(Change change) {
     }
     changes_.push_back(change);
     apply(head_, changes_.back());
-    head_.clear_taken();  // the head is not read for its transitions: kept from growing
+    head_.clear_taken();  // the head is not read for its transitions or effects: kept from growing
+    head_.clear_effects();
     const std::size_t total = dropped_ + changes_.size();
     if (total % retention_.every == 0) checkpoints_.push_back({change.at, total, head_});
     // A cursor past this instant lacks it; one at it stays good when it has every change before this one (its next

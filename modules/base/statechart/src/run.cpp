@@ -28,7 +28,10 @@ Run::Run(const Run& other)
       entered_(other.entered_),
       values_(other.values_),
       taken_(other.taken_),
+      effects_(other.effects_),
       lost_(other.lost_),
+      effects_lost_(other.effects_lost_),
+      moves_(other.moves_),
       stalled_(other.stalled_),
       exiting_(other.exiting_) {
     reserve();
@@ -44,7 +47,10 @@ Run& Run::operator=(const Run& other) {
     entered_ = other.entered_;
     values_ = other.values_;
     taken_ = other.taken_;
+    effects_ = other.effects_;
     lost_ = other.lost_;
+    effects_lost_ = other.effects_lost_;
+    moves_ = other.moves_;
     stalled_ = other.stalled_;
     exiting_ = other.exiting_;
     reserve();
@@ -53,6 +59,7 @@ Run& Run::operator=(const Run& other) {
 
 void Run::reserve() {
     taken_.reserve(options_.taken);
+    effects_.reserve(options_.effects);
     selected_.reserve(chart_->transitions().size());
     pending_.reserve(chart_->states());
     path_.reserve(chart_->states());
@@ -98,14 +105,21 @@ bool Run::holds(const Condition& condition) const noexcept {
 bool Run::enabled(std::size_t index, std::optional<EventId> event) const noexcept {
     const Transition& transition = chart_->transitions()[index];
     if (transition.on != event) return false;
-    if (transition.from == root && active_[transition.to.index]) return false;  // from every other state
+    if (transition.from == root && !transition.internal && active_[transition.to.index]) return false;  // from every other state
     if (transition.after && now_ - entered_[transition.from.index] < *transition.after) return false;
     return holds(transition.when);
+}
+
+void Run::effect(Effect::Kind kind, std::uint16_t index) noexcept {
+    if (options_.effects == 0) return;
+    if (effects_.size() < options_.effects) effects_.push_back({kind, index});
+    else ++effects_lost_;
 }
 
 void Run::enter(StateId state) noexcept {
     active_[state.index] = 1;
     entered_[state.index] = now_;
+    if (state != root) effect(Effect::Kind::enter, state.index);
 }
 
 void Run::enter_default(StateId state) noexcept {
@@ -146,6 +160,11 @@ bool Run::step(std::optional<EventId> event) noexcept {
             if (chosen || at == root) break;
         }
         if (!chosen || std::ranges::contains(selected_, *chosen)) continue;
+        // An internal transition exits and enters nothing: it never clashes.
+        if (chart.transitions()[*chosen].internal) {
+            selected_.push_back(*chosen);
+            continue;
+        }
         // Its exit set: the active states below its domain (a run of the document order).
         const StateId domain = chart.domain(*chosen);
         const std::size_t first = chart.place(domain) + 1u, end = static_cast<std::size_t>(chart.place(domain)) + chart.extent(domain);
@@ -157,16 +176,24 @@ bool Run::step(std::optional<EventId> event) noexcept {
         selected_.push_back(*chosen);
     }
     if (selected_.empty()) return false;
-    // Exit, deepest and last first.
+    // Exit, deepest and last first; then the transitions, in order (SCXML's: exits, transitions, entries).
     for (auto at = order.rbegin(); at != order.rend(); ++at)
         if (exiting_[at->index]) {
             active_[at->index] = 0;
             exiting_[at->index] = 0;
+            effect(Effect::Kind::exit, at->index);
         }
+    for (const std::uint16_t index : selected_) effect(Effect::Kind::transition, index);
+    moves_ += selected_.size();
     // Enter each target's path below its domain, shallowest first (a parallel state on it with its other regions),
     // then the target's initial descendants.
     for (const std::uint16_t index : selected_) {
         const Transition& transition = chart.transitions()[index];
+        if (transition.internal) {
+            if (taken_.size() < options_.taken) taken_.push_back({index, now_});
+            else ++lost_;
+            continue;
+        }
         const StateId domain = chart.domain(index);
         // The path from the target up to just below the domain, then walked down from the top.
         path_.clear();
@@ -210,6 +237,23 @@ void Run::send(EventId event) noexcept {
     settle();
 }
 
+void Run::stage(InputId input, double value) noexcept { values_[input.index] = value; }
+
+bool Run::commit(std::optional<EventId> event) noexcept {
+    const std::uint64_t before = moves_;
+    if (event) (void)step(event);
+    settle();
+    // A trigger is 1 for the steps of the write that fired it.
+    for (std::size_t index = 0; index < values_.size(); ++index)
+        if (chart_->kind(InputId{static_cast<std::uint16_t>(index)}) == InputKind::trigger) values_[index] = 0;
+    return moves_ != before;
+}
+
+bool Run::apply(std::span<const Write> writes, std::optional<EventId> event) noexcept {
+    for (const Write& write : writes) stage(write.input, write.value);
+    return commit(event);
+}
+
 void Run::advance(Flicks to) noexcept {
     // The dwells due in (now, to], earliest first: the run at each instant steps as a write would.
     while (true) {
@@ -247,7 +291,9 @@ bool Run::restore(const Image& image) noexcept {
     std::ranges::copy(image.entered, entered_.begin());
     std::ranges::copy(image.values, values_.begin());
     taken_.clear();
+    effects_.clear();
     lost_ = 0;
+    effects_lost_ = 0;
     stalled_ = false;
     return true;
 }

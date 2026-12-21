@@ -26,8 +26,9 @@ recording.seek(sc::flicks(0.5));        // idle: back is as exact as forward
 
 ## The model
 
-- **Chart.** States form a tree under the chart's root: a compound state has one active child (its initial one when entered), a parallel state has all of its children (its regions) active. Inputs are booleans, numbers or triggers (1 for the steps of the write that fired it). A transition goes from a state (the root: from every state) to another, on an event or as soon as it is enabled, when its condition holds and its source has been active for its dwell. A condition compares inputs with values and combines comparisons with and, or and not; there is no expression language, so the kernel can sit below every domain.
+- **Chart.** States form a tree under the chart's root: a compound state has one active child (its initial one when entered), a parallel state has all of its children (its regions) active. Inputs are booleans, numbers, triggers (1 for the steps of the write that fired it) or choices. A transition goes from a state (the root: from every state) to another, on an event or as soon as it is enabled, when its condition holds and its source has been active for its dwell. A condition compares inputs with values and combines comparisons with and, or and not; there is no expression language, so the kernel can sit below every domain.
 - **Run.** Statechart semantics as SCXML has them: a step takes, for each active atomic state in document order, the first enabled transition leaving it or its nearest ancestor that has one, unless an earlier choice exits a state it would; it exits below each transition's domain and enters the target's path and initial descendants. An event is taken in one step, then steps without one follow until none is enabled; a chain that never settles stops at a bound and says so (`stalled()`). `advance(to)` takes each dwell that falls due at its own instant, however far time jumps.
+- **Hosts' actions** (CV1.1; [the sub-plan](../../../.agents/docs/2026-12-22-canvas-behaviors-on-statechart-design.md)). A choice input holds one of its names by place (0 none), compared with `==` or `!=`. An internal transition (`internal`, no `to` in JSON) answers its event without exiting or entering anything. A run asked for effects (`RunOptions::effects`) lists what each step did in SCXML's order — the states exited, deepest first; the transitions taken; the states entered, shallowest first — and a host runs its own actions for each; the kernel knows none of them. `apply(writes, event)` is one host event with its data: every input written, one step with the event, the eventless steps after, and whether any transition was taken (a host's claim); a recording keeps it as its writes and one commit at its instant, replayed and sought the same.
 - **Time.** Instants and durations are flicks (`mlibs.time`): exact integers, so a run at an instant is the same on every machine.
 - **Recording.** A run's input timeline holds only its changes and a checkpoint every so many; a seek restores the nearest checkpoint and replays. With a retention (`keep`), what is older folds into one checkpoint, so a long-running application does not grow without bound; a seek before it is refused with its way out. A write before the latest change starts a new branch. Played forward, a seek's taken list is each frame's transitions.
 
@@ -41,10 +42,10 @@ A chart is data, and a run's state is values: its active states, when each was e
 
 ## Budget
 
-`Run::set`, `fire`, `send`, `advance` and a recording's `seek` allocate nothing once made (the allocation test counts); conditions evaluate on a fixed stack (nesting bounded at 16, checked when built). A frame's time is measured where a run is driven each frame, with hanim's machine in the common bench suite.
+`Run::set`, `fire`, `send`, `apply`, `advance` and a recording's `seek` allocate nothing once made (the allocation test counts); conditions evaluate on a fixed stack (nesting bounded at 16, checked when built). A frame's time is measured where a run is driven each frame, with hanim's machine in the common bench suite.
 
 ## Users
 
-hanim's animation state machines (its `machine` feature) and the skeleton's states built on them.
+hanim's animation state machines (its `machine` feature) and the skeleton's states built on them; the canvas kit's behaviours (omui.ui.canvas.kit, CV1.4–CV1.5).
 
 Run `mcpp test -p mlibs.statechart`.

@@ -29,9 +29,9 @@ namespace mlibs::statechart {
   };
   inline constexpr StateId root{…};
   enum class StateKind : std::uint8_t { atomic, compound, parallel };
-  enum class InputKind : std::uint8_t { boolean, number, trigger };
+  enum class InputKind : std::uint8_t { boolean, number, trigger, choice };
   enum class Compare : std::uint8_t { equal, not_equal, less, less_equal, greater, greater_equal };
-  enum class Errc : std::uint8_t { unnamed, name_taken, unknown, initial, empty, condition, dwell, too_large, not_kept, format, };
+  enum class Errc : std::uint8_t { unnamed, name_taken, unknown, initial, empty, condition, dwell, too_large, not_kept, format, internal, };
   constexpr mlibs::error::Description describe(Errc code) noexcept;
   using Error = mlibs::error::Error<Errc>;
   class Condition {
@@ -58,6 +58,7 @@ namespace mlibs::statechart {
     std::optional<EventId> on;
     Condition when;
     std::optional<Flicks> after;
+    bool internal = false;
   };
   [[nodiscard]] inline Flicks flicks(double seconds) noexcept;
   class Builder;
@@ -78,6 +79,8 @@ namespace mlibs::statechart {
     [[nodiscard]] StateId initial(StateId state) const noexcept;
     [[nodiscard]] InputKind kind(InputId input) const noexcept;
     [[nodiscard]] double initial(InputId input) const noexcept;
+    [[nodiscard]] std::span<const std::string> choices(InputId input) const noexcept;
+    [[nodiscard]] double choice(InputId input, std::string_view name) const noexcept;
     [[nodiscard]] std::span<const StateId> order() const noexcept;
     [[nodiscard]] std::uint16_t place(StateId state) const noexcept;
     [[nodiscard]] std::uint16_t extent(StateId state) const noexcept;
@@ -91,6 +94,7 @@ namespace mlibs::statechart {
     InputId boolean(std::string_view name, bool initial = false);
     InputId number(std::string_view name, double initial = 0);
     InputId trigger(std::string_view name);
+    InputId choice(std::string_view name, std::vector<std::string> names, std::string_view initial = {…});
     EventId event(std::string_view name);
     StateId state(std::string_view name, StateId parent = root);
     StateId parallel(std::string_view name, StateId parent = root);
@@ -106,7 +110,7 @@ namespace mlibs::statechart {
     std::uint32_t every = 32;
   };
   struct Change {
-    enum class Kind : std::uint8_t { set, fire, send };
+    enum class Kind : std::uint8_t { set, fire, send, stage, commit };
     Flicks at = 0;
     Kind kind = Kind::set;
     std::uint16_t index = 0;
@@ -119,6 +123,7 @@ namespace mlibs::statechart {
     std::expected<void, Error> set(Flicks at, InputId input, double value);
     std::expected<void, Error> fire(Flicks at, InputId trigger);
     std::expected<void, Error> send(Flicks at, EventId event);
+    std::expected<void, Error> apply(Flicks at, std::span<const Write> writes, std::optional<EventId> event = std::nullopt);
     std::expected<void, Error> seek(Flicks at) noexcept;
     [[nodiscard]] const Run& run() const noexcept;
     [[nodiscard]] Flicks earliest() const noexcept;
@@ -133,8 +138,18 @@ namespace mlibs::statechart {
     std::uint16_t transition = 0;
     Flicks at = 0;
   };
+  struct Effect {
+    enum class Kind : std::uint8_t { exit, transition, enter };
+    Kind kind = Kind::enter;
+    std::uint16_t index = 0;
+  };
+  struct Write {
+    InputId input{…};
+    double value = 0;
+  };
   struct RunOptions {
     std::size_t taken = 256;
+    std::size_t effects = 0;
     std::size_t steps = 1024;
   };
   class Run {
@@ -152,9 +167,15 @@ namespace mlibs::statechart {
     void set(InputId input, double value) noexcept;
     void fire(InputId trigger) noexcept;
     void send(EventId event) noexcept;
+    bool apply(std::span<const Write> writes, std::optional<EventId> event = std::nullopt) noexcept;
+    void stage(InputId input, double value) noexcept;
+    bool commit(std::optional<EventId> event) noexcept;
     void advance(Flicks to) noexcept;
     [[nodiscard]] std::span<const Taken> taken() const noexcept;
     void clear_taken() noexcept;
+    [[nodiscard]] std::span<const Effect> effects() const noexcept;
+    void clear_effects() noexcept;
+    [[nodiscard]] std::size_t effects_lost() const noexcept;
     [[nodiscard]] std::size_t lost() const noexcept;
     [[nodiscard]] bool stalled() const noexcept;
     [[nodiscard]] std::uint64_t digest() const noexcept;

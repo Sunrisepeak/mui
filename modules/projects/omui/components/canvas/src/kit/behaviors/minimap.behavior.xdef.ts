@@ -16,13 +16,13 @@ export default defineBehavior({
     states: {
       idle: {
         on: {
-          pointer_down: { when: "pointer.button == 'left' && panel", to: "held", do: ["capture()", "hold_map()", "view_at(pointer)"] },
+          pointer_down: { when: "pointer.button == 'left' && panel", to: "held", do: ["capture()", "hold_map()", "view_at(pointer.x, pointer.y)"] },
         },
       },
       // The map holds still while it is dragged in.
       held: {
         on: {
-          pointer_move: { do: ["view_at(pointer)"] },
+          pointer_move: { do: ["view_at(pointer.x, pointer.y)"] },
           pointer_up: { to: "idle" },
           pointer_cancel: { to: "idle" },
         },

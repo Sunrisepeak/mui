@@ -32,13 +32,13 @@ export default defineBehavior({
         states: {
           idle: {
             on: {
-              pointer_down: { when: "hit == null && pointer.button == 'left' && pointer.clicks < 2 && (vars.args == 'marquee' || mods.shift)", to: "marquee", do: ["capture()", "marquee_from(pointer.world, mods.shift)"] },
+              pointer_down: { when: "hit == null && pointer.button == 'left' && pointer.clicks < 2 && (vars.args == 'marquee' || mods.shift)", to: "marquee", do: ["capture()", "marquee_from(pointer.world.x, pointer.world.y, mods.shift)"] },
             },
           },
           // Drawn by the native part while it is here.
           marquee: {
             on: {
-              pointer_move: { do: ["marquee_to(pointer.world)"] },
+              pointer_move: { do: ["marquee_to(pointer.world.x, pointer.world.y)"] },
               pointer_up: { to: "idle" },
               pointer_cancel: { to: "idle" },
             },

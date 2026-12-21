@@ -246,11 +246,12 @@ struct Compiler {
                                   std::string(own->info.signature));
                             continue;
                         }
-                        Step st{Op::capture, static_cast<std::uint16_t>(own - native->operations.begin()), {}, item->text, item->line};
+                        Step st{Op::capture, static_cast<std::uint16_t>(own - native->operations.begin()), {}, {}, item->text, item->line};
                         bool ok = true;
                         for (const auto& a : call.args) {
                             ok = check(*a, item, names, where) && ok;
                             st.args.emplace_back(a);
+                            st.quick.push_back(quick_field(*a));
                         }
                         if (ok) out_steps.push_back(std::move(st));
                         continue;
@@ -275,11 +276,12 @@ struct Compiler {
                 error(item, std::format("{}: `capture()` is for a pointer_down transition", where), "a press is taken when it begins");
                 continue;
             }
-            Step st{op, std::nullopt, {}, item->text, item->line};
+            Step st{op, std::nullopt, {}, {}, item->text, item->line};
             bool ok = true;
             for (const auto& a : call.args) {
                 ok = check(*a, item, names, where) && ok;
                 st.args.emplace_back(a);
+                st.quick.push_back(quick_field(*a));
             }
             if (ok) out_steps.push_back(std::move(st));
         }
@@ -314,6 +316,15 @@ struct Compiler {
         return std::nullopt;
     }
     const FieldInfo& info(std::size_t field) const { return field < fields.size() ? fields[field] : native->fields[field - fields.size()]; }
+    // An operation's argument that is one of the record's numbers or truths, by its field (read without a value built).
+    std::optional<std::uint16_t> quick_field(const mlibs::expr::Node& node) const {
+        const auto name = dotted(node);
+        const auto field = name ? field_named(*name) : std::nullopt;
+        if (!field || *field >= fields.size() || fields[*field].kind == sc::InputKind::choice) return std::nullopt;
+        // `hit` and `over` alone are whether there is one in a condition, the thing itself in an argument.
+        if (*field == static_cast<std::size_t>(Field::hit) || *field == static_cast<std::size_t>(Field::over)) return std::nullopt;
+        return static_cast<std::uint16_t>(*field);
+    }
     std::size_t field_count() const { return fields.size() + (native ? native->fields.size() : 0); }
     void use(std::size_t field, std::string_view name = {}, bool named = false) {
         usage.used[field] = true;
@@ -1065,10 +1076,21 @@ private:
 
     // One operation; what went wrong, if something did.
     std::optional<std::string> run(Env& env, const Step& st) {
-        std::vector<Value> a;
-        a.reserve(st.args.size());
-        for (const mlibs::expr::Expr& e : st.args) {
-            expr::Result r = evaluate(e, env);
+        // The arguments in storage kept between operations (a value of the record's read as the record is).
+        std::vector<Value> a = std::move(arguments_);
+        a.clear();
+        struct Kept {  // handed back however the operation ends
+            std::vector<Value>& into;
+            std::vector<Value>& held;
+            ~Kept() { into = std::move(held); }
+        } kept{arguments_, a};
+        for (std::size_t index = 0; index < st.args.size(); ++index) {
+            if (const auto quick = index < st.quick.size() ? st.quick[index] : std::nullopt) {
+                const double value = field({.field = *quick}, env);
+                a.emplace_back(fields[*quick].kind == sc::InputKind::boolean ? Value(value != 0) : Value(value));
+                continue;
+            }
+            expr::Result r = evaluate(st.args[index], env);
             if (!r.ok()) return r.errors.front().message;
             a.push_back(std::move(r.value));
         }
@@ -1227,6 +1249,7 @@ private:
     std::unique_ptr<Native>      native_;
     sc::Run                      run_;
     std::vector<sc::Write>       writes_, var_writes_;
+    std::vector<Value>           arguments_;  // an operation's, kept between them
     Value                        vars_;
     Value                        press_, press_hit_;
     Where                        start_{}, last_{};

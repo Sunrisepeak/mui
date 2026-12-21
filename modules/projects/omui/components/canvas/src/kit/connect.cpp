@@ -27,8 +27,8 @@ namespace {
 class ConnectNative final : public Native {
 public:
     static constexpr std::array<NativeOperation, 4> operations{{
-        {{"connect_from", "connect_from(node, pointer)", "Begin an edge at a node, the pointer at a screen point."}, 2, 2},
-        {{"connect_over", "connect_over(over, pointer)", "The pointer at a screen point, over what it is over (`over`; null: nothing): the edge would end at that node."}, 2, 2},
+        {{"connect_from", "connect_from(node, x, y)", "Begin an edge at a node, the pointer at a screen point."}, 3, 3},
+        {{"connect_over", "connect_over(over, x, y)", "The pointer at a screen point, over what it is over (`over`; null: nothing): the edge would end at that node."}, 3, 3},
         {{"connect_made", "connect_made()", "Connect the two, when it is over another node, and let go."}, 0, 0},
         {{"connect_drop", "connect_drop()", "Let go without connecting."}, 0, 0},
     }};
@@ -39,19 +39,18 @@ public:
 
     std::optional<std::string> run(Host& h, std::size_t operation, std::span<const Value> args) override {
         Scene& s = h.scene();
-        const auto at = [&](const Value& v) {
-            const Value *x = v.get("x"), *y = v.get("y");
-            if (x && y) at_ = {static_cast<float>(x->as_double()), static_cast<float>(y->as_double())};
+        const auto at = [&](const Value& x, const Value& y) {
+            if (x.is_number() && y.is_number()) at_ = {static_cast<float>(x.as_double()), static_cast<float>(y.as_double())};
         };
         switch (operation) {
             case 0:  // connect_from
                 from_ = std::string(args[0].as_string());
                 to_.clear();
-                at(args[1]);
+                at(args[1], args[2]);
                 h.redraw();
                 return std::nullopt;
             case 1: {  // connect_over
-                at(args[1]);
+                at(args[1], args[2]);
                 const Value* over = args[0].is_null() ? nullptr : args[0].get("node");
                 to_ = over && over->as_string() != from_ ? std::string(over->as_string()) : std::string{};
                 h.redraw();

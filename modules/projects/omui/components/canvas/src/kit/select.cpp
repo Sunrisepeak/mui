@@ -28,8 +28,8 @@ namespace {
 class SelectNative final : public Native {
 public:
     static constexpr std::array<NativeOperation, 3> operations{{
-        {{"marquee_from", "marquee_from(point, add)", "Begin a marquee at a world point; `add`: what is chosen stays, else nothing is."}, 2, 2},
-        {{"marquee_to", "marquee_to(point)", "Draw the marquee to a world point, choosing what it touches."}, 1, 1},
+        {{"marquee_from", "marquee_from(x, y, add)", "Begin a marquee at a world point; `add`: what is chosen stays, else nothing is."}, 3, 3},
+        {{"marquee_to", "marquee_to(x, y)", "Draw the marquee to a world point, choosing what it touches."}, 2, 2},
         {{"select_in_view", "select_in_view()", "Choose what is in view (a scene of a million nodes is not chosen whole by accident)."}, 0, 0},
     }};
 
@@ -38,24 +38,17 @@ public:
     }
 
     std::optional<std::string> run(Host& h, std::size_t operation, std::span<const Value> args) override {
-        const auto point = [](const Value& v) -> std::optional<std::array<double, 2>> {
-            const Value *x = v.get("x"), *y = v.get("y");
-            if (!x || !y || !x->is_number() || !y->is_number()) return std::nullopt;
-            return std::array<double, 2>{x->as_double(), y->as_double()};
-        };
         switch (operation) {
             case 0: {  // marquee_from
-                const auto at = point(args[0]);
-                if (!at) return std::format("a point is {{x, y}}, not {}", expr::text_of(args[0]));
-                from_ = to_ = *at;
-                base_ = args[1].as_bool() ? h.selection() : std::vector<std::string>{};
+                if (!args[0].is_number() || !args[1].is_number()) return std::string("marquee_from takes a world point's x and y");
+                from_ = to_ = {args[0].as_double(), args[1].as_double()};
+                base_ = args[2].as_bool() ? h.selection() : std::vector<std::string>{};
                 h.select(base_);
                 return std::nullopt;
             }
             case 1: {  // marquee_to
-                const auto at = point(args[0]);
-                if (!at) return std::format("a point is {{x, y}}, not {}", expr::text_of(args[0]));
-                to_ = *at;
+                if (!args[0].is_number() || !args[1].is_number()) return std::string("marquee_to takes a world point's x and y");
+                to_ = {args[0].as_double(), args[1].as_double()};
                 choose(h);
                 h.redraw();
                 return std::nullopt;

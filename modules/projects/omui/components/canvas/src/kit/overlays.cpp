@@ -94,7 +94,7 @@ class MinimapNative final : public Native {
 public:
     static constexpr std::array<NativeOperation, 2> operations{{
         {{"hold_map", "hold_map()", "Hold the map still while it is dragged in."}, 0, 0},
-        {{"view_at", "view_at(pointer)", "Move the view to the world point under a screen point of the map."}, 1, 1},
+        {{"view_at", "view_at(x, y)", "Move the view to the world point under a screen point of the map."}, 2, 2},
     }};
     static constexpr std::array<FieldInfo, 1> fields{{{"panel", sc::InputKind::boolean}}};
 
@@ -131,9 +131,8 @@ public:
             held_ = map(h);
             return std::nullopt;
         }
-        const Value *x = args[0].get("x"), *y = args[0].get("y");  // view_at
-        if (!x || !y) return std::format("a point is {{x, y}}, not {}", expr::text_of(args[0]));
-        go(h, {static_cast<float>(x->as_double()), static_cast<float>(y->as_double())});
+        if (!args[0].is_number() || !args[1].is_number()) return std::string("view_at takes a screen point's x and y");  // view_at
+        go(h, {static_cast<float>(args[0].as_double()), static_cast<float>(args[1].as_double())});
         return std::nullopt;
     }
 

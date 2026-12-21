@@ -39,22 +39,15 @@ WorldRect union_of(const Scene& s, std::span<const NodeRef> nodes) {
     return u;
 }
 
-// A point an operation was given (`pointer.world`, `pointer`): its x and y.
-std::optional<std::array<double, 2>> point_of(const Value& v) {
-    const Value *x = v.get("x"), *y = v.get("y");
-    if (!x || !y || !x->is_number() || !y->is_number()) return std::nullopt;
-    return std::array<double, 2>{x->as_double(), y->as_double()};
-}
-
 // drag's native part (drag.behavior.xdef.ts is its gesture): what a press
 // holds — the chosen nodes and where each was — placed by a travel, snapped;
 // put back; told as `moved`; and the nodes' `move_to`.
 class DragNative final : public Native {
 public:
     static constexpr std::array<NativeOperation, 6> operations{{
-        {{"grab", "grab(keys, point)", "Hold the nodes (the selection) where they are, pressed at a world point."}, 2, 2},
+        {{"grab", "grab(keys, x, y)", "Hold the nodes (the selection) where they are, pressed at a world point."}, 3, 3},
         {{"raise_held", "raise_held(pressed)", "Raise what is held above the rest, the pressed node on top."}, 1, 1},
-        {{"drag_held", "drag_held(travel)", "Place what is held by a world {x, y} from where it was, snapped to what is near."}, 1, 1},
+        {{"drag_held", "drag_held(dx, dy)", "Place what is held by a world travel from where it was, snapped to what is near."}, 2, 2},
         {{"put_back", "put_back()", "Put what is held back where it was."}, 0, 0},
         {{"commit_held", "commit_held(event)", "Tell the canvas's listeners the event with the keys and how far they went, if they moved."}, 1, 1},
         {{"let_go", "let_go()", "The press ends: snapping's guides go."}, 0, 0},
@@ -68,8 +61,7 @@ public:
         Scene& s = h.scene();
         switch (operation) {
             case 0: {  // grab
-                const auto at = point_of(args[1]);
-                if (!at) return std::format("a point is {{x, y}}, not {}", expr::text_of(args[1]));
+                if (!args[1].is_number() || !args[2].is_number()) return std::string("grab takes the keys and a world point's x and y");
                 moving_.clear();
                 keys_.clear();
                 if (const Value::List* keys = args[0].list())
@@ -93,10 +85,9 @@ public:
                 return std::nullopt;
             }
             case 2: {  // drag_held
-                const auto travel = point_of(args[0]);
-                if (!travel) return std::format("a travel is {{x, y}}, not {}", expr::text_of(args[0]));
+                if (!args[0].is_number() || !args[1].is_number()) return std::string("drag_held takes a world travel's x and y");
                 if (moving_.empty()) return std::nullopt;
-                double dx = (*travel)[0], dy = (*travel)[1];
+                double dx = args[0].as_double(), dy = args[1].as_double();
                 if (Snap* snap = Snap::of(h)) {
                     const auto r = snap->snap(h, keys_, {from_.x + dx, from_.y + dy, from_.width, from_.height});
                     dx += r.dx, dy += r.dy;
@@ -169,8 +160,8 @@ private:
 class ResizeNative final : public Native {
 public:
     static constexpr std::array<NativeOperation, 5> operations{{
-        {{"hold_handle", "hold_handle(handle, point)", "Hold the chosen node by a handle (clockwise from the top-left), pressed at a world point."}, 2, 2},
-        {{"resize_to", "resize_to(point, keep)", "Move the held handle to a world point, snapped; `keep`: a corner keeps the proportions."}, 2, 2},
+        {{"hold_handle", "hold_handle(handle, x, y)", "Hold the chosen node by a handle (clockwise from the top-left), pressed at a world point."}, 3, 3},
+        {{"resize_to", "resize_to(x, y, keep)", "Move the held handle to a world point, snapped; `keep`: a corner keeps the proportions."}, 3, 3},
         {{"commit_resized", "commit_resized()", "Tell the canvas's listeners `resized`, if the node changed."}, 0, 0},
         {{"put_back", "put_back()", "Put the node back as it was."}, 0, 0},
         {{"let_go", "let_go()", "The press ends: snapping's guides go."}, 0, 0},
@@ -195,21 +186,19 @@ public:
         switch (operation) {
             case 0: {  // hold_handle
                 const auto n = target(h);
-                const auto at = point_of(args[1]);
-                if (!n || !at || !args[0].is_number()) return std::string("hold_handle takes a handle of the one chosen node and a point");
+                if (!n || !args[0].is_number() || !args[1].is_number() || !args[2].is_number()) return std::string("hold_handle takes a handle of the one chosen node and a world point's x and y");
                 node_ = *n;
                 handle_ = static_cast<int>(args[0].as_int());
                 from_ = s.rect(*n);
-                start_ = *at;
+                start_ = {args[1].as_double(), args[2].as_double()};
                 changed_ = false;
                 return std::nullopt;
             }
             case 1: {  // resize_to
-                const auto at = point_of(args[0]);
-                if (!at) return std::format("a point is {{x, y}}, not {}", expr::text_of(args[0]));
+                if (!args[0].is_number() || !args[1].is_number()) return std::string("resize_to takes a world point's x and y");
                 if (!s.valid(node_)) return std::nullopt;
                 const auto [ex, ey] = edges(handle_);
-                const double dx = (*at)[0] - start_[0], dy = (*at)[1] - start_[1];
+                const double dx = args[0].as_double() - start_[0], dy = args[1].as_double() - start_[1];
                 double l = from_.x, t = from_.y, r = from_.right(), b = from_.bottom();
                 if (ex < 0) l += dx;
                 if (ex > 0) r += dx;
@@ -224,7 +213,7 @@ public:
                     if (ey > 0) b += c.dy;
                 }
                 // ⇧ on a corner: the proportions it had.
-                if (args[1].as_bool() && ex != 0 && ey != 0 && from_.height > 0) {
+                if (args[2].as_bool() && ex != 0 && ey != 0 && from_.height > 0) {
                     const double aspect = from_.width / from_.height;
                     const double w = r - l, hgt = b - t;
                     if (std::abs(w) / aspect > std::abs(hgt)) {

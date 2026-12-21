@@ -15,12 +15,12 @@ export default defineBehavior({
     states: {
       idle: {
         on: {
-          pointer_down: { when: "hit != null && pointer.button == 'left' && mods.alt", to: "connecting", do: ["capture()", "connect_from(hit.node, pointer)"] },
+          pointer_down: { when: "hit != null && pointer.button == 'left' && mods.alt", to: "connecting", do: ["capture()", "connect_from(hit.node, pointer.x, pointer.y)"] },
         },
       },
       connecting: {
         on: {
-          pointer_move: { do: ["connect_over(over, pointer)"] },
+          pointer_move: { do: ["connect_over(over, pointer.x, pointer.y)"] },
           pointer_up: { to: "idle", do: ["connect_made()"] },
           pointer_cancel: { to: "idle", do: ["connect_drop()"] },
           key: { when: "key == 'Escape'", to: "idle", do: ["connect_drop()"] },

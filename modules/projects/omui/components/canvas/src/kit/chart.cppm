@@ -50,6 +50,9 @@ struct Step {
     Op                      op = Op::capture;
     std::optional<std::uint16_t> native;
     std::vector<mlibs::expr::Expr> args;
+    // An argument that is one of the event record's numbers or truths (`travel.world.x`, `mods.shift`), by its field:
+    // read as the record is, no value built.
+    std::vector<std::optional<std::uint16_t>> quick;
     std::string             text;  // as written, for the log
     int                     line = 0;
 };

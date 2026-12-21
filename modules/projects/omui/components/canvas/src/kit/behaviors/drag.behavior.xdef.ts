@@ -22,10 +22,10 @@ export default defineBehavior({
         entry: ["set('cancelled', false)"],
         on: {
           pointer_down: [
-            { when: `${press} && hit.chosen && mods.shift`, to: "chosen_shift", do: ["capture()", "grab(selection, pointer.world)"] },
-            { when: `${press} && hit.chosen`, to: "chosen", do: ["capture()", "grab(selection, pointer.world)"] },
-            { when: `${press} && mods.shift`, to: "added_shift", do: ["capture()", "add_to_selection(hit.node)", "grab(selection, pointer.world)"] },
-            { when: press, to: "added", do: ["capture()", "select(hit.node)", "grab(selection, pointer.world)"] },
+            { when: `${press} && hit.chosen && mods.shift`, to: "chosen_shift", do: ["capture()", "grab(selection, pointer.world.x, pointer.world.y)"] },
+            { when: `${press} && hit.chosen`, to: "chosen", do: ["capture()", "grab(selection, pointer.world.x, pointer.world.y)"] },
+            { when: `${press} && mods.shift`, to: "added_shift", do: ["capture()", "add_to_selection(hit.node)", "grab(selection, pointer.world.x, pointer.world.y)"] },
+            { when: press, to: "added", do: ["capture()", "select(hit.node)", "grab(selection, pointer.world.x, pointer.world.y)"] },
           ],
         },
       },
@@ -39,7 +39,7 @@ export default defineBehavior({
           pressed: {
             initial: "added",
             on: {
-              pointer_move: { when: "!vars.cancelled && travel.x * travel.x + travel.y * travel.y > 9", to: "dragging", do: ["raise_held(hit.node)", "drag_held(travel.world)"] },
+              pointer_move: { when: "!vars.cancelled && travel.x * travel.x + travel.y * travel.y > 9", to: "dragging", do: ["raise_held(hit.node)", "drag_held(travel.world.x, travel.world.y)"] },
               pointer_cancel: { to: "idle", do: ["put_back()"] },
               key: { when: "key == 'Escape' && !vars.cancelled", do: ["put_back()", "set('cancelled', true)"] },
             },
@@ -52,7 +52,7 @@ export default defineBehavior({
           },
           dragging: {
             on: {
-              pointer_move: { do: ["drag_held(travel.world)"] },
+              pointer_move: { do: ["drag_held(travel.world.x, travel.world.y)"] },
               pointer_up: { to: "idle", do: ["commit_held('moved')"] },
               pointer_cancel: { to: "idle", do: ["put_back()"] },
               key: { when: "key == 'Escape'", to: "cancelled", do: ["put_back()"] },

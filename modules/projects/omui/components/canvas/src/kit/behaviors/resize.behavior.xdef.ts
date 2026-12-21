@@ -16,13 +16,13 @@ export default defineBehavior({
     states: {
       idle: {
         on: {
-          pointer_down: { when: "pointer.button == 'left' && handle >= 0", to: "resizing", do: ["capture()", "hold_handle(handle, pointer.world)"] },
+          pointer_down: { when: "pointer.button == 'left' && handle >= 0", to: "resizing", do: ["capture()", "hold_handle(handle, pointer.world.x, pointer.world.y)"] },
         },
       },
       resizing: {
         exit: ["let_go()"],
         on: {
-          pointer_move: { do: ["resize_to(pointer.world, mods.shift)"] },
+          pointer_move: { do: ["resize_to(pointer.world.x, pointer.world.y, mods.shift)"] },
           pointer_up: { to: "idle", do: ["commit_resized()"] },
           pointer_cancel: { to: "idle", do: ["put_back()"] },
           key: { when: "key == 'Escape'", to: "cancelled", do: ["put_back()"] },

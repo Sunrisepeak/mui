@@ -64,6 +64,17 @@ struct Spans {
     [[nodiscard]] inline bool empty() const noexcept { return runs.empty(); }
 };
 
+// A row's coverage from its cells, the sweep's arithmetic for every column:
+// the winding so far plus the cell's cover, less its area, to a byte under the
+// non-zero or even-odd rule. `cells`: `count` pairs (cover, area), each read
+// and set to zero, readable and writable for eight pairs past the last (zero
+// there); `coverage`: a byte a pair, writable eight past the last. Gives the
+// winding after the last. The sums must stay within 32 bits (Rasterizer's
+// dense_width and dense_points see to it). AVX2 on an x86-64 that has it,
+// eight columns at a time; the same bytes as dense_coverage_reference.
+std::int32_t dense_coverage(std::int32_t* cells, std::int32_t count, bool even_odd, std::uint8_t* coverage) noexcept;
+std::int32_t dense_coverage_reference(std::int32_t* cells, std::int32_t count, bool even_odd, std::uint8_t* coverage) noexcept;
+
 // Coverage of polygons inside `clip` (device pixels).
 //
 // The cells an edge crosses add into a row's accumulators, their columns
@@ -94,19 +105,73 @@ public:
     // a shape's inside), else the coverage of each of `count` pixels (the
     // edge cells and the short runs between them, together; readable
     // piece_slack bytes past the last), for a caller that composites a
-    // stretch of varying coverage at once.
+    // stretch of varying coverage at once. A narrow shape's row (dense_width)
+    // is one piece from its first cell to its last, its inside and any
+    // pixels of 0 among them.
     template <class Emit>
     void rasterize_rows(const Polygons& polygons, FillRule rule, PixelRect clip, Emit&& emit) {
         if (!prepare(polygons, clip)) return;
         const std::int32_t step = band_rows();
         if (row_pieces_.size() < static_cast<std::size_t>(width_ + piece_slack)) row_pieces_.resize(static_cast<std::size_t>(width_ + piece_slack));
+        // A narrow shape of few edges: each row's cells to coverage at once (dense_coverage).
+        const bool dense = width_ <= dense_width && polygons.points.size() <= dense_points;
         for (std::int32_t first = 0; first < box_height_; first += step) {
             {
                 mlibs::trace::Span cells("raster.cells", "mrender.raster");  // the edges' cover and area into their cells
                 band(polygons, first, std::min(step, box_height_ - first));
             }
             mlibs::trace::Span sweep("raster.sweep", "mrender.raster");  // the cells to coverage, and what emit does with it
-            sweep_rows(rule, emit);
+            if (dense) sweep_dense(rule, emit);
+            else sweep_rows(rule, emit);
+        }
+    }
+
+    // rasterize_rows's dense sweep for shapes at most this wide, of at most
+    // this many points: a row's sums then stay within 32 bits (each of at most
+    // three pieces an edge adds at most 256 to the winding and 2^17 to a
+    // cell's area), and a row from its first cell to its last is short enough
+    // that visiting every column costs less than finding the cells one by one.
+    static constexpr std::int32_t dense_width = 256;
+    static constexpr std::size_t dense_points = 1024;
+
+private:
+    // The cells of a row, `cell_slack` more past its last column: zero, read
+    // whole by dense_coverage's eight at a time.
+    static constexpr std::int32_t cell_slack = 8;
+
+    // sweep_rows' coverage, a row's cells all at once: from its first cell to
+    // its last, given as one piece (dense_coverage: the same sums, so the same
+    // bytes); after the last, the winding's run to the row's end.
+    template <class Emit>
+    void sweep_dense(FillRule rule, Emit&& emit) {
+        const bool even_odd = rule == FillRule::even_odd;
+        std::uint8_t* piece = row_pieces_.data();
+        for (std::int32_t y = 0; y < height_; ++y) {
+            std::uint64_t* marks = marked_.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(words_);
+            std::int32_t first = -1, last = -1;
+            for (std::int32_t word = 0; word < words_; ++word) {
+                const std::uint64_t bits = std::exchange(marks[word], 0);
+                if (bits == 0) continue;
+                if (first < 0) first = word * 64 + std::countr_zero(bits);
+                last = word * 64 + 63 - std::countl_zero(bits);
+            }
+            if (first < 0) continue;  // no cell: the winding is zero the row along
+            Cell* row = cells_.data() + static_cast<std::size_t>(y) * stride_;
+            const std::int32_t count = last + 1 - first;
+            const std::int32_t winding = dense_coverage(&row[first].cover, count, even_odd, piece + first);
+            const std::int32_t device_row = y + min_y_;
+            emit(device_row, first + min_x_, count, std::uint8_t{0}, static_cast<const std::uint8_t*>(piece + first));
+            if (last + 1 < width_ && winding != 0) {
+                std::int64_t v = std::int64_t{winding} << 9;
+                if (v < 0) v = -v;
+                std::int64_t c = v >> 9;
+                if (even_odd) {
+                    c &= 511;
+                    if (c > 256) c = 512 - c;
+                }
+                if (c > 255) c = 255;
+                if (c != 0) emit(device_row, last + 1 + min_x_, width_ - last - 1, static_cast<std::uint8_t>(c), static_cast<const std::uint8_t*>(nullptr));
+            }
         }
     }
 
@@ -116,7 +181,7 @@ private:
     // of one value at least long_run pixels (a shape's inside) as a run.
     template <class Emit>
     void sweep_rows(FillRule rule, Emit&& emit) {
-        constexpr std::int32_t long_run = 16;
+        constexpr std::int32_t long_run = 64;
         auto value = [rule](std::int64_t v) -> std::uint8_t {
             if (v < 0) v = -v;
             std::int64_t c = v >> 9;
@@ -128,7 +193,7 @@ private:
         };
         std::uint8_t* piece = row_pieces_.data();
         for (std::int32_t y = 0; y < height_; ++y) {
-            Cell* row = cells_.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(width_);
+            Cell* row = cells_.data() + static_cast<std::size_t>(y) * stride_;
             std::uint64_t* marks = marked_.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(words_);
             const std::int32_t device_row = y + min_y_;
             std::int64_t acc = 0;
@@ -209,11 +274,13 @@ private:
     void line(std::int32_t x1, std::int32_t y1, std::int32_t x2, std::int32_t y2);
     void scanline(std::int32_t ey, std::int32_t x1, std::int32_t fy1, std::int32_t x2, std::int32_t fy2);
 
-    std::vector<Cell> cells_;              // row by row, width_ a row; zero but between prepare and sweep
+    std::vector<Cell> cells_;              // row by row, stride_ a row; zero but between prepare and sweep
     std::vector<std::uint64_t> marked_;    // a bit a column with a cell, words_ a row; zero likewise
+    std::vector<std::int32_t> subpixels_;  // the points in subpixels (x, y), prepare's
     std::int32_t      words_ = 0;                        // marked_'s words a row
     std::int32_t      box_y_ = 0, box_height_ = 0;          // the whole box's rows; min_y_/height_ the band's
     std::int32_t      min_x_ = 0, min_y_ = 0, width_ = 0, height_ = 0;
+    std::size_t       stride_ = 0;                       // cells_'s a row: width_ and cell_slack
 };
 
 // emit(row, column, count, value) for every pixel of the bounds, in runs: a
@@ -230,7 +297,7 @@ void Rasterizer::sweep(FillRule rule, Emit&& emit) {
         return static_cast<std::uint8_t>(c > 255 ? 255 : c);
     };
     for (std::int32_t y = 0; y < height_; ++y) {
-        Cell* row = cells_.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(width_);
+        Cell* row = cells_.data() + static_cast<std::size_t>(y) * stride_;
         std::uint64_t* marks = marked_.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(words_);
         std::int64_t acc = 0;
         std::int32_t x = 0;  // the next pixel not emitted

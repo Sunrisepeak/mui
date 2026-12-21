@@ -182,12 +182,16 @@ namespace mrender::raster {
     std::vector<Span> runs;
     [[nodiscard]] inline bool empty() const noexcept;
   };
+  std::int32_t dense_coverage(std::int32_t* cells, std::int32_t count, bool even_odd, std::uint8_t* coverage) noexcept;
+  std::int32_t dense_coverage_reference(std::int32_t* cells, std::int32_t count, bool even_odd, std::uint8_t* coverage) noexcept;
   class Rasterizer {
     static constexpr std::int32_t piece_slack = 8;
     void rasterize(const Polygons& polygons, FillRule rule, PixelRect clip, Coverage& out);
     void rasterize(const Polygons& polygons, FillRule rule, PixelRect clip, Spans& out);
     template <class Emit> void rasterize_runs(const Polygons& polygons, FillRule rule, PixelRect clip, Emit&& emit);
     template <class Emit> void rasterize_rows(const Polygons& polygons, FillRule rule, PixelRect clip, Emit&& emit);
+    static constexpr std::int32_t dense_width = 256;
+    static constexpr std::size_t dense_points = 1024;
   };
   template <class Emit> void Rasterizer::sweep(FillRule rule, Emit&& emit);
   void fill_coverage(PathData path, const Affine& m, FillRule rule, PixelRect clip, Coverage& out);

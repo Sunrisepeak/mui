@@ -121,6 +121,7 @@ struct SocketState {
     std::deque<Message> messages;
     std::optional<Closing> peer;
     bool failed = false;
+    bool one_byte_close = false;  // wslay reads it as a close without a code
     std::string error;
 
     bool client = false;
@@ -156,6 +157,8 @@ struct SocketState {
             const std::string_view bytes(reinterpret_cast<const char*>(arg->msg), arg->msg_length);
             if (arg->opcode == WSLAY_TEXT_FRAME || arg->opcode == WSLAY_BINARY_FRAME)
                 state.messages.push_back({arg->opcode == WSLAY_BINARY_FRAME, std::string(bytes)});
+            else if (arg->opcode == WSLAY_CONNECTION_CLOSE && bytes.size() == 1)
+                state.one_byte_close = true;  // a body must start with a code (RFC 6455 §5.5.1)
             else if (arg->opcode == WSLAY_CONNECTION_CLOSE)
                 state.peer =
                     Closing{arg->status_code == 0 ? std::uint16_t{1005} : arg->status_code,
@@ -216,6 +219,13 @@ struct SocketState {
         if (wslay_event_get_read_enabled(context) && wslay_event_recv(context) != 0) {
             failed = true;
             error = "the peer broke the WebSocket protocol (a frame that cannot be read)";
+            protocol_error();
+        }
+        // wslay answers a close of one byte with a close of none; the protocol asks for 1002.
+        // Its answer is never sent: the framing writes the 1002 and stops.
+        if (one_byte_close && !failed) {
+            failed = true;
+            error = "the peer broke the WebSocket protocol (a close of one byte)";
             protocol_error();
         }
         in.erase(0, read_at);
@@ -321,7 +331,7 @@ using Clock = std::chrono::steady_clock;
 // released, so a peer that reads slowly holds back only the writer, and sends are refused once
 // SocketLimits::queued bytes wait.
 struct Socket::Shared {
-    mcpplibs::os::ipc::connection connection;
+    std::unique_ptr<Stream> stream;
     Framing framing;
     SocketLimits limits;
     mutable std::mutex lock;
@@ -334,8 +344,8 @@ struct Socket::Shared {
     bool stopping = false, written_all = false;
     std::jthread writer;
 
-    Shared(mcpplibs::os::ipc::connection given, Role role, SocketLimits given_limits)
-        : connection(std::move(given)), framing(role, given_limits), limits(given_limits) {
+    Shared(std::unique_ptr<Stream> given, Role role, SocketLimits given_limits)
+        : stream(std::move(given)), framing(role, given_limits), limits(given_limits) {
         writer = std::jthread([this] { write_all(); });
     }
     Shared(const Shared&) = delete;
@@ -350,7 +360,7 @@ struct Socket::Shared {
             // nothing is released by ending the connection.
             if (!wake.wait_for(hold, std::chrono::seconds(2), [&] { return written_all; })) {
                 hold.unlock();
-                connection.shutdown();
+                stream->shutdown();
             }
         }
         if (writer.joinable())
@@ -372,11 +382,11 @@ struct Socket::Shared {
             in_flight = bytes.size();
             writing_since = Clock::now();
             hold.unlock();
-            auto written = connection.write(bytes);
+            auto written = stream->write(bytes);
             hold.lock();
             in_flight = 0;
             if (!written) {
-                failure = std::format("the connection: {}", written.error().message());
+                failure = written.error();
                 break;
             }
             wake.notify_all();  // a close waiting to be written out
@@ -421,7 +431,7 @@ struct Socket::Shared {
     }
 
     void give_up() {
-        connection.shutdown();
+        stream->shutdown();
     }
 
     // A message queued for the writer, unless `size` more bytes would wait past the limit.
@@ -446,15 +456,15 @@ Socket::Socket(Socket&&) noexcept = default;
 Socket& Socket::operator=(Socket&&) noexcept = default;
 Socket::~Socket() = default;
 
-std::expected<Socket, std::string> Socket::connect(mcpplibs::os::ipc::connection connection,
+std::expected<Socket, std::string> Socket::connect(std::unique_ptr<Stream> stream,
                                                    std::string_view target, std::string_view host,
                                                    std::chrono::milliseconds patience,
                                                    SocketLimits limits, const Headers& headers) {
     const std::string key = websocket_key();
-    if (auto sent = connection.write(websocket_request(target, host, key, headers)); !sent)
-        return std::unexpected(std::format("the connection: {}", sent.error().message()));
+    if (auto sent = stream->write(websocket_request(target, host, key, headers)); !sent)
+        return std::unexpected(sent.error());
     ResponseReader reader;
-    auto answer = mlibs::http::receive(connection, reader, patience);
+    auto answer = mlibs::http::receive(*stream, reader, patience);
     if (!answer)
         return std::unexpected(answer.error());
     if (!*answer)
@@ -462,8 +472,41 @@ std::expected<Socket, std::string> Socket::connect(mcpplibs::os::ipc::connection
             std::format("no answer to the WebSocket's upgrade in {} ms", patience.count()));
     if (auto accepted = websocket_accepted(**answer, key); !accepted)
         return std::unexpected(accepted.error());
-    auto shared = std::make_unique<Shared>(std::move(connection), Role::client, limits);
+    auto shared = std::make_unique<Shared>(std::move(stream), Role::client, limits);
     if (const std::string rest = reader.rest(); !rest.empty()) {
+        const std::scoped_lock hold(shared->lock);
+        if (auto fed = shared->framing.feed(rest); !fed)
+            return std::unexpected(fed.error());
+        shared->wake.notify_all();
+    }
+    return Socket(std::move(shared));
+}
+
+std::expected<Socket, std::string> Socket::connect(mcpplibs::os::ipc::connection connection,
+                                                   std::string_view target, std::string_view host,
+                                                   std::chrono::milliseconds patience,
+                                                   SocketLimits limits, const Headers& headers) {
+    return connect(plain(std::move(connection)), target, host, patience, limits, headers);
+}
+
+std::expected<Socket, std::string> Socket::accept(std::unique_ptr<Stream> stream,
+                                                  const Request& asked, std::string rest,
+                                                  SocketLimits limits, const Headers& headers) {
+    auto answer = websocket_response(asked, headers);
+    if (!answer) {
+        const bool version = asked.header("sec-websocket-version") != "13" &&
+                             !asked.header("sec-websocket-version").empty();
+        static_cast<void>(stream->write(
+            version ? response(426, answer.error(),
+                               {.type = "text/plain", .headers = {{"Sec-WebSocket-Version", "13"}}})
+                    : response(400, answer.error(), {.type = "text/plain"})));
+        stream->shutdown_write();
+        return std::unexpected(answer.error());
+    }
+    if (auto sent = stream->write(*answer); !sent)
+        return std::unexpected(sent.error());
+    auto shared = std::make_unique<Shared>(std::move(stream), Role::server, limits);
+    if (!rest.empty()) {
         const std::scoped_lock hold(shared->lock);
         if (auto fed = shared->framing.feed(rest); !fed)
             return std::unexpected(fed.error());
@@ -475,27 +518,7 @@ std::expected<Socket, std::string> Socket::connect(mcpplibs::os::ipc::connection
 std::expected<Socket, std::string> Socket::accept(mcpplibs::os::ipc::connection connection,
                                                   const Request& asked, std::string rest,
                                                   SocketLimits limits, const Headers& headers) {
-    auto answer = websocket_response(asked, headers);
-    if (!answer) {
-        const bool version = asked.header("sec-websocket-version") != "13" &&
-                             !asked.header("sec-websocket-version").empty();
-        static_cast<void>(connection.write(
-            version ? response(426, answer.error(),
-                               {.type = "text/plain", .headers = {{"Sec-WebSocket-Version", "13"}}})
-                    : response(400, answer.error(), {.type = "text/plain"})));
-        connection.shutdown_write();
-        return std::unexpected(answer.error());
-    }
-    if (auto sent = connection.write(*answer); !sent)
-        return std::unexpected(std::format("the connection: {}", sent.error().message()));
-    auto shared = std::make_unique<Shared>(std::move(connection), Role::server, limits);
-    if (!rest.empty()) {
-        const std::scoped_lock hold(shared->lock);
-        if (auto fed = shared->framing.feed(rest); !fed)
-            return std::unexpected(fed.error());
-        shared->wake.notify_all();
-    }
-    return Socket(std::move(shared));
+    return accept(plain(std::move(connection)), asked, std::move(rest), limits, headers);
 }
 
 std::expected<std::optional<Message>, std::string>
@@ -518,12 +541,10 @@ Socket::receive(std::chrono::milliseconds patience) {
             std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now());
         if (left.count() <= 0)
             return std::optional<Message>{};
-        auto chunk = shared.connection.read_for(shared.step(left));
+        auto chunk = shared.stream->read_for(shared.step(left));
         if (!chunk) {
             const std::scoped_lock hold(shared.lock);
-            return std::unexpected(!shared.failure.empty() ? shared.failure
-                                                           : std::format("the connection: {}",
-                                                                         chunk.error().message()));
+            return std::unexpected(!shared.failure.empty() ? shared.failure : chunk.error());
         }
         if (!*chunk)
             continue;
@@ -548,7 +569,7 @@ Socket::receive(std::chrono::milliseconds patience) {
         shared.wake.wait_for(hold, std::chrono::seconds(2),
                              [&] { return shared.waiting() == 0 || !shared.failure.empty(); });
     }
-    shared.connection.shutdown_write();
+    shared.stream->shutdown_write();
     return std::optional<Message>{};
 }
 
@@ -580,7 +601,7 @@ std::optional<Closing> Socket::closed() const {
 }
 
 void Socket::shutdown() {
-    shared_->connection.shutdown();
+    shared_->stream->shutdown();
 }
 
 }  // namespace mlibs::http

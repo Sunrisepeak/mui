@@ -35,6 +35,14 @@ auto server = http::Server::start({.at = {mcpplibs::os::net::address::any_v4(), 
     [](http::Socket& socket, const http::Request&) { while (auto message = socket.receive(std::chrono::minutes(5))) { /* … */ } });
 ```
 
+The feature `tls` (`import mlibs.http.tls;`, D-379) puts TLS 1.2 and 1.3 under the streams, by mbedTLS (mwrap's collection). `server(identity)` is `ServerOptions::secure`: each accepted connection's handshake, presenting a certificate chain and its key, ALPN http/1.1. `connect(connection, host, trust)` is a client's handshake, checking the certificate and the host name (`verify = false` only for a test). `self_signed(names)` makes an EC P-256 key and a certificate it signs for host names and addresses (development, tests, a local network where the person adds it). A page served over https reaches only wss: this is what lets a browser in. The stream keeps its TLS context and the ciphertext either side of it, so no call into mbedTLS blocks and a Socket's reader and writer share it.
+
+```cpp
+auto identity = http::tls::self_signed({"localhost", "192.168.1.20"});
+auto server = http::Server::start({.at = {mcpplibs::os::net::address::any_v4(), 8443}, .secure = *http::tls::server(*identity)}, handler, upgrade);
+auto stream = http::tls::connect(std::move(connection), "localhost", {.authorities = identity->certificate});
+```
+
 It is a package of its own rather than a tool of `mlibs.utils` because utils takes the standard library alone, and the parser of untrusted network input here is a third-party one (D-377). It replaced the head-only framing that was in `mlibs.utils`; its users (omui's bridge `omui connect`, the page servers and DevTools client of omui's devtools) read whole messages with it.
 
 ## Agent surface
@@ -43,7 +51,15 @@ The transport under an agent's endpoints, with no catalog of its own: what it ca
 
 ## State
 
-Preview. Done: requests and responses read with llhttp (chunked bodies and trailers, pipelining, keep-alive, upgrades and the bytes after them, a response to the connection's end, a HEAD request's answer); malformed input refused for good, covering request smuggling's shapes (two lengths, a length with chunks, a chunked coding that is not last), lines without CR, a space before a colon, a NUL in a value, unknown versions, broken chunk sizes; limits on the head and the body; the writers; `receive` over a connection. WebSocket: the handshake (RFC 6455's example key, refusals), framing with wslay both ways (every length's encoding to 3 MiB, masks, fragments with pings between, the protocol's violations closed with 1002, 1007 or 1009, including the frames wslay fails without a code), backpressure on what waits to be written, a client and a server over the loopback; the DevTools client of omui's devtools uses it. The server: at the unspecified address reached over IPv4's and IPv6's loopback, three requests kept alive and one that closes, 400 and 413, 503 past the limit, an idle connection closed, a WebSocket echoed through it; a peer that reads nothing (2.9 MB taken before the sends were refused, then given up at the 300 ms stall), one gone without a close, one that stays and answers no ping (given up after its 400 ms of silence). omui's devtools serve their pages with it. Next: the feature `tls` (mbedTLS) and a subset of the Autobahn suite's cases.
+Preview. Done:
+- HTTP/1.1 with llhttp: requests and responses (chunked bodies and trailers, pipelining, keep-alive, upgrades and the bytes after them, a response to the connection's end, a HEAD request's answer); malformed input refused for good, including request smuggling's shapes (two lengths, a length with chunks, a chunked coding that is not last), lines without CR, a space before a colon, a NUL in a value, unknown versions, broken chunk sizes; limits on the head and the body; the writers; `receive`.
+- WebSocket with wslay: the handshake and its refusals; framing both ways (every length's encoding to 3 MiB, masks, fragments with pings between); violations closed with 1002, 1007 or 1009, including the two shapes wslay answers without a code (a frame it cannot read, a close of one byte), which the framing closes with 1002 itself; backpressure; a client and a server over a connection.
+- A subset of the Autobahn test suite (tests/autobahn_test.cpp): its sections 1 (text and binary of 0 to 65536 bytes), 2 (pings and pongs), 3 (reserved bits), 4 (reserved opcodes), 5 (fragmentation), 6 (UTF-8, whole and across fragments), 7 (close codes and reasons) and 9 (1 and 4 MiB, whole and in 64 KiB fragments), each case's frames written as the suite's client writes them. The suite itself (wstest, a Python 2 program, or its Docker image) does not run on this machine; its compression cases (12, 13) are not offered (no permessage-deflate).
+- The server at any address (mcpplibs.os 0.4.19): reached over IPv4's and IPv6's loopback, kept alive, 400 and 413, 503 past the limit, idle connections closed; a peer that reads nothing (2.9 MB taken before the sends were refused, then given up at the 300 ms stall), one gone without a close, one that answers no ping (given up after its silence).
+- TLS (the feature `tls`): https and wss on the loopback with the client verifying the certificate and the name (a 1 MiB wss message echoed), another certificate trusted, a name the certificate lacks and plain HTTP to the TLS listener each refused; a real headless Chromium on an https page of the TLS server, its WebSocket over wss echoed (omui devtools' cdp_test).
+- Users moved onto it: omui's bridge, omui devtools' page servers and DevTools client.
+
+Next: the Web's client (the browser's own WebSocket) where a program runs in a page.
 
 ## Users
 

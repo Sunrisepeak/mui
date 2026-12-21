@@ -104,10 +104,33 @@ private:
     std::unique_ptr<Parser> parser_;
 };
 
-// One whole message from `connection` into `reader`, within `patience` in all: one the reader
-// already holds first. Nothing when none is whole by then (the reader keeps what arrived; after
-// the connection's end `reader.ended()`); an error for a malformed message, one over the limits,
-// one cut short, or a connection that failed.
+// A connection's bytes, read and written: a connection of mcpplibs.os as it is (`plain`), or under
+// TLS (the feature `tls`: mlibs.http.tls). Readers, sockets and the server run over it.
+class Stream {
+public:
+    virtual ~Stream() = default;
+    // One chunk within `timeout`: nothing when none came in time, empty at the end.
+    [[nodiscard]] virtual std::expected<std::optional<std::string>, std::string>
+    read_for(std::chrono::milliseconds timeout) = 0;
+    [[nodiscard]] virtual std::expected<void, std::string> write(std::string_view bytes) = 0;
+    virtual void shutdown_write() = 0;
+    // Both directions ended: a thread reading wakes with the end, one writing fails. Safe from
+    // another thread while one reads or writes.
+    virtual void shutdown() = 0;
+};
+
+// `connection` as a Stream, its bytes as they are.
+[[nodiscard]] std::unique_ptr<Stream> plain(mcpplibs::os::ipc::connection connection);
+
+// One whole message from `stream` into `reader`, within `patience` in all: one the reader already
+// holds first. Nothing when none is whole by then (the reader keeps what arrived; after the
+// connection's end `reader.ended()`); an error for a malformed message, one over the limits, one
+// cut short, or a connection that failed.
+[[nodiscard]] std::expected<std::optional<Request>, std::string>
+receive(Stream& stream, RequestReader& reader, std::chrono::milliseconds patience);
+[[nodiscard]] std::expected<std::optional<Response>, std::string>
+receive(Stream& stream, ResponseReader& reader, std::chrono::milliseconds patience);
+// The same from a connection of mcpplibs.os.
 [[nodiscard]] std::expected<std::optional<Request>, std::string>
 receive(mcpplibs::os::ipc::connection& connection, RequestReader& reader,
         std::chrono::milliseconds patience);
@@ -217,17 +240,25 @@ private:
     std::unique_ptr<SocketState> state_;
 };
 
-// A WebSocket over a connection of mcpplibs.os: the handshake, then messages; pings answered and
-// closes completed as frames arrive. One thread may send while another receives.
+// A WebSocket over a stream (a connection of mcpplibs.os, plain or under TLS): the handshake, then
+// messages; pings answered and closes completed as frames arrive. One thread may send while
+// another receives.
 class Socket {
 public:
     // A client's: the upgrade asked for `target` on `host` and its answer within `patience`.
+    [[nodiscard]] static std::expected<Socket, std::string>
+    connect(std::unique_ptr<Stream> stream, std::string_view target, std::string_view host,
+            std::chrono::milliseconds patience, SocketLimits limits = {},
+            const Headers& headers = {});
     [[nodiscard]] static std::expected<Socket, std::string>
     connect(mcpplibs::os::ipc::connection connection, std::string_view target,
             std::string_view host, std::chrono::milliseconds patience, SocketLimits limits = {},
             const Headers& headers = {});
     // A server's: `request` (an upgrade a RequestReader read) answered with 101; `rest` is what
     // followed it (the reader's `rest()`). On a refusal the connection is answered 400 or 426.
+    [[nodiscard]] static std::expected<Socket, std::string>
+    accept(std::unique_ptr<Stream> stream, const Request& request, std::string rest,
+           SocketLimits limits = {}, const Headers& headers = {});
     [[nodiscard]] static std::expected<Socket, std::string>
     accept(mcpplibs::os::ipc::connection connection, const Request& request, std::string rest,
            SocketLimits limits = {}, const Headers& headers = {});
@@ -274,8 +305,13 @@ struct ServerOptions {
     mcpplibs::os::net::endpoint at{mcpplibs::os::net::address::loopback_v4(), 0};
     Limits limits;        // each request's (over them: 413, or 400 for one that is not HTTP)
     SocketLimits socket;  // each WebSocket's
-    std::size_t connections = 256;           // at once; one more is answered 503 and closed
+    std::size_t connections = 256;          // at once; one more is answered 503 and closed
     std::chrono::milliseconds idle{30000};  // no whole request in this long: the connection closed
+    // Each accepted connection made a stream: none, plain; under TLS, mlibs.http.tls's `server`.
+    // An error closes the connection (a failed handshake).
+    std::function<std::expected<std::unique_ptr<Stream>, std::string>(
+        mcpplibs::os::ipc::connection)>
+        secure;
 };
 
 // HTTP/1.1 and WebSocket served from a thread per connection: each request answered by `handler`

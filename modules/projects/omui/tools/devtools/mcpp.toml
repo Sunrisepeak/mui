@@ -48,6 +48,7 @@ programs = "directory"  # tests/devtools/: one program, each file run and filter
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"
+mlibs.http     = { path = "../../../../base/http", features = ["tls"] }  # cdp_test: a real Chromium on an https page and its wss
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major version.
 [package.metadata.openmui.xdef]

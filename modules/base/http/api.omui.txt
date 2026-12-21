@@ -49,6 +49,16 @@ namespace mlibs::http {
     [[nodiscard]] std::string rest();
     void expect_head();
   };
+  class Stream {
+    virtual ~Stream() = default;
+    [[nodiscard]] virtual std::expected<std::optional<std::string>, std::string> read_for(std::chrono::milliseconds timeout) = 0;
+    [[nodiscard]] virtual std::expected<void, std::string> write(std::string_view bytes) = 0;
+    virtual void shutdown_write() = 0;
+    virtual void shutdown() = 0;
+  };
+  [[nodiscard]] std::unique_ptr<Stream> plain(mcpplibs::os::ipc::connection connection);
+  [[nodiscard]] std::expected<std::optional<Request>, std::string> receive(Stream& stream, RequestReader& reader, std::chrono::milliseconds patience);
+  [[nodiscard]] std::expected<std::optional<Response>, std::string> receive(Stream& stream, ResponseReader& reader, std::chrono::milliseconds patience);
   [[nodiscard]] std::expected<std::optional<Request>, std::string> receive(mcpplibs::os::ipc::connection& connection, RequestReader& reader, std::chrono::milliseconds patience);
   [[nodiscard]] std::expected<std::optional<Response>, std::string> receive(mcpplibs::os::ipc::connection& connection, ResponseReader& reader, std::chrono::milliseconds patience);
   [[nodiscard]] std::string query_value(std::string_view query, std::string_view key);
@@ -99,7 +109,9 @@ namespace mlibs::http {
     [[nodiscard]] bool finished() const;
   };
   class Socket {
+    [[nodiscard]] static std::expected<Socket, std::string> connect(std::unique_ptr<Stream> stream, std::string_view target, std::string_view host, std::chrono::milliseconds patience, SocketLimits limits = {…}, const Headers& headers = {…});
     [[nodiscard]] static std::expected<Socket, std::string> connect(mcpplibs::os::ipc::connection connection, std::string_view target, std::string_view host, std::chrono::milliseconds patience, SocketLimits limits = {…}, const Headers& headers = {…});
+    [[nodiscard]] static std::expected<Socket, std::string> accept(std::unique_ptr<Stream> stream, const Request& request, std::string rest, SocketLimits limits = {…}, const Headers& headers = {…});
     [[nodiscard]] static std::expected<Socket, std::string> accept(mcpplibs::os::ipc::connection connection, const Request& request, std::string rest, SocketLimits limits = {…}, const Headers& headers = {…});
     Socket(Socket&&) noexcept;
     Socket& operator=(Socket&&) noexcept;
@@ -124,6 +136,7 @@ namespace mlibs::http {
     SocketLimits socket;
     std::size_t connections = 256;
     std::chrono::milliseconds idle{…};
+    std::function<std::expected<std::unique_ptr<Stream>, std::string>( mcpplibs::os::ipc::connection)> secure;
   };
   class Server {
     using Handler = std::function<Reply(const Request&)>;
@@ -138,4 +151,20 @@ namespace mlibs::http {
     struct State;
     explicit Server(std::unique_ptr<State> state);
   };
+}
+== mlibs.http.tls
+namespace mlibs::http::tls {
+  struct Identity {
+    std::string certificate;
+    std::string key;
+  };
+  [[nodiscard]] std::expected<Identity, std::string> self_signed(std::span<const std::string> names, int days = 30);
+  [[nodiscard]] std::expected<Identity, std::string> self_signed(std::initializer_list<std::string> names, int days = 30);
+  using Secure = std::function<std::expected<std::unique_ptr<Stream>, std::string>( mcpplibs::os::ipc::connection)>;
+  [[nodiscard]] std::expected<Secure, std::string> server(const Identity& identity, std::chrono::milliseconds patience = std::chrono::seconds(10));
+  struct Trust {
+    std::string authorities;
+    bool verify = true;
+  };
+  [[nodiscard]] std::expected<std::unique_ptr<Stream>, std::string> connect(mcpplibs::os::ipc::connection connection, std::string_view host, const Trust& trust, std::chrono::milliseconds patience = std::chrono::seconds(10));
 }

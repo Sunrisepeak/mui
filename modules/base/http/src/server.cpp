@@ -40,16 +40,26 @@ struct Server::State {
     }
 
     void serve(os::ipc::connection connection) {
-        const std::size_t key = enter([&connection] { connection.shutdown(); });
+        // Under TLS, the handshake first (its own patience); a failed one closes the connection.
+        std::unique_ptr<Stream> stream;
+        if (options.secure) {
+            auto made = options.secure(std::move(connection));
+            if (!made)
+                return;
+            stream = std::move(*made);
+        } else {
+            stream = plain(std::move(connection));
+        }
+        Stream& served_stream = *stream;
+        const std::size_t key = enter([&served_stream] { served_stream.shutdown(); });
         RequestReader reader(options.limits);
         while (!stopping) {
-            auto request = receive(connection, reader, options.idle);
+            auto request = receive(*stream, reader, options.idle);
             if (!request) {
                 // Not HTTP, or over a limit: said, then the connection closed.
-                static_cast<void>(
-                    connection.write(response(reader.too_large() ? 413 : 400, request.error(),
-                                              {.type = "text/plain"})));
-                connection.shutdown_write();
+                static_cast<void>(stream->write(response(reader.too_large() ? 413 : 400,
+                                                         request.error(), {.type = "text/plain"})));
+                stream->shutdown_write();
                 break;
             }
             if (!*request)
@@ -57,13 +67,14 @@ struct Server::State {
             Request& asked = **request;
             if (asked.upgrade && lists_websocket(asked)) {
                 if (!upgrade) {
-                    static_cast<void>(connection.write(
-                        response(404, "no WebSocket here", {.type = "text/plain"})));
-                    connection.shutdown_write();
+                    static_cast<void>(
+                        stream->write(response(404, "no WebSocket here", {.type = "text/plain"})));
+                    stream->shutdown_write();
                     break;
                 }
+                change(key, [] {});
                 auto socket =
-                    Socket::accept(std::move(connection), asked, reader.rest(), options.socket);
+                    Socket::accept(std::move(stream), asked, reader.rest(), options.socket);
                 if (socket) {
                     Socket& served = *socket;
                     change(key, [&served] { served.shutdown(); });
@@ -75,13 +86,13 @@ struct Server::State {
             const Reply reply =
                 handler ? handler(asked)
                         : Reply{.status = 404, .body = "nothing here", .type = "text/plain"};
-            if (!connection.write(response(reply.status, reply.body,
-                                           {.type = reply.type,
-                                            .headers = reply.headers,
-                                            .keep_alive = asked.keep_alive})))
+            if (!stream->write(response(reply.status, reply.body,
+                                        {.type = reply.type,
+                                         .headers = reply.headers,
+                                         .keep_alive = asked.keep_alive})))
                 break;
             if (!asked.keep_alive) {
-                connection.shutdown_write();
+                stream->shutdown_write();
                 break;
             }
         }
@@ -108,15 +119,19 @@ struct Server::State {
             if (!*accepted)
                 continue;
             os::ipc::connection connection = std::move(**accepted);
+            // Connections being served, a TLS handshake under way included.
             std::size_t serving = 0;
             {
                 const std::scoped_lock hold(lock);
-                serving = open.size();
+                serving = workers.size();
             }
             if (serving >= options.connections) {
-                static_cast<void>(connection.write(
-                    response(503, std::format("{} connections are served already", serving),
-                             {.type = "text/plain", .headers = {{"Retry-After", "1"}}})));
+                // Said in plain HTTP; under TLS a plain answer is noise, so the connection only
+                // ends.
+                if (!options.secure)
+                    static_cast<void>(connection.write(
+                        response(503, std::format("{} connections are served already", serving),
+                                 {.type = "text/plain", .headers = {{"Retry-After", "1"}}})));
                 connection.shutdown_write();
                 continue;
             }

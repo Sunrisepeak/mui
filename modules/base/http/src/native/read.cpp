@@ -286,9 +286,10 @@ void ResponseReader::expect_head() {
 
 namespace {
 
-template <class Reader>
-auto received(mcpplibs::os::ipc::connection& connection, Reader& reader,
-              std::chrono::milliseconds patience)
+// One whole message into `reader` from what `read` gives (a chunk within a timeout: nothing when
+// none came, empty at the end, or why the connection failed).
+template <class Reader, class Read>
+auto received(Reader& reader, std::chrono::milliseconds patience, Read read)
     -> std::expected<decltype(reader.next()), std::string> {
     using Clock = std::chrono::steady_clock;
     if (auto message = reader.next())
@@ -299,9 +300,9 @@ auto received(mcpplibs::os::ipc::connection& connection, Reader& reader,
             std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now());
         if (left.count() <= 0)
             break;
-        auto chunk = connection.read_for(left);
+        std::expected<std::optional<std::string>, std::string> chunk = read(left);
         if (!chunk)
-            return std::unexpected(std::format("the connection: {}", chunk.error().message()));
+            return std::unexpected(chunk.error());
         if (!*chunk)
             continue;  // nothing within the time left
         if ((*chunk)->empty()) {
@@ -316,18 +317,42 @@ auto received(mcpplibs::os::ipc::connection& connection, Reader& reader,
     return decltype(reader.next()){};
 }
 
+auto from_stream(Stream& stream) {
+    return [&stream](std::chrono::milliseconds left) { return stream.read_for(left); };
+}
+
+auto from_connection(mcpplibs::os::ipc::connection& connection) {
+    return [&connection](std::chrono::milliseconds left)
+               -> std::expected<std::optional<std::string>, std::string> {
+        auto chunk = connection.read_for(left);
+        if (!chunk)
+            return std::unexpected(std::format("the connection: {}", chunk.error().message()));
+        return std::move(*chunk);
+    };
+}
+
 }  // namespace
+
+std::expected<std::optional<Request>, std::string> receive(Stream& stream, RequestReader& reader,
+                                                           std::chrono::milliseconds patience) {
+    return received(reader, patience, from_stream(stream));
+}
+
+std::expected<std::optional<Response>, std::string> receive(Stream& stream, ResponseReader& reader,
+                                                            std::chrono::milliseconds patience) {
+    return received(reader, patience, from_stream(stream));
+}
 
 std::expected<std::optional<Request>, std::string>
 receive(mcpplibs::os::ipc::connection& connection, RequestReader& reader,
         std::chrono::milliseconds patience) {
-    return received(connection, reader, patience);
+    return received(reader, patience, from_connection(connection));
 }
 
 std::expected<std::optional<Response>, std::string>
 receive(mcpplibs::os::ipc::connection& connection, ResponseReader& reader,
         std::chrono::milliseconds patience) {
-    return received(connection, reader, patience);
+    return received(reader, patience, from_connection(connection));
 }
 
 }  // namespace mlibs::http

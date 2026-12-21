@@ -1,12 +1,15 @@
 // omui-devtools cdp (its WebSocket is mlibs.http's, tested there): gzip chosen as Pages chooses it
 // and round-tripped; a request path resolved without leaving the root; a
 // page script's reading of values; a check's error emulated; the server answering over the
-// loopback, kept alive, gzip when asked; a real headless Chromium driven over its page's WebSocket.
+// loopback, kept alive, gzip when asked; a real headless Chromium driven over its page's WebSocket,
+// and on an https page of mlibs.http's TLS server opening a wss to it.
 import std;
 import mcpplibs.mtest;
 import mcpplibs.os;
 import mlibs.delivery;
 import nlohmann.json;
+import mlibs.http;
+import mlibs.http.tls;
 import omui.devtools.browser;
 import omui.devtools.cdp;
 
@@ -146,6 +149,58 @@ static UTest cases{
             expect(browser.value("console.log('heard'), 1").has_value());
             browser.pump(std::chrono::milliseconds(500));
             expect(logged.load() >= 1) << "the console event delivered";
+            browser.close();
+        };
+
+        "a real Chromium on an https page of a TLS listener, its WebSocket over wss"_test = [] {
+            const auto chrome = omui::devtools::browser::chromium();
+            if (!chrome)
+                return skip("no headless Chromium here (OMUI_CHROME, or the workspace's on PATH)");
+            const auto identity = mlibs::http::tls::self_signed({"127.0.0.1", "localhost"});
+            expect(identity.has_value());
+            if (!identity)
+                return;
+            auto secure = mlibs::http::tls::server(*identity);
+            expect(secure.has_value());
+            if (!secure)
+                return;
+            auto server = mlibs::http::Server::start(
+                {.secure = *secure},
+                [](const mlibs::http::Request&) {
+                    return mlibs::http::Reply{.body = "<!doctype html><title>secure</title>",
+                                              .type = "text/html; charset=utf-8"};
+                },
+                [](mlibs::http::Socket& socket, const mlibs::http::Request&) {
+                    for (;;) {
+                        auto message = socket.receive(std::chrono::seconds(10));
+                        if (!message || !*message)
+                            return;
+                        static_cast<void>(socket.send("echo " + (*message)->data));
+                    }
+                });
+            expect(server.has_value());
+            if (!server)
+                return;
+            const std::uint16_t port = (*server)->local().port;
+            // The certificate is its own: this browser is told to take it (a person adds it).
+            auto launched = cdp::Browser::launch(*chrome, {.flags = {"--ignore-certificate-errors"}});
+            expect(launched.has_value()) << (launched ? "" : launched.error());
+            if (!launched)
+                return;
+            auto& browser = **launched;
+            const auto navigated =
+                browser.call("Page.navigate", {{"url", std::format("https://127.0.0.1:{}/", port)}});
+            expect(navigated.has_value());
+            browser.pump(std::chrono::milliseconds(1500));
+            const auto where = browser.value("location.protocol + ' ' + document.title");
+            expect(where && *where == "https: secure") << (where ? where->dump() : where.error());
+            const auto echoed = browser.value(std::format(
+                "new Promise((resolve, reject) => {{ const ws = new WebSocket('wss://127.0.0.1:{}/socket');"
+                " ws.onopen = () => ws.send('from chromium');"
+                " ws.onmessage = event => {{ resolve(event.data); ws.close(1000); }};"
+                " ws.onerror = () => reject('the wss failed'); }})",
+                port));
+            expect(echoed && *echoed == "echo from chromium") << (echoed ? echoed->dump() : echoed.error());
             browser.close();
         };
 }};

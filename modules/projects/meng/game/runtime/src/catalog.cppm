@@ -36,7 +36,7 @@ inline constexpr std::array<meng::agent::control::Parameter, 8> parameters_world
     {"every", "integer", "with `watch`: read every this many steps (1 when none is given), and after the last; at most 600 readings", true},
 }};
 inline constexpr std::array<std::string_view, 1> examples_world_observe{{
-    "{\"op\":\"world.observe\",\"seat\":\"player\"}",
+    "{\"op\":\"world.observe\"}",
 }};
 inline constexpr std::array<std::string_view, 1> examples_world_state{{
     "{\"op\":\"world.state\"}",
@@ -76,7 +76,7 @@ inline constexpr std::array<meng::agent::control::CatalogEntry, 6> catalog{{
 
 inline constexpr std::array<std::string_view, 2> steps_take_a_seat{{
     "{\"op\":\"world.state\"}",
-    "{\"op\":\"world.observe\",\"seat\":\"player\"}",
+    "{\"op\":\"world.observe\"}",
 }};
 inline constexpr std::array<std::string_view, 2> steps_look_at_the_game{{
     "{\"op\":\"world.observe\"}",
@@ -114,14 +114,14 @@ inline constexpr meng::agent::control::Guide guide{"Observe a game running on it
 // The listing (world.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace meng::runtime::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "10393\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "10361\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "world",
   "doc": "Observe a game running on its own, play it as a person does, step and seek its time, and ask what would be. A game's endpoint is listed by name with the interface `meng.world@0.1`; ask `subjects` first: the subject `world` says what it can do (observation, control, time, preview) and what it cannot yet (causes, history). What the game draws is its renderer's (mrender) and, in a window, omui's; why a state is what it is comes with the kernels' records of causes. A game shown in omui is played through the same actions (`meng.ui`, the bridge).",
   "tools": [
     {"name": "world.observe", "description": "What a player on this tier is shown at this frame, with the frame and the state's hash; from a seat, what its sitter is shown (a person's view, or the senses of the one it drives)", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
-     "examples": [{"op":"world.observe","seat":"player"}],
+     "examples": [{"op":"world.observe"}],
      "inputSchema": {"type": "object", "properties": {"seat": {"type": "string", "description": "a seat of the game (`world.state` lists them): its view (the first seat's when none)"}}, "required": []}},
     {"name": "world.state", "description": "The frame, the state's hash, whether the game is over, the frames it can be sought within, its pace (live, lockstep, turns) and its seats with who sits in each", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"world.state"}],
@@ -150,7 +150,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "10393\0" "" R"li
   "tasks": [
     {"name": "take-a-seat", "summary": "Sit in a seat of the game and play from it: a player's slot or a character's, the same way", "doc": "`seats` with `subject: \"world\"` lists the game's seats: what each shows its sitter (`player`, or `senses`: what the one it drives perceives), its tier, who may sit and who does. `sit` takes one for a while (renew it by sitting again); then `world.act` and `world.observe` name it with `seat`. Under the pace lockstep the game waits for every seated participant each step; `leave` lets the seat go.", "steps": [
       {"op":"world.state"},
-      {"op":"world.observe","seat":"player"}
+      {"op":"world.observe"}
     ]},
     {"name": "look-at-the-game", "summary": "Read what a player is shown and where the game's time is", "doc": "`world.state` says the frame, the state's hash, and whether the agent steps the game or its owner's clock does. `world.observe` says what a player is shown, on the tier played on: `human` is shown what a person sees and acts as a person can; `assist` is privileged and is not a fair player. Look first, and decide on that frame.", "steps": [
       {"op":"world.observe"},
@@ -180,5 +180,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "10393\0" "" R"li
 }  // namespace meng::runtime::carried
 
 export namespace meng::runtime {
-inline constexpr std::string_view listing{carried::listing + 23, 10393};
+inline constexpr std::string_view listing{carried::listing + 23, 10361};
 }  // namespace meng::runtime

@@ -1,0 +1,301 @@
+// meng.runtime.world — a world as one subject: its documents designed and played from them (see world.cppm).
+module meng.runtime.world;
+
+import std;
+import openas;
+import meng.agent;
+import meng.agent.control;
+import meng.runtime;
+import meng.input;
+import meng.dynamics.design;
+import meng.dynamics.rigid3;
+import mlibs.simulation;
+import mlibs.json;
+import mlibs.apart;
+import mlibs.hash;
+
+namespace meng::runtime {
+
+namespace {
+
+namespace design = meng::dynamics::design;
+namespace rigid3 = meng::dynamics::rigid3;
+
+constexpr std::size_t most_seats = 16;
+constexpr float walk_speed = 3.0f;   // m/s, an axis pushed all the way
+constexpr float jump_speed = 5.0f;   // m/s, button 0 held while it stands
+constexpr float push_impulse = 0.5f; // N·s a step, an axis pushed all the way (a body's seat)
+constexpr double sense_radius = 10;  // m: what the one a seat drives perceives
+
+// Who each entity is in the built world, and which entity each seat drives: shared by every copy of a state.
+struct Cast {
+    struct One {
+        std::string id;
+        std::optional<rigid3::BodyId> body;
+        std::optional<rigid3::CharacterId> character;
+    };
+    std::vector<One> entities;       // the document's order
+    std::vector<std::size_t> seats;  // a seat's index → its entity's
+};
+
+std::string triple(rigid3::Vec value) { return std::format("[{:.3f},{:.3f},{:.3f}]", value.x, value.y, value.z); }
+
+std::optional<rigid3::Vec> where(const rigid3::World& world, const Cast::One& one) {
+    if (one.character) {
+        if (const auto state = world.character(*one.character)) return state->at;
+    } else if (one.body) {
+        if (const auto pose = world.pose(*one.body)) return pose->at;
+    }
+    return std::nullopt;
+}
+
+// A world document played at `Hz` steps a second: its bodies and characters as meng.dynamics.design builds them; a
+// seat's actions drive its entity — a character walks by axes 0 and 1 (x, z) and jumps by button 0, a body is pushed.
+template <int Hz>
+struct Played {
+    struct State {
+        mlibs::simulation::Branching<rigid3::World> world;
+        std::shared_ptr<const Cast> cast;
+        std::int64_t frame = 0;
+    };
+    struct Input {
+        std::array<meng::Actions, most_seats> seats{};
+    };
+    static constexpr std::int32_t steps_per_second = Hz;
+
+    static void step(State& state, const Input& input) {
+        rigid3::World& world = *state.world;
+        for (std::size_t seat = 0; seat < state.cast->seats.size() && seat < most_seats; ++seat) {
+            const Cast::One& one = state.cast->entities[state.cast->seats[seat]];
+            const meng::Actions& actions = input.seats[seat];
+            const auto along_x = static_cast<float>(actions.axis(0)), along_z = static_cast<float>(actions.axis(1));
+            const bool button = (actions.held & 1u) != 0;
+            if (one.character) {
+                world.walk(*one.character, {along_x * walk_speed, 0, along_z * walk_speed});
+                if (button) world.jump(*one.character, jump_speed);
+            } else if (one.body && (along_x != 0 || along_z != 0 || button)) {
+                world.push(*one.body, {along_x * push_impulse, button ? push_impulse : 0.0f, along_z * push_impulse});
+            }
+        }
+        world.step();
+        ++state.frame;
+    }
+    static std::uint64_t checksum(const State& state) noexcept {
+        const std::array<std::uint64_t, 2> parts{state.world ? state.world->state_hash() : 0, static_cast<std::uint64_t>(state.frame)};
+        return mlibs::hash::fnv1a(std::as_bytes(std::span(parts)));
+    }
+    // What a person is shown: where each entity is.
+    static std::string observe(const State& state, bool) {
+        std::string out = "{\"entities\":[";
+        for (std::size_t index = 0; index < state.cast->entities.size(); ++index) {
+            const Cast::One& one = state.cast->entities[index];
+            const auto at = where(*state.world, one);
+            out += std::format("{}{{\"id\":{},\"at\":{}}}", index ? "," : "", meng::agent::json_text(one.id), at ? triple(*at) : std::string("null"));
+        }
+        return out + "]}";
+    }
+    // What the entity a seat drives perceives: where it is, and the others within reach, nearest first.
+    static std::string sense(const State& state, std::size_t seat) {
+        if (seat >= state.cast->seats.size()) return "null";
+        const Cast::One& self = state.cast->entities[state.cast->seats[seat]];
+        const auto here = where(*state.world, self);
+        if (!here) return "null";
+        struct Seen {
+            double distance;
+            std::string id;
+            rigid3::Vec offset;
+        };
+        std::vector<Seen> seen;
+        for (const Cast::One& other : state.cast->entities) {
+            if (other.id == self.id) continue;
+            const auto there = where(*state.world, other);
+            if (!there) continue;
+            const rigid3::Vec offset{there->x - here->x, there->y - here->y, there->z - here->z};
+            const double distance = std::sqrt(static_cast<double>(offset.x) * offset.x + static_cast<double>(offset.y) * offset.y + static_cast<double>(offset.z) * offset.z);
+            if (distance <= sense_radius) seen.push_back({distance, other.id, offset});
+        }
+        std::ranges::sort(seen, [](const Seen& one, const Seen& other) { return std::tie(one.distance, one.id) < std::tie(other.distance, other.id); });
+        std::string out = std::format("{{\"id\":{},\"at\":{},\"near\":[", meng::agent::json_text(self.id), triple(*here));
+        for (std::size_t index = 0; index < seen.size(); ++index)
+            out += std::format("{}{{\"id\":{},\"offset\":{},\"distance\":{:.3f}}}", index ? "," : "", meng::agent::json_text(seen[index].id), triple(seen[index].offset),
+                               seen[index].distance);
+        return out + "]}";
+    }
+    static void play(Input& input, const meng::Actions& actions) { input.seats[0] = actions; }
+    static void play(Input& input, std::size_t seat, const meng::Actions& actions) {
+        if (seat < most_seats) input.seats[seat] = actions;
+    }
+    static bool over(const State&) noexcept { return false; }
+};
+
+// A tier by the name a document gives it, at `hz` steps a second: `human` reacts in a tenth of a second and acts ten
+// times a second at most; `assist` at once, without a limit, shown everything.
+meng::PlayTier tier_named(std::string_view name, int hz) {
+    if (name == "assist") return {.name = "assist", .reaction_steps = 0, .actions_per_second = 0, .full_view = true};
+    return {.name = "human", .reaction_steps = std::max(1, hz / 10), .actions_per_second = 10, .full_view = false};
+}
+
+// A seat's words, kept where the runtime's views of them stay valid while it plays.
+struct SeatWords {
+    std::string at, view;
+    std::vector<std::string> who;
+};
+
+std::string way(std::string_view why, std::string request) { return std::format("[{}]", meng::agent::way_out(why, request)); }
+
+}  // namespace
+
+struct World::Impl {
+    explicit Impl(std::filesystem::path directory) : worlds(std::move(directory)) {
+        // One catalog: the design's, the runtime's, and play and stop.
+        operations.append_range(worlds.operations());
+        operations.append_range(meng::runtime::catalog);
+        operations.append_range(play::catalog);
+        for (const auto& entry : meng::runtime::catalog) runtime_operations.insert(std::string(entry.operation.name));
+        about = std::format("{} — {} {}", worlds.guide().about, play::guide.about, meng::runtime::guide.about);
+        tasks.append_range(worlds.guide().tasks);
+        tasks.append_range(play::guide.tasks);
+        tasks.append_range(meng::runtime::guide.tasks);
+        listing = merged({mlibs::apart::present(worlds.listing()), mlibs::apart::present(play::listing), mlibs::apart::present(meng::runtime::listing)});
+    }
+
+    // The listings as one: the first's head, every one's tools, tiers and tasks.
+    std::string merged(std::initializer_list<std::string_view> listings) {
+        std::string tools, tiers, tasks_listed, head;
+        for (const std::string_view text : listings) {
+            auto document = mlibs::json::Document::parse(text, "listing");
+            if (!document) continue;
+            const auto root = document->root();
+            if (head.empty())
+                head = std::format(R"("kind":{},"version":{},"product":"world","doc":{})", root["kind"].dump(), root["version"].dump(),
+                                   meng::agent::json_text(about));
+            const auto add = [](std::string& into, const mlibs::json::Node& items) {
+                for (const auto& item : items.items()) into += (into.empty() ? "" : ",") + item.dump();
+            };
+            add(tools, root["tools"]), add(tiers, root["tiers"]), add(tasks_listed, root["tasks"]);
+        }
+        return std::format(R"({{{},"tools":[{}],"tiers":[{}],"tasks":[{}]}})", head, tools, tiers, tasks_listed);
+    }
+
+    void play(const meng::agent::Request& request, meng::agent::Answer& answer) {
+        const std::string node(request["node"].text().value_or(""));
+        const auto spec = worlds.world(node);
+        if (!spec) {
+            std::string problems;
+            for (const std::string& problem : spec.error()) problems += (problems.empty() ? "" : "; ") + problem;
+            return answer.fail(openas::error_code::invalid_argument, std::format("`{}` does not read: {}", node, problems), openas::exit_code::failed,
+                               way("what is wrong, each at its pointer", std::format(R"({{"op":"world.check","node":{}}})", meng::agent::json_text(node))));
+        }
+        const auto pace = meng::agent::pace_named(request["pace"].text().value_or("live"));
+        if (!pace) return answer.fail(openas::error_code::invalid_argument, "`pace` is `live`, `lockstep` or `turns`");
+        const int hz = spec->settings.hz;
+        if (hz != 60 && hz != 120)
+            return answer.fail(openas::error_code::invalid_argument, std::format("`{}` steps {} times a second; a world is played at 60 or 120", node, hz),
+                               openas::exit_code::failed,
+                               way("set its steps a second", std::format(R"({{"op":"world.set","node":"{}/settings","property":"hz","value":120}})", node)));
+        auto built = design::build(*spec);
+        if (!built) return answer.fail(openas::error_code::invalid_argument, std::format("`{}` does not build: {}", node, built.error()));
+        auto cast = std::make_shared<Cast>();
+        std::vector<SeatWords> words;
+        for (const design::Entity& entity : spec->entities) {
+            Cast::One one{.id = entity.id, .body = std::nullopt, .character = std::nullopt};
+            if (const auto body = std::ranges::find(built->bodies, entity.id, &std::pair<std::string, rigid3::BodyId>::first); body != built->bodies.end()) one.body = body->second;
+            if (const auto character = std::ranges::find(built->characters, entity.id, &std::pair<std::string, rigid3::CharacterId>::first);
+                character != built->characters.end())
+                one.character = character->second;
+            if (entity.seat && words.size() < most_seats) {
+                cast->seats.push_back(cast->entities.size());
+                words.push_back({std::format("{}/entities/{}", node, entity.id), entity.seat->view, entity.seat->who});
+            }
+            cast->entities.push_back(std::move(one));
+        }
+        // The seats' words first, where they stay while the runtime plays; then the runtime with views of them.
+        stop();
+        seat_words = std::move(words);
+        Options options{.stepping = Stepping::agent, .seat = Seat::agent, .pace = *pace};
+        std::size_t index = 0;
+        for (const design::Entity& entity : spec->entities) {
+            if (!entity.seat || index >= seat_words.size()) continue;
+            SeatSpec seat{.at = seat_words[index].at, .view = seat_words[index].view, .tier = tier_named(entity.seat->tier, hz), .who = {}};
+            for (std::size_t pattern = 0; pattern < seat.who.size() && pattern < seat_words[index].who.size(); ++pattern) seat.who[pattern] = seat_words[index].who[pattern];
+            options.seats.push_back(seat);
+            ++index;
+        }
+        const auto start = [&]<int Hz>() {
+            typename Played<Hz>::State state{mlibs::simulation::Branching<rigid3::World>(std::move(built->world)), cast, 0};
+            playing = std::make_unique<Runtime<Played<Hz>>>(state, std::move(options));
+        };
+        if (hz == 60) start.template operator()<60>();
+        else start.template operator()<120>();
+        played = node;
+        // Who sits where is the kernel's book: a seat still held from an earlier play is sat in again.
+        for (const SeatWords& seat : seat_words)
+            if (const auto sitter = sitters.find(seat.at); sitter != sitters.end()) playing->seated(seat.at, sitter->second, true);
+        std::string seats_listed;
+        for (const SeatWords& seat : seat_words) seats_listed += (seats_listed.empty() ? "" : ",") + meng::agent::json_text(seat.at);
+        answer.data(std::format(R"({{"playing":{},"hz":{},"pace":{},"frame":0,"seats":[{}]}})", meng::agent::json_text(node), hz,
+                                meng::agent::json_text(meng::agent::name_of(*pace)), seats_listed));
+    }
+    void stop() {
+        playing.reset();
+        played.reset();
+    }
+
+    design::Worlds worlds;
+    std::vector<meng::agent::control::CatalogEntry> operations;
+    std::set<std::string, std::less<>> runtime_operations;
+    std::string about, listing;
+    std::vector<meng::agent::control::Task> tasks;
+    std::unique_ptr<meng::agent::Subject> playing;
+    std::optional<std::string> played;
+    std::vector<SeatWords> seat_words;
+    std::map<std::string, std::string, std::less<>> sitters;  // by seat, as the kernel told them, played or not
+};
+
+World::World(std::filesystem::path directory) : impl_(std::make_unique<Impl>(std::move(directory))) {}
+World::~World() = default;
+
+meng::agent::Capabilities World::capabilities() const noexcept {
+    const auto designed = impl_->worlds.capabilities();
+    return {.observation = true, .budget = designed.budget, .control = true, .time = true, .causes = designed.causes, .provenance = designed.provenance,
+            .preview = true, .history = designed.history};
+}
+std::span<const meng::agent::control::CatalogEntry> World::operations() const noexcept { return impl_->operations; }
+std::string_view World::listing() const noexcept { return impl_->listing; }
+meng::agent::control::Guide World::guide() const noexcept { return {impl_->about, impl_->tasks}; }
+std::vector<meng::agent::Term> World::terms() const {
+    auto out = impl_->worlds.terms();
+    if (impl_->playing) out.append_range(impl_->playing->terms());
+    return out;
+}
+std::uint64_t World::state_hash() const { return impl_->playing ? impl_->playing->state_hash() : impl_->worlds.state_hash(); }
+
+void World::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
+    if (operation == "world.play") return impl_->play(request, answer);
+    if (operation == "world.stop") {
+        const auto was = impl_->played;
+        impl_->stop();
+        return answer.data(std::format(R"({{"stopped":{}}})", was ? meng::agent::json_text(*was) : std::string("null")));
+    }
+    if (impl_->runtime_operations.contains(operation)) {
+        if (!impl_->playing)
+            return answer.fail(openas::error_code::not_found, "no world is played: `world.play` one first", openas::exit_code::failed,
+                               way("play a world from its document", R"({"op":"world.play","node":"level"})"));
+        return impl_->playing->operate(operation, request, answer);
+    }
+    impl_->worlds.operate(operation, request, answer);
+}
+void World::poll() {
+    impl_->worlds.poll();
+    if (impl_->playing) impl_->playing->poll();
+}
+meng::agent::Design* World::design() noexcept { return impl_->worlds.design(); }
+std::vector<meng::agent::SeatInfo> World::seats() const { return impl_->playing ? impl_->playing->seats() : std::vector<meng::agent::SeatInfo>{}; }
+void World::seated(std::string_view at, std::string_view actor, bool sitting) {
+    if (sitting) impl_->sitters.insert_or_assign(std::string(at), std::string(actor));
+    else if (const auto sitter = impl_->sitters.find(at); sitter != impl_->sitters.end() && sitter->second == actor) impl_->sitters.erase(sitter);
+    if (impl_->playing) impl_->playing->seated(at, actor, sitting);
+}
+std::optional<std::string> World::played() const { return impl_->played; }
+
+}  // namespace meng::runtime

@@ -44,6 +44,7 @@ export default defineOps({
     },
     {
       name: "world.why",
+      examples: [{ node: "level", mark: 0 }],
       effect: "read",
       summary: "Why an event happened: the events before it that involve its entities, back through those, latest first",
       params: [
@@ -82,6 +83,7 @@ export default defineOps({
     },
     {
       name: "world.remove",
+      examples: [{ node: "level/entities/crate" }],
       effect: "reversible",
       summary: "An entity taken out: from the world's own text, or, when another document gives it, by an entry `$remove` with its id",
       params: [{ name: "node", type: "string", doc: "`level/entities/<id>`" }],
@@ -90,6 +92,7 @@ export default defineOps({
     },
     {
       name: "world.restore",
+      examples: [{ node: "level/entities/lamp" }],
       effect: "reversible",
       summary: "An entity another document gives, taken out by this world (an entry `$remove` with its id), given back",
       params: [{ name: "node", type: "string", doc: "`level/entities/<id>`" }],
@@ -98,6 +101,7 @@ export default defineOps({
     },
     {
       name: "world.move",
+      examples: [{ node: "level/entities/crate", index: 0 }],
       effect: "reversible",
       summary: "An entity moved among the world's own entities",
       params: [

@@ -218,7 +218,7 @@ static UTest cases{"dynamics.world.design", [] {
         expect(compared.data.contains(R"("only_after":[)") && compared.data.contains("\"ball\"")) << "the ball meets the floor there, not the crate";
     };
 
-    "a world of cells: its label, legend, rows and scenery, the game's numbers as a component; an uneven row refused"_test = [] {
+    "a world of cells: its label, legend, rows and scenery, the game's numbers as a component; an uneven row refused; seats by preset"_test = [] {
         const auto document = mlibs::json::Document::parse(
             R"({"label":"a cavern","cells":{"legend":{"#":"stone","P":"start"},"rows":["#####","#P..#","#####"],
                 "scenery":[{"at":[1,0,2,1],"material":"wood"}]},"components":{"kiln":{"bombs":2}}})",
@@ -233,6 +233,16 @@ static UTest cases{"dynamics.world.design", [] {
         expect(fatal(!refused.has_value() && refused.error().size() == 2)) << (refused ? "read" : refused.error().front());
         expect(refused.error()[0].starts_with("/cells/legend/.: ") && refused.error()[1].starts_with("/cells/rows/1: every row is as wide as the first"))
             << refused.error()[0] << " | " << refused.error()[1];
+        // Seats by preset (the world plan §4.3): a player's, a character's any agent plays by its senses; no other.
+        const auto seated = mlibs::json::Document::parse(
+            R"({"entities":[{"id":"hero","character":{},"seat":"player"},{"id":"guard","character":{},"seat":"npc"},{"id":"ghost","character":{},"seat":"spirit"}]})", "seats");
+        const auto seats = design::read_world(seated->root());
+        expect(fatal(!seats.has_value() && seats.error().size() == 1)) << (seats ? "read" : seats.error().front());
+        expect(seats.error().front().starts_with("/entities/2/seat: `spirit` is no seat preset")) << seats.error().front();
+        const auto two = mlibs::json::Document::parse(R"({"entities":[{"id":"hero","character":{},"seat":"player"},{"id":"guard","character":{},"seat":"npc"}]})", "two");
+        const auto both = design::read_world(two->root());
+        expect(fatal(both.has_value()));
+        expect(both->entities[0].seat->view == "player" && both->entities[1].seat->view == "senses" && both->entities[1].seat->who == std::vector<std::string>{"agent:*"});
     };
 
     "a run that ran out of its budget goes on from where it stopped: the same steps, the same bits"_test = [] {

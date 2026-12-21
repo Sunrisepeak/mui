@@ -23,7 +23,7 @@ Each step is a request as it is sent; `describe` gives the same to an agent.
 
 ```json
 {"op":"world.state"}
-{"op":"world.observe","seat":"player"}
+{"op":"world.observe"}
 ```
 
 **look-at-the-game** — Read what a player is shown and where the game's time is

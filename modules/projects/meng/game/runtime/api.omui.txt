@@ -69,7 +69,8 @@ namespace meng::runtime {
     meng::PlayTier tier{…};
     std::array<std::string_view, 4> who{…};
   };
-  template <class G> concept SaysSeats = requires(typename G::Input& input, const meng::Actions& actions) {…};
+  template <class G> concept PlaysSeats = requires(typename G::Input& input, const meng::Actions& actions) {…};
+  template <class G> concept SaysSeats = PlaysSeats<G> && requires {…};
   template <class G> concept Senses = requires(const typename G::State& state) {…};
   enum class Stepping : std::uint8_t { owner, agent };
   enum class Seat : std::uint8_t { agent, owner };
@@ -80,6 +81,7 @@ namespace meng::runtime {
     std::int64_t keep = 3600;
     std::int64_t most_steps = 3600;
     meng::agent::Pace pace = meng::agent::Pace::live;
+    std::vector<SeatSpec> seats;
     bool record = false;
   };
   template <Playable G> class Runtime final : public meng::agent::Subject {
@@ -135,6 +137,44 @@ namespace meng::runtime {
     std::function<std::vector<meng::agent::Subject*>(Runtime<G>& game, std::shared_ptr<void>& kept)> subjects;
   };
   template <Playable G> int play_over_lines(int argc, char** argv, const Lines<G>& lines);
+}
+== meng.runtime.world
+export import :catalog;
+namespace meng::runtime {
+  class World final : public meng::agent::Subject {
+    explicit World(std::filesystem::path directory);
+    ~World() override;
+    World(const World&) = delete;
+    World& operator=(const World&) = delete;
+    [[nodiscard]] std::string_view name() const noexcept override;
+    [[nodiscard]] std::string_view interface_name() const noexcept override;
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] std::string_view listing() const noexcept override;
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
+    [[nodiscard]] std::vector<meng::agent::Term> terms() const override;
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+    void poll() override;
+    [[nodiscard]] meng::agent::Design* design() noexcept override;
+    [[nodiscard]] std::vector<meng::agent::SeatInfo> seats() const override;
+    void seated(std::string_view at, std::string_view actor, bool sitting) override;
+    [[nodiscard]] std::optional<std::string> played() const;
+    struct Impl;
+  };
+}
+== meng.runtime.world:catalog
+namespace meng::runtime::play {
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_world_play{…};
+  inline constexpr std::array<std::string_view, 1> examples_world_play{…};
+  inline constexpr std::array<std::string_view, 1> examples_world_stop{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 2> catalog{…};
+  inline constexpr std::array<std::string_view, 2> steps_play_what_you_made{…};
+  inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace meng::runtime::play {
+  inline constexpr std::string_view listing{…};
 }
 == meng.runtime:catalog
 namespace meng::runtime {

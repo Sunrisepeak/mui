@@ -165,11 +165,13 @@ struct SeatSpec {
     meng::PlayTier tier{.name = "human", .reaction_steps = 12, .actions_per_second = 10, .full_view = false};
     std::array<std::string_view, 4> who{"*"};
 };
-// A game with seats of its own: their list, and each seat's actions played into a step's input.
+// A game that plays seats by their index: each seat's actions into a step's input. It says its seats as data
+// (SaysSeats), or the one who runs it does (`Options::seats`: a document's, known when it is read).
 template <class G>
-concept SaysSeats = requires(typename G::Input& input, const meng::Actions& actions) {
+concept PlaysSeats = requires(typename G::Input& input, const meng::Actions& actions) { G::play(input, std::size_t{}, actions); };
+template <class G>
+concept SaysSeats = PlaysSeats<G> && requires {
     { G::seats } -> std::convertible_to<std::span<const SeatSpec>>;
-    G::play(input, std::size_t{}, actions);
 };
 // What the one behind a seat perceives (the view `senses`), as JSON.
 template <class G>
@@ -196,6 +198,9 @@ struct Options {
     // Whether the game waits for its seated participants: `live` never; `lockstep` until every occupied seat has
     // acted for the step (tests, evaluations, training); `turns` for the seat whose turn it is.
     meng::agent::Pace pace = meng::agent::Pace::live;
+    // The seats of a game that plays seats by index but says none itself (a document's): their words outlive
+    // the runtime.
+    std::vector<SeatSpec> seats;
     // Keep every step's input since the first: what plays this game again anywhere, bit for bit
     // (`recorded()`). Off: only the `keep` steps a seek needs.
     bool              record = false;
@@ -211,9 +216,11 @@ public:
         : options_(std::move(options)), timeline_(initial, options_.keep), gate_(options_.pace) {
         if constexpr (SaysSeats<G>) {
             for (const SeatSpec& spec : G::seats) seats_.push_back({spec, meng::AgentLane(spec.tier, G::steps_per_second), {}});
-        } else {
-            seats_.push_back({SeatSpec{.at = "player", .view = "player", .tier = options_.tier}, meng::AgentLane(options_.tier, G::steps_per_second), {}});
+        } else if constexpr (PlaysSeats<G>) {
+            for (const SeatSpec& spec : options_.seats) seats_.push_back({spec, meng::AgentLane(spec.tier, G::steps_per_second), {}});
         }
+        if (seats_.empty())
+            seats_.push_back({SeatSpec{.at = "player", .view = "player", .tier = options_.tier}, meng::AgentLane(options_.tier, G::steps_per_second), {}});
     }
 
     // One step: the owner's input for it; where the agents have the seats, each seat's actions of this step put in.
@@ -365,7 +372,7 @@ private:
     static void play_seats(Input& input, std::vector<Place>& seats, std::int64_t step) {
         for (std::size_t index = 0; index < seats.size(); ++index) {
             const meng::Actions actions = seats[index].lane.take(step);
-            if constexpr (SaysSeats<G>) G::play(input, index, actions);
+            if constexpr (PlaysSeats<G>) G::play(input, index, actions);
             else G::play(input, actions);
         }
     }

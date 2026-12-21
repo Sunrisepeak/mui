@@ -134,11 +134,19 @@ struct Reader {
             if (!components.is_object()) problem(components, "`components` is an object, a member a component");
             else out.components = components.dump();
         }
-        if (const auto seat = node["seat"]) {
+        if (const auto seat = node["seat"]; seat && seat.is_string()) {
+            // A preset (the world plan §4.3): a player's seat, or a character's that any agent may play by its senses.
+            const std::string preset(*seat.text());
+            if (preset == "player") out.seat = SeatSpec{};
+            else if (preset == "npc") out.seat = SeatSpec{.view = "senses", .tier = "human", .who = {"agent:*"}};
+            else problem(seat, std::format("`{}` is no seat preset (`player`, `npc`, or {{\"view\", \"tier\", \"who\"}})", preset));
+        } else if (seat) {
             SeatSpec spec;
             only(seat, std::array<std::string_view, 3>{"view", "tier", "who"}, "a seat");
             spec.view = seat["view"].text().value_or(spec.view);
             spec.tier = seat["tier"].text().value_or(spec.tier);
+            if (spec.view != "player" && spec.view != "senses") problem(seat["view"], "a seat's `view` is `player` (what a person is shown) or `senses` (what it perceives)");
+            if (spec.tier != "human" && spec.tier != "assist") problem(seat["tier"], "a seat's `tier` is `human` (as a person plays) or `assist` (privileged)");
             if (const auto who = seat["who"]) {
                 spec.who.clear();
                 for (const auto& one : who.items()) spec.who.push_back(one.text().value_or(""));

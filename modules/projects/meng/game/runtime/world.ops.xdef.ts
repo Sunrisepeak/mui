@@ -96,7 +96,7 @@ export default defineOps({
       doc: "`seats` with `subject: \"world\"` lists the game's seats: what each shows its sitter (`player`, or `senses`: what the one it drives perceives), its tier, who may sit and who does. `sit` takes one for a while (renew it by sitting again); then `world.act` and `world.observe` name it with `seat`. Under the pace lockstep the game waits for every seated participant each step; `leave` lets the seat go.",
       steps: [
         { op: "world.state" },
-        { op: "world.observe", seat: "player" },
+        { op: "world.observe" },
       ],
     },
     {

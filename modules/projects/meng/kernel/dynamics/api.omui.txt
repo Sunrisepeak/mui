@@ -114,8 +114,12 @@ namespace meng::dynamics::design {
   inline constexpr std::array<std::string_view, 1> examples_world_get{…};
   inline constexpr std::array<std::string_view, 1> examples_world_check{…};
   inline constexpr std::array<std::string_view, 1> examples_world_consequences{…};
+  inline constexpr std::array<std::string_view, 1> examples_world_why{…};
   inline constexpr std::array<std::string_view, 1> examples_world_set{…};
   inline constexpr std::array<std::string_view, 1> examples_world_add{…};
+  inline constexpr std::array<std::string_view, 1> examples_world_remove{…};
+  inline constexpr std::array<std::string_view, 1> examples_world_restore{…};
+  inline constexpr std::array<std::string_view, 1> examples_world_move{…};
   inline constexpr std::array<std::string_view, 1> examples_world_edit{…};
   inline constexpr std::array<meng::agent::control::Way, 1> next_world_set{…};
   inline constexpr std::array<meng::agent::control::CatalogEntry, 10> catalog{…};

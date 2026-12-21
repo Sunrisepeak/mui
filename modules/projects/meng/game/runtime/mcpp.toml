@@ -33,6 +33,15 @@ lines = { sources = ["src/lines/*.cppm", "src/lines/*.cpp"] }
 # a feature — the standard library alone, and no game takes it yet (release plan §4.2 rule 3).
 net = { sources = ["src/net/*.cppm", "src/net/*.cpp"] }
 
+# A world as one subject (src/world/, module meng.runtime.world; the world plan §6): its documents designed by
+# meng.dynamics.design and played from them here. A feature: only a world editor and a world's game take it.
+world = { sources = ["src/world/*.cppm", "src/world/*.cpp"] }
+
+[feature-deps.world]
+meng.dynamics    = { path = "../../kernel/dynamics", features = ["design"] }
+meng.matter      = { path = "../../kernel/matter" }  # the one build of it meng.dynamics' design takes
+mlibs.utils      = { path = "../../../../base/utils" }
+
 [feature-deps.lines]
 mcpplibs.os      = "0.4.21"
 mcpplibs.cmdline = { version = "0.7.0", features = ["agent-skills"] }
@@ -46,7 +55,7 @@ meng.input    = { path = "../input" }
 openlifa.openas  = "0.2.8"
 
 [test]
-features = ["net"]  # tests/net_test.cpp
+features = ["net", "world"]  # tests/net_test.cpp, tests/world_test.cpp
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"

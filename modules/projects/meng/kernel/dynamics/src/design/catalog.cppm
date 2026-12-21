@@ -55,11 +55,23 @@ inline constexpr std::array<std::string_view, 1> examples_world_check{{
 inline constexpr std::array<std::string_view, 1> examples_world_consequences{{
     "{\"op\":\"world.consequences\",\"node\":\"level\",\"until\":2}",
 }};
+inline constexpr std::array<std::string_view, 1> examples_world_why{{
+    "{\"op\":\"world.why\",\"node\":\"level\",\"mark\":0}",
+}};
 inline constexpr std::array<std::string_view, 1> examples_world_set{{
     "{\"op\":\"world.set\",\"node\":\"level/entities/crate\",\"property\":\"at\",\"value\":[0,3,0]}",
 }};
 inline constexpr std::array<std::string_view, 1> examples_world_add{{
     "{\"op\":\"world.add\",\"node\":\"level\",\"entity\":{\"id\":\"ball\",\"shape\":{\"sphere\":0.3},\"at\":[1,4,0]}}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_world_remove{{
+    "{\"op\":\"world.remove\",\"node\":\"level/entities/crate\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_world_restore{{
+    "{\"op\":\"world.restore\",\"node\":\"level/entities/lamp\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_world_move{{
+    "{\"op\":\"world.move\",\"node\":\"level/entities/crate\",\"index\":0}",
 }};
 inline constexpr std::array<std::string_view, 1> examples_world_edit{{
     "{\"op\":\"world.edit\",\"edits\":[{\"op\":\"world.set\",\"node\":\"level/entities/crate\",\"property\":\"at\",\"value\":[0,2,0]},{\"op\":\"world.set\",\"node\":\"level/settings\",\"property\":\"hz\",\"value\":120}]}",
@@ -73,12 +85,12 @@ inline constexpr std::array<meng::agent::control::CatalogEntry, 10> catalog{{
     {{"world.get", openas::Effect::read, false}, "A world as it is composed, or one entity of it, each value with the file, pointer, line and column it is written at and how it came (document, from, layer, override, variant)", parameters_world_get, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_world_get},
     {{"world.check", openas::Effect::read, false}, "Whether a world reads, composes and builds: its problems, each at its pointer with the way out, or how many entities and bodies it makes", parameters_world_check, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_world_check},
     {{"world.consequences", openas::Effect::read, false}, "What a world's design leads to, not played: its events (who begins and ends touching whom, when, how fast), whether its expectations hold, and — against another version of its texts — the step the two part, who ends elsewhere, the events only one has. A call that runs out of its budget answers what it reached and goes on from there next time", parameters_world_consequences, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_world_consequences},
-    {{"world.why", openas::Effect::read, false}, "Why an event happened: the events before it that involve its entities, back through those, latest first", parameters_world_why, "json", meng::agent::control::Cost::bounded, "", false, false, false, {}},
+    {{"world.why", openas::Effect::read, false}, "Why an event happened: the events before it that involve its entities, back through those, latest first", parameters_world_why, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_world_why},
     {{"world.set", openas::Effect::reversible, false}, "A property of a world's settings or of an entity set where its value is written; `null` takes an optional one out. A value another document gives is set on this world's own instance, or by an override with the entity's id", parameters_world_set, "json", meng::agent::control::Cost::instant, "world.set with the value before", false, false, false, examples_world_set, "", next_world_set},
     {{"world.add", openas::Effect::reversible, false}, "An entity added to a world, its id its own (a taken one gets a number)", parameters_world_add, "json", meng::agent::control::Cost::instant, "world.remove of the entity", false, false, false, examples_world_add},
-    {{"world.remove", openas::Effect::reversible, false}, "An entity taken out: from the world's own text, or, when another document gives it, by an entry `$remove` with its id", parameters_world_remove, "json", meng::agent::control::Cost::instant, "world.add of the entity as it was, where it was", false, false, false, {}},
-    {{"world.restore", openas::Effect::reversible, false}, "An entity another document gives, taken out by this world (an entry `$remove` with its id), given back", parameters_world_restore, "json", meng::agent::control::Cost::instant, "world.remove of the entity", false, false, false, {}},
-    {{"world.move", openas::Effect::reversible, false}, "An entity moved among the world's own entities", parameters_world_move, "json", meng::agent::control::Cost::instant, "world.move back to where it was", false, false, false, {}},
+    {{"world.remove", openas::Effect::reversible, false}, "An entity taken out: from the world's own text, or, when another document gives it, by an entry `$remove` with its id", parameters_world_remove, "json", meng::agent::control::Cost::instant, "world.add of the entity as it was, where it was", false, false, false, examples_world_remove},
+    {{"world.restore", openas::Effect::reversible, false}, "An entity another document gives, taken out by this world (an entry `$remove` with its id), given back", parameters_world_restore, "json", meng::agent::control::Cost::instant, "world.remove of the entity", false, false, false, examples_world_restore},
+    {{"world.move", openas::Effect::reversible, false}, "An entity moved among the world's own entities", parameters_world_move, "json", meng::agent::control::Cost::instant, "world.move back to where it was", false, false, false, examples_world_move},
     {{"world.edit", openas::Effect::reversible, false}, "Several of world.set, world.add, world.remove and world.move as one change of one world: each worked out on what the ones before it left, the world built and written once, taken back as one", parameters_world_edit, "json", meng::agent::control::Cost::instant, "the edits' undos, the last first", false, false, false, examples_world_edit},
 }};
 
@@ -100,7 +112,7 @@ inline constexpr meng::agent::control::Guide guide{"Design a world: its document
 // The listing (world.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace meng::dynamics::design::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8791\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "9078\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "world",
@@ -116,6 +128,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8791\0" "" R"lis
      "examples": [{"op":"world.consequences","node":"level","until":2}],
      "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "a world (`level`)"}, "until": {"type": "number", "description": "seconds to run (the world's `duration` when none)"}, "against": {"description": "another version's texts, by file name: the two compared from the same start"}, "budget": {"type": "integer", "description": "milliseconds this call may run (none: to the end)"}}, "required": ["node"]}},
     {"name": "world.why", "description": "Why an event happened: the events before it that involve its entities, back through those, latest first", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"world.why","node":"level","mark":0}],
      "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "a world (`level`)"}, "mark": {"type": "integer", "description": "the event's index in world.consequences' `marks`"}}, "required": ["node", "mark"]}},
     {"name": "world.set", "description": "A property of a world's settings or of an entity set where its value is written; `null` takes an optional one out. A value another document gives is set on this world's own instance, or by an override with the entity's id", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "world.set with the value before", "undoable": false, "cancellable": false, "result": "json",
      "next": [{"why": "read the entity as it is written now", "request": {"op":"world.get","node":"level/entities/crate"}}],
@@ -125,10 +138,13 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8791\0" "" R"lis
      "examples": [{"op":"world.add","node":"level","entity":{"id":"ball","shape":{"sphere":0.3},"at":[1,4,0]}}],
      "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "the world"}, "entity": {"description": "the entity: `id`, and its body, shape, place and the rest"}, "index": {"type": "integer", "description": "where among the world's own entities (its end when none)"}}, "required": ["node", "entity"]}},
     {"name": "world.remove", "description": "An entity taken out: from the world's own text, or, when another document gives it, by an entry `$remove` with its id", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "world.add of the entity as it was, where it was", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"world.remove","node":"level/entities/crate"}],
      "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "`level/entities/<id>`"}}, "required": ["node"]}},
     {"name": "world.restore", "description": "An entity another document gives, taken out by this world (an entry `$remove` with its id), given back", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "world.remove of the entity", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"world.restore","node":"level/entities/lamp"}],
      "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "`level/entities/<id>`"}}, "required": ["node"]}},
     {"name": "world.move", "description": "An entity moved among the world's own entities", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "world.move back to where it was", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"world.move","node":"level/entities/crate","index":0}],
      "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "`level/entities/<id>`"}, "index": {"type": "integer", "description": "its place among them, from 0"}}, "required": ["node", "index"]}},
     {"name": "world.edit", "description": "Several of world.set, world.add, world.remove and world.move as one change of one world: each worked out on what the ones before it left, the world built and written once, taken back as one", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the edits' undos, the last first", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"world.edit","edits":[{"op":"world.set","node":"level/entities/crate","property":"at","value":[0,2,0]},{"op":"world.set","node":"level/settings","property":"hz","value":120}]}],
@@ -150,5 +166,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8791\0" "" R"lis
 }  // namespace meng::dynamics::design::carried
 
 export namespace meng::dynamics::design {
-inline constexpr std::string_view listing{carried::listing + 22, 8791};
+inline constexpr std::string_view listing{carried::listing + 22, 9078};
 }  // namespace meng::dynamics::design

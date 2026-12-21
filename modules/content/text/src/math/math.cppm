@@ -112,9 +112,12 @@ struct Node {
 struct Formula {
     std::vector<Node> nodes;
     std::uint32_t     root = 0;
-    std::string       source;
+    std::string       source;  // the LaTeX read (a MathML's TeX annotation where it has one); the nodes' spans index it
     [[nodiscard]] const Node* find(std::string_view address) const noexcept;
     [[nodiscard]] const Node* by_id(NodeId id) const noexcept;
+    // After the tree is built or edited by hand (children set, nodes added): the nodes in the tree's order (the root
+    // first, each node before its children, a node no longer in the tree dropped), each one's address, id and parent.
+    void renumber();
 };
 
 // Where reading the LaTeX stopped and why: the byte, what was wrong, the way out.
@@ -135,6 +138,24 @@ struct ParseError {
 // and the commands KaTeX defines as macros (\iff \pmod \bra \TeX …); the environments (the matrices, array, cases,
 // aligned, gathered, the numbered align gather equation with \tag, CD); \\ for a new line.
 [[nodiscard]] std::expected<Formula, ParseError> parse(std::string_view latex);
+
+// MathML Core (W3C, 2023) written from a formula and read into one. Every node is one element (an operator's scripts
+// and a stack's marks the elements around it), as MathML Core sets it: <mi> <mn> <mo> <mtext> <mspace> <mrow> <mfrac>
+// <msqrt> <mroot> <msub> <msup> <msubsup> <munder> <mover> <munderover> <mstyle> <mpadded> <mphantom> <mtable>; an
+// enclosure MathML 3's <menclose>. What MathML Core has no attribute for (a table's columns and rules, a fence, an
+// atom's class where its element's default differs, a stack's marks) is in `data-` attributes, which every MathML
+// reader keeps and ignores, so the formula read back from what was written is the same tree, node for node, and
+// writes the same bytes. A formula from LaTeX carries its source as the TeX annotation (<semantics>).
+struct MathmlOptions {
+    bool block = true;   // <math display="block">
+    bool source = true;  // the formula's LaTeX as <annotation encoding="application/x-tex">
+};
+[[nodiscard]] std::string to_mathml(const Formula& formula, MathmlOptions options = {});
+// MathML (Core, and MathML 3's <menclose>, <mfenced>, <semantics>, <maction>, <merror> as Core reads them) read
+// into a formula: letters in <mi> set as TeX sets them (a single one italic unless mathvariant says otherwise), an
+// atom's class by its operator's character, a refusal at the byte with the way out. Nodes read from MathML have
+// no source span (0, 0).
+[[nodiscard]] std::expected<Formula, ParseError> from_mathml(std::string_view mathml);
 
 struct Options {
     float size = 32;              // pixels an em
@@ -213,10 +234,30 @@ enum class Font : std::uint8_t { normal, upright, italic, bold, bold_italic, dou
 const Symbol*   symbol(std::string_view name) noexcept;
 std::optional<AtomClass> class_of_code(char32_t code) noexcept;
 const Operator* large_operator(std::string_view name) noexcept;
+const Operator* large_operator_of(char32_t code) noexcept;  // the first by its character (∫: \int)
 const Function* function(std::string_view name) noexcept;
 const Accent*   accent(std::string_view name) noexcept;
 std::optional<char32_t> text_accent(std::string_view name) noexcept;
 std::optional<std::uint32_t> colour(std::string_view name) noexcept;  // RGBA
 char32_t        in_font(char32_t code, Font font) noexcept;
+char32_t        italic(char32_t letter) noexcept;  // a letter as TeX sets it in math: its math italic form (h: ℎ)
+AtomClass       class_of(char32_t code) noexcept;  // a character's class as TeX's math codes give it
 
 }  // namespace mlibs::text::math::tables
+
+// MathML as elements (mathml.cpp): what the writer makes and the reader (native/mathml.cpp, pugixml) reads into
+// before either turns it into nodes, so both go through one mapping.
+namespace mlibs::text::math::mathml {
+
+struct Element {
+    std::string name;
+    std::vector<std::pair<std::string, std::string>> attributes;  // in order
+    std::string          text;      // a token's content, UTF-8
+    std::vector<Element> children;
+    std::size_t          offset = 0;  // its `<` in the MathML read
+    [[nodiscard]] const std::string* attribute(std::string_view key) const noexcept;
+};
+// `math` (the root element, its children the formula's) into a formula.
+[[nodiscard]] std::expected<Formula, ParseError> formula_of(const Element& math);
+
+}  // namespace mlibs::text::math::mathml

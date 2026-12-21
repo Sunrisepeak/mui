@@ -51,6 +51,9 @@ enum class Wrap : std::uint8_t { no_wrap, wrap, wrap_reverse };
 enum class Justify : std::uint8_t { start, end, center, space_between, space_around, space_evenly };
 enum class Align : std::uint8_t { auto_, start, end, center, stretch, baseline };
 enum class Overflow : std::uint8_t { visible, clip, scroll };
+// Size containment (openmui V-6, CSS `contain: size` and `inline-size`): the node is sized as if it had no children
+// (along the row axis only for inline_size); its children are laid out within the size it ends with.
+enum class Contain : std::uint8_t { none, size, inline_size };
 
 // A grid track's sizing function.
 struct Track {
@@ -91,6 +94,7 @@ struct Style {
     Position  position  = Position::relative;
     Overflow  overflow_x = Overflow::visible;
     Overflow  overflow_y = Overflow::visible;
+    Contain   contain = Contain::none;
 
     // Box
     Length width, height, min_width, min_height, max_width, max_height;

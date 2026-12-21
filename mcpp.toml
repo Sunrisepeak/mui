@@ -101,6 +101,7 @@ members = [
     "modules/content/text/fonts/emoji",
     "modules/content/text/fonts/mono",
     "modules/content/text/fonts/math",
+    "modules/content/text/fonts/stix",
     "modules/projects/meng/kernel/audio",
     "modules/projects/meng/kernel/audio/device",
     "modules/projects/meng/kernel/video",
@@ -367,10 +368,3 @@ ldflags = ["-Wl,--allow-multiple-definition", "-Wl,--gc-sections"]
 # object format lifts the limit. Graph-wide, so it reaches that dependency.
 dialect_cxxflags = ["-Wa,-mbig-obj"]
 
-# Temporary, until mwrap's wraps (mcpplibs/mwrap#58) are released and their compat descriptors are in mcpp-index:
-# every member reads the `compat` packages from a clone of mcpp-index's staging branch beside the repository
-# (git clone --branch mwrap-staging https://github.com/mcpplibs/mcpp-index.git ../.mcpp-staging/mcpp-index), which
-# holds them (llhttp, wslay, Clipper2, nanoflann, giflib) beside everything mcpp-index has. Before the final CI
-# round the wraps are released and indexed, and this section comes out.
-[workspace.indices]
-compat = { path = "../.mcpp-staging/mcpp-index" }

@@ -113,6 +113,30 @@ std::vector<std::uint8_t> bytes_of(const std::vector<Item>& items) {
     return out;
 }
 
+
+// Two trees the same node for node in everything but the bytes each was read from: "" or the first difference.
+std::string difference(const math::Formula& one, const math::Formula& other) {
+    if (one.nodes.size() != other.nodes.size() || one.root != other.root)
+        return std::format("{} nodes against {}", one.nodes.size(), other.nodes.size());
+    for (std::size_t at = 0; at < one.nodes.size(); ++at) {
+        const math::Node &left = one.nodes[at], &right = other.nodes[at];
+        const auto same_table = [](const math::Table& a_table, const math::Table& b_table) {
+            return a_table.align == b_table.align && a_table.gaps == b_table.gaps && a_table.verticals == b_table.verticals &&
+                   a_table.horizontals == b_table.horizontals && a_table.leading == b_table.leading && a_table.stretch == b_table.stretch &&
+                   a_table.cells == b_table.cells && a_table.pairs == b_table.pairs && a_table.tagged == b_table.tagged &&
+                   a_table.centred == b_table.centred && a_table.baseline == b_table.baseline && a_table.skip == b_table.skip;
+        };
+        const bool same = left.kind == right.kind && left.atom == right.atom && left.text == right.text && left.children == right.children &&
+                          left.parent == right.parent && left.address == right.address && left.id == right.id && left.limits == right.limits &&
+                          left.grows == right.grows && left.upright == right.upright && left.in_text == right.in_text && left.space == right.space &&
+                          left.columns == right.columns && left.style == right.style && same_table(left.table, right.table) &&
+                          left.height == right.height && left.raise == right.raise && left.thickness == right.thickness && left.scale == right.scale &&
+                          left.color == right.color && left.border == right.border && left.notation == right.notation && left.classed == right.classed &&
+                          left.link == right.link && left.attributes == right.attributes;
+        if (!same) return std::format("node {} (`{}`, kind {})", at, left.address, static_cast<int>(left.kind));
+    }
+    return {};
+}
 }  // namespace
 
 UTest cases{"text.math", [] {
@@ -517,5 +541,80 @@ UTest cases{"text.math", [] {
         expect(!refused && refused.error().what.contains("MATH") && !refused.error().way.empty());
         const auto missing = math::layout(read(R"(\frac{1}{☃})"), FakeFace{}, 1000);
         expect(!missing && eq(missing.error().address, std::string("0.den")) && !missing.error().way.empty()) << (missing ? "" : missing.error().address);
+    };
+    "MathML Core written and read back: the same tree, the same bytes, every kind of node"_test = [] {
+        for (const std::string_view latex : {
+                 R"(x^2 + \frac{a+b}{\sqrt[3]{x}} - \binom{n}{k} \tbinom{n}{2} {a \atop b} \genfrac{[}{.}{1pt}{0}{x}{y})",
+                 R"(\left( a \middle| b \right) \Bigl[ x \Bigr] \left. y \right\} \sum_{i=1}^n \int_0^1 \lim_{x \to 0} \operatorname*{arg\,max}_x f)",
+                 R"(\hat{a} \widehat{abc} \vec{v} \underrightarrow{AB} \overline{z} \underline{w} \overbrace{a+b}^{2} \underbrace{c}_{1} \xrightarrow[u]{o} \xleftarrow{} \overset{!}{=} \stackrel{a}{\to})",
+                 R"(\begin{pmatrix} 1 & 0 \\ 0 & 1 \end{pmatrix} \begin{array}{c|l} a & b \\ \hline c & d \end{array} \begin{cases} 1 & x > 0 \\ 0 & \text{else} \end{cases})",
+                 R"(\begin{align} a &= b \tag{1} \\ c &= d \nonumber \end{align})",
+                 R"(\textcolor{red}{x} \colorbox{#00c000}{y} \fcolorbox{red}{yellow}{z} \cancel{w} \boxed{v} \phantom{a} \vphantom{b} \smash[b]{c} \llap{d} \raisebox{2pt}{e} \reflectbox{f})",
+                 R"(\rule{1em}{2pt} \rule[-1pt]{2em}{0.5pt} \, \; \quad \! \kern-1em \mathchoice{a}{b}{c}{d} \displaystyle x \scriptstyle y \large z \mathrel{\#} \href{https://example.org}{h} \htmlClass{c}{k} \htmlData{key=v}{q})",
+                 R"(\mathbb{R} \mathcal{L} \mathrm{d}x \mathbf{v} \boldsymbol{\alpha} \text{a $b$ c} \verb|x^2| f'(x) x'' \dots \not= \colon \pmod{p} \bmod 2)",
+                 R"(\begin{CD} A @>a>> B \\ @VbVV @AAcA \\ C @= D \end{CD} \Braket{ \phi | \psi } \set{x | x > 0})",
+             }) {
+            const auto formula = math::parse(latex);
+            expect(fatal(formula.has_value())) << latex << (formula ? "" : ": " + formula.error().what);
+            const std::string written = math::to_mathml(*formula);
+            const auto again = math::from_mathml(written);
+            expect(fatal(again.has_value())) << latex << (again ? "" : ": " + again.error().what + " at " + std::to_string(again.error().at));
+            expect(eq(difference(*formula, *again), std::string())) << latex;
+            expect(again->source == formula->source);
+            expect(math::to_mathml(*again) == written) << latex;
+        }
+    };
+
+    "MathML Core as written: x^2"_test = [] {
+        expect(eq(math::to_mathml(read("x^2")),
+                  std::string(R"(<math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msup><mi>𝑥</mi><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">x^2</annotation></semantics></math>)")));
+        expect(eq(math::to_mathml(read(R"(\frac{a}{b})"), {.block = false, .source = false}),
+                  std::string(R"(<math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mfrac><mi>𝑎</mi><mi>𝑏</mi></mfrac></mrow></math>)")));
+    };
+
+    "MathML from elsewhere: letters italic unless said, operators by their characters, fences, scripts before, tables"_test = [] {
+        const auto sum = math::from_mathml(R"(<math xmlns="http://www.w3.org/1998/Math/MathML"><mrow><mi>x</mi><mo>+</mo><mn>12</mn><mo>&#x2062;</mo><mi mathvariant="normal">d</mi><mi>sin</mi></mrow></math>)");
+        expect(fatal(sum.has_value())) << (sum ? "" : sum.error().what);
+        expect(eq(sum->nodes.size(), std::size_t{6})) << "the invisible times dropped";
+        expect(sum->find("0")->text == U"𝑥" && sum->find("1")->atom == math::AtomClass::bin && sum->find("2")->text == U"12");
+        expect(sum->find("3")->text == U"d" && sum->find("3")->upright && sum->find("4")->text == U"sin" && sum->find("4")->upright);
+        const auto big = math::from_mathml(R"(<math><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></munderover><msup><mi>x</mi><mi>i</mi></msup></math>)");
+        expect(fatal(big.has_value())) << (big ? "" : big.error().what);
+        const math::Node* operator_node = big->find("0");
+        expect(fatal(operator_node != nullptr));
+        expect(operator_node->kind == math::Kind::operator_ && operator_node->limits && operator_node->grows && operator_node->text == U"∑");
+        expect(big->find("0.sub.2") != nullptr && big->find("0.sup") != nullptr && big->find("1.sup") != nullptr);
+        const auto fenced = math::from_mathml(R"(<math><mfenced open="[" close="]"><mi>a</mi><mi>b</mi></mfenced></math>)");
+        expect(fatal(fenced.has_value())) << (fenced ? "" : fenced.error().what);
+        expect(fenced->nodes[fenced->root].kind == math::Kind::fenced && fenced->nodes[fenced->root].text == U"[,]");
+        const auto before = math::from_mathml(R"(<math><mmultiscripts><mi>C</mi><mprescripts/><mn>6</mn><mn>14</mn></mmultiscripts></math>)");
+        expect(fatal(before.has_value())) << (before ? "" : before.error().what);
+        expect(before->find("0.sub") != nullptr && before->find("0.sup") != nullptr && before->find("1.base") != nullptr) << "{}_6^{14}C";
+        const auto table = math::from_mathml(R"(<math><mtable><mtr><mtd><mn>1</mn></mtd><mtd><mn>0</mn></mtd></mtr><mtr><mtd><mn>0</mn></mtd></mtr></mtable></math>)");
+        expect(fatal(table.has_value())) << (table ? "" : table.error().what);
+        expect(table->nodes[table->root].columns == 2 && table->find("cell.1.1") != nullptr) << "a short row filled";
+        const auto accent = math::from_mathml(R"(<math><mover accent="true"><mi>x</mi><mo>^</mo></mover><munder accentunder="true"><mi>y</mi><mo>~</mo></munder></math>)");
+        expect(fatal(accent.has_value())) << (accent ? "" : accent.error().what);
+        expect(accent->find("0")->kind == math::Kind::accent && accent->find("0")->text == U"\u0302" && accent->find("1")->text == U"\u0330" &&
+               accent->find("1")->notation == 1) << "MathML's spacing accents as the combining marks the layout stretches";
+        const auto annotated = math::from_mathml(R"(<math><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>)");
+        expect(fatal(annotated.has_value()));
+        expect(eq(annotated->source, std::string("y")));
+        // Each sets where a renderer would put it.
+        for (const auto& formula : {*sum, *big, *fenced, *before, *table, *accent})
+            expect(math::layout(formula, FakeFace{}, 1000).has_value());
+    };
+
+    "MathML refused: the byte and the way out"_test = [] {
+        const auto not_xml = math::from_mathml("<math><mi>x</math>");
+        expect(!not_xml && not_xml.error().what.contains("not XML") && !not_xml.error().way.empty());
+        const auto not_math = math::from_mathml("<svg/>");
+        expect(!not_math && not_math.error().what.contains("<svg>"));
+        const auto unknown = math::from_mathml("<math><mi>x</mi><mfoo/></math>");
+        expect(!unknown && unknown.error().at == 16 && !unknown.error().way.empty()) << (unknown ? 0 : unknown.error().at);
+        const auto fraction = math::from_mathml("<math><mfrac><mi>x</mi></mfrac></math>");
+        expect(!fraction && fraction.error().what.contains("mfrac") && fraction.error().way.contains("two"));
+        const auto value = math::from_mathml(R"(<math><mi data-math-class="sideways">x</mi></math>)");
+        expect(!value && value.error().what.contains("data-math-class"));
     };
 }};

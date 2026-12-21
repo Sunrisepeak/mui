@@ -407,6 +407,98 @@ UTest cases{"layout", [] {
         expect(near(e.content_size(root).width, 300, 1e-3));
     };
 
+    "size containment (openmui V-6): sized as if empty, the inside laid out within; inline_size along the row only"_test = [] {
+        // A column of 400 × 300 holding, from the top, a contained box (padding 5) around a 200 × 100 box.
+        layout::Engine e;
+        layout::Style column = box(400, 300);
+        column.direction = layout::Direction::column;
+        column.align_items = layout::Align::start;
+        const auto root = e.create(column);
+        layout::Style contained;
+        contained.contain = layout::Contain::size;
+        contained.padding = mlibs::geom::Insets::all(5);
+        const auto outer = e.create(contained);
+        const auto inner = e.create(box(200, 100));
+        e.append(root, outer);
+        e.append(outer, inner);
+        e.compute(root, {400, 300});
+        check_frame(e, outer, {0, 0, 10, 10});     // its padding alone
+        check_frame(e, inner, {5, 5, 200, 100});   // laid out within, overflowing
+        // Its own sizes and its parent's stretch decide it, never its inside.
+        contained.width = pt(120), contained.height = pt(50);
+        e.set_style(outer, contained);
+        e.compute(root, {400, 300});
+        check_frame(e, outer, {0, 0, 120, 50});
+        check_frame(e, inner, {5, 5, 200, 100});
+        column.align_items = layout::Align::stretch;
+        e.set_style(root, column);
+        contained.width = layout::Length::automatic(), contained.height = layout::Length::automatic();
+        contained.grow = 1;
+        e.set_style(outer, contained);
+        e.compute(root, {400, 300});
+        check_frame(e, outer, {0, 0, 400, 300});
+        check_frame(e, inner, {5, 5, 200, 100});
+
+        // inline_size: a row's auto width counts it as empty; its height is its text's at the width it ends with.
+        layout::Engine f;
+        layout::Style stack;
+        stack.display = layout::Display::stack;
+        stack.align_items = layout::Align::start;
+        const auto place = f.create(stack);
+        const auto row = f.create({});
+        layout::Style text_box;
+        text_box.contain = layout::Contain::inline_size;
+        text_box.grow = 1;
+        Words ten{10};
+        const auto text = f.create(text_box);
+        f.set_measure(text, measure_words, &ten);
+        f.append(place, row);
+        f.append(row, text);
+        f.append(row, f.create(box(100, 30)));
+        f.compute(place, {600, 400});
+        check_frame(f, row, {0, 0, 100, 200});   // the text counted as nothing wide: the row is the box's wide,
+        check_frame(f, text, {0, 0, 0, 200});    // and as tall as the text at no width: a word a line, ten lines
+        text_box.contain = layout::Contain::none;
+        f.set_style(text, text_box);
+        f.compute(place, {600, 400});
+        check_frame(f, row, {0, 0, 290, 30});    // uncontained: its words on one line, 190 wide
+        check_frame(f, text, {0, 0, 190, 30});
+
+        // A measurement of a contained box does not visit its inside. A panel of fifty lines of text that grows to
+        // fill a row of 600 beside a box of 100: contained, its lines are measured only when it is placed, at its
+        // width (and once more each for their least height, as the column shrinks them); uncontained, also when the
+        // row measures the panel for its flex base size and its height (its content's width, then at its share).
+        // The frames are the same: the panel's share was the row's either way.
+        const auto measured = [&](layout::Contain contain) {
+            layout::Engine g;
+            const auto row_node = g.create({});
+            layout::Style panel;
+            panel.contain = contain;
+            panel.grow = 1;
+            panel.direction = layout::Direction::column;
+            const auto panel_node = g.create(panel);
+            g.append(row_node, panel_node);
+            g.append(row_node, g.create(box(100, 30)));
+            std::deque<Words> lines;
+            std::vector<layout::NodeId> texts;
+            for (int index = 0; index < 50; ++index) {
+                lines.push_back({3 + index % 5});
+                texts.push_back(g.create({}));
+                g.set_measure(texts.back(), measure_words, &lines.back());
+                g.append(panel_node, texts.back());
+            }
+            g.compute(row_node, {600, 400});
+            check_frame(g, panel_node, {0, 0, 500, 400});
+            std::vector<Rect> frames;
+            for (const auto text_node : texts) frames.push_back(g.frame(text_node));
+            return std::pair{g.stats().measures, frames};
+        };
+        const auto [sealed_measures, sealed_frames] = measured(layout::Contain::size);
+        const auto [open_measures, open_frames] = measured(layout::Contain::none);
+        std::println("    a panel of fifty lines filling a row: its text measured {} times contained, {} not", sealed_measures, open_measures);
+        expect(sealed_measures < open_measures && sealed_frames == open_frames) << sealed_measures << " against " << open_measures;
+    };
+
     "relayout is incremental"_test = [] {
         layout::Engine e;
         layout::Style cs;

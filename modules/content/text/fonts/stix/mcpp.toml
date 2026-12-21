@@ -1,0 +1,22 @@
+# mlibs.text.fonts.stix — a font's pack (D-214): STIX Two Math, the second face formulas are set in (design
+# 2026-12-20 §25.2): a Times-like face whose OpenType MATH table (constants, glyph variants and assemblies) the
+# layout reads as it reads Latin Modern Math's. Not a default font of the fallback chain: a program that sets
+# formulas in it depends on this package and carries the file in its `fonts/`; one that does not, does not.
+[package]
+namespace   = "mlibs.text.fonts"
+name        = "stix"
+version     = "0.1.0"
+description = "A font for mlibs.text's formulas: STIX Two Math, with its OpenType MATH table"
+license     = "OFL-1.1"
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "dependency: a distribution carries the font only when it depends on this (deploy is per package, not per feature)"
+kind = "runtime"
+
+[runtime]
+deploy = [
+    { from = "STIXTwoMath-Regular.ttf", to = "fonts" },
+    { from = "OFL-stixtwomath.txt", to = "licenses/fonts" },
+]

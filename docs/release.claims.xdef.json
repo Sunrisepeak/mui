@@ -119,11 +119,14 @@
     {
       "id": "text.formula-layout",
       "where": "modules/content/text/README.md",
-      "says": "278 formulas in Latin Modern Math beside XeLaTeX's in the same face (amsmath, unicode-math): width off by 0.0032 em on average (worst 0.027), height 0.0004 (0.080, one box XeTeX sets short of its ink; else 0.036), depth 0.0003 (0.036); beside KaTeX's height and depth, in its own fonts, 0.044 on average",
+      "says": "278 formulas in Latin Modern Math beside XeLaTeX's in the same face (amsmath, unicode-math): width off by 0.0003 em on average (worst 0.020), height 0.0004 (0.080, one box XeTeX sets short of its ink; else 0.036), depth 0.0003 (0.036); beside KaTeX's height and depth, in its own fonts, 0.044 on average; in STIX Two Math beside XeLaTeX in it: width 0.0004 (0.037), height 0.0007 (0.043), depth 0.0005 (0.045)",
       "kind": "quality",
       "evidence": [
         {
           "test": "the corpus laid out twice to the same bytes; its widths, heights and depths beside XeTeX's and KaTeX's"
+        },
+        {
+          "test": "the same corpus in STIX Two Math beside XeTeX in that face"
         }
       ],
       "date": "2026-12-21",

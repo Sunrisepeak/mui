@@ -40,9 +40,14 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 # the HarfBuzz shaper — a terminal draws no font — which a deploy cannot reach
 # from its package: mcpp takes no `..` in `from`.)
 # Formulas (design 2026-12-20 §25.2): a LaTeX subset read into a tree of addressed nodes and laid out by the
-# TeXbook's appendix G with the face's OpenType MATH table, which the shaper's slot reads.
+# TeXbook's appendix G with the face's OpenType MATH table, which the shaper's slot reads; MathML Core written and
+# read (to_mathml, from_mathml), its XML read by pugixml in native/ (an object a program links only where it reads
+# MathML).
 [features]
-math = { sources = ["src/math/*.cppm", "src/math/*.cpp"] }
+math = { sources = ["src/math/*.cppm", "src/math/*.cpp", "src/math/native/*.cpp"] }
+
+[feature-deps.math]
+mcpplibs.mwrap = { version = "2026.12.21.2", features = ["pugixml"] }
 
 [test]
 features = ["math"]

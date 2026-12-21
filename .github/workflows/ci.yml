@@ -204,6 +204,16 @@ jobs:
       # Toy's own toy_doctor.py, pinned; nothing is published.
       - name: The games packaged for Toy, checked by Toy's doctor
         run: mcpp run meng-system -p system --profile ci -- check toy
+      # HX5: hanim's player packed as npm installs it — installed in a clean
+      # directory, its pictures under Node the native player's, and played in
+      # the runner's Chrome.
+      - name: hanim's player, packed, installed and played
+        run: |
+          mcpp pack -p modules/projects/hanim/apps/player --target wasm32-emscripten --profile web -o "$RUNNER_TEMP/hanim-player.tar.gz"
+          HANIM_PLAYER_PACKAGE="$RUNNER_TEMP/hanim-player.tar.gz" mcpp test -p modules/projects/hanim/apps/player --profile ci package
+          mcpp run mlibs-devtools -p tools/devtools --profile ci -- check size -p modules/projects/hanim/apps/player --budget modules/projects/hanim/apps/player/size.budget.xdef.json
+        env:
+          OMUI_REQUIRE_BROWSER: '1'
 
   # omui on Android (W10): example 01 packed into an APK and checked inside,
   # then run on Android 7.0's emulator (KVM): started, a tap, Back.

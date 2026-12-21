@@ -1,14 +1,12 @@
 // Reading a document: the JSON's syntax (where it breaks, by line and
 // column), then every field checked against what it may be — every problem,
 // each at its JSON pointer, before anything is built.
-module hanim.studio;
+module hanim.document;
 
 import std;
 import nlohmann.json;
-import mlibs.text.math;
-import hanim.math;
 
-namespace hanim::studio {
+namespace hanim::document {
 
 namespace {
 
@@ -92,6 +90,7 @@ constexpr double degrees = std::numbers::pi / 180;
 // The document's checker: each read notes what is wrong where it is.
 class Reader {
 public:
+    const Extensions& extensions;
     Problems problems;
     std::set<std::string> nodes;  // the world's node ids, for its steps
 
@@ -215,7 +214,9 @@ public:
                 keys(body, at, {"y", "x", "z", "cells"});
                 if (auto y = text(body["y"], at + "/y")) {
                     result.data = *y;
-                    if (const auto read = hanim::math::function2_of(result.data); !read) problem(at + "/y", read.error().where);
+                    if (!extensions.surface_reads)
+                        problem(at + "/y", "a surface is read by a host with hanim.math (hanim.studio: `hanim document.check`); here, a mesh of a glTF file");
+                    else if (const auto why = extensions.surface_reads(result.data)) problem(at + "/y", *why);
                 }
                 const auto range = [&](std::string_view key, GraphRange& into) {
                     if (!body.contains(key)) return;
@@ -370,8 +371,9 @@ public:
                 keys(body, at, {"latex", "size"});
                 if (auto latex = body.contains("latex") ? text(body["latex"], at + "/latex") : std::optional<std::string>()) {
                     result.data = *latex;
-                    if (const auto read = mlibs::text::math::parse(result.data); !read)
-                        problem(at + "/latex", std::format("at byte {}: {} ({})", read.error().at, read.error().what, read.error().way));
+                    if (!extensions.formula_reads)
+                        problem(at + "/latex", "a formula is set by a host with formulas (hanim.studio: `hanim document.check`); here, draw it as a path");
+                    else if (const auto why = extensions.formula_reads(result.data)) problem(at + "/latex", *why);
                 } else if (!body.contains("latex")) {
                     problem(at, "a formula has its `latex`");
                 }
@@ -417,7 +419,9 @@ public:
                             GraphFunction made;
                             if (auto y = text(function["y"], here + "/y")) {
                                 made.y = *y;
-                                if (const auto read = hanim::math::function_of(made.y); !read) problem(here + "/y", read.error().where);
+                                if (!extensions.function_reads)
+                                    problem(here + "/y", "a graph is drawn by a host with hanim.math (hanim.studio: `hanim document.check`); here, draw it as paths");
+                                else if (const auto why = extensions.function_reads(made.y)) problem(here + "/y", *why);
                             }
                             if (function.contains("color"))
                                 if (auto color_of = color(function["color"], here + "/color")) made.color = *color_of;
@@ -463,7 +467,7 @@ public:
                 result.stroke = made;
             }
         }
-        if (!result.fill && !result.stroke) problem(where, "an object has a fill, a stroke or both");
+        if (!value.contains("fill") && !value.contains("stroke")) problem(where, "an object has a fill, a stroke or both");
         if (result.shape.kind == ShapeKind::formula && !result.fill) problem(where, "a formula has a fill: its ink");
         if (value.contains("at")) result.at = pair(value["at"], where + "/at", -1e5, 1e5).value_or(Vec2{});
         if (value.contains("rotation")) result.rotation = number(value["rotation"], where + "/rotation", -36000, 36000).value_or(0) * degrees;
@@ -801,13 +805,13 @@ std::string to_text(const Problems& problems) {
     return out;
 }
 
-std::expected<Document, Problems> read(std::string_view text) {
+std::expected<Document, Problems> read(std::string_view text, const Extensions& extensions) {
     SyntaxProbe probe;
     if (!Json::sax_parse(text, &probe) || probe.at) {
         return std::unexpected(Problems{{line_and_column(text, probe.at.value_or(text.size())), "the JSON breaks here"}});
     }
     const Json root = Json::parse(text, nullptr, false);
-    Reader reader;
+    Reader reader{extensions};
     Document document;
     if (!root.is_object()) return std::unexpected(Problems{{"", "a document is an object: {\"version\": 1, \"objects\": […], \"program\": {…}}"}});
     reader.keys(root, "", {"$schema", "version", "size", "background", "objects", "world", "program"});
@@ -839,9 +843,10 @@ std::expected<Document, Problems> read(std::string_view text) {
     return document;
 }
 
-std::expected<std::vector<Variant>, Problems> vary(std::string_view text, std::string_view where, std::span<const std::string> values) {
+std::expected<std::vector<Variant>, Problems> vary(std::string_view text, std::string_view where, std::span<const std::string> values,
+                                                   const Extensions& extensions) {
     const Json root = Json::parse(text, nullptr, false);
-    if (root.is_discarded()) return std::unexpected(read(text).error_or(Problems{{"", "the JSON breaks"}}));
+    if (root.is_discarded()) return std::unexpected(read(text, extensions).error_or(Problems{{"", "the JSON breaks"}}));
     // A JSON pointer, checked before nlohmann reads it (it would throw): "/a/0/b", `~0` and `~1` the only escapes.
     bool well_formed = where.starts_with('/');
     for (std::size_t index = 0; well_formed && index < where.size(); ++index)
@@ -853,17 +858,17 @@ std::expected<std::vector<Variant>, Problems> vary(std::string_view text, std::s
     if (!root.contains(pointer) && !(root.contains(parent) && root[parent].is_object()))
         return std::unexpected(Problems{{std::string(where), "nothing there to vary, and no object to add it to"}});
     std::vector<Variant> variants;
-    variants.push_back({.value = {}, .text = std::string(text), .document = read(text)});
+    variants.push_back({.value = {}, .text = std::string(text), .document = read(text, extensions)});
     for (const std::string& value : values) {
         const Json parsed = Json::parse(value, nullptr, false);
         if (parsed.is_discarded()) return std::unexpected(Problems{{std::string(where), std::format("`{}` is not a JSON value (a string is quoted)", value)}});
         Json changed = root;
         changed[pointer] = parsed;
         std::string changed_text = changed.dump(2) + "\n";
-        auto document = read(changed_text);
+        auto document = read(changed_text, extensions);
         variants.push_back({.value = parsed.dump(), .text = std::move(changed_text), .document = std::move(document)});
     }
     return variants;
 }
 
-}  // namespace hanim::studio
+}  // namespace hanim::document

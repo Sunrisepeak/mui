@@ -104,7 +104,7 @@ void vary(Answer& answer, const std::string& file, const std::string& text, cons
         if (each) values.push_back(each.dump());
     if (set.empty() || values.empty() || out.empty()) return wrong(answer, "document.vary takes --set POINTER, --value JSON (one each) and --out PREFIX");
     if (values.size() > 15) return wrong(answer, "15 values at most");
-    const auto variants = studio::vary(text, set, values);
+    const auto variants = hanim::document::vary(text, set, values, extensions());
     if (!variants) return failed(answer, variants.error());
     std::vector<std::optional<Studio>> studios;
     double longest = 0;
@@ -307,7 +307,7 @@ void Documents::operate(std::string_view operation, const Request& request, Answ
     if ((request["fps"] || request["webp"]) && (fps < 1 || fps > 120)) return wrong(answer, "frames a second (`fps`, `webp`) are 1 … 120");
     const auto text = read_file(*where);
     if (!text) return failed(answer, {{"", std::format("cannot read {}: {}", file, text.error())}});
-    auto document = read(*text);
+    auto document = read(*text, extensions());
     if (!document) return failed(answer, document.error());
     document->directory = where->parent_path();
     auto opened = Studio::open(*document);

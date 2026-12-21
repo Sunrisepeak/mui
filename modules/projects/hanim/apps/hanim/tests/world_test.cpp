@@ -36,10 +36,10 @@ std::vector<std::string> asked(agent::Session& session, std::string_view line) {
     return out;
 }
 studio::Studio opened(std::string_view text) {
-    auto document = studio::read(text);
-    expect(fatal(document.has_value())) << (document ? "" : studio::to_text(document.error()));
+    auto document = hanim::document::read(text, studio::extensions());
+    expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));
     auto made = studio::Studio::open(*document);
-    expect(fatal(made.has_value())) << (made ? "" : studio::to_text(made.error()));
+    expect(fatal(made.has_value())) << (made ? "" : hanim::document::to_text(made.error()));
     return std::move(*made);
 }
 studio::Studio example() { return opened(read_text(examples / "world-orbit.animation.xdef.json")); }
@@ -185,29 +185,29 @@ static UTest cases{"studio.world", [] {
         std::filesystem::create_directories(directory);
         std::ofstream(directory / "square.gltf")
             << R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0,"translation":[0,0.5,0]}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1,"material":0}]}],"materials":[{"pbrMetallicRoughness":{"baseColorFactor":[0.2,0.8,0.3,1]}}],"buffers":[{"byteLength":60,"uri":"data:application/octet-stream;base64,AAAAvwAAAL8AAAAAAAAAPwAAAL8AAAAAAAAAPwAAAD8AAAAAAAAAvwAAAD8AAAAAAAABAAIAAAACAAMA"}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":48},{"buffer":0,"byteOffset":48,"byteLength":12}],"accessors":[{"bufferView":0,"componentType":5126,"count":4,"type":"VEC3","min":[-0.5,-0.5,0],"max":[0.5,0.5,0]},{"bufferView":1,"componentType":5123,"count":6,"type":"SCALAR"}]})";
-        auto document = studio::read(R"({"version": 1, "size": [200, 200], "objects": [],
+        auto document = hanim::document::read(R"({"version": 1, "size": [200, 200], "objects": [],
             "world": {"camera": {"at": [0, 0.5, 3], "look": [0, 0.5, 0]}, "nodes": [{"id": "sign", "mesh": {"gltf": "square.gltf"}}]},
-            "program": {"do": "place_to", "node": "sign", "to": [0.3, 0, 0], "duration": 1}})");
-        expect(fatal(document.has_value())) << (document ? "" : studio::to_text(document.error()));
+            "program": {"do": "place_to", "node": "sign", "to": [0.3, 0, 0], "duration": 1}})", studio::extensions());
+        expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));
         document->directory = directory;
         auto made = studio::Studio::open(*document);
-        expect(fatal(made.has_value())) << (made ? "" : studio::to_text(made.error()));
+        expect(fatal(made.has_value())) << (made ? "" : hanim::document::to_text(made.error()));
         mrender::raster::Surface surface(200, 200);
         expect(fatal(made->render(seconds(0.5), surface, {.scale = 1, .objects = true}).has_value()));
         const auto hit = made->world_at(100 + 10, 100);
         expect(hit.has_value() && hit->node == "sign" && std::ranges::contains(hit->channels, std::string("node.translation"))) << (hit ? hit->node : "nothing");
         document->directory = temp_dir() / "nowhere";
         const auto missing = studio::Studio::open(*document);
-        expect(!missing && studio::to_text(missing.error()).contains("/world/nodes/0/mesh")) << (missing ? "opened" : studio::to_text(missing.error()));
+        expect(!missing && hanim::document::to_text(missing.error()).contains("/world/nodes/0/mesh")) << (missing ? "opened" : hanim::document::to_text(missing.error()));
     };
 
     "a world's problems where they are"_test = [] {
-        const auto wrong = studio::read(R"({"version": 1, "objects": [], "world": {"nodes": [{"id": "a", "mesh": {"cone": 1}}, {"id": "a", "mesh": {"surface": {"y": "sin(x"}}}]},
-            "program": {"do": "turn_to", "node": "b", "to": [0, 0, 0, 0]}})");
+        const auto wrong = hanim::document::read(R"({"version": 1, "objects": [], "world": {"nodes": [{"id": "a", "mesh": {"cone": 1}}, {"id": "a", "mesh": {"surface": {"y": "sin(x"}}}]},
+            "program": {"do": "turn_to", "node": "b", "to": [0, 0, 0, 0]}})", studio::extensions());
         expect(fatal(!wrong.has_value()));
-        const auto text = studio::to_text(wrong.error());
+        const auto text = hanim::document::to_text(wrong.error());
         expect(text.contains("/world/nodes/0/mesh/cone") && text.contains("/world/nodes/1/id") && text.contains("/world/nodes/1/mesh/surface/y") &&
                text.contains("/program/node") && text.contains("/program/to")) << text;
-        expect(!studio::read(R"({"version": 1, "objects": [], "program": {"do": "wait", "duration": 1}})").has_value()) << "no world: objects still needed";
+        expect(!hanim::document::read(R"({"version": 1, "objects": [], "program": {"do": "wait", "duration": 1}})", studio::extensions()).has_value()) << "no world: objects still needed";
     };
 }};

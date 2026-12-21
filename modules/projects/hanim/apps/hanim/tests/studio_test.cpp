@@ -24,7 +24,7 @@ std::string example() {
 const studio::ObjectState& find(const std::vector<studio::ObjectState>& states, std::string_view id) {
     return *std::ranges::find(states, id, &studio::ObjectState::id);
 }
-bool says(const studio::Problems& problems, std::string_view where, std::string_view text) {
+bool says(const hanim::document::Problems& problems, std::string_view where, std::string_view text) {
     return std::ranges::any_of(problems, [&](const auto& p) { return p.where == where && p.text.find(text) != std::string::npos; });
 }
 }  // namespace
@@ -32,12 +32,12 @@ bool says(const studio::Problems& problems, std::string_view where, std::string_
 UTest cases{"hanim.studio", [] {
 
     "the example reads, opens through hanim.control and has its plan"_test = [] {
-        const auto document = studio::read(example());
-        expect(document.has_value()) << (document ? "" : studio::to_text(document.error()));
+        const auto document = hanim::document::read(example(), studio::extensions());
+        expect(document.has_value()) << (document ? "" : hanim::document::to_text(document.error()));
         if (!document) return;
         expect(eq(document->objects.size(), std::size_t{4}));
         auto opened = studio::Studio::open(*document);
-        expect(opened.has_value()) << (opened ? "" : studio::to_text(opened.error()));
+        expect(opened.has_value()) << (opened ? "" : hanim::document::to_text(opened.error()));
         if (!opened) return;
         // The drop's course and its squash settling, the travel with the star's spring, the morph, the wobble.
         expect(opened->duration().count() > 3 && opened->duration().count() < 8) << std::format("{} s", opened->duration().count());
@@ -48,8 +48,8 @@ UTest cases{"hanim.studio", [] {
     };
 
     "the ball's course: it falls, bounces lower each time, travels, becomes the box; the star springs"_test = [] {
-        auto opened = studio::Studio::open(*studio::read(example()));
-        if (!opened) { expect(false) << studio::to_text(opened.error()); return; };
+        auto opened = studio::Studio::open(*hanim::document::read(example(), studio::extensions()));
+        if (!opened) { expect(false) << hanim::document::to_text(opened.error()); return; };
         const double landed = opened->markers()[0].time.count(), arrived = opened->markers()[1].time.count();
         std::vector<double> heights;
         for (int step = 0; step <= 120; ++step) heights.push_back(find(*opened->state(hanim::seconds(1.2 * step / 120)), "ball").high.y);
@@ -80,12 +80,12 @@ UTest cases{"hanim.studio", [] {
     };
 
     "drawn: the frames differ through the course and repeat exactly"_test = [] {
-        auto opened = studio::Studio::open(*studio::read(example()));
-        if (!opened) { expect(false) << studio::to_text(opened.error()); return; };
+        auto opened = studio::Studio::open(*hanim::document::read(example(), studio::extensions()));
+        if (!opened) { expect(false) << hanim::document::to_text(opened.error()); return; };
         const auto draw = [&](double time) {
             mrender::raster::Surface surface(480, 320);
             const auto drawn = opened->render(hanim::seconds(time), surface);
-            expect(drawn.has_value()) << (drawn ? "" : studio::to_text(drawn.error()));
+            expect(drawn.has_value()) << (drawn ? "" : hanim::document::to_text(drawn.error()));
             return std::vector<mrender::raster::Rgba8>(surface.pixels().begin(), surface.pixels().end());
         };
         const double end_time = opened->duration().count();
@@ -98,7 +98,7 @@ UTest cases{"hanim.studio", [] {
     };
 
     "hanim's recipes as steps: entrances fade in, exits fade out, cues return, loops count, moves arrive"_test = [] {
-        const auto document = studio::read(R"({"version": 1, "size": [480, 320], "objects": [
+        const auto document = hanim::document::read(R"({"version": 1, "size": [480, 320], "objects": [
             {"id": "a", "shape": {"rect": [40, 40]}, "fill": "#e4572e", "at": [100, 100]},
             {"id": "b", "shape": {"circle": 20}, "fill": "#29335c", "at": [300, 100]},
             {"id": "c", "shape": {"star": {"points": 5, "outer": 24, "inner": 10}}, "stroke": {"color": "#ffffff", "width": 2}, "at": [200, 220]},
@@ -111,11 +111,11 @@ UTest cases{"hanim.studio", [] {
             {"do": "marker", "name": "swapped"},
             {"do": "bob", "object": "d", "amplitude": 8, "period": 1, "count": 2},
             {"do": "fade_out", "object": "c"}
-        ]}})");
-        expect(document.has_value()) << (document ? "" : studio::to_text(document.error()));
+        ]}})", studio::extensions());
+        expect(document.has_value()) << (document ? "" : hanim::document::to_text(document.error()));
         if (!document) return;
         auto opened = studio::Studio::open(*document);
-        expect(opened.has_value()) << (opened ? "" : studio::to_text(opened.error()));
+        expect(opened.has_value()) << (opened ? "" : hanim::document::to_text(opened.error()));
         if (!opened) return;
         const auto start = *opened->state(hanim::seconds(0));
         expect(find(start, "a").opacity < .01 && std::abs(find(start, "a").scale.x - .3) < 1e-6) << "a pops in from small and unseen";
@@ -133,28 +133,28 @@ UTest cases{"hanim.studio", [] {
         mrender::raster::Surface surface(480, 320);
         for (const double t : {0.1, in, swapped, opened->duration().count()}) expect(opened->render(hanim::seconds(t), surface).has_value()) << "drawn";
         // An object whose first step is an entrance is not on the stage before it; one standing still is.
-        const auto later = studio::read(R"({"version": 1, "objects": [{"id": "a", "shape": {"circle": 5}, "fill": "#fff", "at": [10, 10]},
+        const auto later = hanim::document::read(R"({"version": 1, "objects": [{"id": "a", "shape": {"circle": 5}, "fill": "#fff", "at": [10, 10]},
             {"id": "b", "shape": {"circle": 5}, "fill": "#fff", "at": [30, 10]}],
-            "program": {"do": "sequence", "items": [{"do": "wait", "duration": 0.5}, {"do": "fade_in", "object": "a"}]}})");
+            "program": {"do": "sequence", "items": [{"do": "wait", "duration": 0.5}, {"do": "fade_in", "object": "a"}]}})", studio::extensions());
         auto waiting = studio::Studio::open(*later);
         expect(waiting && !find(*waiting->state(hanim::seconds(.2)), "a").drawn && find(*waiting->state(hanim::seconds(.2)), "b").drawn &&
                   find(*waiting->state(hanim::seconds(.6)), "a").drawn) << "on the stage from its entrance";
         // A path shape: SVG path data, arcs and all; bad data said where it stops.
-        const auto drawn = studio::read(R"({"version": 1, "objects": [{"id": "ring", "shape": {"path": "M-10 0 A10 10 0 1 1 10 0 A10 10 0 1 1 -10 0 Z M-5 0 A5 5 0 1 0 5 0 A5 5 0 1 0 -5 0 Z"}, "fill": "#fff", "at": [50, 50]}],
-            "program": {"do": "pulse", "object": "ring"}})");
+        const auto drawn = hanim::document::read(R"({"version": 1, "objects": [{"id": "ring", "shape": {"path": "M-10 0 A10 10 0 1 1 10 0 A10 10 0 1 1 -10 0 Z M-5 0 A5 5 0 1 0 5 0 A5 5 0 1 0 -5 0 Z"}, "fill": "#fff", "at": [50, 50]}],
+            "program": {"do": "pulse", "object": "ring"}})", studio::extensions());
         auto ring = drawn ? studio::Studio::open(*drawn) : std::unexpected(drawn.error());
-        expect(ring.has_value()) << (ring ? "" : studio::to_text(ring.error()));
+        expect(ring.has_value()) << (ring ? "" : hanim::document::to_text(ring.error()));
         if (ring) {
             const auto shown = *ring->state(hanim::seconds(0));  // kept: `find` answers a part of it
             const auto& state = find(shown, "ring");
             expect(std::abs(state.high.x - state.low.x - 20) < .01) << std::format("a ring 20 across: {}", state.high.x - state.low.x);
         }
-        const auto broken_path = studio::read(R"({"version": 1, "objects": [{"id": "a", "shape": {"path": "M0 0 L5"}, "fill": "#fff"}], "program": {"do": "pulse", "object": "a"}})");
-        expect(!broken_path && says(broken_path.error(), "/objects/0/shape/path", "stops at character")) << (broken_path ? "accepted" : studio::to_text(broken_path.error()));
+        const auto broken_path = hanim::document::read(R"({"version": 1, "objects": [{"id": "a", "shape": {"path": "M0 0 L5"}, "fill": "#fff"}], "program": {"do": "pulse", "object": "a"}})", studio::extensions());
+        expect(!broken_path && says(broken_path.error(), "/objects/0/shape/path", "stops at character")) << (broken_path ? "accepted" : hanim::document::to_text(broken_path.error()));
         // A recipe's fields are its own.
-        const auto wrong = studio::read(R"({"version": 1, "objects": [{"id": "a", "shape": {"circle": 5}, "fill": "#fff"}],
-            "program": {"do": "rise_in", "object": "a", "distnace": 10}})");
-        expect(!wrong && says(wrong.error(), "/program/distnace", "not a field of `rise_in`")) << (wrong ? "accepted" : studio::to_text(wrong.error()));
+        const auto wrong = hanim::document::read(R"({"version": 1, "objects": [{"id": "a", "shape": {"circle": 5}, "fill": "#fff"}],
+            "program": {"do": "rise_in", "object": "a", "distnace": 10}})", studio::extensions());
+        expect(!wrong && says(wrong.error(), "/program/distnace", "not a field of `rise_in`")) << (wrong ? "accepted" : hanim::document::to_text(wrong.error()));
     };
 
     "the examples: each reads, opens, has an end and moves through it — every object drawn where it should be; each frame as SVG is vectors alone"_test = [] {
@@ -166,11 +166,11 @@ UTest cases{"hanim.studio", [] {
             const auto name = entry.path().filename().string();
             std::ifstream in(entry.path(), std::ios::binary);
             const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-            const auto document = studio::read(text);
-            expect(document.has_value()) << std::format("{}: {}", name, document ? "" : studio::to_text(document.error()));
+            const auto document = hanim::document::read(text, studio::extensions());
+            expect(document.has_value()) << std::format("{}: {}", name, document ? "" : hanim::document::to_text(document.error()));
             if (!document) continue;
             auto opened = studio::Studio::open(*document);
-            expect(opened.has_value()) << std::format("{}: {}", name, opened ? "" : studio::to_text(opened.error()));
+            expect(opened.has_value()) << std::format("{}: {}", name, opened ? "" : hanim::document::to_text(opened.error()));
             if (!opened) continue;
             const double length = opened->duration().count();
             expect(std::isfinite(length) && length > .3 && length < 10) << std::format("{} lasts {} s", name, length);
@@ -191,7 +191,7 @@ UTest cases{"hanim.studio", [] {
     };
 
     "every problem, where it is"_test = [] {
-        const auto broken = studio::read(R"({"version": 1, "objects": [
+        const auto broken = hanim::document::read(R"({"version": 1, "objects": [
             {"id": "a", "shape": {"circle": 10}, "fill": "#ff0000"},
             {"id": "a", "shape": {"hexagon": 3}},
             {"id": "b", "shape": {"rect": [10, 10]}, "fill": "red", "colour": "#fff"}
@@ -199,11 +199,11 @@ UTest cases{"hanim.studio", [] {
             {"do": "move_to", "object": "c", "to": [1, 2]},
             {"do": "twirl", "object": "a"},
             {"do": "move_by", "object": "a", "by": [1, 2], "ease": "wobbly"}
-        ]}})");
+        ]}})", studio::extensions());
         expect(!broken) << "refused";
         if (broken) return;
         const auto& problems = broken.error();
-        expect(says(problems, "/objects/1/id", "twice")) << studio::to_text(problems);
+        expect(says(problems, "/objects/1/id", "twice")) << hanim::document::to_text(problems);
         expect(says(problems, "/objects/1/shape/hexagon", "not a shape")) << "the unknown shape";
         expect(says(problems, "/objects/1", "a fill, a stroke or both")) << "nothing to draw";
         expect(says(problems, "/objects/2/fill", "not a colour")) << "the colour";
@@ -211,12 +211,12 @@ UTest cases{"hanim.studio", [] {
         expect(says(problems, "/program/items/0/object", "no object `c`")) << "the missing object";
         expect(says(problems, "/program/items/1/do", "not a step")) << "the unknown step";
         expect(says(problems, "/program/items/2/ease", "not an ease")) << "the unknown ease";
-        const auto syntax = studio::read("{\n  \"version\": 1,\n  \"objects\": [ }");
+        const auto syntax = hanim::document::read("{\n  \"version\": 1,\n  \"objects\": [ }", studio::extensions());
         expect(!syntax && syntax.error().size() == 1 && syntax.error()[0].where.starts_with("line 3")) << (syntax ? "" : syntax.error()[0].where);
     };
 
     "pointing at a moment: the steps that govern it, innermost first, each by its JSON pointer"_test = [] {
-        auto opened = studio::Studio::open(*studio::read(example()));
+        auto opened = studio::Studio::open(*hanim::document::read(example(), studio::extensions()));
         if (!opened) return;
         // 0.3 s: the ball is dropping (the first step), inside the whole sequence.
         const auto dropping = opened->at(hanim::seconds(0.3));
@@ -235,7 +235,7 @@ UTest cases{"hanim.studio", [] {
     "variants: one value set several ways, each read again; a wrong one carries its problem, a pointer to nowhere refuses all"_test = [] {
         const std::string text = example();
         const std::vector<std::string> values{"0", "4", "\"x\""};
-        const auto variants = studio::vary(text, "/program/items/0/bounces", values);
+        const auto variants = hanim::document::vary(text, "/program/items/0/bounces", values, studio::extensions());
         expect(variants.has_value() && variants->size() == 4) << "as written, then three";
         if (!variants || variants->size() != 4) return;
         expect((*variants)[0].value.empty() && (*variants)[0].text == text && (*variants)[0].document.has_value()) << "the first is the document as written";
@@ -249,11 +249,11 @@ UTest cases{"hanim.studio", [] {
         expect(fewer->render(hanim::seconds(0), first) && more->render(hanim::seconds(0), second) && first.hash() == second.hash()) << "the same start";
         expect(fewer->render(hanim::seconds(0.7), first) && more->render(hanim::seconds(0.7), second) && first.hash() != second.hash()) << "different bounces";
         // A key the step does not have yet is added; a pointer to nowhere, or not JSON, refuses them all.
-        const auto eased = studio::vary(text, "/program/items/0/ease", std::vector<std::string>{"\"out_cubic\""});
+        const auto eased = hanim::document::vary(text, "/program/items/0/ease", std::vector<std::string>{"\"out_cubic\""}, studio::extensions());
         expect(eased.has_value() && eased->size() == 2) << "a new key of an existing step";
-        expect(!studio::vary(text, "/program/items/9/x", values).has_value()) << "nowhere";
-        expect(!studio::vary(text, "program", values).has_value()) << "not a pointer";
-        expect(!studio::vary(text, "/program/items/0/bounces", std::vector<std::string>{"four"}).has_value()) << "not JSON";
+        expect(!hanim::document::vary(text, "/program/items/9/x", values, studio::extensions()).has_value()) << "nowhere";
+        expect(!hanim::document::vary(text, "program", values, studio::extensions()).has_value()) << "not a pointer";
+        expect(!hanim::document::vary(text, "/program/items/0/bounces", std::vector<std::string>{"four"}, studio::extensions()).has_value()) << "not JSON";
     };
 
     "rendered to animations: the WebP's and the PNG's frames decode to the pixels drawn; the GIF is the same bytes each time"_test = [] {
@@ -274,7 +274,7 @@ UTest cases{"hanim.studio", [] {
         expect(fatal(answer.contains("bounce.webp") && answer.contains("bounce.png") && answer.contains("bounce.gif"))) << answer;
         // The frames as the stage draws them at the moments the command chose (the same arithmetic), equal ones
         // merged as the encoders merge them: an animation shows a frame that does not change as one, longer.
-        auto opened = studio::Studio::open(*studio::read(example()));
+        auto opened = studio::Studio::open(*hanim::document::read(example(), studio::extensions()));
         expect(fatal(opened.has_value()));
         std::vector<std::vector<std::uint8_t>> drawn;
         for (int index = 0; index < 16; ++index) {
@@ -333,7 +333,7 @@ UTest cases{"hanim.studio", [] {
         expect(problems.empty()) << "within the specification's schema: " << said;
         const auto scene = hanim::lottie::import(*model);
         expect(scene.refused.empty());
-        auto opened = studio::Studio::open(*studio::read(example()));
+        auto opened = studio::Studio::open(*hanim::document::read(example(), studio::extensions()));
         expect(fatal(opened.has_value()));
         const int frames = static_cast<int>(scene.out_point);
         expect(eq(frames, static_cast<int>(std::floor(opened->duration().count() * 30 + 1e-9)) + 1));

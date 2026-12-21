@@ -70,13 +70,13 @@ static UTest cases{"studio.math", [] {
     };
 
     "x² → x³ through a document, sampled over the whole course: only the exponent's pixels change"_test = [] {
-        const auto document = studio::read(R"({"version": 1, "size": [240, 120], "background": "#101820",
+        const auto document = hanim::document::read(R"({"version": 1, "size": [240, 120], "background": "#101820",
             "objects": [{"id": "square", "shape": {"formula": {"latex": "x^2", "size": 64}}, "fill": "#f2f2f7", "at": [40, 90]},
                         {"id": "cube", "shape": {"formula": {"latex": "x^3", "size": 64}}, "fill": "#f2f2f7", "hidden": true, "at": [40, 90]}],
-            "program": {"do": "morph", "object": "square", "into": "cube", "duration": 1, "ease": "linear"}})");
-        expect(fatal(document.has_value())) << (document ? "" : studio::to_text(document.error()));
+            "program": {"do": "morph", "object": "square", "into": "cube", "duration": 1, "ease": "linear"}})", studio::extensions());
+        expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));
         auto opened = studio::Studio::open(*document);
-        expect(fatal(opened.has_value())) << (opened ? "" : studio::to_text(opened.error()));
+        expect(fatal(opened.has_value())) << (opened ? "" : hanim::document::to_text(opened.error()));
         mrender::raster::Surface start(240, 120);
         expect(fatal(opened->render(hanim::seconds(0), start).has_value()));
         // 𝑥 is 0.572 em wide at 64 px: 36.6 px from 40; the exponent after it, above the baseline at 90.
@@ -123,15 +123,15 @@ static UTest cases{"studio.math", [] {
     };
 
     "a formula morphs into a formula only, and with one other"_test = [] {
-        const auto mixed = studio::read(R"({"version": 1, "objects": [
+        const auto mixed = hanim::document::read(R"({"version": 1, "objects": [
             {"id": "f", "shape": {"formula": {"latex": "x"}}, "fill": "#ffffff"},
             {"id": "c", "shape": {"circle": 5}, "fill": "#ffffff", "hidden": true}],
-            "program": {"do": "morph", "object": "f", "into": "c"}})");
+            "program": {"do": "morph", "object": "f", "into": "c"}})", studio::extensions());
         expect(fatal(mixed.has_value()));
         const auto opened = studio::Studio::open(*mixed);
-        expect(!opened && studio::to_text(opened.error()).contains("a formula morphs into a formula")) << (opened ? "opened" : studio::to_text(opened.error()));
-        const auto unread = studio::read(R"({"version": 1, "objects": [{"id": "f", "shape": {"formula": {"latex": "\\frac{a}"}}, "fill": "#ffffff"}],
-            "program": {"do": "fade_in", "object": "f"}})");
-        expect(!unread && studio::to_text(unread.error()).contains("/objects/0/shape/formula/latex")) << (unread ? "read" : studio::to_text(unread.error()));
+        expect(!opened && hanim::document::to_text(opened.error()).contains("a formula morphs into a formula")) << (opened ? "opened" : hanim::document::to_text(opened.error()));
+        const auto unread = hanim::document::read(R"({"version": 1, "objects": [{"id": "f", "shape": {"formula": {"latex": "\\frac{a}"}}, "fill": "#ffffff"}],
+            "program": {"do": "fade_in", "object": "f"}})", studio::extensions());
+        expect(!unread && hanim::document::to_text(unread.error()).contains("/objects/0/shape/formula/latex")) << (unread ? "read" : hanim::document::to_text(unread.error()));
     };
 }};

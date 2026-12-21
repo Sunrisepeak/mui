@@ -15,7 +15,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | 项目 | 稳定 | 预览 | 实验 |
 |---|---|---|---|
 | omui | 31 | 7 | 1 |
-| hanim | 3 | 4 | 2 |
+| hanim | 3 | 6 | 2 |
 | mrender | 12 | 11 | 0 |
 | meng | 2 | 21 | 4 |
 | gongfu | 0 | 0 | 6 |
@@ -80,10 +80,12 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 |---|---|---|
 | `sunrisepeak.hanim` | [modules/projects/hanim](../../modules/projects/hanim) | 稳定 |
 | `sunrisepeak.hanim.visual` | [modules/projects/hanim/modules/visual](../../modules/projects/hanim/modules/visual) | 稳定 |
+| `sunrisepeak.hanim.document` | [modules/projects/hanim/modules/document](../../modules/projects/hanim/modules/document) | 预览 |
 | `sunrisepeak.hanim.scene` | [modules/projects/hanim/modules/scene](../../modules/projects/hanim/modules/scene) | 实验 |
 | `sunrisepeak.hanim.math` | [modules/projects/hanim/modules/math](../../modules/projects/hanim/modules/math) | 实验 |
 | `sunrisepeak.hanim.rhi` | [modules/projects/hanim/modules/rhi](../../modules/projects/hanim/modules/rhi) | 预览 |
 | `sunrisepeak.hanim.studio` | [modules/projects/hanim/apps/hanim](../../modules/projects/hanim/apps/hanim) | 预览 |
+| `sunrisepeak.hanim.player` | [modules/projects/hanim/apps/player](../../modules/projects/hanim/apps/player) | 预览 |
 | `sunrisepeak.hanim.skeleton` | [modules/projects/hanim/modules/skeleton](../../modules/projects/hanim/modules/skeleton) | 预览 |
 | `sunrisepeak.hanim.skeleton.cts` | [modules/projects/hanim/modules/skeleton/cts](../../modules/projects/hanim/modules/skeleton/cts) | 预览 |
 | `sunrisepeak.hanim.devtools` | [modules/projects/hanim/tools/devtools](../../modules/projects/hanim/tools/devtools) | 稳定 |

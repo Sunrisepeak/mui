@@ -12,7 +12,7 @@
     { "name": "gcc", "rows": [{ "os": "ubuntu-24.04", "toolchain": "gcc@16.1.0", "profile": "dev" }, { "os": "ubuntu-24.04", "toolchain": "gcc@16.1.0", "profile": "release" }], "minutes": 300,
       "what": "GCC 16, dev and release: C++26 reflection, the showcases' README media, the independent consumers, the benchmarks against their budgets" },
     { "name": "web", "job": "web", "minutes": 71,
-      "what": "the members that run on the Web, wasm32-emscripten under node; the games packed for Toy" },
+      "what": "the members that run on the Web, wasm32-emscripten under node; the games packed for Toy; hanim's player packed for npm, installed and played" },
     { "name": "android", "job": "android", "minutes": 15,
       "what": "example 01 as an APK on Android 7.0's emulator" },
     { "name": "split", "job": "split", "minutes": 520, "rows_named": "repository",

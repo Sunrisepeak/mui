@@ -35,18 +35,18 @@ static UTest cases{"hanim.studio.world.device", [] {
         }
         rhi::Device& on = **device;
         std::println("device: {}{}", on.caps().device, on.caps().software ? " (software)" : "");
-        auto document = studio::read(mcpplibs::os::fs::read(examples / "world-orbit.animation.xdef.json").value_or(""));
-        expect(fatal(document.has_value())) << (document ? "" : studio::to_text(document.error()));
+        auto document = hanim::document::read(mcpplibs::os::fs::read(examples / "world-orbit.animation.xdef.json").value_or(""), studio::extensions());
+        expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));
         document->directory = examples;
         auto stage = studio::Studio::open(*document);
-        expect(fatal(stage.has_value())) << (stage ? "" : studio::to_text(stage.error()));
+        expect(fatal(stage.has_value())) << (stage ? "" : hanim::document::to_text(stage.error()));
         const auto width = static_cast<std::uint32_t>(document->width), height = static_cast<std::uint32_t>(document->height);
         const auto colour = on.create(rhi::TextureDesc{rhi::Format::rgba8_unorm, width, height, rhi::TextureUsage::color_target | rhi::TextureUsage::sampled, "world.colour"});
         const auto depth = on.create(rhi::TextureDesc{rhi::Format::d32_float, width, height, rhi::TextureUsage::depth_target, "world.depth"});
         expect(fatal(colour.has_value() && depth.has_value()));
         for (const double time : {0.0, 1.25, 3.0}) {
             const auto drawn = stage->draw_world(seconds(time), on, *colour, *depth, width, height);
-            expect(fatal(drawn.has_value())) << (drawn ? "" : studio::to_text(drawn.error()));
+            expect(fatal(drawn.has_value())) << (drawn ? "" : hanim::document::to_text(drawn.error()));
             expect(on.wait_idle().has_value());
             auto pixels = on.read(*colour, rhi::Region{0, 0, width, height});
             expect(fatal(pixels.has_value())) << (pixels ? "" : pixels.error().message);

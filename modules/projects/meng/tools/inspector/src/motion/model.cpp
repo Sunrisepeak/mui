@@ -13,7 +13,7 @@ namespace os = mcpplibs::os;
 
 namespace {
 
-std::string problems_text(const studio::Problems& problems) { return studio::to_text(problems); }
+std::string problems_text(const hanim::document::Problems& problems) { return hanim::document::to_text(problems); }
 
 // A JSON pointer's tokens ("/program/items/2" → program, items, 2), `~1` and `~0` undone.
 std::vector<std::string> tokens(std::string_view pointer) {
@@ -91,7 +91,7 @@ struct Session::Impl {
 
     // The document in `next` read and opened, or its problems (what was open stays).
     std::expected<void, std::string> load(std::string next) {
-        auto document = studio::read(next);
+        auto document = hanim::document::read(next, studio::extensions());
         if (!document) return std::unexpected(problems_text(document.error()));
         auto made = studio::Studio::open(*document);
         if (!made) return std::unexpected(problems_text(made.error()));
@@ -234,9 +234,9 @@ VerbResult Session::perform(std::string_view operation, const Value& args) {
         const Value* value = args.get("value");
         if (where.empty() || !value) return std::unexpected(std::string("set needs `where` (a JSON pointer) and `value`"));
         const std::vector<std::string> values{value->json()};
-        const auto variants = studio::vary(d.text, where, values);
+        const auto variants = hanim::document::vary(d.text, where, values, studio::extensions());
         if (!variants) return std::unexpected(problems_text(variants.error()));
-        const studio::Variant& changed_one = (*variants)[1];
+        const hanim::document::Variant& changed_one = (*variants)[1];
         if (!changed_one.document) return std::unexpected(problems_text(changed_one.document.error()));
         std::string before = d.text;
         if (auto loaded = d.load(changed_one.text); !loaded) return std::unexpected(loaded.error());

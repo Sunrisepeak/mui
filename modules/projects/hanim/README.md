@@ -17,6 +17,7 @@ A composable, agent-native animation engine: one set of capabilities for UI anim
 | **Motion blur by sampling the exposure**: a shutter (angle, phase, softness, samples) gives the instants of a frame and their weights; each is drawn exactly and added by `mrender.effect`'s accumulation — right where things turn or change shape, where a velocity buffer is not; the same bits for the same frame, in any order; the samples fall to one (no blur) when a frame cannot pay for more | preview | [shutter_test](tests/core/shutter_test.cpp), [shutter_blur_test](apps/hanim/tests/shutter_blur_test.cpp) |
 | **Particles that are only seen, at any moment**: an emitter (a seed, a cone, a speed, a rate or a burst, a life, gravity and drag, a size and a colour over the life) gives the particles alive at a time from that time alone — a scrub, a seek or a frame at 120 fps between a world's 60 steps costs one sample, in any order the same bits; what carries matter is the simulation's (meng.particles) | preview | [emitter_test](tests/core/emitter_test.cpp) |
 | **Marker tracks, and steps on the beat**: a timeline's markers have a kind (cue, beat, onset, word, chapter) and a strength; `track` and `after`/`before`/`nearest` find them in time, `align` snaps steps to them, makes them follow the markers one for one or holds them for the next; `on_beats` pulses an object on each beat of a track, skipping a beat that falls inside the last cue | preview | [markers_test](tests/timeline/markers_test.cpp), [beats_test](tests/program/beats_test.cpp) |
+| **Played in a page as the studio renders it**: an npm package plays documents, Lottie files and state machines on a canvas, each moment the native picture to the pixel; an agent on the page has the same operations | preview | [player_test](apps/player/tests/player_test.cpp), [package_test](apps/player/tests/native/package_test.cpp) |
 | **Formulas that change term by term**: a formula's parts are objects; between two formulas only what differs moves, aligned by structure | experimental | [formula_test](modules/math/tests/formula_test.cpp) |
 | **3D on the same timeline**: node transforms, materials and morph weights as channels; a moment draws the same bytes however it is reached, and a pixel names the part that put it there | experimental | [scene_test](modules/scene/tests/scene_test.cpp) |
 
@@ -32,8 +33,8 @@ sunrisepeak.hanim = { git = "https://github.com/Sunrisepeak/hanim", rev = "…" 
 | Directory | What it holds |
 |---|---|
 | [src](src) | The core, `sunrisepeak.hanim`: `core/` always; `object` to `engine` by default; `timeline`, `machine` (`machine-kernel`: the machines alone, what `hanim.skeleton` runs on; `machine`: with the documents), `agent` by feature ([docs/engine.md](docs/engine.md)) |
-| [modules](modules) | [visual](modules/visual), the bridge to mrender; [scene](modules/scene), the bridge to its 3D scenes; [math](modules/math), mathematical pictures; [rhi](modules/rhi), device kernels; [skeleton](modules/skeleton), skeletal animation |
-| [apps](apps) | [hanim](apps/hanim), the command: animation documents and timelines, checked, edited and rendered headless |
+| [modules](modules) | [visual](modules/visual), the bridge to mrender; [scene](modules/scene), the bridge to its 3D scenes; [document](modules/document), an animation as a document; [math](modules/math), mathematical pictures; [rhi](modules/rhi), device kernels; [skeleton](modules/skeleton), skeletal animation |
+| [apps](apps) | [hanim](apps/hanim), the command: animation documents and timelines, checked, edited and rendered headless; [player](apps/player), the page's player, an npm package |
 | [tools](tools) | `hanim-devtools`, this repository's checks |
 
 ## Agent surface

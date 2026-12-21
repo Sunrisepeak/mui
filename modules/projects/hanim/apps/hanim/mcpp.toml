@@ -39,6 +39,8 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 sunrisepeak.hanim = { path = "../..", features = ["agent", "timeline", "machine"] }
 # Two-dimensional rigs (the subject `rig`, HX7): hanim.skeleton's rig documents, posed and drawn.
 "sunrisepeak.hanim.skeleton" = { path = "../../modules/skeleton", features = ["rig"] }
+# An animation's document: its reader and what it makes; this command adds its extensions (formulas, graphs, a world).
+"sunrisepeak.hanim.document" = { path = "../../modules/document" }
 # hanim.render.vector, the bridge to mrender (modules/visual); `lottie`: documents exported as Lottie (document.export)
 "sunrisepeak.hanim.visual" = { path = "../../modules/visual", features = ["lottie"] }
 mlibs.lottie = { path = "../../../../base/lottie" }
@@ -92,4 +94,4 @@ mcpplibs.os = "0.4.21"
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major
 # version, and the define module a data module imports each from (none: only tools write it).
 [package.metadata.openmui.xdef]
-kinds = { animation = 1, variants = 1, history = 1 }
+kinds = { variants = 1, history = 1 }  # `animation` is hanim.document's

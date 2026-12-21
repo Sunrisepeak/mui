@@ -1,0 +1,25 @@
+# hanim.document
+
+An animation as a document: `<name>.animation.xdef.json` names its objects (shapes, their fill, stroke and place) and its program (steps composed in sequences, parallels, staggers, waits and loops). This package reads it, makes it in an engine and records any moment of it.
+
+```cpp
+import hanim.document;
+
+auto document = hanim::document::read(text, {});              // or every problem, each at its JSON pointer
+auto player   = hanim::document::Player::open(std::move(*document));
+player->record(seconds(0.5), list);                          // the stage at 0.5 s, a display list
+```
+
+- **Read whole or refused whole.** Every problem is reported at once with where it is: a JSON pointer, or the line and column where the syntax breaks. `vary` reads the same text with one value changed, for alternatives side by side.
+- **One reading, two hosts.** The studio ([apps/hanim](../../apps/hanim)) writes and renders documents with it; a page's player plays them with it. What a document means is not written twice.
+- **A host's extensions.** Formulas, graphs and a 3D world need a text engine and a mesh pass. A host that has them gives them (`Extensions`; the studio gives all three); in one that does not, a document that asks for them is refused at its place, saying what to do instead.
+- **Any moment, in any order.** `Player` holds a document made in an engine of its own and records any moment into a display list, a node an object, so a pixel says who drew it. `Cast` (which track draws each object, and from when) and `Recorder` are its parts, for a host that drives the engine itself.
+
+## Agent surface
+
+A part of hanim ([the core](../../README.md)): its operations are the subject `document` of the command ([apps/hanim](../../apps/hanim)), which reads through this package.
+
+## Limits
+
+- The document's version is 1; another is refused.
+- An object's shapes are the plane's; the world's nodes are the extension's, moved by the steps that name a `node`.

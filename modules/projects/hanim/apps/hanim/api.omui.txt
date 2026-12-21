@@ -111,6 +111,7 @@ namespace hanim::rig::tool {
 }
 == hanim.studio
 export import hanim;
+export import hanim.document;
 export import hanim.control;
 export import hanim.render.vector;
 export import hanim.lottie;
@@ -120,116 +121,7 @@ export import meng.agent;
 export import :catalog;
 export import :sources;
 namespace hanim::studio {
-  struct Problem {
-    std::string where, text;
-  };
-  using Problems = std::vector<Problem>;
-  [[nodiscard]] std::string to_text(const Problems& problems);
-  enum class ShapeKind : std::uint8_t { rect, circle, ellipse, polygon, star, path, formula, graph };
-  struct GraphRange {
-    double from = -5, to = 5, step = 1;
-  };
-  struct GraphFunction {
-    std::string y;
-    Rgba color{…};
-  };
-  struct GraphSpec {
-    GraphRange x{…}, y{…};
-    Vec2 size{…};
-    std::vector<GraphFunction> functions;
-    bool grid = false;
-  };
-  struct ShapeSpec {
-    ShapeKind kind = ShapeKind::rect;
-    Vec2 size{…};
-    double radius = 0;
-    double inner = 0;
-    int count = 5;
-    std::vector<Vec2> points;
-    std::string data;
-    double font_size = 48;
-    GraphSpec graph;
-  };
-  struct ObjectSpec {
-    std::string id;
-    ShapeSpec shape;
-    std::optional<Rgba> fill;
-    std::optional<PartStroke> stroke;
-    Vec2 at{…};
-    double rotation = 0;
-    Vec2 scale{…};
-    bool hidden = false;
-  };
-  enum class StepKind : std::uint8_t { sequence, parallel, stagger, wait, loop, marker, move_to, move_by, rotate_to, rotate_by, scale_to, scale_by, fill_to, fade_to, morph, drop, pulse, shake, wobble, fade_in, rise_in, sink_in, slide_in, settle_in, pop_in, zoom_in, spin_in, unfold_in, write_in, drop_in, fade_out, rise_out, sink_out, slide_out, settle_out, pop_out, zoom_out, spin_out, fold_out, unwrite, bounce, flash, heartbeat, rubber_band, swing, tada, nudge, bob, breathe, spin, sway, orbit, blink, arc_to, swap, reorder, turn, place_to, turn_to, turn_through, scale3_to, color3_to, camera_orbit, camera_dolly, camera_look };
-  [[nodiscard]] std::string_view step_name(StepKind kind) noexcept;
-  struct StepSpec {
-    StepKind kind = StepKind::sequence;
-    std::string where;
-    std::string object, into, name;
-    Vec2 vector{…};
-    double number = 0;
-    std::optional<Rgba> color;
-    std::optional<seconds> duration;
-    std::optional<Ease> ease;
-    std::optional<SpringParams> spring;
-    std::vector<StepSpec> items;
-    double count = std::numeric_limits<double>::infinity();
-    bool alternate = false;
-    seconds step{…};
-    anim::DropOptions drop;
-    seconds period{…};
-    std::string with;
-    std::vector<std::string> objects;
-    std::vector<Vec2> offsets;
-    std::string node;
-    Vec3 point{…};
-    Rotation turn{…};
-    std::vector<Rotation> turns;
-    double radius = 3, from = 0, around = 6.283185307179586, height = 0, distance = 1;
-    bool keep_framing = false;
-  };
-  enum class MeshKind : std::uint8_t { box, sphere, cylinder, surface, axes, gltf };
-  struct MeshSpec {
-    MeshKind kind = MeshKind::box;
-    Vec3 size{…};
-    double radius = 0.5;
-    double height = 1;
-    double length = 1.5;
-    std::string data;
-    GraphRange x{…}, z{…};
-    int cells = 32;
-  };
-  struct NodeSpec {
-    std::string id;
-    MeshSpec mesh;
-    Rgba color{…};
-    double roughness = 0.6, metallic = 0;
-    Vec3 at{…};
-    Rotation rotation{…};
-    Vec3 scale{…};
-  };
-  struct WorldSpec {
-    Vec3 camera{…}, look{…};
-    double field_of_view = 0.7853981633974483;
-    Vec3 light{…};
-    std::vector<NodeSpec> nodes;
-  };
-  struct Document {
-    int version = 1;
-    double width = 480, height = 320;
-    Rgba background{…};
-    std::optional<WorldSpec> world;
-    std::filesystem::path directory;
-    std::vector<ObjectSpec> objects;
-    StepSpec program;
-  };
-  [[nodiscard]] std::expected<Document, Problems> read(std::string_view text);
-  struct Variant {
-    std::string value;
-    std::string text;
-    std::expected<Document, Problems> document;
-  };
-  [[nodiscard]] std::expected<std::vector<Variant>, Problems> vary(std::string_view text, std::string_view where, std::span<const std::string> values);
+  [[nodiscard]] const Extensions& extensions();
   struct ObjectState {
     std::string id;
     bool drawn = false;

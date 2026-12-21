@@ -6,6 +6,7 @@ module hanim.studio;
 
 import std;
 import mlibs.text;
+import mlibs.text.math;
 import mlibs.text.harfbuzz;
 import hanim.math;
 import hanim.scene;
@@ -18,81 +19,6 @@ import mlibs.rhi;
 namespace hanim::studio {
 
 namespace {
-
-constexpr double circle_handle = 0.5522847498307936;  // a quarter circle's cubic handle, of its radius
-
-// The cubics of an ellipse of radii rx, ry about the origin, from its top, clockwise.
-std::vector<ShapeSegment> ellipse_arcs(double rx, double ry) {
-    const double kx = rx * circle_handle, ky = ry * circle_handle;
-    return {ShapeSegment::cubic({kx, -ry}, {rx, -ky}, {rx, 0}), ShapeSegment::cubic({rx, ky}, {kx, ry}, {0, ry}),
-            ShapeSegment::cubic({-kx, ry}, {-rx, ky}, {-rx, 0}), ShapeSegment::cubic({-rx, -ky}, {-kx, -ry}, {0, -ry})};
-}
-
-// A shape's one closed contour, about its origin; and its lowest point (where a drop lands).
-std::expected<std::pair<std::vector<Contour>, double>, std::string> contour_of(const ShapeSpec& shape) {
-    if (shape.kind == ShapeKind::path) {
-        const auto data = mlibs::geom::parse_path_data(shape.data);
-        if (!data) return std::unexpected(data.error().message);
-        auto imported = import_path(data->view());
-        if (!imported) return std::unexpected(imported.error().text());
-        std::vector<Contour> contours;
-        for (auto& contour : imported->contours) contours.push_back(std::move(contour.geometry));
-        double bottom = 0;
-        for (const auto& point : data->points) bottom = std::max(bottom, static_cast<double>(point.y));
-        if (contours.empty()) return std::unexpected(std::string("the path draws nothing"));
-        return std::pair{std::move(contours), bottom};
-    }
-    Vec2 start{};
-    std::vector<ShapeSegment> segments;
-    double bottom = 0;
-    switch (shape.kind) {
-    case ShapeKind::path:
-    case ShapeKind::formula:
-    case ShapeKind::graph: return std::unexpected(std::string("not one contour: an object of many parts"));
-    case ShapeKind::rect: {
-        const double w = shape.size.x / 2, h = shape.size.y / 2, r = shape.radius, k = r * (1 - circle_handle);
-        bottom = h;
-        start = {-w + r, -h};
-        segments.push_back(ShapeSegment::line({w - r, -h}));
-        if (r > 0) segments.push_back(ShapeSegment::cubic({w - k, -h}, {w, -h + k}, {w, -h + r}));
-        segments.push_back(ShapeSegment::line({w, h - r}));
-        if (r > 0) segments.push_back(ShapeSegment::cubic({w, h - k}, {w - k, h}, {w - r, h}));
-        segments.push_back(ShapeSegment::line({-w + r, h}));
-        if (r > 0) segments.push_back(ShapeSegment::cubic({-w + k, h}, {-w, h - k}, {-w, h - r}));
-        segments.push_back(ShapeSegment::line({-w, -h + r}));
-        if (r > 0) segments.push_back(ShapeSegment::cubic({-w, -h + k}, {-w + k, -h}, {-w + r, -h}));
-        break;
-    }
-    case ShapeKind::circle:
-        start = {0, -shape.radius};
-        segments = ellipse_arcs(shape.radius, shape.radius);
-        bottom = shape.radius;
-        break;
-    case ShapeKind::ellipse:
-        start = {0, -shape.size.y};
-        segments = ellipse_arcs(shape.size.x, shape.size.y);
-        bottom = shape.size.y;
-        break;
-    case ShapeKind::polygon:
-        start = shape.points.front();
-        for (std::size_t index = 1; index < shape.points.size(); ++index) segments.push_back(ShapeSegment::line(shape.points[index]));
-        for (const auto point : shape.points) bottom = std::max(bottom, point.y);
-        break;
-    case ShapeKind::star:
-        for (int index = 0; index < shape.count * 2; ++index) {
-            const double angle = -std::numbers::pi / 2 + std::numbers::pi * index / shape.count;
-            const double radius = index % 2 ? shape.inner : shape.radius;
-            const Vec2 point{radius * std::cos(angle), radius * std::sin(angle)};
-            if (index == 0) start = point;
-            else segments.push_back(ShapeSegment::line(point));
-            bottom = std::max(bottom, point.y);
-        }
-        break;
-    }
-    auto contour = Contour::copy({start, segments, true});
-    if (!contour) return std::unexpected(std::string("its outline could not be made"));
-    return std::pair{std::vector<Contour>{std::move(*contour)}, bottom};
-}
 
 // The collection formulas are set in: Latin Modern Math beside the program (mlibs.text.fonts.math deploys it into
 // fonts/), read once.
@@ -149,11 +75,18 @@ std::expected<ObjectDescription, std::string> graph_of(const ObjectSpec& spec) {
     return out;
 }
 
-// A document's colour (sRGB) as the light a material's base is (linear).
-float linear_of(float channel) {
-    return channel <= 0.04045f ? channel / 12.92f : std::pow((channel + 0.055f) / 1.055f, 2.4f);
+// Two formulas a morph pairs, made as their match: the same parts at both ends.
+std::expected<std::pair<ObjectDescription, ObjectDescription>, Problem> formulas_of(const ObjectSpec& from, const ObjectSpec& into) {
+    auto start = typeset_of(from), end = typeset_of(into);
+    if (!start) return std::unexpected(Problem{"from", start.error()});
+    if (!end) return std::unexpected(Problem{"into", end.error()});
+    auto pair = math::match(*start, *end);
+    if (!pair) return std::unexpected(Problem{"", std::string(math::describe(pair.error().code).text)});
+    return std::pair{std::move(pair->from), std::move(pair->to)};
 }
-Vec3 linear_of(const Rgba& colour) { return {linear_of(colour.r), linear_of(colour.g), linear_of(colour.b)}; }
+
+// A document's colour (sRGB) as the light a material's base is (linear): hanim's conversion.
+Vec3 linear_of(const Rgba& colour) { return {srgb_to_linear(colour.r), srgb_to_linear(colour.g), srgb_to_linear(colour.b)}; }
 mlibs::math::Vec3 point_of(const Vec3& point) { return {static_cast<float>(point.x), static_cast<float>(point.y), static_cast<float>(point.z)}; }
 
 // The world's nodes made a scene: a mesh (or a glTF file's meshes) and a material each, an instance each, the sun.
@@ -262,13 +195,6 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
     return out;
 }
 
-// The objects a step animates (a morph's target is not one).
-void animated(const StepSpec& step, std::set<std::string>& out) {
-    if (!step.object.empty()) out.insert(step.object);
-    if (!step.with.empty()) out.insert(step.with);
-    for (const auto& id : step.objects) out.insert(id);
-    for (const auto& item : step.items) animated(item, out);
-}
 // The camera at `time`: its first pose, then each course from its start on (the latest started governs).
 template <class Steps>
 CameraPose pose_at(const CameraPose& first, const Steps& steps, seconds time) {
@@ -285,102 +211,6 @@ void world_steps(const StepSpec& step, std::map<std::string, std::string>& out) 
     if (!step.node.empty()) out[step.where] = step.node;
     for (const auto& item : step.items) world_steps(item, out);
 }
-void morphs(const StepSpec& step, std::vector<const StepSpec*>& out) {
-    if (step.kind == StepKind::morph) out.push_back(&step);
-    for (const auto& item : step.items) morphs(item, out);
-}
-void dropped(const StepSpec& step, std::set<std::string>& out) {
-    if (step.kind == StepKind::drop || step.kind == StepKind::drop_in) out.insert(step.object);
-    for (const auto& item : step.items) dropped(item, out);
-}
-
-struct Builder {
-    const Document& document;
-    const std::map<std::string, ObjectRef>& refs;
-    std::map<std::string, Rgba> fills;  // each object's fill as the steps so far leave it (fade_to keeps its colour)
-    Problems problems;
-    std::optional<ObjectRef> world;     // the world's object: a part a node
-
-    ObjectRef ref(const std::string& id) const { return refs.at(id); }
-
-    anim::BoundAnimation timed(anim::BoundAnimation animation, const StepSpec& step) const {
-        if (step.spring) return animation.spring(*step.spring);
-        return animation.duration(step.duration.value_or(seconds(0.5))).easing(step.ease.value_or(ease::in_out_cubic));
-    }
-    // A recipe's options: the step's timing where it says, the recipe's own otherwise; the object's one part.
-    anim::RecipeOptions recipe(const StepSpec& step) const { return {.duration = step.duration, .easing = step.ease, .part = "shape"}; }
-    anim::RecipeOptions feedback(const StepSpec& step) const {
-        anim::RecipeOptions options;
-        if (step.duration) options.duration = *step.duration;
-        if (step.ease) options.easing = *step.ease;
-        return options;
-    }
-    std::vector<Program> all(const std::vector<StepSpec>& items) {
-        std::vector<Program> out;
-        for (const auto& item : items) out.push_back(program(item));
-        return out;
-    }
-    // Each step under its JSON pointer (hanim::labelled): the plan read back
-    // says which step of the document governs a moment (hanim at).
-    Program program(const StepSpec& step) {
-        Program made = unlabelled(step);
-        return step.where.empty() || step.kind == StepKind::marker ? made : labelled(std::move(made), step.where);
-    }
-    Program unlabelled(const StepSpec& step) {
-        switch (step.kind) {
-        case StepKind::sequence: return sequence(std::span<const Program>(all(step.items)));
-        case StepKind::parallel: return parallel(std::span<const Program>(all(step.items)));
-        case StepKind::stagger: return stagger(step.step, std::span<const Program>(all(step.items)));
-        case StepKind::wait: return wait(step.duration.value_or(seconds(0.5)));
-        case StepKind::loop: return loop(program(step.items.front()), step.count, step.alternate);
-        case StepKind::marker: return marker(step.name);
-        case StepKind::move_to: return timed(anim::move_to(ref(step.object), step.vector), step);
-        case StepKind::move_by: return timed(anim::move_by(ref(step.object), step.vector), step);
-        case StepKind::rotate_to: return timed(anim::rotate_to(ref(step.object), step.number), step);
-        case StepKind::rotate_by: return timed(anim::rotate_by(ref(step.object), step.number), step);
-        case StepKind::scale_to: return timed(anim::scale_to(ref(step.object), step.vector), step);
-        case StepKind::scale_by: return timed(anim::scale_by(ref(step.object), step.vector), step);
-        case StepKind::fill_to:
-            fills[step.object] = *step.color;
-            return timed(anim::fill_to(ref(step.object), *step.color), step);
-        case StepKind::fade_to: {
-            Rgba color = fills.contains(step.object) ? fills[step.object] : Rgba{1, 1, 1, 1};
-            color.a = static_cast<float>(step.number);
-            fills[step.object] = color;
-            return timed(anim::fill_to(ref(step.object), color), step);
-        }
-        case StepKind::morph: return timed(anim::morph(ref(step.object), ref(step.into)), step);
-        case StepKind::drop: return anim::drop(part(ref(step.object), "shape"), step.vector, step.drop);
-        case StepKind::pulse: return anim::pulse(ref(step.object), step.vector, feedback(step));
-        case StepKind::shake: return anim::shake(ref(step.object), step.vector, feedback(step));
-        case StepKind::wobble: return anim::wobble(ref(step.object), step.number, feedback(step));
-        case StepKind::arc_to: return anim::arc_to(ref(step.object), step.vector, step.number, recipe(step));
-        case StepKind::swap: return anim::swap(ref(step.object), ref(step.with), step.vector, step.number, recipe(step));
-        default:
-            // A recipe of hanim's library, by its name (its parameter and a loop's course as read).
-            if (auto made = anim::recipe(step_name(step.kind), ref(step.object), {.number = step.number, .vector = step.vector, .period = step.period, .count = step.count},
-                                         recipe(step)))
-                return std::move(*made);
-            break;
-        case StepKind::place_to: return timed(anim::to(part(*world, step.node), ch::node_translation = step.point), step);
-        case StepKind::turn_to: return timed(anim::to(part(*world, step.node), ch::node_rotation = step.turn), step);
-        case StepKind::scale3_to: return timed(anim::to(part(*world, step.node), ch::node_scale = step.point), step);
-        case StepKind::color3_to: return timed(anim::to(part(*world, step.node), ch::base_colour = linear_of(step.color.value_or(Rgba{1, 1, 1, 1}))), step);
-        case StepKind::turn_through: return anim::turn_through(part(*world, step.node), step.turns, step.duration.value_or(seconds(1)));
-        // The camera's course is the studio's (Studio::camera): the program holds its time.
-        case StepKind::camera_orbit: return wait(step.duration.value_or(seconds(4)));
-        case StepKind::camera_dolly:
-        case StepKind::camera_look: return wait(step.duration.value_or(seconds(1.5)));
-        case StepKind::reorder: {
-            std::vector<ObjectInput> moving;
-            for (const auto& id : step.objects) moving.emplace_back(ref(id));
-            return anim::reorder(moving, step.offsets, step.step, recipe(step));
-        }
-        }
-        return wait(seconds(0));
-    }
-};
-
 // The box an object's geometry covers on the stage: each part's contours placed by its transform and its parents'.
 std::pair<Vec2, Vec2> bounds_of(const FrameView& frame, std::size_t) {
     using Matrix = std::array<double, 6>;
@@ -412,35 +242,6 @@ std::pair<Vec2, Vec2> bounds_of(const FrameView& frame, std::size_t) {
     return {low, high};
 }
 
-// The first step each object takes, in the document's order.
-void first_steps(const StepSpec& step, std::map<std::string, StepKind>& out) {
-    if (!step.object.empty()) out.try_emplace(step.object, step.kind);
-    if (!step.with.empty()) out.try_emplace(step.with, step.kind);
-    for (const auto& id : step.objects) out.try_emplace(id, step.kind);
-    for (const auto& item : step.items) first_steps(item, out);
-}
-// The engine's default limits fit a document written by hand; a larger one (a generated scene of hundreds of
-// objects) gets them in proportion to its program, so what a document can say is not capped by a host's default.
-std::size_t nodes_of(const Program& program) {
-    std::size_t count = 1;
-    for (const Program& child : program.children()) count += nodes_of(child);
-    return count;
-}
-ProgramLimits limits_for(const Program& program) {
-    ProgramLimits limits;
-    const std::size_t factor = (2 * nodes_of(program) + limits.max_nodes - 1) / limits.max_nodes;
-    if (factor > 1)
-        for (std::size_t* limit : {&limits.max_nodes, &limits.max_tracks, &limits.max_segments, &limits.max_total_parts, &limits.max_scopes,
-                                   &limits.max_total_property_channels, &limits.max_total_route_segments})
-            *limit *= factor;
-    return limits;
-}
-
-bool entrance(StepKind kind) {
-    const anim::RecipeInfo* recipe = anim::find_recipe(step_name(kind));
-    return recipe && recipe->kind == anim::RecipeKind::entrance;
-}
-
 }  // namespace
 
 struct Studio::Data {
@@ -454,17 +255,11 @@ struct Studio::Data {
     PreparedProgram plan;
     PlaybackRef playback;
     std::vector<Operation> operations;
-    // Each object's track (none: it stands still unanimated), and from when it is on the stage:
-    // an object whose first step is an entrance is not there before that entrance begins.
-    std::vector<std::optional<std::size_t>> track_of;
-    std::vector<double> enters_at;
-    // Drawn object by object in the document's order (its z order), each segment bound once.
-    std::map<std::size_t, vector_render::PreparedVector> bindings;
+    // Each object's track and from when it is on the stage; drawn object by object in the document's order.
+    Cast cast;
+    Recorder recorder;
     mrender::CpuRenderer renderer;
-    mrender::DisplayList list, recording;
-    std::vector<mlibs::geom::Affine> world;
-    std::vector<float> parameters;
-    std::vector<mlibs::geom::Rect> layers;
+    mrender::DisplayList list;
 
     // The world: its scene, the object whose parts are its nodes, the camera's courses by their start.
     std::optional<WorldScene> stage;
@@ -490,7 +285,7 @@ struct Studio::Data {
     mrender::CpuFrame composed;
     bool composed_last = false;
 
-    [[nodiscard]] bool on_stage(std::size_t index, seconds time) const noexcept { return time.count() >= enters_at[index]; }
+    [[nodiscard]] bool on_stage(std::size_t index, seconds time) const noexcept { return cast.on_stage(index, time); }
 
     explicit Data(Engine made) : engine(std::move(made)) {}
 
@@ -509,6 +304,29 @@ struct Studio::Data {
     }
 };
 
+const Extensions& extensions() {
+    static const Extensions made{
+        .formula_reads = [](std::string_view latex) -> std::optional<std::string> {
+            const auto read = mlibs::text::math::parse(latex);
+            if (read) return std::nullopt;
+            return std::format("at byte {}: {} ({})", read.error().at, read.error().what, read.error().way);
+        },
+        .function_reads = [](std::string_view function) -> std::optional<std::string> {
+            const auto read = math::function_of(function);
+            return read ? std::nullopt : std::optional(read.error().where);
+        },
+        .surface_reads = [](std::string_view function) -> std::optional<std::string> {
+            const auto read = math::function2_of(function);
+            return read ? std::nullopt : std::optional(read.error().where);
+        },
+        .formula = [](const ObjectSpec& spec) { return typeset_of(spec).transform([](math::Typeset made) { return std::move(made.object); }); },
+        .graph = graph_of,
+        .formulas = formulas_of,
+        .world = {},
+    };
+    return made;
+}
+
 Studio::Studio(std::unique_ptr<Data> data) noexcept : data_(std::move(data)) {}
 Studio::Studio(Studio&&) noexcept = default;
 Studio& Studio::operator=(Studio&&) noexcept = default;
@@ -519,96 +337,11 @@ std::expected<Studio, Problems> Studio::open(const Document& document) {
     if (!engine) return std::unexpected(Problems{{"", "no engine: " + engine.error().text()}});
     auto data = std::make_unique<Data>(std::move(*engine));
     data->document = document;
-    std::set<std::string> moving, falling;
-    animated(document.program, moving);
-    dropped(document.program, falling);
-    Problems problems;
-    std::map<std::string, ObjectRef> refs;
-    std::map<std::string, Rgba> fills;
-    // Formulas morphed into formulas are made as their match (hanim.math): the same parts at both ends, by structure.
-    std::map<std::string, std::size_t> index_of;
-    for (std::size_t index = 0; index < document.objects.size(); ++index) index_of.emplace(document.objects[index].id, index);
-    std::map<std::string, ObjectDescription> matched;
-    std::map<std::string, std::string> partner;
-    std::vector<const StepSpec*> morph_steps;
-    morphs(document.program, morph_steps);
-    for (const StepSpec* step : morph_steps) {
-        if (!index_of.contains(step->object) || !index_of.contains(step->into)) continue;
-        const auto& from = document.objects[index_of.at(step->object)];
-        const auto& into = document.objects[index_of.at(step->into)];
-        const bool from_formula = from.shape.kind == ShapeKind::formula, into_formula = into.shape.kind == ShapeKind::formula;
-        if (from_formula != into_formula) {
-            problems.push_back({step->where, "a formula morphs into a formula (their terms correspond by structure), a shape into a shape"});
-            continue;
-        }
-        if (!from_formula) continue;
-        const auto taken = [&](const std::string& id, const std::string& other) { return partner.contains(id) && partner.at(id) != other; };
-        if (taken(from.id, into.id) || taken(into.id, from.id)) {
-            problems.push_back({step->where, "a formula morphs with one other formula: make a copy for another"});
-            continue;
-        }
-        if (partner.contains(from.id)) continue;
-        auto start = typeset_of(from), end = typeset_of(into);
-        if (!start || !end) {
-            problems.push_back({std::format("/objects/{}/shape", index_of.at(start ? into.id : from.id)), start ? end.error() : start.error()});
-            continue;
-        }
-        auto pair = math::match(*start, *end);
-        if (!pair) {
-            problems.push_back({step->where, std::string(math::describe(pair.error().code).text)});
-            continue;
-        }
-        partner[from.id] = into.id, partner[into.id] = from.id;
-        matched[from.id] = std::move(pair->from);
-        matched[into.id] = std::move(pair->to);
-    }
-    for (std::size_t index = 0; index < document.objects.size(); ++index) {
-        const auto& spec = document.objects[index];
-        const std::string where = std::format("/objects/{}", index);
-        const Transform2D placed{.tx = spec.at.x, .ty = spec.at.y, .sx = spec.scale.x, .sy = spec.scale.y, .rotate = spec.rotation};
-        if (spec.shape.kind == ShapeKind::formula || spec.shape.kind == ShapeKind::graph) {
-            // Many parts: its root `shape` stands where the object does, the others inside it.
-            std::expected<ObjectDescription, std::string> description = std::unexpected(std::string());
-            if (const auto found = matched.find(spec.id); found != matched.end()) description = found->second;
-            else if (spec.shape.kind == ShapeKind::graph) description = graph_of(spec);
-            else description = typeset_of(spec).transform([](math::Typeset made) { return std::move(made.object); });
-            if (!description) {
-                problems.push_back({where + "/shape", description.error()});
-                continue;
-            }
-            description->parts.front().local = placed;
-            auto made = data->engine.create_object(*description);
-            if (!made) {
-                problems.push_back({where, std::string(describe(made.error()).name)});
-                continue;
-            }
-            refs.emplace(spec.id, *made);
-            data->refs.push_back(*made);
-            if (spec.fill) fills.emplace(spec.id, *spec.fill);
-            continue;
-        }
-        auto contour = contour_of(spec.shape);
-        if (!contour) {
-            problems.push_back({where + "/shape", contour.error()});
-            continue;
-        }
-        // One part an object, the same id for all: a morph pairs parts by id.
-        PartDescription part{.id = "shape", .local = placed, .contours = contour->first, .fill = spec.fill, .stroke = spec.stroke};
-        if (falling.contains(spec.id)) part.deformers.push_back(deform::squash({0, contour->second}));
-        auto made = data->engine.create_object({{std::move(part)}});
-        if (!made) {
-            problems.push_back({where, std::string(describe(made.error()).name)});
-            continue;
-        }
-        refs.emplace(spec.id, *made);
-        data->refs.push_back(*made);
-        if (spec.fill) fills.emplace(spec.id, *spec.fill);
-    }
-    if (!problems.empty()) return std::unexpected(std::move(problems));
-    // The world: its scene, and an object whose parts are its nodes, each node's channels at its rest at once.
-    std::vector<Program> world_start;
-    if (document.world) {
-        auto made = world_scene(*document.world, document.directory);
+    // The studio's extensions, and its world: the scene, and an object whose parts are its nodes, each node's
+    // channels at its rest at once.
+    Extensions made_with = extensions();
+    made_with.world = [&data](Engine& in, const Document& with) -> std::expected<World, Problems> {
+        auto made = world_scene(*with.world, with.directory);
         if (!made) return std::unexpected(std::move(made.error()));
         data->stage = std::move(*made);
         auto binding = scene::Binding::make(data->stage->bindings);
@@ -619,32 +352,31 @@ std::expected<Studio, Problems> Studio::open(const Document& document) {
             const auto dot = bound.part.find('.');
             description.parts.push_back({.id = bound.part, .parent = dot == std::string::npos ? std::string("world") : bound.part.substr(0, dot)});
         }
-        auto object = data->engine.create_object(description);
+        auto object = in.create_object(description);
         if (!object) return std::unexpected(Problems{{"/world", std::string(describe(object.error()).name)}});
-        data->world_object = *object;
-        for (const NodeSpec& node : document.world->nodes)
-            world_start.push_back(anim::to(part(*object, node.id), ch::node_translation = node.at, ch::node_rotation = node.rotation, ch::node_scale = node.scale,
+        World world{.object = *object, .start = {}};
+        for (const NodeSpec& node : with.world->nodes)
+            world.start.push_back(anim::to(part(*object, node.id), ch::node_translation = node.at, ch::node_rotation = node.rotation, ch::node_scale = node.scale,
                                            ch::base_colour = linear_of(node.color))
                                       .duration(seconds(0)));
+        return world;
+    };
+    auto built = hanim::document::build(data->engine, document, made_with);
+    if (!built) return std::unexpected(std::move(built.error()));
+    data->refs = std::move(built->refs);
+    if (built->world) {
+        data->world_object = *built->world;
         world_steps(document.program, data->world_steps);
         data->first_camera = {.eye = document.world->camera, .orientation = facing(document.world->camera, document.world->look),
                               .field_of_view = document.world->field_of_view};
     }
-    // What stands still is held where it is, behind what moves; a hidden one is drawn only while it moves.
-    Builder builder{document, refs, fills, {}, document.world ? std::optional<ObjectRef>(data->world_object) : std::nullopt};
-    std::vector<Program> scene;
-    for (const auto& spec : document.objects)
-        if (!moving.contains(spec.id) && !spec.hidden)
-            scene.push_back(anim::move_to(refs.at(spec.id), spec.at).duration(seconds(0)));
-    scene.push_back(builder.program(document.program));
-    Program program = scene.size() == 1 ? scene.front() : parallel(std::span<const Program>(scene));
-    if (!world_start.empty()) program = sequence({parallel(std::span<const Program>(world_start)), program});
+    const Program& program = built->program;
 
     namespace control_ns = meng::agent::control;
     data->access = std::make_shared<control_ns::Access>(control_ns::policy_for_profile("dev"));
     data->call = {.actor = {openas::Kind::agent, "hanim-studio", {}}, .access = data->access, .session = data->access->open_session()};
     data->controller.emplace(data->engine, data->access, data->context);
-    const auto prepared = data->controller->prepare(data->call, program, limits_for(program));
+    const auto prepared = data->controller->prepare(data->call, program, built->limits);
     if (!data->admitted("animation.prepare", prepared) || !prepared->value)
         return std::unexpected(Problems{{"/program", prepared ? "it could not be prepared" : prepared.error().engine ? prepared.error().engine->text() : "refused"}});
     data->plan = *prepared->value;
@@ -680,17 +412,7 @@ std::expected<Studio, Problems> Studio::open(const Document& document) {
             data->cameras.push_back({start, std::move(course)});
         }
     }
-    data->track_of.assign(document.objects.size(), std::nullopt);
-    data->enters_at.assign(document.objects.size(), -std::numeric_limits<double>::infinity());
-    std::map<std::string, StepKind> first;
-    first_steps(document.program, first);
-    for (std::size_t index = 0; index < document.objects.size(); ++index)
-        for (std::size_t track = 0; track < tracks.size(); ++track)
-            if (tracks[track].object == data->refs[index]) {
-                data->track_of[index] = track;
-                if (const auto found = first.find(document.objects[index].id); found != first.end() && entrance(found->second))
-                    data->enters_at[index] = data->plan.segments()[tracks[track].first_segment].start.count();
-            }
+    data->cast = Cast::of(document, data->refs, data->plan);
     return Studio(std::move(data));
 }
 
@@ -701,9 +423,9 @@ std::vector<Governing> Studio::at(seconds time, std::string_view object) const {
     const auto tracks = data.plan.tracks();
     // A track's object, by the document's order (track_of maps the other way).
     std::vector<std::string> track_object(tracks.size());
-    for (std::size_t index = 0; index < data.track_of.size(); ++index)
-        if (data.track_of[index] && *data.track_of[index] < track_object.size())
-            track_object[*data.track_of[index]] = data.document.objects[index].id;
+    for (std::size_t index = 0; index < data.cast.track_of.size(); ++index)
+        if (data.cast.track_of[index] && *data.cast.track_of[index] < track_object.size())
+            track_object[*data.cast.track_of[index]] = data.document.objects[index].id;
     std::vector<Governing> out;
     const double moment = time.count();
     for (std::size_t node = 0; node < nodes.size(); ++node) {
@@ -775,8 +497,8 @@ std::expected<std::vector<lottie::BakedPart>, Problems> Studio::baked(seconds ti
     auto& d = *data_;
     std::vector<lottie::BakedPart> out;
     for (std::size_t index = 0; index < d.document.objects.size(); ++index) {
-        if (!d.track_of[index]) continue;
-        const auto frame = d.engine.frame(d.playback, *d.track_of[index]);
+        if (!d.cast.track_of[index]) continue;
+        const auto frame = d.engine.frame(d.playback, *d.cast.track_of[index]);
         if (!frame) return std::unexpected(Problems{{"", frame.error().text()}});
         // Its fade: the opacity effect's amount, when the segment it is in has one.
         double opacity = 1;
@@ -813,27 +535,7 @@ std::expected<const mrender::DisplayList*, Problems> Studio::display(seconds tim
     const auto frame = data_->engine.program_frame(data_->playback);
     if (!frame) return std::unexpected(Problems{{"", frame.error().text()}});
     auto& d = *data_;
-    d.list.clear();
-    for (std::size_t index = 0; index < d.document.objects.size(); ++index) {
-        if (!d.track_of[index] || !d.on_stage(index, time)) continue;
-        const auto frame = d.engine.frame(d.playback, *d.track_of[index]);
-        if (!frame || !frame->animation) return std::unexpected(Problems{{"", frame ? "no frame" : frame.error().text()}});
-        auto bound = d.bindings.find(frame->segment_index);
-        if (bound == d.bindings.end()) {
-            auto made = frame->effects ? vector_render::PreparedVector::bind(*frame->animation, *frame->effects) : vector_render::PreparedVector::bind(*frame->animation);
-            if (!made) return std::unexpected(Problems{{"", "it cannot be drawn: " + made.error().text()}});
-            bound = d.bindings.emplace(frame->segment_index, std::move(*made)).first;
-        }
-        const auto needs = bound->second.requirements();
-        d.world.resize(std::max(d.world.size(), needs.world_transforms));
-        d.parameters.resize(std::max(d.parameters.size(), needs.backend_parameters));
-        d.layers.resize(std::max(d.layers.size(), needs.effect_layers));
-        // What it draws is its node (its index from 1): the object-id buffer, and so a pixel, says which object drew it.
-        d.list.begin_node(static_cast<std::uint32_t>(index + 1));
-        const auto recorded = bound->second.record(frame->geometry, frame->effect_values, d.list, {&d.recording, d.world, d.parameters, d.layers});
-        if (!recorded) return std::unexpected(Problems{{"", "drawing failed: " + recorded.error().text()}});
-        d.list.end_node();
-    }
+    if (auto recorded = d.recorder.record(d.engine, d.playback, d.cast, time, d.list); !recorded) return std::unexpected(Problems{{"", recorded.error()}});
     return &d.list;
 }
 

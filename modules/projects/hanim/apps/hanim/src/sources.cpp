@@ -186,7 +186,7 @@ std::expected<std::string, std::string> DocumentSources::apply(const std::map<st
     for (const auto& [path, text] : texts) {
         if (!path.ends_with(suffix) || path.contains('/') || path.contains('\\'))
             return std::unexpected(std::format("{} is no animation document of this directory (<name>{})", path, suffix));
-        auto document = read(text);
+        auto document = read(text, extensions());
         if (!document) return std::unexpected(std::format("{}: {}", path, to_text(document.error())));
         if (auto opened = Studio::open(*document); !opened) return std::unexpected(std::format("{}: {}", path, to_text(opened.error())));
     }
@@ -317,7 +317,7 @@ std::optional<std::expected<meng::agent::Merged, std::string>> DocumentSources::
                                                                       mlibs::json::quote(conflict.pointer), value)});
         }
         // What is kept reads and opens, as an edit's does.
-        auto document = read(text);
+        auto document = read(text, extensions());
         if (!document) return std::unexpected(std::format("{} merged: {}", file, to_text(document.error())));
         if (auto opened = Studio::open(*document); !opened) return std::unexpected(std::format("{} merged: {}", file, to_text(opened.error())));
         out.texts.emplace(file, std::move(text));
@@ -329,7 +329,7 @@ std::string DocumentSources::state() {
     mlibs::hash::Fnv1a hash;
     for (const auto& [path, text] : texts()) {
         hash.str(path);
-        auto document = read(text);
+        auto document = read(text, extensions());
         auto studio = document ? Studio::open(*document) : std::unexpected(document.error());
         if (!studio) {
             hash.str("does not read");

@@ -290,7 +290,7 @@ struct Documents::Held {
         Opened& opened_one = opened[text->first];
         const std::uint64_t hash = mlibs::hash::fnv1a(text->second);
         if (!opened_one.studio || opened_one.text != hash) {
-            auto document = read(text->second);
+            auto document = read(text->second, extensions());
             if (!document) return std::unexpected(std::format("{}: {}", text->first, to_text(document.error())));
             document->directory = directory;  // the files it names (a glTF) beside it
             auto studio = Studio::open(*document);
@@ -379,7 +379,7 @@ std::expected<std::unique_ptr<agent::Design>, std::string> Documents::version(co
     for (const auto& [path, text] : texts) {
         if (!path.ends_with(suffix) || path.contains('/') || path.contains('\\'))
             return std::unexpected(std::format("{} is no animation document of this directory (<name>{})", path, suffix));
-        auto document = read(text);
+        auto document = read(text, extensions());
         if (!document) return std::unexpected(std::format("{}: {}", path, to_text(document.error())));
         state.insert_or_assign(path, text);
     }
@@ -1017,7 +1017,7 @@ void Documents::change(std::string_view operation, const agent::Request& request
     // written once, and the studio opened to check it the one shown next.
     const auto keep = [&](const std::string& file, const std::filesystem::path& path, const std::string& text_before, const std::string& text) -> bool {
         std::optional<mlibs::trace::Span> stage(std::in_place, "document.check", "hanim.studio");
-        auto document = read(text);
+        auto document = read(text, extensions());
         if (!document) {
             std::string problems;
             for (const Problem& problem : document.error()) problems += std::format("{}{}: {}", problems.empty() ? "" : "; ", problem.where, problem.text);

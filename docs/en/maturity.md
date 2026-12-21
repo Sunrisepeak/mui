@@ -15,7 +15,7 @@ A capability below its package's label is marked in its project's feature table 
 | Project | stable | preview | experimental |
 |---|---|---|---|
 | omui | 31 | 7 | 1 |
-| hanim | 3 | 4 | 2 |
+| hanim | 3 | 6 | 2 |
 | mrender | 12 | 11 | 0 |
 | meng | 2 | 21 | 4 |
 | gongfu | 0 | 0 | 6 |
@@ -80,10 +80,12 @@ A capability below its package's label is marked in its project's feature table 
 |---|---|---|
 | `sunrisepeak.hanim` | [modules/projects/hanim](../../modules/projects/hanim) | stable |
 | `sunrisepeak.hanim.visual` | [modules/projects/hanim/modules/visual](../../modules/projects/hanim/modules/visual) | stable |
+| `sunrisepeak.hanim.document` | [modules/projects/hanim/modules/document](../../modules/projects/hanim/modules/document) | preview |
 | `sunrisepeak.hanim.scene` | [modules/projects/hanim/modules/scene](../../modules/projects/hanim/modules/scene) | experimental |
 | `sunrisepeak.hanim.math` | [modules/projects/hanim/modules/math](../../modules/projects/hanim/modules/math) | experimental |
 | `sunrisepeak.hanim.rhi` | [modules/projects/hanim/modules/rhi](../../modules/projects/hanim/modules/rhi) | preview |
 | `sunrisepeak.hanim.studio` | [modules/projects/hanim/apps/hanim](../../modules/projects/hanim/apps/hanim) | preview |
+| `sunrisepeak.hanim.player` | [modules/projects/hanim/apps/player](../../modules/projects/hanim/apps/player) | preview |
 | `sunrisepeak.hanim.skeleton` | [modules/projects/hanim/modules/skeleton](../../modules/projects/hanim/modules/skeleton) | preview |
 | `sunrisepeak.hanim.skeleton.cts` | [modules/projects/hanim/modules/skeleton/cts](../../modules/projects/hanim/modules/skeleton/cts) | preview |
 | `sunrisepeak.hanim.devtools` | [modules/projects/hanim/tools/devtools](../../modules/projects/hanim/tools/devtools) | stable |

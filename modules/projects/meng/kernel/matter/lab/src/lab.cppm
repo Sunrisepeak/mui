@@ -67,7 +67,12 @@ struct Begin {
 // The part of the design a source is, as a claim names it ("materials/wood.json" → "materials/wood").
 [[nodiscard]] std::string part_of(std::string_view path);
 
-class Lab final : public meng::agent::Subject, public meng::agent::Sources, private cellular::agent::Witness {
+// A lab is a designed subject (meng.agent.design@1): its materials, laws and channels are the structure
+// (`materials/wood`, `laws/burns`, `channels/temperature`); a material's columns are its properties, each typed,
+// with the unit and the range its definition gives, and written by `lab.material` (a law's members by `lab.law`);
+// the field as it is now is its picture, a pixel traced to the material there; another state of its sources is
+// read as one (`diff`). A material's look is two of its properties, `color` and `grain`.
+class Lab final : public meng::agent::DesignSubject, public meng::agent::Sources, private cellular::agent::Witness {
 public:
     // A new lab in `directory` (made; refused when a lab is there), its first state kept as a commit.
     [[nodiscard]] static std::expected<std::unique_ptr<Lab>, std::string> create(std::filesystem::path directory, const Begin& begin = {}, Options options = {});
@@ -123,7 +128,21 @@ public:
     [[nodiscard]] std::string recorded_at() const override;  // the commit its history stands at
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
 
+    // ── as a design (meng.agent.design@1) ───────────────────────────────────────────
+    [[nodiscard]] meng::agent::Facets facets() const noexcept override;
+    [[nodiscard]] meng::agent::Sources* sources() noexcept override { return this; }
+    [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
+    [[nodiscard]] std::vector<std::string> formats() const override { return {"image/png"}; }
+    // The field as it is now (a lab has no time of its own: `time` is not read), `scale` times the lab's own picture.
+    [[nodiscard]] std::expected<meng::agent::Picture, std::string> preview(const meng::agent::PreviewAsk& ask) override;
+    // The material at a pixel of the lab's own picture.
+    [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
+    [[nodiscard]] std::expected<std::unique_ptr<meng::agent::Design>, std::string> version(const Texts& texts) override;
+
 private:
+    class Sheet;  // the structure and properties a set of sources has (design.cpp)
     struct Screen;  // the picture: the presenter's image, the list, the surface, the frame
     class Stand;    // `field` and `matter` to a session: whichever world runs now
     // One edit of the scene: the frame it made on the field that runs, and what scene.json says of it.
@@ -189,6 +208,8 @@ private:
     const openas::Actor*           acting_ = nullptr;  // whose request is being answered
     int                            sessions_ = 0;      // how many have connected
     std::string_view               refused_;           // the code of the last refusal a change met
+    std::shared_ptr<Sheet>         sheet_;             // the design as the sources now have it (made when first read)
+    [[nodiscard]] std::expected<std::shared_ptr<Sheet>, std::string> sheet();
 };
 
 }  // namespace meng::matter::lab

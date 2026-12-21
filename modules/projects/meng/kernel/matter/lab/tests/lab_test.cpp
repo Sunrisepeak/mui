@@ -119,6 +119,60 @@ UTest cases{"matter.lab", [] {
         expect(unsupported == std::vector<std::string>{"agent.time.replays"}) << std::format("{}", unsupported);
     };
 
+    "the lab as a design (meng.agent.design@1): materials, laws and channels a tree, a material's columns its properties, the field its picture"_test = [] {
+        contract::declare_design(
+            {
+                .make = []() -> std::unique_ptr<agent::DesignSubject> {
+                    auto here = lab_of({16, 8});
+                    agent::SubjectSession session = session_of(*here, "the scene");
+                    told(session, R"({"op":"matter.place","material":"stone","region":[0,7,16,1]})");
+                    told(session, R"({"op":"matter.place","material":"wood","region":[2,6,8,1]})");
+                    return here;
+                },
+                .address = "materials/wood",
+                .property = "ignition",
+                .value = "650",
+                .x = 3 * 4 + 1,  // the lab's own picture: 4 pixels a cell
+                .y = 7 * 4 + 1,
+                .drawn = "materials/stone",
+            },
+            {.subject = "meng.matter.lab"});
+    };
+
+    "a column the definition adds is a property of every material, with its unit and range; a law's member written alone; a change told by address"_test = [] {
+        auto here = lab_of();
+        agent::SubjectSession session = session_of(*here);
+        std::string columns(told(session, R"({"op":"lab.read","path":"columns.json"})")["text"].text().value_or(""));
+        columns.insert(columns.rfind('}'), R"(, "hardness": {"unit": "Mohs", "doc": "how hard it is to scratch", "most": 10})");
+        told(session, std::format(R"({{"op":"lab.edit","path":"columns.json","text":{}}})", agent::json_text(columns)));
+        const auto property_of = [&](std::string_view address, std::string_view name) {
+            const Answered props = told(session, std::format(R"({{"op":"props","subject":"lab","at":"{}"}})", address));
+            for (const auto& property : props["properties"].items())
+                if (property["name"].text() == name) return property.dump();
+            return std::string();
+        };
+        const std::string hardness = property_of("materials/iron", "hardness");
+        expect(hardness.contains(R"("unit":"Mohs")") && hardness.contains(R"("maximum":10)") && hardness.contains(R"("value":null)")) << hardness;
+        expect(property_of("materials/wood", "burnt").contains(R"("type":"choice")")) << "what it becomes: one of the materials";
+        expect(property_of("materials/wood", "ignition").contains(R"("unit":"K")"));
+        // A law's `when`, written through the request its property names.
+        const std::string when = property_of("laws/burns", "when");
+        auto parsed = mlibs::json::Document::parse(when, "when");
+        expect(fatal(parsed.has_value()));
+        auto request = agent::fill(parsed->root()["write"].dump(), {.value = R"("temperature >= ignition && burned < fuel && near.oxygen > 1")"});
+        expect(fatal(request.has_value()));
+        auto changes = std::make_shared<agent::Changes>();
+        agent::SubjectSession watched(here->subjects(), {.actor = {openas::Kind::agent, "b", {}}, .changes = changes});
+        told(watched, *request);
+        expect(property_of("laws/burns", "when").contains("near.oxygen > 1"));
+        const Answered read = told(watched, R"({"op":"changes","subject":"lab","since":0})");
+        const std::string said = read.text;
+        expect(said.contains(R"("address":"laws/burns")") && said.contains(R"("property":"when")")) << said;
+        const Answered undone = ask(watched, R"({"op":"undo"})");
+        expect(undone.error.empty()) << undone.text;
+        expect(property_of("laws/burns", "when").contains("near.oxygen > 0")) << "taken back";
+    };
+
     "a 13th material is a row of data: no law added, it lies where it is placed, lights at its own temperature, burns and is ash"_test = [] {
         auto here = lab_of();
         agent::SubjectSession session = session_of(*here);

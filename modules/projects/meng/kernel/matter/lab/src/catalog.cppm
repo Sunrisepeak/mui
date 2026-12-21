@@ -27,7 +27,7 @@ inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_lab_m
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_lab_law{{
     {"name", "string", "the law's name", false},
-    {"law", "json", "the law without its name: {when, add | take | set | raise | become, event?, flag?} or {transfer, by | shift}", true},
+    {"law", "json", "the law without its name: {when, add | take | set | raise | become, event?, flag?} or {transfer, by | shift}; a member null is left out", true},
     {"remove", "boolean", "the law taken away", true},
     {"intent", "string", "what the change is for: its commit's message", true},
 }};
@@ -249,7 +249,7 @@ inline constexpr meng::agent::control::Guide guide{"Design matter: change a mate
 // The listing (lab.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace meng::matter::lab::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "23180\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "23207\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "lab",
@@ -272,7 +272,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "23180\0" "" R"li
     {"name": "lab.law", "description": "One law by its name: replaced where it stands, added after the last when it is new, or removed. A law reads properties and never a material's name (refused otherwise). Answers as lab.edit", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "lab.revert to the commit before it (`HEAD~1`)", "undoable": false, "cancellable": false, "result": "json",
      "next": [{"why": "read what the change was, against the commit before", "request": {"op":"lab.diff","from":"HEAD~1"}}, {"why": "see the commit it made", "request": {"op":"lab.history","limit":1}}],
      "examples": [{"op":"lab.law","name":"embers warm","law":{"when":"temperature > 800","add":{"temperature":5}}}],
-     "inputSchema": {"type": "object", "properties": {"name": {"type": "string", "description": "the law's name"}, "law": {"description": "the law without its name: {when, add | take | set | raise | become, event?, flag?} or {transfer, by | shift}"}, "remove": {"type": "string", "description": "a boolean (its id): the law taken away"}, "intent": {"type": "string", "description": "what the change is for: its commit's message"}}, "required": ["name"]}},
+     "inputSchema": {"type": "object", "properties": {"name": {"type": "string", "description": "the law's name"}, "law": {"description": "the law without its name: {when, add | take | set | raise | become, event?, flag?} or {transfer, by | shift}; a member null is left out"}, "remove": {"type": "string", "description": "a boolean (its id): the law taken away"}, "intent": {"type": "string", "description": "what the change is for: its commit's message"}}, "required": ["name"]}},
     {"name": "lab.try", "description": "What a change would do, nothing changed: the same scene played under the changed sources and under these, some steps on — cells that differ, materials in each, what happened in each counted by name", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"lab.try","material":"wood","properties":{"ignition":5000},"steps":40}],
      "inputSchema": {"type": "object", "properties": {"material": {"type": "string", "description": "a material whose row is changed, with `properties` as lab.material takes them"}, "properties": {"description": "{property: value}; null removes one"}, "path": {"type": "string", "description": "or a source's path, with `text` as lab.edit takes it"}, "text": {"type": "string", "description": "the source's whole text"}, "steps": {"type": "integer", "description": "steps run on after the scene's own, in both (0 when none is given)"}}, "required": []}},
@@ -368,5 +368,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "23180\0" "" R"li
 }  // namespace meng::matter::lab::carried
 
 export namespace meng::matter::lab {
-inline constexpr std::string_view listing{carried::listing + 23, 23180};
+inline constexpr std::string_view listing{carried::listing + 23, 23207};
 }  // namespace meng::matter::lab

@@ -17,6 +17,12 @@ export namespace mstudio::cli {
 // Runs a command line (argv[0] included); writes to `out` and `err`; its exit code.
 int run(std::span<const std::string> argv, std::ostream& out, std::ostream& err);
 
+// The built-in plugins a project's workbench holds (open.cpp), each made over a project's directory: hanim's documents,
+// timelines and machines (`hanim.documents`), its worlds (`meng.world`), its material lab (`meng.matter.lab`), the
+// assets (`mstudio.assets`), the vector operations. What `plugin check` holds beside a plugin that requires one, over
+// the plugin's fixtures.
+[[nodiscard]] std::vector<plugin::cts::Provided> project_plugins();
+
 // The designer's catalog as omui's command line and MCP server carry a catalog of verbs from above (design.*).
 [[nodiscard]] std::span<const omui::cli::Verbs> designer_verbs() noexcept;
 
@@ -52,9 +58,4 @@ int run_player(const std::filesystem::path& app, std::vector<std::string> player
 int plugin_new(const meng::agent::Arguments& arguments, const openas::Actor& actor, std::ostream& out, std::ostream& err);
 int plugin_check(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
 int plugin_dev(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
-// The built-in plugins a project's workbench holds (open.cpp), each made over a project's directory: hanim's documents,
-// timelines and machines (`hanim.documents`), the assets (`mstudio.assets`). What `plugin check` holds beside a
-// plugin that requires one, over the plugin's fixtures.
-[[nodiscard]] std::vector<plugin::cts::Provided> project_plugins();
-
 }  // namespace mstudio::cli

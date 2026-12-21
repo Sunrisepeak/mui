@@ -13,6 +13,7 @@ import omui.host.headless;
 import mstudio.editors;
 import mstudio.cli;
 import meng.runtime.world;
+import meng.matter.lab;
 import hanim.studio;
 
 using namespace mcpplibs::mtest;
@@ -253,6 +254,27 @@ static UTest cases{"mstudio.world_editor", [] {
         expect(window.get("world", "text") != "(none)");
         expect(fatal(window.click("controls/stop")));
         expect(!window.world.played().has_value());
+    };
+
+    "a project's material lab (`matter/`) is a domain beside its worlds: the same session reads its materials, writes a column"_test = [] {
+        const Project project("lab");
+        expect(fatal(meng::matter::lab::Lab::create(project.root / "matter", {.shape = {16, 8}}).has_value()));
+        const auto provided = mstudio::cli::project_plugins();
+        const auto lab = std::ranges::find_if(provided, [](const auto& one) { return one.manifest.name == "meng.matter.lab"; });
+        expect(fatal(lab != provided.end()));
+        const auto domain = lab->make(project.root);
+        const auto world = std::ranges::find_if(provided, [](const auto& one) { return one.manifest.name == "meng.world"; })->make(project.root);
+        auto held = domain->subjects();
+        std::ranges::copy(world->subjects(), std::back_inserter(held));
+        agent::SubjectSession person(held, {.actor = openas::Actor{openas::Kind::person, "ana", {}}});
+        const Reply subjects = ask(person, R"({"op":"subjects"})");
+        expect(subjects.data.contains(R"("name":"lab")") && subjects.data.contains(R"("name":"world")")) << subjects.data;
+        const Reply tree = ask(person, R"({"op":"tree","subject":"lab","at":"materials"})");
+        expect(tree.data.contains(R"("address":"materials/wood")")) << tree.data;
+        expect(ask(person, R"({"op":"lab.material","name":"wood","properties":{"ignition":650}})").done);
+        const Reply props = ask(person, R"({"op":"props","subject":"lab","at":"materials/wood"})");
+        expect(props.data.contains(R"("name":"ignition","type":"number","value":650)")) << props.data;
+        expect(lab->make(project.root.parent_path() / "none")->subjects().empty()) << "a project without a lab has none";
     };
 
     "mstudio plugin check passes on the world panel and on the 3D designer as they are in the repository"_test = [] {

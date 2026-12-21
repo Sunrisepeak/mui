@@ -16,6 +16,7 @@ import mstudio.assets;
 import mstudio.vector;
 import mstudio.plugin.cts;
 import meng.runtime.world;
+import meng.matter.lab;
 
 namespace mstudio::cli {
 
@@ -51,6 +52,30 @@ struct WorldDomain final : Plugin {
     explicit WorldDomain(const std::filesystem::path& directory) : world(directory) {}
     std::vector<meng::agent::Subject*> subjects() override { return {&world}; }
 };
+
+// A project's material lab (`matter/`, a lab's directory: meng.matter.lab) as a built-in domain beside its worlds: the
+// subjects `lab` (designed: its materials, laws and channels), `field`, `matter` and `frame`. A project without one
+// has none of them.
+struct LabDomain final : Plugin {
+    std::unique_ptr<meng::matter::lab::Lab> lab;
+    explicit LabDomain(const std::filesystem::path& directory) {
+        std::error_code ignored;
+        if (!std::filesystem::is_regular_file(directory / "matter" / "scene.json", ignored)) return;
+        if (auto opened = meng::matter::lab::Lab::open(directory / "matter")) lab = std::move(*opened);
+    }
+    std::vector<meng::agent::Subject*> subjects() override { return lab ? lab->subjects() : std::vector<meng::agent::Subject*>{}; }
+};
+
+Manifest lab_manifest() {
+    Manifest manifest;
+    manifest.name = "meng.matter.lab";
+    manifest.version = {0, 1, 0};
+    manifest.role = Role::domain;
+    manifest.tier = Tier::builtin;
+    manifest.design = std::string(meng::agent::design_protocol);
+    manifest.effects = {"read", "reversible"};
+    return manifest;
+}
 
 Manifest world_manifest() {
     Manifest manifest;
@@ -150,6 +175,7 @@ Manifest animation_manifest() {
 std::vector<plugin::cts::Provided> project_plugins() {
     return {{.manifest = animation_manifest(), .make = [](const std::filesystem::path& project) -> std::unique_ptr<Plugin> { return std::make_unique<AnimationDomain>(project); }},
             {.manifest = world_manifest(), .make = [](const std::filesystem::path& project) -> std::unique_ptr<Plugin> { return std::make_unique<WorldDomain>(project); }},
+            {.manifest = lab_manifest(), .make = [](const std::filesystem::path& project) -> std::unique_ptr<Plugin> { return std::make_unique<LabDomain>(project); }},
             {.manifest = assets_manifest(), .make = [](const std::filesystem::path& project) -> std::unique_ptr<Plugin> { return std::make_unique<AssetsPlugin>(project); }},
             {.manifest = vector_manifest(), .make = [](const std::filesystem::path&) -> std::unique_ptr<Plugin> { return std::make_unique<VectorPlugin>(); }}};
 }
@@ -207,6 +233,12 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
     // And meng's worlds of the project (`*.world.xdef.{json,ts}`): designed and played.
     plugins.add_builtin(world_manifest(), [dir](const Manifest&) { return std::make_unique<WorldDomain>(dir); });
     if (auto enabled = plugins.enable("meng.world"); !enabled) {
+        err << std::format("mstudio open: {}\n", enabled.error());
+        return 1;
+    }
+    // And its material lab, when it has one (`matter/`): in the same workspace as the worlds.
+    plugins.add_builtin(lab_manifest(), [dir](const Manifest&) { return std::make_unique<LabDomain>(dir); });
+    if (auto enabled = plugins.enable("meng.matter.lab"); !enabled) {
         err << std::format("mstudio open: {}\n", enabled.error());
         return 1;
     }

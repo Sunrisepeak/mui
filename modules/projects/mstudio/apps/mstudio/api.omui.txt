@@ -3,6 +3,7 @@ export import :catalog;
 export import meng.agent;
 namespace mstudio::cli {
   int run(std::span<const std::string> argv, std::ostream& out, std::ostream& err);
+  [[nodiscard]] std::vector<plugin::cts::Provided> project_plugins();
   [[nodiscard]] std::span<const omui::cli::Verbs> designer_verbs() noexcept;
   class Studio final : public meng::agent::Subject {
     [[nodiscard]] std::string_view name() const noexcept override;

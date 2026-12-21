@@ -55,6 +55,8 @@ omui.sdk         = { path = "../../../omui/sdk" }
 sunrisepeak.hanim.studio = { path = "../../../hanim/apps/hanim" }
 # meng's worlds (the world plan's WO15): designed and played as the one subject `world`.
 meng.runtime     = { path = "../../../meng/game/runtime", features = ["world"] }
+# A project's material lab (`matter/`, the world plan's WO12): designed in the same workspace as its worlds.
+meng.matter.lab  = { path = "../../../meng/kernel/matter/lab" }
 mlibs.json       = { path = "../../../../base/json" }
 
 [test]

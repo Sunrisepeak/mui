@@ -29,40 +29,6 @@ using cellular::agent::EditKind;
 
 inline constexpr mlibs::geom::Color backdrop = mlibs::geom::Color::hex(0x0d1117);
 
-// Where a problem of a composed snapshot is, in the sources: "/matter/materials/wood/ignition" →
-// "materials/wood.json /ignition".
-[[nodiscard]] std::string where_of(std::string_view pointer) {
-    const auto under = [&](std::string_view prefix) -> std::optional<std::string_view> {
-        if (pointer == prefix) return std::string_view{};
-        if (pointer.starts_with(prefix) && pointer[prefix.size()] == '/') return pointer.substr(prefix.size());
-        return std::nullopt;
-    };
-    const auto row = [](std::string_view rest, std::string_view inside) {
-        const std::size_t end = rest.find('/', 1);
-        const std::string_view name = rest.substr(1, end == std::string_view::npos ? end : end - 1);
-        return std::format("{} {}{}", material_path(name), inside, end == std::string_view::npos ? std::string_view{} : rest.substr(end));
-    };
-    if (const auto rest = under("/matter/materials"); rest && !rest->empty()) return row(*rest, "");
-    if (const auto rest = under("/appearance/materials"); rest && !rest->empty()) return row(*rest, "/look");
-    if (const auto rest = under("/matter/laws")) return std::format("laws.json {}", *rest);
-    if (const auto rest = under("/matter/channels")) return std::format("channels.json {}", *rest);
-    if (const auto rest = under("/matter/columns")) return std::format("columns.json {}", *rest);
-    if (const auto rest = under("/appearance")) return std::format("look.json {}", *rest);
-    return std::string(pointer);
-}
-
-[[nodiscard]] std::string problems_text(std::span<const mlibs::json::Problem> problems) {
-    std::string out;
-    for (std::size_t index = 0; index < problems.size() && index < 5; ++index) {
-        const mlibs::json::Problem& problem = problems[index];
-        if (!out.empty()) out += "; ";
-        out += std::format("{}: {}", where_of(problem.at), problem.message);
-        if (!problem.hint.empty()) out += std::format(" — {}", problem.hint);
-    }
-    if (problems.size() > 5) out += std::format("; and {} more", problems.size() - 5);
-    return out;
-}
-
 [[nodiscard]] std::optional<std::int64_t> integer_of(const Json& value) {
     if (value.is_number_unsigned()) {
         const std::uint64_t wide = value.get<std::uint64_t>();
@@ -429,6 +395,7 @@ void Lab::install(Built built, Texts texts) {
     entries_ = std::move(built.entries);
     texts_ = std::move(texts);
     texts_["scene.json"] = scene_text();
+    sheet_.reset();
     scene_changed_ = false;
     world_.field->watch(this);
 

@@ -71,7 +71,7 @@ export default defineOps({
       summary: "One law by its name: replaced where it stands, added after the last when it is new, or removed. A law reads properties and never a material's name (refused otherwise). Answers as lab.edit",
       params: [
         { name: "name", type: "string", doc: "the law's name" },
-        { name: "law", type: "json", doc: "the law without its name: {when, add | take | set | raise | become, event?, flag?} or {transfer, by | shift}", optional: true },
+        { name: "law", type: "json", doc: "the law without its name: {when, add | take | set | raise | become, event?, flag?} or {transfer, by | shift}; a member null is left out", optional: true },
         { name: "remove", type: "boolean", doc: "the law taken away", optional: true },
         intent,
       ],

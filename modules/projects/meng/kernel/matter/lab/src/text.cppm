@@ -4,6 +4,7 @@ module meng.matter.lab:text;
 import std;
 import nlohmann.json;
 import meng.agent;
+import mlibs.json;
 
 namespace meng::matter::lab {
 
@@ -17,6 +18,11 @@ using meng::agent::json_text;  // a string as JSON
 // A value a row a line: its members (or elements) each on a line, those of them that hold rows broken again,
 // down to `depth` levels; ends in a newline.
 [[nodiscard]] std::string rows_text(const Json& value, int depth);
+
+// Where a problem of a composed snapshot is, in the sources: "/matter/materials/wood/ignition" →
+// "materials/wood.json /ignition"; and the first few problems said so, a `;` between.
+[[nodiscard]] std::string where_of(std::string_view pointer);
+[[nodiscard]] std::string problems_text(std::span<const mlibs::json::Problem> problems);
 
 // What a path is a source of.
 enum class Source : std::uint8_t { none, material, laws, channels, columns, look, scene };

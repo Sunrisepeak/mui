@@ -37,8 +37,9 @@ struct Origin {
 // An asset's description: what `asset@1` holds.
 struct Description {
     std::string id;
-    std::string kind;    // image, font, drawing, animation, scene
-    std::string format;  // its working form: image/png, font/otf, font/ttf, image/svg+xml, video/lottie+json, model/gltf-binary, model/gltf+json
+    std::string kind;    // image, font, drawing, animation, scene, sound
+    std::string format;  // its working form: image/png, font/otf, font/ttf, image/svg+xml, video/lottie+json, model/gltf-binary, model/gltf+json,
+                         // audio/wav
     std::string hash;    // "sha256:<hex>" of the block
     std::uint64_t bytes = 0;
     std::string label;   // a line a person reads ("" its id)
@@ -119,13 +120,16 @@ public:
 
     // The design's facets.
     [[nodiscard]] meng::agent::Facets facets() const noexcept override {
-        return {.sources = true, .operations = true, .structure = true, .properties = true, .preview = true, .assets = true};
+        return {.sources = true, .operations = true, .structure = true, .properties = true, .preview = true, .time = true, .assets = true};
     }
     [[nodiscard]] meng::agent::Sources* sources() noexcept override { return this; }
     [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
     [[nodiscard]] std::vector<std::string> formats() const override;
+    // A sound's time (`at` its id): its length, its beats and onsets as markers; a still's none; the project's (`at`
+    // empty) as long as its longest.
+    [[nodiscard]] std::expected<meng::agent::DesignTime, std::string> time(std::string_view at) override;
     // An asset's picture (`asset` its id, or `at`), RGBA8: an image at its own size, a drawing and an animation (at
     // `time`; 0: half way) at theirs times the scale, a scene 256 pixels a side times the scale.
     [[nodiscard]] std::expected<meng::agent::Picture, std::string> preview(const meng::agent::PreviewAsk& ask) override;
@@ -165,5 +169,9 @@ namespace mstudio::assets {
 // bytes are none of them — and the picture of one kept, at a moment (an animation; 0: half way) and a scale.
 [[nodiscard]] std::optional<std::expected<Imported, std::string>> import_owned(std::string_view bytes);
 [[nodiscard]] std::expected<meng::agent::Picture, std::string> owned_picture(const Description& description, std::string_view block, double time, double scale);
+// Sound (media.cpp): a WAV file imported — none when the bytes are no WAV — and an asset's time with its beats and
+// onsets as markers.
+[[nodiscard]] std::optional<std::expected<Imported, std::string>> import_media(std::string_view bytes);
+[[nodiscard]] std::expected<meng::agent::DesignTime, std::string> media_time(const Description& description);
 
 }  // namespace mstudio::assets

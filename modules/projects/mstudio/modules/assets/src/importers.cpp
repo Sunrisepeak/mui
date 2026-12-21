@@ -140,10 +140,11 @@ std::expected<Imported, std::string> import_unchecked(std::string_view bytes, st
                         .facts = std::format(R"({{"width":{},"height":{}}})", image->width, image->height), .importer = "mstudio.image@1"};
     }
     if (auto owned = import_owned(bytes)) return std::move(*owned);
+    if (auto media = import_media(bytes)) return std::move(*media);
     const std::uint32_t version = big32(bytes, 0);
     if (version != 0x00010000 && version != 0x4f54544f && version != 0x74727565)
-        return std::unexpected(std::string(
-            "not a file imported here: an image (PNG, WebP, JPEG), an OpenType font (.otf, .ttf), an SVG drawing, a Lottie animation (.json) or a glTF scene (.glb, .gltf)"));
+        return std::unexpected(std::string("not a file imported here: an image (PNG, WebP, JPEG), an OpenType font (.otf, .ttf), an SVG drawing, a Lottie animation "
+                                           "(.json), a glTF scene (.glb, .gltf) or a sound (.wav); other sound files go through a conversion to WAV first"));
     auto names = font_names(bytes);
     if (!names) return std::unexpected(std::format("the font does not read: {}", names.error()));
     const auto named = [&](int id) { return names->contains(id) ? names->at(id) : std::string(); };

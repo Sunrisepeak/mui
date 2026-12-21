@@ -207,4 +207,19 @@ static UTest determinism{
             // GCC 16 and LLVM 23 on x86-64, and wasm32 under node, alike.
             expect(eq(first, std::uint64_t{0xb15a416dbeb8cac0}));
         };
+
+        "a WAV file written and read back: 16-bit to the nearest level, 32-bit float exactly, every channel kept"_test = [] {
+            const std::vector<float> stereo{0.0f, 0.5f, -0.25f, 1.0f, 0.75f, -1.0f};
+            const auto floats = sound::read_wav(sound::write_wav(stereo, 48000, 2, true));
+            expect(fatal(floats.has_value())) << (floats ? "" : floats.error());
+            expect(floats->samples == stereo && floats->rate == 48000 && floats->channels == 2);
+            expect(eq(floats->audio().frames(), std::size_t{3}));
+            const auto shorts = sound::read_wav(sound::write_wav(stereo, 44100, 2));
+            expect(fatal(shorts.has_value()));
+            bool near = shorts->samples.size() == stereo.size();
+            for (std::size_t index = 0; near && index < stereo.size(); ++index) near = std::abs(shorts->samples[index] - stereo[index]) <= 1.0f / 32767.0f;
+            expect(near) << "within one level of 16 bits";
+            const std::array<std::byte, 4> not_wav{std::byte{'R'}, std::byte{'I'}, std::byte{'F'}, std::byte{'X'}};
+            expect(!sound::read_wav(not_wav).has_value());
+        };
     }};

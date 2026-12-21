@@ -11,6 +11,14 @@ namespace mlibs::signal {
     [[nodiscard]] std::size_t frames() const noexcept;
     [[nodiscard]] double seconds() const noexcept;
   };
+  struct Pcm {
+    std::vector<float> samples;
+    std::int32_t rate = 0;
+    int channels = 1;
+    [[nodiscard]] Audio audio() const noexcept;
+  };
+  [[nodiscard]] std::expected<Pcm, std::string> read_wav(std::span<const std::byte> file);
+  [[nodiscard]] std::vector<std::byte> write_wav(std::span<const float> interleaved, std::int32_t rate, int channels, bool float32 = false);
   struct Envelope {
     double rate = 0;
     double start = 0;

@@ -1,5 +1,6 @@
 // mlibs.signal — what a sound says over time: when its notes start (onsets), its beat and tempo,
-// how loud it is (ITU-R BS.1770); and the Fourier transforms under them (pocketfft).
+// how loud it is (ITU-R BS.1770); the Fourier transforms under them (pocketfft); and WAV files,
+// the samples read in and written out.
 //
 //     const mlibs::signal::Audio audio{samples, 44100, 2};      // interleaved, any rate
 //     const auto heard = mlibs::signal::analyze(audio);
@@ -53,6 +54,19 @@ struct Audio {
         return rate > 0 ? static_cast<double>(frames()) / rate : 0;
     }
 };
+
+// Samples as a WAV file holds them: interleaved, every channel kept.
+struct Pcm {
+    std::vector<float> samples;
+    std::int32_t rate = 0;
+    int channels = 1;
+    [[nodiscard]] Audio audio() const noexcept { return {samples, static_cast<double>(rate), channels}; }
+};
+// A WAV file's samples: 8-, 16-, 24-bit PCM or 32-bit float (WAVE_FORMAT_EXTENSIBLE too), each channel kept, in
+// −1…1. Error: what is wrong, where.
+[[nodiscard]] std::expected<Pcm, std::string> read_wav(std::span<const std::byte> file);
+// Interleaved samples as a WAV file: 16-bit PCM (clipped, rounded to the nearest level) or 32-bit float.
+[[nodiscard]] std::vector<std::byte> write_wav(std::span<const float> interleaved, std::int32_t rate, int channels, bool float32 = false);
 
 // A quantity over time: values[k] at start + k / rate seconds.
 struct Envelope {

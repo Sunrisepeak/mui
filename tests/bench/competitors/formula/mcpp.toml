@@ -16,6 +16,10 @@ maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint
 separate = "product: a competitor benchmark whose dependencies (formulas, HarfBuzz, a math font) the Web's benchmarks do not take"
 kind = "tool"
 
+# The corpus's pictures beside MathJax's (src/corpus.cppm): the program prints and draws them, its test holds them.
+[targets.showcase-bench-formula]
+kind = "lib"
+
 [targets.omui-bench-formula]
 kind = "bin"
 main = "src/formula.cpp"
@@ -27,10 +31,16 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 mcpplibs.cmdline = "0.7.0"
 sunrisepeak.hanim = { path = "../../../../modules/projects/hanim" }
 "sunrisepeak.hanim.math" = { path = "../../../../modules/projects/hanim/modules/math" }
-"sunrisepeak.hanim.visual" = { path = "../../../../modules/projects/hanim/modules/visual" }  # hanim.render.vector
+"sunrisepeak.hanim.visual" = { path = "../../../../modules/projects/hanim/modules/visual", features = ["svg"] }  # hanim.render.vector; hanim.svg draws MathJax's pictures
 mrender.vector = { path = "../../../../modules/projects/mrender/vector" }
 mrender.raster = { path = "../../../../modules/projects/mrender/raster" }
 mlibs.geom = { path = "../../../../modules/base/geom" }
+mlibs.image = { path = "../../../../modules/base/image" }
+mlibs.json = { path = "../../../../modules/base/json" }
+mlibs.svg = { path = "../../../../modules/base/svg" }
 mlibs.text = { path = "../../../../modules/content/text", features = ["math"] }
 "mlibs.text.harfbuzz" = { path = "../../../../modules/content/text/harfbuzz" }
 "mlibs.text.fonts.math" = { path = "../../../../modules/content/text/fonts/math" }
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.6"

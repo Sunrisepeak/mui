@@ -480,6 +480,19 @@ std::expected<std::vector<meng::agent::DesignProperty>, std::string> Assets::pro
 
 std::vector<std::string> Assets::formats() const { return {std::string(meng::agent::rgba8)}; }
 
+std::expected<meng::agent::DesignTime, std::string> Assets::time(std::string_view at) {
+    // The project's: as long as its longest sound or video.
+    if (at.empty()) {
+        meng::agent::DesignTime whole{.duration = 0, .rate = 60, .markers = {}, .spans = {}};
+        for (const Description& one : list())
+            if (auto timed = media_time(one)) whole.duration = std::max(whole.duration, timed->duration);
+        return whole;
+    }
+    const auto found = impl_->find(at);
+    if (!found) return std::unexpected(std::format("no asset `{}` (ask `tree`)", at));
+    return media_time(*found);
+}
+
 std::expected<std::vector<meng::agent::DesignAsset>, std::string> Assets::assets() {
     const std::vector<Description> all = list();
     std::vector<meng::agent::DesignAsset> out;

@@ -3,6 +3,7 @@ module meng.audio;
 import std;
 import mlibs.hash;
 import mlibs.math;
+import mlibs.signal;
 import mlibs.trace;
 import :dsp;
 
@@ -516,85 +517,23 @@ float peak(std::span<const float> samples) noexcept {
 }
 
 std::expected<Recording, std::string> read_wav(std::span<const std::byte> file) {
-    auto u = [&](std::size_t at, int bytes) {
-        std::uint32_t v = 0;
-        for (int b = 0; b < bytes; ++b) v |= static_cast<std::uint32_t>(file[at + static_cast<std::size_t>(b)]) << (8 * b);
-        return v;
-    };
-    auto is = [&](std::size_t at, std::string_view tag) {
-        if (at + 4 > file.size()) return false;
-        for (std::size_t i = 0; i < 4; ++i)
-            if (static_cast<char>(file[at + i]) != tag[i]) return false;
-        return true;
-    };
-    if (!is(0, "RIFF") || !is(8, "WAVE")) return std::unexpected(std::string("not a WAV file (no RIFF/WAVE header)"));
-    std::uint32_t format = 0, channels = 0, rate = 0, bits = 0;
-    std::span<const std::byte> data;
-    for (std::size_t at = 12; at + 8 <= file.size();) {  // the chunks: fmt and data, the rest passed over
-        const std::size_t size = u(at + 4, 4), body = at + 8;
-        if (body + size > file.size()) return std::unexpected(std::format("a chunk runs past the file's end (at byte {})", at));
-        if (is(at, "fmt ") && size >= 16) {
-            format = u(body, 2), channels = u(body + 2, 2), rate = u(body + 4, 4), bits = u(body + 14, 2);
-            if (format == 0xfffe && size >= 26) format = u(body + 24, 2);  // extensible: its sub-format's first two bytes
-        } else if (is(at, "data")) {
-            data = file.subspan(body, size);
-        }
-        at = body + size + (size & 1);
-    }
-    if (channels == 0 || rate == 0) return std::unexpected(std::string("no fmt chunk"));
-    if (!((format == 1 && (bits == 8 || bits == 16 || bits == 24)) || (format == 3 && bits == 32)))
-        return std::unexpected(std::format("format {} at {} bits: 8-, 16-, 24-bit PCM or 32-bit float is read", format, bits));
-    const std::size_t width = bits / 8, frame = width * channels, frames = data.size() / frame;
-    Recording r;
-    r.rate = static_cast<std::int32_t>(rate);
-    r.samples.resize(frames);
-    const std::size_t base = static_cast<std::size_t>(data.data() - file.data());
-    for (std::size_t i = 0; i < frames; ++i) {
+    // mlibs.signal reads the file; a recording is its channels mixed down to one.
+    auto read = mlibs::signal::read_wav(file);
+    if (!read) return std::unexpected(read.error());
+    const auto channels = static_cast<std::size_t>(std::max(1, read->channels));
+    Recording recording;
+    recording.rate = read->rate;
+    recording.samples.resize(read->samples.size() / channels);
+    for (std::size_t frame = 0; frame < recording.samples.size(); ++frame) {
         double sum = 0;
-        for (std::size_t c = 0; c < channels; ++c) {
-            const std::size_t at = base + i * frame + c * width;
-            if (format == 3) sum += std::bit_cast<float>(u(at, 4));
-            else if (bits == 8) sum += (static_cast<double>(u(at, 1)) - 128) / 128;
-            else if (bits == 16) sum += static_cast<std::int16_t>(u(at, 2)) / 32768.0;
-            else sum += static_cast<double>(static_cast<std::int32_t>(u(at, 3) << 8) >> 8) / 8388608.0;
-        }
-        r.samples[i] = static_cast<float>(sum / channels);
+        for (std::size_t channel = 0; channel < channels; ++channel) sum += read->samples[frame * channels + channel];
+        recording.samples[frame] = static_cast<float>(sum / static_cast<double>(channels));
     }
-    return r;
+    return recording;
 }
 
 std::vector<std::byte> wav(std::span<const float> interleaved, std::int32_t rate, bool float32, std::int32_t channels) {
-    std::vector<std::byte> out;
-    auto put = [&](std::uint32_t v, int bytes) {
-        for (int b = 0; b < bytes; ++b) out.push_back(static_cast<std::byte>((v >> (8 * b)) & 0xff));
-    };
-    auto tag = [&](std::string_view s) {
-        for (const char c : s) out.push_back(static_cast<std::byte>(c));
-    };
-    const std::uint32_t bytes_per = float32 ? 4 : 2, data = static_cast<std::uint32_t>(interleaved.size()) * bytes_per;
-    tag("RIFF");
-    put(36 + data, 4);
-    tag("WAVE");
-    tag("fmt ");
-    put(16, 4);
-    const auto n = static_cast<std::uint32_t>(std::max(1, channels));
-    put(float32 ? 3 : 1, 2);  // IEEE float, or PCM
-    put(n, 2);
-    put(static_cast<std::uint32_t>(rate), 4);
-    put(static_cast<std::uint32_t>(rate) * n * bytes_per, 4);
-    put(n * bytes_per, 2);
-    put(bytes_per * 8, 2);
-    tag("data");
-    put(data, 4);
-    for (const float s : interleaved) {
-        if (float32) {
-            put(std::bit_cast<std::uint32_t>(s), 4);
-        } else {
-            const auto v = static_cast<std::int16_t>(std::lround(std::clamp(s, -1.0f, 1.0f) * 32767.0f));
-            put(static_cast<std::uint16_t>(v), 2);
-        }
-    }
-    return out;
+    return mlibs::signal::write_wav(interleaved, rate, channels, float32);
 }
 
 }  // namespace meng::audio

@@ -61,6 +61,7 @@ namespace mstudio::assets {
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
     [[nodiscard]] std::vector<std::string> formats() const override;
+    [[nodiscard]] std::expected<meng::agent::DesignTime, std::string> time(std::string_view at) override;
     [[nodiscard]] std::expected<meng::agent::Picture, std::string> preview(const meng::agent::PreviewAsk& ask) override;
     [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignAsset>, std::string> assets() override;

@@ -132,6 +132,19 @@
     },
     {
       "project": "hanim",
+      "id": "playback.formula-segments.median_ms",
+      "about": "ten formula animations (EV7), each one formula morphed into another over one second at 60 frames a second, 854 × 480, one CPU thread, each first formula as wide in both: x² + 1 → x³ + 1, a² + b² → c², a fraction's numerator grown, e^{iπ} + 1 → 0, a sum to its closed form, √x → x^{1/2}, (a + b)² expanded, an integral to its value, sin²θ + cos²θ → 1, f(x) = x² → f'(x) = 2x; hanim (mlibs.text, hanim.math's structural match, mrender) against Manim's Cairo renderer playing TransformMatchingTex; the median frame over all 600 (each segment's median beside it), setting the formulas apart",
+      "better": "lower",
+      "key": "formula-segments",
+      "field": "median_ms",
+      "ours": "hanim",
+      "competitors": [
+        "manim"
+      ],
+      "status": "measured"
+    },
+    {
+      "project": "hanim",
       "id": "machine.switch-1000.web.mean_ms",
       "about": "Rive's light switch (a boolean, two animation states, 200 ms linear transitions), 1000 of them, each turned over every 30th frame and advanced a 60 Hz frame, the light's place read: mean frame (hanim's machine in WebAssembly in node vs Rive's lite WebAssembly runtime in the same node)",
       "better": "lower",

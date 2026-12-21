@@ -55,12 +55,17 @@ std::expected<int, std::string> competitors(const fs::path& root, const Options&
         if (!done) return std::unexpected(done.error());
         return {};
     };
-    if (auto done = step("npm", {"install", "--silent", "--no-audit", "--no-fund"}, work); !done) return std::unexpected(done.error());
+    // The formula animations alone (`--key formula-morph`, which prints the ten segments' line too) need neither node's
+    // packages, the Lottie players nor the Web's builds: only Manim and the formula's package.
+    const bool formula_only = options.rounds > 0 && options.key == "formula-morph";
     const fs::path python = work / "py" / "bin" / "python";
-    if (!fs::exists(python))
-        if (auto done = step("python3", {"-m", "venv", mcpplibs::os::fs::utf8(work / "py")}); !done) return std::unexpected(done.error());
-    if (auto done = step(mcpplibs::os::fs::utf8(work / "py" / "bin" / "pip"), {"install", "--quiet", "-r", mcpplibs::os::fs::utf8(here / "py" / "requirements.txt")}); !done)
-        return std::unexpected(done.error());
+    if (!formula_only) {
+        if (auto done = step("npm", {"install", "--silent", "--no-audit", "--no-fund"}, work); !done) return std::unexpected(done.error());
+        if (!fs::exists(python))
+            if (auto done = step("python3", {"-m", "venv", mcpplibs::os::fs::utf8(work / "py")}); !done) return std::unexpected(done.error());
+        if (auto done = step(mcpplibs::os::fs::utf8(work / "py" / "bin" / "pip"), {"install", "--quiet", "-r", mcpplibs::os::fs::utf8(here / "py" / "requirements.txt")}); !done)
+            return std::unexpected(done.error());
+    }
 
     // Manim, for the formula animation: in an environment of its own (its wheels build against the system's Cairo
     // and Pango), and it sets formulas with the system's LaTeX and dvisvgm. Where either is missing the pair is left
@@ -76,6 +81,7 @@ std::expected<int, std::string> competitors(const fs::path& root, const Options&
     // Our side, release, natively and for the Web (within the machine's share, AGENTS §5): the products as mcpp reports them.
     std::map<std::string, std::string> program;
     for (const std::vector<std::string>& target : {std::vector<std::string>{}, std::vector<std::string>{"--target", "wasm32-emscripten"}}) {
+        if (formula_only) break;
         std::vector<std::string> args{"-p", "showcase.bench.competitors", "--profile", "release"};
         args.insert(args.end(), target.begin(), target.end());
         const auto built = run::build(root, std::move(args));
@@ -90,7 +96,8 @@ std::expected<int, std::string> competitors(const fs::path& root, const Options&
             if (artifact.kind == "bin") program[mcpplibs::os::fs::utf8(artifact.path.filename())] = mcpplibs::os::fs::utf8(artifact.path);
     for (const std::string_view name : {"omui-bench-motion", "omui-bench-vector", "omui-bench-markdown", "omui-bench-lottie", "omui-bench-formula", "omui-bench-machine",
                                         "omui-bench-motion.js", "omui-bench-markdown.js", "omui-bench-machine.js"})
-        if (!program.contains(std::string(name))) return std::unexpected(std::format("the build reported no {}", name));
+        if (!program.contains(std::string(name)) && !(formula_only && name != "omui-bench-formula"))
+            return std::unexpected(std::format("the build reported no {}", name));
     const fs::path corpus_path = work / "markdown.corpus.md";
     if (!(std::ofstream(corpus_path, std::ios::binary) << corpus(root))) return std::unexpected("the markdown corpus cannot be written");
     const std::string corpus_text = mcpplibs::os::fs::utf8(corpus_path), vector_dir = mcpplibs::os::fs::utf8(work / "vector"),
@@ -98,7 +105,7 @@ std::expected<int, std::string> competitors(const fs::path& root, const Options&
                       formula_dir = mcpplibs::os::fs::utf8(work / "formula"), formula_player = mcpplibs::os::fs::utf8(here / "py" / "formula.py"),
                       manim_text = mcpplibs::os::fs::utf8(manim_python),
                       // The machine's WebAssembly beside its program: the size it reports.
-                      machine_wasm = program["omui-bench-machine.js"].substr(0, program["omui-bench-machine.js"].size() - 3) + ".wasm",
+                      machine_wasm = formula_only ? std::string() : program["omui-bench-machine.js"].substr(0, program["omui-bench-machine.js"].size() - 3) + ".wasm",
                       python_text = mcpplibs::os::fs::utf8(python);
     const auto node = run::output(root, "node", {"--version"});
     std::cout << std::format("node {}, {} threads\n", node.value_or("?"), std::thread::hardware_concurrency()) << std::flush;
@@ -157,6 +164,7 @@ std::expected<int, std::string> competitors(const fs::path& root, const Options&
         {"lottie", "player", "lottie-200", python_text, {"-I", lottie_players, lottie_dir, "--runs", "3"}},
         {"mlibs.markdown-wasm", "", "markdown", "node", {program["omui-bench-markdown.js"], corpus_text, "--runs", "5", "--json"}},
         {"markdown-competitors", "name", "markdown", "node", {mcpplibs::os::fs::utf8(work / "markdown.mjs"), corpus_text, "--runs", "5"}},
+        // The formula animations: one key's side prints both lines (formula-morph, the ten formula-segments).
         {"hanim", "", "formula-morph", program["omui-bench-formula"], {"--out", formula_dir, "--runs", "3"}},
         // Rive's light switch, 1000 of them: hanim's machine natively and in node beside Rive's runtime in node.
         {"hanim-native", "", "switch-1000", program["omui-bench-machine"], {"--json"}},

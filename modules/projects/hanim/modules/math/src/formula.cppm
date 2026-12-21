@@ -98,4 +98,28 @@ struct Matched {
 [[nodiscard]] std::expected<Typeset, FormulaFailure> aligned(const Typeset& anchor, Typeset formula, std::string_view address = {},
                                                              std::string_view anchor_address = {});
 
+// A derivation (the plan 2026-12-21's HA9): steps of a formula, each set and aligned to the one before at a node —
+// by default each one's first relation of the same text, so equations stand at their `=` — and each turned into the
+// next by structure (`match`). What a transition moves on the stage (`moved`) is what changed: a term whose glyphs and
+// place on the stage are the same at both ends stands still — a matrix's other cells, a case's other branches, an
+// aligned block's other rows.
+struct DeriveOptions {
+    seconds hold{0.8};    // each step shown as it is
+    seconds change{1.0};  // from one step to the next
+    Ease    easing = ease::in_out_cubic;
+    std::string align;    // the node each step is aligned at (its address in both); empty: the first relation both have
+};
+struct Derivation {
+    std::vector<Typeset> steps;        // set, each aligned to the one before
+    std::vector<Matched> transitions;  // step i to step i + 1
+    // Per transition, by key: what moves or changes on the stage (kept or changed by structure, but not standing
+    // still), what appears and what goes.
+    std::vector<std::vector<std::string>> moved;
+};
+[[nodiscard]] std::expected<Derivation, FormulaFailure> derive(std::span<const std::string> steps, FormulaFont font, FormulaOptions options = {},
+                                                               DeriveOptions derive = {});
+// The derivation played: each step held, then morphed into the next by structure (anim::morph between the matched
+// objects, made in `registry`); the last held.
+[[nodiscard]] std::expected<Program, FormulaFailure> play(const Derivation& derivation, ObjectRegistry& registry, DeriveOptions options = {});
+
 }  // namespace hanim::math

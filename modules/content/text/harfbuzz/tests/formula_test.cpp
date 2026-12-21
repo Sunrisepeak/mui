@@ -1,9 +1,10 @@
-// Formulas set in Latin Modern Math and in STIX Two Math through this shaper, side by side with XeTeX and KaTeX on a
-// corpus of 278 (tests/data/formulas: corpus.txt, one formula a line; xetex.txt, xetex-stix.txt and katex.txt, their
-// measures; README.md says how they were made). XeTeX's: XeLaTeX (XeTeX 3.141592653-2.6-0.999995, TeX Live 2023) with amsmath and unicode-math in
+// Formulas set in Latin Modern Math and in STIX Two Math through this shaper, side by side with XeTeX, KaTeX and
+// MathJax on a corpus of 278 (tests/data/formulas: corpus.txt, one formula a line; xetex.txt, xetex-stix.txt, katex.txt
+// and mathjax.txt, their measures; README.md says how they were made). XeTeX's: XeLaTeX (XeTeX 3.141592653-2.6-0.999995, TeX Live 2023) with amsmath and unicode-math in
 // the same face, each formula's \hbox{$\displaystyle …$} width, height and depth — the same font and its MATH table,
 // so what differs is the layout. KaTeX's: 0.19.1, __renderToHTMLTree in display mode, its line's height and depth
-// (its own fonts, Computer Modern's metrics; KaTeX leaves widths to the browser). All in ems. And every formula laid
+// (its own fonts, Computer Modern's metrics; KaTeX leaves widths to the browser). MathJax's: 3.2.2's SVG output in
+// display mode, its width, height and depth (its TeX fonts). All in ems. And every formula laid
 // out twice to the same bytes.
 import std;
 import mlibs.text;
@@ -79,19 +80,21 @@ std::string through_mathml(const math::Formula& formula, const text::ShaperFace&
 // The corpus laid out in one face beside XeTeX's measures in that face (and KaTeX's, its own fonts): the distances, the
 // farthest formulas printed side by side.
 struct Beside {
-    Distance width, height, depth, katex;
-    std::size_t count = 0, katex_count = 0;
+    Distance width, height, depth, katex, mathjax;
+    std::size_t count = 0, katex_count = 0, mathjax_count = 0;
     struct Row {
         float off;
         std::size_t at;
         float ours[3], theirs[3];
     };
     std::vector<Row> rows;  // the farthest first
-    [[nodiscard]] double mean(const Distance& distance) const { return distance.sum / static_cast<double>(&distance == &katex ? katex_count : count); }
+    [[nodiscard]] double mean(const Distance& distance) const {
+        return distance.sum / static_cast<double>(&distance == &katex ? katex_count : &distance == &mathjax ? mathjax_count : count);
+    }
 };
 
 Beside beside_xetex(std::string_view name, const std::filesystem::path& font, std::string_view measures, const std::vector<std::string>& corpus,
-                    const std::vector<std::string>& katex) {
+                    const std::vector<std::string>& katex, const std::vector<std::string>& mathjax) {
     Beside out;
     text::FontCollection fonts{text::harfbuzz::shaper()};
     const auto face = fonts.add_file(font);
@@ -120,6 +123,10 @@ Beside beside_xetex(std::string_view name, const std::filesystem::path& font, st
             out.katex.add(std::max(std::abs(first->ascent - js[0]), std::abs(first->descent - js[1])), latex);
             ++out.katex_count;
         }
+        if (const auto mj = numbers(mathjax[at], 1); mj.size() == 3) {
+            out.mathjax.add(std::max({std::abs(first->width - mj[0]), std::abs(first->ascent - mj[1]), std::abs(first->descent - mj[2])}), latex);
+            ++out.mathjax_count;
+        }
     }
     out.count = corpus.size();
     std::ranges::sort(out.rows, std::greater{}, &Beside::Row::off);
@@ -133,7 +140,10 @@ Beside beside_xetex(std::string_view name, const std::filesystem::path& font, st
                  out.count, out.mean(out.width), out.width.worst, out.mean(out.height), out.height.worst, out.mean(out.depth), out.depth.worst);
     std::println("{}: from KaTeX ({} formulas), mean / worst of height and depth (em): {:.4f} / {:.4f}", name, out.katex_count, out.mean(out.katex),
                  out.katex.worst);
-    std::println("{}: worst: width `{}`, height `{}`, depth `{}`, KaTeX `{}`", name, out.width.where, out.height.where, out.depth.where, out.katex.where);
+    std::println("{}: from MathJax ({} formulas), mean / worst of width, height and depth (em): {:.4f} / {:.4f}", name, out.mathjax_count,
+                 out.mean(out.mathjax), out.mathjax.worst);
+    std::println("{}: worst: width `{}`, height `{}`, depth `{}`, KaTeX `{}`, MathJax `{}`", name, out.width.where, out.height.where, out.depth.where,
+                 out.katex.where, out.mathjax.where);
     return out;
 }
 
@@ -142,12 +152,12 @@ Beside beside_xetex(std::string_view name, const std::filesystem::path& font, st
 UTest cases{"text.harfbuzz.formula", [] {
     const auto data = here() / "data" / "formulas";
     const auto fonts = here().parent_path().parent_path() / "fonts";
-    const auto corpus = lines_of(data / "corpus.txt"), katex = lines_of(data / "katex.txt");
+    const auto corpus = lines_of(data / "corpus.txt"), katex = lines_of(data / "katex.txt"), mathjax = lines_of(data / "mathjax.txt");
 
     "the corpus laid out twice to the same bytes; its widths, heights and depths beside XeTeX's and KaTeX's"_test = [&] {
         if (corpus.empty()) skip("tests/data is not reachable here (no host file system: the Web)");
-        expect(fatal(corpus.size() >= 200 && katex.size() == corpus.size())) << "the corpus and its measures";
-        const auto beside = beside_xetex("Latin Modern Math", fonts / "math" / "latinmodern-math.otf", "xetex.txt", corpus, katex);
+        expect(fatal(corpus.size() >= 200 && katex.size() == corpus.size() && mathjax.size() == corpus.size())) << "the corpus and its measures";
+        const auto beside = beside_xetex("Latin Modern Math", fonts / "math" / "latinmodern-math.otf", "xetex.txt", corpus, katex, mathjax);
         // The bar (the completion plan's ML3): from XeTeX, a mean of 0.02 em at most and a worst of 0.05 em, in each of
         // width, height and depth. One formula is set apart, by name: XeTeX gives a horizontal glyph assembly the
         // height of its last part, so the box of \overleftarrow (whose arrowhead is the first part) stops 0.08 em under
@@ -162,6 +172,7 @@ UTest cases{"text.harfbuzz.formula", [] {
         expect(beside.mean(beside.width) <= 0.0004 && beside.width.worst <= 0.0196) << "width";
         expect(beside.mean(beside.height) <= 0.0005 && beside.mean(beside.depth) <= 0.0004 && beside.depth.worst <= 0.0361) << "height and depth";
         expect(beside.mean(beside.katex) <= 0.0444) << "KaTeX's, its own fonts' metrics";
+        expect(beside.mean(beside.mathjax) <= 0.1540) << "MathJax's, its own fonts' metrics and spacing";
     };
 
     // The second face (the completion plan's ML20): STIX Two Math, a Times-like face whose MATH table differs from
@@ -169,7 +180,7 @@ UTest cases{"text.harfbuzz.formula", [] {
     // has cut-in kerns (MathKernInfo); XeTeX measured in the same face (xetex-stix.txt), the same bar.
     "the same corpus in STIX Two Math beside XeTeX in that face"_test = [&] {
         if (corpus.empty()) skip("tests/data is not reachable here (no host file system: the Web)");
-        const auto beside = beside_xetex("STIX Two Math", fonts / "stix" / "STIXTwoMath-Regular.ttf", "xetex-stix.txt", corpus, katex);
+        const auto beside = beside_xetex("STIX Two Math", fonts / "stix" / "STIXTwoMath-Regular.ttf", "xetex-stix.txt", corpus, katex, mathjax);
         expect(beside.mean(beside.width) <= 0.02 && beside.mean(beside.height) <= 0.02 && beside.mean(beside.depth) <= 0.02) << "the means";
         for (const auto& row : beside.rows) {
             if (row.off <= 0.05f) break;

@@ -103,4 +103,17 @@ namespace hanim::math {
   };
   [[nodiscard]] std::expected<Matched, FormulaFailure> match(const Typeset& from, const Typeset& to);
   [[nodiscard]] std::expected<Typeset, FormulaFailure> aligned(const Typeset& anchor, Typeset formula, std::string_view address = {…}, std::string_view anchor_address = {…});
+  struct DeriveOptions {
+    seconds hold{…};
+    seconds change{…};
+    Ease easing = ease::in_out_cubic;
+    std::string align;
+  };
+  struct Derivation {
+    std::vector<Typeset> steps;
+    std::vector<Matched> transitions;
+    std::vector<std::vector<std::string>> moved;
+  };
+  [[nodiscard]] std::expected<Derivation, FormulaFailure> derive(std::span<const std::string> steps, FormulaFont font, FormulaOptions options = {…}, DeriveOptions derive = {…});
+  [[nodiscard]] std::expected<Program, FormulaFailure> play(const Derivation& derivation, ObjectRegistry& registry, DeriveOptions options = {…});
 }

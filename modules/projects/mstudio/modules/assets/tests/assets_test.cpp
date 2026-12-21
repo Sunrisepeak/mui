@@ -14,6 +14,7 @@ import mlibs.base64;
 import mlibs.image;
 import mlibs.json;
 import mlibs.text;
+import mlibs.signal;
 import mstudio.assets;
 import openas;
 
@@ -370,6 +371,43 @@ static UTest cases{"mstudio.assets", [] {
         expect(say(session, R"({"op":"asset.derive","id":"logo","platform":"mobile"})").data.contains(R"("cached":true)")) << "the size before: found again";
         expect(say(session, R"({"op":"asset.derive","id":"logo","platform":"web"})").data.contains(R"("cached":true)")) << "the Web's inputs did not change";
         expect(!say(session, R"({"op":"asset.derive","id":"logo","platform":"tv"})").done);
+    };
+
+    "AS4: a sound imported, its beats and onsets in its facts and as markers of its time; the same file one block"_test = [] {
+        const auto where = project();
+        // A click every half second for eight seconds (a 120 bpm pulse), stereo, as a WAV file.
+        constexpr std::int32_t rate = 48000;
+        std::vector<float> interleaved(static_cast<std::size_t>(rate) * 8 * 2, 0.0f);
+        for (int click = 0; click < 16; ++click)
+            for (int at = 0; at < rate / 100; ++at) {
+                const float value = 0.8f * std::exp(-at / 80.0f) * std::sin(2.0f * std::numbers::pi_v<float> * 1000.0f * static_cast<float>(at) / rate);
+                const std::size_t sample = static_cast<std::size_t>(click) * rate / 2 + static_cast<std::size_t>(at);
+                interleaved[sample * 2] = interleaved[sample * 2 + 1] = value;
+            }
+        const std::vector<std::byte> clicks = mlibs::signal::write_wav(interleaved, rate, 2);
+        const std::string_view wav(reinterpret_cast<const char*>(clicks.data()), clicks.size());
+        (void)mcpplibs::os::fs::write_atomic(where / "art" / "clicks.wav", wav);
+        (void)mcpplibs::os::fs::write_atomic(where / "art" / "clicks-again.wav", wav);
+        assets::Assets kept(where);
+        agent::SubjectSession session({&kept});
+        for (const std::string_view name : {"clicks.wav", "clicks-again.wav", "logo.png"})
+            expect(say(session, std::format(R"({{"op":"asset.import","file":"art/{}","license":"CC0-1.0"}})", name)).done) << name;
+        const auto clicked = kept.find("clicks"), again = kept.find("clicks-again");
+        expect(fatal(clicked && again));
+        expect(clicked->kind == "sound" && clicked->format == "audio/wav" && clicked->origin.importer == "mstudio.sound@1");
+        expect(again->hash == clicked->hash) << "the same file, the same block";
+        const auto facts = mlibs::json::Document::parse(clicked->facts, "facts");
+        expect(fatal(facts.has_value()));
+        const double bpm = facts->root()["tempo"]["bpm"].number().value_or(0);
+        expect(bpm > 115 && bpm < 125) << clicked->facts;
+        const auto onsets = facts->root()["onsets"].items();
+        expect(onsets.size() >= 14u && onsets.size() <= 18u) << clicked->facts;
+        expect(!facts->root()["beats"].items().empty() && facts->root()["duration"].number() == 8.0);
+        // Its time: the length, its beats and onsets as markers a timeline shows.
+        const Said time = say(session, R"({"op":"time","subject":"asset","at":"clicks"})");
+        expect(time.done && time.data.contains(R"("name":"beat 1")") && time.data.contains(R"("name":"onset 1")")) << time.data;
+        const Said still = say(session, R"({"op":"time","subject":"asset","at":"logo"})");
+        expect(still.done && still.data.contains(R"("duration":0)") && !still.data.contains(R"("name":)")) << "an image is still: " << still.data;
     };
 
     "where an asset is named: the project's texts that refer to it"_test = [] {

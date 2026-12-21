@@ -15,7 +15,8 @@
 | hanim | motion.gpu.morph-1m.ms | hanim-gpu 1.0474 | hanim-cpu 7.28436 | 8.12× [6.94, 12.83] | ahead |
 | hanim | motion.gpu.morph-1m-read.ms | hanim-gpu-read 4.96471 | hanim-cpu 7.28436 | 1.71× [1.43, 2.47] | ahead |
 | hanim | playback.lottie-200.median_ms | hanim 0.628 | thorvg 0.91 | 1.45× [1.43, 1.45] | ahead |
-| hanim | playback.formula-morph.median_ms | hanim 0.114 | manim 0.948 | 13.33× [8.24, 13.62] | ahead |
+| hanim | playback.formula-morph.median_ms | hanim 0.066 | manim 0.947 | 13.65× [10.30, 14.48] | far_ahead |
+| hanim | playback.formula-segments.median_ms | hanim 0.086 | manim 1.195 | 14.73× [12.78, 16.13] | far_ahead |
 | hanim | machine.switch-1000.web.mean_ms | hanim-wasm 0.055 | rive 0.73464 | 13.04× [9.72, 13.55] | ahead |
 | hanim | machine.switch-1000.web.p95_ms | hanim-wasm 0.0863 | rive 1.03217 | 11.36× [9.20, 11.66] | ahead |
 | hanim | machine.switch-1000.web.runtime_bytes | hanim-wasm 851233 | rive 939774 | 1.10× [1.10, 1.10] | par |

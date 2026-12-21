@@ -1,6 +1,6 @@
 # mlibs.signal
 
-What a sound says over time, for every program of the repository: when its notes start (onsets), its beat and tempo, how loud it is (ITU-R BS.1770), and the Fourier transforms under them. A timeline's markers and a game's response to its music read the same analysis. Every result is a function of the samples alone, with the same bits on every platform: the transforms are pocketfft's (mwrap's collection, its twiddles exact everywhere, built without contraction), the elementary functions `mlibs::math::det`'s, and nothing here contracts floating point.
+What a sound says over time, for every program of the repository: when its notes start (onsets), its beat and tempo, how loud it is (ITU-R BS.1770), and the Fourier transforms under them; and WAV files, the samples read in (8-, 16-, 24-bit PCM, 32-bit float, every channel kept) and written out (`read_wav`, `write_wav`: meng.audio's recordings and Meng Studio's sound imports read with the one reader). A timeline's markers and a game's response to its music read the same analysis. Every result is a function of the samples alone, with the same bits on every platform: the transforms are pocketfft's (mwrap's collection, its twiddles exact everywhere, built without contraction), the elementary functions `mlibs::math::det`'s, and nothing here contracts floating point.
 
 ```cpp
 import mlibs.signal;

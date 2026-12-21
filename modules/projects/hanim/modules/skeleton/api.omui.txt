@@ -123,7 +123,7 @@ namespace hanim::skeleton {
     float weight = 0;
   };
   struct Choice {
-    static constexpr std::size_t most = 8;
+    static constexpr std::size_t most = 24;
     std::array<Playing, most> playing{…};
     std::uint32_t count = 0;
     void push(const Playing& item) noexcept;
@@ -155,11 +155,38 @@ namespace hanim::skeleton {
     void save(Image& image) const;
     [[nodiscard]] bool restore(Reading& reading);
   };
+  struct BlendSpace {
+    struct Sample {
+      std::uint32_t clip = 0;
+      mlibs::math::Vec2 at{…};
+      float speed = 1;
+    };
+    std::string name;
+    std::vector<Sample> samples;
+    std::uint32_t across = 0;
+    std::optional<std::uint32_t> along;
+    std::vector<std::string> sync;
+    float settle = 0.1f;
+  };
+  class Space {
+    [[nodiscard]] static std::expected<Space, Error> make(const BlendSpace& space, const Rig& rig);
+    struct Shares {
+      std::array<std::uint32_t, 3> samples{…};
+      std::array<float, 3> weights{…};
+      std::uint32_t count = 0;
+    };
+    [[nodiscard]] Shares at(mlibs::math::Vec2 place) const noexcept;
+    [[nodiscard]] double round() const noexcept;
+    [[nodiscard]] double advanced(double phase, const Shares& shares, double seconds) const noexcept;
+    [[nodiscard]] double seconds(std::uint32_t sample, double phase) const noexcept;
+    [[nodiscard]] double duration(std::uint32_t sample) const noexcept;
+  };
   struct State {
     std::string name;
     std::uint32_t clip = 0;
     float speed = 1;
     bool loop = true;
+    std::optional<std::uint32_t> space;
   };
   struct Condition {
     enum class Kind : std::uint8_t { above, below, trigger, ended } kind = Kind::above;
@@ -179,6 +206,7 @@ namespace hanim::skeleton {
     std::vector<Transition> transitions;
     std::vector<std::string> parameters;
     std::uint32_t initial = 0;
+    std::vector<BlendSpace> spaces;
     [[nodiscard]] std::expected<void, Error> check(const Rig& rig) const;
     [[nodiscard]] std::optional<std::uint32_t> state(std::string_view name) const noexcept;
     [[nodiscard]] std::optional<std::uint32_t> parameter(std::string_view name) const noexcept;
@@ -186,6 +214,7 @@ namespace hanim::skeleton {
   struct Compiled;
   [[nodiscard]] std::expected<std::shared_ptr<const Compiled>, Error> compile(const Machine& machine, const Rig& rig);
   class MachineStage {
+    static constexpr std::size_t sources = 8;
     MachineStage(std::shared_ptr<const Machine> machine, std::shared_ptr<const Compiled> compiled);
     void advance(const Rig& rig, float seconds, Choice& choice);
     void save(Image& image) const;

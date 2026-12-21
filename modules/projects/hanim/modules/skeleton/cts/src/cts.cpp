@@ -159,16 +159,38 @@ std::shared_ptr<Machine> machine(const Rig& rig) {
     return made;
 }
 
-Crowd crowd(std::size_t characters, unsigned workers) {
-    static const std::shared_ptr<const Rig> shared_rig = rig();
-    static const std::shared_ptr<const Machine> shared_machine = machine(*shared_rig);
-    Crowd made(shared_rig, shared_machine, 1.0f / 60, workers);
+std::shared_ptr<Machine> strides(const Rig& rig) {
+    auto made = std::make_shared<Machine>();
+    made->states = {{.name = "move", .space = 0}};
+    made->parameters = {"speed"};
+    made->spaces = {{.name = "strides",
+                     .samples = {{.clip = *rig.clip("idle"), .at = {0, 0}}, {.clip = *rig.clip("walk"), .at = {1.4f, 0}}, {.clip = *rig.clip("run"), .at = {4.0f, 0}}},
+                     .sync = {"foot_l_down", "foot_r_down"}}};
+    return made;
+}
+
+namespace {
+Crowd rows(const std::shared_ptr<const Rig>& rig, const std::shared_ptr<const Machine>& machine, std::size_t characters, unsigned workers) {
+    Crowd made(rig, machine, 1.0f / 60, workers);
     for (std::size_t index = 0; index < characters; ++index) {
         const auto row = static_cast<float>(index / 4), column = static_cast<float>(index % 4);
         const std::uint32_t added = made.add({.moved = {column * 2.0f, 0, row * 3.0f}});
         (void)made.characters()[added].stage.set("speed", static_cast<float>(index % 3) * 1.6f);
     }
     return made;
+}
+}  // namespace
+
+Crowd crowd(std::size_t characters, unsigned workers) {
+    static const std::shared_ptr<const Rig> shared_rig = rig();
+    static const std::shared_ptr<const Machine> shared_machine = machine(*shared_rig);
+    return rows(shared_rig, shared_machine, characters, workers);
+}
+
+Crowd striders(std::size_t characters, unsigned workers) {
+    static const std::shared_ptr<const Rig> shared_rig = rig();
+    static const std::shared_ptr<const Machine> shared_machine = strides(*shared_rig);
+    return rows(shared_rig, shared_machine, characters, workers);
 }
 
 void Family::disturb(State& state) const {

@@ -34,6 +34,11 @@ points gathered where it bends, broken where it is not finite or jumps (a pole,
 a gap, a step). Double precision in a fixed order: the same points everywhere
 (hanim.math's graphs).
 
+`Delaunay` (`:delaunay`) joins points scattered over the plane by triangles and gives
+a place among them as shares of the points about it: what is known at the points read
+between them. The shares add to 1 and change without a jump; outside, the nearest place
+on the points' edge; the points of one line are joined one after another.
+
 `:edit` edits a path as a drawing program does (Meng Studio's vector tools, ED9). `anchors` reads each anchor with its
 in and out handles and its kind (corner, smooth, symmetric); a quadratic is read as its cubic, and a closed contour's
 return to its start is counted once. `move_anchor` moves an anchor with its handles. `move_handle` moves a handle and

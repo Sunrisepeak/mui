@@ -55,7 +55,10 @@ UTest cases{"hanim.skeleton", [] {
         expect(hashes[0] == hashes[1] && hashes[1] == hashes[2]) << "0, 1 and 4 workers";
         // Pinned again with CV1.3: the disturbance leaves a chain of transitions that does not settle; its layers now
         // follow the run (the head is the state the run is in), where they kept the first 256 transitions' entries.
-        expect(eq(hashes[0], 0x93a22a980cd77ea2ull)) << std::format("pinned: {:016x}", hashes[0]);
+        // Again with HA8.1 (was 93a22a980cd77ea2): a clip that stays where it is counts in how far a mix moves, so a
+        // walk faded in from standing no longer slides at its full speed from its first step; with that rule put back
+        // the crowd gave the earlier number, blend spaces and all.
+        expect(eq(hashes[0], 0xbb08c3497bbf373eull)) << std::format("pinned: {:016x}", hashes[0]);
     };
 
     "a clip is a pure function of time: its keys where they are, the same pose for the same time"_test = [] {
@@ -133,6 +136,18 @@ UTest cases{"hanim.skeleton", [] {
         for (int step = 0; step < 120; ++step) crowd.step();
         const auto at = crowd.characters()[0].player.placed().moved;
         expect(std::abs(at.z - 2.8f) < 0.05f && std::abs(at.x) < 0.05f) << std::format("two seconds of walking: at ({:.3f}, {:.3f})", at.x, at.z);
+        // Faded in from standing, it moves by the walk's share of the pose: from nothing, faster each step.
+        skeleton::Crowd starting(rig, skeleton::cts::machine(*rig));
+        starting.add();
+        (void)starting.characters()[0].stage.set("speed", 1.4f);
+        std::vector<float> steps;
+        for (int step = 0; step < 15; ++step) {
+            const float before = starting.characters()[0].player.placed().moved.z;
+            starting.step();
+            steps.push_back(starting.characters()[0].player.placed().moved.z - before);
+        }
+        expect(steps.front() < 0.1f * steps.back() && std::ranges::is_sorted(steps) && std::abs(steps.back() - 1.4f / 60) < 1e-3f)
+            << std::format("the first step {:.5f} m, the last of the fade {:.5f}", steps.front(), steps.back());
     };
 
     "the machine: walk, then run by speed; a fade with no jump, interrupted with none either; a halt taken once"_test = [] {

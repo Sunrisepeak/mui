@@ -15,6 +15,7 @@ export import :bvh;
 export import :walk;
 export import :handle;
 export import :edit;
+export import :delaunay;
 == mlibs.geom.api:arc
 namespace mlibs::geom {
   template <class Point> concept PlanePoint = requires(const Point& point) {…};
@@ -68,6 +69,21 @@ namespace mlibs::geom {
   };
   template <class Meet> requires std::invocable<Meet&, std::uint32_t> [[nodiscard]] std::optional<RayHit> nearest(const Bvh& tree, const Ray& ray, Meet&& meet_item, float farthest = std::numeric_limits<float>::max());
   [[nodiscard]] std::optional<RayHit> meet(const Ray& ray, const Mesh& mesh, const Bvh& tree, float farthest = std::numeric_limits<float>::max());
+}
+== mlibs.geom.api:delaunay
+namespace mlibs::geom {
+  class Delaunay {
+    [[nodiscard]] static std::expected<Delaunay, std::string> of(std::span<const Vec2> points);
+    struct Place {
+      std::array<std::uint32_t, 3> points{…};
+      std::array<double, 3> shares{…};
+      std::size_t count = 0;
+    };
+    [[nodiscard]] Place place(Vec2 at) const noexcept;
+    [[nodiscard]] std::span<const Vec2> points() const noexcept;
+    [[nodiscard]] std::span<const std::array<std::uint32_t, 3>> triangles() const noexcept;
+    [[nodiscard]] std::span<const std::array<std::uint32_t, 2>> edge() const noexcept;
+  };
 }
 == mlibs.geom.api:edit
 namespace mlibs::geom {

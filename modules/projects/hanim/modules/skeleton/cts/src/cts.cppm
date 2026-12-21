@@ -22,15 +22,20 @@ inline constexpr std::string_view contract = "hanim.skeleton@1";
 [[nodiscard]] std::shared_ptr<Rig> rig(std::size_t joints = 23, bool compressed = true);
 // idle, walk, run; parameters speed (m/s) and halt (a trigger).
 [[nodiscard]] std::shared_ptr<Machine> machine(const Rig& rig);
+// One state, `move`: a blend space of idle, walk and run by `speed` (m/s), their feet down together.
+[[nodiscard]] std::shared_ptr<Machine> strides(const Rig& rig);
 // `characters` characters, in rows, each given a speed of its own (some idle, some walking, some running).
 [[nodiscard]] Crowd crowd(std::size_t characters = 8, unsigned workers = 0);
+// … the same characters on `strides`.
+[[nodiscard]] Crowd striders(std::size_t characters = 8, unsigned workers = 0);
 
 // The world contract's adapter: the crowd, stepped; a disturbance is every character sent to run, a wave layered on
 // the even ones and a halt on every third.
 struct Family {
     unsigned workers = 0;
+    bool     blends = false;  // the characters on a blend space
     using State = Crowd;
-    [[nodiscard]] std::unique_ptr<State> make() const { return std::make_unique<State>(crowd(8, workers)); }
+    [[nodiscard]] std::unique_ptr<State> make() const { return std::make_unique<State>(blends ? striders(8, workers) : crowd(8, workers)); }
     void step(State& state) const { state.step(); }
     void disturb(State& state) const;
     [[nodiscard]] std::uint64_t hash(const State& state) const { return state.state_hash(); }

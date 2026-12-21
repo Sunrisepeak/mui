@@ -2,7 +2,8 @@
 // general animation): a skeleton (joints, their parents, the rest pose); clips whose channels are each joint's
 // translation, rotation and scale, sampled at any time as a pure function of it, and compressed by ACL within an
 // error said and measured; blending (a mix, a mix by joint, an added difference); root motion as a channel; the
-// step that chooses the next pose as a stage that plugs in (one built in: a state machine with cross-fades); and
+// step that chooses the next pose as a stage that plugs in (one built in: a state machine with cross-fades, whose
+// states play clips or blend spaces); and
 // what a renderer consumes — the joints in the model's space and the skin's matrices.
 //
 //     auto skeleton = Skeleton::make({{"hips", -1, rest_hips}, {"spine", 0, rest_spine}});
@@ -24,6 +25,7 @@ export import hanim.core;
 export import :flat;
 import mcpplibs.os;
 import hanim.machine;
+import mlibs.geom;
 
 export namespace hanim::skeleton {
 
@@ -255,7 +257,7 @@ struct Playing {
     float         weight = 0;
 };
 struct Choice {
-    static constexpr std::size_t most = 8;
+    static constexpr std::size_t most = 24;  // hanim's machine fades eight states at a time; a blend space plays three
     std::array<Playing, most> playing{};
     std::uint32_t             count = 0;
     void push(const Playing& item) noexcept {
@@ -331,6 +333,61 @@ private:
     std::vector<Mat4>          model_, skin_;
 };
 
+// ── blend spaces ─────────────────────────────────────────────────────────
+
+// Clips placed along a line or over a plane of a machine's parameters (how fast; how fast and which way), mixed by
+// where the parameters are: on a line the two either side, on a plane the three about it, past their edge the nearest
+// of it. They go round together — each is at the same stretch between its markers of `sync`, so a foot is down in all
+// of them at once — and what they move by together over a lap is what the parameters ask, exactly, when each stands at
+// what its own clip moves by: no foot slides to make up a difference.
+struct BlendSpace {
+    struct Sample {
+        std::uint32_t     clip = 0;
+        mlibs::math::Vec2 at{};  // where its parameters are (a line's: x): a walk of 1.4 m/s stands at 1.4
+        float             speed = 1;
+    };
+    std::string                  name;
+    std::vector<Sample>          samples;
+    std::uint32_t                across = 0;  // the machine's parameter x is
+    std::optional<std::uint32_t> along;       // … and y; none: a line
+    std::vector<std::string>     sync;        // the names of the markers the clips meet at; a clip that has none of them is cut evenly
+    float                        settle = 0.1f;  // seconds to come half of the way to a parameter written, so a jump of it is none of the pose; 0: at once
+};
+
+// A blend space ready for a rig: a pure function of where its parameters are and how far round it is.
+class Space {
+public:
+    // Refused: no sample, a clip the rig has not or of no length, two samples at one place, a speed not above 0, clips
+    // whose markers come in another order.
+    [[nodiscard]] static std::expected<Space, Error> make(const BlendSpace& space, const Rig& rig);
+
+    // What is mixed at a place: at most three samples, their weights above 0 and adding to 1; at a sample's own place it
+    // alone. They change without a jump as the place moves.
+    struct Shares {
+        std::array<std::uint32_t, 3> samples{};
+        std::array<float, 3>         weights{};
+        std::uint32_t                count = 0;
+    };
+    [[nodiscard]] Shares at(mlibs::math::Vec2 place) const noexcept;
+
+    // How far round: whole numbers at the markers, `round()` of them to a lap.
+    [[nodiscard]] double round() const noexcept { return static_cast<double>(stretches_); }
+    // `seconds` on from `phase` with these shares (not taken back into a lap).
+    [[nodiscard]] double advanced(double phase, const Shares& shares, double seconds) const noexcept;
+    // Where a sample's clip is at a phase, in its own seconds from the start of its first lap.
+    [[nodiscard]] double seconds(std::uint32_t sample, double phase) const noexcept;
+    [[nodiscard]] double duration(std::uint32_t sample) const noexcept { return clips_[sample].duration; }
+
+private:
+    struct Placed {
+        double              duration = 0, speed = 1;
+        std::vector<double> starts;  // each stretch's start, in the clip's seconds, and the last one's end
+    };
+    std::vector<Placed>    clips_;
+    std::size_t            stretches_ = 1;
+    mlibs::geom::Delaunay  joined_;
+};
+
 // ── the state machine ────────────────────────────────────────────────────
 
 struct State {
@@ -338,6 +395,7 @@ struct State {
     std::uint32_t clip = 0;
     float         speed = 1;
     bool          loop = true;
+    std::optional<std::uint32_t> space;  // one of the machine's blend spaces, played instead of `clip` (round and round)
 };
 // What lets a transition happen: a parameter above or below a value, a trigger set, the state's clip played through.
 struct Condition {
@@ -358,7 +416,8 @@ struct Machine {
     std::vector<Transition>  transitions;  // the first whose conditions hold, in order
     std::vector<std::string> parameters;   // a trigger is a parameter set to 1 and cleared when a transition takes it
     std::uint32_t            initial = 0;
-    // Refused: a clip the rig has not, a state, parameter or transition that names what is not there.
+    std::vector<BlendSpace>  spaces;
+    // Refused: a clip the rig has not, a state, parameter, space or transition that names what is not there.
     [[nodiscard]] std::expected<void, Error> check(const Rig& rig) const;
     [[nodiscard]] std::optional<std::uint32_t> state(std::string_view name) const noexcept;
     [[nodiscard]] std::optional<std::uint32_t> parameter(std::string_view name) const noexcept;
@@ -375,6 +434,8 @@ struct Compiled;
 // instant a clip's end falls due — and a chain of them in one instant is taken in that instant.
 class MachineStage {
 public:
+    static constexpr std::size_t sources = 8;  // the states that can play at once: hanim's machine keeps as many
+
     MachineStage(std::shared_ptr<const Machine> machine, std::shared_ptr<const Compiled> compiled);
 
     void advance(const Rig& rig, float seconds, Choice& choice);
@@ -404,13 +465,17 @@ public:
 private:
     // A source of the last step: whose it was and how long it had played, for what a lap and a step back are.
     struct Seen {
-        std::uint32_t state = 0;
-        std::int64_t  entered = 0;
-        double        elapsed = 0;
-        float         time = 0;
+        std::uint32_t     state = 0;
+        std::int64_t      entered = 0;
+        double            elapsed = 0;
+        float             time = 0;
+        double            phase = 0;  // a blend space's: how far round it is, and where its parameters have settled to
+        mlibs::math::Vec2 place{};
     };
     // What the writes and the time since took: the last of them is `last_`, a trigger's condition is cleared.
     void took(std::uint64_t step);
+    // A blend space's clips at a source's moment, each by its share of `weight`; `now` keeps where it is.
+    void mixed(const BlendSpace& space, const Space& made, const Seen* before, double speed, float weight, Seen& now, Choice& choice) const;
     // A parameter's value into the machine's input.
     void write(std::uint32_t parameter, float value);
 
@@ -418,7 +483,7 @@ private:
     std::shared_ptr<const Compiled>          compiled_;
     std::optional<hanim::machine::Machine>   run_;
     std::vector<float>                       values_;
-    std::array<Seen, Choice::most>           seen_{};
+    std::array<Seen, sources>                seen_{};
     std::uint32_t                            seen_count_ = 0;
     std::uint64_t                            steps_ = 0;
     Taken                                    last_;

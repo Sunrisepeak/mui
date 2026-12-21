@@ -130,24 +130,25 @@ std::expected<ClusteredMesh, std::string> clustered(Mesh mesh, std::span<const s
 
 void refit(ClusteredMesh& mesh, std::vector<Vec3>& corners) {
     for (Cluster& cluster : mesh.clusters) {
-        corners.clear();
+        // Its triangles' corners, then a normal each.
+        const std::size_t triangles = cluster.triangle_count;
+        corners.resize(triangles * 4);
+        const std::span<Vec3> points(corners.data(), triangles * 3), normals(corners.data() + triangles * 3, triangles);
         Vec3 facing{};
-        for (std::uint32_t triangle = 0; triangle < cluster.triangle_count; ++triangle) {
-            const std::size_t at = cluster.first_index + static_cast<std::size_t>(triangle) * 3;
-            const Vec3 one = mesh.mesh.positions[mesh.mesh.indices[at]], two = mesh.mesh.positions[mesh.mesh.indices[at + 1]], three = mesh.mesh.positions[mesh.mesh.indices[at + 2]];
-            corners.push_back(one), corners.push_back(two), corners.push_back(three);
-            facing = facing + math::normalized(math::cross(two - one, three - one));
+        for (std::size_t triangle = 0; triangle < triangles; ++triangle) {
+            const std::uint32_t* const at = mesh.mesh.indices.data() + cluster.first_index + triangle * 3;
+            const Vec3 one = mesh.mesh.positions[at[0]], two = mesh.mesh.positions[at[1]], three = mesh.mesh.positions[at[2]];
+            points[triangle * 3] = one, points[triangle * 3 + 1] = two, points[triangle * 3 + 2] = three;
+            normals[triangle] = math::normalized(math::cross(two - one, three - one));
+            facing = facing + normals[triangle];
         }
-        cluster.bounds = sphere_of(corners);
+        cluster.bounds = sphere_of(points);
         // The cone: about the mean of the triangles' normals, as wide as the one farthest from it; said only where
         // they all face within a quarter turn of that mean (else there is nowhere the whole cluster faces away from).
         const Vec3 axis = math::normalized(facing);
         float least = 1;
-        for (std::size_t corner = 0; corner + 2 < corners.size(); corner += 3) {
-            const Vec3 normal = math::normalized(math::cross(corners[corner + 1] - corners[corner], corners[corner + 2] - corners[corner]));
-            if (normal == Vec3{}) continue;  // a triangle of no area faces nowhere
-            least = std::min(least, math::dot(axis, normal));
-        }
+        for (const Vec3 normal : normals)
+            if (!(normal == Vec3{})) least = std::min(least, math::dot(axis, normal));  // a triangle of no area faces nowhere
         cluster.cone_axis = {0, 0, 1}, cluster.cone_cutoff = 2;
         if (!(axis == Vec3{}) && least > 0.1f) {
             cluster.cone_axis = axis;

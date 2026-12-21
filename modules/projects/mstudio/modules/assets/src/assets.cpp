@@ -104,63 +104,11 @@ std::expected<Description, std::string> read_description(std::string_view text) 
     return out;
 }
 
-// ── the store ────────────────────────────────────────────────────────────────
-
-Store::Store(fs::path directory) : directory_(std::move(directory)) {}
-
-fs::path Store::where(std::string_view hash) const {
-    const std::string_view hex = hash.starts_with("sha256:") ? hash.substr(7) : hash;
-    return directory_ / std::string(hex.substr(0, 2)) / std::string(hex);
-}
-
-bool Store::has(std::string_view hash) const {
-    std::error_code ignored;
-    return hash.size() == 7 + 64 && fs::exists(where(hash), ignored);
-}
-
-std::expected<std::string, std::string> Store::put(std::string_view bytes) {
-    const std::string hash = "sha256:" + mlibs::hash::sha256_hex(bytes);
-    if (has(hash)) return hash;  // the same content, kept once
-    const fs::path file = where(hash);
-    std::error_code error;
-    fs::create_directories(file.parent_path(), error);
-    if (auto written = os::fs::write_atomic(file, bytes); !written) return std::unexpected(std::format("the store: {} not written", os::fs::utf8(file)));
-    return hash;
-}
-
-std::expected<std::string, std::string> Store::get(std::string_view hash) const {
-    if (!has(hash)) return std::unexpected(std::format("the store has no block {}", hash));
-    auto read = os::fs::read(where(hash));
-    if (!read) return std::unexpected(std::format("the store: {} does not read", os::fs::utf8(where(hash))));
-    return std::string(*read);
-}
-
-std::vector<std::pair<std::string, std::uint64_t>> Store::blocks() const {
-    std::vector<std::pair<std::string, std::uint64_t>> out;
-    std::error_code error;
-    for (auto entry = fs::recursive_directory_iterator(directory_, error); !error && entry != fs::recursive_directory_iterator(); entry.increment(error)) {
-        if (!entry->is_regular_file(error)) continue;
-        const std::string name = os::fs::utf8(entry->path().filename());
-        if (name.size() != 64 || !std::ranges::all_of(name, [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); })) continue;
-        out.emplace_back("sha256:" + name, entry->file_size(error));
-    }
-    std::ranges::sort(out);
-    return out;
-}
-
-std::expected<void, std::string> Store::drop(std::string_view hash) {
-    std::error_code error;
-    if (!has(hash)) return std::unexpected(std::format("the store has no block {}", hash));
-    fs::remove(where(hash), error);
-    if (error) return std::unexpected(std::format("the store: {} not taken out: {}", hash, error.message()));
-    return {};
-}
-
 // ── the subject ──────────────────────────────────────────────────────────────
 
 struct Assets::Impl {
     fs::path project;
-    Store store;
+    mlibs::delivery::Blocks store;
     // The descriptions' history, and its operations over the subject's sources (made with the subject).
     meng::agent::History history;
     std::unique_ptr<meng::agent::HistoryOperations> operations;
@@ -288,7 +236,7 @@ Assets::~Assets() = default;
 std::span<const meng::agent::control::CatalogEntry> Assets::operations() const noexcept { return catalog::catalog; }
 std::string_view Assets::listing() const noexcept { return catalog::listing; }
 meng::agent::control::Guide Assets::guide() const noexcept { return catalog::guide; }
-Store& Assets::store() noexcept { return impl_->store; }
+mlibs::delivery::Blocks& Assets::store() noexcept { return impl_->store; }
 const fs::path& Assets::project() const noexcept { return impl_->project; }
 
 std::uint64_t Assets::state_hash() const {
@@ -310,6 +258,26 @@ std::expected<Derived, std::string> Assets::derive(std::string_view id, std::str
     const auto found = impl_->find(id);
     if (!found) return std::unexpected(std::format("no asset `{}` in this project", id));
     return impl_->derive(*found, platform);
+}
+
+std::expected<std::string, std::string> Assets::load(const mlibs::delivery::AssetRef& reference, std::string_view platform) {
+    if (const auto problem = mlibs::delivery::check(reference)) return std::unexpected(*problem);
+    const auto all = list();
+    const auto found = std::ranges::find_if(all, [&](const Description& one) { return one.hash == reference.hash && one.kind == reference.kind; });
+    if (found == all.end()) return std::unexpected(std::format("the project has no {} {}", reference.kind, reference.hash));
+    const auto made = impl_->derive(*found, platform);
+    if (!made) return std::unexpected(made.error());
+    if (made->same) return impl_->store.get(found->hash, true);
+    auto read = os::fs::read(made->file);
+    if (!read) return std::unexpected(std::format("{}'s {} form does not read", found->id, platform));
+    return std::string(*read);
+}
+
+bool Assets::has(const mlibs::delivery::AssetRef& reference) const {
+    if (mlibs::delivery::check(reference)) return false;
+    const auto all = list();
+    return impl_->store.has(reference.hash) &&
+           std::ranges::any_of(all, [&](const Description& one) { return one.hash == reference.hash && one.kind == reference.kind; });
 }
 
 void Assets::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {

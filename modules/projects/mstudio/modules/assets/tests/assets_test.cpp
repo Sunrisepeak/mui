@@ -13,6 +13,7 @@ import meng.agent.cts;
 import mlibs.base64;
 import mlibs.hash;
 import mlibs.image;
+import mlibs.delivery;
 import mlibs.json;
 import mlibs.text;
 import mlibs.signal;
@@ -372,6 +373,30 @@ static UTest cases{"mstudio.assets", [] {
         expect(say(session, R"({"op":"asset.derive","id":"logo","platform":"mobile"})").data.contains(R"("cached":true)")) << "the size before: found again";
         expect(say(session, R"({"op":"asset.derive","id":"logo","platform":"web"})").data.contains(R"("cached":true)")) << "the Web's inputs did not change";
         expect(!say(session, R"({"op":"asset.derive","id":"logo","platform":"tv"})").done);
+        // The same asset through the resolver's contract (D-389): the Web's derived form, the desktop's block; and a
+        // release's pack written from the project answers the same references with the same bytes.
+        const auto logo_ref = [&] {
+            auto listed = kept.list();
+            return mlibs::delivery::AssetRef{listed.front().kind, listed.front().hash};
+        }();
+        mlibs::delivery::Resolver& resolver = kept;
+        const auto for_web = resolver.load(logo_ref, "web"), for_desktop = resolver.load(logo_ref, "desktop");
+        expect(fatal(for_web.has_value() && for_desktop.has_value()));
+        expect(*for_web == read(file) && mlibs::delivery::hash_of(*for_desktop) == logo_ref.hash);
+        expect(resolver.has(logo_ref) && !resolver.has({"sound", logo_ref.hash}) && !resolver.load({"image", mlibs::delivery::hash_of("nothing")}, "web"));
+        const std::array<std::pair<std::string, mlibs::delivery::Derive>, 1> platforms{
+            {{"web", [&](const mlibs::delivery::AssetRef& reference, std::string_view) -> std::optional<std::string> {
+                  auto made = resolver.load(reference, "web");
+                  return made ? std::optional(*made) : std::nullopt;
+              }}}};
+        const std::array references{logo_ref};
+        const auto pack_dir = where / "release" / "assets";
+        expect(fatal(mlibs::delivery::write_pack(pack_dir, references, [&](const mlibs::delivery::AssetRef& reference) -> std::optional<std::string> {
+                         auto block = kept.store().get(reference.hash);
+                         return block ? std::optional(*block) : std::nullopt;
+                     }, platforms).has_value()));
+        mlibs::delivery::PackResolver pack(pack_dir);
+        expect(pack.load(logo_ref, "web") == for_web && pack.load(logo_ref, "desktop") == for_desktop) << "the pack answers as the project did";
     };
 
     "AS4: a sound imported, its beats and onsets in its facts and as markers of its time; the same file one block"_test = [] {

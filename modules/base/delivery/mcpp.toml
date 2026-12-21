@@ -26,6 +26,7 @@ sources = ["src/*.cppm", "src/*.cpp", "src/native/*.cpp"]
 
 [dependencies]
 mcpplibs.mwrap.zlib = "1.3.2"
+mlibs.utils         = { path = "../utils" }  # mlibs.hash: a block's hash
 mcpplibs.os         = "0.4.21"
 
 [dev-dependencies]

@@ -14,6 +14,7 @@
 export module mlibs.delivery;
 
 import std;
+export import :assets;
 
 export namespace mlibs::delivery {
 

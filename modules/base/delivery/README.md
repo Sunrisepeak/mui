@@ -15,6 +15,10 @@ std::string data = mlibs::delivery::to_json(*manifest);
 - **Budgets**: a pattern (`*` within a directory, `**` across them, `?` one character), a measure (`bytes`, `gzip`, `sent`), over `each` file (the verdict names the largest) or their `sum`.
 - `gzip` and `gunzip` are zlib's through its wrap (`mcpplibs.mwrap.zlib`), in a `native/` unit.
 
+## Assets by what they are (`:assets`)
+
+An asset is referenced by what it is, `{kind, hash}` (`"mesh"`, `"sha256:<hex>"`), never by where it lies (D-389; the world plan §5.5). `Blocks` keeps content once by its hash (`<hex[0:2]>/<hex>`), and finds a damaged block when asked to check (`get(hash, true)`). A kernel loads through `Resolver` (`load(reference, platform)`, `has`, `release`), between frames, and never knows which store answers: a project's while it is made (mstudio.assets' `Assets`: the platform's derived form, made when it is not kept) or a release's pack (`PackResolver`: the blocks and `derived/<platform>/` forms that `write_pack` wrote, each checked as it is loaded). The two answer the same references with the same bytes.
+
 ## Agent surface
 
 A library: no subject of its own. Its manifest is the data the tools that use it answer with (`oweb site.build`'s `delivery`), so an agent reads the same numbers a check holds.

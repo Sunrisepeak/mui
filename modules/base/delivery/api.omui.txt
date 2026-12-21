@@ -1,4 +1,5 @@
 == mlibs.delivery
+export import :assets;
 namespace mlibs::delivery {
   [[nodiscard]] std::string gzip(std::string_view bytes, int level = 9);
   [[nodiscard]] std::expected<std::string, std::string> gunzip(std::string_view bytes);
@@ -39,4 +40,39 @@ namespace mlibs::delivery {
   [[nodiscard]] std::string to_json(const Manifest& manifest);
   [[nodiscard]] constexpr std::string_view name(Measure measure) noexcept;
   [[nodiscard]] constexpr std::string_view name(Over over) noexcept;
+}
+== mlibs.delivery:assets
+namespace mlibs::delivery {
+  struct AssetRef {
+    std::string kind;
+    std::string hash;
+    [[nodiscard]] bool operator==(const AssetRef&) const = default;
+  };
+  [[nodiscard]] std::optional<std::string> check(const AssetRef& reference);
+  [[nodiscard]] std::string hash_of(std::string_view bytes);
+  class Blocks {
+    explicit Blocks(std::filesystem::path directory);
+    [[nodiscard]] std::expected<std::string, std::string> put(std::string_view bytes);
+    [[nodiscard]] std::expected<std::string, std::string> get(std::string_view hash, bool verify = false) const;
+    [[nodiscard]] bool has(std::string_view hash) const;
+    [[nodiscard]] std::filesystem::path where(std::string_view hash) const;
+    [[nodiscard]] std::vector<std::pair<std::string, std::uint64_t>> blocks() const;
+    std::expected<void, std::string> drop(std::string_view hash);
+    [[nodiscard]] const std::filesystem::path& directory() const noexcept;
+  };
+  class Resolver {
+    virtual ~Resolver() = default;
+    [[nodiscard]] virtual std::expected<std::string, std::string> load(const AssetRef& reference, std::string_view platform) = 0;
+    [[nodiscard]] virtual bool has(const AssetRef& reference) const = 0;
+    virtual void release(const AssetRef& reference);
+  };
+  class PackResolver final : public Resolver {
+    explicit PackResolver(std::filesystem::path directory);
+    [[nodiscard]] std::expected<std::string, std::string> load(const AssetRef& reference, std::string_view platform) override;
+    [[nodiscard]] bool has(const AssetRef& reference) const override;
+    void release(const AssetRef& reference) override;
+    [[nodiscard]] std::size_t held() const noexcept;
+  };
+  using Derive = std::function<std::optional<std::string>(const AssetRef& reference, std::string_view block)>;
+  [[nodiscard]] std::expected<void, std::string> write_pack(const std::filesystem::path& directory, std::span<const AssetRef> references, const std::function<std::optional<std::string>(const AssetRef&)>& bytes_of, std::span<const std::pair<std::string, Derive>> platforms = {…});
 }

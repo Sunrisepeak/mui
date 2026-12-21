@@ -32,6 +32,7 @@ meng.agent      = { path = "../../../magent" }
 openlifa.openas = "0.2.6"
 mlibs.json      = { path = "../../../../base/json" }
 mlibs.utils     = { path = "../../../../base/utils" }  # mlibs.hash: sha256 names a block
+mlibs.delivery  = { path = "../../../../base/delivery" }  # blocks by hash and the resolver a release's pack shares (D-389)
 mlibs.image     = { path = "../../../../base/image" }  # images read and written as PNG
 # The formats others own, dispatched (AS1): SVG drawings and Lottie animations mapped by hanim.visual (mlibs.svg's and
 # mlibs.lottie's models), glTF scenes read by mrender.asset; their pictures drawn by mrender's CPU renderer.

@@ -20,6 +20,7 @@
 export module mstudio.assets;
 
 import std;
+import mlibs.delivery;
 import meng.agent;
 export import :catalog;
 
@@ -61,24 +62,6 @@ struct Description {
 // A description read back. Error: what is wrong, where.
 [[nodiscard]] std::expected<Description, std::string> read_description(std::string_view text);
 
-// The content-addressed store: blocks by their hash, each kept once.
-class Store {
-public:
-    explicit Store(std::filesystem::path directory);
-    // The block of these bytes, kept if it was not: its name ("sha256:<hex>").
-    [[nodiscard]] std::expected<std::string, std::string> put(std::string_view bytes);
-    // A block's bytes. Error: the store has no block of that name.
-    [[nodiscard]] std::expected<std::string, std::string> get(std::string_view hash) const;
-    [[nodiscard]] bool has(std::string_view hash) const;
-    [[nodiscard]] std::filesystem::path where(std::string_view hash) const;
-    // Every block kept, by name, with its size in bytes, in order of name.
-    [[nodiscard]] std::vector<std::pair<std::string, std::uint64_t>> blocks() const;
-    // A block taken out (what `asset.collect` takes). Error: the store has no block of that name, or it stays.
-    std::expected<void, std::string> drop(std::string_view hash);
-
-private:
-    std::filesystem::path directory_;
-};
 
 // What an import takes as settings (the plan 2026-12-21's AS2), JSON: `max_side` — an image's longer side at most, the
 // picture halved until within (mlibs.image's `reduced`) — and `platforms`, each platform's derivation (`desktop`, `web`,
@@ -109,7 +92,10 @@ struct Derived {
     bool cached = false, same = false;
 };
 
-class Assets final : public meng::agent::DesignSubject, public meng::agent::Sources {
+// The project's assets are also what a kernel resolves them through while the project is made (mlibs.delivery's
+// `Resolver`, D-389): a reference `{kind, hash}` answered with the platform's derived form, made when it is not kept,
+// or the block; a release's pack answers the same references the same way (`PackResolver`).
+class Assets final : public meng::agent::DesignSubject, public meng::agent::Sources, public mlibs::delivery::Resolver {
 public:
     // The project's assets: their descriptions under `project/assets`, the store under `project/.studio/blocks`.
     explicit Assets(std::filesystem::path project);
@@ -157,7 +143,11 @@ public:
     [[nodiscard]] std::optional<Description> find(std::string_view id) const;
     // An asset made into a platform's form (`asset.derive`). Error: no such asset or platform, or the making failed.
     [[nodiscard]] std::expected<Derived, std::string> derive(std::string_view id, std::string_view platform);
-    [[nodiscard]] Store& store() noexcept;
+    // The resolver's contract: an asset of the project by its reference, in a platform's form.
+    [[nodiscard]] std::expected<std::string, std::string> load(const mlibs::delivery::AssetRef& reference, std::string_view platform) override;
+    [[nodiscard]] bool has(const mlibs::delivery::AssetRef& reference) const override;
+    // The content-addressed store: blocks by their hash, each kept once (mlibs.delivery's, which a release's pack shares).
+    [[nodiscard]] mlibs::delivery::Blocks& store() noexcept;
     [[nodiscard]] const std::filesystem::path& project() const noexcept;
 
     struct Impl;

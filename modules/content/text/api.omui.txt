@@ -431,6 +431,12 @@ namespace mlibs::text::math {
     std::string way;
   };
   [[nodiscard]] std::expected<Formula, ParseError> parse(std::string_view latex);
+  struct MathmlOptions {
+    bool block = true;
+    bool source = true;
+  };
+  [[nodiscard]] std::string to_mathml(const Formula& formula, MathmlOptions options = {…});
+  [[nodiscard]] std::expected<Formula, ParseError> from_mathml(std::string_view mathml);
   struct Options {
     float size = 32;
     Style style = Style::display;

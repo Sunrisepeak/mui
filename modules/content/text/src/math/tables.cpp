@@ -268,6 +268,11 @@ const Operator* large_operator(std::string_view name) noexcept {
     return found == operators.end() ? nullptr : &*found;
 }
 
+const Operator* large_operator_of(char32_t code) noexcept {
+    const auto found = std::ranges::find(operators, code, &Operator::code);
+    return found == operators.end() ? nullptr : &*found;
+}
+
 const Function* function(std::string_view name) noexcept {
     const auto found = std::ranges::find(functions, name, &Function::name);
     return found == functions.end() ? nullptr : &*found;

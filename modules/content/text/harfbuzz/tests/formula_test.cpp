@@ -61,6 +61,21 @@ struct Distance {
     }
 };
 
+// A formula through MathML Core and back (the completion plan's ML20): "" when the formula read back from its MathML
+// writes the same bytes and lays out to the same glyphs, rules and boxes; else what differs.
+std::string through_mathml(const math::Formula& formula, const text::ShaperFace& face, std::uint32_t units) {
+    const std::string written = math::to_mathml(formula);
+    const auto again = math::from_mathml(written);
+    if (!again) return "refused: " + again.error().what;
+    if (math::to_mathml(*again) != written) return "written otherwise the second time";
+    const auto first = math::layout(formula, face, units, {.size = 1}), second = math::layout(*again, face, units, {.size = 1});
+    if (!first || !second) return "not laid out";
+    if (bytes_of(first->glyphs) != bytes_of(second->glyphs) || bytes_of(first->rules) != bytes_of(second->rules) ||
+        bytes_of(first->nodes) != bytes_of(second->nodes))
+        return "laid out otherwise";
+    return {};
+}
+
 // The corpus laid out in one face beside XeTeX's measures in that face (and KaTeX's, its own fonts): the distances, the
 // farthest formulas printed side by side.
 struct Beside {
@@ -164,5 +179,23 @@ UTest cases{"text.harfbuzz.formula", [] {
         expect(beside.mean(beside.width) <= 0.0005 && beside.width.worst <= 0.0372) << "width";
         expect(beside.mean(beside.height) <= 0.0008 && beside.height.worst <= 0.0435) << "height";
         expect(beside.mean(beside.depth) <= 0.0006 && beside.depth.worst <= 0.0450) << "depth";
+    };
+    "every formula of the corpus through MathML Core and back: the same bytes written, the same layout in both faces"_test = [&] {
+        if (corpus.empty()) skip("tests/data is not reachable here (no host file system: the Web)");
+        text::FontCollection collection{text::harfbuzz::shaper()};
+        const auto modern = collection.add_file(fonts / "math" / "latinmodern-math.otf"), stix = collection.add_file(fonts / "stix" / "STIXTwoMath-Regular.ttf");
+        expect(fatal(modern.has_value() && stix.has_value()));
+        std::size_t same = 0;
+        std::uint64_t bytes = 0;
+        for (const std::string& latex : corpus) {
+            const auto formula = math::parse(latex);
+            expect(fatal(formula.has_value())) << latex;
+            bytes += math::to_mathml(*formula).size();
+            const std::string in_modern = through_mathml(*formula, *collection.shaper_face(*modern), collection.face(*modern).units_per_em);
+            const std::string in_stix = through_mathml(*formula, *collection.shaper_face(*stix), collection.face(*stix).units_per_em);
+            expect(in_modern.empty() && in_stix.empty()) << latex << ": " << in_modern << " / " << in_stix;
+            same += in_modern.empty() && in_stix.empty();
+        }
+        std::println("  through MathML Core and back: {} of {} formulas the same ({} bytes of MathML, its TeX annotation in them)", same, corpus.size(), bytes);
     };
 }};

@@ -92,6 +92,14 @@ std::string kind_of(std::string_view sections, std::string_view name) {
     return kind;
 }
 
+template <typename Item>
+bool same_items(const std::vector<Item>& one, const std::vector<Item>& other) {
+    return one.size() == other.size() && (one.empty() || std::memcmp(one.data(), other.data(), one.size() * sizeof(Item)) == 0);
+}
+bool same_layout(const math::Layout& one, const math::Layout& other) {
+    return same_items(one.glyphs, other.glyphs) && same_items(one.rules, other.rules) && same_items(one.nodes, other.nodes);
+}
+
 }  // namespace
 
 static UTest coverage{
@@ -141,13 +149,23 @@ static UTest coverage{
                 functions.push_back(std::move(function));
             }
             std::map<std::string, std::pair<std::size_t, std::vector<std::string>>> by_kind;  // read, and the names not read
-            std::size_t read_count = 0;
+            std::size_t read_count = 0, through = 0;
             for (const auto& function : functions) {
                 const auto formula = math::parse(function.probe);
                 const auto placed = formula ? math::layout(*formula, *shaper_face, units, {.size = 1})
                                             : std::expected<math::Layout, math::LayoutError>(std::unexpected(math::LayoutError{}));
                 const bool read_it = formula && placed;
                 read_count += read_it;
+                // And through MathML Core and back (ML20): the same bytes written again, the same layout.
+                if (read_it) {
+                    const std::string written = math::to_mathml(*formula);
+                    const auto again = math::from_mathml(written);
+                    const auto replaced = again ? math::layout(*again, *shaper_face, units, {.size = 1})
+                                                : std::expected<math::Layout, math::LayoutError>(std::unexpected(math::LayoutError{}));
+                    const bool same = again && math::to_mathml(*again) == written && replaced && same_layout(*placed, *replaced);
+                    through += same;
+                    expect(same) << function.name << " (" << function.probe << ") through MathML" << (again ? "" : ": " + again.error().what);
+                }
                 auto& [read_of_kind, missing] = by_kind[function.kind];
                 if (read_it)
                     ++read_of_kind;
@@ -170,5 +188,6 @@ static UTest coverage{
             expect(eq(functions.size(), std::size_t{1009})) << "the table as it is pinned";
             // A ratchet: the share may only grow (the plan's goal: 95 %).
             expect(ge(read_count, std::size_t{968}));
+            std::println("  through MathML Core and back, the same: {} of the {} read", through, read_count);
         };
     }};

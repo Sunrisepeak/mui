@@ -5,7 +5,8 @@
 // place since (item 3); the same requests replayed give the same text and pixels (item 4); a property set in the
 // panel and the same request sent as a command give the same text, the same fact and the same inverse (item 11).
 // And the curve editor (plan 2026-12-21 ED1): a step's easing dragged by its handle, one write, held while dragged;
-// direct manipulation over the preview (ED3): an object's box dragged, snapped, one write, held while dragged.
+// direct manipulation over the preview (ED3): an object's box dragged, snapped, one write, held while dragged; the
+// console (ED7): a request typed and answered, the log `log` gives, a trace summed.
 // Items 1, 12, 13 and 16 are the suites' (workbench_test, meng.agent's levels and governance tests, the editors'
 // governed and interface cases); items 5 and 14 are measured on the real window (the acceptance's ledger rows).
 import std;
@@ -507,5 +508,44 @@ static UTest cases{"mstudio.acceptance", [] {
         expect(say(other, R"({"op":"undo"})").done);
         expect(desk.studio->ask(R"({"op":"undo"})").done);
         expect(text_of(desk.project) == original) << "the move taken back to the byte: " << text_of(desk.project);
+    };
+
+    test("ED7: the console — a request typed is answered and on record; its log is what `log` answers; a trace recorded and summed") = [] {
+        Desk desk;
+        expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"console","beside":"preview","side":"right","id":"con"})").done);
+        desk.headless.settle();
+        omui::Runtime& runtime = desk.headless.runtime();
+        const omui::NodeId line = desk.node("console.con.line");
+        expect(fatal(runtime.valid(line))) << "the request line";
+        // A request as an agent sends it, then a bare operation's name, then one that fails: each answered in turn.
+        for (const std::string_view request : {R"({"op":"document.set","node":"bounce/objects/ball","property":"rotation","value":20})", "subjects",
+                                               R"({"op":"document.set","node":"bounce/objects/nothing","property":"rotation","value":1})"}) {
+            expect(runtime.perform(line, "set_value", omui::Value{}.set("value", std::string(request))));
+            // Enter in the line: sent.
+            runtime.focus(line);
+            desk.headless.step({omui::KeyEvent{omui::KeyKind::down, omui::Key::enter, {}, false}, omui::KeyEvent{omui::KeyKind::up, omui::Key::enter, {}, false}});
+            desk.headless.settle();
+        }
+        const auto text = [&](std::string_view id) {
+            const omui::NodeId found = desk.node(id);
+            const omui::Value value = runtime.valid(found) ? runtime.get(found, "text") : omui::Value{};
+            return value.type() == omui::Value::Type::text ? std::string(value.as_string()) : std::string();
+        };
+        expect(text_of(desk.project).contains(R"("rotation": 20)")) << "the first request ran, as the person";
+        expect(text("console.con.answer.1").contains("\"subjects\"")) << text("console.con.answer.1");
+        expect(text("console.con.answer.2").starts_with("not-found") || text("console.con.answer.2").contains(":")) << "the failure said: " << text("console.con.answer.2");
+        // Its log: the lines `log` answers, fact by fact, up to the last it shows.
+        std::vector<std::string> shown;
+        for (std::size_t index = 0; !text(std::format("console.con.log.{}", index)).empty(); ++index) shown.push_back(text(std::format("console.con.log.{}", index)));
+        expect(fatal(!shown.empty())) << "the log shows facts";
+        const std::vector<std::string> asked = editors::log_lines(*desk.studio, "", false, 50);
+        expect(asked.size() >= shown.size() && std::equal(shown.begin(), shown.end(), asked.begin())) << shown.back() << " | " << asked.back();
+        expect(std::ranges::any_of(shown, [](const std::string& one) { return one.contains("document.set") && one.contains("→ done"); })) << "the request on record";
+        expect(std::ranges::any_of(shown, [](const std::string& one) { return one.contains("document.set") && !one.contains("→ done"); })) << "and the failure";
+        // A trace: recorded while the window draws a few frames, then summed by span.
+        expect(fatal(desk.press("console.con.trace")));
+        for (int frame = 0; frame < 3; ++frame) desk.headless.step();
+        expect(fatal(desk.press("console.con.trace")));
+        expect(!text("console.con.trace.0").empty()) << "a span summed: " << text("console.con.trace.0");
     };
 }};

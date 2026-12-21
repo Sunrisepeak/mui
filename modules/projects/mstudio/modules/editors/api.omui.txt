@@ -75,6 +75,8 @@ namespace mstudio::editors {
   [[nodiscard]] omui::Element curves(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element keys(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element timeline(Studio& studio, const Area& area);
+  [[nodiscard]] omui::Element console(Studio& studio, const Area& area);
+  [[nodiscard]] std::vector<std::string> log_lines(Studio& studio, std::string_view subject, bool failed, std::size_t limit);
   [[nodiscard]] omui::Element operations(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element source(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element history(Studio& studio, const Area& area);

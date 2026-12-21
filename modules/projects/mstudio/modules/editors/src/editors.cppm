@@ -179,7 +179,8 @@ using EditorView = std::function<omui::Element(Studio& studio, const Area& area)
 // and written by the request the facet gives for it), `curves` (`curves`: the same node's easings as curves, a
 // gesture one write of its property), `keys` (`keys`: the keyed properties of the node or the selection on one
 // dope sheet, a gesture one transaction), `timeline` (`time`: a document's spans on one scale and its
-// moment, which moves the document's previews), `operations` (`operations`: the domain's catalog, an operation a form
+// moment, which moves the document's previews), `console` (`log`: a request typed and its answer, the book of facts,
+// a trace), `operations` (`operations`: the domain's catalog, an operation a form
 // sent as the person's request) and `source` (`sources`: the domain's sources as text, read only); `history` (what
 // differs since a state marked, by address, from the structure and properties of the two states; the book of
 // changes by batch, an agent's marked until a person reviews it; one's own last change taken back),
@@ -205,6 +206,11 @@ void add_editors(Workbench& workbench);
 // one gesture is one transaction of writes, its properties held while it is under way.
 [[nodiscard]] omui::Element keys(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element timeline(Studio& studio, const Area& area);
+// The console (`console`, console.cpp): a request typed as an agent sends it, sent as the person, and its answer; the
+// book of facts as `log` answers it, filtered by subject and to failures; a trace of the window recorded and summed.
+[[nodiscard]] omui::Element console(Studio& studio, const Area& area);
+// The log's facts as the console lists them, a line each in the order `log` gives them: `fact · by · operation subject → outcome`.
+[[nodiscard]] std::vector<std::string> log_lines(Studio& studio, std::string_view subject, bool failed, std::size_t limit);
 [[nodiscard]] omui::Element operations(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element source(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element history(Studio& studio, const Area& area);

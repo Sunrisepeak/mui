@@ -1,9 +1,10 @@
-// Formulas set in Latin Modern Math through this shaper: the layout twice to the same bytes, and side by side with
-// XeTeX and KaTeX on a corpus. XeTeX's numbers: XeTeX 3.141592653-2.6-0.999995 (TeX Live 2023), plain format,
-// Computer Modern at 10 pt, each formula's \hbox{$\displaystyle …$} width, height and depth (Knuth's TeX 3.141592653
-// gives the same digits). KaTeX's: 0.16.47, renderToHTMLTree in display mode, the height and depth of its line
-// (KaTeX leaves widths to the browser). All in ems, measured 2026-12-20. Latin Modern is Computer Modern's design
-// in OpenType, its MATH constants Computer Modern's font parameters.
+// Formulas set in Latin Modern Math through this shaper, side by side with XeTeX and KaTeX on a corpus of 278
+// (tests/data/formulas: corpus.txt, one formula a line; xetex.txt and katex.txt, their measures; README.md says how
+// they were made). XeTeX's: XeLaTeX (XeTeX 3.141592653-2.6-0.999995, TeX Live 2023) with amsmath and unicode-math in
+// the same face, each formula's \hbox{$\displaystyle …$} width, height and depth — the same font and its MATH table,
+// so what differs is the layout. KaTeX's: 0.19.1, __renderToHTMLTree in display mode, its line's height and depth
+// (its own fonts, Computer Modern's metrics; KaTeX leaves widths to the browser). All in ems. And every formula laid
+// out twice to the same bytes.
 import std;
 import mlibs.text;
 import mlibs.text.harfbuzz;
@@ -18,36 +19,30 @@ namespace {
 
 std::filesystem::path here() { return std::filesystem::path(std::source_location::current().file_name()).parent_path(); }
 
-struct Measured {
-    float width = 0, height = 0, depth = 0;
-};
-struct KatexMeasured {
-    float height = 0, depth = 0;
-};
-struct Row {
-    std::string_view latex;
-    Measured         xetex;
-    KatexMeasured    katex;
-};
+std::vector<std::string> lines_of(const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    std::vector<std::string> out;
+    for (std::string line; std::getline(in, line);)
+        if (!line.empty()) out.push_back(line);
+    return out;
+}
 
-constexpr std::array<Row, 16> corpus{{
-    {R"(x^2)", {1.02014f, 0.86400f, 0.00000f}, {0.86411f, 0.00000f}},
-    {R"(x_i^2)", {1.02014f, 0.86400f, 0.24722f}, {0.86411f, 0.24700f}},
-    {R"(\frac{a+b}{c})", {2.41997f, 1.37095f, 0.68595f}, {1.37144f, 0.68600f}},
-    {R"(\frac{1}{\sqrt{x^2+1}})", {3.81569f, 1.32095f, 0.92999f}, {1.32144f, 0.93000f}},
-    {R"(\sqrt[3]{x})", {1.46738f, 0.84909f, 0.19090f}, {0.84916f, 0.19084f}},
-    {R"(\sum_{i=1}^{n} i^2)", {2.40424f, 1.65139f, 1.27987f}, {1.65140f, 1.27767f}},
-    {R"(\int_0^1 f(x)\,dx)", {4.82049f, 1.56501f, 0.91112f}, {1.56401f, 0.91195f}},
-    {R"(\left( \frac{a}{b} \right))", {1.96303f, 1.15001f, 0.68595f}, {1.15000f, 0.68600f}},
-    {R"(\hat{a} + \bar{x})", {2.32233f, 0.69444f, 0.08333f}, {0.69444f, 0.08333f}},
-    {R"(\begin{pmatrix} a & b \\ c & d \end{pmatrix})", {3.85463f, 1.45001f, 0.95001f}, {1.45000f, 0.95003f}},
-    {R"(e^{i\pi} + 1 = 0)", {4.84684f, 0.87609f, 0.08333f}, {0.87466f, 0.08333f}},
-    {R"(\lim_{n \to \infty} (1 + \frac{1}{n})^n)", {5.97334f, 1.32095f, 0.70000f}, {1.32144f, 0.70000f}},
-    {R"(a^{b^{c}})", {1.30497f, 0.92995f, 0.00000f}, {0.92998f, 0.00000f}},
-    {R"(\sqrt{\frac{a}{b}})", {1.76859f, 1.54438f, 0.89564f}, {1.54466f, 0.89534f}},
-    {R"(x = \frac{-b \pm \sqrt{b^2-4ac}}{2a})", {8.96868f, 1.58984f, 0.68595f}, {1.59039f, 0.68600f}},
-    {R"(\left[ \frac{\frac{a}{b}}{c} \right])", {1.96932f, 1.45001f, 0.95001f}, {1.45000f, 0.95003f}},
-}};
+// "n 10.203pt 8.27838pt 0.11pt" (XeTeX's points of a 10 pt em) or "n 0.86411 0.00000" (KaTeX's ems): the numbers
+// after the formula's, in ems; none for a line KaTeX refused.
+std::vector<float> numbers(std::string_view line, float per_em) {
+    std::vector<float> out;
+    std::size_t at = line.find(' ');
+    while (at != std::string_view::npos && at < line.size()) {
+        const std::size_t begin = at + 1, end = std::min(line.find(' ', begin), line.size());
+        std::string_view word = line.substr(begin, end - begin);
+        if (word.ends_with("pt")) word.remove_suffix(2);
+        float value = 0;
+        if (std::from_chars(word.data(), word.data() + word.size(), value).ec != std::errc{}) return {};
+        out.push_back(value / per_em);
+        at = end;
+    }
+    return out;
+}
 
 template <typename Item>
 std::vector<std::uint8_t> bytes_of(const std::vector<Item>& items) {
@@ -55,6 +50,16 @@ std::vector<std::uint8_t> bytes_of(const std::vector<Item>& items) {
     if (!items.empty()) std::memcpy(out.data(), items.data(), out.size());
     return out;
 }
+
+struct Distance {
+    double sum = 0;
+    float  worst = 0;
+    std::string where;
+    void add(float off, std::string_view latex) {
+        sum += off;
+        if (off > worst) worst = off, where = latex;
+    }
+};
 
 }  // namespace
 
@@ -65,47 +70,67 @@ UTest cases{"text.harfbuzz.formula", [] {
     const text::ShaperFace* shaper_face = fonts.shaper_face(*face);
     const std::uint32_t units = fonts.face(*face).units_per_em;
 
-    "the corpus laid out twice: the same bytes; and its numbers beside XeTeX's and KaTeX's"_test = [&] {
-        double width_sum = 0, height_sum = 0, depth_sum = 0, katex_sum = 0;
-        float width_worst = 0, height_worst = 0, depth_worst = 0, katex_worst = 0;
-        std::println("{:<44} {:>23} {:>23} {:>15}", "formula (em)", "ours w / h / d", "XeTeX w / h / d", "KaTeX h / d");
-        for (const auto& row : corpus) {
-            const auto formula = math::parse(row.latex);
-            expect(fatal(formula.has_value())) << row.latex << (formula ? "" : ": " + formula.error().what);
+    "the corpus laid out twice to the same bytes; its widths, heights and depths beside XeTeX's and KaTeX's"_test = [&] {
+        const auto data = here() / "data" / "formulas";
+        const auto corpus = lines_of(data / "corpus.txt"), xetex = lines_of(data / "xetex.txt"), katex = lines_of(data / "katex.txt");
+        if (corpus.empty()) skip("tests/data is not reachable here (no host file system: the Web)");
+        expect(fatal(corpus.size() >= 200 && xetex.size() == corpus.size() && katex.size() == corpus.size())) << "the corpus and its measures";
+        Distance width, height, depth, katex_off;
+        struct Row {
+            float off;
+            std::size_t at;
+            float ours[3], theirs[3];
+        };
+        std::vector<Row> rows;
+        std::size_t katex_count = 0;
+        for (std::size_t at = 0; at < corpus.size(); ++at) {
+            const std::string& latex = corpus[at];
+            const auto formula = math::parse(latex);
+            expect(fatal(formula.has_value())) << latex << (formula ? "" : ": " + formula.error().what);
             const auto first = math::layout(*formula, *shaper_face, units, {.size = 1});
-            const auto second = math::layout(*math::parse(row.latex), *shaper_face, units, {.size = 1});
-            expect(fatal(first.has_value() && second.has_value())) << row.latex << (first ? "" : ": " + first.error().what);
+            const auto second = math::layout(*math::parse(latex), *shaper_face, units, {.size = 1});
+            expect(fatal(first.has_value() && second.has_value())) << latex << (first ? "" : ": " + first.error().what);
             expect(bytes_of(first->glyphs) == bytes_of(second->glyphs) && bytes_of(first->rules) == bytes_of(second->rules) &&
                    bytes_of(first->nodes) == bytes_of(second->nodes))
-                << row.latex;
-            std::println("{:<44} {:>7.4f} {:>7.4f} {:>7.4f} {:>7.4f} {:>7.4f} {:>7.4f} {:>7.4f} {:>7.4f}", row.latex, first->width, first->ascent,
-                         first->descent, row.xetex.width, row.xetex.height, row.xetex.depth, row.katex.height, row.katex.depth);
-            const float width_off = std::abs(first->width - row.xetex.width);
-            const float height_off = std::abs(first->ascent - row.xetex.height);
-            const float depth_off = std::abs(first->descent - row.xetex.depth);
-            width_sum += width_off;
-            height_sum += height_off;
-            depth_sum += depth_off;
-            width_worst = std::max(width_worst, width_off);
-            height_worst = std::max(height_worst, height_off);
-            depth_worst = std::max(depth_worst, depth_off);
-            const float katex_off = std::max(std::abs(first->ascent - row.katex.height), std::abs(first->descent - row.katex.depth));
-            katex_sum += katex_off;
-            katex_worst = std::max(katex_worst, katex_off);
+                << latex;
+            const auto tex = numbers(xetex[at], 10);
+            expect(fatal(tex.size() == 3)) << "xetex.txt line " << at + 1;
+            const float width_off = std::abs(first->width - tex[0]), height_off = std::abs(first->ascent - tex[1]),
+                        depth_off = std::abs(first->descent - tex[2]);
+            width.add(width_off, latex), height.add(height_off, latex), depth.add(depth_off, latex);
+            rows.push_back({std::max({width_off, height_off, depth_off}), at, {first->width, first->ascent, first->descent}, {tex[0], tex[1], tex[2]}});
+            if (const auto js = numbers(katex[at], 1); js.size() == 2) {
+                katex_off.add(std::max(std::abs(first->ascent - js[0]), std::abs(first->descent - js[1])), latex);
+                ++katex_count;
+            }
+        }
+        // The farthest from XeTeX, side by side.
+        std::ranges::sort(rows, std::greater{}, &Row::off);
+        std::println("{:<64} {:>23} {:>23}", "formula, the farthest from XeTeX first (em)", "ours w / h / d", "XeTeX w / h / d");
+        for (std::size_t at = 0; at < rows.size() && (at < 12 || rows[at].off > 0.05f); ++at) {
+            const auto& row = rows[at];
+            std::println("{:<64} {:>7.4f} {:>7.4f} {:>7.4f} {:>7.4f} {:>7.4f} {:>7.4f}", corpus[row.at].substr(0, 64), row.ours[0], row.ours[1], row.ours[2],
+                         row.theirs[0], row.theirs[1], row.theirs[2]);
         }
         const auto count = static_cast<double>(corpus.size());
-        std::println("from XeTeX, mean / worst (em): width {:.4f} / {:.4f}, height {:.4f} / {:.4f}, depth {:.4f} / {:.4f}", width_sum / count, width_worst,
-                     height_sum / count, height_worst, depth_sum / count, depth_worst);
-        std::println("from KaTeX, mean / worst of height and depth (em): {:.4f} / {:.4f}", katex_sum / count, katex_worst);
-        // The distances measured on 2026-12-20, as a ratchet: they may only shrink. What remains is each system's
-        // own data, not the rules: OpenType's one SuperscriptShiftUp (0.363) where TeX raises 0.413 in display
-        // style; Latin Modern's ink boxes (x's 0.011 overshoot) where TFM gives 0; Latin Modern's display ∑ 1.4 em
-        // tall where Computer Modern's is 1.6, and TeX's big_op_spacing5 (0.1 em past limits) that OpenType has no
-        // constant for; SubscriptBaselineDropMin 0.2 where TeX's sub_drop is 0.05; plain TeX's \pmatrix with a thin
-        // space each side, amsmath's (KaTeX's, ours) without.
-        expect(width_sum / count <= 0.0341 && width_worst <= 0.3097) << "width";
-        expect(height_sum / count <= 0.0333 && height_worst <= 0.1858) << "height";
-        expect(depth_sum / count <= 0.0273 && depth_worst <= 0.1912) << "depth";
-        expect(katex_sum / count <= 0.0440 && katex_worst <= 0.1890) << "KaTeX";
+        std::println("{} formulas; from XeTeX, mean / worst (em): width {:.4f} / {:.4f}, height {:.4f} / {:.4f}, depth {:.4f} / {:.4f}", corpus.size(),
+                     width.sum / count, width.worst, height.sum / count, height.worst, depth.sum / count, depth.worst);
+        std::println("from KaTeX ({} formulas), mean / worst of height and depth (em): {:.4f} / {:.4f}", katex_count,
+                     katex_off.sum / static_cast<double>(katex_count), katex_off.worst);
+        std::println("worst: width `{}`, height `{}`, depth `{}`, KaTeX `{}`", width.where, height.where, depth.where, katex_off.where);
+        // The bar (the completion plan's ML3): from XeTeX, a mean of 0.02 em at most and a worst of 0.05 em, in each of
+        // width, height and depth. One formula is set apart, by name: XeTeX gives a horizontal glyph assembly the
+        // height of its last part, so the box of \overleftarrow (whose arrowhead is the first part) stops 0.08 em under
+        // its ink, where \overrightarrow's and \overleftrightarrow's do not; ours is the ink's.
+        constexpr std::string_view xetex_assembly_box = R"(\overleftarrow{AB})";
+        expect(width.sum / count <= 0.02 && height.sum / count <= 0.02 && depth.sum / count <= 0.02) << "the means";
+        for (const auto& row : rows) {
+            if (row.off <= 0.05f) break;
+            expect(corpus[row.at] == xetex_assembly_box && row.off <= 0.0801f) << corpus[row.at] << ": " << row.off << " em from XeTeX";
+        }
+        // Ratchets on what was measured (2026-12-21): the distances may only shrink.
+        expect(width.sum / count <= 0.0033 && width.worst <= 0.0269) << "width";
+        expect(height.sum / count <= 0.0005 && depth.sum / count <= 0.0004 && depth.worst <= 0.0361) << "height and depth";
+        expect(katex_off.sum / static_cast<double>(katex_count) <= 0.0444) << "KaTeX's, its own fonts' metrics";
     };
 }};

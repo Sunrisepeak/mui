@@ -1745,4 +1745,39 @@ void bend(const geom::ClusteredMesh& rest, std::span<const Mat4> skin, geom::Clu
     geom::refit(out, room);
 }
 
+void morph(const geom::Mesh& rest, std::span<const float> weights, geom::Mesh& out) {
+    const std::size_t count = rest.positions.size();
+    if (out.positions.size() != count || out.indices.size() != rest.indices.size() || out.normals.size() != rest.normals.size() || out.tangents.size() != rest.tangents.size()) out = rest;
+    for (std::size_t corner = 0; corner < count; ++corner) {
+        Vec3 at = rest.positions[corner];
+        Vec3 normal = rest.normals.empty() ? Vec3{} : rest.normals[corner];
+        Vec4 tangent = rest.tangents.empty() ? Vec4{} : rest.tangents[corner];
+        bool turned = false, swung = false;  // a normal, a tangent moved: made of length 1 again
+        // Each target's move at its weight, in the targets' order.
+        for (std::size_t target = 0; target < rest.targets.size() && target < weights.size(); ++target) {
+            const float weight = weights[target];
+            if (weight == 0) continue;
+            const geom::MorphTarget& moves = rest.targets[target];
+            if (!moves.positions.empty()) at = at + moves.positions[corner] * weight;
+            if (!moves.normals.empty() && !rest.normals.empty()) normal = normal + moves.normals[corner] * weight, turned = true;
+            if (!moves.tangents.empty() && !rest.tangents.empty()) {
+                const Vec3 move = moves.tangents[corner] * weight;
+                tangent = {tangent.x + move.x, tangent.y + move.y, tangent.z + move.z, tangent.w}, swung = true;
+            }
+        }
+        out.positions[corner] = at;
+        if (!rest.normals.empty()) out.normals[corner] = turned && math::dot(normal, normal) > 0 ? math::normalized(normal) : rest.normals[corner];
+        if (!rest.tangents.empty()) {
+            const Vec3 direction{tangent.x, tangent.y, tangent.z};
+            out.tangents[corner] = swung && math::dot(direction, direction) > 0 ? Vec4{math::normalized(direction), tangent.w} : rest.tangents[corner];
+        }
+    }
+}
+
+void morph(const geom::ClusteredMesh& rest, std::span<const float> weights, geom::ClusteredMesh& out, std::vector<Vec3>& room) {
+    morph(rest.mesh, weights, out.mesh);
+    if (out.clusters.size() != rest.clusters.size()) out.clusters = rest.clusters;
+    geom::refit(out, room);
+}
+
 }  // namespace mrender::mesh

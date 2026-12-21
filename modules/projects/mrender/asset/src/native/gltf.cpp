@@ -337,7 +337,7 @@ struct Maker {
     }
 
     // A primitive as a mesh in clusters, or none (with a note of why) — or the document refused, with the reason.
-    std::expected<std::optional<mlibs::geom::ClusteredMesh>, std::string> primitive(const cgltf_primitive& from, const std::string& where, std::span<const float> weights) {
+    std::expected<std::optional<mlibs::geom::ClusteredMesh>, std::string> primitive(const cgltf_primitive& from, const std::string& where) {
         if (from.type != cgltf_primitive_type_triangles && from.type != cgltf_primitive_type_triangle_strip && from.type != cgltf_primitive_type_triangle_fan) {
             note(where + "/mode", std::string(mode_name(from.type)), "left out: triangles, strips and fans of them are drawn");
             return std::nullopt;
@@ -431,25 +431,25 @@ struct Maker {
             note(where, "a primitive of no triangle", "left out");
             return std::nullopt;
         }
-        // Its morph targets, each by the mesh's own weight (glTF's pose when nothing moves it).
+        // Its morph targets, kept with the mesh (mrender.mesh's `morph` adds them at the weights a frame gives): each
+        // target's moves of positions, normals and tangents, the ones that cannot be read noted and left out.
+        made.targets.resize(from.targets_count);
         for (std::size_t target = 0; target < from.targets_count; ++target) {
-            const float weight = target < weights.size() ? weights[target] : 0.0f;
-            if (weight == 0) continue;
             for (std::size_t index = 0; index < from.targets[target].attributes_count; ++index) {
                 const cgltf_attribute& attribute = from.targets[target].attributes[index];
-                std::vector<Vec3> moved;
-                if (!floats(attribute.data, cgltf_type_vec3, moved) || moved.size() != made.positions.size()) {
-                    note(std::format("{}/targets/{}/{}", where, target, attribute.name ? attribute.name : "?"), "a morph that cannot be read", "left out");
+                const std::string at = std::format("{}/targets/{}/{}", where, target, attribute.name ? attribute.name : "?");
+                if (attribute.type != cgltf_attribute_type_position && attribute.type != cgltf_attribute_type_normal && attribute.type != cgltf_attribute_type_tangent) {
+                    note(at, "a morph of an attribute this does not carry", "left out");
                     continue;
                 }
-                if (attribute.type == cgltf_attribute_type_position)
-                    for (std::size_t corner = 0; corner < moved.size(); ++corner) made.positions[corner] = made.positions[corner] + moved[corner] * weight;
-                else if (attribute.type == cgltf_attribute_type_normal && !made.normals.empty())
-                    for (std::size_t corner = 0; corner < moved.size(); ++corner) made.normals[corner] = made.normals[corner] + moved[corner] * weight;
-                else if (attribute.type == cgltf_attribute_type_tangent && !made.tangents.empty())
-                    for (std::size_t corner = 0; corner < moved.size(); ++corner)
-                        made.tangents[corner] = {made.tangents[corner].x + moved[corner].x * weight, made.tangents[corner].y + moved[corner].y * weight, made.tangents[corner].z + moved[corner].z * weight,
-                                                 made.tangents[corner].w};
+                std::vector<Vec3> moved;
+                if (!floats(attribute.data, cgltf_type_vec3, moved) || moved.size() != made.positions.size()) {
+                    note(at, "a morph that cannot be read", "left out");
+                    continue;
+                }
+                if (attribute.type == cgltf_attribute_type_position) made.targets[target].positions = std::move(moved);
+                else if (attribute.type == cgltf_attribute_type_normal && !made.normals.empty()) made.targets[target].normals = std::move(moved);
+                else if (attribute.type == cgltf_attribute_type_tangent && !made.tangents.empty()) made.targets[target].tangents = std::move(moved);
             }
         }
         for (Vec3& normal : made.normals)
@@ -526,7 +526,7 @@ struct Maker {
             const cgltf_mesh& from = data.meshes[mesh];
             if (from.primitives_count >= ids_a_node) return std::unexpected(std::format("/meshes/{} has {} primitives (fewer than {} are numbered)", mesh, from.primitives_count, ids_a_node));
             for (std::size_t part = 0; part < from.primitives_count; ++part) {
-                auto made = primitive(from.primitives[part], std::format("/meshes/{}/primitives/{}", mesh, part), std::span<const float>(from.weights, from.weights_count));
+                auto made = primitive(from.primitives[part], std::format("/meshes/{}/primitives/{}", mesh, part));
                 if (!made) return std::unexpected(made.error());
                 made_of[mesh].push_back(*made ? static_cast<std::uint32_t>(out.meshes.size()) : mesh::none);
                 if (*made) out.meshes.push_back(std::move(**made));
@@ -549,7 +549,6 @@ struct Maker {
                 if (node.mesh || node.light) note(where, "a place that is not a number", "left out");
                 continue;
             }
-            if (node.weights_count && node.mesh) note(where + "/weights", "the node's own morph weights", "the mesh's own weights");
             if (node.camera) note(where + "/camera", "a camera", "left out: the view is its user's");
             if (node.has_mesh_gpu_instancing) note(where + "/extensions/EXT_mesh_gpu_instancing", "many of the mesh by a table", "the one the node itself places");
             if (node.mesh) {
@@ -562,9 +561,26 @@ struct Maker {
                         out.materials.push_back({.base = {1, 1, 1}, .roughness = 1, .metallic = 1});
                         out.material_names.emplace_back();
                     }
-                    // A skinned node: its own mesh, bent by its skin's bones; the bones place it.
                     std::uint32_t drawn = made_of[mesh][part];
                     Mat4 placed_at = world;
+                    // A mesh with morph targets: its own mesh, morphed by the node's weights (or its mesh's: glTF's
+                    // pose when nothing moves it); the targets stay with the mesh it was made from.
+                    std::optional<Morphing> morphing;
+                    if (!out.meshes[drawn].mesh.targets.empty()) {
+                        const std::span<const float> weights = node.weights_count ? std::span<const float>(node.weights, node.weights_count)
+                                                                                  : std::span<const float>(node.mesh->weights, node.mesh->weights_count);
+                        if (weights.size() != out.meshes[drawn].mesh.targets.size())
+                            note(node.weights_count ? where + "/weights" : std::format("/meshes/{}/weights", mesh),
+                                 std::format("{} morph weights for {} targets", weights.size(), out.meshes[drawn].mesh.targets.size()), "a target with no weight is not moved toward");
+                        morphing = Morphing{.instance = static_cast<std::uint32_t>(out.instances.size()), .rest = drawn, .weights = {weights.begin(), weights.end()}};
+                        mlibs::geom::ClusteredMesh morphed;
+                        std::vector<Vec3> room;
+                        mrender::mesh::morph(out.meshes[drawn], morphing->weights, morphed, room);
+                        morphed.mesh.targets.clear();
+                        drawn = static_cast<std::uint32_t>(out.meshes.size());
+                        out.meshes.push_back(std::move(morphed));
+                    }
+                    // A skinned node: its own mesh, bent by its skin's bones; the bones place it.
                     std::optional<Skinning> skinning;
                     if (node.skin) {
                         if (out.meshes[drawn].mesh.joints.empty()) note(where + "/skin", "a skin over a primitive with no bones and weights that can be read", "the mesh as it is at rest");
@@ -580,6 +596,7 @@ struct Maker {
                         }
                     }
                     if (skinning) out.skinned.push_back(*skinning);
+                    if (morphing) out.morphed.push_back(std::move(*morphing));
                     out.instances.push_back({.id = options.base + (index + 1) * ids_a_node + part + 1,
                                              .mesh = drawn,
                                              .material = material ? static_cast<std::uint32_t>(cgltf_material_index(&data, material)) : unnamed,

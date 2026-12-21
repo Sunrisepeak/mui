@@ -25,6 +25,12 @@ std::expected<void, std::string> append(Mesh& into, const Mesh& from, const Mat4
     if (!same(into.normals, from.normals) || !same(into.tangents, from.tangents) || !same(into.uvs, from.uvs) || !same(into.second_uvs, from.second_uvs) ||
         !same(into.colours, from.colours) || !same(into.joints, from.joints) || !same(into.weights, from.weights))
         return std::unexpected(std::string("the two meshes carry different kinds of corner data"));
+    if (!fresh && into.targets.size() != from.targets.size())
+        return std::unexpected(mlibs::message::format("{} morph targets and {} (the same number, or none)", into.targets.size(), from.targets.size()));
+    for (std::size_t target = 0; !fresh && target < from.targets.size(); ++target)
+        if (into.targets[target].positions.empty() != from.targets[target].positions.empty() || into.targets[target].normals.empty() != from.targets[target].normals.empty() ||
+            into.targets[target].tangents.empty() != from.targets[target].tangents.empty())
+            return std::unexpected(mlibs::message::format("morph target {} moves different kinds of corner data in the two meshes", target));
     const std::optional<Mat4> back = math::inverse(place);
     if (!back) return std::unexpected(std::string("a place that cannot be undone (no normals for it)"));
     const Mat4 normals = math::transposed(*back);
@@ -40,6 +46,15 @@ std::expected<void, std::string> append(Mesh& into, const Mesh& from, const Mat4
     into.colours.insert(into.colours.end(), from.colours.begin(), from.colours.end());
     into.joints.insert(into.joints.end(), from.joints.begin(), from.joints.end());
     into.weights.insert(into.weights.end(), from.weights.begin(), from.weights.end());
+    // A target's moves turned as what they move (not of length 1: a move is a difference).
+    if (fresh) into.targets.resize(from.targets.size());
+    for (std::size_t target = 0; target < from.targets.size(); ++target) {
+        const MorphTarget& moves = from.targets[target];
+        MorphTarget& kept = into.targets[target];
+        for (const Vec3& move : moves.positions) kept.positions.push_back(math::direction(place, move));
+        for (const Vec3& move : moves.normals) kept.normals.push_back(math::direction(normals, move));
+        for (const Vec3& move : moves.tangents) kept.tangents.push_back(math::direction(place, move));
+    }
     for (const std::uint32_t index : from.indices) into.indices.push_back(first + index);
     return {};
 }
@@ -60,6 +75,15 @@ std::expected<void, std::string> check(const Mesh& mesh) {
         if (!numbers(mesh.positions[index])) return std::unexpected(mlibs::message::format("position {} is not a number", index));
     for (std::size_t index = 0; index < mesh.normals.size(); ++index)
         if (!numbers(mesh.normals[index])) return std::unexpected(mlibs::message::format("normal {} is not a number", index));
+    for (std::size_t target = 0; target < mesh.targets.size(); ++target) {
+        const MorphTarget& moves = mesh.targets[target];
+        for (const auto& [many, kind] : {std::pair{&moves.positions, "positions"}, std::pair{&moves.normals, "normals"}, std::pair{&moves.tangents, "tangents"}}) {
+            if (!many->empty() && many->size() != count)
+                return std::unexpected(mlibs::message::format("morph target {} moves {} {} of {} (one each, or none)", target, many->size(), kind, count));
+            for (std::size_t index = 0; index < many->size(); ++index)
+                if (!numbers((*many)[index])) return std::unexpected(mlibs::message::format("morph target {}'s move of {} {} is not a number", target, kind, index));
+        }
+    }
     return {};
 }
 

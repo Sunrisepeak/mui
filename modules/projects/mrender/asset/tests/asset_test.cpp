@@ -520,6 +520,13 @@ static UTest cases{"mrender.asset", [] {
         const std::array<math::Mat4, 2> higher{math::Mat4{}, math::translation({0, 6, 0})};
         mesh::bend(rest, higher, bent, room);
         expect(std::ranges::any_of(bent.mesh.positions, [](math::Vec3 one) { return math::length(one - math::Vec3{0, 6, 0.5f}) < 1e-6f; }));
+        // What a frame morphs it from: the mesh with its target, morphed by the mesh's weight into the one bent.
+        expect(fatal(eq(model->morphed.size(), std::size_t{1})));
+        const asset::Morphing& morphing = model->morphed[0];
+        expect(eq(morphing.instance, 0u) && morphing.weights == std::vector<float>{0.5f} && eq(model->meshes[morphing.rest].mesh.targets.size(), std::size_t{1}));
+        geom::ClusteredMesh morphed;
+        mesh::morph(model->meshes[morphing.rest], std::array{1.0f}, morphed, room);
+        expect(std::ranges::all_of(morphed.mesh.positions, [](math::Vec3 one) { return one.z == 1.0f; })) << "at a weight of 1 the target's whole lift";
     };
 
     "strips and fans are triangles with their fronts kept; lamps have a reach"_test = [] {
@@ -599,5 +606,142 @@ static UTest cases{"mrender.asset", [] {
         broken.indices.push_back(0);
         expect(!asset::optimised(broken).has_value());
         expect(asset::optimised(geom::Mesh{}).has_value());
+    };
+
+    "Khronos' morph samples: the targets read with what each moves, each instance drawn at its weights, the weights' animation carried — the positions those of the file's own accessors summed by hand"_test = [] {
+        const std::filesystem::path data = std::filesystem::path(std::source_location::current().file_name()).parent_path() / "data";
+        // A .glb's float VEC3 accessor read by hand (its view's offset plus its own, packed or strided): what the
+        // importer is checked against, through none of its code.
+        const auto accessor_vec3 = [](std::span<const std::uint8_t> file, const std::string& json, std::size_t index) {
+            const auto number_after = [&](std::size_t from, std::string_view key) -> std::optional<std::size_t> {
+                const auto at = json.find(std::format("\"{}\":", key), from);
+                if (at == std::string::npos) return std::nullopt;
+                return static_cast<std::size_t>(std::stoull(json.substr(at + key.size() + 3)));
+            };
+            const auto nth_object = [&](std::string_view array, std::size_t which) -> std::size_t {
+                std::size_t at = json.find(std::format("\"{}\":[", array));
+                at = json.find('{', at);
+                for (std::size_t skipped = 0; skipped < which; ++skipped) {
+                    int depth = 0;
+                    for (; at < json.size(); ++at) {
+                        if (json[at] == '{') ++depth;
+                        if (json[at] == '}' && --depth == 0) break;
+                    }
+                    at = json.find('{', at);
+                }
+                return at;
+            };
+            const std::size_t accessor = nth_object("accessors", index);
+            const std::size_t accessor_end = json.find('}', accessor);
+            const std::size_t view_number = *number_after(accessor, "bufferView");
+            const auto accessor_offset = json.find("\"byteOffset\"", accessor) < accessor_end ? *number_after(accessor, "byteOffset") : 0;
+            const std::size_t count = *number_after(accessor, "count");
+            const std::size_t view = nth_object("bufferViews", view_number);
+            const std::size_t view_end = json.find('}', view);
+            const auto view_offset = json.find("\"byteOffset\"", view) < view_end ? *number_after(view, "byteOffset") : 0;
+            const auto stride = json.find("\"byteStride\"", view) < view_end ? *number_after(view, "byteStride") : 12;
+            const std::size_t json_length = file[12] | file[13] << 8 | file[14] << 16 | static_cast<std::size_t>(file[15]) << 24;
+            const std::size_t binary = 20 + json_length + 8;
+            std::vector<math::Vec3> out(count);
+            for (std::size_t item = 0; item < count; ++item)
+                std::memcpy(&out[item], file.data() + binary + view_offset + accessor_offset + item * stride, 12);
+            return out;
+        };
+        const auto sorted = [](std::vector<math::Vec3> points) {
+            std::ranges::sort(points, [](math::Vec3 a, math::Vec3 b) { return std::tuple{a.x, a.y, a.z} < std::tuple{b.x, b.y, b.z}; });
+            return points;
+        };
+        const auto apart = [&](const std::vector<math::Vec3>& made, const std::vector<math::Vec3>& wanted) {
+            if (made.size() != wanted.size()) return std::numeric_limits<float>::infinity();
+            const auto left = sorted(made), right = sorted(wanted);
+            float worst = 0;
+            for (std::size_t at = 0; at < left.size(); ++at) worst = std::max(worst, math::length(left[at] - right[at]));
+            return worst;
+        };
+        struct Sample {
+            std::string_view file;
+            std::size_t instances, targets;
+            std::vector<std::vector<std::size_t>> accessors;  // a primitive's: its POSITION's, then each target's POSITION's
+            std::vector<float> weights;
+        };
+        // AnimatedMorphCube: one primitive, two targets (positions, normals, tangents), at rest weights 0 and 0,
+        // and an animation of the two weights. MorphPrimitivesTest: two primitives of one target, the weight 0.5.
+        // MorphStressTest: two primitives of eight targets each (positions and normals).
+        for (const Sample& sample : {Sample{"AnimatedMorphCube.glb", 1, 2, {{2, 4, 7}}, {0, 0}}, Sample{"MorphPrimitivesTest.glb", 2, 1, {{2, 4}, {7, 9}}, {0.5f}},
+                                     Sample{"MorphStressTest.glb", 2, 8, {{0, 5, 7, 9, 11, 13, 15, 17, 19}, {21, 26, 28, 30, 32, 34, 36, 38, 40}}, {0, 0, 0, 0, 0, 0, 0, 0}}}) {
+            std::ifstream in(data / sample.file, std::ios::binary);
+            const std::vector<std::uint8_t> file{std::istreambuf_iterator<char>(in), {}};
+            expect(fatal(file.size() > 20)) << sample.file;
+            const std::size_t json_length = file[12] | file[13] << 8 | file[14] << 16 | static_cast<std::size_t>(file[15]) << 24;
+            std::string json(reinterpret_cast<const char*>(file.data()) + 20, json_length);
+            std::erase_if(json, [](char c) { return c == ' ' || c == '\n' || c == '\r' || c == '\t'; });
+            const auto model = asset::gltf(file);
+            expect(fatal(model.has_value())) << (model ? "" : model.error());
+            expect(eq(model->instances.size(), sample.instances) && eq(model->morphed.size(), sample.instances)) << sample.file;
+            for (std::size_t part = 0; part < model->morphed.size(); ++part) {
+                const asset::Morphing& morphing = model->morphed[part];
+                const geom::ClusteredMesh& rest = model->meshes[morphing.rest];
+                expect(eq(rest.mesh.targets.size(), sample.targets) && morphing.weights == sample.weights) << sample.file;
+                // The accessor numbers in the sample's own order of the primitive's attributes.
+                const auto& numbers = sample.accessors[part];
+                const auto base = accessor_vec3(file, json, numbers[0]);
+                // The drawn mesh: the rest plus each target at its weight, by hand.
+                std::vector<math::Vec3> wanted = base;
+                for (std::size_t target = 0; target < sample.targets; ++target) {
+                    const auto moves = accessor_vec3(file, json, numbers[1 + target]);
+                    for (std::size_t corner = 0; corner < wanted.size(); ++corner) wanted[corner] = wanted[corner] + moves[corner] * sample.weights[target];
+                }
+                const float drawn = apart(model->meshes[model->instances[morphing.instance].mesh].mesh.positions, wanted);
+                // And at each target alone at a weight of 1.
+                float alone = 0;
+                for (std::size_t target = 0; target < sample.targets; ++target) {
+                    std::vector<float> weights(sample.targets, 0.0f);
+                    weights[target] = 1;
+                    geom::ClusteredMesh morphed;
+                    std::vector<math::Vec3> room;
+                    mesh::morph(rest, weights, morphed, room);
+                    const auto moves = accessor_vec3(file, json, numbers[1 + target]);
+                    std::vector<math::Vec3> one = base;
+                    for (std::size_t corner = 0; corner < one.size(); ++corner) one[corner] = one[corner] + moves[corner];
+                    alone = std::max(alone, apart(morphed.mesh.positions, one));
+                }
+                std::println("  {} primitive {}: {} corners, {} targets; drawn {:.2e} and each target alone {:.2e} from the accessors summed", sample.file, part,
+                             base.size(), sample.targets, drawn, alone);
+                expect(lt(drawn, 1e-6f) && lt(alone, 1e-6f)) << sample.file;
+            }
+            expect(!std::ranges::any_of(model->notes, [](const asset::Note& note) { return note.where.contains("/targets"); })) << "every target carried";
+        }
+        // The cube's animation: the two weights over time, a key's two numbers after another.
+        std::ifstream in(data / "AnimatedMorphCube.glb", std::ios::binary);
+        const std::vector<std::uint8_t> cube{std::istreambuf_iterator<char>(in), {}};
+        auto model = asset::gltf(cube);
+        expect(fatal(model.has_value() && eq(model->animations.size(), std::size_t{1})));
+        const asset::Channel& channel = model->animations[0].channels[0];
+        expect(channel.path == asset::Path::weights && eq(channel.values.size(), channel.times.size() * 2 * (channel.interpolation == asset::Interpolation::cubic ? 3 : 1)));
+        // Drawn: the cube at rest and morphed by each target whole, as a frame does it (the instance's mesh
+        // morphed in place): the outline moves where a target moves the corners, and the same weights draw the
+        // same bytes twice.
+        std::vector<float> even(16 * 8 * 3, 1.0f);
+        const auto surroundings = mrender::mesh::Surroundings::made(even, 16, 8);
+        expect(fatal(surroundings.has_value()));
+        const auto box = model->bounds();
+        const asset::Orbit orbit{.theta = 0.6f, .phi = 1.1f, .radius = math::length(box.half()) * 4, .target = box.centre()};
+        const auto view = asset::view_of(orbit, box, 1);
+        const asset::Morphing morphing = model->morphed[0];
+        const auto drawn_at = [&](std::array<float, 2> weights) {
+            std::vector<math::Vec3> room;
+            mesh::morph(model->meshes[morphing.rest], weights, model->meshes[model->instances[morphing.instance].mesh], room);
+            const auto picture = asset::looked(*model, view, {.width = 96, .height = 96, .surroundings = &*surroundings});
+            return picture ? picture->rgba : std::vector<std::uint8_t>{};
+        };
+        const auto rest_picture = drawn_at({0, 0}), first = drawn_at({1, 0}), second = drawn_at({0, 1}), again = drawn_at({1, 0});
+        expect(fatal(!rest_picture.empty() && !first.empty() && !second.empty()));
+        const auto covers_apart = [](const std::vector<std::uint8_t>& one, const std::vector<std::uint8_t>& other) {
+            std::size_t apart = 0;
+            for (std::size_t pixel = 3; pixel < one.size(); pixel += 4) apart += (one[pixel] > 127) != (other[pixel] > 127);
+            return apart;
+        };
+        std::println("  the cube drawn: {} pixels of its outline moved by the first target, {} by the second", covers_apart(rest_picture, first), covers_apart(rest_picture, second));
+        expect(gt(covers_apart(rest_picture, first), std::size_t{50}) && gt(covers_apart(rest_picture, second), std::size_t{50}) && first == again);
     };
 }};

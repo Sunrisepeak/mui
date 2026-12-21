@@ -12,3 +12,4 @@ export import :stored;
 export import :model;
 export import :bvh;
 export import :walk;
+export import :handle;

@@ -371,6 +371,8 @@ private:
     };
     static void play_seats(Input& input, std::vector<Place>& seats, std::int64_t step) {
         for (std::size_t index = 0; index < seats.size(); ++index) {
+            // Whether someone sits there, for a game whose entities play themselves while their seat is empty.
+            if constexpr (requires { G::occupied(input, index, true); }) G::occupied(input, index, !seats[index].sitter.empty());
             const meng::Actions actions = seats[index].lane.take(step);
             if constexpr (PlaysSeats<G>) G::play(input, index, actions);
             else G::play(input, actions);

@@ -116,7 +116,7 @@ struct Worlds::Impl {
     // A file's JSON: a data module's snapshot (its define call evaluated), a JSON text as it is.
     static std::optional<std::string> snapshot_of(std::string_view file, const std::string& text) {
         if (!file.ends_with(ts_suffix)) return text;
-        constexpr std::array<mlibs::ts::DefinedKind, 1> kinds{mlibs::ts::DefinedKind{"world", 2}};
+        constexpr std::array<mlibs::ts::DefinedKind, 2> kinds{mlibs::ts::DefinedKind{"world", 2}, mlibs::ts::DefinedKind{"system", 1}};
         auto data = mlibs::ts::evaluate_source(text, file, {.modules = {{"meng/define", mlibs::ts::define_module(kinds)}}});
         if (!data) return std::nullopt;
         return data->snapshot();
@@ -440,6 +440,37 @@ std::uint64_t Worlds::state_hash() const {
     std::string all;
     for (const std::string& file : impl_->files()) all += file + "\n" + impl_->text_of(file).value_or("") + "\n";
     return mlibs::hash::fnv1a(std::string_view(all));
+}
+
+std::expected<Behavior, std::vector<std::string>> Worlds::behavior(std::string_view name) {
+    for (const std::string_view suffix : {std::string_view(".system.xdef.json"), std::string_view(".system.xdef.ts")}) {
+        const std::string file = std::format("{}{}", name, suffix);
+        std::optional<std::string> text;
+        if (impl_->overlay) {
+            if (const auto found = impl_->overlay->find(file); found != impl_->overlay->end()) text = found->second;
+        } else if (auto read = mcpplibs::os::fs::read(impl_->directory / file)) {
+            text = std::move(*read);
+        }
+        if (!text) continue;
+        std::optional<std::string> json = *text;
+        if (suffix.ends_with(".ts")) {
+            constexpr std::array<mlibs::ts::DefinedKind, 2> kinds{mlibs::ts::DefinedKind{"world", 2}, mlibs::ts::DefinedKind{"system", 1}};
+            auto data = mlibs::ts::evaluate_source(*text, file, {.modules = {{"meng/define", mlibs::ts::define_module(kinds)}}});
+            if (!data) return std::unexpected(std::vector<std::string>{std::format("{}: {}", file, data.error().text())});
+            json = data->snapshot();
+        }
+        auto document = mlibs::json::Document::parse(*json, file);
+        if (!document) return std::unexpected(std::vector<std::string>{document.error().text()});
+        if (const auto wrong = mlibs::xdef::format_problem(document->root()["$format"].text(), "system", 1)) return std::unexpected(std::vector<std::string>{std::format("{}: {}", file, *wrong)});
+        auto read = read_behavior(document->root()["system"]);
+        if (!read) {
+            for (std::string& problem : read.error()) problem = std::format("{}: {}", file, problem);
+            return std::unexpected(std::move(read.error()));
+        }
+        if (read->name != name) return std::unexpected(std::vector<std::string>{std::format("{}: its `name` is `{}`, not the file's `{}`", file, read->name, name)});
+        return read;
+    }
+    return std::unexpected(std::vector<std::string>{std::format("no behaviour `{}` here (`{}.system.xdef.json` or `.ts`)", name, name)});
 }
 
 std::expected<WorldSpec, std::vector<std::string>> Worlds::world(std::string_view name) {

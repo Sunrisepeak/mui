@@ -97,7 +97,7 @@ export default defineContract({
     "data only: each problem at its JSON pointer"_test = [] {
         const auto dir = scratch("data-only");
         const std::array<std::pair<std::string_view, std::string_view>, 6> refused{{
-            {"export default defineContract({ a: { b: () => 1 } });", "/a/b: a function is not data"},
+            {"export default defineContract({ a: { b: Symbol(\"s\") } });", "/a/b: a symbol is not data"},
             {"export default defineContract({ list: [1, undefined] });", "/list/1: undefined is not data"},
             {"export default defineContract({ x: 0 / 0 });", "/x: NaN is not a number data holds"},
             {"const loop: any = {}; loop.self = loop; export default defineContract({ loop });", "/loop/self: the value holds itself"},
@@ -108,6 +108,11 @@ export default defineContract({
             const auto problem = problem_of(dir, std::format("import {{ defineContract }} from \"test/define\";\n{}\n", body));
             expect(problem.contains(says)) << std::format("{} → {}", body, problem);
         }
+        // A function is data as its source text: what it says is its reader's (a behaviour's `each`).
+        write(dir / "function.ts", "import { defineContract } from \"test/define\";\nexport default defineContract({ each(e) { e.x = e.x + 1; }, list: [(a) => a * 2] });\n");
+        const auto function = ts::evaluate(dir / "function.ts", defined());
+        expect(function && function->json == R"({"each":{"$function":"each(e) { e.x = e.x + 1; }"},"list":[{"$function":"(a) => a * 2"}]})")
+            << (function ? function->json : function.error().text());
         const auto shared = problem_of(dir, "import { defineContract } from \"test/define\";\nconst point = { x: 1 };\nexport default defineContract({ a: point, b: point });\n");
         expect(shared.empty()) << "a value used twice is data: " << shared;
     };

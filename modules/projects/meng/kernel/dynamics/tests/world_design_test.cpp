@@ -245,6 +245,42 @@ static UTest cases{"dynamics.world.design", [] {
         expect(both->entities[0].seat->view == "player" && both->entities[1].seat->view == "senses" && both->entities[1].seat->who == std::vector<std::string>{"agent:*"});
     };
 
+    "a behaviour in TypeScript: `each` kept as its text, read as assignments, compiled and run over a batch; what it cannot say refused"_test = [] {
+        const auto where = fresh("world-behavior");
+        std::ofstream(where / "patrol.system.xdef.ts", std::ios::binary) << R"(import { defineSystem } from "meng/define";
+export default defineSystem({
+  name: "patrol",
+  reads: ["at_x", "move_x"],
+  writes: ["move_x", "jump"],
+  each(e) {
+    e.move_x = e.at_x > 4 ? -1 : e.at_x < -4 ? 1 : (e.move_x === 0 ? 1 : e.move_x);
+    e.jump = Math.abs(e.at_x) > 3.5;
+  },
+});
+)";
+        design::Worlds worlds(where);
+        const auto patrol = worlds.behavior("patrol");
+        expect(fatal(patrol.has_value())) << (patrol ? "" : patrol.error().front());
+        expect(patrol->program.writes() == std::vector<std::string>{"move_x", "jump"} && !patrol->reads_near);
+        std::vector<design::Brain> brains(3);
+        brains[0].at_x = 5, brains[1].at_x = -5, brains[2].at_x = 0;
+        patrol->program.run(std::as_writable_bytes(std::span(brains)), sizeof(design::Brain));
+        expect(brains[0].move_x == -1 && brains[1].move_x == 1 && brains[2].move_x == 1 && brains[0].jump == 1 && brains[2].jump == 0);
+        const auto refused = [&](std::string_view each, std::string_view writes = R"(["move_x"])") {
+            std::ofstream(where / "bad.system.xdef.json", std::ios::binary)
+                << std::format(R"({{"$format":"system@1","system":{{"name":"bad","reads":["at_x","near_x"],"writes":{},"each":{}}}}})", writes, agent::json_text(each));
+            const auto read = worlds.behavior("bad");
+            return read ? std::string("read") : read.error().front();
+        };
+        expect(refused("each(e) { if (e.at_x > 0) { e.move_x = 1; } }").contains("assignments only")) << refused("each(e) { if (e.at_x > 0) { e.move_x = 1; } }");
+        expect(refused("each(e) { e.at_x = 1; }", R"(["at_x"])").contains("a behaviour writes what its entity does"));
+        expect(refused("each(e) { e.move_x = 1; e.move_z = e.move_x; }", R"(["move_x","move_z"])").contains("reads `move_x` after writing it"));
+        expect(refused("each(e) { e.move_x = Math.sin(e.at_x); }").contains("`sin` differs between machines"));
+        expect(refused("each(e) { e.move_x = e.near_x; }").starts_with("bad.system.xdef.json: each reads") == false && refused("(e) => { e.move_x = e.near_x > 0 ? 1 : -1; }") == "read")
+            << refused("(e) => { e.move_x = e.near_x > 0 ? 1 : -1; }");
+        expect(!worlds.behavior("ghost").has_value());
+    };
+
     "a run that ran out of its budget goes on from where it stopped: the same steps, the same bits"_test = [] {
         design::Worlds worlds(fresh("world-budget"));
         const auto spec = worlds.world("drop");

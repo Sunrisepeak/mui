@@ -68,6 +68,7 @@ namespace meng::dynamics::cts {
 == meng.dynamics.design
 export import :world;
 export import :consequences;
+export import :behavior;
 export import :catalog;
 namespace meng::dynamics::design {
   class Worlds final : public meng::agent::DesignSubject, public meng::agent::Sources {
@@ -96,8 +97,32 @@ namespace meng::dynamics::design {
     std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
     [[nodiscard]] std::string state() override;
     [[nodiscard]] std::expected<WorldSpec, std::vector<std::string>> world(std::string_view name);
+    [[nodiscard]] std::expected<Behavior, std::vector<std::string>> behavior(std::string_view name);
     struct Impl;
   };
+}
+== meng.dynamics.design:behavior
+namespace meng::dynamics::design {
+  struct Brain {
+    double time = 0;
+    double at_x = 0, at_y = 0, at_z = 0;
+    double velocity_x = 0, velocity_y = 0, velocity_z = 0;
+    double near_x = 0, near_y = 0, near_z = 0;
+    double near_distance = 1e9;
+    double move_x = 0, move_z = 0;
+    std::uint8_t jump = 0;
+    std::array<std::uint8_t, 7> reserved{…};
+  };
+  [[nodiscard]] std::span<const mlibs::expr::Field> brain_fields();
+  inline constexpr std::array<std::string_view, 3> brain_outputs{…};
+  struct Behavior {
+    std::string name;
+    std::vector<std::string> reads, writes;
+    std::string each;
+    mlibs::expr::Program program;
+    bool reads_near = false;
+  };
+  [[nodiscard]] std::expected<Behavior, std::vector<std::string>> read_behavior(const mlibs::json::Node& value);
 }
 == meng.dynamics.design:catalog
 namespace meng::dynamics::design {

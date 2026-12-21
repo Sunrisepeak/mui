@@ -22,11 +22,11 @@ kind = "module"
 agent = "subject"
 reexports = ["mlibs.dynamics"]  # what its interface re-exports (lint module-closure): the solver core it builds on
 
-# The declared data kinds this package owns (mlibs.xdef registry, D-209): a world document (src/design), which a
-# data module writes with defineWorld from "meng/define".
+# The declared data kinds this package owns (mlibs.xdef registry, D-209): a world document and a behaviour (src/design),
+# which a data module writes with defineWorld and defineSystem from "meng/define".
 [package.metadata.openmui.xdef]
-kinds = { world = 2 }
-modules = { "meng/define" = ["world"] }
+kinds = { world = 2, system = 1 }
+modules = { "meng/define" = ["world", "system"] }
 
 [targets.meng-dynamics]
 kind = "lib"
@@ -115,6 +115,7 @@ mcpplibs.os          = "0.4.21"
 mlibs.json           = { path = "../../../../base/json" }
 mlibs.ts             = { path = "../../../../base/ts" }
 mlibs.xdef           = { path = "../../../../base/xdef", features = ["compose"] }
+mlibs.expr           = { path = "../../../../base/expr" }  # a behaviour's `each`, read as the one tree and compiled
 meng.matter          = { path = "../matter" }  # the same features as cts takes: one build of it (rigid3 takes it without)
 
 [feature-deps.cts]

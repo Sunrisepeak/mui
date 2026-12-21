@@ -18,6 +18,7 @@ import meng.agent;
 import meng.agent.control;
 export import :world;
 export import :consequences;
+export import :behavior;
 export import :catalog;  // world.design.ops.xdef.ts, ops-gen
 
 export namespace meng::dynamics::design {
@@ -59,6 +60,9 @@ public:
     // A world composed and read (its name: `level` for `level.world.xdef.json`). Error: its problems, each at its
     // pointer.
     [[nodiscard]] std::expected<WorldSpec, std::vector<std::string>> world(std::string_view name);
+    // A behaviour of the directory by its name (`patrol` for `patrol.system.xdef.json` or `.ts`), read and compiled.
+    // Error: its problems, each said with where.
+    [[nodiscard]] std::expected<Behavior, std::vector<std::string>> behavior(std::string_view name);
 
     struct Impl;
 

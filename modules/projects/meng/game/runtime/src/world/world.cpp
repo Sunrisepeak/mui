@@ -27,15 +27,24 @@ constexpr float jump_speed = 5.0f;   // m/s, button 0 held while it stands
 constexpr float push_impulse = 0.5f; // N·s a step, an axis pushed all the way (a body's seat)
 constexpr double sense_radius = 10;  // m: what the one a seat drives perceives
 
-// Who each entity is in the built world, and which entity each seat drives: shared by every copy of a state.
+// Who each entity is in the built world, which entity each seat drives, and the behaviours that drive the others:
+// shared by every copy of a state.
 struct Cast {
     struct One {
         std::string id;
         std::optional<rigid3::BodyId> body;
         std::optional<rigid3::CharacterId> character;
+        std::optional<std::size_t> seat;  // its seat's index, when it has one
+    };
+    // A behaviour and the entities that run it (indices into `entities`), each with its place in the state's outputs.
+    struct Driven {
+        std::shared_ptr<const design::Behavior> behavior;
+        std::vector<std::size_t> entities, outputs;
     };
     std::vector<One> entities;       // the document's order
     std::vector<std::size_t> seats;  // a seat's index → its entity's
+    std::vector<Driven> driven;
+    std::size_t outputs = 0;         // how many entities a behaviour drives
 };
 
 std::string triple(rigid3::Vec value) { return std::format("[{:.3f},{:.3f},{:.3f}]", value.x, value.y, value.z); }
@@ -49,36 +58,100 @@ std::optional<rigid3::Vec> where(const rigid3::World& world, const Cast::One& on
     return std::nullopt;
 }
 
+// What an entity does in a step, as a seat's actions or a behaviour's outputs say: a character walks (x, z) and
+// jumps, a body is pushed.
+void drive(rigid3::World& world, const Cast::One& one, float along_x, float along_z, bool button) {
+    if (one.character) {
+        world.walk(*one.character, {along_x * walk_speed, 0, along_z * walk_speed});
+        if (button) world.jump(*one.character, jump_speed);
+    } else if (one.body && (along_x != 0 || along_z != 0 || button)) {
+        world.push(*one.body, {along_x * push_impulse, button ? push_impulse : 0.0f, along_z * push_impulse});
+    }
+}
+
+std::optional<rigid3::Vec> velocity_of(const rigid3::World& world, const Cast::One& one) {
+    if (one.character) {
+        if (const auto state = world.character(*one.character)) return state->velocity;
+    } else if (one.body) {
+        if (const auto pose = world.pose(*one.body)) return pose->velocity;
+    }
+    return std::nullopt;
+}
+
+// The nearest other entity, from `one`: what a behaviour reads as `near_*` (asked only by one that reads it).
+void nearest(const rigid3::World& world, const Cast& cast, const Cast::One& one, design::Brain& brain) {
+    const auto here = where(world, one);
+    if (!here) return;
+    for (const Cast::One& other : cast.entities) {
+        if (&other == &one) continue;
+        const auto there = where(world, other);
+        if (!there) continue;
+        const double along_x = there->x - here->x, along_y = there->y - here->y, along_z = there->z - here->z;
+        const double distance = std::sqrt(along_x * along_x + along_y * along_y + along_z * along_z);
+        if (distance < brain.near_distance) brain.near_x = along_x, brain.near_y = along_y, brain.near_z = along_z, brain.near_distance = distance;
+    }
+}
+
 // A world document played at `Hz` steps a second: its bodies and characters as meng.dynamics.design builds them; a
-// seat's actions drive its entity — a character walks by axes 0 and 1 (x, z) and jumps by button 0, a body is pushed.
+// seat's actions drive its entity — a character walks by axes 0 and 1 (x, z) and jumps by button 0, a body is pushed —
+// and an entity whose seat is empty, or that has none, is driven by its behaviour, every entity of a behaviour in one
+// batch.
 template <int Hz>
 struct Played {
     struct State {
         mlibs::simulation::Branching<rigid3::World> world;
         std::shared_ptr<const Cast> cast;
         std::int64_t frame = 0;
+        std::vector<std::array<double, 3>> outputs;  // each driven entity's move_x, move_z, jump, as its behaviour left them
     };
     struct Input {
         std::array<meng::Actions, most_seats> seats{};
+        std::array<std::uint8_t, most_seats> occupied{};
     };
     static constexpr std::int32_t steps_per_second = Hz;
 
     static void step(State& state, const Input& input) {
         rigid3::World& world = *state.world;
-        for (std::size_t seat = 0; seat < state.cast->seats.size() && seat < most_seats; ++seat) {
-            const Cast::One& one = state.cast->entities[state.cast->seats[seat]];
-            const meng::Actions& actions = input.seats[seat];
-            const auto along_x = static_cast<float>(actions.axis(0)), along_z = static_cast<float>(actions.axis(1));
-            const bool button = (actions.held & 1u) != 0;
-            if (one.character) {
-                world.walk(*one.character, {along_x * walk_speed, 0, along_z * walk_speed});
-                if (button) world.jump(*one.character, jump_speed);
-            } else if (one.body && (along_x != 0 || along_z != 0 || button)) {
-                world.push(*one.body, {along_x * push_impulse, button ? push_impulse : 0.0f, along_z * push_impulse});
+        const Cast& cast = *state.cast;
+        const auto occupied = [&](const Cast::One& one) { return one.seat && *one.seat < most_seats && input.occupied[*one.seat] != 0; };
+        // The behaviours first, each over its entities in one batch: what is not sat in plays itself.
+        thread_local std::vector<design::Brain> brains;
+        thread_local std::vector<std::size_t> which;
+        for (const Cast::Driven& driven : cast.driven) {
+            brains.clear(), which.clear();
+            for (std::size_t index = 0; index < driven.entities.size(); ++index) {
+                const Cast::One& one = cast.entities[driven.entities[index]];
+                if (occupied(one)) continue;
+                design::Brain brain;
+                brain.time = static_cast<double>(state.frame) / Hz;
+                if (const auto at = where(world, one)) brain.at_x = at->x, brain.at_y = at->y, brain.at_z = at->z;
+                if (const auto velocity = velocity_of(world, one)) brain.velocity_x = velocity->x, brain.velocity_y = velocity->y, brain.velocity_z = velocity->z;
+                if (driven.behavior->reads_near) nearest(world, cast, one, brain);
+                const auto& kept = state.outputs[driven.outputs[index]];
+                brain.move_x = kept[0], brain.move_z = kept[1], brain.jump = kept[2] != 0 ? 1 : 0;
+                brains.push_back(brain);
+                which.push_back(index);
             }
+            driven.behavior->program.run(std::as_writable_bytes(std::span(brains)), sizeof(design::Brain));
+            for (std::size_t at = 0; at < brains.size(); ++at) {
+                const design::Brain& brain = brains[at];
+                const double along_x = std::clamp(brain.move_x, -1.0, 1.0), along_z = std::clamp(brain.move_z, -1.0, 1.0);
+                state.outputs[driven.outputs[which[at]]] = {along_x, along_z, brain.jump ? 1.0 : 0.0};
+                drive(world, cast.entities[driven.entities[which[at]]], static_cast<float>(along_x), static_cast<float>(along_z), brain.jump != 0);
+            }
+        }
+        // Then the seats: a seat with a behaviour is its sitter's only while someone sits in it.
+        for (std::size_t seat = 0; seat < cast.seats.size() && seat < most_seats; ++seat) {
+            const Cast::One& one = cast.entities[cast.seats[seat]];
+            if (!occupied(one) && std::ranges::any_of(cast.driven, [&](const Cast::Driven& driven) { return std::ranges::contains(driven.entities, cast.seats[seat]); })) continue;
+            const meng::Actions& actions = input.seats[seat];
+            drive(world, one, static_cast<float>(actions.axis(0)), static_cast<float>(actions.axis(1)), (actions.held & 1u) != 0);
         }
         world.step();
         ++state.frame;
+    }
+    static void occupied(Input& input, std::size_t seat, bool sitting) {
+        if (seat < most_seats) input.occupied[seat] = sitting ? 1 : 0;
     }
     static std::uint64_t checksum(const State& state) noexcept {
         const std::array<std::uint64_t, 2> parts{state.world ? state.world->state_hash() : 0, static_cast<std::uint64_t>(state.frame)};
@@ -197,13 +270,34 @@ struct World::Impl {
         if (!built) return answer.fail(openas::error_code::invalid_argument, std::format("`{}` does not build: {}", node, built.error()));
         auto cast = std::make_shared<Cast>();
         std::vector<SeatWords> words;
+        std::map<std::string, std::shared_ptr<const design::Behavior>, std::less<>> behaviors;
         for (const design::Entity& entity : spec->entities) {
-            Cast::One one{.id = entity.id, .body = std::nullopt, .character = std::nullopt};
+            if (entity.behavior.empty()) continue;
+            auto& found = behaviors[entity.behavior];
+            if (found) continue;
+            auto read = worlds.behavior(entity.behavior);
+            if (!read) {
+                std::string problems;
+                for (const std::string& problem : read.error()) problems += (problems.empty() ? "" : "; ") + problem;
+                return answer.fail(openas::error_code::invalid_argument, std::format("`{}`'s behaviour `{}`: {}", entity.id, entity.behavior, problems));
+            }
+            found = std::make_shared<const design::Behavior>(std::move(*read));
+        }
+        for (const design::Entity& entity : spec->entities) {
+            Cast::One one{.id = entity.id, .body = std::nullopt, .character = std::nullopt, .seat = std::nullopt};
             if (const auto body = std::ranges::find(built->bodies, entity.id, &std::pair<std::string, rigid3::BodyId>::first); body != built->bodies.end()) one.body = body->second;
             if (const auto character = std::ranges::find(built->characters, entity.id, &std::pair<std::string, rigid3::CharacterId>::first);
                 character != built->characters.end())
                 one.character = character->second;
+            if (!entity.behavior.empty()) {
+                const auto& behavior = behaviors.at(entity.behavior);
+                auto group = std::ranges::find(cast->driven, behavior, &Cast::Driven::behavior);
+                if (group == cast->driven.end()) group = cast->driven.insert(cast->driven.end(), Cast::Driven{behavior, {}, {}});
+                group->entities.push_back(cast->entities.size());
+                group->outputs.push_back(cast->outputs++);
+            }
             if (entity.seat && words.size() < most_seats) {
+                one.seat = cast->seats.size();
                 cast->seats.push_back(cast->entities.size());
                 words.push_back({std::format("{}/entities/{}", node, entity.id), entity.seat->view, entity.seat->who});
             }
@@ -223,7 +317,8 @@ struct World::Impl {
             ++index;
         }
         const auto start = [&]<int Hz>() {
-            typename Played<Hz>::State state{mlibs::simulation::Branching<rigid3::World>(std::move(built->world)), cast, 0};
+            typename Played<Hz>::State state{mlibs::simulation::Branching<rigid3::World>(std::move(built->world)), cast, 0,
+                                             std::vector<std::array<double, 3>>(cast->outputs, std::array<double, 3>{0, 0, 0})};
             playing = std::make_unique<Runtime<Played<Hz>>>(state, std::move(options));
         };
         if (hz == 60) start.template operator()<60>();

@@ -24,6 +24,7 @@
 "compat.wslay" = ["MIT"]
 "compat.libsodium" = ["ISC"]
 "compat.noise-c" = ["MIT"]
+"compat.pocketfft" = ["BSD-3-Clause"]
 "compat.accesskit" = ["MIT", "Apache-2.0"]
 "compat.mbedtls" = ["Apache-2.0"]
 "compat.md4c" = ["MIT"]

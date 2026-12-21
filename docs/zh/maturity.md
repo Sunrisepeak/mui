@@ -19,7 +19,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | mrender | 12 | 10 | 0 |
 | meng | 2 | 21 | 4 |
 | gongfu | 0 | 0 | 6 |
-| mlibs | 32 | 11 | 0 |
+| mlibs | 32 | 12 | 0 |
 | 例子 | 11 | 0 | 0 |
 | magent | 4 | 0 | 0 |
 | 构建插件（mcpp） | 1 | 0 | 0 |
@@ -171,6 +171,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | `mlibs.geom` | [modules/base/geom](../../modules/base/geom) | 稳定 |
 | `mlibs.http` | [modules/base/http](../../modules/base/http) | 预览 |
 | `mlibs.crypto` | [modules/base/crypto](../../modules/base/crypto) | 预览 |
+| `mlibs.signal` | [modules/base/signal](../../modules/base/signal) | 预览 |
 | `mlibs.image` | [modules/base/image](../../modules/base/image) | 稳定 |
 | `mlibs.json` | [modules/base/json](../../modules/base/json) | 稳定 |
 | `mlibs.lottie` | [modules/base/lottie](../../modules/base/lottie) | 预览 |

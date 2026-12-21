@@ -1,0 +1,37 @@
+# mlibs.signal — what a sound says over time, once for the whole repository: when its notes start
+# (onsets), its beat and tempo, its loudness (ITU-R BS.1770); and the Fourier transforms under them
+# (pocketfft, mwrap's collection). Markers on a timeline and a game's response to its music both read
+# it. A package of its own (D-355, D-357): signal analysis owes nothing to a domain, and pocketfft
+# stays out of every program that analyses no sound.
+[package]
+namespace   = "mlibs"
+name        = "signal"
+version     = "0.1.0"
+description = "Onsets, beats and tempo, loudness (BS.1770) and the FFTs under them (pocketfft): times in seconds with their strengths, the same bits everywhere"
+license     = "Apache-2.0"
+platforms   = ["linux", "macos", "windows", "emscripten"]
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "dependency: pocketfft stays out of every program that analyses no sound; the timeline's markers and a game's music share this one analysis"
+kind = "module"
+agent = { library = "a sound's events as data (times in seconds, strengths): an agent reads them through the catalog of the program that imported the sound (mstudio's assets)" }
+
+[targets.mlibs-signal]
+kind = "lib"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp", "src/native/*.cpp"]
+# No fused multiply-add the source did not write, no fast-math: the same bits on every platform
+# (the transforms' own unit is built so by the wrap).
+cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
+
+[dependencies]
+# The collection at its pull request's head until the wrap is released (mcpplibs/mwrap#58).
+mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap.git", rev = "8c220107d8e18b44422c8854e3308b01e9b9c249", features = ["pocketfft"] }
+mlibs.math = { path = "../math" }
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.6"
+mlibs.utils = { path = "../utils" }  # mlibs.hash: the analyses' digest

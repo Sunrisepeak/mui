@@ -935,6 +935,32 @@
     },
     {
       "project": "mlibs",
+      "id": "signal.beats.guitarset.f_measure",
+      "about": "beats of 120 solo-guitar recordings (GuitarSet, CC BY 4.0: every third excerpt, sixty accompaniments and sixty solos) against the click they were played to: the mean of the excerpts' F-measures, a beat within 70 ms, from 5 s on (MIREX, mir_eval); mlibs.signal against librosa's beat tracker at its defaults",
+      "better": "higher",
+      "key": "guitarset-120",
+      "field": "beat_f_measure",
+      "ours": "mlibs.signal",
+      "competitors": [
+        "librosa"
+      ],
+      "status": "measured"
+    },
+    {
+      "project": "mlibs",
+      "id": "signal.onsets.guitarset.f_measure",
+      "about": "onsets of the same 120 recordings against every string's annotated notes (a hexaphonic pickup; notes under 30 ms after the one before counted once): the mean F-measure, an onset within 50 ms (mir_eval); mlibs.signal against librosa's onset detector at its defaults",
+      "better": "higher",
+      "key": "guitarset-120",
+      "field": "onset_f_measure",
+      "ours": "mlibs.signal",
+      "competitors": [
+        "librosa"
+      ],
+      "status": "measured"
+    },
+    {
+      "project": "mlibs",
       "id": "markdown.commonmark.pass",
       "about": "CommonMark and GFM spec examples passed",
       "better": "higher",

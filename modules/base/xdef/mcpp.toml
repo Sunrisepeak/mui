@@ -24,5 +24,17 @@ kind = "lib"
 [build]
 sources = ["src/*.cppm", "src/*.cpp"]
 
+# Documents composed of others by id (module mlibs.xdef.compose, D-389): `$from`, `$layers`, `$override`,
+# `$variants`, `$lazy`, each value with where it was written. A feature: it reads JSON (mlibs.json), which a reader
+# of names and formats alone does not take.
+[features]
+compose = { sources = ["src/compose/*.cppm", "src/compose/*.cpp"] }
+
+[feature-deps.compose]
+mlibs.json = { path = "../json" }
+
+[test]
+features = ["compose"]  # tests/compose_test.cpp
+
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"

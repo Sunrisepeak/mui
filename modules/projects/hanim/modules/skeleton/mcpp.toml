@@ -34,7 +34,7 @@ sunrisepeak.hanim         = { path = "../..", default-features = false }
 mlibs.math         = { path = "../../../../base/math" }
 mlibs.utils        = { path = "../../../../base/utils" }
 # Whether the target can start threads (the Web cannot): step_all's workers.
-mcpplibs.os        = "0.4.19"
+mcpplibs.os        = "0.4.20"
 mcpplibs.mwrap.acl = "2.1.0"
 
 [features]

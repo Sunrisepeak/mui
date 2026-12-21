@@ -30,7 +30,7 @@ sunrisepeak.hanim.studio = { path = "../../hanim/apps/hanim" }
 
 [dev-dependencies]
 mcpplibs.mtest  = "0.11.6"
-mcpplibs.os     = "0.4.19"
+mcpplibs.os     = "0.4.20"
 # workspace_test: the adapters' contract (meng.agent.sources@1) on the composition.
 meng.agent.cts = { path = "../../magent/modules/cts" }
 mlibs.json      = { path = "../../../base/json" }

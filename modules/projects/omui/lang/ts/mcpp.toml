@@ -31,7 +31,7 @@ sources = ["src/*.cppm", "src/*.cpp"]
 [dependencies]
 mlibs.ts    = { path = "../../../../base/ts" }  # the tool kernel's TypeScript: blanking, evaluation
 mlibs.utils = { path = "../../../../base/utils" }  # mlibs.error: why a call cannot be edited
-mcpplibs.os = "0.4.19"  # a data file read as every platform reads one
+mcpplibs.os = "0.4.20"  # a data file read as every platform reads one
 sunrisepeak.hanim = { path = "../../../hanim", default-features = false, features = ["timeline"] }  # "hanim/define": its kinds
 
 [dev-dependencies]

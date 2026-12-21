@@ -42,7 +42,7 @@ omui.lang.ts            = { path = "../../../omui/lang/ts" }
 omui.host.headless      = { path = "../../../omui/host/headless" }
 omui.ui.base            = { path = "../../../omui/components/base" }
 mrender.vector          = { path = "../../../mrender/vector" }
-mcpplibs.os             = "0.4.19"
+mcpplibs.os             = "0.4.20"
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"

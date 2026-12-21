@@ -33,7 +33,7 @@ omui.devtools    = { path = "../../../modules/projects/omui/tools/devtools" }  #
 mlibs.delivery   = { path = "../../../modules/base/delivery" }  # the page served as Pages serves it
 nlohmann.json    = "3.12.0"
 mcpplibs.cmdline = "0.7.0"
-mcpplibs.os      = "0.4.19"
+mcpplibs.os      = "0.4.20"
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"

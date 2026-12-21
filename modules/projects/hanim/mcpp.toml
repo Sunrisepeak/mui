@@ -86,4 +86,4 @@ modules = { "hanim/define" = ["timeline", "machine"] }
 mcpplibs.mtest = "0.11.6"
 mlibs.utils = { path = "../../base/utils" }
 mlibs.cts   = { path = "../../base/cts" }
-mcpplibs.os = "0.4.19"
+mcpplibs.os = "0.4.20"

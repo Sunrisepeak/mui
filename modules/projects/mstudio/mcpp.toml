@@ -37,7 +37,7 @@ mlibs.ts       = { path = "../../base/ts" }    # declarations evaluated to their
 mlibs.xdef     = { path = "../../base/xdef" }  # a snapshot's format checked before it is read
 mlibs.utils    = { path = "../../base/utils" } # mlibs.names: the nearest field for a mistyped one
 mlibs.ops      = { path = "../../base/ops" }   # a script plugin's catalog, read when it is activated
-mcpplibs.os    = "0.4.19"
+mcpplibs.os    = "0.4.20"
 # A script plugin's context: QuickJS-ng with the language alone (mstudio:script).
 mcpplibs.mwrap.quickjs_ng = "0.17.0"
 

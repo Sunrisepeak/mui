@@ -220,6 +220,19 @@
         "windows-x64": {"status": "unverified", "needs": "a CI run of windows_test on the windows-2022 row (owned windows, modal)"},
         "linux-arm64": {"status": "unverified", "needs": "a CI run of windows_test on the ubuntu-24.04-arm row"}
       }
+    },
+    {
+      "id": "process-limits",
+      "name": "What a started program may use: a memory ceiling and a processor time (mcpplibs.os 0.4.20 spawn_options::limit over openkal's job limit; how_limited says how each is held)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "CI row ubuntu-24.04 (gcc 16.1 and llvm 23.1), mcpplibs/os CI run 50749524380: os process_limits_test (a unit past its memory ceiling is ended, a ceiling without a unit is refused, a unit says what it uses; a program past its processor time is ended with limit_kind::processor, one under it ends as it ends); memory and processor both supervised (openkal-linux's supervisor; an os thread every 20 ms)"},
+        "web": {"status": "unsupported", "evidence": "how_limited answers none for both: a page starts no program (errc::not_supported)"},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15 (llvm 23.1), mcpplibs/os CI run 50749524380: os process_limits_test (a unit past its memory ceiling is ended, a ceiling without a unit is refused, a unit says what it uses; a program past its processor time is ended with limit_kind::processor, one under it ends as it ends); memory and processor both supervised"},
+        "windows-x64": {"status": "real", "evidence": "CI rows windows-2022 (llvm 23.1 and MSVC), mcpplibs/os CI run 50749524380: os process_limits_test (a unit past its memory ceiling is ended, a ceiling without a unit is refused, a unit says what it uses; a program past its processor time is ended with limit_kind::processor, one under it ends as it ends); memory held by the job object's ceiling, processor supervised"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm (gcc 16.1), mcpplibs/os CI run 50749524380: os process_limits_test (a unit past its memory ceiling is ended, a ceiling without a unit is refused, a unit says what it uses; a program past its processor time is ended with limit_kind::processor, one under it ends as it ends); both supervised"},
+        "android": {"status": "unverified", "needs": "a run of os's process tests on the Android row (openkal-linux's supervisor, as on Linux)"}
+      }
     }
   ]
 }

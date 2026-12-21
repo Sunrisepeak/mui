@@ -49,4 +49,4 @@ modules = { "omui/define" = ["effect"] }
 mcpplibs.mtest = "0.11.6"
 mlibs.geom    = { path = "../../../base/geom" }
 mrender.rhi.sdl = { path = "../rhi/sdl" }
-mcpplibs.os     = "0.4.19"
+mcpplibs.os     = "0.4.20"

@@ -37,7 +37,7 @@ The history itself was the dev session's (`.mstudio/history`, beside the files a
 
 ## Acceptance
 
-[timeline_designer_test](../../../tools/cli/tests/cli/timeline_designer_test.cpp) (the design's §20 items 6, 7, 15): one drag of a clip's start is one `timeline.edit` in the kernel's changes and the person's `undo` gives the timeline its bytes back; an agent's edit of this view through the plugin's design shows at the next settle and its undo puts the view's bytes back; `snap` beyond its author's level refused; `mstudio plugin check` passes. DS1: a box on the dope sheet across both clips and one drag move their keys in one transaction (one batch, held from agents while the hand is down), a key's value dragged on the chosen clip's curve is one write, each undone to the byte.
+[timeline_designer_test](../../../apps/mstudio/tests/cli/timeline_designer_test.cpp) (the design's §20 items 6, 7, 15): one drag of a clip's start is one `timeline.edit` in the kernel's changes and the person's `undo` gives the timeline its bytes back; an agent's edit of this view through the plugin's design shows at the next settle and its undo puts the view's bytes back; `snap` beyond its author's level refused; `mstudio plugin check` passes. DS1: a box on the dope sheet across both clips and one drag move their keys in one transaction (one batch, held from agents while the hand is down), a key's value dragged on the chosen clip's curve is one write, each undone to the byte.
 
 ## Limits
 

@@ -42,7 +42,7 @@ main = { from = "omui.entry.player/closure" }  # the components its scripts name
 [dependencies]
 omui.entry.player = { path = "../modules/projects/omui/entry/player", features = ["no-aat-text"] }  # its faces are packed with it: OpenType layout, set horizontally
 # Its designer ships with it (omui.config.ts designer.release): dormant until the person links their own agent (D-149).
-mstudio.designer = { path = "../modules/projects/mstudio/designer" }
+mstudio.designer = { path = "../modules/projects/mstudio/modules/designer" }
 
 # Its build program (build.mcpp): the page on the Web (omui build --web).
 [build-dependencies]

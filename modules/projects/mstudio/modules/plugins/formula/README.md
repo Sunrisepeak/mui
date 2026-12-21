@@ -19,7 +19,7 @@ mstudio plugin check modules/plugins/formula               Meng Studio's suite o
 
 ## Acceptance
 
-The plugin's cases (`formula.designer.cases.xdef.ts`) run over `fixtures/`, a hanim document with the equation 2x + 3 = 7 and a 2 × 2 matrix. Each case runs and is then taken back: the formulas and the equation's terms are read; one term is written in place and the source shows it; the whole source is written and the terms follow; one cell of the matrix is written; a derivation of two steps is laid out. [formula_designer_test](../../../tools/cli/tests/cli/formula_designer_test.cpp) runs the view in the editors headless: a term written changes the source at that term alone and the picture's hash, the person's undo gives the file back its bytes and its picture; a derivation is laid out and taken back whole.
+The plugin's cases (`formula.designer.cases.xdef.ts`) run over `fixtures/`, a hanim document with the equation 2x + 3 = 7 and a 2 × 2 matrix. Each case runs and is then taken back: the formulas and the equation's terms are read; one term is written in place and the source shows it; the whole source is written and the terms follow; one cell of the matrix is written; a derivation of two steps is laid out. [formula_designer_test](../../../apps/mstudio/tests/cli/formula_designer_test.cpp) runs the view in the editors headless: a term written changes the source at that term alone and the picture's hash, the person's undo gives the file back its bytes and its picture; a derivation is laid out and taken back whole.
 
 ## Limits
 

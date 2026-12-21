@@ -4,4 +4,4 @@
 
 omui does not depend on it. The package offers itself in its manifest (`[package.metadata.omui.contributes] dev-player = "mstudio-player"`), and `omui dev` finds it in the project's dependency graph at run time (D-313): with it, `omui dev` builds and starts it in its own package's directory, the application given by its absolute directory; without it, `omui dev` runs the application's own player in development mode (hot reload and the agent endpoint) and says how to add Meng Studio.
 
-The designer it links keeps omui's designer slot contract ([omui.player.cts](../../../omui/player/cts)), run by [mstudio.designer](../../designer)'s tests.
+The designer it links keeps omui's designer slot contract ([omui.player.cts](../../../omui/player/cts)), run by [mstudio.designer](../../modules/designer)'s tests.

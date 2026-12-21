@@ -22,7 +22,7 @@ The view shows the opened shape with omui's `path` component, in the box its anc
 
 ## Acceptance
 
-The plugin's cases (`vector.tools.cases.xdef.ts`) run over `fixtures/`: hanim's document of a square and a disc drawn as paths and a ball drawn as a circle. The square's outline is read; the ball has no path. An anchor is put on a segment and taken back. The disc is united into the square and both are taken back. A star is drawn and taken out again. The square is grown and taken back. [vector_tools_test](../../../tools/cli/tests/cli/vector_tools_test.cpp) runs the view in the editors, headless.
+The plugin's cases (`vector.tools.cases.xdef.ts`) run over `fixtures/`: hanim's document of a square and a disc drawn as paths and a ball drawn as a circle. The square's outline is read; the ball has no path. An anchor is put on a segment and taken back. The disc is united into the square and both are taken back. A star is drawn and taken out again. The square is grown and taken back. [vector_tools_test](../../../apps/mstudio/tests/cli/vector_tools_test.cpp) runs the view in the editors, headless.
 
 ## Limits
 

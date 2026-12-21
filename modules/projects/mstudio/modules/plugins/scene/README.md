@@ -20,7 +20,7 @@ mstudio plugin check modules/plugins/scene                 Meng Studio's suite o
 
 ## Acceptance
 
-The plugin's cases (`scene.designer.cases.xdef.ts`) run over `fixtures/`, a hanim document whose world holds a floor, a crate and a ball. Each case runs and is then taken back: the world is read as a scene and as rows, the crate is moved by a viewport's edit, a sphere is added, the ball is painted, and the camera is aimed at the crate. [scene_designer_test](../../../tools/cli/tests/cli/scene_designer_test.cpp) runs the view in the editors headless. It moves the crate through the viewport and paints the ball with a swatch, and the person's undo gives the file back its bytes each time.
+The plugin's cases (`scene.designer.cases.xdef.ts`) run over `fixtures/`, a hanim document whose world holds a floor, a crate and a ball. Each case runs and is then taken back: the world is read as a scene and as rows, the crate is moved by a viewport's edit, a sphere is added, the ball is painted, and the camera is aimed at the crate. [scene_designer_test](../../../apps/mstudio/tests/cli/scene_designer_test.cpp) runs the view in the editors headless. It moves the crate through the viewport and paints the ball with a swatch, and the person's undo gives the file back its bytes each time.
 
 ## Limits
 

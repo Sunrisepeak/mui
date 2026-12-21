@@ -27,7 +27,7 @@ The toolkits beside or above the engine's layers are not linked: each offers its
 | Toolkit offered | Its command | Under meng | Its project |
 |---|---|---|---|
 | [gongfu.studio](../../../gongfu/studio) | `gongfu-studio` | `meng gongfu-studio …` | gongfu |
-| [mstudio.cli](../../../mstudio/tools/cli) | `mstudio` | `meng studio …` | Meng Studio |
+| [mstudio.cli](../../../mstudio/apps/mstudio) | `mstudio` | `meng studio …` | Meng Studio |
 
 The compositions that are more than one project's toolkit live here too (D-204):
 

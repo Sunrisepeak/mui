@@ -245,15 +245,15 @@ A capability below its package's label is marked in its project's feature table 
 | Package | Directory | Label |
 |---|---|---|
 | `mstudio` | [modules/projects/mstudio](../../modules/projects/mstudio) | preview |
-| `mstudio.designer` | [modules/projects/mstudio/designer](../../modules/projects/mstudio/designer) | preview |
+| `mstudio.designer` | [modules/projects/mstudio/modules/designer](../../modules/projects/mstudio/modules/designer) | preview |
 | `mstudio.assets` | [modules/projects/mstudio/modules/assets](../../modules/projects/mstudio/modules/assets) | preview |
 | `mstudio.vector` | [modules/projects/mstudio/modules/vector](../../modules/projects/mstudio/modules/vector) | preview |
 | `mstudio.editors` | [modules/projects/mstudio/modules/editors](../../modules/projects/mstudio/modules/editors) | preview |
 | `mstudio.plugin.cts` | [modules/projects/mstudio/modules/plugin/cts](../../modules/projects/mstudio/modules/plugin/cts) | preview |
-| `mstudio.workspace` | [modules/projects/mstudio/workspace](../../modules/projects/mstudio/workspace) | experimental |
-| `mstudio.cli` | [modules/projects/mstudio/tools/cli](../../modules/projects/mstudio/tools/cli) | preview |
-| `mstudio.devhost` | [modules/projects/mstudio/tools/devhost](../../modules/projects/mstudio/tools/devhost) | stable |
-| `mstudio.player` | [modules/projects/mstudio/tools/player](../../modules/projects/mstudio/tools/player) | preview |
+| `mstudio.workspace` | [modules/projects/mstudio/modules/workspace](../../modules/projects/mstudio/modules/workspace) | experimental |
+| `mstudio.cli` | [modules/projects/mstudio/apps/mstudio](../../modules/projects/mstudio/apps/mstudio) | preview |
+| `mstudio.devhost` | [modules/projects/mstudio/apps/mstudio-devhost](../../modules/projects/mstudio/apps/mstudio-devhost) | stable |
+| `mstudio.player` | [modules/projects/mstudio/apps/mstudio-player](../../modules/projects/mstudio/apps/mstudio-player) | preview |
 | `mstudio.example.live_design` | [modules/projects/mstudio/examples/live-design](../../modules/projects/mstudio/examples/live-design) | stable |
 | `mstudio.devtools` | [modules/projects/mstudio/tools/devtools](../../modules/projects/mstudio/tools/devtools) | preview |
 

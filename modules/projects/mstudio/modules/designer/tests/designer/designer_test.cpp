@@ -14,6 +14,7 @@ import omui.host.headless;
 import mlibs.image;
 import hanim.timeline;
 import omui.generate;
+import omui.entry.player;
 import meng.agent;
 import mlibs.testing;
 import mcpplibs.mtest;
@@ -720,6 +721,11 @@ static UTest cases{"designer", [] {
         replay->steps[0].seconds = 0.8;
         for (auto& step : replay->steps) step.seconds *= 0.75;
         std::ofstream(file, std::ios::binary | std::ios::trunc) << meng::agent::write_replay(*replay);
+        // Without a filmer the program films no replay, and says so; the player's main gives one as a root does.
+        player::provide_replay_filmer(nullptr);
+        const auto [unfilmed, why_not_filmed] = invoke("design.film", Value{}.set("replay", file.generic_string()).set("fps", 20));
+        expect(unfilmed != 0 && why_not_filmed.json().contains("Replayer")) << why_not_filmed.json();
+        player::provide_replay_filmer(&omui::film_replay);
         const auto [filmed, film] = invoke("design.film", Value{}.set("replay", file.generic_string()).set("fps", 20));
         expect(eq(filmed, 0)) << film.json();
         const auto frames = static_cast<std::size_t>(std::lround((0.8 + 0.5 + 0.5) * 0.75 * 20));

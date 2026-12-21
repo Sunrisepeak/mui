@@ -23,7 +23,7 @@ The graph's `opened` (a double click, Enter) on a compound state shows its child
 
 ## Acceptance
 
-[machine_designer_test](../../../tools/cli/tests/cli/machine_designer_test.cpp): the example button at 1 s drawn with hover active and the four transitions labelled; a transition taken out through the graph editor's action is one change in the kernel's book, the trial's frame at 1.3 s goes from the squash to the glow, and the person's `undo` gives the transitions back; a state moved writes its `at` and fixes the other two, its undo giving the file its bytes back; the press button at 1 s cuts to the squash; `mstudio plugin check` passes.
+[machine_designer_test](../../../apps/mstudio/tests/cli/machine_designer_test.cpp): the example button at 1 s drawn with hover active and the four transitions labelled; a transition taken out through the graph editor's action is one change in the kernel's book, the trial's frame at 1.3 s goes from the squash to the glow, and the person's `undo` gives the transitions back; a state moved writes its `at` and fixes the other two, its undo giving the file its bytes back; the press button at 1 s cuts to the squash; `mstudio plugin check` passes.
 
 ## Limits
 

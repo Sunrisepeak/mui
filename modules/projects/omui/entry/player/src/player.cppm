@@ -19,6 +19,14 @@ import omui.player;
 
 export namespace omui {
 
+// A replay (replay@1's text) filmed as the page plays it (the plan 2026-12-21's ED5): omui's Replayer — the one the
+// application ships, which generate.replay plays — in `page`, the application as it ships, from its first step; the
+// clock stepped a frame at a time at `fps` (1–60) and the scripts awaited after each frame with the clock held, so a
+// frame is what the page draws at that moment, whatever the scripts' thread's speed. Each frame's PNG goes to
+// `frame`, in order; at the end the application is as it ships. Answers how many frames: the replay's length at speed
+// 1 times `fps`. The player's main provides it to the designer slot's film (player::provide_replay_filmer).
+[[nodiscard]] std::expected<std::size_t, std::string> film_replay(player::Twin& page, std::string_view replay, int fps, const player::FrameSink& frame);
+
 // The manifest of an application, from its mcpp.toml.
 [[nodiscard]] std::expected<player::Manifest, std::string> read_manifest(const std::filesystem::path& mcpp_toml);
 

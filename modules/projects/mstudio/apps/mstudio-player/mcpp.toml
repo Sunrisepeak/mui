@@ -28,4 +28,4 @@ main = { from = "omui.entry.player/player" }
 
 [dependencies]
 omui.entry.player = { path = "../../../omui/entry/player" }
-mstudio.designer  = { path = "../../designer" }
+mstudio.designer  = { path = "../../modules/designer" }

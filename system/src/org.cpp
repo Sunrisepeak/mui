@@ -139,7 +139,7 @@ int run(const fs::path& root, const Asked& asked) {
     if (asked.pictures) {
         // Drawn as it was designed: the page in Meng Studio's player (no window: SDL's offscreen driver), each board
         // captured as SVG through the agent endpoint (`mstudio agent capture`), the other board shown by its switch.
-        const auto built = process::build(root, {"-p", "modules/projects/mstudio/tools/player", "-p", "modules/projects/mstudio/tools/cli"});
+        const auto built = process::build(root, {"-p", "modules/projects/mstudio/apps/mstudio-player", "-p", "modules/projects/mstudio/apps/mstudio"});
         if (!built) return failed(built.error());
         const auto artifact = [&](std::string_view name) -> std::optional<fs::path> {
             const auto found = std::ranges::find(*built, std::string(name), &process::Artifact::name);

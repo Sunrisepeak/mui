@@ -16,7 +16,6 @@ import omui.player;
 import meng.agent;
 import mrender.raster;
 import hanim.timeline;
-import omui.generate;
 import :views;
 
 namespace mstudio::designer {
@@ -680,8 +679,10 @@ private:
         const std::filesystem::path file = path_of(args.get("replay")->as_string());
         const auto text = read_file(file);
         if (!text) return std::unexpected(std::format("{}: no such file (a replay@1 file: design.history.export writes one)", generic_utf8(file)));
-        auto replay = meng::agent::read_replay(*text, generic_utf8(file.filename()));
-        if (!replay) return std::unexpected(replay.error());
+        if (auto replay = meng::agent::read_replay(*text, generic_utf8(file.filename())); !replay) return std::unexpected(replay.error());
+        const player::ReplayFilmer filmer = player::replay_filmer();
+        if (!filmer)
+            return std::unexpected(std::string("this program films no replay: the Replayer is omui's player's to give (omui-player, mstudio-player), and this program does not"));
         const int fps = static_cast<int>(number_of(args, "fps", 30, 1, 60));
         const std::string out_text(args.get("out") ? args.get("out")->as_string() : std::string());
         std::string stem = generic_utf8(file.filename());
@@ -694,7 +695,7 @@ private:
         auto made = twin(false);
         if (!made) return std::unexpected(made.error().text());
         Twin& page = **made;
-        auto frames = play_replay(page, std::move(*replay), fps, [&](std::size_t frame, std::span<const std::uint8_t> png) -> std::expected<void, std::string> {
+        auto frames = filmer(page, *text, fps, [&](std::size_t frame, std::span<const std::uint8_t> png) -> std::expected<void, std::string> {
             std::ofstream(out / "frames" / std::format("{:05}.png", frame), std::ios::binary).write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
             return {};
         });
@@ -1445,33 +1446,5 @@ std::unique_ptr<player::Designer> make(Player& designed) { return std::make_uniq
 [[maybe_unused]] const bool provided = (player::provide_designer(&make), true);
 
 }  // namespace
-
-std::expected<std::size_t, std::string> play_replay(Twin& page, meng::agent::Replay replay, int fps,
-                                                    const std::function<std::expected<void, std::string>(std::size_t frame, std::span<const std::uint8_t> png)>& frame) {
-    if (replay.steps.empty()) return std::unexpected(std::string("a replay has one step at least"));
-    fps = std::clamp(fps, 1, 60);
-    omui::generate::Replayer replayer(
-        page.runtime(), std::move(replay),
-        [&page](const std::map<std::string, std::string>& texts) -> std::expected<void, std::string> {
-            if (auto shown = page.player().show(texts); !shown) return std::unexpected(shown.error().message);
-            return {};
-        },
-        [&page] { (void)page.player().discard_edits(); });
-    double length = 0;
-    for (std::size_t step = 1; step <= replayer.replay().steps.size(); ++step) length += replayer.seconds_of(step);
-    const auto frames = static_cast<std::size_t>(std::lround(length * fps));
-    const double start = page.time().count();
-    if (auto played = replayer.play(1); !played) return std::unexpected(played.error());
-    page.wait_scripts();
-    for (std::size_t index = 0; index < frames; ++index) {
-        page.step(seconds(start + static_cast<double>(index + 1) / fps));
-        page.wait_scripts();
-        auto png = page.png();
-        if (!png) return std::unexpected(png.error().text());
-        if (auto kept = frame(index, *png); !kept) return std::unexpected(kept.error());
-    }
-    replayer.stop();
-    return frames;
-}
 
 }  // namespace mstudio::designer

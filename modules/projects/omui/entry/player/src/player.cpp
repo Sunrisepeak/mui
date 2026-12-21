@@ -410,6 +410,8 @@ void register_official() {
 int player_main(int argc, char** argv) { return player_main(argc, argv, &register_official); }
 
 int player_main(int argc, char** argv, void (*components)()) {
+    // A designer it links films a replay with the Replayer this program ships (design.film with a replay).
+    player::provide_replay_filmer(&film_replay);
     // The player's switches beside the application's (RunOptions), on one
     // command line, parsed once (mcpplibs.cmdline, D-56).
     using mcpplibs::cmdline::App, mcpplibs::cmdline::Arg, mcpplibs::cmdline::Option;

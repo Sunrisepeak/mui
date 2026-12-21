@@ -61,10 +61,18 @@ DesignerFactory& designer_factory() {
     return factory;
 }
 
+// What films a replay, as the program's root said when it started.
+ReplayFilmer& filmer() {
+    static ReplayFilmer kept = nullptr;
+    return kept;
+}
+
 }  // namespace
 
 void provide_designer(DesignerFactory factory) noexcept { designer_factory() = factory; }
 bool designer_linked() noexcept { return designer_factory() != nullptr; }
+void provide_replay_filmer(ReplayFilmer given) noexcept { filmer() = given; }
+ReplayFilmer replay_filmer() noexcept { return filmer(); }
 
 struct Player::Impl {
     struct File {

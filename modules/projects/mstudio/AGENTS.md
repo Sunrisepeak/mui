@@ -18,14 +18,14 @@ The rules of the whole system (layers, single owners, agent-native design, deter
 
 ## Checks
 
-Run through the governor (90% of the machine at most), with the repositories' common tool until this repository's own (`mstudio-devtools`) is made: `mlibs-devtools govern -- mcpp …`.
+Run through the governor (90% of the machine at most) with this repository's own tool: `mcpp run mstudio-devtools -p tools/devtools -- govern -- mcpp …`. The layout is the system's (D-327): the core at the root (`src/`), the programs people type in `apps/`, the packages in `modules/`, this repository's tools in `tools/`.
 
 | What | Command |
 |---|---|
 | The repositories below, beside it (after a clone, and when its manifests take new commits) | `mcpp run mstudio-devtools -p tools/devtools -- lower` |
 | Lint (last line `lint: 0 problem(s)`) | `mcpp run mstudio-devtools -p tools/devtools -- lint`; `lint --self-test` |
-| The designer's tests (the slot suite among them) | `mlibs-devtools govern -- mcpp test -p mstudio.designer` |
-| Every member | `mlibs-devtools govern -- mcpp test --workspace --profile ci` (the development host's end-to-end case runs mcpp itself: alone) |
+| The designer's tests (the slot suite among them) | `mstudio-devtools govern -- mcpp test -p mstudio.designer` |
+| Every member | `mstudio-devtools govern -- mcpp test --workspace --profile ci` (the development host's end-to-end case runs mcpp itself: alone) |
 | Live Design's evaluations | omui's `eval tasks run design`, `eval coldstart` |
 | CI | `ci plan` (lanes in `.github/ci.lanes.xdef.json`) |
 

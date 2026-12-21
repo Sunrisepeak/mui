@@ -84,10 +84,10 @@
 
 ## mstudio.workspace
 
-包：`mstudio.workspace` · [README](../../modules/projects/mstudio/workspace/README.md)
+包：`mstudio.workspace` · [README](../../modules/projects/mstudio/modules/workspace/README.md)
 
 - **目标**：a workspace of every domain a work has (interface, animation, a game's data), reached through Meng Studio's verbs and its workbench.
-- **现状**：two domains in one workspace, headless; the composition keeps the adapters' contract (meng.agent.sources@1) itself ([workspace_test](../../modules/projects/mstudio/workspace/tests/workspace_test.cpp)).
+- **现状**：two domains in one workspace, headless; the composition keeps the adapters' contract (meng.agent.sources@1) itself ([workspace_test](../../modules/projects/mstudio/modules/workspace/tests/workspace_test.cpp)).
 - **差距**：the workspace reached as operations of a running program; the interface's live script sources (the player's) beside the view documents'; the workbench.
 - **局限**：two domains only, both of documents on disk; the interface's domain is its view documents, not a running application's scripts.
 - **毕业条件**：the workspace served as operations in the development player, with a headless case that designs a UI and an animation through them.

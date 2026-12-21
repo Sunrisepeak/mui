@@ -245,15 +245,15 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | 包 | 目录 | 标注 |
 |---|---|---|
 | `mstudio` | [modules/projects/mstudio](../../modules/projects/mstudio) | 预览 |
-| `mstudio.designer` | [modules/projects/mstudio/designer](../../modules/projects/mstudio/designer) | 预览 |
+| `mstudio.designer` | [modules/projects/mstudio/modules/designer](../../modules/projects/mstudio/modules/designer) | 预览 |
 | `mstudio.assets` | [modules/projects/mstudio/modules/assets](../../modules/projects/mstudio/modules/assets) | 预览 |
 | `mstudio.vector` | [modules/projects/mstudio/modules/vector](../../modules/projects/mstudio/modules/vector) | 预览 |
 | `mstudio.editors` | [modules/projects/mstudio/modules/editors](../../modules/projects/mstudio/modules/editors) | 预览 |
 | `mstudio.plugin.cts` | [modules/projects/mstudio/modules/plugin/cts](../../modules/projects/mstudio/modules/plugin/cts) | 预览 |
-| `mstudio.workspace` | [modules/projects/mstudio/workspace](../../modules/projects/mstudio/workspace) | 实验 |
-| `mstudio.cli` | [modules/projects/mstudio/tools/cli](../../modules/projects/mstudio/tools/cli) | 预览 |
-| `mstudio.devhost` | [modules/projects/mstudio/tools/devhost](../../modules/projects/mstudio/tools/devhost) | 稳定 |
-| `mstudio.player` | [modules/projects/mstudio/tools/player](../../modules/projects/mstudio/tools/player) | 预览 |
+| `mstudio.workspace` | [modules/projects/mstudio/modules/workspace](../../modules/projects/mstudio/modules/workspace) | 实验 |
+| `mstudio.cli` | [modules/projects/mstudio/apps/mstudio](../../modules/projects/mstudio/apps/mstudio) | 预览 |
+| `mstudio.devhost` | [modules/projects/mstudio/apps/mstudio-devhost](../../modules/projects/mstudio/apps/mstudio-devhost) | 稳定 |
+| `mstudio.player` | [modules/projects/mstudio/apps/mstudio-player](../../modules/projects/mstudio/apps/mstudio-player) | 预览 |
 | `mstudio.example.live_design` | [modules/projects/mstudio/examples/live-design](../../modules/projects/mstudio/examples/live-design) | 稳定 |
 | `mstudio.devtools` | [modules/projects/mstudio/tools/devtools](../../modules/projects/mstudio/tools/devtools) | 预览 |
 

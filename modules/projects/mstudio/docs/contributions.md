@@ -6,10 +6,10 @@ Nothing below Meng Studio depends on it (D-313). Its packages offer themselves i
 
 | Package | Offers | Found by |
 |---|---|---|
-| [mstudio.player](../tools/player) | `[package.metadata.omui.contributes] dev-player = "mstudio-player"` | `omui dev` in a TypeScript project: the application its own designer |
-| [mstudio.devhost](../tools/devhost) | `dev-host = "mstudio-devhost"` | `omui dev` in a C++ project: the host holds the window, builds come and go |
-| [mstudio.designer](../designer) | `designer = "mstudio.designer"` | `omui build` and `omui-gen closure`: a program that links it has a designer |
-| [mstudio.cli](../tools/cli) | `[package.metadata.meng.contributes] toolkit = { name = "studio", program = "mstudio" }` | `meng studio …` |
+| [mstudio.player](../apps/mstudio-player) | `[package.metadata.omui.contributes] dev-player = "mstudio-player"` | `omui dev` in a TypeScript project: the application its own designer |
+| [mstudio.devhost](../apps/mstudio-devhost) | `dev-host = "mstudio-devhost"` | `omui dev` in a C++ project: the host holds the window, builds come and go |
+| [mstudio.designer](../modules/designer) | `designer = "mstudio.designer"` | `omui build` and `omui-gen closure`: a program that links it has a designer |
+| [mstudio.cli](../apps/mstudio) | `[package.metadata.meng.contributes] toolkit = { name = "studio", program = "mstudio" }` | `meng studio …` |
 
 Without Meng Studio in the project, `omui dev` is development mode with hot reload and the agent endpoint, and says how to add it.
 

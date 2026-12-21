@@ -165,6 +165,16 @@ void provide_designer(DesignerFactory factory) noexcept;
 // Whether this program links a designer (Meng Studio's development player; a release whose omui.config.ts says `designer.release`).
 [[nodiscard]] bool designer_linked() noexcept;
 
+// A replay filmed as the page plays it (`design.film` with a replay; the plan 2026-12-21's ED5): what plays one — omui's
+// Replayer, omui.generate's, the one `generate.replay` plays — is above the player, so the program's root provides it as
+// it starts (the player's main does: omui::film_replay); none, a designer refuses a replay, saying so. `replay` is
+// replay@1's text; `page` the application as it ships, a twin; each frame's PNG goes to `frame`, in order. Answers how
+// many frames.
+using FrameSink = std::function<std::expected<void, std::string>(std::size_t frame, std::span<const std::uint8_t> png)>;
+using ReplayFilmer = std::expected<std::size_t, std::string> (*)(Twin& page, std::string_view replay, int fps, const FrameSink& frame);
+void provide_replay_filmer(ReplayFilmer filmer) noexcept;
+[[nodiscard]] ReplayFilmer replay_filmer() noexcept;
+
 struct PlayerOptions {
     // Development mode (D-149): the application is its own designer. The
     // design.* verbs read the scripts' TypeScript, run new text within the

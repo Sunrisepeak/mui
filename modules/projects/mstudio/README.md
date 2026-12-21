@@ -8,10 +8,10 @@ No picture of its own yet: its course is shown by the system's page in [meng-eng
 
 | Feature | Label | Evidence |
 |---|---|---|
-| The application is its own designer: an agent sends TypeScript or `design.*` operations and the edit is on screen the frame after its answer | preview | [designer_test](designer/tests/designer/designer_test.cpp), [slot_test](designer/tests/designer/slot_test.cpp) |
-| The design's history is git's: commit, branch, switch, merge line by line, diff, tag, revert — nothing lost | preview | [designer_test](designer/tests/designer/designer_test.cpp) |
-| Previews and a variants board in stand-ins: their pictures and changes, the application untouched until one is taken | preview | [designer_test](designer/tests/designer/designer_test.cpp) |
-| The course replays as a work: the history as a captioned film (`mstudio design film`); a replay cut, reordered, captioned and paced, then filmed frame for frame as the page plays it | preview | [cli](tools/cli/README.md), [replay_design_test](tests/replay_design_test.cpp), [designer_test](designer/tests/designer/designer_test.cpp) |
+| The application is its own designer: an agent sends TypeScript or `design.*` operations and the edit is on screen the frame after its answer | preview | [designer_test](modules/designer/tests/designer/designer_test.cpp), [slot_test](modules/designer/tests/designer/slot_test.cpp) |
+| The design's history is git's: commit, branch, switch, merge line by line, diff, tag, revert — nothing lost | preview | [designer_test](modules/designer/tests/designer/designer_test.cpp) |
+| Previews and a variants board in stand-ins: their pictures and changes, the application untouched until one is taken | preview | [designer_test](modules/designer/tests/designer/designer_test.cpp) |
+| The course replays as a work: the history as a captioned film (`mstudio design film`); a replay cut, reordered, captioned and paced, then filmed frame for frame as the page plays it | preview | [cli](apps/mstudio/README.md), [replay_design_test](tests/replay_design_test.cpp), [designer_test](modules/designer/tests/designer/designer_test.cpp) |
 | A settings page designed live by an agent, checked against the person's expectations | stable | [live_design_test](examples/live-design/tests/live_design_test.cpp) |
 
 ## Start
@@ -42,7 +42,7 @@ mount("main", App());
 
 ## Agent surface
 
-The designer's operations are `design.*` (MCP `design_*` under `mstudio mcp`), served in the application it is linked into at omui's agent endpoint; their names are part of the protocol ([design.ops.xdef.ts](designer/design.ops.xdef.ts)). The command `mstudio` is the subject `mstudio` ([mstudio.ops.xdef.ts](tools/cli/mstudio.ops.xdef.ts)) behind the tool kernel: `describe`, `find`, every command an operation; `mstudio agent design.sources <app>` reaches a running application's design verbs.
+The designer's operations are `design.*` (MCP `design_*` under `mstudio mcp`), served in the application it is linked into at omui's agent endpoint; their names are part of the protocol ([design.ops.xdef.ts](modules/designer/design.ops.xdef.ts)). The command `mstudio` is the subject `mstudio` ([mstudio.ops.xdef.ts](apps/mstudio/mstudio.ops.xdef.ts)) behind the tool kernel: `describe`, `find`, every command an operation; `mstudio agent design.sources <app>` reaches a running application's design verbs.
 
 The workbench's plugins are made, checked and served from the same command (the design 2026-12-20 §16): `mstudio plugin new NAME --role view|domain|service` writes a script plugin that passes the suite as written — its manifest, its catalog, its code (a write that answers its `undo`, its state kept), an editor's view with explicit node ids, a domain's design, its cases; `mstudio plugin check DIR` runs the suite (`mstudio.plugin.cts`), a JSON record a case, exit 1 when one failed; `mstudio plugin dev DIR` serves it at an endpoint (`mstudio.plugin.<name>`), each change of its files reloading it with its state kept. A plugin an agent wrote names it (`author`): its operations beyond that agent's level are refused, saying so. Under `plugin dev` the plugin is a designed subject, `plugin` ([plugin.ops.xdef.ts](plugin.ops.xdef.ts)): its files are its sources — `props` of a file gives its text and the request that writes it (`plugin.edit`), the plugin reloaded with its state kept, or the edit refused with nothing changed — kept in a history (`plugin.history.*`, under `.mstudio/history`); whoever edits it there is its author from then on, and enabling a plugin an agent wrote is a person's decision, shown its effects. A workbench area of a plugin's editor type draws the plugin's view document, its buttons the plugin's operations as the person's requests. A replay (replay@1, as `design.history.export` writes it) is the designed subject `replay` ([replay.ops.xdef.ts](replay.ops.xdef.ts)): its steps are nodes with their captions and times as properties and spans, so the generic editors edit it; `replay.cut`, `replay.put`, `replay.move`, `replay.set` and `replay.pace` each answer their `undo`, and `replay.film` asks the owner of what it replays to film it — for an application, `design.film` with `replay`, which plays it by the Replayer the page uses.
 
@@ -55,12 +55,14 @@ The workbench's plugins are made, checked and served from the same command (the 
 | [mstudio.assets](modules/assets) | preview | A project's assets: `asset@1` descriptions, a content-addressed store beside the history, image and font importers that replay to the same bytes, the asset browser |
 | [mstudio.vector](modules/vector) | preview | The vector operations: the subject `vector` makes shapes and pen paths, reads and edits anchors and handles, and combines, offsets and transforms paths, as SVG path data over mlibs.geom; the vector tools (the plugin `vector.tools`) write what it answers through a domain's property of type `path` |
 | [mstudio.editors](modules/editors) | preview | The generic editors over the design service — the outline, the preview — and the workbench's window; `mstudio open` shows it on a project ([design](docs/design.md#the-editors-and-the-window-mstudioeditors)) |
-| [mstudio.designer](designer) | preview | The designer: `design.*` and its catalog, the history, previews and variants, the timeline, the show; it fills omui's designer slot and passes its suite |
-| [mstudio.workspace](workspace) | experimental | Live Design across domains: an interface's and an animation's documents in one workspace under one history |
-| [mstudio.cli](tools/cli) | preview | The command `mstudio`: `open`, `plugin new`, `plugin check`, `plugin dev`, `design sync`, `design film`, `agent`, `mcp` |
-| [mstudio.player](tools/player) | preview | The development player: omui's player with the designer linked (`mstudio-player --manifest DIR --dev`) |
-| [mstudio.devhost](tools/devhost) | stable | The development host for C++ applications (`mstudio-devhost --project DIR`) |
+| [mstudio.designer](modules/designer) | preview | The designer: `design.*` and its catalog, the history, previews and variants, the timeline, the show; it fills omui's designer slot and passes its suite |
+| [mstudio.workspace](modules/workspace) | experimental | Live Design across domains: an interface's and an animation's documents in one workspace under one history |
+| [mstudio.cli](apps/mstudio) | preview | The command `mstudio`: `open`, `plugin new`, `plugin check`, `plugin dev`, `design sync`, `design film`, `agent`, `mcp` |
+| [mstudio.player](apps/mstudio-player) | preview | The development player: omui's player with the designer linked (`mstudio-player --manifest DIR --dev`) |
+| [mstudio.devhost](apps/mstudio-devhost) | stable | The development host for C++ applications (`mstudio-devhost --project DIR`) |
 | [mstudio.example.live_design](examples/live-design) | stable | A subscription settings page designed live by an agent ([examples](examples/README.md)) |
+
+Layout (D-327): the core in [src](src), the packages in [modules](modules), the programs people type in [apps](apps), this repository's tools in [tools](tools) (`mstudio-devtools`: the evaluations with the common commands).
 
 Nothing below depends on it: its packages offer themselves in their manifests (`dev-player`, `dev-host`, `designer`, the `studio` toolkit) and `omui dev`, `omui build` and `meng` find them at run time (D-313). How: [docs/contributions.md](docs/contributions.md).
 

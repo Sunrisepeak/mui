@@ -10,10 +10,10 @@ Live Design 的产品：应用即设计器，人与多个 Agent 在同一份设�
 
 | 特性 | 标注 | 证据 |
 |---|---|---|
-| 应用即设计器：Agent 发 TypeScript 或 `design.*` 操作，编辑在回答之后的下一帧就上屏 | 预览 | [designer_test](designer/tests/designer/designer_test.cpp)、[slot_test](designer/tests/designer/slot_test.cpp) |
-| 设计历史就是 git 的：提交、分支、切换、逐行合并、比较、标签、回退——不丢东西 | 预览 | [designer_test](designer/tests/designer/designer_test.cpp) |
-| 替身里的预览与变体板：它们的画面与改动，选中之前应用不受影响 | 预览 | [designer_test](designer/tests/designer/designer_test.cpp) |
-| 过程回放成作品：历史成为带字幕的影片（`mstudio design film`） | 预览 | [cli](tools/cli/README.md) |
+| 应用即设计器：Agent 发 TypeScript 或 `design.*` 操作，编辑在回答之后的下一帧就上屏 | 预览 | [designer_test](modules/designer/tests/designer/designer_test.cpp)、[slot_test](modules/designer/tests/designer/slot_test.cpp) |
+| 设计历史就是 git 的：提交、分支、切换、逐行合并、比较、标签、回退——不丢东西 | 预览 | [designer_test](modules/designer/tests/designer/designer_test.cpp) |
+| 替身里的预览与变体板：它们的画面与改动，选中之前应用不受影响 | 预览 | [designer_test](modules/designer/tests/designer/designer_test.cpp) |
+| 过程回放成作品：历史成为带字幕的影片（`mstudio design film`） | 预览 | [cli](apps/mstudio/README.md) |
 | Agent 现场设计的设置页，对照人的期望核对 | 稳定 | [live_design_test](examples/live-design/tests/live_design_test.cpp) |
 
 ## 开始
@@ -44,7 +44,7 @@ mount("main", App());
 
 ## Agent 面
 
-设计器的操作是 `design.*`（`mstudio mcp` 下的 MCP `design_*`），在它链接进的应用的 omui Agent 端点上提供；操作名是协议的一部分（[design.ops.xdef.ts](designer/design.ops.xdef.ts)）。命令 `mstudio` 是工具内核之后的主体 `mstudio`（[mstudio.ops.xdef.ts](tools/cli/mstudio.ops.xdef.ts)）：`describe`、`find`，每个命令都是一个操作；`mstudio agent design.sources <app>` 可以到达运行中应用的设计动词。
+设计器的操作是 `design.*`（`mstudio mcp` 下的 MCP `design_*`），在它链接进的应用的 omui Agent 端点上提供；操作名是协议的一部分（[design.ops.xdef.ts](modules/designer/design.ops.xdef.ts)）。命令 `mstudio` 是工具内核之后的主体 `mstudio`（[mstudio.ops.xdef.ts](apps/mstudio/mstudio.ops.xdef.ts)）：`describe`、`find`，每个命令都是一个操作；`mstudio agent design.sources <app>` 可以到达运行中应用的设计动词。
 
 ## 包
 
@@ -54,12 +54,14 @@ mount("main", App());
 | [mstudio.plugin.cts](modules/plugin/cts) | 预览 | 插件套件：清单、经判定的操作、无头的命令、撤销逐字节还原、视图的显式 ID、预算、重载后的状态、作者的档位、插件的用例、领域的设计；`mstudio plugin check` 运行它 |
 | [mstudio.editors](modules/editors) | 预览 | 设计服务之上的通用编辑器（大纲、预览）与工作台的窗口；`mstudio open` 在一个项目上打开它（[设计](docs/design.md#the-editors-and-the-window-mstudioeditors)） |
 | [mstudio.assets](modules/assets) | 预览 | 项目的资产：`asset@1` 描述、历史旁的内容寻址存储、可重放到相同字节的图片与字体导入、资产浏览器 |
-| [mstudio.designer](designer) | 预览 | 设计器：`design.*` 与它的目录、历史、预览与变体、时间线、演出；填上 omui 的设计器槽并通过它的套件 |
-| [mstudio.workspace](workspace) | 实验 | 跨领域的 Live Design：界面与动画的文档在一个工作区、一份历史里 |
-| [mstudio.cli](tools/cli) | 预览 | 命令 `mstudio`：`open`、`plugin new`、`plugin check`、`plugin dev`、`design sync`、`design film`、`agent`、`mcp` |
-| [mstudio.player](tools/player) | 预览 | 开发播放器：链接了设计器的 omui 播放器（`mstudio-player --manifest DIR --dev`） |
-| [mstudio.devhost](tools/devhost) | 稳定 | C++ 应用的开发宿主（`mstudio-devhost --project DIR`） |
+| [mstudio.designer](modules/designer) | 预览 | 设计器：`design.*` 与它的目录、历史、预览与变体、时间线、演出；填上 omui 的设计器槽并通过它的套件 |
+| [mstudio.workspace](modules/workspace) | 实验 | 跨领域的 Live Design：界面与动画的文档在一个工作区、一份历史里 |
+| [mstudio.cli](apps/mstudio) | 预览 | 命令 `mstudio`：`open`、`plugin new`、`plugin check`、`plugin dev`、`design sync`、`design film`、`agent`、`mcp` |
+| [mstudio.player](apps/mstudio-player) | 预览 | 开发播放器：链接了设计器的 omui 播放器（`mstudio-player --manifest DIR --dev`） |
+| [mstudio.devhost](apps/mstudio-devhost) | 稳定 | C++ 应用的开发宿主（`mstudio-devhost --project DIR`） |
 | [mstudio.example.live_design](examples/live-design) | 稳定 | Agent 现场设计的订阅设置页（[examples](examples/README.md)） |
+
+目录（D-327）：核心在 [src](src)，包在 [modules](modules)，人输入的程序在 [apps](apps)，本仓库的工具在 [tools](tools)（`mstudio-devtools`：评估与通用命令）。
 
 下层不依赖它：它的包在清单里提供自己（`dev-player`、`dev-host`、`designer`、`studio` 工具包），`omui dev`、`omui build` 与 `meng` 在运行时找到它们（D-313）。做法：[docs/contributions.md](docs/contributions.md)。
 

@@ -4,6 +4,8 @@ Each is a package of its own for a stated reason (the design 2026-12-20 §17); t
 
 | Package | |
 |---|---|
+| [designer](designer) | `mstudio.designer`: Live Design's designer — the `design.*` verbs in omui's designer slot, an interface's view documents as a design's sources, the show and the film; it links omui's player, which the core does not |
+| [workspace](workspace) | `mstudio.workspace`: one design over several domains' sources (an interface's views beside hanim's documents) under one history; it takes hanim.studio and the designer, which the core does not |
 | [assets](assets) | `mstudio.assets`: a project's assets — `asset@1` descriptions, the content-addressed store, image and font importers; it reads and writes images, which the core does not |
 | [vector](vector) | `mstudio.vector`: the vector operations, the subject `vector` — shapes, pen paths, anchors, combinations and offsets as SVG path data; it takes Clipper2 (mlibs.geom's `outline`), which the core does not |
 | [plugins](plugins) | the workbench's own script plugins (no packages): [animation](plugins/animation), the timeline designer; [machine](plugins/machine), the state machine designer; [vector](plugins/vector), the vector tools |

@@ -190,8 +190,8 @@ int release_tool(const cmd::ParsedArgs& options, const fs::path& root) {
     };
     constexpr std::array<Part, 4> parts{{{"omui", "modules/projects/omui/tools/cli", ""},
                                          {"omui-player", "modules/projects/omui/entry/player", ""},
-                                         {"mstudio-player", "modules/projects/mstudio/tools/player", ""},
-                                         {"mstudio-devhost", "modules/projects/mstudio/tools/devhost", ""}}};
+                                         {"mstudio-player", "modules/projects/mstudio/apps/mstudio-player", ""},
+                                         {"mstudio-devhost", "modules/projects/mstudio/apps/mstudio-devhost", ""}}};
     // The release's version: the command's package's (the player it ships says the same).
     std::string version;
     for (const auto line : std::views::split(mcpplibs::os::fs::read(root / parts[0].member / "mcpp.toml").value_or(""), '\n'))

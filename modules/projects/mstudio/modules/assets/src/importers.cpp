@@ -80,14 +80,59 @@ std::expected<std::map<int, std::string>, std::string> font_names(std::string_vi
 
 }  // namespace
 
-std::expected<Imported, std::string> import_bytes(std::string_view bytes, std::string_view settings) {
-    (void)settings;  // the importers built in take none yet; what is given is kept with the origin
+namespace {
+
+// The settings, checked for the kind of asset the bytes are: what is not a setting of it refused, naming what is. An
+// image's `max_side`, if it has one.
+std::expected<std::optional<int>, std::string> max_side_of(std::string_view settings, std::string_view kind) {
+    auto parsed = mlibs::json::Document::parse(settings.empty() ? std::string_view("{}") : settings, "settings");
+    if (!parsed || !parsed->root().is_object()) return std::unexpected(std::string("the settings are a JSON object"));
+    const bool image = kind == "image";
+    const auto side = [](const mlibs::json::Node& value, std::string_view where) -> std::expected<int, std::string> {
+        const auto number = value.integer();
+        if (!number || *number < 1 || *number > 16384) return std::unexpected(std::format("`{}` is a whole number of pixels, 1 … 16384", where));
+        return static_cast<int>(*number);
+    };
+    std::optional<int> max_side;
+    for (const auto& [key, value] : parsed->root().members()) {
+        if (key == "max_side" && image) {
+            auto read = side(value, "max_side");
+            if (!read) return std::unexpected(read.error());
+            max_side = *read;
+        } else if (key == "platforms") {
+            if (!value.is_object()) return std::unexpected(std::string("`platforms` is an object: a platform (desktop, web, mobile) and its settings"));
+            for (const auto& [platform, chosen] : value.members()) {
+                if (!std::ranges::contains(platforms, platform)) return std::unexpected(std::format("`platforms`: `{}` is not a platform (desktop, web, mobile)", platform));
+                if (!chosen.is_object()) return std::unexpected(std::format("`platforms.{}` is an object", platform));
+                for (const auto& [name, setting] : chosen.members()) {
+                    if (image && name == "max_side") {
+                        if (auto read = side(setting, std::format("platforms.{}.max_side", platform)); !read) return std::unexpected(read.error());
+                    } else if (image && name == "format") {
+                        if (setting.text() != "png" && setting.text() != "webp") return std::unexpected(std::format("`platforms.{}.format` is png or webp", platform));
+                    } else {
+                        return std::unexpected(std::format("`platforms.{}.{}` is not a setting of {} {} ({})", platform, name, image ? "an" : "a", kind,
+                                                           image ? "it takes max_side and format" : "it takes none yet"));
+                    }
+                }
+            }
+        } else {
+            return std::unexpected(std::format("`{}` is not a setting of {} {} (it takes {})", key, image ? "an" : "a", kind, image ? "max_side and platforms" : "platforms"));
+        }
+    }
+    return max_side;
+}
+
+// The importers, the settings read where they change the content (an image's `max_side`).
+std::expected<Imported, std::string> import_unchecked(std::string_view bytes, std::string_view settings) {
     const bool png = bytes.starts_with("\x89PNG\r\n\x1a\n"), jpeg = bytes.starts_with("\xff\xd8\xff");
     const bool webp = bytes.size() > 12 && bytes.starts_with("RIFF") && bytes.substr(8, 4) == "WEBP";
     if (png || jpeg || webp) {
         // Decoded and written again: an image's bytes depend on its pixels alone, whatever wrote the file.
         auto image = mlibs::image::decode(bytes_of(bytes));
         if (!image) return std::unexpected(std::format("the image does not read: {}", image.error()));
+        auto max_side = max_side_of(settings, "image");
+        if (!max_side) return std::unexpected(std::format("settings: {}", max_side.error()));
+        if (*max_side) *image = mlibs::image::reduced(mlibs::image::view(*image), **max_side);
         const mlibs::image::View view{.rgba = image->rgba.data(), .width = image->width, .height = image->height, .stride = image->width * 4, .alpha = image->alpha};
         auto encoded = mlibs::image::encode_png(view);
         if (!encoded) return std::unexpected(std::format("the image is not written as PNG: {}", encoded.error()));
@@ -108,6 +153,15 @@ std::expected<Imported, std::string> import_bytes(std::string_view bytes, std::s
                     .facts = std::format(R"({{"family":{},"full_name":{},"license_text":{},"license_url":{}}})", json_text(named(1)), json_text(named(4)),
                                          json_text(license), json_text(named(14))),
                     .importer = "mstudio.font@1"};
+}
+
+}  // namespace
+
+std::expected<Imported, std::string> import_bytes(std::string_view bytes, std::string_view settings) {
+    auto imported = import_unchecked(bytes, settings);
+    if (!imported) return imported;
+    if (auto checked = max_side_of(settings, imported->kind); !checked) return std::unexpected(std::format("settings: {}", checked.error()));
+    return imported;
 }
 
 std::expected<meng::agent::Picture, std::string> Assets::preview(const meng::agent::PreviewAsk& ask) {

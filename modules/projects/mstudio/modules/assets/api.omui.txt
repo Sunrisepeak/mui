@@ -30,11 +30,18 @@ namespace mstudio::assets {
     [[nodiscard]] bool has(std::string_view hash) const;
     [[nodiscard]] std::filesystem::path where(std::string_view hash) const;
   };
+  inline constexpr std::array<std::string_view, 3> platforms{…};
   struct Imported {
     std::string kind, format, bytes, facts = "{}";
     std::string importer;
   };
   [[nodiscard]] std::expected<Imported, std::string> import_bytes(std::string_view bytes, std::string_view settings = "{}");
+  struct Derived {
+    std::string platform, format, hash;
+    std::uint64_t bytes = 0;
+    std::filesystem::path file;
+    bool cached = false, same = false;
+  };
   class Assets final : public meng::agent::DesignSubject, public meng::agent::Sources {
     explicit Assets(std::filesystem::path project);
     ~Assets() override;
@@ -61,6 +68,7 @@ namespace mstudio::assets {
     [[nodiscard]] std::string state() override;
     [[nodiscard]] std::vector<Description> list() const;
     [[nodiscard]] std::optional<Description> find(std::string_view id) const;
+    [[nodiscard]] std::expected<Derived, std::string> derive(std::string_view id, std::string_view platform);
     [[nodiscard]] Store& store() noexcept;
     [[nodiscard]] const std::filesystem::path& project() const noexcept;
     struct Impl;
@@ -71,6 +79,8 @@ namespace mstudio::assets {
 namespace mstudio::assets::catalog {
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_asset_get{…};
   inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_asset_import{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_settings{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_derive{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_asset_set{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_review{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_asset_remove{…};
@@ -79,11 +89,13 @@ namespace mstudio::assets::catalog {
   inline constexpr std::array<std::string_view, 1> examples_asset_list{…};
   inline constexpr std::array<std::string_view, 1> examples_asset_get{…};
   inline constexpr std::array<std::string_view, 1> examples_asset_import{…};
+  inline constexpr std::array<std::string_view, 1> examples_asset_settings{…};
+  inline constexpr std::array<std::string_view, 1> examples_asset_derive{…};
   inline constexpr std::array<std::string_view, 1> examples_asset_set{…};
   inline constexpr std::array<std::string_view, 1> examples_asset_review{…};
   inline constexpr std::array<std::string_view, 1> examples_asset_remove{…};
   inline constexpr std::array<std::string_view, 1> examples_asset_references{…};
-  inline constexpr std::array<meng::agent::control::CatalogEntry, 8> catalog{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 10> catalog{…};
   inline constexpr std::array<std::string_view, 3> steps_import_an_image{…};
   inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
   inline constexpr meng::agent::control::Guide guide{…};

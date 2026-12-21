@@ -5,6 +5,7 @@ import std;
 import openas;
 import meng.agent;
 import mlibs.hash;
+import mlibs.image;
 import mlibs.json;
 import mcpplibs.os;
 
@@ -132,6 +133,50 @@ struct Assets::Impl {
     Store store;
     explicit Impl(fs::path where) : project(std::move(where)), store(project / ".studio" / "blocks") {}
 
+    // What an asset's working form is made into for a platform: a product outside the history, by the hash of all it is
+    // made from — the deriver and its version, the block, the platform and its settings — so the same inputs are
+    // made once.
+    [[nodiscard]] std::expected<Derived, std::string> derive(const Description& asset, std::string_view platform) {
+        constexpr std::string_view deriver = "mstudio.derive@1";
+        if (!std::ranges::contains(platforms, platform)) return std::unexpected(std::format("`{}` is not a platform (desktop, web, mobile)", platform));
+        auto settings = mlibs::json::Document::parse(asset.origin.settings.empty() ? std::string_view("{}") : std::string_view(asset.origin.settings), "settings");
+        if (!settings) return std::unexpected(std::string("the asset's settings do not read"));
+        const auto chosen = settings->root()["platforms"][platform];
+        const std::string written = chosen.is_object() ? chosen.dump() : std::string("{}");
+        Derived out{.platform = std::string(platform), .format = asset.format, .hash = asset.hash, .bytes = asset.bytes, .file = {}, .cached = true, .same = true};
+        // An image is made into WebP on the Web (a format said otherwise) and halved to a size said; every other kind, and
+        // a PNG at its size, serves as it is.
+        if (asset.kind != "image") return out;
+        const std::string format = chosen["format"].text().value_or(platform == "web" ? "webp" : "png");
+        const auto max_side = chosen["max_side"].integer();
+        if (format == "png" && !max_side) return out;
+        const std::string key = mlibs::hash::sha256_hex(std::format("{}\n{}\n{}\n{}", deriver, asset.hash, platform, written));
+        out.same = false;
+        out.format = format == "webp" ? "image/webp" : "image/png";
+        out.file = project / ".studio" / "derived" / key.substr(0, 2) / std::format("{}.{}", key, format);
+        if (auto kept = os::fs::read(out.file)) {
+            out.hash = "sha256:" + mlibs::hash::sha256_hex(*kept);
+            out.bytes = kept->size();
+            return out;
+        }
+        auto block = store.get(asset.hash);
+        if (!block) return std::unexpected(block.error());
+        auto image = mlibs::image::decode_png(std::span(reinterpret_cast<const std::uint8_t*>(block->data()), block->size()));
+        if (!image) return std::unexpected(std::format("`{}`'s block does not read: {}", asset.id, image.error()));
+        if (max_side) *image = mlibs::image::reduced(mlibs::image::view(*image), static_cast<int>(*max_side));
+        auto made = format == "webp" ? mlibs::image::encode_webp(mlibs::image::view(*image), {.quality = 100, .lossless = true, .method = 6})
+                                     : mlibs::image::encode_png(mlibs::image::view(*image));
+        if (!made) return std::unexpected(std::format("`{}` is not made into {}: {}", asset.id, format, made.error()));
+        const std::string_view bytes(reinterpret_cast<const char*>(made->data()), made->size());
+        std::error_code error;
+        fs::create_directories(out.file.parent_path(), error);
+        if (!os::fs::write_atomic(out.file, bytes)) return std::unexpected(std::format("{} not written", os::fs::utf8(out.file)));
+        out.hash = "sha256:" + mlibs::hash::sha256_hex(bytes);
+        out.bytes = bytes.size();
+        out.cached = false;
+        return out;
+    }
+
     [[nodiscard]] fs::path directory() const { return project / "assets"; }
     [[nodiscard]] fs::path file_of(std::string_view id) const { return directory() / std::format("{}.asset.xdef.json", id); }
 
@@ -185,6 +230,12 @@ std::vector<Description> Assets::list() const {
 
 std::optional<Description> Assets::find(std::string_view id) const { return impl_->find(id); }
 
+std::expected<Derived, std::string> Assets::derive(std::string_view id, std::string_view platform) {
+    const auto found = impl_->find(id);
+    if (!found) return std::unexpected(std::format("no asset `{}` in this project", id));
+    return impl_->derive(*found, platform);
+}
+
 void Assets::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
     Impl& impl = *impl_;
     const auto wrong = [&](std::string_view text) { answer.fail(openas::error_code::invalid_argument, text); };
@@ -225,6 +276,8 @@ void Assets::operate(std::string_view operation, const meng::agent::Request& req
         if (!valid_id(named)) return wrong(std::format("`{}` is not an asset's id (1–64 of letters, digits, '-' and '_'): give `id`", named));
         auto hash = impl.store.put(imported->bytes);
         if (!hash) return answer.fail(openas::error_code::failed, hash.error());
+        // The file as it came, kept too: its settings changed later, it is imported again from here.
+        if (auto source = impl.store.put(*bytes); !source) return answer.fail(openas::error_code::failed, source.error());
         Description description{.id = named, .kind = imported->kind, .format = imported->format, .hash = *hash, .bytes = imported->bytes.size(), .label = {},
                                 .origin = {}, .license = license, .author = request["author"].text().value_or(""), .rights = {}, .reviewed = false,
                                 .derived_from = {}, .facts = imported->facts};
@@ -248,6 +301,49 @@ void Assets::operate(std::string_view operation, const meng::agent::Request& req
         answer.undo(undo);
         answer.data(std::format(R"({{"id":{},"hash":{},"kind":{},"description":{},"undo":{}}})", json_text(named), json_text(description.hash), json_text(description.kind),
                                 compact(write_description(description)), undo));
+        return answer.result();
+    }
+    if (operation == "asset.settings") {
+        auto found = impl.find(id);
+        if (!found) return missing();
+        if (found->origin.by != "import") return wrong(std::format("`{}` was not imported: only an import has settings", id));
+        if (!request["settings"].is_object()) return wrong("`settings`: an object — an image's `max_side`, and `platforms`, each platform's `max_side` and `format`");
+        const std::string settings = compact(request["settings"].dump());
+        auto source = impl.store.get(found->origin.source_hash);
+        if (!source)
+            return answer.fail(openas::error_code::not_found, std::format("the file `{}` was imported from is not kept here: import it again with these settings", id),
+                               openas::exit_code::failed,
+                               std::format("[{}]", meng::agent::way_out("import it again", std::format(R"({{"op":"asset.import","file":{},"license":{},"id":{},"settings":{}}})",
+                                                                                                        json_text(found->origin.file), json_text(found->license),
+                                                                                                        json_text(id), settings))));
+        auto imported = import_bytes(*source, settings);
+        if (!imported) return wrong(std::format("`{}`: {}", id, imported.error()));
+        auto hash = impl.store.put(imported->bytes);
+        if (!hash) return answer.fail(openas::error_code::failed, hash.error());
+        const std::string before = compact(found->origin.settings);
+        found->hash = *hash;
+        found->bytes = imported->bytes.size();
+        found->format = imported->format;
+        found->facts = imported->facts;
+        found->origin.importer = imported->importer;
+        found->origin.settings = settings;
+        if (auto kept = impl.keep(*found); !kept) return answer.fail(openas::error_code::failed, kept.error());
+        const std::string undo = std::format(R"({{"op":"asset.settings","id":{},"settings":{}}})", json_text(id), before);
+        answer.changed(id, "settings", "set", settings);
+        answer.undo(undo);
+        answer.data(std::format(R"({{"id":{},"settings":{},"hash":{},"facts":{},"undo":{}}})", json_text(id), settings, json_text(*hash), compact(found->facts), undo));
+        return answer.result();
+    }
+    if (operation == "asset.derive") {
+        const auto found = impl.find(id);
+        if (!found) return missing();
+        const std::string platform = request["platform"].text().value_or("");
+        auto derived = impl.derive(*found, platform);
+        if (!derived) return wrong(std::format("`{}` for `{}`: {}", id, platform, derived.error()));
+        std::error_code error;
+        const std::string file = derived->same ? std::string("null") : json_text(os::fs::generic_utf8(fs::relative(derived->file, impl.project, error)));
+        answer.data(std::format(R"({{"id":{},"platform":{},"format":{},"hash":{},"bytes":{},"file":{},"same":{},"cached":{}}})", json_text(id), json_text(platform),
+                                json_text(derived->format), json_text(derived->hash), derived->bytes, file, derived->same, derived->cached));
         return answer.result();
     }
     if (operation == "asset.set" || operation == "asset.review") {
@@ -337,8 +433,9 @@ void Assets::operate(std::string_view operation, const meng::agent::Request& req
 
 std::optional<meng::agent::Design::Place> Assets::place_of(const meng::agent::Request& request) const {
     const std::string id = request["id"].text().value_or("");
-    if (id.empty() || request.op == "asset.list" || request.op == "asset.get" || request.op == "asset.references") return std::nullopt;
-    return Place{.address = id, .property = request.op == "asset.review" ? std::string("reviewed") : request["property"].text().value_or("")};
+    if (id.empty() || request.op == "asset.list" || request.op == "asset.get" || request.op == "asset.references" || request.op == "asset.derive") return std::nullopt;
+    const std::string property = request.op == "asset.review" ? std::string("reviewed") : request.op == "asset.settings" ? std::string("settings") : request["property"].text().value_or("");
+    return Place{.address = id, .property = property};
 }
 
 std::expected<std::vector<meng::agent::DesignNode>, std::string> Assets::children(std::string_view address) {
@@ -372,6 +469,10 @@ std::expected<std::vector<meng::agent::DesignProperty>, std::string> Assets::pro
         {.name = "reviewed", .type = ValueType::boolean, .value = found->reviewed ? "true" : "false",
          .write = std::format(R"({{"op":"asset.review","id":{},"reviewed":{{"$value":{{}}}}}})", json_text(found->id))},
         {.name = "origin", .type = ValueType::json, .value = origin},
+        {.name = "settings",
+         .type = ValueType::json,
+         .value = compact(found->origin.settings),
+         .write = found->origin.by == "import" ? std::format(R"({{"op":"asset.settings","id":{},"settings":{{"$value":{{}}}}}})", json_text(found->id)) : std::string()},
         {.name = "facts", .type = ValueType::json, .value = compact(found->facts)},
     };
 }

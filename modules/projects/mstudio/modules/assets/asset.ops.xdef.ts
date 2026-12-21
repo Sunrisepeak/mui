@@ -31,6 +31,21 @@ export default defineOps({
       examples: [{ op: "asset.import", file: "art/logo.png", license: "CC0-1.0", author: "the studio" }],
     },
     {
+      name: "asset.settings", effect: "reversible", summary: "Change an imported asset's settings: it is imported again from the file it came from, kept beside the store, and its working form and facts follow",
+      result: "json", cost: "bounded",
+      params: [
+        { name: "id", type: "string" },
+        { name: "settings", type: "json", doc: "an image's `max_side` (its longer side at most, halved until within); `platforms`: each platform's (desktop, web, mobile) `max_side` and `format` (png, webp) for an image" },
+      ],
+      undo: "the answer's `undo`: the settings before", examples: [{ op: "asset.settings", id: "logo", settings: { max_side: 1024, platforms: { mobile: { max_side: 256 } } } }],
+    },
+    {
+      name: "asset.derive", effect: "read", summary: "An asset made into a platform's form (desktop, web, mobile): a product outside the history, made once for the same block, platform, settings and deriver and found again after; an image is WebP on the Web, at the size its settings say",
+      result: "json", cost: "bounded",
+      params: [{ name: "id", type: "string" }, { name: "platform", type: "string", values: ["desktop", "web", "mobile"] }],
+      examples: [{ op: "asset.derive", id: "logo", platform: "web" }],
+    },
+    {
       name: "asset.set", effect: "reversible", summary: "Set what a person says of an asset: its licence, author, rights or label", result: "json", cost: "instant",
       params: [
         { name: "id", type: "string" },

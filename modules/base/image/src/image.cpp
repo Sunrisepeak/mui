@@ -35,6 +35,40 @@ void premultiply(Image& img) {
     img.alpha = Alpha::premultiplied;
 }
 
+Image reduced(const View& pixels, int longest) {
+    Image out{.width = pixels.width, .height = pixels.height, .alpha = pixels.alpha, .rgba = {}};
+    out.rgba.resize(static_cast<std::size_t>(std::max(0, pixels.width)) * std::max(0, pixels.height) * 4);
+    for (int y = 0; y < pixels.height; ++y)
+        std::copy_n(pixels.rgba + static_cast<std::size_t>(y) * pixels.stride, static_cast<std::size_t>(pixels.width) * 4, out.rgba.data() + static_cast<std::size_t>(y) * pixels.width * 4);
+    const bool straight = pixels.alpha == Alpha::straight;
+    longest = std::max(1, longest);
+    while (std::max(out.width, out.height) > longest) {
+        Image half{.width = std::max(1, (out.width + 1) / 2), .height = std::max(1, (out.height + 1) / 2), .alpha = out.alpha, .rgba = {}};
+        half.rgba.resize(static_cast<std::size_t>(half.width) * half.height * 4);
+        for (int y = 0; y < half.height; ++y)
+            for (int x = 0; x < half.width; ++x) {
+                std::uint64_t colour[3] = {0, 0, 0}, alpha = 0, count = 0;
+                for (int dy = 0; dy < 2; ++dy)
+                    for (int dx = 0; dx < 2; ++dx) {
+                        const int sx = x * 2 + dx, sy = y * 2 + dy;
+                        if (sx >= out.width || sy >= out.height) continue;
+                        const std::uint8_t* at = out.rgba.data() + (static_cast<std::size_t>(sy) * out.width + sx) * 4;
+                        // Straight colours count as much as they cover; premultiplied ones already do.
+                        const std::uint64_t weight = straight ? at[3] : 1;
+                        for (int channel = 0; channel < 3; ++channel) colour[channel] += at[channel] * weight;
+                        alpha += at[3];
+                        ++count;
+                    }
+                std::uint8_t* to = half.rgba.data() + (static_cast<std::size_t>(y) * half.width + x) * 4;
+                const std::uint64_t share = straight ? alpha : count;
+                for (int channel = 0; channel < 3; ++channel) to[channel] = share == 0 ? 0 : static_cast<std::uint8_t>((colour[channel] + share / 2) / share);
+                to[3] = static_cast<std::uint8_t>((alpha + count / 2) / count);
+            }
+        out = std::move(half);
+    }
+    return out;
+}
+
 void unpremultiply(Image& img) {
     if (img.alpha == Alpha::straight) return;
     for (std::size_t i = 0; i + 3 < img.rgba.size(); i += 4) {

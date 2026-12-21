@@ -71,6 +71,11 @@ private:
     std::filesystem::path directory_;
 };
 
+// What an import takes as settings (the plan 2026-12-21's AS2), JSON: `max_side` — an image's longer side at most, the
+// picture halved until within (mlibs.image's `reduced`) — and `platforms`, each platform's derivation (`desktop`, `web`,
+// `mobile`: an image's `max_side` and `format`, png or webp). Anything else is refused, naming what it takes.
+inline constexpr std::array<std::string_view, 3> platforms{"desktop", "web", "mobile"};
+
 // An import's result before it is kept: the content in its working form and what the importer read of it.
 struct Imported {
     std::string kind, format, bytes, facts = "{}";
@@ -83,6 +88,17 @@ struct Imported {
 // scene (`scene`: mrender.asset; a .glb, or a .gltf holding its buffers and pictures), each with what the mapping did
 // not take in its facts. Error: not a file of a kind imported here, or one that does not read.
 [[nodiscard]] std::expected<Imported, std::string> import_bytes(std::string_view bytes, std::string_view settings = "{}");
+
+// What an asset is made into for a platform (`asset.derive`; the design 2026-12-20 §15.1): a product outside the
+// history, kept in `.studio/derived` by the hash of what it is made from — the block, the platform and its settings,
+// the deriver — so the same inputs are made once and a change of any is made anew. `same`: the working form serves the
+// platform as it is (no file).
+struct Derived {
+    std::string platform, format, hash;
+    std::uint64_t bytes = 0;
+    std::filesystem::path file;  // empty when `same`
+    bool cached = false, same = false;
+};
 
 class Assets final : public meng::agent::DesignSubject, public meng::agent::Sources {
 public:
@@ -124,6 +140,8 @@ public:
     // In the process: the descriptions, and a block's bytes.
     [[nodiscard]] std::vector<Description> list() const;
     [[nodiscard]] std::optional<Description> find(std::string_view id) const;
+    // An asset made into a platform's form (`asset.derive`). Error: no such asset or platform, or the making failed.
+    [[nodiscard]] std::expected<Derived, std::string> derive(std::string_view id, std::string_view platform);
     [[nodiscard]] Store& store() noexcept;
     [[nodiscard]] const std::filesystem::path& project() const noexcept;
 

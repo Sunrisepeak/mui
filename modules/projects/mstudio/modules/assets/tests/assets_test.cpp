@@ -316,6 +316,62 @@ static UTest cases{"mstudio.assets", [] {
         expect(scene.width == 256 && scene.height == 256 && seen(scene.bytes) > 1000) << seen(scene.bytes) << " pixels of the triangle";
     };
 
+    "AS2: settings changed, the asset imported again from its kept file; taken back to the bytes; what is no setting refused"_test = [] {
+        const auto where = project();
+        assets::Assets kept(where);
+        auto book = std::make_shared<agent::Changes>();
+        agent::SubjectSession session({&kept}, {.actor = {openas::Kind::agent, "helper", {}}, .changes = book});
+        expect(say(session, logo).done);
+        const std::string before = read(where / "assets" / "logo.asset.xdef.json");
+        // The file it came from is gone: the import is made again from the store.
+        std::filesystem::remove(where / "art" / "logo.png");
+        const Said smaller = say(session, R"({"op":"asset.settings","id":"logo","settings":{"max_side":6}})");
+        expect(smaller.done) << smaller.records;
+        const auto now = kept.find("logo");
+        expect(fatal(now.has_value()));
+        expect(now->facts.contains(R"("width":6,"height":4)") && now->origin.settings == R"({"max_side":6})") << now->facts;
+        expect(say(session, R"({"op":"undo"})").done);
+        expect(read(where / "assets" / "logo.asset.xdef.json") == before) << "taken back: the description byte for byte";
+        // Not a setting of an image, a platform that is none, a format that is none: refused, nothing changed.
+        for (const std::string_view settings : {R"({"quality":3})", R"({"platforms":{"tv":{}}})", R"({"platforms":{"web":{"format":"gif"}}})"}) {
+            const Said refused = say(session, std::format(R"({{"op":"asset.settings","id":"logo","settings":{}}})", settings));
+            expect(!refused.done && refused.code == "invalid-argument") << settings << ": " << refused.records;
+        }
+        expect(read(where / "assets" / "logo.asset.xdef.json") == before);
+        const auto properties = kept.properties("logo");
+        expect(fatal(properties.has_value()));
+        expect(std::ranges::any_of(*properties, [](const agent::DesignProperty& one) { return one.name == "settings" && one.write.contains("asset.settings"); }))
+            << "the settings a property the generic editor writes";
+    };
+
+    "AS2: made for each platform once, by the hash of what it is made from; a change of settings made anew"_test = [] {
+        const auto where = project();
+        assets::Assets kept(where);
+        agent::SubjectSession session({&kept});
+        expect(say(session, logo).done);
+        const Said web = say(session, R"({"op":"asset.derive","id":"logo","platform":"web"})");
+        expect(web.done && web.data.contains(R"("format":"image/webp")") && web.data.contains(R"("cached":false)")) << web.records;
+        const Said again = say(session, R"({"op":"asset.derive","id":"logo","platform":"web"})");
+        expect(again.data.contains(R"("cached":true)")) << "the same inputs: found, not made: " << again.data;
+        auto first = mlibs::json::Document::parse(web.data, "web"), second = mlibs::json::Document::parse(again.data, "again");
+        expect(fatal(first && second));
+        expect(first->root()["hash"].dump() == second->root()["hash"].dump() && first->root()["file"].text().value_or("").starts_with(".studio/derived/"));
+        const auto file = where / first->root()["file"].text().value_or("");
+        const auto made = mlibs::image::decode_webp(std::span(reinterpret_cast<const std::uint8_t*>(read(file).data()), read(file).size()));
+        expect(made.has_value() && made->width == 12 && made->height == 8) << "a WebP of the picture";
+        expect(say(session, R"({"op":"asset.derive","id":"logo","platform":"desktop"})").data.contains(R"("same":true)")) << "a PNG at its size serves the desktop as it is";
+        // The mobile's own size: a change of its settings is made anew; back as it was, found again.
+        expect(say(session, R"({"op":"asset.settings","id":"logo","settings":{"platforms":{"mobile":{"max_side":4}}}})").done);
+        const Said mobile = say(session, R"({"op":"asset.derive","id":"logo","platform":"mobile"})");
+        expect(mobile.data.contains(R"("format":"image/png")") && mobile.data.contains(R"("cached":false)")) << mobile.records;
+        expect(say(session, R"({"op":"asset.settings","id":"logo","settings":{"platforms":{"mobile":{"max_side":3}}}})").done);
+        expect(say(session, R"({"op":"asset.derive","id":"logo","platform":"mobile"})").data.contains(R"("cached":false)")) << "another size: made anew";
+        expect(say(session, R"({"op":"asset.settings","id":"logo","settings":{"platforms":{"mobile":{"max_side":4}}}})").done);
+        expect(say(session, R"({"op":"asset.derive","id":"logo","platform":"mobile"})").data.contains(R"("cached":true)")) << "the size before: found again";
+        expect(say(session, R"({"op":"asset.derive","id":"logo","platform":"web"})").data.contains(R"("cached":true)")) << "the Web's inputs did not change";
+        expect(!say(session, R"({"op":"asset.derive","id":"logo","platform":"tv"})").done);
+    };
+
     "where an asset is named: the project's texts that refer to it"_test = [] {
         const auto where = project();
         assets::Assets kept(where);

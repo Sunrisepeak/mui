@@ -863,4 +863,23 @@ UTest cases{"image", [] {
         expect(strip.rgba[4 * 4] == 127) << "black half over white";
         expect(strip.rgba[(2 * 5) * 4] == 255 && strip.rgba[(2 * 5 + 4) * 4] == 0) << "below the shorter picture white; the taller one's own";
     };
+
+    "a picture reduced: halved by 2 × 2 means weighted by alpha until within, an odd edge alone, a small one as it is"_test = [] {
+        // 5 × 3: column pairs (0, 1), (2, 3) and the last column alone; row pairs (0, 1) and the last row alone.
+        image::Image picture{.width = 5, .height = 3, .alpha = image::Alpha::straight, .rgba = std::vector<std::uint8_t>(5 * 3 * 4, 0)};
+        const auto put = [&](int x, int y, std::array<std::uint8_t, 4> rgba) { std::ranges::copy(rgba, picture.rgba.begin() + (y * 5 + x) * 4); };
+        put(0, 0, {255, 0, 0, 0});    // red, unseen
+        put(1, 0, {0, 0, 255, 255});  // blue
+        put(0, 1, {0, 0, 255, 255});
+        put(1, 1, {0, 0, 255, 255});
+        for (int y = 0; y < 3; ++y) put(4, y, {10, 20, 30, 255});
+        const image::Image half = image::reduced(image::view(picture), 3);
+        expect(half.width == 3 && half.height == 2);
+        expect(half.rgba[0] == 0 && half.rgba[2] == 255 && half.rgba[3] == 191) << "the unseen red counts for nothing; alpha the mean";
+        expect(half.rgba[2 * 4] == 10 && half.rgba[2 * 4 + 3] == 255) << "the last column alone";
+        const image::Image again = image::reduced(image::view(picture), 3);
+        expect(again.rgba == half.rgba) << "the same bytes";
+        expect(image::reduced(image::view(picture), 8).rgba == picture.rgba) << "within already: as it is";
+        expect(image::reduced(image::view(picture), 1).width == 1 && image::reduced(image::view(picture), 1).height == 1);
+    };
 }};

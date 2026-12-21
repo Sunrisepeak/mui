@@ -850,6 +850,7 @@ namespace hanim {
     double skew_x = 0;
     friend constexpr bool operator==(const Transform2D& a, const Transform2D& b) noexcept;
     [[nodiscard]] std::array<double, 6> matrix() const noexcept;
+    [[nodiscard]] static std::optional<Transform2D> from_matrix(const std::array<double, 6>& matrix) noexcept;
   };
   template <> struct lanes<Transform2D> {
     static constexpr int count = 6;
@@ -1250,6 +1251,7 @@ namespace hanim {
     Transform2D local;
     std::optional<Rgba> fill;
     std::optional<PartStroke> stroke;
+    mlibs::geom::FillRule fill_rule = mlibs::geom::FillRule::nonzero;
   };
   struct FrameBuffer {
     std::span<FramePart> parts;
@@ -1435,9 +1437,14 @@ namespace hanim {
     std::vector<ImportedContour> contours;
   };
   [[nodiscard]] std::expected<ImportedPath,PathImportFailure> import_path(mlibs::geom::PathView path,PathImportLimits limits = {…});
+  enum class StrokeCap : std::uint8_t { butt, round, square };
+  enum class StrokeJoin : std::uint8_t { miter, round, bevel };
   struct PartStroke {
     Rgba color;
     double width = 1;
+    StrokeCap cap = StrokeCap::butt;
+    StrokeJoin join = StrokeJoin::round;
+    double miter_limit = 4;
   };
   struct Selector {
     enum class Shape : std::uint8_t { all, near, within };
@@ -1467,6 +1474,7 @@ namespace hanim {
     std::optional<Rgba> fill;
     std::optional<PartStroke> stroke;
     std::vector<PartDeformer> deformers;
+    mlibs::geom::FillRule fill_rule = mlibs::geom::FillRule::nonzero;
   };
   struct ObjectDescription {
     std::vector<PartDescription> parts;
@@ -1478,6 +1486,7 @@ namespace hanim {
     mlibs::geom::PathView path;
     std::optional<Rgba> fill;
     std::optional<PartStroke> stroke;
+    mlibs::geom::FillRule fill_rule = mlibs::geom::FillRule::nonzero;
   };
   [[nodiscard]] std::expected<ObjectDescription, PathImportFailure> object_from_paths(std::string root, std::span<const PathPart> parts, PathImportLimits limits = {…});
   struct PixelInk {
@@ -1524,6 +1533,7 @@ namespace hanim {
     std::optional<Rgba> fill;
     std::optional<PartStroke> stroke;
     std::vector<PartDeformer> deformers;
+    mlibs::geom::FillRule fill_rule = mlibs::geom::FillRule::nonzero;
   };
   class ObjectRegistry;
   class Snapshot {

@@ -221,6 +221,10 @@ struct Transform2D {
 
     // The affine matrix [a c e; b d f] of x' = a·x + c·y + e, y' = b·x + d·y + f.
     [[nodiscard]] std::array<double, 6> matrix() const noexcept;
+    // The transform of an affine matrix (its inverse): the rotation of its first column, that
+    // column's length the x scale, the rest a skew and the y scale (negative for a mirror). A
+    // matrix that flattens the plane (a zero first column) has no such form: nothing.
+    [[nodiscard]] static std::optional<Transform2D> from_matrix(const std::array<double, 6>& matrix) noexcept;
 };
 
 template <>

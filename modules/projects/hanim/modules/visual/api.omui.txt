@@ -64,6 +64,39 @@ namespace hanim::vector_render {
     [[nodiscard]] std::expected<void, VectorFailure> record( ProgramFrameView frame, mrender::DisplayList& destination, ProgramVectorScratch scratch) const;
   };
 }
+== hanim.svg
+export import hanim.object;
+export import mlibs.svg;
+export import mrender.vector;
+namespace hanim::svg {
+  using SetText = std::function<std::expected<std::vector<mlibs::geom::PathData>, std::string>(const mlibs::svg::Document&, std::size_t element)>;
+  struct Options {
+    SetText set_text;
+  };
+  struct Refusal {
+    std::size_t element = mlibs::svg::none;
+    mlibs::svg::Where where;
+    std::string what;
+    std::string instead;
+    bool left_out = false;
+    [[nodiscard]] std::string text(std::string_view file) const;
+  };
+  struct PartGradient {
+    std::string part;
+    mrender::Gradient gradient;
+    std::vector<mrender::GradientStop> stops;
+    [[nodiscard]] mrender::Paint paint() const;
+  };
+  struct Imported {
+    ObjectDescription object;
+    double width = 0, height = 0;
+    std::vector<PartGradient> gradients;
+    std::vector<Refusal> refused;
+    std::vector<std::string> parts;
+  };
+  [[nodiscard]] Imported to_object(const mlibs::svg::Document& document, const Options& options = {…});
+  [[nodiscard]] std::expected<void, std::string> draw(const Imported& imported, mrender::DisplayList& list);
+}
 == hanim.visual
 export import :matter;
 export import :morph;

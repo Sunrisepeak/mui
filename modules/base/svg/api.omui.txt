@@ -64,6 +64,7 @@ namespace mlibs::svg {
     geom::Color stop_color = geom::Color::black();
     float stop_opacity = 1;
     enum class Overflow : std::uint8_t { visible, hidden } overflow = Overflow::visible;
+    enum class Interpolation : std::uint8_t { srgb, linear_rgb } color_interpolation = Interpolation::srgb;
     geom::Color background = geom::Color::transparent();
   };
   inline constexpr std::size_t none = std::numeric_limits<std::size_t>::max();
@@ -150,6 +151,20 @@ namespace mlibs::svg {
     Where where;
     [[nodiscard]] std::optional<std::string_view> attribute(std::string_view name) const;
   };
+  struct Painted {
+    enum class Kind : std::uint8_t { none, color, linear, radial, pattern } kind = Kind::none;
+    geom::Color color = geom::Color::black();
+    float opacity = 1;
+    Gradient gradient;
+    Pattern pattern;
+  };
+  struct Drawn {
+    std::size_t element = none;
+    std::size_t parent = none;
+    std::size_t instance = none;
+    geom::AffineD local;
+    Style style;
+  };
   struct Document {
     std::string file;
     std::vector<Element> elements;
@@ -176,6 +191,8 @@ namespace mlibs::svg {
     [[nodiscard]] std::optional<Use> use(std::size_t at) const;
     [[nodiscard]] std::optional<Image> image(std::size_t at) const;
     [[nodiscard]] std::optional<Text> text(std::size_t at) const;
+    [[nodiscard]] Painted painted(const Paint& paint, float opacity, std::size_t at) const;
+    [[nodiscard]] std::vector<Drawn> drawn() const;
   };
   struct Limits {
     std::size_t elements = 1 << 20;

@@ -158,4 +158,16 @@ std::array<double, 6> Transform2D::matrix() const noexcept {
     return {a, b, cc, d, tx, ty};
 }
 
+std::optional<Transform2D> Transform2D::from_matrix(const std::array<double, 6>& matrix) noexcept {
+    // [a c; b d] = R·K·S: R·(sx, 0) is the first column, R⁻¹·(c, d) = (k·sy, sy) the second.
+    const auto [a, b, c, d, tx, ty] = matrix;
+    const double sx = std::sqrt(a * a + b * b);
+    if (!(sx > 0) || !std::isfinite(sx)) return std::nullopt;
+    const double cosine = a / sx, sine = b / sx;
+    const double sy = -sine * c + cosine * d;
+    if (sy == 0 || !std::isfinite(sy)) return std::nullopt;
+    const double slant = (cosine * c + sine * d) / sy;
+    return Transform2D{.tx = tx, .ty = ty, .sx = sx, .sy = sy, .rotate = dm::atan2(b, a), .skew_x = slant == 0 ? 0.0 : dm::atan(slant)};
+}
+
 }  // namespace hanim

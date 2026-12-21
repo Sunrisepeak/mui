@@ -50,6 +50,12 @@ to its original source command and records command/operand ranges; the host
 attaches its source id/version. An implicit start after close inherits the prior
 contour's start, so its first operand need not be that starting coordinate.
 
+A part fills its contours by `fill_rule` (nonzero or even-odd) and strokes them with
+`PartStroke`'s colour and width, its ends' caps (butt, round, square), its joins (miter,
+round, bevel) and its miter limit; the defaults (nonzero, butt caps, round joins) are what
+every part drew before they were said. Between two parts the colour, width and miter limit
+move; the rule, caps and joins are the first part's until the second is reached.
+
 The result can populate `PartDescription::contours` and then use the normal
 object/library/program/player. Its owning Contours survive source-array changes
 or destruction. Source budgets and total import contour/segment limits are

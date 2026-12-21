@@ -311,6 +311,7 @@ struct FramePart {
     Transform2D local;
     std::optional<Rgba> fill;
     std::optional<PartStroke> stroke;
+    mlibs::geom::FillRule fill_rule = mlibs::geom::FillRule::nonzero;
 };
 struct FrameBuffer {
     std::span<FramePart> parts;

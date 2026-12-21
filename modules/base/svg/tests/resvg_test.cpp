@@ -64,18 +64,6 @@ std::vector<Case> cases() {
     return out;
 }
 
-geom::AffineD inverse(const geom::AffineD& m) {
-    const double determinant = m.a * m.d - m.b * m.c;
-    if (determinant == 0)
-        return {0, 0, 0, 0, 0, 0};
-    return {m.d / determinant,
-            -m.b / determinant,
-            -m.c / determinant,
-            m.a / determinant,
-            (m.c * m.f - m.d * m.e) / determinant,
-            (m.b * m.e - m.a * m.f) / determinant};
-}
-
 // A paint as drawn: none, a colour, or a gradient's stops and spread (a pattern by its kind).
 struct Drawn {
     enum class Kind : std::uint8_t { none, color, linear, radial, pattern } kind = Kind::none;
@@ -99,68 +87,27 @@ struct Shape {
     geom::Rect box;  // in the root viewport
 };
 
-// What a renderer draws for a paint: a colour's alpha joins the opacity; a gradient with no stops
-// draws its fallback or nothing, with one stop (or a radial one with no radius) a colour; a server
-// in objectBoundingBox units on a shape whose box has no width or height draws its fallback or
-// nothing; of stops at the same offset only the first and the last count.
-Drawn drawn_paint(const svg::Document& document, const svg::Paint& paint, float opacity,
-                  const std::optional<geom::Rect>& own_box) {
+// A paint as the library resolves it (Document::painted), in what usvg writes: a gradient by its
+// stops and spread.
+Drawn drawn_paint(const svg::Painted& painted) {
     Drawn out;
-    out.opacity = opacity;
-    const auto fallback = [&] {
-        if (paint.fallback && paint.color.a > 0) {
-            out.kind = Drawn::Kind::color;
-            out.color = paint.color;
-            out.opacity *= paint.color.a;
-        }
-    };
-    const bool flat = !own_box || own_box->width <= 0 || own_box->height <= 0;
-    switch (paint.kind) {
-        case svg::Paint::Kind::color:
-            out.kind = Drawn::Kind::color;
-            out.color = paint.color;
-            out.opacity *= paint.color.a;
+    out.opacity = painted.opacity;
+    switch (painted.kind) {
+        case svg::Painted::Kind::none:
             break;
-        case svg::Paint::Kind::server:
-            if (auto gradient = document.gradient(paint.server)) {
-                if (gradient->stops.empty()) {
-                    fallback();
-                    break;
-                }
-                if (gradient->units == svg::Units::object_bounding_box && flat) {
-                    fallback();
-                    break;
-                }
-                if (gradient->stops.size() == 1 || (gradient->radial && gradient->r <= 0)) {
-                    const svg::Stop& last = gradient->stops.back();
-                    out.kind = Drawn::Kind::color;
-                    out.color = last.color;
-                    out.opacity *= last.opacity * last.color.a;
-                    break;
-                }
-                out.kind = gradient->radial ? Drawn::Kind::radial : Drawn::Kind::linear;
-                out.spread = gradient->spread;
-                for (std::size_t index = 0; index < gradient->stops.size(); ++index) {
-                    const auto& stops = gradient->stops;
-                    const bool inside = index > 0 && index + 1 < stops.size() &&
-                                        stops[index - 1].offset == stops[index].offset &&
-                                        stops[index + 1].offset == stops[index].offset;
-                    if (inside)
-                        continue;
-                    svg::Stop stop = stops[index];
-                    stop.opacity *= stop.color.a;
-                    out.stops.push_back(stop);
-                }
-            } else if (const auto pattern = document.pattern(paint.server)) {
-                if (pattern->units == svg::Units::object_bounding_box && flat)
-                    fallback();
-                else
-                    out.kind = Drawn::Kind::pattern;
-            } else {
-                fallback();
-            }
+        case svg::Painted::Kind::color:
+            out.kind = Drawn::Kind::color;
+            out.color = painted.color;
             break;
-        default:
+        case svg::Painted::Kind::linear:
+        case svg::Painted::Kind::radial:
+            out.kind = painted.kind == svg::Painted::Kind::linear ? Drawn::Kind::linear
+                                                                  : Drawn::Kind::radial;
+            out.spread = painted.gradient.spread;
+            out.stops = painted.gradient.stops;
+            break;
+        case svg::Painted::Kind::pattern:
+            out.kind = Drawn::Kind::pattern;
             break;
     }
     return out;
@@ -172,98 +119,43 @@ bool is_shape(svg::Kind kind) {
            kind == polyline || kind == polygon;
 }
 
-// The shapes a document draws, in order: through groups, nested viewports and <use>, past what
-// only other elements refer to (definitions, symbols, servers, clip paths, masks, markers). An
-// element a <use> draws takes its style from the <use> (Document::style_in), and its context-fill
-// and context-stroke are the <use>'s fill and stroke.
-struct Walker {
-    const svg::Document& document;
+// The shapes a document draws, in order: its rendering tree's (Document::drawn), each with the
+// opacity of every container it is in and its place in the root viewport.
+std::vector<Shape> shapes_of(const svg::Document& document) {
     std::vector<Shape> shapes;
-    std::vector<std::size_t> instancing;  // the <use> elements being expanded
-    std::vector<svg::Style> contexts;     // their styles, context paints resolved
-
-    // `parent_space`: the parent's user space to the root viewport's; `inherited`: in an
-    // instance, the instance parent's style.
-    void walk(std::size_t at, const geom::AffineD& parent_space, float opacity,
-              const svg::Style* inherited) {
-        const svg::Element& element = document.elements[at];
-        const svg::Style style = inherited ? document.style_in(at, *inherited) : document.style(at);
-        if (!style.display)
-            return;
-        // This element's own step: what to_root adds below its parent.
-        const geom::AffineD own =
-            element.parent == svg::none
-                ? document.to_root(at)
-                : inverse(document.to_root(element.parent)) * document.to_root(at);
-        if (own.a * own.d - own.b * own.c == 0)
-            return;  // a transform that cannot be inverted: nothing of it drawn
-        const geom::AffineD space = parent_space * own;
-        opacity *= style.opacity;
-        const svg::Style* passed = inherited ? &style : nullptr;
-        switch (element.kind) {
-            case svg::Kind::svg:
-            case svg::Kind::g:
-            case svg::Kind::a:
-                for (const std::size_t child : element.children)
-                    walk(child, space, opacity, passed);
-                break;
-            case svg::Kind::use:
-                if (const auto placed = document.use(at);
-                    placed && !std::ranges::contains(instancing, at)) {
-                    instancing.push_back(at);
-                    svg::Style context = style;
-                    context.fill = resolved(style.fill);
-                    context.stroke = resolved(style.stroke);
-                    contexts.push_back(context);
-                    const svg::Element& target = document.elements[placed->target];
-                    // The target's own step (or a symbol's children's) below the use's
-                    // placement: its translation, and a symbol's viewBox fitted.
-                    const geom::AffineD base = space * placed->transform;
-                    if (target.kind == svg::Kind::symbol || target.kind == svg::Kind::svg) {
-                        // Its viewport is the placement; its children drawn in it.
-                        const svg::Style held = document.style_in(placed->target, style);
-                        for (const std::size_t child : target.children)
-                            walk(child, base, opacity * held.opacity, &held);
-                    } else {
-                        walk(placed->target, base, opacity, &style);
-                    }
-                    contexts.pop_back();
-                    instancing.pop_back();
-                }
-                break;
-            default:
-                if (is_shape(element.kind))
-                    shape(at, style, space, opacity);
-                break;
-        }
+    // The root's background-color under its viewport.
+    if (const geom::Color under = document.style(0).background; under.a > 0) {
+        Shape background;
+        background.fill = {Drawn::Kind::color, under, under.a, {}, {}};
+        background.box = {0, 0, static_cast<float>(document.width),
+                          static_cast<float>(document.height)};
+        shapes.push_back(std::move(background));
     }
-
-    // A context paint: the innermost <use>'s; none outside one.
-    svg::Paint resolved(const svg::Paint& paint) const {
-        if (paint.kind == svg::Paint::Kind::context_fill)
-            return contexts.empty() ? svg::Paint{} : contexts.back().fill;
-        if (paint.kind == svg::Paint::Kind::context_stroke)
-            return contexts.empty() ? svg::Paint{} : contexts.back().stroke;
-        return paint;
-    }
-
-    void shape(std::size_t at, const svg::Style& style, const geom::AffineD& space, float opacity) {
-        if (!style.visible)
-            return;
-        const auto own_box = document.bounding_box(at);
+    const std::vector<svg::Drawn> tree = document.drawn();
+    std::vector<geom::AffineD> space(tree.size());
+    std::vector<float> opacity(tree.size());
+    for (std::size_t node = 0; node < tree.size(); ++node) {
+        const svg::Drawn& drawn = tree[node];
+        const bool top = drawn.parent == svg::none;
+        space[node] = top ? drawn.local : space[drawn.parent] * drawn.local;
+        opacity[node] = (top ? 1.f : opacity[drawn.parent]) * drawn.style.opacity;
+        if (!is_shape(document.elements[drawn.element].kind))
+            continue;
+        const svg::Style& style = drawn.style;
         Shape out;
-        out.id = std::string(document.elements[at].id);
-        out.fill = drawn_paint(document, resolved(style.fill), style.fill_opacity, own_box);
-        out.stroke = style.stroke_width > 0 ? drawn_paint(document, resolved(style.stroke),
-                                                          style.stroke_opacity, own_box)
-                                            : Drawn{};
+        out.id = std::string(document.elements[drawn.element].id);
+        out.fill = drawn_paint(document.painted(style.fill, style.fill_opacity, drawn.element));
+        out.stroke = style.stroke_width > 0
+                         ? drawn_paint(document.painted(style.stroke, style.stroke_opacity,
+                                                        drawn.element))
+                         : Drawn{};
         if (out.fill.kind == Drawn::Kind::none && out.stroke.kind == Drawn::Kind::none)
-            return;
-        const auto box = document.bounding_box(at, space);
+            continue;
+        const auto box = document.bounding_box(drawn.element, space[node]);
         if (!box)
-            return;
+            continue;
         out.box = *box;
-        out.opacity = opacity;
+        out.opacity = opacity[node];
         out.fill_rule = style.fill_rule;
         if (out.stroke.kind != Drawn::Kind::none) {
             out.stroke_width = style.stroke_width;
@@ -272,26 +164,13 @@ struct Walker {
             out.join = style.stroke_linejoin == svg::LineJoin::arcs ? svg::LineJoin::miter
                                                                     : style.stroke_linejoin;
             out.miter_limit = style.stroke_miterlimit;
-            const auto dashes = document.dashes(at);
+            const auto dashes = document.dashes(drawn.element);
             out.dashes = dashes.lengths;
             out.dash_offset = dashes.offset;
         }
         shapes.push_back(std::move(out));
     }
-};
-
-std::vector<Shape> shapes_of(const svg::Document& document) {
-    Walker walker{document, {}, {}, {}};
-    // The root's background-color under its viewport.
-    if (const geom::Color under = document.style(0).background; under.a > 0) {
-        Shape background;
-        background.fill = {Drawn::Kind::color, under, under.a, {}, {}};
-        background.box = {0, 0, static_cast<float>(document.width),
-                          static_cast<float>(document.height)};
-        walker.shapes.push_back(std::move(background));
-    }
-    walker.walk(0, {}, 1, nullptr);
-    return std::move(walker.shapes);
+    return shapes;
 }
 
 bool close_to(double got, double want, double within) {

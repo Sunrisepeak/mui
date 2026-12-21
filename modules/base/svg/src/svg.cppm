@@ -152,7 +152,11 @@ struct Style {
     std::string marker_start, marker_mid, marker_end;
     geom::Color stop_color = geom::Color::black();
     float stop_opacity = 1;
+    // A nested <svg>, a symbol, an image, a marker and a pattern start hidden (SVG's user-agent
+    // style sheet): they clip what they hold.
     enum class Overflow : std::uint8_t { visible, hidden } overflow = Overflow::visible;
+    // The space a gradient's colours are mixed in (on a gradient, its own or inherited).
+    enum class Interpolation : std::uint8_t { srgb, linear_rgb } color_interpolation = Interpolation::srgb;
     // CSS's background-color: on the outermost <svg>, painted under its viewport (as browsers do
     // for an SVG document); kept on others, not drawn.
     geom::Color background = geom::Color::transparent();
@@ -274,6 +278,35 @@ struct Element {
     [[nodiscard]] std::optional<std::string_view> attribute(std::string_view name) const;
 };
 
+// A paint as a renderer draws it on an element: nothing, a colour (its alpha joins `opacity`), a
+// gradient or a pattern. A gradient with no stops draws the paint's fallback colour or nothing;
+// with one stop (or a radial one with no radius) it is that stop's colour; of stops at one offset
+// only the first and the last count, each stop's opacity times its colour's alpha. A server in
+// objectBoundingBox units on an element whose box has no width or height, or a reference to no
+// server, draws the fallback or nothing.
+struct Painted {
+    enum class Kind : std::uint8_t { none, color, linear, radial, pattern } kind = Kind::none;
+    geom::Color color = geom::Color::black();  // a colour's, its alpha in `opacity`
+    float opacity = 1;                         // the paint's opacity, a colour's alpha in it
+    Gradient gradient;                         // linear, radial: its stops as drawn
+    Pattern pattern;
+};
+
+// What a document draws (its rendering tree, as usvg resolves it): containers (the root, nested
+// <svg>, <g>, <a>, a <use> and the instance it holds, a symbol) and what draws (shapes with an
+// outline, <text>, <image>), in drawing order, each after its container. A <use> holds an instance
+// of what it refers to, styled from it; context-fill and -stroke are the innermost <use>'s paints.
+// Not in it: what only other elements refer to (definitions, symbols and servers outside a <use>,
+// clip paths, masks, markers), what display: none takes out with all it holds, a shape or text
+// that is not visible, a shape with no outline, a container whose transform cannot be inverted.
+struct Drawn {
+    std::size_t element = none;   // its index in `elements`
+    std::size_t parent = none;    // its container's index in the tree; none for the root
+    std::size_t instance = none;  // the innermost <use> it is drawn through (in the tree), or none
+    geom::AffineD local;          // its user space in its container's; the root's in its viewport
+    Style style;                  // as computed where it is drawn; context paints resolved
+};
+
 struct Document {
     std::string file;
     std::vector<Element> elements;  // in document order; the root <svg> first
@@ -331,6 +364,11 @@ struct Document {
     [[nodiscard]] std::optional<Image> image(std::size_t at) const;
     // A <text> as data.
     [[nodiscard]] std::optional<Text> text(std::size_t at) const;
+    // `paint` (with `opacity`, the fill's or stroke's) as drawn on element `at`, whose own bounding
+    // box objectBoundingBox units are fractions of.
+    [[nodiscard]] Painted painted(const Paint& paint, float opacity, std::size_t at) const;
+    // The rendering tree.
+    [[nodiscard]] std::vector<Drawn> drawn() const;
 };
 
 struct Limits {

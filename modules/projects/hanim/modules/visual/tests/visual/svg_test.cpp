@@ -1,0 +1,196 @@
+// HX3: SVG drawings as hanim's objects (hanim.svg). resvg's static cases that the mapping takes whole are drawn
+// through hanim's bridge and compared with resvg's own pictures of them pixel by pixel; what it refuses is said with
+// its line and column; a text without a setter is refused with its way out, and with one becomes a part a glyph.
+import std;
+import hanim.svg;
+import mlibs.image;
+import mrender.raster;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace svg = hanim::svg;
+namespace raster = mrender::raster;
+
+namespace {
+
+std::filesystem::path here() { return std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path(); }
+
+struct Case {
+    std::string group, name;  // resvg's directory (`painting.fill`), the case in it
+    std::string source;
+    [[nodiscard]] std::string title() const { return group + "/" + name; }
+};
+
+// Each data file: records, each after a line "%%% <name>.svg"; usvg's outputs (".usvg.svg") are skipped.
+std::vector<Case> cases(const std::filesystem::path& directory) {
+    std::vector<std::filesystem::path> files;
+    for (const auto& entry : std::filesystem::directory_iterator(directory))
+        if (entry.path().extension() == ".txt") files.push_back(entry.path());
+    std::ranges::sort(files);
+    std::vector<Case> out;
+    for (const auto& file : files) {
+        std::ifstream in(file, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), {}};
+        const std::string group = file.stem().string();
+        std::size_t at = 0;
+        while ((at = text.find("%%% ", at)) != std::string::npos) {
+            const std::size_t line_end = text.find('\n', at);
+            const std::string name = text.substr(at + 4, line_end - at - 4);
+            const std::size_t next = text.find("\n%%% ", line_end);
+            const std::string body = text.substr(line_end + 1, (next == std::string::npos ? text.size() : next + 1) - line_end - 1);
+            if (!name.ends_with(".usvg.svg") && name.ends_with(".svg")) out.push_back({group, name.substr(0, name.size() - 4), body});
+            at = next == std::string::npos ? text.size() : next + 1;
+        }
+    }
+    return out;
+}
+
+// The drawing as hanim draws it, at the size of resvg's picture (its scale from the root viewport's).
+raster::Surface drawn(const svg::Imported& imported, int width, int height) {
+    mrender::DisplayList list;
+    const auto recorded = svg::draw(imported, list);
+    expect(recorded.has_value()) << (recorded ? "" : recorded.error());
+    raster::Surface surface(width, height);
+    mrender::CpuRenderer renderer;
+    (void)renderer.render(list, surface, {}, {.scale = static_cast<float>(width / imported.width)});
+    return surface;
+}
+
+// How far the two pictures are apart: the pixels whose premultiplied channels differ by more than `level` (of 255).
+struct Apart {
+    std::size_t pixels = 0, most = 0;
+};
+Apart apart(const raster::Surface& mine, const mlibs::image::Image& theirs, int level) {
+    Apart out;
+    for (int y = 0; y < mine.height(); ++y)
+        for (int x = 0; x < mine.width(); ++x) {
+            const auto ours = mine.at(x, y);
+            const std::uint8_t* given = theirs.rgba.data() + (static_cast<std::size_t>(y) * theirs.width + x) * 4;
+            const auto premultiplied = [&](int channel) { return (given[channel] * given[3] + 127) / 255; };
+            const int difference = std::max({std::abs(ours.r - premultiplied(0)), std::abs(ours.g - premultiplied(1)), std::abs(ours.b - premultiplied(2)),
+                                             std::abs(ours.a - static_cast<int>(given[3]))});
+            out.most = std::max<std::size_t>(out.most, static_cast<std::size_t>(difference));
+            if (difference > level) ++out.pixels;
+        }
+    return out;
+}
+
+// Where this reader keeps to CSS and resvg does not (mlibs.svg's resvg_test lists the first three), or sizes a
+// drawing another way: the pictures differ by design.
+constexpr std::array<std::pair<std::string_view, std::string_view>, 4> departures{{
+    {"structure.svg/no-size", "no width, height or viewBox: the viewport is 100 × 100 (100% of 100); resvg sizes it to its content"},
+    {"painting.fill/rgba-0-127-0-50percent", "CSS Color 4 takes a percentage alpha in rgba(); resvg refuses the colour"},
+    {"painting.stroke-miterlimit/invalid-value", "a stroke-miterlimit below 1 is left out (4); resvg clamps it to 1"},
+    {"painting.stroke-width/negative", "a negative stroke-width is left out (1); resvg draws no stroke"},
+}};
+
+}  // namespace
+
+static UTest cases_svg{"hanim.svg", [] {
+    "resvg's static cases taken whole are resvg's pictures, pixel for pixel within anti-aliasing"_test = [] {
+        // tests/data/resvg: the 504 of resvg's 608 static files the mapping takes with nothing refused, and resvg's
+        // picture of each. A case agrees when at most one pixel in a thousand differs by more than 64 of 255 in a
+        // premultiplied channel (where two renderers' anti-aliasing of an edge may part); the pictures of those
+        // that do not are written beside the system's temporary files.
+        const auto data = here() / "data" / "resvg";
+        const auto all = cases(data);
+        expect(fatal(eq(all.size(), std::size_t{504})));
+        const auto differing = std::filesystem::temp_directory_path() / "hanim-svg";
+        std::size_t agree = 0, exact = 0;
+        for (const Case& one : all) {
+            const auto document = mlibs::svg::read(one.source, one.title() + ".svg");
+            expect(fatal(document.has_value())) << one.title();
+            const auto imported = svg::to_object(*document);
+            expect(imported.refused.empty()) << one.title() << ": " << (imported.refused.empty() ? "" : imported.refused.front().text(one.title()));
+            std::string directory = one.group;
+            std::ranges::replace(directory, '.', '/');
+            const auto reference = mlibs::image::load_png(data / directory / (one.name + ".png"));
+            expect(fatal(reference.has_value())) << one.title();
+            const auto mine = drawn(imported, reference->width, reference->height);
+            const auto distance = apart(mine, *reference, 64);
+            const bool close = distance.pixels * 1000 <= static_cast<std::size_t>(mine.width() * mine.height());
+            agree += close;
+            exact += distance.most == 0;
+            expect(close) << std::format("{}: {} pixels more than 64 apart, at most {}", one.title(), distance.pixels, distance.most);
+            if (!close) {
+                std::filesystem::create_directories(differing);
+                std::vector<std::uint8_t> straight(static_cast<std::size_t>(mine.width()) * mine.height() * 4);
+                for (int y = 0; y < mine.height(); ++y)
+                    for (int x = 0; x < mine.width(); ++x) {
+                        const auto pixel = mine.at(x, y);
+                        std::uint8_t* to = straight.data() + (static_cast<std::size_t>(y) * mine.width() + x) * 4;
+                        const std::array<int, 3> channels{pixel.r, pixel.g, pixel.b};
+                        for (int channel = 0; channel < 3; ++channel) to[channel] = pixel.a ? static_cast<std::uint8_t>(std::min(255, (channels[channel] * 255 + pixel.a / 2) / pixel.a)) : 0;
+                        to[3] = pixel.a;
+                    }
+                std::string file = one.title();
+                std::ranges::replace(file, '/', '_');
+                (void)mlibs::image::save_png(differing / (file + ".png"), {straight.data(), mine.width(), mine.height(), mine.width() * 4});
+            }
+        }
+        expect(eq(agree, all.size()));
+        expect(exact > 200) << std::format("{} of them the very same pixels", exact);
+    };
+
+    "what a part cannot hold is refused where it is written, with what to write instead"_test = [] {
+        const auto document = mlibs::svg::read(R"svg(<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 100 100">
+  <defs>
+    <radialGradient id="off" fx="0.2"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/></radialGradient>
+    <clipPath id="half"><rect width="50" height="100"/></clipPath>
+    <rect id="tile" width="10" height="10" fill="green"/>
+  </defs>
+  <rect id="dashed" x="10" y="10" width="30" height="30" fill="none" stroke="black" stroke-dasharray="4 2"/>
+  <circle id="focal" cx="70" cy="30" r="20" fill="url(#off)"/>
+  <g id="clipped" clip-path="url(#half)"><rect id="inside" x="10" y="60" width="80" height="30" fill="orange"/></g>
+  <text id="words" x="10" y="95">Hi</text>
+  <use id="again" xlink:href="#tile" x="80" y="80"/>
+</svg>)svg", "refused.svg");
+        expect(fatal(document.has_value()));
+        const auto imported = svg::to_object(*document);
+        const auto said = [&](std::string_view what, std::size_t line) {
+            return std::ranges::any_of(imported.refused, [&](const svg::Refusal& refusal) { return refusal.what.contains(what) && refusal.where.line == line && !refusal.instead.empty(); });
+        };
+        expect(said("dashed stroke", 7)) << "the dashes, at their element";
+        expect(said("focal point", 8)) << "the off-centre radial gradient";
+        expect(said("clip-path", 9)) << "the clip";
+        expect(said("<text>", 10)) << "a text with no setter";
+        std::string all;
+        for (const auto& refusal : imported.refused) all += refusal.text("refused.svg") + "\n";
+        expect(all.contains("refused.svg:10:") && all.contains("left out") && all.contains("set_text")) << all;
+        // What is drawn keeps its element's id; what a <use> draws is under the use's part.
+        const auto has = [&](std::string_view id) { return std::ranges::contains(imported.object.parts, id, &hanim::PartDescription::id); };
+        expect(has("dashed") && has("focal") && has("clipped") && has("inside") && has("again") && has("again/tile")) << "parts by id";
+        expect(!has("words")) << "the text left out";
+        expect(eq(imported.parts[document->find("dashed")], std::string("dashed")));
+    };
+
+    "a text set by the caller is a part a glyph, filled as the text is"_test = [] {
+        const auto document = mlibs::svg::read(R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40"><text id="hi" x="10" y="30" fill="#3366ff">Hi</text></svg>)", "hi.svg");
+        expect(fatal(document.has_value()));
+        std::size_t asked = 0;
+        const svg::Options options{.set_text = [&](const mlibs::svg::Document& from, std::size_t element) -> std::expected<std::vector<mlibs::geom::PathData>, std::string> {
+            ++asked;
+            const auto text = from.text(element);
+            if (!text) return std::unexpected("not a text");
+            // A box a letter, 12 wide, from x = 10 along the baseline at y = 30.
+            std::vector<mlibs::geom::PathData> glyphs;
+            for (std::size_t index = 0; index < text->characters.size(); ++index) {
+                const auto box = mlibs::geom::parse_path_data(std::format("M {} 30 h 10 v -20 h -10 Z", 10 + 12 * index));
+                glyphs.push_back(*box);
+            }
+            return glyphs;
+        }};
+        const auto imported = svg::to_object(*document, options);
+        expect(imported.refused.empty() && asked == 1);
+        const auto glyph = std::ranges::find(imported.object.parts, std::string_view("hi.1"), &hanim::PartDescription::id);
+        expect(fatal(glyph != imported.object.parts.end())) << "the second letter's part";
+        expect(glyph->parent == "hi" && glyph->fill && std::abs(glyph->fill->b - 1.0f) < 1e-6 && glyph->contours.size() == 1);
+        mrender::DisplayList list;
+        expect(svg::draw(imported, list).has_value());
+        raster::Surface surface(100, 40);
+        mrender::CpuRenderer renderer;
+        (void)renderer.render(list, surface, {}, {.scale = 1});
+        expect(surface.at(27, 20).b > 200 && surface.at(27, 20).a == 255) << "the second box drawn in the text's blue";
+        expect(surface.at(21, 20).a == 0) << "and the gap between the boxes empty";
+    };
+}};

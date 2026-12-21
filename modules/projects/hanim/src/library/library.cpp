@@ -6,7 +6,8 @@ import mlibs.log;
 import mlibs.trace;
 
 namespace hanim::detail {
-struct MorphEndpoints { Transform2D from, to; std::optional<Rgba> from_fill, to_fill; std::optional<PartStroke> from_stroke, to_stroke; };
+struct MorphEndpoints { Transform2D from, to; std::optional<Rgba> from_fill, to_fill; std::optional<PartStroke> from_stroke, to_stroke;
+                        mlibs::geom::FillRule from_rule = mlibs::geom::FillRule::nonzero, to_rule = mlibs::geom::FillRule::nonzero; };
 struct PropertyValue { Vec2 vector; double scalar = 0; Rgba color; ch::Lanes lanes{}; bool rotation = false; };
 struct PropertyEndpoints { PropertyValue from, to; std::optional<std::array<Rotation, 2>> controls; };
 struct ChannelRun { std::size_t first=0, count=0; };
@@ -75,6 +76,7 @@ struct PartInput {
     std::optional<PartStroke> stroke;
     std::vector<PartDeformer> deformers;
     std::vector<CurveInput> contours;
+    mlibs::geom::FillRule fill_rule = mlibs::geom::FillRule::nonzero;
 };
 // A value channel's value carried from the frame an animation continues from.
 struct CarriedValue { std::string part; ch::Id id; ch::Lanes lanes{}; };
@@ -260,7 +262,7 @@ std::expected<Input,MorphFailure> snapshot_input(const Snapshot& snapshot, Morph
         const auto index = static_cast<std::uint32_t>(result.parts.size());
         if (part.contours.size() > options.max_contours - contours) return std::unexpected(failure(MorphError::contour_budget,index));
         contours += part.contours.size();
-        PartInput item; item.id=part.id; item.ref=part.ref; item.parent=visit.parent; item.local=part.local; item.fill=part.fill; item.stroke=part.stroke;
+        PartInput item; item.id=part.id; item.ref=part.ref; item.parent=visit.parent; item.local=part.local; item.fill=part.fill; item.stroke=part.stroke; item.fill_rule=part.fill_rule;
         item.deformers=part.deformers;
         item.contours.reserve(part.contours.size()); item.children.reserve(part.children.size());
         for (std::size_t ordinal=0;ordinal<part.contours.size();++ordinal) {
@@ -292,7 +294,7 @@ std::expected<Input,MorphFailure> frame_input(FrameView frame, MorphOptions opti
             return std::unexpected(failure(MorphError::invalid_frame,i));
         if (info.parent==invalid_object_slot) { ++roots; root=static_cast<std::uint32_t>(i); }
         else if (info.parent>=frame.parts.size() || info.parent==i) return std::unexpected(failure(MorphError::invalid_frame,i));
-        PartInput item; item.id=info.id; item.ref=info.from_ref; item.parent=info.parent; item.local=part.local; item.fill=part.fill; item.stroke=part.stroke;
+        PartInput item; item.id=info.id; item.ref=info.from_ref; item.parent=info.parent; item.local=part.local; item.fill=part.fill; item.stroke=part.stroke; item.fill_rule=part.fill_rule;
         item.deformers.assign(info.deformers.begin(),info.deformers.end());
         item.contours.reserve(info.contour_count);
         const auto part_first_cubic=first_cubic;
@@ -423,7 +425,7 @@ compile(Input from, Input to, MorphOptions options, bool property_only = false) 
             return std::unexpected(failure(MorphError::contour_budget,i));
         result->ids.push_back(x.id);
         result->parts.push_back({{},x.ref,y.ref,x.parent,result->contours.size(),plans->size()});
-        result->states.push_back({x.local,y.local,x.fill,y.fill,x.stroke,y.stroke});
+        result->states.push_back({x.local,y.local,x.fill,y.fill,x.stroke,y.stroke,x.fill_rule,y.fill_rule});
         std::optional<bool> reversed;
         // Pairs first: a grown contour runs the way their targets were turned.
         for (std::size_t j=0;j<plans->size();++j) {
@@ -902,7 +904,7 @@ std::expected<FrameView,MorphFailure> PreparedObjectAnimation::sample_at(double 
             if(keep)kept[run]=*value;
         }
         for(std::size_t i=0;i<needed.parts;++i)
-            output.parts[i]={data_->parts[i],data_->states[i].from,data_->states[i].from_fill,data_->states[i].from_stroke};
+            output.parts[i]={data_->parts[i],data_->states[i].from,data_->states[i].from_fill,data_->states[i].from_stroke,data_->states[i].from_rule};
         for(const auto& slot:data_->value_slots)
             std::copy_n(slot.rest.begin(),slot.id.lanes,output.values.begin()+static_cast<std::ptrdiff_t>(slot.offset));
         if(!exact_source)for(std::size_t run=0;run<data_->channel_runs.size();++run) {
@@ -946,10 +948,16 @@ std::expected<FrameView,MorphFailure> PreparedObjectAnimation::sample_at(double 
         if (!finite(transform(data_->states[i]))) return std::unexpected(failure(MorphError::nonfinite_transform,i));
     for (std::size_t i=0;i<needed.parts;++i) {
         const auto& state=data_->states[i];
+        // Caps, joins and the fill rule are the source's until the target is reached.
+        const bool reached=u>=1;
         output.parts[i]={data_->parts[i],transform(state),state.from_fill ? std::optional<Rgba>(lerp(*state.from_fill,*state.to_fill,u)) : std::nullopt,
                          state.from_stroke ? std::optional<PartStroke>(PartStroke{lerp(state.from_stroke->color,state.to_stroke->color,u),
-                                                                                  lerp(state.from_stroke->width,state.to_stroke->width,u)})
-                                           : std::nullopt};
+                                                                                  lerp(state.from_stroke->width,state.to_stroke->width,u),
+                                                                                  (reached?state.to_stroke:state.from_stroke)->cap,
+                                                                                  (reached?state.to_stroke:state.from_stroke)->join,
+                                                                                  lerp(state.from_stroke->miter_limit,state.to_stroke->miter_limit,u)})
+                                           : std::nullopt,
+                         reached?state.to_rule:state.from_rule};
     }
     if (!data_->static_cubics.empty()) std::ranges::copy(data_->static_cubics,output.cubics.begin());
     else for (std::size_t i=0;i<data_->shapes.size();++i) {

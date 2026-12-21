@@ -400,7 +400,7 @@ struct Property {
     bool inherited;
 };
 
-constexpr std::array<Property, 36> properties{{
+constexpr std::array<Property, 37> properties{{
     {"fill", true},
     {"fill-opacity", true},
     {"fill-rule", true},
@@ -437,6 +437,7 @@ constexpr std::array<Property, 36> properties{{
     {"transform", false},  // the element's own (Element::transform), set here from CSS
     {"transform-origin", false},
     {"background-color", false},
+    {"color-interpolation", true},
 }};
 
 const Property* property_of(std::string_view name) {
@@ -588,8 +589,15 @@ private:
         style.marker_start = parent.marker_start;
         style.marker_mid = parent.marker_mid;
         style.marker_end = parent.marker_end;
+        style.color_interpolation = parent.color_interpolation;
         // A display: none hides the subtree.
         style.display = parent.display;
+        // SVG's user-agent style sheet: a viewport inside the root (a nested <svg>, a symbol, an image, a marker, a
+        // pattern) clips what it holds unless told otherwise.
+        if (const Kind kind = document_.elements[at].kind;
+            (kind == Kind::svg && document_.elements[at].parent != none) || kind == Kind::symbol ||
+            kind == Kind::image || kind == Kind::marker || kind == Kind::pattern)
+            style.overflow = Style::Overflow::hidden;
 
         const auto value_of = [&](std::string_view name) -> std::optional<std::string_view> {
             for (const auto& [property, value] : declared)
@@ -770,6 +778,13 @@ private:
              : name == "stroke-opacity" ? style.stroke_opacity
              : name == "opacity"        ? style.opacity
                                         : style.stop_opacity) = *read;
+        } else if (name == "color-interpolation") {
+            if (text == "sRGB" || text == "auto")
+                style.color_interpolation = Style::Interpolation::srgb;
+            else if (text == "linearRGB")
+                style.color_interpolation = Style::Interpolation::linear_rgb;
+            else
+                return wrong("sRGB, linearRGB or auto");
         } else if (name == "fill-rule" || name == "clip-rule") {
             if (text != "nonzero" && text != "evenodd")
                 return wrong("nonzero or evenodd");

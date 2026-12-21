@@ -186,8 +186,9 @@ std::expected<geom::Rect,VectorFailure> measure(const detail::VectorData& data,F
         if (stroke) {
             const auto& ink = stroke->color;
             if (!color({ink.r, ink.g, ink.b, ink.a}) || !scalar(stroke->width) || stroke->width < 0) return refuse(VectorError::invalid_geometry, i);
-            // Miter joins reach miter_limit · width / 2 beyond the outline.
-            stroke_reach = std::max(stroke_reach, static_cast<float>(stroke->width) * 2 * world.max_scale());
+            // Miter joins reach miter_limit · width / 2 beyond the outline, square caps width / √2.
+            const double reach = stroke->join == StrokeJoin::miter ? std::max(1.0, stroke->miter_limit) / 2 : 1.0;
+            stroke_reach = std::max(stroke_reach, static_cast<float>(stroke->width * std::max(reach, 2.0)) * world.max_scale());
         }
     }
     for (std::size_t i = 0; i < contours.size(); ++i) {
@@ -257,7 +258,8 @@ std::expected<void,VectorFailure> emit(const detail::VectorData& data,FrameView 
                 if (contour.closed) target.verbs[v++] = render::PathVerb::close;  // a stroke stays open
             }
         });
-        if (!path || (material && !output.fill_path(*path, render::FillRule::nonzero, *material)))
+        const auto rule = drawn.fill_rule == geom::FillRule::even_odd ? render::FillRule::even_odd : render::FillRule::nonzero;
+        if (!path || (material && !output.fill_path(*path, rule, *material)))
             return refuse(VectorError::recording_failed, i);
         if (drawn.stroke && drawn.stroke->width > 0) {
             const auto trim = [&](const ch::Channel<double>& channel) {
@@ -265,8 +267,16 @@ std::expected<void,VectorFailure> emit(const detail::VectorData& data,FrameView 
                 return static_cast<float>(value ? (*value)[0] : channel.rest);
             };
             const auto& ink = drawn.stroke->color;
+            const auto cap = drawn.stroke->cap == StrokeCap::round    ? render::LineCap::round
+                             : drawn.stroke->cap == StrokeCap::square ? render::LineCap::square
+                                                                      : render::LineCap::butt;
+            const auto join = drawn.stroke->join == StrokeJoin::miter   ? render::LineJoin::miter
+                              : drawn.stroke->join == StrokeJoin::bevel ? render::LineJoin::bevel
+                                                                        : render::LineJoin::round;
             const render::StrokeStyle style{.width = static_cast<float>(drawn.stroke->width),
-                                            .join = render::LineJoin::round,
+                                            .cap = cap,
+                                            .join = join,
+                                            .miter_limit = static_cast<float>(std::max(1.0, drawn.stroke->miter_limit)),
                                             .trim_start = trim(ch::trim_start),
                                             .trim_end = trim(ch::trim_end),
                                             .trim_offset = trim(ch::trim_offset)};

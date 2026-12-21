@@ -36,6 +36,25 @@ are reported through `path_morphs()` and the existing unsupported-path fallback.
 Headless CPU tests check changed middle pixels, endpoint equality, actual-pose
 retarget, seek repeatability and warm allocation-free geometry recording.
 
+## SVG drawings as objects (HX3, `hanim.svg`, the feature `svg`)
+
+`svg::to_object(document, options)` maps mlibs.svg's rendering tree to one of hanim's objects: a part a container (the
+root, a group, a nested viewport, a `<use>` and what it draws, under `<use id>/<element>`), a part a shape (its
+outline's contours, its fill and stroke with their rule, caps, joins and miter limit), a part a glyph of a text the
+caller sets (`Options::set_text`; hanim.studio sets text with mlibs.text). Each part's id is its element's, so a person
+or an agent names what to move, fade, draw on or morph as the file names it. A linear gradient becomes a material on
+its part in the part's own space; an opacity is laid on the one thing it covers. What a part cannot hold is a
+refusal with the element's line and column and what to write instead, the element left out or drawn without it: a
+text with no setter, an image, dashes, clips, masks, filters, markers, patterns, a stroke by a gradient, a radial
+gradient off its centre or stretched, a gradient mixed in linear RGB, an opacity over overlapping things, a nested
+viewport's clip that cuts. `svg::draw` records the object as it stands through hanim.render.vector.
+
+`tests/visual/svg_test.cpp` holds it to resvg's static suite: of 608 files (35 directories), 504 are taken with nothing
+refused, and each is drawn at the size of resvg's own picture and compared pixel by pixel — every one within one
+pixel in a thousand more than 64 of 255 apart, 243 of them the very same pixels; four differ by design (the reader
+keeps to CSS where resvg does not, or sizes a drawing without a size another way) and are listed. A refused case is
+checked by its line and its way out; a set text by its glyphs' parts and pixels.
+
 ## Drawn paths, repeats, masks and letter ranges (HA5, `hanim.visual:ink`)
 
 hanim.core's trim, repeater and range selector, recorded into the display list: `stroke_trimmed` (a path drawing itself on), `repeated` (a drawing under each copy's transform and, where it is not opaque, a layer), `masked` (content through a track matte — mrender's MR5: the matte's alpha or luminance, or their opposites; either side animates by what it draws), `style_glyph_range` (the letters of a `DrawGlyphs` run styled by a range's weights: `mixed(rest, target, weight)`). Every one is a function of its numbers, so any time is the same drawing. `tests/visual/ink_test.cpp` samples each over its whole course on the CPU renderer — a path's ink up to its progress at nine times with an interruption (turned back at 0.6), a count growing from one copy to four with each copy's opacity, a matte circle growing then closing in (centre, corner and edge pixels in alpha, inverted and luminance modes), a range sweeping ten letters and turning back — and holds the pictures' pixels, not two endpoints.

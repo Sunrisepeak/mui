@@ -46,14 +46,30 @@ std::vector<std::size_t> chain_of(const Document& document, std::size_t at, Keep
     return out;
 }
 
-// The first element of the chain that has the attribute, and its value.
+// Whether a server's attribute holds a value of its kind: one that does not is not specified, so the
+// next element of the chain gives it (SVG 1.1's error handling; a transform list has no `none`).
+bool valid_value(std::string_view name, std::string_view value) {
+    if (name.ends_with("Transform"))
+        return parse_transform(value).has_value();
+    if (name.ends_with("Units"))
+        return trimmed(value) == "userSpaceOnUse" || trimmed(value) == "objectBoundingBox";
+    if (name == "spreadMethod")
+        return trimmed(value) == "pad" || trimmed(value) == "reflect" || trimmed(value) == "repeat";
+    static constexpr std::array<std::string_view, 14> coordinates{
+        "x1", "y1", "x2", "y2", "cx", "cy", "r", "fx", "fy", "fr", "x", "y", "width", "height"};
+    if (std::ranges::contains(coordinates, name))
+        return parse_length(value).has_value();
+    return true;
+}
+
+// The first element of the chain that has the attribute with a value of its kind, and its value.
 std::optional<std::pair<std::size_t, std::string_view>>
 first_with(const Document& document, const std::vector<std::size_t>& chain, std::string_view name,
            std::optional<Kind> only = std::nullopt) {
     for (const std::size_t at : chain) {
         if (only && document.elements[at].kind != *only)
             continue;
-        if (const auto value = document.elements[at].attribute(name))
+        if (const auto value = document.elements[at].attribute(name); value && valid_value(name, *value))
             return std::pair{at, *value};
     }
     return std::nullopt;

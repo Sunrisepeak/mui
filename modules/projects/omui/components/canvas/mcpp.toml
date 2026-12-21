@@ -8,6 +8,8 @@
 # (alignment guides, a grid), connect, grid, minimap and delete, as behaviours a
 # canvas names in `behaviors`, each adding to the semantic tree what it makes
 # possible; and declarative ones, statecharts in *.behavior.xdef.ts run by C++.
+# src/design (module omui.ui.canvas.design, the feature `design`): a directory of those files as an agent's subject,
+# `behavior`, and a designed one (CV1.9).
 # Contract-first (omui.build.contracts).
 [package]
 namespace   = "omui.ui"
@@ -48,6 +50,21 @@ mlibs.statechart = { path = "../../../../base/statechart" }  # … compiled to a
 mlibs.json   = { path = "../../../../base/json" }   # … read as their JSON
 mlibs.xdef   = { path = "../../../../base/xdef" }   # … their snapshot's format checked first (D-209)
 
+[features]
+# The behaviours' design (src/design/, module omui.ui.canvas.design; CV1.9): read, compiled and changed where each value
+# is written. A feature: an application that only runs behaviours links no agent kernel and no TypeScript through it.
+design = { sources = ["src/design/*.cppm", "src/design/*.cpp"] }
+
+[feature-deps.design]
+meng.agent           = { path = "../../../magent", features = ["documents"] }  # a kind's files: the changes spliced into them
+"meng.agent.control" = { path = "../../../magent/modules/control" }
+openlifa.openas      = "0.2.8"
+mcpplibs.os          = "0.4.21"
+mlibs.ts             = { path = "../../../../base/ts" }  # a module evaluated, and where it writes each value
+
+[test]
+features = ["design"]
+
 [build-dependencies]
 omui.build = { path = "../../../../../mcpp/build", host-module = true }
 openlifa.openmui = { path = "../../../../../spec" }  # its registry/: what the contracts are generated against
@@ -55,3 +72,4 @@ openlifa.openmui = { path = "../../../../../spec" }  # its registry/: what the c
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"
 omui.host.headless = { path = "../../host/headless" }
+meng.agent.cts = { path = "../../../magent/modules/cts" }  # tests/design_test.cpp: the design service's suite

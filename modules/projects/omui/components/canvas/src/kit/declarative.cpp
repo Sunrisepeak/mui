@@ -74,7 +74,7 @@ constexpr std::array<std::string_view, 5>  action_when_names{"node", "selection"
 constexpr std::array<std::string_view, 6>  action_names{"node", "args", "selection", "zoom", "vars", "state"};
 
 constexpr std::array<std::string_view, 7> behavior_keys{"on", "initial", "priority", "doc", "vars", "states", "actions"};
-constexpr std::array<std::string_view, 7> state_keys{"entry", "exit", "on", "states", "initial", "parallel", "doc"};
+constexpr std::array<std::string_view, 8> state_keys{"entry", "exit", "on", "states", "initial", "parallel", "doc", "at"};
 constexpr std::array<std::string_view, 3> var_types{"number", "boolean", "choice(a, b, …)"};
 constexpr std::array<std::string_view, 3> transition_keys{"when", "to", "do"};
 constexpr std::array<std::string_view, 6> action_keys{"effect", "answer", "args", "when", "do", "doc"};
@@ -147,10 +147,10 @@ std::string_view type_name(Tree::Type t) {
 struct Compiler {
     std::string              file;
     world::BehaviorProblems& out;
-    const NativeKind*        native = nullptr;  // a built-in's native part: its operations and fields
+    const NativeKind*        native = nullptr;  // the behaviour's, when its name is a built-in's: its operations and fields
 
     void error(const Tree* n, std::string message, std::string hint = {}) {
-        out.push_back({file, n ? n->line : 0, n ? n->column : 0, std::move(message), std::move(hint)});
+        out.push_back({file, n ? n->line : 0, n ? n->column : 0, std::move(message), std::move(hint), n ? n->pointer : std::string()});
     }
 
     template <std::size_t N>
@@ -195,7 +195,7 @@ struct Compiler {
         auto e = mlibs::expr::parse(n->text);
         if (!e) {
             // The column inside the string, past its opening quote.
-            out.push_back({file, n->line, n->column + 1 + static_cast<int>(e.error().at), std::format("{}: {}", where, e.error().message), e.error().hint});
+            out.push_back({file, n->line, n->column + 1 + static_cast<int>(e.error().at), std::format("{}: {}", where, e.error().message), e.error().hint, n->pointer});
             return std::nullopt;
         }
         return std::move(*e);
@@ -495,6 +495,7 @@ struct Compiler {
 
     std::optional<Chart> behavior(std::string_view name, const Tree& t) {
         const std::size_t before = out.size();
+        native = native_of(name);
         Chart c;
         c.name = std::string(name);
         c.file = file;
@@ -573,6 +574,10 @@ struct Compiler {
             c.entry[state.id.index] = steps(st->get("entry"), entry_names, sw + "'s entry", false);
             c.exit[state.id.index] = steps(st->get("exit"), entry_names, sw + "'s exit", false);
             if (auto doc = st->get("doc")) (void)text(doc, sw + "'s `doc`");
+            // Where a designer draws it: read by no canvas.
+            if (const Tree* place = st->get("at"); place && !(place->type == Tree::Type::array && place->items.size() == 2 &&
+                                                                std::ranges::all_of(place->items, [](const Tree& one) { return one.type == Tree::Type::integer || one.type == Tree::Type::real; })))
+                error(place, sw + "'s `at` is two numbers: where a designer draws it", "at: [120, 40]");
             const Tree* on = table(st->get("on"), sw + "'s `on`");
             if (!on) continue;
             for (std::size_t k = 0; k < on->keys.size(); ++k) {
@@ -1310,14 +1315,14 @@ std::map<std::string, std::shared_ptr<Source>, std::less<>>& sources() {
 
 }  // namespace
 
-std::expected<std::vector<Chart>, world::BehaviorProblems> compile_behaviors(std::string_view text, std::string_view file, const NativeKind* native) {
+std::expected<std::vector<Chart>, world::BehaviorProblems> compile_behaviors(std::string_view text, std::string_view file) {
     world::BehaviorProblems problems;
     auto root = parse_tree(text, file);
     if (!root) {
         problems.push_back(std::move(root.error()));
         return std::unexpected(std::move(problems));
     }
-    Compiler c{std::string(file), problems, native};
+    Compiler c{std::string(file), problems};
     // A reader's first check (D-209): the snapshot names its format.
     const Tree* format = root->get(mlibs::xdef::format_key);
     const std::optional<std::string_view> named = format && format->type == Tree::Type::text ? std::optional<std::string_view>(format->text) : std::nullopt;
@@ -1344,28 +1349,12 @@ std::expected<std::vector<Chart>, world::BehaviorProblems> compile_behaviors(std
     return charts;
 }
 
-void register_builtin(std::string_view text, std::string_view file, const NativeKind& native) {
-    auto charts = compile_behaviors(text, file, &native);
-    if (!charts) {
-        // A shipped file that does not compile is the kit's own mistake: said, and the behaviour left out.
-        for (const world::BehaviorProblem& problem : charts.error()) warn("canvas-kit: {}", problem.text());
-        return;
-    }
-    for (Chart& chart : *charts) {
-        const auto source = std::make_shared<const Source>(std::make_shared<const Chart>(std::move(chart)));
-        const NativeKind* kind = &native;
-        world::register_behavior(source->chart->name, [source, kind](std::string_view args) -> std::unique_ptr<Behavior> {
-            return std::make_unique<Declarative>(source, args, kind->make ? kind->make(args) : nullptr);
-        });
-    }
-}
-
 }  // namespace omui::kit
 
 namespace omui::world {
 
 std::expected<std::vector<std::string>, BehaviorProblems> load_behaviors(std::string_view text, std::string_view file) {
-    auto charts = kit::compile_behaviors(text, file, nullptr);
+    auto charts = kit::compile_behaviors(text, file);
     if (!charts) return std::unexpected(std::move(charts.error()));
     // All or nothing: a file with a problem registers none of its behaviours.
     std::vector<std::string> names;
@@ -1374,9 +1363,18 @@ std::expected<std::vector<std::string>, BehaviorProblems> load_behaviors(std::st
         std::shared_ptr<kit::Source>& source = kit::sources()[names.back()];
         if (!source) source = std::make_shared<kit::Source>();
         source->chart = std::make_shared<const kit::Chart>(std::move(chart));
-        register_behavior(names.back(), [source](std::string_view args) -> std::unique_ptr<Behavior> { return std::make_unique<kit::Declarative>(source, args); });
+        const kit::NativeKind* native = kit::native_of(names.back());
+        register_behavior(names.back(), [source, native](std::string_view args) -> std::unique_ptr<Behavior> {
+            return std::make_unique<kit::Declarative>(source, args, native ? native->make(args) : nullptr);
+        });
     }
     return names;
+}
+
+std::expected<std::vector<std::string>, BehaviorProblems> check_behaviors(std::string_view text, std::string_view file) {
+    auto charts = kit::compile_behaviors(text, file);
+    if (!charts) return std::unexpected(std::move(charts.error()));
+    return *charts | std::views::transform(&kit::Chart::name) | std::ranges::to<std::vector>();
 }
 
 std::expected<std::vector<std::string>, BehaviorProblems> load_behavior_file(const std::filesystem::path& file) {
@@ -1387,5 +1385,6 @@ std::expected<std::vector<std::string>, BehaviorProblems> load_behavior_file(con
 }
 
 std::span<const BehaviorOperation> behavior_operations() noexcept { return kit::operation_list; }
+std::span<const std::string_view> behavior_events() noexcept { return kit::event_names; }
 
 }  // namespace omui::world

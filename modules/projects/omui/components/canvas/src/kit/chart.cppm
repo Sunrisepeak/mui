@@ -24,6 +24,7 @@ struct Tree {
     std::vector<std::string> keys;   // a table's, in order; items are its values
     std::vector<Tree>        items;  // a table's values, or an array's
     std::string              text;
+    std::string              pointer;  // its JSON pointer in the file
     double                   number = 0;
     bool                     boolean = false;
 
@@ -150,11 +151,10 @@ struct Chart {
     std::span<const FieldInfo>                        native_fields;  // a built-in's native part's (its kind's, static)
 };
 
-// A behaviour file compiled (with a built-in's native part, or none); each problem at its line.
-[[nodiscard]] std::expected<std::vector<Chart>, world::BehaviorProblems> compile_behaviors(std::string_view text, std::string_view file, const NativeKind* native);
-// A built-in: its shipped behaviour file compiled with its native part and registered under its name (the kind
-// outlives the registration: a static of the kit's).
-void register_builtin(std::string_view text, std::string_view file, const NativeKind& native);
+// A behaviour file compiled, a built-in's name with its native part; each problem at its line.
+[[nodiscard]] std::expected<std::vector<Chart>, world::BehaviorProblems> compile_behaviors(std::string_view text, std::string_view file);
+// A built-in's native part by its behaviour's name (kit.cpp; a static of the kit's), or none.
+[[nodiscard]] const NativeKind* native_of(std::string_view name);
 
 // The built-ins' native parts (select.cpp, move.cpp, connect.cpp, overlays.cpp).
 const NativeKind& select_native();

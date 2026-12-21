@@ -46,17 +46,36 @@ double grid_step(double base, double zoom) noexcept {
     return s;
 }
 
+const NativeKind* native_of(std::string_view name) {
+    if (name == "select") return &select_native();
+    if (name == "drag") return &drag_native();
+    if (name == "resize") return &resize_native();
+    if (name == "connect") return &connect_native();
+    if (name == "minimap") return &minimap_native();
+    return nullptr;
+}
+
+namespace {
+
+// A built-in's gesture is its file (D-401), loaded as any behaviour file is; one that does not compile is the kit's own
+// mistake: said, and the behaviour left out.
+void load_builtin(std::string_view text, std::string_view file) {
+    if (const auto loaded = world::load_behaviors(text, file); !loaded)
+        for (const world::BehaviorProblem& problem : loaded.error()) mlibs::log::warn("canvas-kit: {}", problem.text());
+}
+
+}  // namespace
+
 }  // namespace kit
 
 void register_canvas_kit() {
-    // The gestures are their files (D-401), compiled once here with their native parts.
-    kit::register_builtin(world::select_behavior, "select.behavior.xdef.json", kit::select_native());
-    kit::register_builtin(world::drag_behavior, "drag.behavior.xdef.json", kit::drag_native());
-    kit::register_builtin(world::resize_behavior, "resize.behavior.xdef.json", kit::resize_native());
+    kit::load_builtin(world::select_behavior, "select.behavior.xdef.json");
+    kit::load_builtin(world::drag_behavior, "drag.behavior.xdef.json");
+    kit::load_builtin(world::resize_behavior, "resize.behavior.xdef.json");
     world::register_behavior("snap", kit::make_snap);
-    kit::register_builtin(world::connect_behavior, "connect.behavior.xdef.json", kit::connect_native());
+    kit::load_builtin(world::connect_behavior, "connect.behavior.xdef.json");
     world::register_behavior("grid", kit::make_grid);
-    kit::register_builtin(world::minimap_behavior, "minimap.behavior.xdef.json", kit::minimap_native());
+    kit::load_builtin(world::minimap_behavior, "minimap.behavior.xdef.json");
     world::register_behavior("delete", kit::make_delete);
 }
 

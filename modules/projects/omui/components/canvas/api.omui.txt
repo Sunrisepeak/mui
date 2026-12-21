@@ -7,6 +7,58 @@ export import :camera;
 export import :textures;
 export import :behavior;
 export import :view;
+== omui.ui.canvas.design
+export import meng.agent;
+export import :catalog;
+namespace omui::world::design {
+  class Behaviors final : public meng::agent::DesignSubject, public meng::agent::Sources {
+    explicit Behaviors(std::filesystem::path directory);
+    std::vector<std::string> load();
+    [[nodiscard]] std::string_view name() const noexcept override;
+    [[nodiscard]] std::string_view interface_name() const noexcept override;
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
+    [[nodiscard]] std::string_view listing() const noexcept override;
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+    [[nodiscard]] meng::agent::Design* design() noexcept override;
+    [[nodiscard]] meng::agent::Facets facets() const noexcept override;
+    [[nodiscard]] meng::agent::Sources* sources() noexcept override;
+    [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
+    [[nodiscard]] std::vector<meng::agent::NodeKind> kinds() const override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
+    [[nodiscard]] std::map<std::string, std::string> texts() override;
+    std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason) override;
+    [[nodiscard]] std::string state() override;
+  };
+}
+== omui.ui.canvas.design:catalog
+namespace omui::world::design {
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_behavior_check{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_behavior_set{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_behavior_insert{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_behavior_remove{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_behavior_move{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_behavior_rename{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_behavior_edit{…};
+  inline constexpr std::array<std::string_view, 1> examples_behavior_check{…};
+  inline constexpr std::array<std::string_view, 2> examples_behavior_set{…};
+  inline constexpr std::array<std::string_view, 2> examples_behavior_insert{…};
+  inline constexpr std::array<std::string_view, 1> examples_behavior_remove{…};
+  inline constexpr std::array<std::string_view, 1> examples_behavior_move{…};
+  inline constexpr std::array<std::string_view, 1> examples_behavior_rename{…};
+  inline constexpr std::array<std::string_view, 1> examples_behavior_edit{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 7> catalog{…};
+  inline constexpr std::array<std::string_view, 3> steps_change_a_gesture{…};
+  inline constexpr std::array<std::string_view, 2> steps_add_a_state{…};
+  inline constexpr std::array<meng::agent::control::Task, 2> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace omui::world::design {
+  inline constexpr std::string_view listing{…};
+}
 == omui.ui.canvas.kit
 export import omui.ui.canvas;
 export import :declarative;
@@ -26,17 +78,20 @@ namespace omui::world {
     int column = 0;
     std::string message;
     std::string hint;
+    std::string pointer;
     [[nodiscard]] std::string text() const;
   };
   using BehaviorProblems = std::vector<BehaviorProblem>;
   [[nodiscard]] std::expected<std::vector<std::string>, BehaviorProblems> load_behaviors(std::string_view text, std::string_view file = "<behaviour>");
   [[nodiscard]] std::expected<std::vector<std::string>, BehaviorProblems> load_behavior_file(const std::filesystem::path& file);
+  [[nodiscard]] std::expected<std::vector<std::string>, BehaviorProblems> check_behaviors(std::string_view text, std::string_view file = "<behaviour>");
   struct BehaviorOperation {
     std::string_view name;
     std::string_view signature;
     std::string_view doc;
   };
   [[nodiscard]] std::span<const BehaviorOperation> behavior_operations() noexcept;
+  [[nodiscard]] std::span<const std::string_view> behavior_events() noexcept;
 }
 == omui.ui.canvas:behavior
 namespace omui::world {

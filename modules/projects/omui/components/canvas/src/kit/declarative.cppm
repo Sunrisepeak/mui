@@ -54,6 +54,7 @@ struct BehaviorProblem {
     int         column = 0;
     std::string message;
     std::string hint;
+    std::string pointer;  // the value it is about, in the JSON: /behavior/<name>/states/idle/on/tap/to
 
     // file:line:column: message (hint)
     [[nodiscard]] std::string text() const;
@@ -64,10 +65,13 @@ using BehaviorProblems = std::vector<BehaviorProblem>;
 // Reads a behaviour file's JSON (`{"behavior": {<name>: …}}`) and registers
 // what it declares by name. Again (the file changed), it replaces it: canvases
 // made after use the new one, and those running it go on with it from their next
-// event, in the states and with the variables it still has (CV1.9). Answers the
-// names. A file: its `.behavior.xdef.json`.
+// event, in the states and with the variables it still has (CV1.9). A built-in's
+// name keeps its native part (D-401): its operations, its fields and its drawing.
+// Answers the names. A file: its `.behavior.xdef.json`.
 [[nodiscard]] std::expected<std::vector<std::string>, BehaviorProblems> load_behaviors(std::string_view text, std::string_view file = "<behaviour>");
 [[nodiscard]] std::expected<std::vector<std::string>, BehaviorProblems> load_behavior_file(const std::filesystem::path& file);
+// The same reading, nothing registered: the names it declares, or every problem.
+[[nodiscard]] std::expected<std::vector<std::string>, BehaviorProblems> check_behaviors(std::string_view text, std::string_view file = "<behaviour>");
 
 // What a declarative behaviour can do and read: its operations with their
 // signatures, and the names its expressions see.
@@ -77,5 +81,7 @@ struct BehaviorOperation {
     std::string_view doc;
 };
 [[nodiscard]] std::span<const BehaviorOperation> behavior_operations() noexcept;
+// The events a state answers: pointer_down, pointer_move, pointer_up, pointer_cancel, tap, key.
+[[nodiscard]] std::span<const std::string_view> behavior_events() noexcept;
 
 }  // namespace omui::world

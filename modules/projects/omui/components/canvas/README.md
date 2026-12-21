@@ -28,3 +28,4 @@ omui::canvas({.id = "board", .scene = "wall", .zoom = zoom});   // x, y, zoom bi
 ## Inside
 
 - [kit](src/kit) (`omui.ui.canvas.kit`): the canvas's behaviours — selection, dragging, resizing, snapping, connectors, grid, minimap, delete — and declarative statecharts, compiled to charts of [`mlibs.statechart`](../../../../base/statechart) (a preview, `lower` in the manifest) and run on its `Run`.
+- [design](src/design) (`omui.ui.canvas.design`, feature `design`): a directory's behaviour files as an agent's subject, `behavior` (`omui.behavior@1`) — `behavior.check`, `.set`, `.insert`, `.remove`, `.move`, `.rename`, `.edit` over its `*.behavior.xdef.ts`, the author's text kept ([operations](src/design/behavior.ops.md)); its `load()` makes the directory's behaviours this process's, and a change through the subject is what a canvas running one does from its next event. A build that designs nothing leaves the feature out.

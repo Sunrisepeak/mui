@@ -384,6 +384,8 @@ export interface BehaviorState {
     initial?: string;
     parallel?: boolean;
     doc?: string;
+    /** Where a designer draws it: `[120, 40]`; read by no canvas. */
+    at?: [number, number];
 }
 /** An action a behaviour adds to a node: when it is offered, its arguments' types, what it does. */
 export interface BehaviorAction { when?: string; args?: { [name: string]: string }; do: string | string[]; effect?: "read" | "reversible" | "irreversible" | "external"; answer?: string; doc?: string }

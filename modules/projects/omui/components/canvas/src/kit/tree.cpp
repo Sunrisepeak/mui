@@ -10,7 +10,7 @@ namespace omui::kit {
 
 namespace {
 
-Tree convert(const mlibs::json::Document& doc, const mlibs::json::Node& n) {
+Tree convert(const mlibs::json::Document& doc, const mlibs::json::Node& n, std::string pointer) {
     Tree t;
     const auto place = doc.problem(n, {});
     t.line = static_cast<int>(place.line);
@@ -20,11 +20,11 @@ Tree convert(const mlibs::json::Document& doc, const mlibs::json::Node& n) {
         // By key, as the charts have always been read: a file's order changes no behaviour.
         for (const auto& [key, value] : n.members_by_key()) {
             t.keys.push_back(key);
-            t.items.push_back(convert(doc, value));
+            t.items.push_back(convert(doc, value, std::format("{}/{}", pointer, mlibs::json::escape(key))));
         }
     } else if (n.is_array()) {
         t.type = Tree::Type::array;
-        for (const mlibs::json::Node& value : n.items()) t.items.push_back(convert(doc, value));
+        for (const mlibs::json::Node& value : n.items()) t.items.push_back(convert(doc, value, std::format("{}/{}", pointer, t.items.size())));
     } else if (auto text = n.text()) {
         t.type = Tree::Type::text;
         t.text = *text;
@@ -40,6 +40,7 @@ Tree convert(const mlibs::json::Document& doc, const mlibs::json::Node& n) {
     } else {
         t.type = Tree::Type::other;  // null: nothing here takes it
     }
+    t.pointer = std::move(pointer);
     return t;
 }
 
@@ -49,9 +50,9 @@ std::expected<Tree, world::BehaviorProblem> parse_tree(std::string_view text, st
     auto doc = mlibs::json::Document::parse(text, std::string(file));
     if (!doc) {
         const auto& p = doc.error();
-        return std::unexpected(world::BehaviorProblem{p.file, static_cast<int>(p.line), static_cast<int>(p.column), p.message, ""});
+        return std::unexpected(world::BehaviorProblem{p.file, static_cast<int>(p.line), static_cast<int>(p.column), p.message, "", ""});
     }
-    return convert(*doc, doc->root());
+    return convert(*doc, doc->root(), {});
 }
 
 }  // namespace omui::kit

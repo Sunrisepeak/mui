@@ -71,6 +71,7 @@ namespace mstudio::editors {
   [[nodiscard]] omui::Element preview(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element properties(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element curves(Studio& studio, const Area& area);
+  [[nodiscard]] omui::Element keys(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element timeline(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element operations(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element source(Studio& studio, const Area& area);

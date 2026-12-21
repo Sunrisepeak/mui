@@ -168,7 +168,8 @@ using EditorView = std::function<omui::Element(Studio& studio, const Area& area)
 // `preview` (`preview`: a document's picture at the area's moment; pressing a pixel selects the node that drew it)
 // `properties` (`properties`: the area's node or the person's selection, each property edited the way its type is,
 // and written by the request the facet gives for it), `curves` (`curves`: the same node's easings as curves, a
-// gesture one write of its property), `timeline` (`time`: a document's spans on one scale and its
+// gesture one write of its property), `keys` (`keys`: the keyed properties of the node or the selection on one
+// dope sheet, a gesture one transaction), `timeline` (`time`: a document's spans on one scale and its
 // moment, which moves the document's previews), `operations` (`operations`: the domain's catalog, an operation a form
 // sent as the person's request) and `source` (`sources`: the domain's sources as text, read only); `history` (what
 // differs since a state marked, by address, from the structure and properties of the two states; the book of
@@ -190,6 +191,10 @@ void add_editors(Workbench& workbench);
 // The curve editor (`curves`, curves.cpp): the node's easings — every property typed `ease` — a curve each, its
 // Bézier handles dragged; one gesture is one write of the property, held while it is under way.
 [[nodiscard]] omui::Element curves(Studio& studio, const Area& area);
+// The dope sheet (`keys`, keys.cpp): the keyed properties — every property typed `keys` — of the area's node or of the
+// person's selection, a row each on the document's time; keys chosen by a box, moved together, their times scaled;
+// one gesture is one transaction of writes, its properties held while it is under way.
+[[nodiscard]] omui::Element keys(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element timeline(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element operations(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element source(Studio& studio, const Area& area);

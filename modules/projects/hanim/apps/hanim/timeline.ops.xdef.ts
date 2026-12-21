@@ -32,10 +32,10 @@ export default defineOps({
     {
       name: "timeline.edit",
       effect: "reversible",
-      summary: "Split, trim, move, remove or ripple-remove a clip; the file written as the edit leaves it (or only said, with dry_run)",
+      summary: "Split, trim, move, remove or ripple-remove a clip, or key one of its properties anew; the file written as the edit leaves it (or only said, with dry_run)",
       params: [
         { name: "file", type: "path" },
-        { name: "edit", type: "string", doc: "split, trim, move, remove or ripple-remove", values: ["split", "trim", "move", "remove", "ripple-remove"] },
+        { name: "edit", type: "string", doc: "split, trim, move, remove, ripple-remove or keys", values: ["split", "trim", "move", "remove", "ripple-remove", "keys"] },
         { name: "track", type: "integer", doc: "the track's index (0: the first)" },
         { name: "clip", type: "integer", doc: "the clip's index on its track" },
         { name: "at", type: "string", doc: "split: where; trim: the new start; move: the new start", optional: true },
@@ -43,6 +43,8 @@ export default defineOps({
         { name: "at_seconds", type: "number", doc: "`at` as seconds (what an editor's field writes)", optional: true },
         { name: "length_seconds", type: "number", doc: "`length` as seconds", optional: true },
         { name: "to_track", type: "integer", doc: "move: another track of its kind", optional: true },
+        { name: "property", type: "string", doc: "keys: the clip's property (opacity, x, …)", optional: true },
+        { name: "keys", type: "json", doc: "keys: its keys over the clip's own time, [[seconds, value], [seconds, value, ease], …] in order (ease: linear when none, `hold`, out_cubic, cubic-bezier(…)); empty: the property taken out", optional: true },
         { name: "dry_run", type: "bool", doc: "only say what it would leave", optional: true },
       ],
       result: "json",

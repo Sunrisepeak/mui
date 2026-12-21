@@ -130,6 +130,10 @@ UTest cases{"timeline", [] {
         round_trip(tl::trim(*t, 0, 1, 4 * mlibs::time::flicks_per_second, r.frame_time(60)), "trim the fight's start");
         round_trip(tl::split(*t, 0, 0, mlibs::time::flicks_per_second), "split the title");
         round_trip(tl::ripple_remove(*t, 0, 0), "ripple remove the title");
+        // A property's keys: replaced, added to a clip that had none, removed by no keys.
+        round_trip(tl::set_keys(*t, 0, 0, "y", hanim::Track<double>{}.key(hanim::seconds{0}, 60.0, hanim::ease::out_cubic).key(hanim::seconds{0.75}, 0.0)), "the title's y keyed again");
+        round_trip(tl::set_keys(*t, 0, 1, "opacity", hanim::Track<double>{}.key(hanim::seconds{0}, 0.0).key(hanim::seconds{0.5}, 1.0)), "the fight's opacity keyed");
+        round_trip(tl::set_keys(*t, 0, 0, "y", hanim::Track<double>{}), "the title's y no longer keyed");
         expect(eq(all(*t), original));
         // Split: the second half goes on where the first stopped (its source, its keys).
         {

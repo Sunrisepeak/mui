@@ -15,3 +15,8 @@ export module omui.ui.timeline;
 
 export import :timeline_editor_contract;
 export import :view;
+// And the dope sheet (`dope_sheet`): rows of keys over time, chosen alone or by a box, moved together, their times
+// scaled — what an animation's keyframes are edited in.
+export import :dope_sheet_contract;
+export import :dope;
+export import :sheet;

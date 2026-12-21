@@ -13,6 +13,7 @@ import omui.viewdoc;
 import omui.lang.ts;
 import omui.ui.base;
 import omui.ui.graph;
+import omui.ui.timeline;
 import mcpplibs.os;
 
 namespace mstudio::editors {
@@ -335,6 +336,7 @@ void Studio::serve(omui::Services& services) {
     std::call_once(registered, [] {
         omui::register_base_components();
         omui::register_graph_editor();
+        omui::register_dope_sheet();
     });
     // `studio.write`: what a plugin's view writes — a property the design service gives for a node, with a new value,
     // sent as the person's request (the write the property names, nothing else: a view cannot send another request

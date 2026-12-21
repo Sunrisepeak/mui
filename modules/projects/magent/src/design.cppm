@@ -72,6 +72,7 @@ enum class ValueType : std::uint8_t {
     rotation,   // a quaternion [x, y, z, w]; an editor shows angles
     list,       // an array, its items of the type `values` names
     json,       // anything else: JSON as it is
+    keys,       // a property's keys over time, in order: [[seconds, value], [seconds, value, ease], …] (the ease to the next)
 };
 [[nodiscard]] std::string_view value_type_name(ValueType type) noexcept;
 [[nodiscard]] std::optional<ValueType> parse_value_type(std::string_view text) noexcept;

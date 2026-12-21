@@ -6,6 +6,7 @@ export module hanim.timeline:edit;
 
 import std;
 import mlibs.error;
+import hanim.core;
 import :model;
 
 export namespace hanim::timeline {
@@ -60,7 +61,11 @@ struct Change {
 // a clip's ends moved: it starts at `at` and lasts `length`, the same source
 // staying under the same time (its `in` and its keys follow its start);
 [[nodiscard]] std::expected<Change, EditFailure> trim(const Timeline& timeline, std::size_t track, std::size_t index, Flicks at, Flicks length);
-// a clip cut in two at `at`: the second half goes on from where the first stopped.
+// a clip cut in two at `at`: the second half goes on from where the first stopped;
 [[nodiscard]] std::expected<Change, EditFailure> split(const Timeline& timeline, std::size_t track, std::size_t index, Flicks at);
+// a clip's property keyed anew over the clip's own time: its keys replaced, the property added when the clip had
+// none of that name, taken out when `keys` is empty.
+[[nodiscard]] std::expected<Change, EditFailure> set_keys(const Timeline& timeline, std::size_t track, std::size_t index, std::string_view property,
+                                                          hanim::Track<double> keys);
 
 }  // namespace hanim::timeline

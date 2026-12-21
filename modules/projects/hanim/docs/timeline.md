@@ -39,4 +39,6 @@ hanim timeline.edit --file short.timeline.xdef.json --edit split --track 0 --cli
 hanim timeline.undo --file short.timeline.xdef.json                 # the file's text before the edit, exactly
 ```
 
+The edit `keys` replaces a clip's keyed property (`--property opacity --keys '[[0,0],[0.5,1,"out_cubic"]]'`: seconds over the clip's own time, a value, the ease to the next key; no keys remove it). Over a directory the subject is designed: a clip's properties include each keyed property as `keys.<name>`, typed `keys`, its `write` that edit, so a dope sheet moves and scales keys of any clip by the property's own request.
+
 An edit refused (outside its clip, an overlap) leaves the file as it was; the text before each edit is kept beside the file (`.<file>.history.xdef.jsonl`, the last 64).

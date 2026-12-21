@@ -171,6 +171,22 @@ std::expected<Change, EditFailure> trim(const Timeline& timeline, std::size_t tr
     return Change{std::format("trim `{}` to {}–{}", t.name, when(at), when(at + length)), {{Step::Kind::replace, track, index, std::move(t)}}};
 }
 
+std::expected<Change, EditFailure> set_keys(const Timeline& timeline, std::size_t track, std::size_t index, std::string_view property, hanim::Track<double> keys) {
+    auto c = clip_of(timeline, track, index);
+    if (!c) return std::unexpected(c.error());
+    Clip keyed = **c;
+    const auto found = std::ranges::find(keyed.properties, property, &Property::name);
+    if (keys.empty()) {
+        if (found != keyed.properties.end()) keyed.properties.erase(found);
+    } else if (found != keyed.properties.end()) {
+        found->keys = std::move(keys);
+    } else {
+        keyed.properties.push_back({std::string(property), std::move(keys)});
+    }
+    std::string what = std::format("key `{}` of `{}`", property, keyed.name);
+    return Change{std::move(what), {{Step::Kind::replace, track, index, std::move(keyed)}}};
+}
+
 std::expected<Change, EditFailure> split(const Timeline& timeline, std::size_t track, std::size_t index, Flicks at) {
     auto c = clip_of(timeline, track, index);
     if (!c) return std::unexpected(c.error());

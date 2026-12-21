@@ -3,6 +3,7 @@ module hanim.timeline.tool;
 
 import std;
 import openas;
+import hanim.core;
 import hanim.timeline;
 import mlibs.time;
 import mlibs.json;
@@ -133,6 +134,42 @@ void at(Answer& answer, const std::filesystem::path& file, const Request& reques
     answer.data(Json{{"ok", true}, {"time", tl::time_text(*time, t.rate)}, {"playing", std::move(list)}}.dump());
 }
 
+// A property's keys as the design gives them: [[seconds, value], [seconds, value, ease], …] over the clip's own time,
+// the ease the one to the next key (none: linear; "hold": the value kept until the next).
+Json keys_json(const hanim::Track<double>& keys) {
+    Json out = Json::array();
+    for (const auto& key : keys.keys()) {
+        Json one = Json::array({key.time.count(), key.value});
+        if (key.hold) one.push_back("hold");
+        else if (const std::string ease = hanim::to_string(key.ease); ease != "linear") one.push_back(ease);
+        out.push_back(std::move(one));
+    }
+    return out;
+}
+std::expected<hanim::Track<double>, std::string> keys_of(const mlibs::json::Node& given) {
+    if (!given.is_array()) return std::unexpected(std::string("`keys` is a list of [seconds, value] or [seconds, value, ease]"));
+    hanim::Track<double> out;
+    double last = 0;
+    for (const auto& key : given.items()) {
+        const auto parts = key.items();
+        const auto at = parts.size() >= 2 ? parts[0].number() : std::nullopt;
+        const auto value = parts.size() >= 2 ? parts[1].number() : std::nullopt;
+        if (!key.is_array() || parts.size() > 3 || !at || !value || !std::isfinite(*at) || !std::isfinite(*value) || *at < 0)
+            return std::unexpected(std::format("a key is [seconds, value] or [seconds, value, ease], its time 0 or more: not {}", key.dump()));
+        if (*at < last) return std::unexpected(std::format("the keys are in order of their times: {} after {}", *at, last));
+        last = *at;
+        const std::string ease = parts.size() == 3 ? parts[2].text().value_or("") : std::string("linear");
+        if (ease == "hold") {
+            out.hold(hanim::seconds{*at}, *value);
+            continue;
+        }
+        const auto parsed = hanim::parse_ease(ease);
+        if (!parsed || !parsed->valid()) return std::unexpected(std::format("`{}` is not an ease (linear, out_cubic, cubic-bezier(0.2, 0, 0, 1), hold)", ease));
+        out.key(hanim::seconds{*at}, *value, *parsed);
+    }
+    return out;
+}
+
 void edit(Answer& answer, const std::filesystem::path& file, const Request& request) {
     auto opened = open(file);
     if (!opened) return unopened(answer, opened.error());
@@ -172,8 +209,14 @@ void edit(Answer& answer, const std::filesystem::path& file, const Request& requ
         change = tl::remove(t, *track, *clip);
     } else if (kind == "ripple-remove") {
         change = tl::ripple_remove(t, *track, *clip);
+    } else if (kind == "keys") {
+        const auto property = request["property"].text();
+        if (!property || property->empty()) return wrong(answer, "`keys` names the clip's `property` (opacity, x, …) and gives its `keys`");
+        auto keys = keys_of(request["keys"]);
+        if (!keys) return wrong(answer, keys.error());
+        change = tl::set_keys(t, *track, *clip, *property, std::move(*keys));
     } else {
-        return wrong(answer, std::format("no edit `{}` (split, trim, move, remove, ripple-remove)", kind));
+        return wrong(answer, std::format("no edit `{}` (split, trim, move, remove, ripple-remove, keys)", kind));
     }
     if (!change) return failed(answer, change.error().text());
     auto undone = tl::apply(t, *change);
@@ -198,7 +241,8 @@ void edit(Answer& answer, const std::filesystem::path& file, const Request& requ
     // What changed, by the clip's address, and how it is taken back for whoever made it: the text before, put back
     // only while the file is what this edit left.
     const std::string clip_at = std::format("{}/{}/{}", stem_of(file), *track, *clip);
-    answer.changed(clip_at, kind == "move" ? "at" : kind == "trim" ? "length" : "", kind == "remove" || kind == "ripple-remove" ? "remove" : "set");
+    const std::string property = kind == "move" ? "at" : kind == "trim" ? "length" : kind == "keys" ? "keys." + request["property"].text().value_or("") : "";
+    answer.changed(clip_at, property, kind == "remove" || kind == "ripple-remove" ? "remove" : "set");
     const Json restore{{"op", "timeline.restore"}, {"file", request["file"].text().value_or(utf8(file))}, {"text", opened->text}, {"left", hash_text(after)}};
     answer.undo(restore.dump());
     out["undo"] = restore;
@@ -312,7 +356,8 @@ std::optional<meng::agent::Design::Place> Timelines::place_of(const Request& req
     const auto track = request["track"].integer(), clip = request["clip"].integer();
     if (!track || !clip) return Place{.address = stem, .property = {}};
     const std::string kind = request["edit"].text().value_or("");
-    return Place{.address = std::format("{}/{}/{}", stem, *track, *clip), .property = kind == "move" ? "at" : kind == "trim" ? "length" : ""};
+    const std::string property = kind == "move" ? "at" : kind == "trim" ? "length" : kind == "keys" ? "keys." + request["property"].text().value_or("") : "";
+    return Place{.address = std::format("{}/{}/{}", stem, *track, *clip), .property = property};
 }
 
 namespace {
@@ -396,7 +441,7 @@ std::expected<std::vector<meng::agent::DesignProperty>, std::string> Timelines::
     if (*where->clip >= track.clips.size()) return std::unexpected(std::format("track {} of `{}` has no clip {}", *where->track, where->stem, *where->clip));
     const auto& clip = track.clips[*where->clip];
     const std::string edit = std::format(R"("op":"timeline.edit","file":{},"track":{},"clip":{})", text(file), *where->track, *where->clip);
-    return std::vector<meng::agent::DesignProperty>{
+    std::vector<meng::agent::DesignProperty> out{
         {.name = "name", .type = ValueType::text, .value = text(clip.name)},
         {.name = "source", .type = ValueType::text, .value = text(clip.source)},
         // Where it starts and how long it is, in seconds (to the nearest frame): a move, a trim.
@@ -405,6 +450,14 @@ std::expected<std::vector<meng::agent::DesignProperty>, std::string> Timelines::
         {.name = "length", .type = ValueType::duration, .value = number(mlibs::time::to_seconds(clip.length)), .unit = "s", .minimum = 0.0,
          .write = std::format(R"({{{},"edit":"trim","at_seconds":{},"length_seconds":{{"$value":{{}}}}}})", edit, mlibs::time::to_seconds(clip.at))},
     };
+    // Each keyed property, its keys over the clip's own time: what a dope sheet moves and scales.
+    for (const auto& keyed : clip.properties) {
+        meng::agent::DesignProperty property{.name = "keys." + keyed.name, .type = ValueType::keys, .value = keys_json(keyed.keys).dump(), .unit = "s"};
+        property.animatable = true;
+        property.write = std::format(R"({{{},"edit":"keys","property":{},"keys":{{"$value":{{}}}}}})", edit, text(keyed.name));
+        out.push_back(std::move(property));
+    }
+    return out;
 }
 
 std::expected<meng::agent::DesignTime, std::string> Timelines::time(std::string_view at) {

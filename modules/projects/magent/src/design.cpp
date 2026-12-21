@@ -30,7 +30,7 @@ constexpr std::array value_types{
     std::pair{ValueType::duration, std::string_view("duration")}, std::pair{ValueType::ease, std::string_view("ease")},
     std::pair{ValueType::choice, std::string_view("choice")},     std::pair{ValueType::reference, std::string_view("reference")},
     std::pair{ValueType::rotation, std::string_view("rotation")}, std::pair{ValueType::list, std::string_view("list")},
-    std::pair{ValueType::json, std::string_view("json")},
+    std::pair{ValueType::json, std::string_view("json")},         std::pair{ValueType::keys, std::string_view("keys")},
 };
 
 std::string lacks(std::string_view facet) { return std::format("it has no `{}` facet", facet); }

@@ -1,6 +1,74 @@
 == omui.ui.timeline
 export import :timeline_editor_contract;
 export import :view;
+export import :dope_sheet_contract;
+export import :dope;
+export import :sheet;
+== omui.ui.timeline:dope
+namespace omui::dope {
+  struct Key {
+    double at = 0;
+    Value rest;
+  };
+  struct Row {
+    std::string id, name;
+    bool locked = false;
+    std::vector<Key> keys;
+  };
+  using Rows = std::vector<Row>;
+  [[nodiscard]] std::expected<Rows, std::string> read(const Value& rows);
+  [[nodiscard]] Value write(const Rows& rows);
+  struct Address {
+    std::string row;
+    std::size_t key = 0;
+    bool operator==(const Address&) const = default;
+  };
+  [[nodiscard]] std::optional<Address> parse_address(std::string_view text);
+  [[nodiscard]] std::string address_of(const Address& address);
+  [[nodiscard]] std::vector<Address> valid(const Rows& rows, std::span<const Address> chosen);
+  struct Moved {
+    Rows rows;
+    std::vector<Address> chosen;
+  };
+  [[nodiscard]] Moved moved(const Rows& rows, std::span<const Address> chosen, double by);
+  [[nodiscard]] Moved scaled(const Rows& rows, std::span<const Address> chosen, double factor, double about);
+  [[nodiscard]] std::vector<Address> within(const Rows& rows, double from, double to, std::size_t first, std::size_t last);
+  [[nodiscard]] double snap(double seconds, double rate) noexcept;
+  [[nodiscard]] std::optional<std::pair<double, double>> span_of(const Rows& rows, std::span<const Address> chosen);
+}
+== omui.ui.timeline:sheet
+namespace omui {
+  class DopeSheet : public DopeSheetContract<DopeSheet> {
+    static constexpr bool focusable = true;
+    void mounted();
+    void prop_changed(DopeSheetProp p);
+    Size measure(MeasureContext& m, std::optional<float> width, std::optional<float> height, mlibs::layout::Available aw, mlibs::layout::Available ah);
+    void paint(PaintContext& ctx) const;
+    bool on_event(EventContext& ctx, const InputEvent& e);
+    void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
+    [[nodiscard]] std::vector<spec::SemanticNode> virtual_items(std::string_view path) const;
+    [[nodiscard]] std::optional<spec::SemanticNode> virtual_item(std::string_view path, std::string_view key) const;
+    ActResult act_item(ActContext& ctx, std::string_view key, std::string_view action);
+    ActResult select(ActContext& ctx, const Value& items);
+    ActResult select_box(ActContext& ctx, const SelectBoxArgs& args);
+    ActResult select_all(ActContext& ctx);
+    ActResult deselect(ActContext& ctx);
+    ActResult move_keys(ActContext& ctx, const Value& by);
+    ActResult scale_keys(ActContext& ctx, const ScaleKeysArgs& args);
+    ActResult nudge(ActContext& ctx, const Value& frames);
+    ActResult set_rows(ActContext& ctx, const Value& rows);
+    ActResult zoom(ActContext& ctx, const ZoomArgs& args);
+    ActResult fit(ActContext& ctx);
+    [[nodiscard]] const dope::Rows& model() const noexcept;
+    [[nodiscard]] const std::string& problem() const noexcept;
+    [[nodiscard]] const std::vector<dope::Address>& chosen() const noexcept;
+    [[nodiscard]] float x_of(double seconds) const noexcept;
+    [[nodiscard]] double time_at(float x) const noexcept;
+    [[nodiscard]] std::optional<Point> position_of(std::string_view address) const;
+    static constexpr float ruler = 24, row_height = 24, header = 132;
+  };
+  void register_dope_sheet();
+}
 == omui.ui.timeline:view
 namespace omui {
   class TimelineEditor : public TimelineEditorContract<TimelineEditor> {

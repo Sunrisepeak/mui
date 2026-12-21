@@ -14,9 +14,9 @@ inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_timel
     {"file", "path", "", false},
     {"time", "string", "90f, 1.5s, 250ms or 123fl", false},
 }};
-inline constexpr std::array<meng::agent::control::Parameter, 10> parameters_timeline_edit{{
+inline constexpr std::array<meng::agent::control::Parameter, 12> parameters_timeline_edit{{
     {"file", "path", "", false},
-    {"edit", "string", "split, trim, move, remove or ripple-remove", false, "split trim move remove ripple-remove"},
+    {"edit", "string", "split, trim, move, remove, ripple-remove or keys", false, "split trim move remove ripple-remove keys"},
     {"track", "integer", "the track's index (0: the first)", false},
     {"clip", "integer", "the clip's index on its track", false},
     {"at", "string", "split: where; trim: the new start; move: the new start", true},
@@ -24,6 +24,8 @@ inline constexpr std::array<meng::agent::control::Parameter, 10> parameters_time
     {"at_seconds", "number", "`at` as seconds (what an editor's field writes)", true},
     {"length_seconds", "number", "`length` as seconds", true},
     {"to_track", "integer", "move: another track of its kind", true},
+    {"property", "string", "keys: the clip's property (opacity, x, …)", true},
+    {"keys", "json", "keys: its keys over the clip's own time, [[seconds, value], [seconds, value, ease], …] in order (ease: linear when none, `hold`, out_cubic, cubic-bezier(…)); empty: the property taken out", true},
     {"dry_run", "bool", "only say what it would leave", true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_timeline_undo{{
@@ -51,7 +53,7 @@ inline constexpr std::array<std::string_view, 1> examples_timeline_undo{{
 inline constexpr std::array<meng::agent::control::CatalogEntry, 5> catalog{{
     {{"timeline.check", openas::Effect::read, false}, "The timeline (rate, size, tracks and clips, markers, length), or every problem at its line and column", parameters_timeline_check, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_timeline_check},
     {{"timeline.at", openas::Effect::read, false}, "What plays at a moment: each clip, where in its source, at what level", parameters_timeline_at, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_timeline_at},
-    {{"timeline.edit", openas::Effect::reversible, false}, "Split, trim, move, remove or ripple-remove a clip; the file written as the edit leaves it (or only said, with dry_run)", parameters_timeline_edit, "json", meng::agent::control::Cost::instant, "timeline.undo", false, false, false, examples_timeline_edit},
+    {{"timeline.edit", openas::Effect::reversible, false}, "Split, trim, move, remove or ripple-remove a clip, or key one of its properties anew; the file written as the edit leaves it (or only said, with dry_run)", parameters_timeline_edit, "json", meng::agent::control::Cost::instant, "timeline.undo", false, false, false, examples_timeline_edit},
     {{"timeline.undo", openas::Effect::reversible, false}, "Take back the last edit this command made to the file (its text before it restored exactly; the last 64 kept)", parameters_timeline_undo, "json", meng::agent::control::Cost::instant, "make the edit again (timeline.edit)", false, false, false, examples_timeline_undo},
     {{"timeline.restore", openas::Effect::reversible, false}, "Put a timeline's text back as it was before an edit, only while the file is still what that edit left: how an edit is taken back for whoever made it (the session's `undo`)", parameters_timeline_restore, "json", meng::agent::control::Cost::instant, "the edit again", false, false, false, {}},
 }};
@@ -79,7 +81,7 @@ inline constexpr meng::agent::control::Guide guide{"Check timelines, read what p
 // The listing (timeline.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace hanim::timeline::tool::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "6627\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "6990\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "timeline",
@@ -91,9 +93,9 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "6627\0" "" R"lis
     {"name": "timeline.at", "description": "What plays at a moment: each clip, where in its source, at what level", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"timeline.at","file":"short.timeline.xdef.json","time":"1s"}],
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}, "time": {"type": "string", "description": "90f, 1.5s, 250ms or 123fl"}}, "required": ["file", "time"]}},
-    {"name": "timeline.edit", "description": "Split, trim, move, remove or ripple-remove a clip; the file written as the edit leaves it (or only said, with dry_run)", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "timeline.undo", "undoable": false, "cancellable": false, "result": "json",
+    {"name": "timeline.edit", "description": "Split, trim, move, remove or ripple-remove a clip, or key one of its properties anew; the file written as the edit leaves it (or only said, with dry_run)", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "timeline.undo", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"timeline.edit","file":"short.timeline.xdef.json","edit":"split","track":0,"clip":0,"at":"15f","dry_run":true}],
-     "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}, "edit": {"type": "string", "enum": ["split", "trim", "move", "remove", "ripple-remove"], "description": "split, trim, move, remove or ripple-remove"}, "track": {"type": "integer", "description": "the track's index (0: the first)"}, "clip": {"type": "integer", "description": "the clip's index on its track"}, "at": {"type": "string", "description": "split: where; trim: the new start; move: the new start"}, "length": {"type": "string", "description": "trim: the new length"}, "at_seconds": {"type": "number", "description": "`at` as seconds (what an editor's field writes)"}, "length_seconds": {"type": "number", "description": "`length` as seconds"}, "to_track": {"type": "integer", "description": "move: another track of its kind"}, "dry_run": {"type": "boolean", "description": "only say what it would leave"}}, "required": ["file", "edit", "track", "clip"]}},
+     "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}, "edit": {"type": "string", "enum": ["split", "trim", "move", "remove", "ripple-remove", "keys"], "description": "split, trim, move, remove, ripple-remove or keys"}, "track": {"type": "integer", "description": "the track's index (0: the first)"}, "clip": {"type": "integer", "description": "the clip's index on its track"}, "at": {"type": "string", "description": "split: where; trim: the new start; move: the new start"}, "length": {"type": "string", "description": "trim: the new length"}, "at_seconds": {"type": "number", "description": "`at` as seconds (what an editor's field writes)"}, "length_seconds": {"type": "number", "description": "`length` as seconds"}, "to_track": {"type": "integer", "description": "move: another track of its kind"}, "property": {"type": "string", "description": "keys: the clip's property (opacity, x, …)"}, "keys": {"description": "keys: its keys over the clip's own time, [[seconds, value], [seconds, value, ease], …] in order (ease: linear when none, `hold`, out_cubic, cubic-bezier(…)); empty: the property taken out"}, "dry_run": {"type": "boolean", "description": "only say what it would leave"}}, "required": ["file", "edit", "track", "clip"]}},
     {"name": "timeline.undo", "description": "Take back the last edit this command made to the file (its text before it restored exactly; the last 64 kept)", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "make the edit again (timeline.edit)", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"timeline.undo","file":"short.timeline.xdef.json"}],
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}}, "required": ["file"]}},
@@ -120,5 +122,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "6627\0" "" R"lis
 }  // namespace hanim::timeline::tool::carried
 
 export namespace hanim::timeline::tool {
-inline constexpr std::string_view listing{carried::listing + 22, 6627};
+inline constexpr std::string_view listing{carried::listing + 22, 6990};
 }  // namespace hanim::timeline::tool

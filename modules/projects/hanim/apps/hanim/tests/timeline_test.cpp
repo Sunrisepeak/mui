@@ -56,12 +56,25 @@ std::string quoted(const std::filesystem::path& path) {
     return "\"" + out + "\"";
 }
 
+// The promo with keyed properties: the title's opacity and y, the fight's opacity.
+constexpr std::string_view keyed = R"({"$format": "timeline@1", "timeline": {
+  "rate": 30,
+  "tracks": [
+    {"name": "picture", "kind": "video", "clips": [
+      {"name": "title", "at": "0f", "length": "2s", "properties": [
+        {"name": "opacity", "keys": [["0f", 0], ["15f", 1, "out_cubic"], ["45f", 1]]},
+        {"name": "y", "keys": [["0f", 40], ["18f", 0]]}
+      ]},
+      {"name": "fight", "at": "2s", "length": "90f", "properties": [{"name": "opacity", "keys": [["0f", 0], ["9f", 1]]}]}
+    ]}
+  ]
+}})";
 // A fresh directory with the promo's timeline in it.
-std::filesystem::path fresh(std::string_view name) {
+std::filesystem::path fresh(std::string_view name, std::string_view text = promo) {
     const auto directory = std::filesystem::temp_directory_path() / std::format("hanim-timeline-tool-{}", name);
     std::filesystem::remove_all(directory);
     std::filesystem::create_directories(directory);
-    std::ofstream(directory / "promo.timeline.xdef.json", std::ios::binary) << promo;
+    std::ofstream(directory / "promo.timeline.xdef.json", std::ios::binary) << text;
     return directory / "promo.timeline.xdef.json";
 }
 
@@ -168,5 +181,38 @@ UTest cases{"hanim.timeline.tool", [] {
         const Answered title = ask(person, R"({"op":"props","subject":"timeline","at":"promo/0/0"})");
         for (const auto& property : title["properties"].items())
             if (property["name"].text() == "at") expect(property["value"].number() == 0.5) << "the helper's edit stands";
+    };
+
+    "a clip's keyed properties typed `keys` over its own time, each written by its request; two in one transaction are one undo, to the very bytes"_test = [] {
+        const auto file = fresh("keys", keyed);
+        hanim::timeline::tool::Timelines designed(file.parent_path());
+        auto book = std::make_shared<agent::Changes>();
+        agent::SubjectSession person({&designed}, {.actor = {openas::Kind::person, "you", {}}, .changes = book});
+        const std::string before = read(file);
+        std::map<std::string, std::string> writes;
+        const Answered props = ask(person, R"({"op":"props","subject":"timeline","at":"promo/0/0"})");
+        expect(fatal(props.data.has_value()));
+        for (const auto& property : props["properties"].items())
+            if (property["type"].text() == "keys") writes[std::string(*property["name"].text())] = property["write"].dump();
+        expect(fatal(writes.size() == 2 && writes.contains("keys.opacity") && writes.contains("keys.y")));
+        for (const auto& property : props["properties"].items())
+            if (property["name"].text() == "keys.opacity") expect(eq(property["value"].dump(), std::string(R"([[0.0,0.0],[0.5,1.0,"out_cubic"],[1.5,1.0]])")));
+        // Both moved later by a fifth of a second, together: one transaction, one edit of the history.
+        expect(ask(person, R"({"op":"begin"})").error.empty());
+        expect(ask(person, *agent::fill(writes["keys.opacity"], {.value = R"([[0,0],[0.7,1,"out_cubic"],[1.7,1]])"})).error.empty());
+        expect(ask(person, *agent::fill(writes["keys.y"], {.value = "[[0,40],[0.8,0]]"})).error.empty());
+        expect(ask(person, R"({"op":"commit"})").error.empty());
+        const Answered now = ask(person, R"({"op":"props","subject":"timeline","at":"promo/0/0"})");
+        for (const auto& property : now["properties"].items()) {
+            if (property["name"].text() == "keys.opacity") expect(eq(property["value"].dump(), std::string(R"([[0.0,0.0],[0.7,1.0,"out_cubic"],[1.7,1.0]])")));
+            if (property["name"].text() == "keys.y") expect(eq(property["value"].dump(), std::string("[[0.0,40.0],[0.8,0.0]]")));
+        }
+        expect(ask(person, R"({"op":"undo"})").error.empty());
+        expect(read(file) == before) << "one undo: the very bytes";
+        // Refused, the file as it was: keys out of order, an ease that is none, a key that is no pair.
+        expect(!ask(person, *agent::fill(writes["keys.y"], {.value = "[[1,0],[0.5,1]]"})).error.empty());
+        expect(!ask(person, *agent::fill(writes["keys.y"], {.value = R"([[0,0,"wobbly"],[1,1]])"})).error.empty());
+        expect(!ask(person, *agent::fill(writes["keys.y"], {.value = "[[0],[1,1]]"})).error.empty());
+        expect(read(file) == before);
     };
 }};

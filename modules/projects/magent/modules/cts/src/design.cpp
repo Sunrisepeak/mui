@@ -97,6 +97,19 @@ bool of_type(ValueType type, mlibs::json::Node value, std::string_view values) {
         case ValueType::rotation: return numbers(4, 4);
         case ValueType::list: return value.is_array();
         case ValueType::json: return true;
+        case ValueType::keys: {
+            // Each key [seconds, value] or [seconds, value, ease], the times in order.
+            if (!value.is_array()) return false;
+            double last = -std::numeric_limits<double>::infinity();
+            for (const auto& key : value.items()) {
+                const auto parts = key.items();
+                if (!key.is_array() || parts.size() < 2 || parts.size() > 3 || !parts[0].is_number() || !parts[1].is_number()) return false;
+                if (parts.size() == 3 && !parts[2].is_string()) return false;
+                if (*parts[0].number() < last) return false;
+                last = *parts[0].number();
+            }
+            return true;
+        }
     }
     return false;
 }

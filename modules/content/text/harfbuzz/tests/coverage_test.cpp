@@ -1,20 +1,21 @@
 // mlibs.text.math against KaTeX's own list of what it supports (tests/data/katex: KaTeX 0.19.1's
 // support_table.txt and supported.txt, unchanged): each function KaTeX supports read through `parse` by the
-// table's own example (or by its name where the table gives none), the share read, and what is not read yet by
-// kind — the order the gaps are closed in (the completion plan's ML3, step 1). The functions KaTeX lists as not
-// supported, and those that need one of its extensions (mhchem), are not counted.
+// table's own example (or by its name where the table gives none) and laid out in Latin Modern Math, the share,
+// and what is not done yet by kind — the order the gaps are closed in (the completion plan's ML3). The functions
+// KaTeX lists as not supported, and those that need one of its extensions (mhchem), are not counted.
 import std;
+import mlibs.text;
+import mlibs.text.harfbuzz;
 import mlibs.text.math;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
+namespace text = mlibs::text;
 namespace math = mlibs::text::math;
 
 namespace {
 
-std::filesystem::path data() {
-    return std::filesystem::path(std::source_location::current().file_name()).parent_path() / "data" / "katex";
-}
+std::filesystem::path here() { return std::filesystem::path(std::source_location::current().file_name()).parent_path(); }
 
 std::string read(const std::filesystem::path& file) {
     std::ifstream in(file, std::ios::binary);
@@ -86,10 +87,15 @@ std::string kind_of(std::string_view sections, std::string_view name) {
 
 static UTest coverage{
     "text.math.coverage", [] {
-        "what KaTeX supports, read by the table's examples: the share, and the gaps by kind"_test = [] {
-            const std::string table = read(data() / "support_table.txt"), sections = read(data() / "supported.txt");
+        "what KaTeX supports, read and laid out by the table's examples: the share, and the gaps by kind"_test = [] {
+            const std::string table = read(here() / "data" / "katex" / "support_table.txt"), sections = read(here() / "data" / "katex" / "supported.txt");
             if (table.empty())
                 skip("tests/data is not reachable here (no host file system: the Web)");
+            text::FontCollection fonts{text::harfbuzz::shaper()};
+            const auto face = fonts.add_file(here().parent_path().parent_path() / "fonts" / "math" / "latinmodern-math.otf");
+            expect(fatal(face.has_value())) << (face ? "" : face.error());
+            const text::ShaperFace* shaper_face = fonts.shaper_face(*face);
+            const std::uint32_t units = fonts.face(*face).units_per_em;
             std::vector<Function> functions;
             std::size_t refused_by_katex = 0, extension = 0;
             std::size_t line_start = 0;
@@ -112,8 +118,11 @@ static UTest coverage{
                     continue;
                 }
                 Function function{.name = unescaped(row[0])};
+                // The example between its dollars (one each side, or two for display math).
                 const auto first = row[1].find('$'), last = row[1].rfind('$');
                 function.probe = first != std::string::npos && last > first ? decoded(row[1].substr(first + 1, last - first - 1)) : function.name;
+                if (function.probe.size() >= 2 && function.probe.front() == '$' && function.probe.back() == '$')
+                    function.probe = function.probe.substr(1, function.probe.size() - 2);
                 for (std::size_t at = function.probe.find("\\VERT"); at != std::string::npos; at = function.probe.find("\\VERT", at))
                     function.probe.replace(at, 5, "|");
                 function.kind = kind_of(sections, function.name);
@@ -122,7 +131,8 @@ static UTest coverage{
             std::map<std::string, std::pair<std::size_t, std::vector<std::string>>> by_kind;  // read, and the names not read
             std::size_t read_count = 0;
             for (const auto& function : functions) {
-                const bool read_it = math::parse(function.probe).has_value();
+                const auto formula = math::parse(function.probe);
+                const bool read_it = formula && math::layout(*formula, *shaper_face, units, {.size = 1}).has_value();
                 read_count += read_it;
                 auto& [read_of_kind, missing] = by_kind[function.kind];
                 if (read_it)
@@ -131,7 +141,7 @@ static UTest coverage{
                     missing.push_back(function.name);
             }
             const double share = static_cast<double>(read_count) / static_cast<double>(functions.size());
-            std::println("  KaTeX's table: {} functions it supports ({} it does not, {} by an extension, not counted); read here {} ({:.1f} %)",
+            std::println("  KaTeX's table: {} functions it supports ({} it does not, {} by an extension, not counted); read and laid out here {} ({:.1f} %)",
                          functions.size(), refused_by_katex, extension, read_count, 100 * share);
             // The gaps by kind, the largest first: the order they are closed in.
             std::vector<std::pair<std::string, std::pair<std::size_t, std::vector<std::string>>>> kinds(by_kind.begin(), by_kind.end());
@@ -146,6 +156,6 @@ static UTest coverage{
             }
             expect(eq(functions.size(), std::size_t{1009})) << "the table as it is pinned";
             // A ratchet: the share may only grow (the plan's goal: 95 %).
-            expect(ge(read_count, std::size_t{223}));
+            expect(ge(read_count, std::size_t{260}));
         };
     }};

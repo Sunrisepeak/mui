@@ -25,9 +25,28 @@ enum class Style : std::uint8_t { display, text, script, script_script };
 inline constexpr std::uint32_t no_node = 0xffffffffu;
 using NodeId = std::uint32_t;  // FNV-1a of the address
 
+// A table's rule: none, a line, a dashed one (`\hdashline`, `:`), two lines (`\hline\hline`, `||`).
+enum class Line : std::uint8_t { none, solid, dashed, double_ };
+
+// How a matrix node is set — every environment is one: a matrix, an array, cases, aligned, gathered, an
+// equation. Lengths are in ems of the cells' style.
+struct Table {
+    std::string          align;        // each column's: 'l', 'c' or 'r'
+    std::vector<float>   gaps;         // before each column and after the last (columns + 1)
+    std::vector<Line>    verticals;    // the rules at those places (columns + 1)
+    std::vector<Line>    horizontals;  // above each row and below the last (rows + 1)
+    std::vector<float>   leading;      // the space added below each row (`\\[4pt]`, amsmath's \jot)
+    float                stretch = 1;  // \arraystretch: a row is at least 1.2 em by it, 0.7 of it above the baseline
+    std::optional<Style> cells;        // the cells' style (none: the table's own)
+    bool                 pairs = false;   // aligned's: a right column, then a left one set as if after an ordinary atom
+    bool                 tagged = false;  // a tag a row after all the cells (no_node: the row has none)
+    bool                 centred = true;  // on the math axis; else on its first row's baseline (a tagged formula)
+};
+
 // One node. Its children by role: a row's items in order; a fraction's numerator, denominator; scripts' base,
 // subscript, superscript (no_node where absent); a radical's radicand, index; a fence's body; an operator's
-// lower and upper limit (or scripts); an accent's base; a matrix's cells, a row after a row.
+// lower and upper limit (or scripts); an accent's base; a matrix's cells, a row after a row, then each row's tag
+// where the table is tagged.
 struct Node {
     Kind                       kind = Kind::row;
     AtomClass                  atom = AtomClass::ord;
@@ -43,6 +62,7 @@ struct Node {
     float                      space = 0;       // a space's width, in ems
     std::uint16_t              columns = 0;     // a matrix's
     std::optional<Style>       style;           // a fraction's own (\dfrac display, \tfrac text)
+    Table                      table;           // a matrix's
 };
 
 struct Formula {
@@ -62,8 +82,11 @@ struct ParseError {
 // The subset: letters (math italic), digits, operators and punctuation; ^ _ { }; \frac \dfrac \tfrac, \sqrt[n]{},
 // \left \right (and \big…), Greek letters, \sum \prod \int \oint \lim and named functions (\sin \log …), relations
 // and binary operators by name (\leq \cdot \times \to \in …), accents (\hat \bar \vec \dot \ddot \tilde \check
-// \breve \acute \grave), \mathrm{} \text{} \operatorname{}, spaces (\, \: \; \! \quad \qquad ~), matrices
-// (matrix pmatrix bmatrix Bmatrix vmatrix Vmatrix cases, & and \\).
+// \breve \acute \grave), \mathrm{} \text{} \operatorname{}, spaces (\, \: \; \! \quad \qquad ~), and the
+// environments as KaTeX has them: the matrices (matrix pmatrix bmatrix Bmatrix vmatrix Vmatrix, starred with
+// [l] [c] [r], smallmatrix), array darray subarray (columns l c r, rules | : ), cases dcases rcases drcases,
+// aligned alignedat gathered split, align alignat gather equation (numbered unless starred; \tag{} \tag*{}
+// \nonumber \notag), with & \\ \\[length] \cr \hline \hdashline.
 [[nodiscard]] std::expected<Formula, ParseError> parse(std::string_view latex);
 
 struct Options {

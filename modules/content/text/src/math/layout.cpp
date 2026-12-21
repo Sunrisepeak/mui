@@ -62,11 +62,12 @@ public:
     Setter(const Formula& formula, const ShaperFace& face, const ShaperMath& math, std::uint32_t units_per_em, float size)
         : formula_(formula), face_(face), math_(math), per_unit_(size / static_cast<float>(units_per_em)), size_(size) {}
 
-    std::expected<Box, LayoutError> node(std::uint32_t index, Mode mode) {
+    // `before`: the class of an atom the node is set after (a row of aligned's left column: ordinary).
+    std::expected<Box, LayoutError> node(std::uint32_t index, Mode mode, std::optional<AtomClass> before = std::nullopt) {
         const Node& one = formula_.nodes[index];
         std::expected<Box, LayoutError> made = std::unexpected(LayoutError{});
         switch (one.kind) {
-            case Kind::row: made = row(one, mode); break;
+            case Kind::row: made = row(one, mode, before); break;
             case Kind::atom: made = atom(one, mode); break;
             case Kind::fraction: made = fraction(one, mode); break;
             case Kind::scripts: made = scripts(one, mode); break;
@@ -160,13 +161,13 @@ private:
         }
     }
 
-    std::expected<Box, LayoutError> row(const Node& one, Mode mode) {
+    std::expected<Box, LayoutError> row(const Node& one, Mode mode, std::optional<AtomClass> lead = std::nullopt) {
         Box out;
         // The classes, a binary operator where it cannot be one made ordinary (TeX's rules 5 and 6).
         std::vector<std::optional<AtomClass>> classes;
         for (const auto child : one.children)
             classes.push_back(formula_.nodes[child].kind == Kind::space ? std::nullopt : std::optional<AtomClass>(class_of(child)));
-        std::optional<AtomClass> before;
+        std::optional<AtomClass> before = lead;
         for (std::size_t at = 0; at < classes.size(); ++at) {
             if (!classes[at]) continue;
             if (*classes[at] == AtomClass::bin &&
@@ -182,8 +183,9 @@ private:
                     classes[at] = AtomClass::ord;
             }
         if (!classes.empty() && classes.back() == AtomClass::bin) classes.back() = AtomClass::ord;
-        std::optional<AtomClass> previous;
+        std::optional<AtomClass> previous = lead;
         bool first = true;
+        float lead_gap = 0;  // the space after `lead`, before the first item
         for (std::size_t at = 0; at < one.children.size(); ++at) {
             auto child = node(one.children[at], mode);
             if (!child) return child;
@@ -193,8 +195,16 @@ private:
                 if (mu > 0 || (mu < 0 && mode.style <= Style::text)) gap = static_cast<float>(mu < 0 ? -mu : mu) * em(mode) / 18.0f;
             }
             if (classes[at]) previous = classes[at];
-            if (first) out = std::move(*child), first = false;
-            else append(out, std::move(*child), gap);
+            if (first) {
+                out = std::move(*child), first = false;
+                lead_gap = gap;
+            } else {
+                append(out, std::move(*child), gap);
+            }
+        }
+        if (lead_gap != 0) {
+            out.move(lead_gap, 0);
+            out.width += lead_gap;
         }
         if (one.children.size() != 1) out.character = false;
         return out;
@@ -524,50 +534,123 @@ private:
         return out;
     }
 
+    // A rule of a table: solid, dashed (arydshln's 4 pt dashes and gaps) or two lines \doublerulesep (2 pt) apart.
+    static void table_rule(Box& out, NodeId node, Line line, bool vertical, float x, float y, float length, float thickness, float size) {
+        const auto one = [&](float across) {
+            if (line != Line::dashed) {
+                out.rules.push_back(vertical ? RuleItem{node, x + across, y, thickness, length} : RuleItem{node, x, y + across, length, thickness});
+                return;
+            }
+            const float dash = 0.4f * size;
+            for (float along = 0; along < length; along += 2 * dash) {
+                const float piece = std::min(dash, length - along);
+                out.rules.push_back(vertical ? RuleItem{node, x + across, y + along, thickness, piece} : RuleItem{node, x + along, y + across, piece, thickness});
+            }
+        };
+        one(0);
+        if (line == Line::double_) one(thickness + 0.2f * size);
+    }
+    // The room a rule takes across: its thickness, or two and the space between.
+    static float rule_room(Line line, float thickness, float size) {
+        return line == Line::none ? 0 : line == Line::double_ ? 2 * thickness + 0.2f * size : thickness;
+    }
+
+    // A table (LaTeX's array, amsmath's environments as KaTeX sets them): rows at least their strut (1.2 em by
+    // \arraystretch, 0.7 of it above the baseline), the leading below each, columns aligned and the gaps between
+    // them, the rules (\arrayrulewidth 0.4 pt) taking their room; centred on the math axis, the tags a \quad after.
     std::expected<Box, LayoutError> matrix(const Node& one, Mode mode) {
-        const std::size_t columns = std::max<std::size_t>(one.columns, 1), rows = one.children.size() / columns;
-        const Mode inner{mode.style == Style::display ? Style::text : mode.style, mode.cramped};
+        const Table& table = one.table;
+        const std::size_t columns = std::max<std::size_t>(one.columns, 1);
+        const std::size_t rows = one.children.size() / (columns + (table.tagged ? 1 : 0));
+        const Mode inner = table.cells ? Mode{*table.cells, false} : mode;
+        const float size = em(inner);
+        const auto at_or = [](const auto& values, std::size_t at, auto otherwise) { return at < values.size() ? values[at] : otherwise; };
         std::vector<Box> cells;
-        for (const auto child : one.children) {
-            auto made = node(child, inner);
+        for (std::size_t at = 0; at < rows * columns; ++at) {
+            const std::size_t column = at % columns;
+            // aligned's left column: as if after an ordinary atom (amsmath's {}), so `&=` is spaced as a relation.
+            const bool after_ord = table.pairs && column % 2 == 1;
+            auto made = node(one.children[at], inner, after_ord ? std::optional<AtomClass>(AtomClass::ord) : std::nullopt);
             if (!made) return made;
             cells.push_back(std::move(*made));
         }
-        const float size = em(mode);
-        // amsmath's matrices (LaTeX's array): rows at least its strut, 0.7 and 0.3 of a 1.2 em baseline skip, so rows of
-        // short cells are 1.2 em apart; columns 2 \arraycolsep (1 em) apart, none outside.
-        std::vector<float> widths(columns, 0), ascents(rows, 0.84f * size), descents(rows, 0.36f * size);
+        std::vector<float> widths(columns, 0), ascents(rows, 0.7f * 1.2f * table.stretch * size), descents(rows, 0.3f * 1.2f * table.stretch * size);
         for (std::size_t at = 0; at < cells.size(); ++at) {
             widths[at % columns] = std::max(widths[at % columns], cells[at].width + cells[at].italic);
             ascents[at / columns] = std::max(ascents[at / columns], cells[at].ascent);
             descents[at / columns] = std::max(descents[at / columns], cells[at].descent);
         }
-        const float separation = 1.0f * size;
-        Box out;
-        float y = 0;  // each row's baseline, from the first's
-        std::vector<float> baselines(rows, 0);
-        for (std::size_t row_index = 0; row_index < rows; ++row_index) {
-            if (row_index > 0) y += descents[row_index - 1] + ascents[row_index];
-            baselines[row_index] = y;
+        std::vector<std::optional<Box>> tags(rows);
+        if (table.tagged)
+            for (std::size_t row_index = 0; row_index < rows; ++row_index) {
+                const std::uint32_t child = one.children[rows * columns + row_index];
+                if (child == no_node) continue;
+                auto made = node(child, {Style::text, false});
+                if (!made) return made;
+                ascents[row_index] = std::max(ascents[row_index], made->ascent);
+                descents[row_index] = std::max(descents[row_index], made->descent);
+                tags[row_index] = std::move(*made);
+            }
+        const float thickness = 0.04f * size;
+        // Down the table: each row's baseline from its top, and where its rules go.
+        std::vector<float> baselines(rows, 0), rule_tops(rows + 1, 0);
+        float y = 0;
+        for (std::size_t row_index = 0; row_index <= rows; ++row_index) {
+            rule_tops[row_index] = y;
+            y += rule_room(at_or(table.horizontals, row_index, Line::none), thickness, size);
+            if (row_index == rows) break;
+            baselines[row_index] = y + ascents[row_index];
+            y = baselines[row_index] + descents[row_index] + at_or(table.leading, row_index, 0.0f) * size;
         }
-        const float total = baselines.empty() ? 0 : baselines.back() + ascents.front() + descents.back();
-        // Centred on the axis.
-        const float axis = length(MathConstant::axis_height, mode);
-        const float first = -(total / 2 + axis) + ascents.front();  // the first row's baseline, y down
-        float x = 0;
+        const float total = y;
+        // Across: each column's left, the rules in its gaps (outside at the edges, in the middle between columns).
         std::vector<float> lefts(columns, 0);
-        for (std::size_t column = 0; column < columns; ++column) {
-            lefts[column] = x;
-            x += widths[column] + (column + 1 < columns ? separation : 0);
+        std::vector<std::pair<float, Line>> verticals;
+        float x = 0;
+        for (std::size_t place = 0; place <= columns; ++place) {
+            const float gap = at_or(table.gaps, place, place == 0 || place == columns ? 0.0f : 1.0f) * size;
+            const Line line = at_or(table.verticals, place, Line::none);
+            const float room = rule_room(line, thickness, size);
+            if (place == 0) {
+                if (line != Line::none) verticals.push_back({x, line});
+                x += room + gap;
+            } else if (place == columns) {
+                x += gap;
+                if (line != Line::none) verticals.push_back({x, line});
+                x += room;
+            } else {
+                x += gap / 2;
+                if (line != Line::none) verticals.push_back({x, line});
+                x += room + gap / 2;
+            }
+            if (place < columns) lefts[place] = x, x += widths[place];
         }
+        const float width = x;
+        // Centred on the axis (the top `total / 2 + axis` above the baseline), or on the first row's baseline.
+        const float top = table.centred ? -(total / 2 + length(MathConstant::axis_height, mode)) : -(rows > 0 ? baselines.front() : 0.0f);
+        Box out;
         for (std::size_t at = 0; at < cells.size(); ++at) {
             const std::size_t column = at % columns, row_index = at / columns;
             const float cell_width = cells[at].width + cells[at].italic;
-            out.take(std::move(cells[at]), lefts[column] + (widths[column] - cell_width) / 2, first + baselines[row_index]);
+            const char align = at_or(table.align, column, 'c');
+            const float slack = widths[column] - cell_width;
+            out.take(std::move(cells[at]), lefts[column] + (align == 'l' ? 0 : align == 'r' ? slack : slack / 2), top + baselines[row_index]);
         }
-        out.width = x;
-        out.ascent = -first + ascents.front();
-        out.descent = total - out.ascent;
+        for (std::size_t row_index = 0; row_index <= rows; ++row_index)
+            if (const Line line = at_or(table.horizontals, row_index, Line::none); line != Line::none)
+                table_rule(out, one.id, line, false, 0, top + rule_tops[row_index], width, thickness, size);
+        for (const auto& [across, line] : verticals) table_rule(out, one.id, line, true, across, top, total, thickness, size);
+        out.width = width;
+        float tagged_width = width;
+        for (std::size_t row_index = 0; row_index < rows; ++row_index)
+            if (tags[row_index]) {
+                const float tag_width = tags[row_index]->width + tags[row_index]->italic;
+                out.take(std::move(*tags[row_index]), width + size, top + baselines[row_index]);
+                tagged_width = std::max(tagged_width, width + size + tag_width);
+            }
+        out.width = tagged_width;
+        out.ascent = -top;
+        out.descent = total + top;
         return out;
     }
 

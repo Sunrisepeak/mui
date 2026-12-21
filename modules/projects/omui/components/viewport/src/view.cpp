@@ -57,10 +57,6 @@ const Library& library() {
 
 }  // namespace
 
-SceneViewport::~SceneViewport() {
-    if (attached() && number_ != 0) services().remove_picture(number_);
-}
-
 void SceneViewport::use(const SceneViewportSource* source) {
     source_ = source;
     rebuild_world();
@@ -81,7 +77,7 @@ void SceneViewport::prop_changed(SceneViewportProp p) {
     switch (p) {
         case SceneViewportProp::scene: read(); return;
         case SceneViewportProp::yaw: case SceneViewportProp::pitch: case SceneViewportProp::distance: case SceneViewportProp::x:
-        case SceneViewportProp::y: case SceneViewportProp::z: case SceneViewportProp::fov:
+        case SceneViewportProp::y: case SceneViewportProp::z: case SceneViewportProp::fov: case SceneViewportProp::grid:
             changed_picture();
             return;
         default: changed(); return;
@@ -97,6 +93,7 @@ void SceneViewport::changed() {
 void SceneViewport::changed_picture() {
     ++revision_;
     number_ = Services::picture_changed(number_);
+    device_number_ = Services::picture_changed(device_number_);
     changed();
 }
 
@@ -203,25 +200,38 @@ void SceneViewport::rebuild_world() {
     }
 }
 
-void SceneViewport::ensure_picture() const {
+mrender::mesh::Options SceneViewport::options_of_frame() const {
+    mrender::mesh::Options options;
+    options.background = {0.10f, 0.11f, 0.14f};
+    options.ambient = {0.30f, 0.30f, 0.34f};
+    options.shadows = false;
+    if (source_) options = source_->options;
+    return options;
+}
+
+void SceneViewport::ensure_picture(mlibs::rhi::Device* device) const {
     const int width = std::clamp(static_cast<int>(std::lround(drawn_.width * scale_)), 1, 4096);
     const int height = std::clamp(static_cast<int>(std::lround(drawn_.height * scale_)), 1, 4096);
     const bool same_size = static_cast<int>(rendered_.width) == width && static_cast<int>(rendered_.height) == height;
-    if (drawn_revision_ == revision_ && same_size && !pixels_.empty()) return;
-    targets_.resize(width, height);
+    const bool by_device = wants_device(device);
+    if (drawn_revision_ == revision_ && same_size && (by_device ? drawn_on_device() : (!pixels_.empty() && !drawn_on_device()))) return;
     rendered_ = {static_cast<float>(width), static_cast<float>(height)};
+    if (mask_.size() != static_cast<std::size_t>(width) * static_cast<std::size_t>(height)) mask_.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 0);
+    if (by_device && draw_on_device(*device, width, height)) {
+        drawn_revision_ = revision_;
+        ++drawn_count_;
+        return;
+    }
+    leave_device();
+    targets_.resize(width, height);
     const mrender::scene::View view = camera_view({static_cast<float>(width), static_cast<float>(height)});
     mrender::scene::extract(world_, view, seen_);
     mrender::mesh::Assets assets;
     assets.meshes = meshes_;
     assets.materials = materials_;
     if (source_) assets.textures = source_->assets.textures;
-    mrender::mesh::Options options;
-    options.background = {0.10f, 0.11f, 0.14f};
-    options.ambient = {0.30f, 0.30f, 0.34f};
-    options.shadows = false;
-    if (source_) options = source_->options;
-    pass_.draw(world_, seen_, view, assets, targets_, options);
+    pass_.draw(world_, seen_, view, assets, targets_, options_of_frame());
+    if (props.grid) ov::paint_grid(targets_.colour, width, height, view, grid_of_frame(), {.width = width, .height = height, .values = targets_.depth});
     pixels_.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
     for (std::size_t index = 0; index < pixels_.size(); ++index)
         pixels_[index] = {targets_.colour[index * 4], targets_.colour[index * 4 + 1], targets_.colour[index * 4 + 2], 255};
@@ -232,6 +242,14 @@ void SceneViewport::ensure_picture() const {
 const Object* SceneViewport::chosen() const {
     const auto id = viewport::parse_address(props.selected);
     return id ? (drag_.kind == Drag::Kind::handle ? preview_ : model_).find(*id) : nullptr;
+}
+
+ov::Grid SceneViewport::grid_of_frame() const {
+    ov::Grid grid;
+    grid.origin = {0, 0, 0};
+    grid.half_cells = 20;
+    grid.width = scale_;
+    return grid;
 }
 
 ov::Manipulator SceneViewport::manipulator_for(const Object& object) const {
@@ -246,13 +264,20 @@ ov::Manipulator SceneViewport::manipulator_for(const Object& object) const {
     return out;
 }
 
+std::uint64_t SceneViewport::instance_at(std::size_t pixel) const noexcept {
+    if (drawn_on_device()) return device_instance_at(pixel);
+    if (pixel >= targets_.ids.size()) return 0;
+    const auto id = targets_.ids[pixel];
+    return id.draw != mrender::mesh::none && id.draw < targets_.draws.size() ? targets_.draws[id.draw].id : 0;
+}
+
 std::optional<std::string> SceneViewport::object_at(Point local) const {
-    if (targets_.ids.empty() || rendered_.width <= 0) return std::nullopt;
+    if (rendered_.width <= 0 || (targets_.ids.empty() && !drawn_on_device())) return std::nullopt;
     const int x = static_cast<int>(std::floor(local.x * scale_)), y = static_cast<int>(std::floor(local.y * scale_));
     if (x < 0 || y < 0 || x >= static_cast<int>(rendered_.width) || y >= static_cast<int>(rendered_.height)) return std::nullopt;
-    const auto pixel = targets_.ids[static_cast<std::size_t>(y) * static_cast<std::size_t>(rendered_.width) + static_cast<std::size_t>(x)];
-    if (pixel.draw == mrender::mesh::none || pixel.draw >= targets_.draws.size()) return std::nullopt;
-    const auto found = ids_.find(targets_.draws[pixel.draw].id);
+    const std::uint64_t number = instance_at(static_cast<std::size_t>(y) * static_cast<std::size_t>(rendered_.width) + static_cast<std::size_t>(x));
+    if (number == 0) return std::nullopt;
+    const auto found = ids_.find(number);
     if (found == ids_.end()) return std::nullopt;
     return found->second;
 }
@@ -305,7 +330,9 @@ Value SceneViewport::shown_at(Point local, Size) const {
         said.set("object", *id).set("instance", static_cast<double>(viewport::instance_number(*id)));
         const int x = static_cast<int>(std::floor(local.x * scale_)), y = static_cast<int>(std::floor(local.y * scale_));
         const std::size_t at = static_cast<std::size_t>(y) * static_cast<std::size_t>(rendered_.width) + static_cast<std::size_t>(x);
-        said.set("triangle", static_cast<double>(targets_.ids[at].triangle)).set("depth", static_cast<double>(targets_.depth[at]));
+        // The triangle is the reference's to say (the device names the draw, not the triangle).
+        if (!drawn_on_device() && at < targets_.ids.size()) said.set("triangle", static_cast<double>(targets_.ids[at].triangle));
+        if (const auto depth = depth_values(); at < depth.size()) said.set("depth", static_cast<double>(depth[at]));
         return said;
     }
     return {};
@@ -316,39 +343,63 @@ Value SceneViewport::shown_at(Point local, Size) const {
 void SceneViewport::paint(PaintContext& ctx) const {
     drawn_ = ctx.size;
     scale_ = std::max(1.0f, ctx.services.pixel_scale());
-    ensure_picture();
+    ensure_picture(ctx.services.device());
     const Theme& theme = ctx.theme;
     auto& out = ctx.list;
     const Rect whole{0, 0, ctx.size.width, ctx.size.height};
     out.fill_rect(whole, mrender::Paint::solid(theme.color("surface_variant")));
-    if (number_ != 0) out.external_texture(number_, whole, 1, mrender::Sampling::linear);
+    if (drawn_on_device()) {
+        // Shown where it was drawn: nothing copied, nothing read back.
+        if (device_number_ == 0) device_number_ = ctx.services.add_device_picture([this]() { return device_picture(); });
+        if (device_number_ != 0) out.external_texture(device_number_, whole, 1, mrender::Sampling::linear);
+    } else if (number_ != 0) {
+        out.external_texture(number_, whole, 1, mrender::Sampling::linear);
+    }
     out.push_clip(whole);
     out.push_transform(mlibs::geom::Affine::scale(1.0f / scale_, 1.0f / scale_));
     const mrender::scene::View view = camera_view({rendered_.width, rendered_.height});
     const ov::Viewport px{rendered_.width, rendered_.height};
-    const ov::Depth depth{.width = static_cast<int>(rendered_.width), .height = static_cast<int>(rendered_.height), .values = targets_.depth};
-    if (props.grid) {
-        ctx.part({.role = "grid", .reference = "grid", .allocation = whole}, [&] {
-            ov::Grid grid;
-            grid.origin = {0, 0, 0};
-            grid.half_cells = 20;
-            grid.width = scale_;
-            ov::grid(out, view, px, grid, depth);
-        });
-    }
+    const ov::Depth depth{.width = static_cast<int>(rendered_.width), .height = static_cast<int>(rendered_.height), .values = depth_values()};
+    // The grid is in the picture (the pass over it: `mrender.overlay`'s `paint_grid`, on the device `mrender.overlay.gpu`'s),
+    // hidden by the depth where it was drawn; its part is here for the references of the node's parts.
+    if (props.grid) ctx.part({.role = "grid", .reference = "grid", .allocation = whole}, [] {});
     const Object* object = chosen();
     if (object && !object->hidden) {
         // The silhouette of what was drawn there, in the accent; the box round it, fainter, and dimmer behind a surface.
         const Color accent = theme.color("accent");
         ctx.part({.role = "outline", .id = props.selected, .reference = object->id, .allocation = whole}, [&] {
             const std::uint64_t number = viewport::instance_number(object->id);
-            const std::size_t count = static_cast<std::size_t>(rendered_.width) * static_cast<std::size_t>(rendered_.height);
-            std::vector<std::uint8_t> mask(count, 0);
-            for (std::size_t index = 0; index < count; ++index) {
-                const auto id = targets_.ids[index];
-                if (id.draw != mrender::mesh::none && id.draw < targets_.draws.size() && targets_.draws[id.draw].id == number) mask[index] = 1;
+            const int wide = static_cast<int>(rendered_.width), high = static_cast<int>(rendered_.height);
+            // Only where the object can be: its box's corners on the picture, a margin about them (all of them in
+            // front of the eye; else the whole picture). What the silhouette costs is the object's size.
+            ov::Window window{0, 0, wide, high};
+            if (const mrender::scene::Instance* instance = world_.find(number)) {
+                float low_x = 1e9f, low_y = 1e9f, high_x = -1e9f, high_y = -1e9f;
+                bool ahead = !instance->bounds.empty();
+                for (std::size_t corner = 0; corner < 8 && ahead; ++corner) {
+                    const auto at = ov::project(view, px, math::point(instance->world, {(corner & 1) ? instance->bounds.high.x : instance->bounds.low.x, (corner & 2) ? instance->bounds.high.y : instance->bounds.low.y,
+                                                                                        (corner & 4) ? instance->bounds.high.z : instance->bounds.low.z}));
+                    ahead = at.ahead;
+                    low_x = std::min(low_x, at.at.x), low_y = std::min(low_y, at.at.y), high_x = std::max(high_x, at.at.x), high_y = std::max(high_y, at.at.y);
+                }
+                if (ahead) {
+                    const int x0 = std::clamp(static_cast<int>(std::floor(low_x)) - 3, 0, wide), y0 = std::clamp(static_cast<int>(std::floor(low_y)) - 3, 0, high);
+                    const int x1 = std::clamp(static_cast<int>(std::ceil(high_x)) + 3, 0, wide), y1 = std::clamp(static_cast<int>(std::ceil(high_y)) + 3, 0, high);
+                    window = {x0, y0, x1 - x0, y1 - y0};
+                }
             }
-            ov::outline_mask(out, static_cast<int>(rendered_.width), static_cast<int>(rendered_.height), mask, accent, 2 * scale_, ov::outline_node(number));
+            const std::size_t row_pixels = static_cast<std::size_t>(wide);
+            const auto marks = [&](std::uint8_t value) {
+                for (int y = window.y; y < window.y + window.height; ++y)
+                    for (int x = window.x; x < window.x + window.width; ++x) {
+                        const std::size_t index = static_cast<std::size_t>(y) * row_pixels + static_cast<std::size_t>(x);
+                        if (value == 0) mask_[index] = 0;
+                        else if (instance_at(index) == number) mask_[index] = 1;
+                    }
+            };
+            marks(1);
+            ov::outline_mask(out, wide, high, mask_, accent, 2 * scale_, ov::outline_node(number), window);
+            marks(0);
             if (const mrender::scene::Instance* instance = world_.find(number))
                 ov::outline_box(out, view, px, instance->world, instance->bounds, {.colour = accent.with_alpha(0.7f), .width = scale_, .behind = 0.25f}, depth);
         });

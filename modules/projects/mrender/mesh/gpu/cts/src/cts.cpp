@@ -445,6 +445,56 @@ Cases suite_of() {
         device->destroy(*ids), device->destroy(*depth);
     });
 
+    // how deep what stops the eye is, read back: the reference's depth at every pixel both drew, the far end where neither drew
+    add(suite, "mesh.depth", [](Rig& rig) {
+        rhi::Device* const device = &rig.device;
+        const Yard yard;
+        scene::Extracted seen;
+        scene::extract(yard.world, yard.view(), seen);
+        mesh::Targets reference;
+        reference.resize(static_cast<int>(width), static_cast<int>(height));
+        mesh::Pass on_cpu;
+        on_cpu.draw(yard.world, seen, yard.view(), {yard.meshes, yard.materials, {}}, reference, as_device({.shadows = false}));
+
+        auto pass = mesh::gpu::Pass::make(*device);
+        if (!(expect(pass.has_value()) << (pass ? "" : pass.error().message))) return;
+        if (!(expect(pass->load(yard.meshes).has_value()))) return;
+        const auto deep = device->create(rhi::TextureDesc{rhi::Format::r32_float, width, height, rhi::TextureUsage::color_target | rhi::TextureUsage::sampled, "mesh.deep"});
+        const auto depth = device->create(rhi::TextureDesc{rhi::Format::d32_float, width, height, rhi::TextureUsage::depth_target, "mesh.deep.depth"});
+        if (!(expect(deep.has_value() && depth.has_value()) << (deep ? (depth ? "" : depth.error().message) : deep.error().message))) return;
+        rhi::CommandList list;
+        pass->record_depth(list, yard.world, seen, yard.view(), *deep, *depth, width, height);
+        const auto submitted = device->submit(list);
+        if (!(expect(submitted.has_value()) << (submitted ? "" : submitted.error().message))) return;
+        expect(device->wait(*submitted).has_value());
+        const auto pixels = device->read(*deep, rhi::Region{0, 0, width, height});
+        if (!(expect(pixels.has_value()) << (pixels ? "" : pixels.error().message))) return;
+        expect(eq(pixels->size(), std::size_t{width} * height * 4));
+
+        std::size_t drawn = 0, other = 0, far_wrong = 0;
+        double worst = 0, sum = 0;
+        for (std::size_t index = 0; index < std::size_t{width} * height; ++index) {
+            float said = 0;
+            std::memcpy(&said, pixels->data() + index * 4, 4);
+            const float is = reference.depth[index];
+            if (is >= 1.0f || said >= 1.0f) {
+                far_wrong += (is >= 1.0f) != (said >= 1.0f);
+                continue;
+            }
+            ++drawn;
+            const double apart = std::abs(static_cast<double>(said) - static_cast<double>(is));
+            sum += apart, worst = std::max(worst, apart);
+            other += apart > 1e-4;
+        }
+        std::println("how deep, on the device: {} pixels both drew; mean {:.2e} worst {:.2e} from the reference; {} further than 1e-4; {} where one drew and the other did not ({:.3f}%)", drawn,
+                     drawn ? sum / static_cast<double>(drawn) : 0.0, worst, other, far_wrong, 100.0 * static_cast<double>(far_wrong) / (static_cast<double>(width) * height));
+        expect(gt(drawn, std::size_t{1000}));
+        expect(lt(static_cast<double>(far_wrong), 0.001 * width * height)) << "an edge's pixels";
+        expect(lt(static_cast<double>(other), 0.001 * static_cast<double>(drawn))) << "pixels of the same surface";
+        static_cast<void>(device->wait_idle());
+        device->destroy(*deep), device->destroy(*depth);
+    });
+
     // the sun's shadows by a map are the reference's traced shadows: the same pixels dark, but for a line of them along a shadow's edge
     add(suite, "mesh.shadows.sun", [](Rig& rig) {
         rhi::Device* const device = &rig.device;

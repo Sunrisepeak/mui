@@ -52,7 +52,7 @@ namespace omui {
   };
   class SceneViewport : public SceneViewportContract<SceneViewport> {
     static constexpr bool focusable = true;
-    SceneViewport() = default;
+    SceneViewport();
     SceneViewport(const SceneViewport&) = delete;
     SceneViewport& operator=(const SceneViewport&) = delete;
     ~SceneViewport();
@@ -93,6 +93,11 @@ namespace omui {
     [[nodiscard]] mrender::overlay::Handle handle_at(Point local) const;
     [[nodiscard]] std::optional<Point> position_of(std::string_view address) const;
     [[nodiscard]] std::uint64_t pictures_drawn() const noexcept;
+    [[nodiscard]] bool drawn_on_device() const noexcept;
+    [[nodiscard]] std::vector<std::uint8_t> picture_pixels() const;
+    [[nodiscard]] mrender::mesh::Targets reference() const;
+    [[nodiscard]] std::span<const float> depth_values() const noexcept;
+    [[nodiscard]] Size picture_size() const noexcept;
   };
   void register_scene_viewport();
 }

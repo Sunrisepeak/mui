@@ -147,3 +147,13 @@ float4 deep_fs(VOut point) : SV_Target {
     if (left_out(point, right, down)) discard;
     return float4(point.clip.z, 0, 0, 1);
 }
+
+// The same as the reference's depth, for a picture read back (`Pass::record_depth`): the pass keeps the half of the
+// depth's range on the eye's side of the far cut (`further_of`), so the depth as the projection gives it is twice
+// the pass's (less 1 where the nearest is at 1). Nothing there: what the picture was cleared to.
+[shader("fragment")]
+float4 depth_fs(VOut point) : SV_Target {
+    const float2 right = ddx(placed(point.uv)), down = ddy(placed(point.uv));
+    if (left_out(point, right, down)) discard;
+    return float4(2.0 * point.clip.z - (who.eye.w < 0 ? 1.0 : 0.0), 0, 0, 1);
+}

@@ -6,6 +6,7 @@ import omui.core;
 import omui.view;
 import mlibs.geom;
 import mlibs.math;
+import mlibs.rhi;
 import mrender.mesh;
 import mrender.overlay;
 import mrender.raster;
@@ -26,7 +27,7 @@ struct SceneViewportSource {
 class SceneViewport : public SceneViewportContract<SceneViewport> {
 public:
     static constexpr bool focusable = true;
-    SceneViewport() = default;
+    SceneViewport();
     SceneViewport(const SceneViewport&) = delete;
     SceneViewport& operator=(const SceneViewport&) = delete;
     ~SceneViewport();
@@ -80,13 +81,34 @@ public:
     [[nodiscard]] std::optional<Point> position_of(std::string_view address) const;
     // How many times the scene's picture was drawn: a gesture on the overlay alone draws none.
     [[nodiscard]] std::uint64_t pictures_drawn() const noexcept { return drawn_count_; }
+    // Where the picture was drawn, as of the last frame: on the host's device (its mesh pass, `mrender.mesh.gpu`; the
+    // picture is never read back, only its depth and who drew each pixel, for the overlay and a click) or by the CPU
+    // reference. A host with no device, and a source whose options ask what the device does not do (shadows by
+    // rays, a picture of the surroundings), draws by the reference.
+    [[nodiscard]] bool drawn_on_device() const noexcept;
+    // The picture as drawn now: the device's pixels read back (rgba, a row after a row from the top), or the
+    // reference's own — what a test or an agent asks for; a frame never does. And the reference drawn again, for
+    // the same scene and camera, whichever drew the picture shown.
+    [[nodiscard]] std::vector<std::uint8_t> picture_pixels() const;
+    [[nodiscard]] mrender::mesh::Targets reference() const;
+    // The depth the overlay was made against (0 … 1 as the projection gives it), and who drew a pixel: its object's id.
+    [[nodiscard]] std::span<const float> depth_values() const noexcept;
+    [[nodiscard]] Size picture_size() const noexcept { return rendered_; }
 
 private:
     void read();
     void changed();           // the overlay changes
     void changed_picture();   // the picture changes too
     void rebuild_world();
-    void ensure_picture() const;
+    void ensure_picture(mlibs::rhi::Device* device) const;
+    // The picture drawn on `device` (false: it could not be, and the reference draws it); `width` × `height` physical pixels.
+    [[nodiscard]] bool draw_on_device(mlibs::rhi::Device& device, int width, int height) const;
+    [[nodiscard]] bool wants_device(mlibs::rhi::Device* device) const;  // there is one, and what the frame asks of it is what it does
+    [[nodiscard]] std::uint64_t device_instance_at(std::size_t pixel) const noexcept;  // on the device: which draw's instance
+    [[nodiscard]] std::optional<mlibs::rhi::Texture> device_picture() const;            // its colour, for the host to show
+    void leave_device() const noexcept;                                 // the next picture is the reference's
+    [[nodiscard]] mrender::mesh::Options options_of_frame() const;
+    [[nodiscard]] std::uint64_t instance_at(std::size_t pixel) const noexcept;  // the instance's number that drew a pixel: 0 for none
     [[nodiscard]] const viewport::Object* chosen() const;
     // Applies one edit, gives the scene out (the property, `edited`) and answers how it is taken back.
     ActResult edited(std::string what, std::string item, viewport::Scene after, std::string undo_action, Value undo_args);
@@ -98,6 +120,7 @@ private:
     ActResult step(int direction);
     void write_camera(double yaw, double pitch, double distance, mlibs::math::Vec3 target);
     [[nodiscard]] mlibs::math::Vec3 target() const noexcept { return {static_cast<float>(props.x), static_cast<float>(props.y), static_cast<float>(props.z)}; }
+    [[nodiscard]] mrender::overlay::Grid grid_of_frame() const;  // the ground's grid, as the picture lays it
     [[nodiscard]] mrender::overlay::Manipulator manipulator_for(const viewport::Object& object) const;
     [[nodiscard]] mrender::overlay::Viewport viewport_px() const noexcept { return {drawn_.width * scale_, drawn_.height * scale_}; }
 
@@ -139,6 +162,10 @@ private:
     const SceneViewportSource* source_ = nullptr;
     std::uint64_t              number_ = 0;            // the picture's number (Services::add_picture)
     std::uint64_t              revision_ = 1;          // what the picture shows changed
+    struct OnDevice;
+    mutable std::unique_ptr<OnDevice> device_;               // the host's device and what is made on it, once there is one
+    mutable std::uint64_t      device_number_ = 0;     // its picture's number (Services::add_device_picture)
+    mutable std::vector<std::uint8_t> mask_;           // the chosen object's silhouette, only ever marked inside its window
     mutable std::uint64_t      drawn_revision_ = 0, drawn_count_ = 0;
     mutable Size               drawn_{};
     mutable float              scale_ = 1;

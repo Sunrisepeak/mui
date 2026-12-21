@@ -220,6 +220,42 @@ static UTest cases{"mrender.overlay", [] {
         expect(eq(over_ball_with, std::size_t{0})) << "nor of the ball";
     };
 
+    "the grid as pixels lies on the floor, is hidden by what is nearer, and writes nothing else"_test = [] {
+        const scene::Scene world = yard();
+        const Picture shot = picture(world, {0.5f, 2.2f, 7.5f}, {0.2f, 0, 0});
+        const ov::Grid grid{.origin = {0, -1, 0}, .half_cells = 12, .major_every = 4, .width = 1.5f};
+        std::vector<std::uint8_t> laid = shot.targets.colour, bare = shot.targets.colour, through = shot.targets.colour;
+        ov::paint_grid(laid, W, H, shot.view, grid, depth_of(shot));
+        ov::paint_grid(through, W, H, shot.view, grid, {});
+        std::size_t on_floor = 0, over_box_with = 0, over_box_without = 0, over_ball_with = 0, outside = 0, alpha_touched = 0;
+        for (int y = 0; y < H; ++y)
+            for (int x = 0; x < W; ++x) {
+                const std::size_t at = (static_cast<std::size_t>(y) * W + x) * 4;
+                const auto differs = [&](const std::vector<std::uint8_t>& other) { return other[at] != bare[at] || other[at + 1] != bare[at + 1] || other[at + 2] != bare[at + 2]; };
+                alpha_touched += laid[at + 3] != bare[at + 3];
+                const auto id = shot.targets.ids[static_cast<std::size_t>(y) * W + x];
+                if (id.draw == std::numeric_limits<std::uint32_t>::max()) continue;
+                const scene::Id who = shot.targets.draws[id.draw].id;
+                bool inner = x > 2 && y > 2 && x < W - 3 && y < H - 3;
+                for (int dy = -2; dy <= 2 && inner; ++dy)
+                    for (int dx = -2; dx <= 2 && inner; ++dx) inner = shot.targets.ids[static_cast<std::size_t>(y + dy) * W + (x + dx)].draw == id.draw;
+                if (who == floor_id && differs(laid)) ++on_floor;
+                if (who == box_id && inner) { over_box_with += differs(laid); over_box_without += differs(through); }
+                if (who == ball_id && inner) over_ball_with += differs(laid);
+                (void)outside;
+            }
+        std::println("  grid as pixels: {} on the floor; over the box {} with the depth, {} without; over the ball {}", on_floor, over_box_with, over_box_without, over_ball_with);
+        expect(on_floor > 400) << "the grid shows on the floor it lies on";
+        expect(over_box_without > 0) << "without the depth it is laid over the box";
+        expect(eq(over_box_with, std::size_t{0})) << "with it, not a pixel of the box";
+        expect(eq(over_ball_with, std::size_t{0})) << "nor of the ball";
+        expect(eq(alpha_touched, std::size_t{0})) << "only the colour is written";
+        // The same picture and view, the same bytes.
+        std::vector<std::uint8_t> again = shot.targets.colour;
+        ov::paint_grid(again, W, H, shot.view, grid, depth_of(shot));
+        expect(again == laid);
+    };
+
     "handles keep their size on the screen at any distance, and the pointer finds each of them"_test = [] {
         const scene::Scene world = yard();
         for (const float distance : {3.0f, 7.5f, 20.0f, 60.0f}) {
@@ -344,6 +380,22 @@ static UTest cases{"mrender.overlay", [] {
         std::println("  silhouette: {} pixels of ink around {} marked, {} not at the edge", covered, marked, far_from_edge);
         expect(covered > 100 && eq(far_from_edge, std::size_t{0}));
         expect(renderer.object_at(0, 0, W) == 0);
+
+        // Looked at only in a window round the mask (its box and a pixel's margin): the same ink, byte for byte.
+        int low_x = W, low_y = H, high_x = 0, high_y = 0;
+        for (int y = 0; y < H; ++y)
+            for (int x = 0; x < W; ++x)
+                if (mask[static_cast<std::size_t>(y) * W + x] != 0) low_x = std::min(low_x, x), low_y = std::min(low_y, y), high_x = std::max(high_x, x), high_y = std::max(high_y, y);
+        render::DisplayList windowed;
+        ov::outline_mask(windowed, W, H, mask, geom::Color::hex(0xFFB020), 2, ov::outline_node(box_id),
+                         {.x = low_x - 1, .y = low_y - 1, .width = high_x - low_x + 3, .height = high_y - low_y + 3});
+        raster::Surface inside(W, H);
+        renderer.render(windowed, inside, {}, {.object_ids = true});
+        std::size_t different = 0;
+        for (int y = 0; y < H; ++y)
+            for (int x = 0; x < W; ++x) different += !(alone.at(x, y) == inside.at(x, y));
+        std::println("  silhouette through a window of {} x {} of {} x {}: {} pixels differ", high_x - low_x + 3, high_y - low_y + 3, W, H, different);
+        expect(eq(different, std::size_t{0}));
 
         // The box's outline: the visible parts at full alpha, those behind the floor's or the ball's surface fainter.
         const scene::Instance* box = world.find(box_id);

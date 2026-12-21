@@ -33,6 +33,8 @@ export default defineProject({
             { package: "mrender.mesh", only: ["mrender.mesh", "mrender.scene", "mlibs.geom", "mlibs.math", "mlibs.utils"] },
             // the viewport's overlays: the scene's types and the display list's commands, and no renderer or device
             { package: "mrender.overlay", only: ["mrender.overlay", "mrender.scene", "mrender.display", "mlibs.geom", "mlibs.math", "mlibs.memory", "mlibs.utils"] },
+            // the grid on a device: the overlay's reference and the interface, no mesh pass (it is handed the depth as a texture)
+            { package: "mrender.overlay.gpu", only: ["mrender.overlay.gpu", "mrender.overlay", "mrender.scene", "mrender.display", "mlibs.geom", "mlibs.math", "mlibs.memory", "mlibs.utils", "mlibs.rhi"] },
             {
                 package: "mrender.mesh.gpu",
                 only: ["mrender.mesh.gpu", "mrender.mesh", "mrender.scene", "mlibs.geom", "mlibs.math", "mlibs.utils", "mlibs.rhi", "mlibs.memory"],

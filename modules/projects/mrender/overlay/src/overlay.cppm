@@ -105,6 +105,16 @@ struct Grid {
 inline constexpr std::uint32_t grid_node = 0x7C000001;
 void grid(mrender::DisplayList& list, const View& view, Viewport viewport, const Grid& grid, const Depth& depth = {});
 
+// The same grid as pixels: laid over a picture (rgba8, a row after a row from the top, alpha 255) by what each pixel
+// of the ground is — the reference of `mrender.overlay.gpu`'s `GridPass`, which draws it on a device by the same
+// arithmetic. Each pixel's own ray meets the plane; the distance there to the nearest line of each direction, in
+// pixels (the ground's change from this pixel to the next), gives its cover (a line `width` across, edges one pixel
+// wide); a line fades with the distance from the eye as `grid` does; and the depth hides it: the pixel's point of the
+// ground is behind what is drawn there, as `Depth::hides` says. A pixel with no line on it is not written; one with
+// is `colour × alpha + what was there × (1 − alpha)`, rounded. No list, no stroke — what a picture of a scene can
+// show at any size and at the display's rate, which a few hundred strokes cannot.
+void paint_grid(std::span<std::uint8_t> rgba, int width, int height, const View& view, const Grid& grid, const Depth& depth = {});
+
 // An instance's box (the mesh's own, moved by `world`): its twelve edges.
 inline constexpr std::uint32_t outline_node_base = 0x7E000000;
 [[nodiscard]] constexpr std::uint32_t outline_node(Id id) noexcept {
@@ -115,8 +125,14 @@ void outline_box(mrender::DisplayList& list, const View& view, Viewport viewport
 // The silhouette of what a mask marks (a pixel each, row after row from the top; nonzero is in): the pixel edges
 // between a marked pixel and one that is not (or the picture's edge), as one stroke `width` across, centred on
 // the edge — half of it inside.
+//
+// `window`: where the mask can be marked, a rectangle of pixels (`width` 0: the whole picture). Only it is looked
+// at — a silhouette of a small thing costs the window and not the picture — and the edges found are the same.
+struct Window {
+    int x = 0, y = 0, width = 0, height = 0;
+};
 void outline_mask(mrender::DisplayList& list, int width, int height, std::span<const std::uint8_t> mask, const Color& colour,
-                  float stroke_width = 2, std::uint32_t node = 0);
+                  float stroke_width = 2, std::uint32_t node = 0, Window window = {});
 
 // Handles that move, turn or scale what is selected. They keep their size on the screen (`size` pixels from the
 // middle to the tip of an axis), and are `Part`s: a polyline or a quad to pick and draw.

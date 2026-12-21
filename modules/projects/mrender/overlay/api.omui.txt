@@ -49,10 +49,14 @@ namespace mrender::overlay {
   };
   inline constexpr std::uint32_t grid_node = 0x7C000001;
   void grid(mrender::DisplayList& list, const View& view, Viewport viewport, const Grid& grid, const Depth& depth = {…});
+  void paint_grid(std::span<std::uint8_t> rgba, int width, int height, const View& view, const Grid& grid, const Depth& depth = {…});
   inline constexpr std::uint32_t outline_node_base = 0x7E000000;
   [[nodiscard]] constexpr std::uint32_t outline_node(Id id) noexcept;
   void outline_box(mrender::DisplayList& list, const View& view, Viewport viewport, const Mat4& world, const Box3& bounds, const LineStyle& style, const Depth& depth = {…}, std::uint32_t node = 0);
-  void outline_mask(mrender::DisplayList& list, int width, int height, std::span<const std::uint8_t> mask, const Color& colour, float stroke_width = 2, std::uint32_t node = 0);
+  struct Window {
+    int x = 0, y = 0, width = 0, height = 0;
+  };
+  void outline_mask(mrender::DisplayList& list, int width, int height, std::span<const std::uint8_t> mask, const Color& colour, float stroke_width = 2, std::uint32_t node = 0, Window window = {…});
   enum class Tool : std::uint8_t { translate, rotate, scale };
   enum class Handle : std::uint8_t { none, x, y, z, xy, yz, zx, free };
   inline constexpr std::uint32_t handle_node_base = 0x7D000000;

@@ -148,6 +148,12 @@ public:
     // asks of a pixel of the device's picture (`who`), with nothing of the CPU's drawn.
     void record_ids(mlibs::rhi::CommandList& list, const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, mlibs::rhi::Texture ids, mlibs::rhi::Texture depth,
                     std::uint32_t width, std::uint32_t height);
+    // How deep what stops the eye is at each pixel, as a picture to read back: a pass on `deep` (r32_float, a colour
+    // target) and `depth` — the pass's own depth as the projection gives it (0 … 1: the reference's
+    // `Targets::depth`), the far end (1, or 0 for a reversed depth) where nothing is. What a viewport's grid is
+    // hidden by, read where the device's picture is drawn.
+    void record_depth(mlibs::rhi::CommandList& list, const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, mlibs::rhi::Texture deep, mlibs::rhi::Texture depth,
+                      std::uint32_t width, std::uint32_t height);
     // Which thing is at each pixel, for the resolve over time: a pass on `who` (r32_float, a colour target that
     // can be sampled) — the instance's own id (its low 24 bits, and one more; 0 where nothing is), which is the
     // same from frame to frame where a draw's place is not. Sampled where `options.jitter` says.
@@ -167,6 +173,9 @@ public:
     // sampled) — which way it faces and how far from the eye it is (to 250; further is as nothing there).
     void record_surface(mlibs::rhi::CommandList& list, const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, mlibs::rhi::Texture surface,
                         mlibs::rhi::Texture depth, std::uint32_t width, std::uint32_t height, const Options& options = {});
+    // The device is gone (a window closed under what was drawn on it): what was made on it went with it, so the pass
+    // lets go of the handles without asking the device, and may only be destroyed.
+    void lost() noexcept { device_ = Held{}; }
     // After a cut: nothing is remembered, and the next frame's velocity is 0.
     void forget() noexcept { remembered_ = false; }
     [[nodiscard]] const Stats& last() const noexcept { return last_; }
@@ -182,7 +191,8 @@ private:
     // the solids that let light through (their faces turned away kept: the pipeline chooses).
     enum class Which : std::uint8_t { all, whole, solids };
     void who_pass(mlibs::rhi::CommandList& list, const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, mlibs::rhi::Texture target, mlibs::rhi::Texture depth,
-                  std::uint32_t width, std::uint32_t height, mlibs::rhi::GraphicsPipeline pipeline, bool by_instance, mlibs::math::Vec2 jitter, Which which = Which::all);
+                  std::uint32_t width, std::uint32_t height, mlibs::rhi::GraphicsPipeline pipeline, bool by_instance, mlibs::math::Vec2 jitter, Which which = Which::all,
+                  float cleared = 0);
     struct Loaded {
         mlibs::rhi::Buffer corners;
         std::uint32_t      count = 0;
@@ -206,7 +216,7 @@ private:
         operator mlibs::rhi::Device*() const noexcept { return device; }
     };
     Held                         device_;
-    mlibs::rhi::GraphicsPipeline through_pipeline_, deep_pipeline_, under_pipeline_, laid_pipeline_;  // a layer of what is seen through; how deep what stops the eye is; a layer under those before it; all over the frame
+    mlibs::rhi::GraphicsPipeline through_pipeline_, deep_pipeline_, depth_pipeline_, under_pipeline_, laid_pipeline_;  // a layer of what is seen through; how deep what stops the eye is; a layer under those before it; all over the frame
     mlibs::rhi::GraphicsPipeline pipeline_, ids_pipeline_, sky_pipeline_, shadow_pipeline_, lamp_shadow_pipeline_, who_pipeline_, velocity_pipeline_, velocity_who_pipeline_, surface_pipeline_;
     mlibs::rhi::Sampler          nearest_;
     mlibs::rhi::Sampler          pictures_;  // a material's picture: between texels and between levels, repeating

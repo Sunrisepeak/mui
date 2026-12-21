@@ -13,7 +13,7 @@
 | hanim | `motion.document.bytes` | — | lottie, rive | — | 计划中 |
 | hanim | `motion.playback.ms` | — | rive, lottie-web | — | 计划中 |
 | hanim | `motion.gpu.morph-1m.ms` | — | hanim-cpu | — | 待真机验证 |
-| hanim | `playback.lottie-200.median_ms` | hanim 0.692 | thorvg 0.896 | 1.30× [1.30, 1.31] | **ahead** |
+| hanim | `playback.lottie-200.median_ms` | hanim 0.628 | thorvg 0.91 | 1.45× [1.43, 1.45] | **ahead** |
 | hanim | `playback.formula-morph.median_ms` | hanim 0.114 | manim 0.948 | 13.33× [8.24, 13.62] | **ahead** |
 | hanim | `machine.switch-1000.web.mean_ms` | hanim-wasm 0.055 | rive 0.73464 | 13.04× [9.72, 13.55] | **ahead** |
 | hanim | `machine.switch-1000.web.p95_ms` | hanim-wasm 0.0863 | rive 1.03217 | 11.36× [9.20, 11.66] | **ahead** |

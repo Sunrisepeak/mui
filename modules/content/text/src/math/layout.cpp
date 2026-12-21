@@ -320,8 +320,10 @@ private:
             up = std::max(up, axis + rule / 2 + above_gap + top->descent);
             down = std::max(down, below_gap + bottom->ascent - axis + rule / 2);
         } else {
-            up = length(display ? MathConstant::stack_top_display_style_shift_up : MathConstant::stack_top_shift_up, mode);
-            down = length(display ? MathConstant::stack_bottom_display_style_shift_down : MathConstant::stack_bottom_shift_down, mode);
+            // XeTeX's \atop: TeX's num1 and denom1 in display style, num3 and denom2 otherwise, mapped to the face's
+            // fraction shifts but for num3 (StackTopShiftUp); then StackGapMin's clearance, half each way.
+            up = length(display ? MathConstant::fraction_numerator_display_style_shift_up : MathConstant::stack_top_shift_up, mode);
+            down = length(display ? MathConstant::fraction_denominator_display_style_shift_down : MathConstant::fraction_denominator_shift_down, mode);
             const float least = length(display ? MathConstant::stack_display_style_gap_min : MathConstant::stack_gap_min, mode);
             const float gap = (up - top->descent) - (bottom->ascent - down);
             if (gap < least) up += (least - gap) / 2, down += (least - gap) / 2;
@@ -388,10 +390,33 @@ private:
         return attach(std::move(*base), std::move(below), std::move(above), mode);
     }
 
+    // The cut-in kern between a glyph and its script (OpenType MATH's MathKernInfo, as XeTeX places scripts): the
+    // base's kern at its corner plus the script glyph's (a single character's) at the facing one, at a height in the
+    // base's units. A superscript's is the smaller of two: at the base's top and at -(the script's depth + its
+    // shift), XeTeX's get_ot_math_kern. A subscript's is at the script's top over the baseline: what XeTeX 0.999995
+    // gives, measured in STIX Two Math (V_k 0.202 em, σ_k 0.057 em: the kern at the script's top, where the other
+    // height of its source, the base's bottom, would give -0.222 em and -0.095 em).
+    float cut_in(std::uint32_t base_glyph, const std::optional<Box>& script, bool superscript, float shift, Mode mode) const {
+        const std::uint32_t script_glyph = script && script->character && script->glyphs.size() == 1 ? script->glyphs[0].glyph : 0;
+        const Mode script_mode = superscript ? superscript_of(mode) : subscript_of(mode);
+        const float unit = units(1, mode);
+        const GlyphBox script_ink = script_glyph != 0 ? face_.box(script_glyph) : GlyphBox{};
+        const MathCorner corner = superscript ? MathCorner::top_right : MathCorner::bottom_right,
+                         facing = superscript ? MathCorner::bottom_left : MathCorner::top_left;
+        const auto at = [&](float height) {
+            const auto units_high = static_cast<std::int32_t>(height);
+            return math_.kern(base_glyph, corner, units_high) + (script_glyph != 0 ? math_.kern(script_glyph, facing, units_high) : 0);
+        };
+        if (!superscript) return units(at(((script_glyph != 0 ? units(script_ink.top, script_mode) : 0.0f) - shift) / unit), mode);
+        const float script_depth = script_glyph != 0 ? -units(script_ink.bottom, script_mode) : 0.0f;
+        return units(std::min(at(static_cast<float>(face_.box(base_glyph).top)), at(-(script_depth + shift) / unit)), mode);
+    }
+
     // Scripts on a base (TeXbook rule 18 with OpenType's parameters, at the base's size as MathML Core reads them).
     // `slant`: a large operator's italic correction, inside its advance: its subscript moves left by it, its
-    // superscript stays at the advance; a letter's is outside it: its superscript moves right by it.
-    Box attach(Box base, std::optional<Box> below, std::optional<Box> above, Mode mode, float slant = 0) {
+    // superscript stays at the advance; a letter's is outside it: its superscript moves right by it. A glyph's
+    // scripts move by its cut-in kerns; an operator's (`kerned` false) do not, its glyph boxed as XeTeX's is.
+    Box attach(Box base, std::optional<Box> below, std::optional<Box> above, Mode mode, float slant = 0, bool kerned = true) {
         // The drops at the scripts' size, as TeX reads sub_drop and sup_drop from the script's font (XeTeX too).
         const float sub_drop = base.character ? 0 : base.descent + length(MathConstant::subscript_baseline_drop_min, subscript_of(mode));
         const float sup_drop = base.character ? 0 : base.ascent - length(MathConstant::superscript_baseline_drop_max, superscript_of(mode));
@@ -413,20 +438,28 @@ private:
                 if (most > 0) up += most, down -= most;
             }
         }
-        const float after = length(MathConstant::space_after_script, mode);
+        // TeX's \scriptspace after each script, 0.5 pt of a 10 pt em at the text's size (LaTeX's; XeTeX adds it, not the
+        // face's SpaceAfterScript).
+        const float after = 0.05f * size_ * mode.magnify;
+        float sub_kern = 0, sup_kern = 0;
+        if (kerned && base.character && base.glyphs.size() == 1) {
+            if (below) sub_kern = cut_in(base.glyphs[0].glyph, below, false, down, mode);
+            if (above) sup_kern = cut_in(base.glyphs[0].glyph, above, true, up, mode);
+        }
         Box out = std::move(base);
         const float origin = out.width;
         float right = out.width + out.italic;
         out.ascent = above ? std::max(out.ascent, up + above->ascent) : out.ascent;
         out.descent = below ? std::max(out.descent, down + below->descent) : out.descent;
         if (above) {
-            const float x = origin + out.italic;
+            const float x = origin + out.italic + sup_kern;
             right = std::max(right, x + above->width + above->italic);
             out.take(std::move(*above), x, -up);
         }
         if (below) {
-            right = std::max(right, origin - slant + below->width + below->italic);
-            out.take(std::move(*below), origin - slant, down);
+            const float x = origin - slant + sub_kern;
+            right = std::max(right, x + below->width + below->italic);
+            out.take(std::move(*below), x, down);
         }
         out.width = right + after;
         out.italic = 0;
@@ -446,32 +479,50 @@ private:
     }
 
     Box assemble(const GlyphAssembly& assembly, float target, bool vertical, NodeId node, Mode mode) {
-        const float overlap = units(math_.min_connector_overlap(), mode);
-        // The parts with each extender repeated `times`, until they reach the target at the least overlap.
+        // XeTeX's (build_opentype_assembly): each joint overlaps as far as its connectors allow (the shorter of the
+        // two), and may give back down to the face's MinConnectorOverlap (or less, where the connectors are
+        // shorter); the extenders repeat until that loosest form reaches the target, then the joints give back in
+        // proportion to what each can, until it does.
+        const std::int32_t least = math_.min_connector_overlap();
         const auto sequence = [&](std::size_t times) {
             std::vector<GlyphPart> parts;
             for (const auto& part : assembly.parts)
                 for (std::size_t copy = 0; copy < (part.extender ? times : 1); ++copy) parts.push_back(part);
             return parts;
         };
-        const auto reach = [&](const std::vector<GlyphPart>& parts, float each) {
-            float sum = 0;
-            for (const auto& part : parts) sum += units(part.full_advance, mode);
-            return sum - each * static_cast<float>(parts.size() > 0 ? parts.size() - 1 : 0);
+        // Each joint's overlap at its most and at its least (the first part's is none), in font units.
+        const auto joints = [&](const std::vector<GlyphPart>& parts) {
+            std::vector<std::pair<std::int32_t, std::int32_t>> out(parts.size(), {0, 0});
+            for (std::size_t at = 1; at < parts.size(); ++at) {
+                const std::int32_t most = std::min(parts[at].start_connector, parts[at - 1].end_connector);
+                out[at] = {most, std::min(most, least)};
+            }
+            return out;
         };
+        const auto loosest = [&](const std::vector<GlyphPart>& parts) {
+            const auto overlaps = joints(parts);
+            float sum = 0;
+            for (std::size_t at = 0; at < parts.size(); ++at) sum += units(parts[at].full_advance - overlaps[at].second, mode);
+            return sum;
+        };
+        const bool repeats = std::ranges::any_of(assembly.parts, &GlyphPart::extender);
         std::size_t times = 0;
         auto parts = sequence(times);
-        while (reach(parts, overlap) < target && times < 64) parts = sequence(++times);
-        // Then the overlap as large as the connectors allow, so it comes to the target and no further.
-        float most = std::numeric_limits<float>::max();
-        for (std::size_t at = 0; at + 1 < parts.size(); ++at)
-            most = std::min(most, units(std::min(parts[at].end_connector, parts[at + 1].start_connector), mode));
-        float each = overlap;
-        if (parts.size() > 1) each = std::clamp((reach(parts, 0) - target) / static_cast<float>(parts.size() - 1), overlap, std::max(overlap, most));
+        while (repeats && loosest(parts) < target && times < 64) parts = sequence(++times);
+        const auto overlaps = joints(parts);
+        float natural = 0, give = 0;
+        for (std::size_t at = 0; at < parts.size(); ++at) {
+            natural += units(parts[at].full_advance - overlaps[at].first, mode);
+            give += units(overlaps[at].first - overlaps[at].second, mode);
+        }
+        const float stretch = give > 0 && target > natural ? std::min(target - natural, give) / give : 0.0f;
         Box out;
         float along = 0;
         float thickest = 0;
-        for (const auto& part : parts) {
+        for (std::size_t at = 0; at < parts.size(); ++at) {
+            const GlyphPart& part = parts[at];
+            const auto [most, fewest] = overlaps[at];
+            along -= units(most, mode) - stretch * units(most - fewest, mode);
             const GlyphBox ink = face_.box(part.glyph);
             if (vertical) {
                 // Bottom to top: each part's baseline `along` up from the bottom.
@@ -482,9 +533,8 @@ private:
                 out.ascent = std::max(out.ascent, units(ink.top, mode));
                 out.descent = std::max(out.descent, -units(ink.bottom, mode));
             }
-            along += units(part.full_advance, mode) - each;
+            along += units(part.full_advance, mode);
         }
-        along += each;
         if (vertical) {
             out.width = thickest;
             out.ascent = along;  // from the bottom of the first part; moved onto the axis by its user
@@ -635,7 +685,7 @@ private:
         }
         if (!(one.limits && mode.style == Style::display) || (!below && !above)) {
             if (!below && !above) return base;
-            return attach(std::move(base), std::move(below), std::move(above), mode, slant);
+            return attach(std::move(base), std::move(below), std::move(above), mode, slant, false);
         }
         // Limits above and below, centred, the italic correction shared between them (TeXbook rule 13a).
         const float delta = slant;
@@ -976,6 +1026,46 @@ private:
         return made;
     }
 
+    // An extensible arrow as amsmath's fill draws it: its left end, a leader of the shaft (the relation's bar, − or
+    // =), its right end.
+    struct ArrowEnds {
+        char32_t left, shaft, right;
+    };
+    static std::optional<ArrowEnds> arrow_ends(char32_t arrow) noexcept {
+        switch (arrow) {
+            case U'→': return ArrowEnds{U'−', U'−', U'→'};
+            case U'←': return ArrowEnds{U'←', U'−', U'−'};
+            case U'↔': return ArrowEnds{U'←', U'−', U'→'};
+            case U'⇒': return ArrowEnds{U'=', U'=', U'⇒'};
+            case U'⇐': return ArrowEnds{U'⇐', U'=', U'='};
+            case U'⇔': return ArrowEnds{U'⇐', U'=', U'⇒'};
+            default: return std::nullopt;
+        }
+    }
+    // The fill `width` wide: the ends at either side and copies of the shaft between them, each overlapping the next.
+    std::expected<Box, LayoutError> arrow_fill(const ArrowEnds& ends, float width, const Node& one, Mode mode) {
+        auto left = glyph_of(ends.left, one), shaft = glyph_of(ends.shaft, one), right = glyph_of(ends.right, one);
+        if (!left) return std::unexpected(left.error());
+        if (!shaft) return std::unexpected(shaft.error());
+        if (!right) return std::unexpected(right.error());
+        Box out;
+        out.width = width;
+        const auto place = [&](std::uint32_t glyph, float across) {
+            Box one_glyph = glyph_box(glyph, one.id, mode);
+            out.ascent = std::max(out.ascent, one_glyph.ascent);
+            out.descent = std::max(out.descent, one_glyph.descent);
+            out.take(std::move(one_glyph), across, 0);
+        };
+        const float left_width = glyph_box(*left, one.id, mode).width, shaft_width = glyph_box(*shaft, one.id, mode).width,
+                    right_width = glyph_box(*right, one.id, mode).width;
+        place(*left, 0);
+        // The shaft from where the left end stops to where the right one starts, a copy each 4 mu short of its width.
+        const float from = left_width - shaft_width, to = width - right_width, stride = std::max(shaft_width - 4.0f / 18 * em(mode), shaft_width / 2);
+        for (float across = from + stride; across < to; across += stride) place(*shaft, std::min(across, to));
+        place(*right, width - right_width);
+        return out;
+    }
+
     // A stack: a body with a mark stretched over or under it (\overbrace, \overrightarrow, \underline), labels over
     // and under (\overset, a brace's limits, \xrightarrow's), or an arrow alone stretched across its labels.
     std::expected<Box, LayoutError> stack(const Node& one, Mode mode) {
@@ -1000,10 +1090,23 @@ private:
             // labels' style (5 and 9 each side), its labels as limits.
             auto glyph = glyph_of(base_mark, one);
             if (!glyph) return std::unexpected(glyph.error());
-            const float natural = glyph_box(*glyph, one.id, mode).width;
+            // amsmath's fill (\arrowfill@): its two ends 7 mu into a leader of the shaft between them, so as wide as
+            // both ends less 14 mu; a glyph's own width where it is no such fill.
+            const auto ends = arrow_ends(base_mark);
+            float natural = glyph_box(*glyph, one.id, mode).width;
+            if (ends) {
+                auto left = glyph_of(ends->left, one), right = glyph_of(ends->right, one);
+                if (!left) return std::unexpected(left.error());
+                if (!right) return std::unexpected(right.error());
+                natural = glyph_box(*left, one.id, mode).width + glyph_box(*right, one.id, mode).width - 14.0f / 18 * em(mode);
+            }
             const float padding = 14.0f / 18 * em(superscript_of(mode));
             const float target = std::max({natural, width_of(over) + padding, width_of(under) + padding});
             auto made = mark(base_mark, target, one, mode);
+            if (!made) return made;
+            // The face's assembly cannot come to the width (STIX Two Math's arrowhead has no connector to overlap):
+            // the fill itself, as amsmath draws it.
+            if (ends && made->width > target + 1e-4f * em(mode)) made = arrow_fill(*ends, target, one, mode);
             if (!made) return made;
             middle = std::move(*made);
         } else {
@@ -1014,25 +1117,30 @@ private:
             if (over_mark != 0) {
                 auto made = mark(over_mark, body_width, one, mode);
                 if (!made) return made;
-                const float gap = length(MathConstant::overbar_vertical_gap, mode);
+                // A bar as TeX's \overline draws it (XeTeX's make_over): three rule thicknesses above the body, the
+                // rule, one more above; another mark the face's gap.
+                const float thick = length(MathConstant::overbar_rule_thickness, mode);
+                const float gap = over_mark == U'\u0305' ? 3 * thick : length(MathConstant::overbar_vertical_gap, mode);
                 const float bottom = -(middle.ascent + gap);  // where the mark's ink ends below, y down
                 const float mark_width = made->width, mark_descent = made->descent;
                 const float mark_top = -bottom + made->ascent + mark_descent;  // its ink's top, above the baseline
                 middle.take(std::move(*made), (body_width - mark_width) / 2, bottom - mark_descent);
                 middle.ascent = std::max(middle.ascent, mark_top);
-                if (over_mark == U'\u0305') middle.ascent += length(MathConstant::overbar_extra_ascender, mode);
+                if (over_mark == U'\u0305') middle.ascent += thick;
             }
             if (under_mark != 0) {
                 auto made = mark(under_mark, body_width, one, mode);
                 if (!made) return made;
                 const bool bar = under_mark == U'\u0332';
-                const float gap = length(bar ? MathConstant::underbar_vertical_gap : MathConstant::overbar_vertical_gap, mode);
+                // \underline as TeX's make_under: three rule thicknesses below, the rule, one more below.
+                const float thick = length(MathConstant::underbar_rule_thickness, mode);
+                const float gap = bar ? 3 * thick : length(MathConstant::overbar_vertical_gap, mode);
                 const float top = middle.descent + gap;  // the mark's ink top, below the baseline
                 const float mark_width = made->width;
                 const float mark_height = made->ascent + made->descent;
                 middle.take(std::move(*made), (body_width - mark_width) / 2, top + made->ascent);
                 middle.descent = std::max(middle.descent, top + mark_height);
-                if (bar) middle.descent += length(MathConstant::underbar_extra_descender, mode);
+                if (bar) middle.descent += thick;
             }
             middle.width = std::max(middle.width, body_width);
         }

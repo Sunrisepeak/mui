@@ -12,6 +12,8 @@ namespace mlibs::text::math {
 namespace {
 
 using tables::Font;
+using tables::class_of;
+using tables::italic;
 
 // A length's unit in ems, as KaTeX reads them: absolute units at 10 pt an em, an ex Latin Modern's x-height.
 constexpr std::array<std::pair<std::string_view, float>, 15> units{{
@@ -115,36 +117,6 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 27> builtin_
     {"colon", R"(\nobreak\mskip2mu\mathpunct{}\mathchoice{\mkern-3mu}{\mkern-3mu}{}{}{:}\mskip6mu\relax)"},
 }};
 
-// A letter as a formula sets it: math italic (h is ℎ, U+210E); Greek lower case too; digits and the rest as they are.
-char32_t italic(char32_t letter) {
-    if (letter == U'h') return U'ℎ';
-    if (letter >= U'a' && letter <= U'z') return U'\U0001D44E' + (letter - U'a');
-    if (letter >= U'A' && letter <= U'Z') return U'\U0001D434' + (letter - U'A');
-    if (letter >= U'α' && letter <= U'ω') return U'\U0001D6FC' + (letter - U'α');
-    switch (letter) {
-        case U'ϵ': return U'\U0001D716';
-        case U'ϑ': return U'\U0001D717';
-        case U'ϰ': return U'\U0001D718';
-        case U'ϕ': return U'\U0001D719';
-        case U'ϱ': return U'\U0001D71A';
-        case U'ϖ': return U'\U0001D71B';
-        case U'∂': return U'\U0001D715';
-        default: return letter;
-    }
-}
-
-AtomClass class_of(char32_t code) {
-    switch (code) {
-        case U'+': case U'-': case U'*': return AtomClass::bin;
-        case U'=': case U'<': case U'>': case U':': return AtomClass::rel;
-        case U'(': case U'[': return AtomClass::open;
-        case U')': case U']': return AtomClass::close;
-        case U',': case U';': return AtomClass::punct;
-        case U'/': case U'|': case U'.': case U'!': case U'?': return code == U'!' || code == U'?' ? AtomClass::close : AtomClass::ord;
-        default: return tables::class_of_code(code).value_or(AtomClass::ord);
-    }
-}
-
 // One UTF-8 character from `text` at `at` (advanced); a byte that starts none: U+FFFD.
 char32_t next_code(std::string_view text, std::size_t& at) {
     const auto byte = static_cast<unsigned char>(text[at]);
@@ -210,8 +182,7 @@ public:
         if (at_ < text_.size())
             return fail(at_, std::format("`{}` closes nothing", text_[at_]), "remove it, or open the group it closes with `{`");
         out_.root = tag_ && *tag_ != no_node ? tagged_root(*root) : *root;
-        compact();
-        number(out_.root, "");
+        out_.renumber();
         return std::move(out_);
     }
 
@@ -953,8 +924,9 @@ private:
         }
         const char32_t code = next_code(text_, at_);
         const std::uint32_t made = make(Kind::atom, begin);
-        // As TeX's math codes: a hyphen is the minus sign, an asterisk the asterisk operator; letters in the font.
-        char32_t shown = code == U'-' ? U'−' : code == U'*' ? U'∗' : code;
+        // As TeX's math codes under unicode-math: a hyphen is the minus sign, an asterisk the asterisk operator, a colon
+        // the ratio (\mathratio, U+2236: a relation's colon, STIX Two Math's wider than its text one); letters in the font.
+        char32_t shown = code == U'-' ? U'−' : code == U'*' ? U'∗' : code == U':' ? U'∶' : code;
         if (font_ == Font::normal) shown = italic(shown);
         else if (font_ != Font::upright) shown = tables::in_font(shown == code ? code : shown, font_);
         out_.nodes[made].text = std::u32string(1, shown);
@@ -2008,66 +1980,6 @@ private:
         return made;
     }
 
-    // The nodes in the tree's order, the root first and each node before its children, dropping those it took
-    // apart (a group of one).
-    void compact() {
-        std::vector<std::uint32_t> order, renamed(out_.nodes.size(), no_node);
-        std::vector<std::uint32_t> pending{out_.root};
-        while (!pending.empty()) {
-            const std::uint32_t index = pending.back();
-            pending.pop_back();
-            renamed[index] = static_cast<std::uint32_t>(order.size());
-            order.push_back(index);
-            const auto& children = out_.nodes[index].children;
-            for (auto child = children.rbegin(); child != children.rend(); ++child)
-                if (*child != no_node) pending.push_back(*child);
-        }
-        std::vector<Node> nodes;
-        nodes.reserve(order.size());
-        for (const auto index : order) {
-            nodes.push_back(std::move(out_.nodes[index]));
-            for (auto& child : nodes.back().children)
-                if (child != no_node) child = renamed[child];
-        }
-        out_.nodes = std::move(nodes);
-        out_.root = 0;
-    }
-
-    // Each node's address and id, from the root down; parents too.
-    void number(std::uint32_t index, std::string address) {
-        Node& node = out_.nodes[index];
-        node.address = address;
-        node.id = mlibs::hash::fnv1a32(address);
-        const auto child = [&](std::size_t at, std::string role) {
-            const std::uint32_t child_index = out_.nodes[index].children[at];
-            if (child_index == no_node) return;
-            out_.nodes[child_index].parent = index;
-            number(child_index, address.empty() ? role : address + "." + role);
-        };
-        const Kind kind = node.kind;
-        const std::size_t count = node.children.size();
-        const std::size_t columns = std::max<std::size_t>(node.columns, 1);
-        const std::size_t cells = kind == Kind::matrix && node.table.tagged ? count / (columns + 1) * columns : count;
-        for (std::size_t at = 0; at < count; ++at) {
-            switch (kind) {
-                case Kind::row: child(at, std::to_string(at)); break;
-                case Kind::fraction: child(at, at == 0 ? "num" : "den"); break;
-                case Kind::scripts: child(at, at == 0 ? "base" : at == 1 ? "sub" : "sup"); break;
-                case Kind::radical: child(at, at == 0 ? "body" : "index"); break;
-                case Kind::operator_: child(at, at == 0 ? "sub" : at == 1 ? "sup" : "name"); break;
-                case Kind::fenced: child(at, at == 0 ? std::string("body") : std::format("part.{}", at)); break;
-                case Kind::group: case Kind::enclose: case Kind::adjust: child(at, "body"); break;
-                case Kind::stack: child(at, at == 0 ? "body" : at == 1 ? "over" : "under"); break;
-                case Kind::choice: child(at, at == 0 ? "display" : at == 1 ? "text" : at == 2 ? "script" : "scriptscript"); break;
-                case Kind::accent: child(at, "base"); break;
-                case Kind::matrix:
-                    child(at, at < cells ? std::format("cell.{}.{}", at / columns, at % columns) : std::format("tag.{}", at - cells));
-                    break;
-                default: break;
-            }
-        }
-    }
-
     std::string_view source_;                // the formula as given
     std::string      buffer_;                 // the formula with the macros read so far expanded
     std::string_view text_;                   // buffer_
@@ -2084,7 +1996,72 @@ private:
     int              in_text_ = 0;            // math inside text: `$` ends a row
 };
 
+// The nodes in the tree's order, the root first and each node before its children, dropping those it took
+// apart (a group of one).
+void compact(Formula& formula) {
+    std::vector<std::uint32_t> order, renamed(formula.nodes.size(), no_node);
+    std::vector<std::uint32_t> pending{formula.root};
+    while (!pending.empty()) {
+        const std::uint32_t index = pending.back();
+        pending.pop_back();
+        renamed[index] = static_cast<std::uint32_t>(order.size());
+        order.push_back(index);
+        const auto& children = formula.nodes[index].children;
+        for (auto child = children.rbegin(); child != children.rend(); ++child)
+            if (*child != no_node) pending.push_back(*child);
+    }
+    std::vector<Node> nodes;
+    nodes.reserve(order.size());
+    for (const auto index : order) {
+        nodes.push_back(std::move(formula.nodes[index]));
+        for (auto& child : nodes.back().children)
+            if (child != no_node) child = renamed[child];
+    }
+    formula.nodes = std::move(nodes);
+    formula.root = 0;
+}
+
+// Each node's address and id, from the root down; parents too.
+void number(Formula& formula, std::uint32_t index, std::string address) {
+    Node& node = formula.nodes[index];
+    node.address = address;
+    node.id = mlibs::hash::fnv1a32(address);
+    const auto child = [&](std::size_t at, std::string role) {
+        const std::uint32_t child_index = formula.nodes[index].children[at];
+        if (child_index == no_node) return;
+        formula.nodes[child_index].parent = index;
+        number(formula, child_index, address.empty() ? role : address + "." + role);
+    };
+    const Kind kind = node.kind;
+    const std::size_t count = node.children.size();
+    const std::size_t columns = std::max<std::size_t>(node.columns, 1);
+    const std::size_t cells = kind == Kind::matrix && node.table.tagged ? count / (columns + 1) * columns : count;
+    for (std::size_t at = 0; at < count; ++at) {
+        switch (kind) {
+            case Kind::row: child(at, std::to_string(at)); break;
+            case Kind::fraction: child(at, at == 0 ? "num" : "den"); break;
+            case Kind::scripts: child(at, at == 0 ? "base" : at == 1 ? "sub" : "sup"); break;
+            case Kind::radical: child(at, at == 0 ? "body" : "index"); break;
+            case Kind::operator_: child(at, at == 0 ? "sub" : at == 1 ? "sup" : "name"); break;
+            case Kind::fenced: child(at, at == 0 ? std::string("body") : std::format("part.{}", at)); break;
+            case Kind::group: case Kind::enclose: case Kind::adjust: child(at, "body"); break;
+            case Kind::stack: child(at, at == 0 ? "body" : at == 1 ? "over" : "under"); break;
+            case Kind::choice: child(at, at == 0 ? "display" : at == 1 ? "text" : at == 2 ? "script" : "scriptscript"); break;
+            case Kind::accent: child(at, "base"); break;
+            case Kind::matrix:
+                child(at, at < cells ? std::format("cell.{}.{}", at / columns, at % columns) : std::format("tag.{}", at - cells));
+                break;
+            default: break;
+        }
+    }
+}
+
 }  // namespace
+
+void Formula::renumber() {
+    compact(*this);
+    number(*this, root, "");
+}
 
 const Node* Formula::find(std::string_view address) const noexcept {
     const auto found = std::ranges::find(nodes, address, &Node::address);

@@ -341,4 +341,34 @@ char32_t in_font(char32_t code, Font font) noexcept {
     return code;
 }
 
+// A letter as a formula sets it: math italic (h is ℎ, U+210E); Greek lower case too; digits and the rest as they are.
+char32_t italic(char32_t letter) noexcept {
+    if (letter == U'h') return U'ℎ';
+    if (letter >= U'a' && letter <= U'z') return U'\U0001D44E' + (letter - U'a');
+    if (letter >= U'A' && letter <= U'Z') return U'\U0001D434' + (letter - U'A');
+    if (letter >= U'α' && letter <= U'ω') return U'\U0001D6FC' + (letter - U'α');
+    switch (letter) {
+        case U'ϵ': return U'\U0001D716';
+        case U'ϑ': return U'\U0001D717';
+        case U'ϰ': return U'\U0001D718';
+        case U'ϕ': return U'\U0001D719';
+        case U'ϱ': return U'\U0001D71A';
+        case U'ϖ': return U'\U0001D71B';
+        case U'∂': return U'\U0001D715';
+        default: return letter;
+    }
+}
+
+AtomClass class_of(char32_t code) noexcept {
+    switch (code) {
+        case U'+': case U'-': case U'*': return AtomClass::bin;
+        case U'=': case U'<': case U'>': case U':': return AtomClass::rel;
+        case U'(': case U'[': return AtomClass::open;
+        case U')': case U']': return AtomClass::close;
+        case U',': case U';': return AtomClass::punct;
+        case U'/': case U'|': case U'.': case U'!': case U'?': return code == U'!' || code == U'?' ? AtomClass::close : AtomClass::ord;
+        default: return tables::class_of_code(code).value_or(AtomClass::ord);
+    }
+}
+
 }  // namespace mlibs::text::math::tables

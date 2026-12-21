@@ -115,6 +115,9 @@ struct Formula {
     std::string       source;
     [[nodiscard]] const Node* find(std::string_view address) const noexcept;
     [[nodiscard]] const Node* by_id(NodeId id) const noexcept;
+    // After the tree is built or edited by hand (children set, nodes added): the nodes in the tree's order (the root
+    // first, each node before its children, a node no longer in the tree dropped), each one's address, id and parent.
+    void renumber();
 };
 
 // Where reading the LaTeX stopped and why: the byte, what was wrong, the way out.
@@ -218,5 +221,7 @@ const Accent*   accent(std::string_view name) noexcept;
 std::optional<char32_t> text_accent(std::string_view name) noexcept;
 std::optional<std::uint32_t> colour(std::string_view name) noexcept;  // RGBA
 char32_t        in_font(char32_t code, Font font) noexcept;
+char32_t        italic(char32_t letter) noexcept;  // a letter as TeX sets it in math: its math italic form (h: ℎ)
+AtomClass       class_of(char32_t code) noexcept;  // a character's class as TeX's math codes give it
 
 }  // namespace mlibs::text::math::tables

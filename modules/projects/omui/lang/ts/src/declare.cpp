@@ -64,7 +64,7 @@ std::string contract_type(std::string_view type, const std::vector<std::string>&
     }
     if (type == "bool") return "boolean";
     if (type == "i32" || type == "i64" || type == "u32" || type == "f32" || type == "f64") return "number";
-    if (type == "string" || type == "color") return "string";
+    if (type == "string" || type == "color" || type == "path") return "string";
     if (type == "list<string>") return "string[]";
     if (type == "enum") {
         std::string out;

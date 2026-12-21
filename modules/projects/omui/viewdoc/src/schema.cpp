@@ -42,6 +42,7 @@ Value constant_of(const spec::PropInfo& p) {
         case spec::PropType::f64: return typed("number");
         case spec::PropType::string: return typed("string");
         case spec::PropType::color: return typed("string").set("description", "a theme colour token or #rrggbb[aa]");
+        case spec::PropType::path: return typed("string").set("description", "a shape's outline as SVG path data");
         case spec::PropType::choice: return object().set("enum", strings(p.values));
         case spec::PropType::string_list: return typed("array").set("items", typed("string"));
         case spec::PropType::any: return object();
@@ -205,7 +206,7 @@ Value defs(bool with_document_components) {
     d.set("signals", typed("object").set("additionalProperties",
                                          closed(object().set("type", signal_types).set("value", object()).set("doc", typed("string")))));
     d.set("models", typed("object").set("additionalProperties", object().set("anyOf", list({typed("string"), closed(object().set("type", typed("string")))}))));
-    Value prop_types = object().set("enum", list({"any", "bool", "color", "enum", "f64", "i32", "i64", "list<string>", "string"}));
+    Value prop_types = object().set("enum", list({"any", "bool", "color", "enum", "f64", "i32", "i64", "list<string>", "path", "string"}));
     d.set("interface",
           closed(object()
                      .set("role", typed("string"))

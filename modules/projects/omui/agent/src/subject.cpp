@@ -92,6 +92,7 @@ meng::agent::ValueType value_type_of(spec::PropType type) noexcept {
         case spec::PropType::f64: return meng::agent::ValueType::number;
         case spec::PropType::string:
         case spec::PropType::color: return meng::agent::ValueType::text;
+        case spec::PropType::path: return meng::agent::ValueType::path;
         case spec::PropType::choice: return meng::agent::ValueType::choice;
         case spec::PropType::string_list: return meng::agent::ValueType::list;
         case spec::PropType::any: return meng::agent::ValueType::json;
@@ -121,6 +122,9 @@ std::expected<std::vector<meng::agent::DesignProperty>, std::string> InterfaceSu
     // What `set_value` sets, where the node takes it now (a disabled one does not).
     const bool settable = std::ranges::any_of(runtime_.actions(at), [](const spec::ActionDesc& action) { return action.name == "set_value"; });
     const std::string_view set = contract->prop("value") ? "value" : contract->prop("text") ? "text" : "";
+    // The designer linked (development mode): its verb, and where a script built this node.
+    const bool live = runtime_.verbs().find("design.set") != nullptr;
+    const std::string_view built = runtime_.built_at(at);
     std::vector<meng::agent::DesignProperty> out;
     for (const spec::PropInfo& prop : contract->props) {
         const Value now = runtime_.get(at, prop.name);
@@ -136,6 +140,11 @@ std::expected<std::vector<meng::agent::DesignProperty>, std::string> InterfaceSu
         }
         if (settable && prop.name == set)
             property.write = std::format(R"({{"op":"ui.act","node":{},"action":"set_value","args":{{"value":{{"$value":{{}}}}}}}})", meng::agent::json_text(runtime_.path(at)));
+        // Live Design (D-149): a node a script built takes any property through the designer's `design.set`, which
+        // edits the builder call in the source and runs it again — the TypeScript stays the one source.
+        else if (live && !built.empty())
+            property.write = std::format(R"({{"op":"ui.invoke","verb":"design.set","args":{{"node":{},"props":{{{}:{{"$value":{{}}}}}}}}}})", meng::agent::json_text(runtime_.path(at)),
+                                         meng::agent::json_text(prop.name));
         out.push_back(std::move(property));
     }
     return out;

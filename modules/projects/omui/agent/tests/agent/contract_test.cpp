@@ -194,6 +194,44 @@ static UTest cases{"agent.interface-subject", [] {
         expect(logged.error().empty() && logged.data().dump().contains("ui.act") && logged.data().dump().contains("main/dark")) << logged.data().dump();
     };
 
+    "a shape's outline is a `path` property; in Live Design every property of a script's node is written through `design.set` (ED9)"_test = [] {
+        register_base_components();
+        Shown shown;
+        // The designer linked: its verb (here one that records what it is asked), and a node a script built.
+        Value asked;
+        (void)shown.rt.verbs().add({"design.set", "Set properties of a node by editing its builder call", Effect::reversible, "", {{"node", "string"}, {"props", "any"}}},
+                                   [&asked](const Value& args) -> VerbResult {
+                                       asked = args;
+                                       return Value{};
+                                   });
+        Element mark = path({.id = "mark", .d = std::string("M0 0 L10 0 L10 10 Z"), .label = "The mark"});
+        mark.built_at = "page.ts:4:3";
+        shown.rt.mount("drawing", column({}, {std::move(mark)}));
+        (void)shown.rt.frame({seconds(0), {}});
+        meng::agent::SubjectSession session({&shown});
+        const Answered props = ask(session, R"({"op":"props","subject":"ui","at":"drawing/mark"})");
+        std::string write;
+        for (const auto& property : props.data()["properties"].items())
+            if (property["name"].text() == "d") {
+                expect(property["type"].text() == "path" && property["value"].text() == "M0 0 L10 0 L10 10 Z") << property.dump();
+                write = property["write"].dump();
+            }
+        expect(fatal(write.contains("design.set"))) << "the outline is written through the designer: " << write;
+        const auto filled = meng::agent::fill(write, {.value = R"("M0 0 L20 0 L20 20 Z")"});
+        expect(fatal(filled.has_value()));
+        const Answered set = ask(session, *filled);
+        expect(set.error().empty()) << set.error();
+        expect(asked.get("node") && asked.get("node")->as_string() == "drawing/mark" && asked.get("props") && asked.get("props")->get("d") &&
+               asked.get("props")->get("d")->as_string() == "M0 0 L20 0 L20 20 Z")
+            << asked.json();
+        // A node built in C++ has no source to edit: its outline is read only.
+        shown.rt.mount("fixed", column({}, {path({.id = "mark", .d = std::string("M0 0 L1 0 Z")})}));
+        (void)shown.rt.frame({seconds(0), {}});
+        const Answered fixed = ask(session, R"({"op":"props","subject":"ui","at":"fixed/mark"})");
+        for (const auto& property : fixed.data()["properties"].items())
+            if (property["name"].text() == "d") expect(property["write"].is_null() || !property["write"]) << property.dump();
+    };
+
     "found in a kernel session: who is here, then the protocol's own operations by their catalog names, answered in its own records"_test = [] {
         register_base_components();
         Shown shown;

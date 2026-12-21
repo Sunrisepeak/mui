@@ -622,6 +622,7 @@ spec::PropType prop_type(std::string_view t) {
     if (t == "f64") return spec::PropType::f64;
     if (t == "string") return spec::PropType::string;
     if (t == "color") return spec::PropType::color;
+    if (t == "path") return spec::PropType::path;
     if (t == "enum") return spec::PropType::choice;
     if (t == "list<string>") return spec::PropType::string_list;
     return spec::PropType::any;

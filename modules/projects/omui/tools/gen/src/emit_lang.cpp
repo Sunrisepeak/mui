@@ -15,7 +15,7 @@ std::string json_type(const std::string& type) {
     if (type == "bool") return "\"boolean\"";
     if (type == "i32" || type == "i64") return "\"integer\"";
     if (type == "f64") return "\"number\"";
-    if (type == "string" || type == "color" || type == "enum") return "\"string\"";
+    if (type == "string" || type == "color" || type == "path" || type == "enum") return "\"string\"";
     if (type == "list<string>") return "\"array\"";
     return "[\"null\", \"boolean\", \"number\", \"string\", \"array\", \"object\"]";
 }

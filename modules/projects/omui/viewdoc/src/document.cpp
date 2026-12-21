@@ -14,7 +14,7 @@ namespace {
 using Level = Diagnostic::Level;
 
 constexpr std::array<std::string_view, 7> signal_types{"any", "bool", "double", "int", "list", "map", "string"};
-constexpr std::array<std::string_view, 9> prop_types{"any", "bool", "color", "enum", "f64", "i32", "i64", "list<string>", "string"};
+constexpr std::array<std::string_view, 10> prop_types{"any", "bool", "color", "enum", "f64", "i32", "i64", "list<string>", "path", "string"};
 // CEL's reserved words and the names the document gives itself.
 constexpr std::array<std::string_view, 8> reserved{"event", "false", "has", "in", "null", "true", "select", "omui"};
 
@@ -97,6 +97,7 @@ bool fits(const spec::PropInfo& p, const Value& v) {
         case spec::PropType::f64: return v.is_number();
         case spec::PropType::string: return v.type() == T::text;
         case spec::PropType::color: return v.type() == T::text;
+        case spec::PropType::path: return v.type() == T::text;
         case spec::PropType::choice:
             return v.type() == T::text && (p.values.empty() || std::ranges::find(p.values, v.as_string()) != p.values.end());
         case spec::PropType::string_list:

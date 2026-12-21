@@ -55,7 +55,7 @@ std::string arg_type(std::string_view t) {
     if (t == "i32") return "std::int32_t";
     if (t == "i64") return "std::int64_t";
     if (t == "f64") return "double";
-    if (t == "string" || t == "color") return "std::string";
+    if (t == "string" || t == "color" || t == "path") return "std::string";
     if (t == "list<string>") return "std::vector<std::string>";
     return "Value";
 }
@@ -103,7 +103,7 @@ std::string default_of(const Contract& c, const Prop& p) {
 // The default as the fallback of a Value read (a string_view literal for strings).
 std::string fallback_of(const Contract& c, const Prop& p) {
     const std::string d = default_of(c, p);
-    if (p.type == "string" || p.type == "color") return d == "{}" ? std::string("std::string_view{}") : d;
+    if (p.type == "string" || p.type == "color" || p.type == "path") return d == "{}" ? std::string("std::string_view{}") : d;
     if (p.type == "list<string>") return d;
     return d;
 }

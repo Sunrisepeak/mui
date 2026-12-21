@@ -212,7 +212,7 @@ bool valid_identifier(std::string_view name) {
     return std::ranges::all_of(name, [](char c) { return std::islower(static_cast<unsigned char>(c)) || std::isdigit(static_cast<unsigned char>(c)) || c == '_'; });
 }
 
-constexpr std::array<std::string_view, 9> prop_types{"bool", "i32", "i64", "f64", "string", "color", "enum", "list<string>", "any"};
+constexpr std::array<std::string_view, 10> prop_types{"bool", "i32", "i64", "f64", "string", "color", "path", "enum", "list<string>", "any"};
 constexpr std::array<std::string_view, 9> arg_types{"bool", "i32", "i64", "f64", "string", "point", "rect", "size", "any"};
 
 // An argument's type: one of the vocabulary, or alternatives such as
@@ -611,7 +611,7 @@ std::vector<Contract> read_contracts(const std::filesystem::path& file, const Re
                             else if constexpr (std::same_as<V, double>) return p.type == "f64" || p.type == "any";
                             else if constexpr (std::same_as<V, std::string>) {
                                 if (p.type == "enum") return std::ranges::find(p.values, v) != p.values.end();
-                                return p.type == "string" || p.type == "color" || p.type == "any";
+                                return p.type == "string" || p.type == "color" || p.type == "path" || p.type == "any";
                             } else if constexpr (std::same_as<V, std::vector<std::string>>) return p.type == "list<string>" || p.type == "any";
                             else return true;
                         },

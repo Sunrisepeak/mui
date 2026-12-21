@@ -11,7 +11,7 @@ export default defineContract({
     spec: "0.1",
     doc: "A vector shape from SVG path data, stroked or filled in the theme's colours, scaled into its box with its ratio kept.",
     props: {
-      d: { type: "string", default: "", doc: "SVG path data: M L H V C S Q T A Z, absolute or relative." },
+      d: { type: "path", default: "", doc: "SVG path data: M L H V C S Q T A Z, absolute or relative." },
       view_box: { type: "string", default: "0 0 100 100", doc: "The data's box (x y width height), scaled into the node's, its ratio kept." },
       stroke: { type: "string", default: "", doc: "The stroke's colour: a theme token (accent, text) or #rrggbb; empty: none." },
       stroke_width: { type: "f64", default: 2, doc: "The stroke's width, in the data's units." },

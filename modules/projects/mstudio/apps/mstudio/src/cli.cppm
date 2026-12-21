@@ -19,8 +19,8 @@ export namespace mstudio::cli {
 int run(std::span<const std::string> argv, std::ostream& out, std::ostream& err);
 
 // The built-in plugins a project's workbench holds (open.cpp), each made over a project's directory: hanim's documents,
-// timelines and machines (`hanim.documents`), its worlds (`meng.world`), its material lab (`meng.matter.lab`), the
-// assets (`mstudio.assets`), the vector operations. What `plugin check` holds beside a plugin that requires one, over
+// timelines and machines (`hanim.documents`), its canvas behaviours (`omui.behaviors`), its worlds (`meng.world`), its
+// material lab (`meng.matter.lab`), the assets (`mstudio.assets`), the vector operations. What `plugin check` holds beside a plugin that requires one, over
 // the plugin's fixtures.
 [[nodiscard]] std::vector<plugin::cts::Provided> project_plugins();
 

@@ -1,7 +1,9 @@
-// machine.designer: the state machine designer (plan 2026-12-21 DS2) — a machine's states and transitions drawn as a
-// graph (omui.ui.graph's `graph_editor`), what is active at the area's moment of its trial, the inputs and what each
-// layer plays then. Every edit is the machine's own request (hanim's `machine` subject). `mstudio plugin check` runs
-// it through Meng Studio's suite (mstudio.plugin.cts), hanim's documents beside it over `fixtures/` (the example button).
+// machine.designer: the state machine designer (plan 2026-12-21 DS2, CV1.9) — a statechart's states and transitions
+// drawn as a graph (omui.ui.graph's `graph_editor`): an animation state machine (hanim's `machine` subject), with what is
+// active at the area's moment of its trial, the inputs and what each layer plays then; or a canvas's behaviour (omui's
+// `behavior`), with its variables and what it does without leaving a state. Every edit is the subject's own request.
+// `mstudio plugin check` runs it through Meng Studio's suite (mstudio.plugin.cts), the project's documents beside it over
+// `fixtures/` (the example button, a card carried on a canvas).
 import { definePlugin } from "mstudio/define";
 
 export default definePlugin({
@@ -12,9 +14,9 @@ export default definePlugin({
   base: "workbench@1",
   catalogs: ["machine.designer.ops.xdef.ts"],
   entry: "main.ts",
-  contributes: { editors: [{ id: "machine-designer", opens: ["machine"], view: "ui/machine-designer.view.xdef.ts" }] },
-  activation: { kinds: ["machine"], operations: ["machine.designer.*"] },
-  requires: ["hanim.documents@^0.1"],  // its subject `machine`, which every edit is a request of
+  contributes: { editors: [{ id: "machine-designer", opens: ["machine", "behavior"], view: "ui/machine-designer.view.xdef.ts" }] },
+  activation: { kinds: ["machine", "behavior"], operations: ["machine.designer.*"] },
+  requires: ["hanim.documents@^0.1", "omui.behaviors@^0.1"],  // their subjects `machine` and `behavior`, which every edit is a request of
   effects: ["read", "reversible"],
   budget: { time: "50ms", memory: "8MB" },
   author: "agent:claude",

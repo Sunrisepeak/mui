@@ -3,7 +3,8 @@
 // marked, each transition with what takes it and its fade), its inputs and what plays; a transition taken out in the
 // graph is the machine's own edit and the trial's frame after it changes, the person's undo taking it back; a state
 // moved is its `at`, the others fixed where they are drawn; the input panel writes into the trial at the moment; and
-// `mstudio plugin check` passes on it.
+// `mstudio plugin check` passes on it. A canvas's behaviour is drawn and edited the same way (CV1.9): an edge taken out,
+// a transition's operations changed by an agent, and the canvas that runs it goes on by the changed file.
 import std;
 import mcpplibs.mtest;
 import mcpplibs.os;
@@ -11,6 +12,9 @@ import meng.agent;
 import mlibs.json;
 import openas;
 import omui.host.headless;
+import omui.ui.canvas;
+import omui.ui.canvas.kit;
+import omui.ui.canvas.design;
 import mstudio.editors;
 import mstudio.cli;
 import hanim.machine.tool;
@@ -55,6 +59,9 @@ constexpr std::string_view button = R"({"$format": "machine@1", "machine": {
   "length": 3
 }})";
 
+// A canvas's behaviour: a card is held by a press, carried by the pointer and let go (the plugin's fixture).
+std::string note() { return mcpplibs::os::fs::read(plugin_source / "fixtures" / "note.behavior.xdef.ts").value_or(""); }
+
 struct Reply {
     std::string data, code, text;
     bool done = false;
@@ -79,9 +86,10 @@ Reply ask(agent::Session& session, std::string_view line) {
 
 std::string read(const std::filesystem::path& file) { return mcpplibs::os::fs::read(file).value_or(""); }
 
-// A project with the button's machine, and the designer copied beside it (its files, not its history).
+// A project with the button's machine and the note's behaviour, and the designer copied beside it (its files, not its
+// history).
 struct Project {
-    std::filesystem::path root, plugin, machine;
+    std::filesystem::path root, plugin, machine, behavior;
     explicit Project(std::string_view name) {
         root = std::filesystem::temp_directory_path() / "mstudio-machine-designer" / std::string(name);
         std::error_code error;
@@ -93,17 +101,20 @@ struct Project {
                 std::filesystem::copy(entry.path(), plugin / entry.path().filename(), std::filesystem::copy_options::recursive, error);
         machine = root / "button.machine.xdef.json";
         (void)mcpplibs::os::fs::write_atomic(machine, button);
+        behavior = root / "note.behavior.xdef.ts";
+        (void)mcpplibs::os::fs::write_atomic(behavior, note());
     }
 };
 
-// hanim's documents as the designer requires them (`hanim.documents`): here the machines alone, lent by the window.
+// The project's documents as the designer requires them (`hanim.documents`: here the machines alone; `omui.behaviors`),
+// lent by the window.
 struct Lent final : mstudio::Plugin {
     agent::Subject* subject = nullptr;
     std::vector<agent::Subject*> subjects() override { return {subject}; }
 };
-mstudio::Manifest documents_manifest() {
+mstudio::Manifest documents_manifest(std::string_view name) {
     mstudio::Manifest manifest;
-    manifest.name = "hanim.documents";
+    manifest.name = std::string(name);
     manifest.version = {0, 1, 0};
     manifest.role = mstudio::Role::domain;
     manifest.tier = mstudio::Tier::builtin;
@@ -112,8 +123,8 @@ mstudio::Manifest documents_manifest() {
     return manifest;
 }
 
-// The workbench's window over the project: hanim's machines designed, the designer in an area showing `button` at a
-// moment of its trial.
+// The workbench's window over the project: its machines and behaviours designed, the designer in an area showing one of
+// them (`button` at a moment of its trial).
 struct Window {
     std::vector<agent::Subject*> held;
     mstudio::PluginHost host{{.workbench_major = mstudio::workbench_major,
@@ -122,6 +133,7 @@ struct Window {
                               .told = {},
                               .author_cap = {}}};
     hanim::machine::tool::Machines machines;
+    omui::world::design::Behaviors behaviors;
     std::unique_ptr<mstudio::Workbench> workbench;
     std::unique_ptr<editors::Studio> studio;
     omui::Headless headless{[] {
@@ -130,19 +142,21 @@ struct Window {
         return options;
     }()};
 
-    Window(const Project& project, double moment) : machines(project.root) {
-        host.add_builtin(documents_manifest(), [this](const mstudio::Manifest&) {
-            auto made = std::make_unique<Lent>();
-            made->subject = &machines;
-            return made;
-        });
-        expect(fatal(host.enable("hanim.documents").has_value()));
+    Window(const Project& project, double moment, std::string_view of = "button") : machines(project.root), behaviors(project.root) {
+        for (const auto& [name, subject] : {std::pair<std::string_view, agent::Subject*>{"hanim.documents", &machines}, {"omui.behaviors", &behaviors}}) {
+            host.add_builtin(documents_manifest(name), [subject](const mstudio::Manifest&) {
+                auto made = std::make_unique<Lent>();
+                made->subject = subject;
+                return made;
+            });
+            expect(fatal(host.enable(name).has_value()));
+        }
         const auto name = host.discover_plugin(project.plugin);
         expect(fatal(name.has_value())) << (name ? "" : mstudio::to_text(name.error()));
         mstudio::Layout layout;
         mstudio::LayoutNode area;
         area.kind = mstudio::LayoutNode::Kind::area;
-        area.area = mstudio::Area{.id = "designer", .editor = "machine-designer", .of = "button", .state = std::format(R"({{"time":{}}})", moment)};
+        area.area = mstudio::Area{.id = "designer", .editor = "machine-designer", .of = std::string(of), .state = std::format(R"({{"time":{}}})", moment)};
         layout.home = "designer";
         layout.windows.push_back({.id = "main", .title = "Meng Studio", .root = std::move(area)});
         workbench = std::make_unique<mstudio::Workbench>(std::move(layout), host);
@@ -151,7 +165,7 @@ struct Window {
         expect(fatal(host.find(*name)->state == mstudio::PluginState::active)) << "an area that opens a machine activates it once it is enabled";
         held = {workbench.get()};
         std::ranges::copy(host.subjects(), std::back_inserter(held));  // the machines among them, through the lent plugin
-        studio = std::make_unique<editors::Studio>(*workbench, std::vector<agent::Subject*>{&machines});
+        studio = std::make_unique<editors::Studio>(*workbench, std::vector<agent::Subject*>{&machines, &behaviors});
         editors::attach(*studio, headless.runtime());
         headless.mount("main", editors::window(*studio));
         headless.settle();
@@ -285,10 +299,60 @@ static UTest cases{"mstudio.machine_designer", [] {
         expect(window.text("source0/playing").starts_with("glow (hover)")) << window.text("source0/playing");
         expect(fatal(window.click("input.press/write")));
         expect(window.text("source0/playing").starts_with("squash (pressed)")) << window.text("source0/playing");
-        expect(read(project.machine).contains(R"({"at":1,"fire":"press"})")) << read(project.machine);
+        expect(read(project.machine).contains(R"({ "at": 1, "fire": "press" })")) << read(project.machine);
         expect(window.studio->ask(R"({"op":"undo"})").done);
         window.headless.settle();
         expect(window.text("source0/playing").starts_with("glow (hover)")) << window.text("source0/playing");
+    };
+
+    "a canvas's behaviour: its states, transitions and variables drawn, what it does in a state listed; an edge taken out is the file's edit, its undo the bytes"_test = [] {
+        const Project project("behavior");
+        Window window(project, 0, "note/note");
+        expect(window.text("machine/header/title") == "note/note" && window.text("inputs.title") == "Variables" && window.text("sources.title") == "Without leaving")
+            << window.text("machine/header/title") << " — " << window.text("area.designer.missing");
+        auto graph = mlibs::json::Document::parse(window.graph(), "graph");
+        expect(fatal(graph.has_value())) << window.graph();
+        const auto nodes = graph->root()["nodes"].items(), edges = graph->root()["edges"].items();
+        expect(fatal(nodes.size() == 2u && edges.size() == 3u)) << window.graph();
+        expect(nodes[0]["id"].text() == "idle" && nodes[0]["kind"].text() == "initial" && nodes[1]["at"].dump() == "[260,40]") << window.graph();
+        expect(edges[0]["label"].text() == "on pointer_down when hit != null && !vars.locked" && edges[1]["label"].text() == "on pointer_up") << window.graph();
+        expect(window.text("input.locked/value") == "boolean" && window.text("input.locked/write") == "(none)") << window.text("input.locked/value");
+        expect(window.text("t1/playing") == "carrying on pointer_move: move(hit.node, delta.world)") << window.text("t1/playing");
+        expect(fatal(window.act("disconnect", omui::Value{}.set("edge", "t3"))));
+        expect(!read(project.behavior).contains("pointer_cancel") && read(project.behavior).contains("// as far as the pointer went")) << read(project.behavior);
+        expect(batches(*window.studio, "machine.designer") == 1u);
+        expect(window.studio->ask(R"({"op":"undo"})").done);
+        expect(read(project.behavior) == note()) << "taken back to the byte: " << read(project.behavior);
+        // A state moved: its `at` alone.
+        expect(fatal(window.act("move_node", omui::Value{}.set("node", "carrying").set("x", 300.0).set("y", 120.0))));
+        expect(read(project.behavior).contains("at: [300, 120],") && read(project.behavior).contains("at: [40, 40],")) << read(project.behavior);
+        expect(window.studio->ask(R"({"op":"undo"})").done && read(project.behavior) == note());
+    };
+
+    "an agent edits the behaviour a canvas is running, with no window of the editor's: the next event of the drag goes by the changed file"_test = [] {
+        const Project project("behavior-live");
+        Window window(project, 0, "note/note");
+        omui::register_canvas_kit();
+        expect(window.behaviors.load() == std::vector<std::string>{"note"}) << "the process that runs them loads the directory";
+        omui::world::Scene& scene = omui::world::scene("machine-designer-live");
+        scene.clear();
+        scene.kind("card", {});
+        const auto card = scene.add({.kind = "card", .x = -300, .y = -200, .width = 100, .height = 100, .key = "a"});
+        omui::Headless canvas({.size = {800, 600}});
+        canvas.mount("main", omui::column({.width = 800, .height = 600},
+                                          {omui::canvas({.id = "board", .behaviors = std::vector<std::string>{"note"}, .scene = "machine-designer-live", .width = 800, .height = 600})}));
+        canvas.settle();
+        const auto move_to = [&](float x) { canvas.step({omui::PointerEvent{.kind = omui::PointerKind::move, .position = {x, 150}, .buttons = 1}}); };
+        canvas.step({omui::PointerEvent{.kind = omui::PointerKind::down, .position = {150, 150}, .button = omui::MouseButton::left, .buttons = 1, .clicks = 1}});
+        move_to(160);
+        expect(scene.rect(card).x == -290.0) << scene.rect(card).x;
+        // The agent, through the kernel alone: what a move does in `carrying`, by the transition the designer lists.
+        agent::SubjectSession session(window.held, {.actor = {openas::Kind::agent, "claude", {}}});
+        const Reply changed = ask(session, R"json({"op":"behavior.set","node":"note/note/transitions/1","property":"do","value":["move(hit.node, {'x': delta.world.x * 3, 'y': 0})"]})json");
+        expect(changed.done) << changed.text;
+        move_to(170);
+        expect(scene.rect(card).x == -260.0) << "the drag went on, by the changed file: " << scene.rect(card).x;
+        canvas.step({omui::PointerEvent{.kind = omui::PointerKind::up, .position = {170, 150}, .button = omui::MouseButton::left}});
     };
 
     "mstudio plugin check passes on the designer as it is in the repository"_test = [] {

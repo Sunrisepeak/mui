@@ -1,8 +1,9 @@
-// The state machine designer's code: it reads a machine through hanim's `machine` subject (`machine.check`, and
-// `machine.at` for its trial at the area's moment) and draws it as a graph, and it turns an edit of the graph into the
-// machine's own requests. It keeps one setting, the compound state it shows (`scope`: the path of its names, empty for
-// the top). It writes no machine itself: every change is the subject's `machine.set`, `machine.insert` or
-// `machine.remove`, and the answer's `undo` is those requests' inverses, in order.
+// The state machine designer's code: it reads a statechart — an animation state machine through hanim's `machine`
+// subject (`machine.check`, and `machine.at` for its trial at the area's moment), or a canvas's behaviour through
+// omui's `behavior` (`behavior.check`) — and draws it as a graph, and it turns an edit of the graph into that subject's
+// own request. It keeps one setting, the compound state it shows (`scope`: the path of its names, empty for the top).
+// It writes no file itself: every change is one request of the subject's (`<subject>.edit` for several as one), and the
+// answer's `undo` is what the subject says takes it back.
 import { operation, request, state } from "mstudio/plugin";
 
 let scope = "";
@@ -12,26 +13,54 @@ state(() => ({ scope }), (kept: { scope: string }) => {
 });
 
 type State = { name: string; parallel?: boolean; initial?: string; at?: [number, number]; plays?: string; length?: number; states?: State[] };
-type Transition = { from: string; to: string; label: string; taken: string; fade: number };
-type Checked = { initial: string; states: State[]; inputs: { name: string; type: string }[]; transitions: Transition[]; length: number };
+type Operations = string | string[];
+type Transition = { from: string; to?: string; taken: string; fade?: number; do?: Operations };
 type Tried = { active: string[]; inputs: Record<string, number>; sources: { layer: number; state: string; source: string; time: number; weight: number }[] };
+// What is drawn, of either subject: `at` its address there, its transitions by the index their addresses have.
+type Chart = {
+  subject: "machine" | "behavior";
+  at: string;
+  initial: string;
+  states: State[];
+  transitions: Transition[];
+  inputs: { name: string; type: string }[];
+  length: number;
+  tried?: Tried;
+};
 type Graph = { nodes?: { id: string; at?: [number, number] }[]; edges?: { id: string; from: string; to: string }[] };
 type Asked = Record<string, unknown>;
 
-const file = (of: string) => `${of}.machine.xdef.json`;
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 const seconds = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0);
 const fixed = (value: number) => String(Math.round(value * 1000) / 1000);
+const listed = (operations: Operations | undefined) => (operations === undefined ? [] : typeof operations === "string" ? [operations] : operations);
 
 // ── Reading ──
 
-// The machine and its trial at a moment, or why there is none to draw.
-function read(of: string, time: number): { checked?: Checked; tried?: Tried; note?: string } {
-  if (of === "") return { note: "name a machine: the area's `of`" };
-  const checked = request({ op: "machine.check", file: file(of) });
-  if (!checked.data) return { note: checked.error ? checked.error.text : `no machine \`${of}\` here` };
-  const tried = request({ op: "machine.at", file: file(of), time });
-  return { checked: checked.data as Checked, tried: tried.data ? (tried.data as Tried) : undefined };
+type Checked = Omit<Chart, "subject" | "at" | "tried">;
+type Behavior = { name: string; node: string; initial?: string; states: State[]; transitions: Transition[]; vars: { name: string; type: string }[] };
+
+// The statechart `of` names, or why there is none to draw: a machine by its name (`button`), a canvas's behaviour by its
+// file and its name (`note/note`), or by its file alone when no machine has that name (its first behaviour).
+function read(of: string, time: number): { chart?: Chart; note?: string } {
+  if (of === "") return { note: "name a machine or a canvas's behaviour: the area's `of`" };
+  const [stem, name] = of.split("/");
+  let note = "";
+  if (name === undefined) {
+    const checked = request({ op: "machine.check", file: `${stem}.machine.xdef.json` });
+    if (checked.data) {
+      const tried = request({ op: "machine.at", file: `${stem}.machine.xdef.json`, time });
+      return { chart: { ...(checked.data as Checked), subject: "machine", at: stem, tried: tried.data ? (tried.data as Tried) : undefined } };
+    }
+    note = checked.error ? checked.error.text : `no machine \`${of}\` here`;
+  }
+  const checked = request({ op: "behavior.check", file: `${stem}.behavior.xdef.ts`, ...(name === undefined ? {} : { behavior: name }) });
+  const found = checked.data ? (checked.data as { behaviors: Behavior[] }).behaviors[0] : undefined;
+  // No such behaviours' file: what is said is of the machine, unless a behaviour was asked for.
+  if (!found) return { note: checked.error && (note === "" || checked.error.code !== "not-found") ? checked.error.text : note };
+  return {
+    chart: { subject: "behavior", at: found.node, initial: found.initial ?? "", states: found.states, transitions: found.transitions, inputs: found.vars, length: 0 },
+  };
 }
 
 // Every state's path of names from the top ("on/high"), by its name (a chart's names are each once).
@@ -54,9 +83,9 @@ function find(states: State[], name: string): State | undefined {
 }
 
 // The states the scope shows (its children) and which of them it enters first; none when it names no compound state.
-function level(states: State[], path: string): { states: State[]; initial: string } | undefined {
-  let here = states;
-  let initial = "";
+function level(chart: Chart, path: string): { states: State[]; initial: string } | undefined {
+  let here = chart.states;
+  let initial = chart.initial;
   for (const name of path === "" ? [] : path.split("/")) {
     const found = here.find((one) => one.name === name);
     if (!found || !found.states) return undefined;
@@ -76,47 +105,80 @@ function shownOf(path: string): string | undefined {
 operation("machine.designer.machine", (asked: { of?: string; time?: number }) => {
   const of = text(asked.of);
   const time = seconds(asked.time);
-  const { checked, tried, note } = read(of, time);
-  if (!checked) return { rows: [], note };
-  const here = level(checked.states, scope);
+  const { chart, note } = read(of, time);
+  if (!chart) return { rows: [], note };
+  const here = level(chart, scope);
   if (!here) return { rows: [], note: `\`${scope}\` is no compound state of \`${of}\`: machine.designer.scope with an empty state shows the top` };
-  const path = paths(checked.states, "", new Map());
-  const active = new Set(tried ? tried.active : []);
-  const initial = scope === "" ? checked.initial : here.initial;
+  const path = paths(chart.states, "", new Map());
+  const active = chart.tried ? chart.tried.active : [];
   const nodes: Asked[] = here.states.map((one) => {
-    const kind = active.has(one.name) ? "active" : one.name === initial ? "initial" : one.parallel ? "parallel" : one.states ? "compound" : "";
+    const kind = active.includes(one.name) ? "active" : one.name === here.initial ? "initial" : one.parallel ? "parallel" : one.states ? "compound" : "";
     const label = one.plays ? `${one.name} · ${one.plays}` : one.name;
     return one.at ? { id: one.name, label, kind, at: one.at } : { id: one.name, label, kind };
   });
   const edges: Asked[] = [];
-  checked.transitions.forEach((transition, index) => {
+  chart.transitions.forEach((transition, index) => {
+    if (transition.to === undefined) return; // it stays where it is: `machine.designer.sources` lists it
     const to = shownOf(path.get(transition.to) ?? "");
     const from = transition.from === "*" ? (scope === "" ? "*" : undefined) : shownOf(path.get(transition.from) ?? "");
     if (from === undefined || to === undefined) return;
-    const label = transition.fade > 0 ? `${transition.taken} · ${fixed(transition.fade)} s` : transition.taken;
+    const label = transition.fade ? `${transition.taken} · ${fixed(transition.fade)} s` : transition.taken;
     edges.push({ id: `t${index}`, from, to, label });
   });
   // A transition from any state leaves a node of its own, which is not edited.
   if (edges.some((edge) => edge.from === "*")) nodes.unshift({ id: "*", label: "any state", kind: "any", locked: true });
-  return { rows: [{ key: "machine", of, scope, time, length: checked.length, active: tried ? tried.active : [], graph: { nodes, edges } }] };
+  const machine = chart.subject === "machine";
+  return {
+    rows: [
+      {
+        key: "machine",
+        of,
+        scope,
+        time,
+        length: chart.length,
+        active,
+        graph: { nodes, edges },
+        title: machine ? `${of} at ${fixed(time)} s` : of,
+        inputs: machine ? "Inputs" : "Variables",
+        sources: machine ? "Playing" : "Without leaving",
+      },
+    ],
+  };
 });
 
+// A machine's inputs with their values, each with what its button does; a behaviour's variables with their types (what
+// its operations `set`).
 operation("machine.designer.inputs", (asked: { of?: string; time?: number }) => {
-  const { checked, tried, note } = read(text(asked.of), seconds(asked.time));
-  if (!checked) return { rows: [], note };
-  const rows = checked.inputs.map((input) => {
-    const value = tried && typeof tried.inputs[input.name] === "number" ? tried.inputs[input.name] : 0;
+  const { chart, note } = read(text(asked.of), seconds(asked.time));
+  if (!chart) return { rows: [], note };
+  const rows = chart.inputs.map((input) => {
+    const row = { key: `input.${input.name}`, name: input.name, type: input.type };
+    if (chart.subject === "behavior") return { ...row, value: 0, shown: input.type, write: "" };
+    const value = chart.tried && typeof chart.tried.inputs[input.name] === "number" ? chart.tried.inputs[input.name] : 0;
     const shown = input.type === "boolean" ? (value ? "true" : "false") : input.type === "trigger" ? (value ? "fired" : "") : fixed(value);
-    return { key: `input.${input.name}`, name: input.name, type: input.type, value, shown };
+    return { ...row, value, shown, write: input.type === "trigger" ? "Fire" : input.type === "boolean" ? "Turn over" : "" };
   });
   return { rows };
 });
 
+// What each layer of a machine plays at the moment; what a behaviour does without leaving a state (its transitions with
+// no `to`, which the graph has no edge for), of the states shown and what is inside them.
 operation("machine.designer.sources", (asked: { of?: string; time?: number }) => {
-  const { checked, tried, note } = read(text(asked.of), seconds(asked.time));
-  if (!checked) return { rows: [], note };
+  const { chart, note } = read(text(asked.of), seconds(asked.time));
+  if (!chart) return { rows: [], note };
+  if (chart.subject === "behavior") {
+    const path = paths(chart.states, "", new Map());
+    const rows: Asked[] = [];
+    chart.transitions.forEach((transition, index) => {
+      const from = path.get(transition.from) ?? "";
+      if (transition.to !== undefined || (from !== scope && shownOf(from) === undefined)) return;
+      const does = listed(transition.do).join("; ");
+      rows.push({ key: `t${index}`, state: transition.from, shown: `${transition.from} ${transition.taken}${does === "" ? "" : `: ${does}`}` });
+    });
+    return { rows };
+  }
   // What plays: a source a fade has not yet brought in, or has taken out, has no weight and is left out.
-  const rows = (tried ? tried.sources : []).filter((source) => source.weight > 0).map((source, index) => ({
+  const rows = (chart.tried ? chart.tried.sources : []).filter((source) => source.weight > 0).map((source, index) => ({
     key: `source${index}`,
     layer: source.layer,
     state: source.state,
@@ -130,59 +192,47 @@ operation("machine.designer.sources", (asked: { of?: string; time?: number }) =>
 
 // ── Editing ──
 
-// A request of the machine's; its refusal is the designer's, with what the machine said.
-function made(asked: Asked): { pointer?: string; before?: unknown } {
+// A request of the subject's, and what takes it back; its refusal is the designer's, with what the subject said.
+function made(asked: Asked): unknown {
   const answered = request(asked);
   if (!answered.data) throw new Error(answered.error ? answered.error.text : `${asked.op} answered nothing`);
-  return answered.data as { pointer?: string; before?: unknown };
+  return (answered.data as { undo?: unknown }).undo;
 }
-const parentOf = (pointer: string) => pointer.replace(/\/\d+$/, "");
-const indexOf = (pointer: string) => Number(pointer.split("/").pop());
-
-// What takes back a `machine.remove` of `pointer` whose value was `before`.
-const putBack = (of: string, pointer: string, before: unknown): Asked => ({ op: "machine.insert", file: file(of), pointer: parentOf(pointer), index: indexOf(pointer), value: before ?? null });
 
 operation("machine.designer.edited", (asked: { of: string; what: string; item: string; graph: Graph }) => {
   const of = text(asked.of);
-  if (of === "") throw new Error("`of` names the machine the graph shows: the area's `of`");
+  if (of === "") throw new Error("`of` names the machine or the behaviour the graph shows: the area's `of`");
+  const { chart, note } = read(of, 0);
+  if (!chart) throw new Error(note);
+  const { subject, at } = chart;
   const item = text(asked.item);
   const id = item.replace(/^(node|edge)\./, "");
   const graph: Graph = asked.graph ?? {};
-  const stateAt = (name: string) => `${of}/states/${scope === "" ? name : `${scope}/${name}`}`;
-  const placed = (name: string) => {
-    const node = (graph.nodes ?? []).find((one) => one.id === name);
-    if (!node || !node.at) throw new Error(`the graph has no placed node \`${name}\``);
-    return node.at;
+  const stateAt = (name: string) => `${at}/states/${scope === "" ? name : `${scope}/${name}`}`;
+  // The shown states' places, written together.
+  const place = (names: string[]) => {
+    const changed = names.map((name) => {
+      const node = (graph.nodes ?? []).find((one) => one.id === name);
+      if (!node || !node.at) throw new Error(`the graph has no placed node \`${name}\``);
+      return { at: stateAt(name), property: "at", value: node.at };
+    });
+    const edits = changed.map((one) => ({ op: `${subject}.set`, node: one.at, property: one.property, value: one.value }));
+    return { changed, undo: made({ op: `${subject}.edit`, edits }) };
   };
-  // A state's place written; its old one is what takes it back.
-  const place = (name: string, undo: Asked[]) => {
-    const at = stateAt(name);
-    const answer = made({ op: "machine.set", node: at, property: "at", value: placed(name) });
-    undo.unshift({ op: "machine.set", node: at, property: "at", value: answer.before ?? null });
-    return { at, property: "at", value: placed(name) };
-  };
-  const undo: Asked[] = [];
+  const insert = (node: string, value: Asked) => ({ changed: [{ at: node, property: "insert", value }], undo: made({ op: `${subject}.insert`, node, value }) });
   switch (asked.what) {
     case "move_node": {
       // The first place written fixes the others where they are drawn: a state without one would be laid out apart
       // from the placed ones.
-      const checked = request({ op: "machine.check", file: file(of) });
-      const here = checked.data ? level((checked.data as Checked).states, scope) : undefined;
+      const here = level(chart, scope);
       const unplaced = new Set((here ? here.states : []).filter((one) => !one.at).map((one) => one.name));
-      const changed = [place(id, undo)];
-      for (const one of graph.nodes ?? []) if (one.id !== id && unplaced.has(one.id)) changed.push(place(one.id, undo));
-      return { changed, undo: undo.length === 1 ? undo[0] : undo };
+      return place([id, ...(graph.nodes ?? []).map((one) => one.id).filter((name) => name !== id && unplaced.has(name))]);
     }
-    case "layout": {
-      const changed = (graph.nodes ?? []).filter((one) => one.id !== "*").map((one) => place(one.id, undo));
-      return { changed, undo };
-    }
+    case "layout":
+      return place((graph.nodes ?? []).map((one) => one.id).filter((name) => name !== "*"));
     case "add_node": {
-      const at = scope === "" ? `${of}/states` : `${of}/states/${scope}`;
       const node = (graph.nodes ?? []).find((one) => one.id === id);
-      const value = node && node.at ? { name: id, at: node.at } : { name: id };
-      const answer = made({ op: "machine.insert", node: at, value });
-      return { changed: [{ at, property: "insert", value }], undo: { op: "machine.remove", file: file(of), pointer: answer.pointer ?? "" } };
+      return insert(scope === "" ? `${at}/states` : `${at}/states/${scope}`, node && node.at ? { name: id, at: node.at } : { name: id });
     }
     case "connect": {
       const edge = (graph.edges ?? []).find((one) => one.id === id);
@@ -190,51 +240,32 @@ operation("machine.designer.edited", (asked: { of: string; what: string; item: s
       const from = edge.from.split(".")[0];
       const to = edge.to.split(".")[0];
       if (from === "*" || to === "*") throw new Error("a transition from any state is written with its `from` left out (machine.insert): a drawn edge joins two states");
-      // A drawn edge is a transition taken once the state it leaves has played (its length, else a second); its
-      // condition is then set in its properties.
-      const checked = request({ op: "machine.check", file: file(of) });
-      const leaving = checked.data ? find((checked.data as Checked).states, from) : undefined;
-      const value = { from, to, after: leaving && leaving.length ? leaving.length : 1 };
-      const answer = made({ op: "machine.insert", node: `${of}/transitions`, value });
-      return { changed: [{ at: `${of}/transitions`, property: "insert", value }], undo: { op: "machine.remove", file: file(of), pointer: answer.pointer ?? "" } };
+      // A drawn edge is a transition whose condition is then set in its properties: a machine's is taken once the state
+      // it leaves has played (its length, else a second), a behaviour's on a tap.
+      if (subject === "behavior") return insert(`${at}/transitions`, { from, on: "tap", to });
+      const leaving = find(chart.states, from);
+      return insert(`${at}/transitions`, { from, to, after: leaving && leaving.length ? leaving.length : 1 });
     }
     case "disconnect": {
       if (!/^t\d+$/.test(id)) throw new Error(`\`${item}\` is no transition this designer drew (edge.t<i>)`);
-      const at = `${of}/transitions/${id.slice(1)}`;
-      const answer = made({ op: "machine.remove", node: at });
-      return { changed: [{ at, property: "remove", value: null }], undo: putBack(of, answer.pointer ?? "", answer.before) };
+      const node = `${at}/transitions/${id.slice(1)}`;
+      return { changed: [{ at: node, property: "remove", value: null }], undo: made({ op: `${subject}.remove`, node }) };
     }
     case "remove_node": {
-      // The state and the transitions that name it or a state inside it, those first (the last first): what is left
-      // reads. One that fails puts back what went before it.
-      const checked = request({ op: "machine.check", file: file(of) });
-      if (!checked.data) throw new Error(checked.error ? checked.error.text : `no machine \`${of}\` here`);
-      const path = paths((checked.data as Checked).states, "", new Map());
-      const gone = (scope === "" ? id : `${scope}/${id}`);
-      const inside = (name: string) => {
-        const at = path.get(name) ?? "";
-        return at === gone || at.startsWith(`${gone}/`);
+      // The state and the transitions that name it or a state inside it, as one change: the transitions first, the last
+      // of them first, so that what is left reads and each index is still its transition's.
+      const path = paths(chart.states, "", new Map());
+      const gone = scope === "" ? id : `${scope}/${id}`;
+      const inside = (name: string | undefined) => {
+        const where = path.get(name ?? "") ?? "";
+        return where === gone || where.startsWith(`${gone}/`);
       };
-      const naming: number[] = [];
-      (checked.data as Checked).transitions.forEach((transition, index) => {
-        if (inside(transition.to) || (transition.from !== "*" && inside(transition.from))) naming.push(index);
-      });
-      const taken: Asked[] = [];
-      try {
-        for (const index of naming.reverse()) {
-          const answer = made({ op: "machine.remove", node: `${of}/transitions/${index}` });
-          taken.unshift(putBack(of, answer.pointer ?? "", answer.before));
-        }
-        const answer = made({ op: "machine.remove", node: stateAt(id) });
-        taken.unshift(putBack(of, answer.pointer ?? "", answer.before));
-      } catch (failed) {
-        for (const back of taken) request(back);
-        throw failed;
-      }
-      return { changed: [{ at: stateAt(id), property: "remove", value: null }], undo: taken };
+      const naming = chart.transitions.map((transition, index) => (inside(transition.to) || inside(transition.from) ? index : -1)).filter((index) => index >= 0);
+      const edits = [...naming.reverse().map((index) => `${at}/transitions/${index}`), stateAt(id)].map((node) => ({ op: `${subject}.remove`, node }));
+      return { changed: [{ at: stateAt(id), property: "remove", value: null }], undo: made({ op: `${subject}.edit`, edits }) };
     }
     default:
-      throw new Error(`\`${asked.what}\` is not an edit this designer writes to the machine (move_node, layout, add_node, connect, disconnect, remove_node): a state's name and a transition's condition are set in their properties`);
+      throw new Error(`\`${asked.what}\` is not an edit this designer writes (move_node, layout, add_node, connect, disconnect, remove_node): a state's name and a transition's condition are set in their properties`);
   }
 });
 
@@ -244,19 +275,20 @@ operation("machine.designer.input", (asked: { of: string; time: number; name: st
   const of = text(asked.of);
   const time = seconds(asked.time);
   const name = text(asked.name);
-  const { checked, tried, note } = read(of, time);
-  if (!checked) throw new Error(note ?? `no machine \`${of}\` here`);
-  const input = checked.inputs.find((one) => one.name === name);
-  if (!input) throw new Error(`\`${of}\` has no input \`${name}\`: its inputs are ${checked.inputs.map((one) => one.name).join(", ") || "none"}`);
+  const { chart, note } = read(of, time);
+  if (!chart) throw new Error(note);
+  if (chart.subject === "behavior") throw new Error(`\`${of}\` is a canvas's behaviour, which has no trial: it is tried on a canvas that names it`);
+  const input = chart.inputs.find((one) => one.name === name);
+  if (!input) throw new Error(`\`${of}\` has no input \`${name}\`: its inputs are ${chart.inputs.map((one) => one.name).join(", ") || "none"}`);
   let write: Asked;
   if (input.type === "trigger") write = { at: time, fire: name };
-  else if (input.type === "boolean") write = { at: time, set: name, value: !(tried && tried.inputs[name]) };
+  else if (input.type === "boolean") write = { at: time, set: name, value: !(chart.tried && chart.tried.inputs[name]) };
   else {
     if (typeof asked.value !== "number" || !Number.isFinite(asked.value)) throw new Error(`\`${name}\` is a number: give its \`value\``);
     write = { at: time, set: name, value: asked.value };
   }
-  const answer = made({ op: "machine.insert", node: `${of}/trial`, value: write });
-  return { write, changed: [{ at: `${of}/trial`, property: "insert", value: write }], undo: { op: "machine.remove", file: file(of), pointer: answer.pointer ?? "" } };
+  const node = `${chart.at}/trial`;
+  return { write, changed: [{ at: node, property: "insert", value: write }], undo: made({ op: "machine.insert", node, value: write }) };
 });
 
 operation("machine.designer.scope", (asked: { state: string }) => {

@@ -52,6 +52,7 @@ mstudio.vector   = { path = "../../modules/vector" }  # the vector operations th
 # mstudio plugin new | check | dev: the plugin suite, and through it the core's template and host.
 mstudio.plugin.cts = { path = "../../modules/plugin/cts" }
 omui.sdk         = { path = "../../../omui/sdk" }
+omui.ui.canvas   = { path = "../../../omui/components/canvas", features = ["design"] }  # the project's canvas behaviours, designed (CV1.9)
 sunrisepeak.hanim.studio = { path = "../../../hanim/apps/hanim" }
 # meng's worlds (the world plan's WO15): designed and played as the one subject `world`.
 meng.runtime     = { path = "../../../meng/game/runtime", features = ["world"] }

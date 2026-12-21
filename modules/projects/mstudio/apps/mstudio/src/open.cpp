@@ -9,6 +9,7 @@ import mlibs.json;
 import meng.agent;
 import mstudio.editors;
 import omui;
+import omui.ui.canvas.design;
 import hanim.studio;
 import hanim.timeline.tool;
 import hanim.machine.tool;
@@ -34,6 +35,25 @@ struct AnimationDomain final : Plugin {
     }
     std::vector<meng::agent::Subject*> subjects() override { return {&documents, &timelines, &machines, &rigs}; }
 };
+
+// The project's canvas behaviours (`*.behavior.xdef.ts`) as a built-in domain plugin: the subject `behavior`, which the
+// state machine designer draws and edits. The project's own application runs them; the editor does not.
+struct BehaviorsDomain final : Plugin {
+    omui::world::design::Behaviors behaviors;
+    explicit BehaviorsDomain(const std::filesystem::path& directory) : behaviors(directory) {}
+    std::vector<meng::agent::Subject*> subjects() override { return {&behaviors}; }
+};
+
+Manifest behaviors_manifest() {
+    Manifest manifest;
+    manifest.name = "omui.behaviors";
+    manifest.version = {0, 1, 0};
+    manifest.role = Role::domain;
+    manifest.tier = Tier::builtin;
+    manifest.design = std::string(meng::agent::design_protocol);
+    manifest.effects = {"read", "reversible"};
+    return manifest;
+}
 
 // hanim's moments in vectors: what the preview draws on the window's device (its display list, no picture read back).
 // The documents are the plugin's while it is active: asked through what points at them then.
@@ -176,6 +196,7 @@ Manifest animation_manifest() {
 
 std::vector<plugin::cts::Provided> project_plugins() {
     return {{.manifest = animation_manifest(), .make = [](const std::filesystem::path& project) -> std::unique_ptr<Plugin> { return std::make_unique<AnimationDomain>(project); }},
+            {.manifest = behaviors_manifest(), .make = [](const std::filesystem::path& project) -> std::unique_ptr<Plugin> { return std::make_unique<BehaviorsDomain>(project); }},
             {.manifest = world_manifest(), .make = [](const std::filesystem::path& project) -> std::unique_ptr<Plugin> { return std::make_unique<WorldDomain>(project); }},
             {.manifest = lab_manifest(), .make = [](const std::filesystem::path& project) -> std::unique_ptr<Plugin> { return std::make_unique<LabDomain>(project); }},
             {.manifest = assets_manifest(), .make = [](const std::filesystem::path& project) -> std::unique_ptr<Plugin> { return std::make_unique<AssetsPlugin>(project); }},
@@ -229,6 +250,12 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
         return made;
     });
     if (auto enabled = plugins.enable("hanim.documents"); !enabled) {
+        err << std::format("mstudio open: {}\n", enabled.error());
+        return 1;
+    }
+    // And its canvas behaviours.
+    plugins.add_builtin(behaviors_manifest(), [dir](const Manifest&) { return std::make_unique<BehaviorsDomain>(dir); });
+    if (auto enabled = plugins.enable("omui.behaviors"); !enabled) {
         err << std::format("mstudio open: {}\n", enabled.error());
         return 1;
     }

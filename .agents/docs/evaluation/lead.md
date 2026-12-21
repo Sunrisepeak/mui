@@ -1,6 +1,6 @@
 # 领先度（lead）
 
-由 `lead docs` 从台账生成（2026-12-21）。判定规则见第二部分方案 §2.2。
+由 `lead docs` 从台账生成（2026-12-21）。判定规则见第二部分方案 §2.2；与自己的另一条路径相比的只记加速（speedup）。
 
 ## 指标
 
@@ -12,8 +12,8 @@
 | hanim | motion.drive-10k.web.mean_ms | — | gsap, motion | — | planned |
 | hanim | motion.document.bytes | — | lottie, rive | — | planned |
 | hanim | motion.playback.ms | — | rive, lottie-web | — | planned |
-| hanim | motion.gpu.morph-1m.ms | hanim-gpu 1.0474 | hanim-cpu 7.28436 | 8.12× [6.94, 12.83] | ahead |
-| hanim | motion.gpu.morph-1m-read.ms | hanim-gpu-read 4.96471 | hanim-cpu 7.28436 | 1.71× [1.43, 2.47] | ahead |
+| hanim | motion.gpu.morph-1m.ms | hanim-gpu 1.0474 | hanim-cpu 7.28436 | 8.12× [6.94, 12.83] | speedup |
+| hanim | motion.gpu.morph-1m-read.ms | hanim-gpu-read 4.96471 | hanim-cpu 7.28436 | 1.71× [1.43, 2.47] | speedup |
 | hanim | playback.lottie-200.median_ms | hanim 0.628 | thorvg 0.91 | 1.45× [1.43, 1.45] | ahead |
 | hanim | playback.formula-morph.median_ms | hanim 0.066 | manim 0.947 | 13.65× [10.30, 14.48] | far_ahead |
 | hanim | playback.formula-segments.median_ms | hanim 0.086 | manim 1.195 | 14.73× [12.78, 16.13] | far_ahead |

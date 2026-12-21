@@ -262,6 +262,7 @@ namespace mlibs::devtools::lead {
   inline constexpr std::string_view metrics_path = "tests/bench/competitors/lead.metrics.xdef.json";
   inline constexpr double behind = 0.95, ahead = 1.2, far = 10.0;
   [[nodiscard]] std::string_view tier(double ratio);
+  [[nodiscard]] std::string_view speedup(double ratio);
   [[nodiscard]] double median(std::vector<double> values);
   [[nodiscard]] std::pair<double, double> interval(std::span<const double> values, std::uint64_t seed = 20261108, int resamples = 4000);
   [[nodiscard]] std::vector<std::string> samples(std::string_view output, std::string_view series, std::string_view series_field, std::string_view key, int round);

@@ -4,7 +4,8 @@
 // sample      a benchmark program's JSON lines, tagged with the series, the round and the key
 // verdict     every measured metric: the ratio a round (theirs ÷ ours when lower is better), its median and a
 //             95 % bootstrap interval, the strongest competitor (the lowest median ratio), the verdict from the
-//             interval's lower end — an interval across a threshold takes the worse tier
+//             interval's lower end — an interval across a threshold takes the worse tier. A metric `against`
+//             `itself` (the project's own other path: its CPU beside its GPU) says `speedup`, never a lead
 // capability  a capability against competitors (none | partial | app-defined | full)
 // pages       the site's lead page (docs/{en,zh}/lead.md) and the evaluation summary, the ledger's alone: each
 //             dated by the ledger's newest record, so the same ledger gives the same text
@@ -26,6 +27,9 @@ inline constexpr double behind = 0.95, ahead = 1.2, far = 10.0;
 
 // "behind", "par", "ahead" or "far_ahead".
 [[nodiscard]] std::string_view tier(double ratio);
+
+// "speedup" or "no speedup": what a metric against the project's own other path can say.
+[[nodiscard]] std::string_view speedup(double ratio);
 
 // The median of `values` (the mean of the middle two when they are even); 0 for none.
 [[nodiscard]] double median(std::vector<double> values);

@@ -88,6 +88,7 @@
       "competitors": [
         "hanim-cpu"
       ],
+      "against": "itself",
       "status": "measured"
     },
     {
@@ -101,6 +102,7 @@
       "competitors": [
         "hanim-cpu"
       ],
+      "against": "itself",
       "status": "measured"
     },
     {

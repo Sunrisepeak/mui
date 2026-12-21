@@ -12,6 +12,10 @@ No picture of its own yet: its course is shown by the system's page in [meng-eng
 | The design's history is git's: commit, branch, switch, merge line by line, diff, tag, revert — nothing lost | preview | [designer_test](modules/designer/tests/designer/designer_test.cpp) |
 | Previews and a variants board in stand-ins: their pictures and changes, the application untouched until one is taken | preview | [designer_test](modules/designer/tests/designer/designer_test.cpp) |
 | The course replays as a work: the history as a captioned film (`mstudio design film`); a replay cut, reordered, captioned and paced, then filmed frame for frame as the page plays it | preview | [cli](apps/mstudio/README.md), [replay_design_test](tests/replay_design_test.cpp), [designer_test](modules/designer/tests/designer/designer_test.cpp) |
+| One workbench for people and agents: areas, docking and editor types over any domain's design; every edit a decided operation with its author and its `undo` | preview | [editors_test](modules/editors/tests/editors_test.cpp), [workbench_test](tests/workbench_test.cpp), [acceptance_test](apps/mstudio/tests/cli/acceptance_test.cpp) |
+| Designers as script plugins on the subjects' own operations: state machines and canvas behaviours, skeletons, timelines, formulas, 3D scenes, worlds, vector paths | preview | [plugins](modules/plugins/README.md), [the designers' tests](apps/mstudio/tests/cli) |
+| A workbench shared with another machine: an invitation, encrypted sessions, grants by place, time and budget, a signed book of what was done | preview | [remote_test](apps/mstudio/tests/cli/remote_test.cpp), [workbench_test](tests/workbench_test.cpp) |
+| Plugins packed, signed by their publisher and installed only when every byte is what was signed | preview | [bundle_test](apps/mstudio/tests/cli/bundle_test.cpp) |
 | A settings page designed live by an agent, checked against the person's expectations | stable | [live_design_test](examples/live-design/tests/live_design_test.cpp) |
 
 ## Start
@@ -76,7 +80,7 @@ Preview. The designer passes omui's designer slot suite on TypeScript (an edit o
 
 ## In the system
 
-Layer 4, beside oweb: a product and the designer of every application on omui. It depends on [mlibs](https://github.com/meng-engine/mlibs) (the history, sources and replay formats of `meng.agent`), [hanim](https://github.com/Sunrisepeak/hanim) (the show's direction) and [omui](https://github.com/meng-engine/omui) (the designer slot, the player, the agent endpoint); and [meng](https://github.com/meng-engine/meng) (its worlds, designed and played: the built-in domain `meng.world`). Used by the [site](https://github.com/meng-engine/site), whose page carries the designer.
+Layer 5, above meng: a product and the designer of every application on omui. It depends on [mlibs](https://github.com/meng-engine/mlibs) (the history, sources and replay formats of `meng.agent`), [hanim](https://github.com/Sunrisepeak/hanim) (the show's direction) and [omui](https://github.com/meng-engine/omui) (the designer slot, the player, the agent endpoint); and [meng](https://github.com/meng-engine/meng) (its worlds, designed and played: the built-in domain `meng.world`). Used by the [site](https://github.com/meng-engine/site), whose page carries the designer.
 
 ## Licence
 

@@ -1,6 +1,6 @@
 # 领先度：和最强的比
 
-每个指标都是我们对最强竞品，在同一台机器、同一个作业里交替测量；判定看比值的 95% 区间：低于 0.95× 为落后，到 1.2× 为持平，1.2× 起为领先，10× 起或竞品做不到为远超。落后的照样列在这里；没有设备测的如实写明。由领先度台账生成（2026-12-21）。
+每个指标都是我们对最强竞品，在同一台机器、同一个作业里交替测量；判定看比值的 95% 区间：低于 0.95× 为落后，到 1.2× 为持平，1.2× 起为领先，10× 起或竞品做不到为远超。与我们自己的另一条路径相比的行只写加速（speedup），不算领先。落后的照样列在这里；没有设备测的如实写明。由领先度台账生成（2026-12-21）。
 
 ## 指标
 
@@ -12,8 +12,8 @@
 | hanim | `motion.drive-10k.web.mean_ms` | — | gsap, motion | — | 计划中 |
 | hanim | `motion.document.bytes` | — | lottie, rive | — | 计划中 |
 | hanim | `motion.playback.ms` | — | rive, lottie-web | — | 计划中 |
-| hanim | `motion.gpu.morph-1m.ms` | hanim-gpu 1.0474 | hanim-cpu 7.28436 | 8.12× [6.94, 12.83] | **ahead** |
-| hanim | `motion.gpu.morph-1m-read.ms` | hanim-gpu-read 4.96471 | hanim-cpu 7.28436 | 1.71× [1.43, 2.47] | **ahead** |
+| hanim | `motion.gpu.morph-1m.ms` | hanim-gpu 1.0474 | hanim-cpu 7.28436 | 8.12× [6.94, 12.83] | **speedup** |
+| hanim | `motion.gpu.morph-1m-read.ms` | hanim-gpu-read 4.96471 | hanim-cpu 7.28436 | 1.71× [1.43, 2.47] | **speedup** |
 | hanim | `playback.lottie-200.median_ms` | hanim 0.628 | thorvg 0.91 | 1.45× [1.43, 1.45] | **ahead** |
 | hanim | `playback.formula-morph.median_ms` | hanim 0.066 | manim 0.947 | 13.65× [10.30, 14.48] | **far_ahead** |
 | hanim | `playback.formula-segments.median_ms` | hanim 0.086 | manim 1.195 | 14.73× [12.78, 16.13] | **far_ahead** |

@@ -24,14 +24,15 @@ constexpr std::pair<std::string_view, Words> words[]{
     {"en",
      {"Lead: measured against the best",
       "Every metric is ours against the strongest competitor, measured on one machine in the same job, the sides taking turns; the verdict is from the "
-      "ratio's 95 % interval: behind below 0.95×, par to 1.2×, ahead from 1.2×, far ahead from 10× or where the competitor cannot do it. What is behind "
+      "ratio's 95 % interval: behind below 0.95×, par to 1.2×, ahead from 1.2×, far ahead from 10× or where the competitor cannot do it. A row against our own "
+      "other path says speedup: it is no lead. What is behind "
       "stays here; a device we do not have is said so. Generated from the lead ledger ({}).",
       "Metrics", "Signature features", "Capabilities against the field", "| Project | Metric | Ours | Strongest | Ratio [95 %] | Verdict |",
       "| Project | Feature | Status | Verdict |", "| Capability | Competitors | Verdict |", "planned", "needs a device"}},
     {"zh",
      {"领先度：和最强的比",
       "每个指标都是我们对最强竞品，在同一台机器、同一个作业里交替测量；判定看比值的 95% 区间：低于 0.95× 为落后，到 1.2× 为持平，1.2× 起为领先，10× "
-      "起或竞品做不到为远超。落后的照样列在这里；没有设备测的如实写明。由领先度台账生成（{}）。",
+      "起或竞品做不到为远超。与我们自己的另一条路径相比的行只写加速（speedup），不算领先。落后的照样列在这里；没有设备测的如实写明。由领先度台账生成（{}）。",
       "指标", "标志性特性", "能力对照", "| 项目 | 指标 | 我方 | 最强竞品 | 比值 [95% 区间] | 判定 |", "| 项目 | 特性 | 状态 | 判定 |",
       "| 能力 | 竞品 | 判定 |", "计划中", "待真机验证"}},
 };
@@ -40,6 +41,9 @@ std::string text_at(const json& value, std::string_view key) {
     const auto found = value.find(key);
     return found != value.end() && found->is_string() ? found->get<std::string>() : std::string{};
 }
+
+// A metric whose other side is the project's own other path, not a competitor.
+bool against_itself(const json& metric) { return text_at(metric, "against") == "itself"; }
 
 // Python's format(x, "g"): six significant digits, the shortest of fixed and scientific.
 std::string general(const json& number) { return std::format("{:g}", number.is_number() ? number.get<double>() : 0.0); }
@@ -132,7 +136,7 @@ std::optional<json> judge(const json& metric, const std::vector<json>& samples, 
                 {"ratio", rounded(best->ratio, 4)},
                 {"ci", {best->ci.first, best->ci.second}},
                 {"rounds", best->rounds},
-                {"verdict", tier(best->ci.first)},
+                {"verdict", against_itself(metric) ? speedup(best->ci.first) : tier(best->ci.first)},
                 {"machine", context.machine},
                 {"commit", context.commit},
                 {"found_by", nullptr}};
@@ -212,6 +216,8 @@ std::vector<std::string> samples(std::string_view output, std::string_view serie
     }
     return out;
 }
+
+std::string_view speedup(double ratio) { return ratio > 1 ? "speedup" : "no speedup"; }
 
 std::expected<std::vector<Verdict>, std::string> verdicts(std::string_view metrics_text, std::string_view samples_text, std::string_view ledger_text,
                                                           const Context& context, std::vector<std::string>& skipped) {
@@ -315,7 +321,7 @@ std::expected<std::map<std::string, std::string>, std::string> pages(std::string
     }
     // The evaluation summary: every metric and feature with its line and evidence, for the plan's readers.
     std::vector<std::string> summary{"# 领先度（lead）", "",
-                                     std::format("由 `lead docs` 从台账生成（{}）。判定规则见第二部分方案 §2.2。", newest), "",
+                                     std::format("由 `lead docs` 从台账生成（{}）。判定规则见第二部分方案 §2.2；与自己的另一条路径相比的只记加速（speedup）。", newest), "",
                                      "## 指标", "", "| 项目 | 指标 | 我方 | 最强竞品 | 比值 [95% 区间] | 判定 |", "|---|---|---|---|---|---|"};
     for (const auto& metric : metrics["metric"]) {
         const std::string id = text_at(metric, "id"), project = text_at(metric, "project");
@@ -452,7 +458,14 @@ std::vector<std::pair<std::string, std::string>> problems(const fs::path& root) 
             const std::string status = metric.contains("status") ? text_at(metric, "status") : "measured";
             if (status != "measured" && status != "planned" && status != "unverified")
                 out.emplace_back(at, std::format("{}: status is measured, planned or unverified", label));
-            if (!metric.contains("competitors") || metric["competitors"].empty()) out.emplace_back(at, std::format("{}: no competitors", label));
+            const auto competitors = metric.value("competitors", json::array());
+            if (competitors.empty()) out.emplace_back(at, std::format("{}: no competitors", label));
+            // Our own other path is no competitor: a ratio to it is a speedup, and says so.
+            const std::string own = text_at(metric, "project") + "-";
+            const bool itself = !competitors.empty() && std::ranges::all_of(competitors, [&](const json& name) { return name.get<std::string>().starts_with(own); });
+            if (itself != against_itself(metric))
+                out.emplace_back(at, itself ? std::format("{}: every competitor is {}'s own: say `\"against\": \"itself\"`", label, text_at(metric, "project"))
+                                            : std::format("{}: `against` is `itself`, but not every side is {}'s own", label, text_at(metric, "project")));
         }
     }
     return out;

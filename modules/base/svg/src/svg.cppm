@@ -156,6 +156,68 @@ struct Style {
 
 inline constexpr std::size_t none = std::numeric_limits<std::size_t>::max();
 
+// Coordinates of a paint server, clip path or mask: fractions of the element's bounding box, or
+// the user space of the element that refers to it.
+enum class Units : std::uint8_t { object_bounding_box, user_space_on_use };
+
+struct Stop {
+    double offset = 0;  // 0 … 1, each at least the one before
+    geom::Color color = geom::Color::black();
+    float opacity = 1;
+};
+
+// A linear or radial gradient, its `href` chain resolved (attributes the element does not say
+// come from the one it refers to; the stops from the first in the chain that has some).
+struct Gradient {
+    std::size_t element = none;
+    bool radial = false;
+    Units units = Units::object_bounding_box;
+    geom::AffineD transform;
+    enum class Spread : std::uint8_t { pad, reflect, repeat } spread = Spread::pad;
+    double x1 = 0, y1 = 0, x2 = 1, y2 = 0;                           // linear
+    double cx = 0.5, cy = 0.5, r = 0.5, fx = 0.5, fy = 0.5, fr = 0;  // radial
+    std::vector<Stop> stops;
+};
+
+// A pattern, its `href` chain resolved; `content` is the element whose children are its tile.
+struct Pattern {
+    std::size_t element = none, content = none;
+    Units units = Units::object_bounding_box, content_units = Units::user_space_on_use;
+    geom::AffineD transform;
+    double x = 0, y = 0, width = 0, height = 0;
+    std::optional<ViewBox> view_box;
+    AspectRatio aspect_ratio;
+};
+
+struct Clip {
+    std::size_t element = none;
+    Units units = Units::user_space_on_use;
+    geom::AffineD transform;          // the <clipPath>'s own
+    std::vector<std::size_t> shapes;  // its children that clip (shapes, text, use)
+};
+
+struct Mask {
+    std::size_t element = none;
+    Units units = Units::object_bounding_box, content_units = Units::user_space_on_use;
+    double x = -0.1, y = -0.1, width = 1.2, height = 1.2;  // in `units`
+    bool luminance = true;                                 // mask-type: luminance (or alpha)
+};
+
+// What a <use> draws: the element it refers to, placed at (x, y), a <symbol> or <svg> fitted into
+// the width and height asked for.
+struct Use {
+    std::size_t target = none;
+    geom::AffineD transform;  // after the <use>'s own transform: the translation and the fit
+};
+
+struct Image {
+    std::string href;                // as written
+    std::string media_type;          // a data URL's ("image/png"), or empty
+    std::vector<std::uint8_t> data;  // a data URL's bytes, decoded; empty for a file or a link
+    double x = 0, y = 0, width = 0, height = 0;
+    AspectRatio aspect_ratio;
+};
+
 struct Element {
     Kind kind = Kind::other;
     std::string name;  // as written, without a namespace prefix
@@ -200,6 +262,19 @@ struct Document {
     // defines them. Nothing for another element, or a shape SVG does not draw (a rectangle with a
     // zero width, a circle with no radius).
     [[nodiscard]] std::optional<geom::PathData> outline(std::size_t at) const;
+    // The outline's bounding box in its own user space: exact, from the curves' extrema (what
+    // objectBoundingBox units are fractions of); nothing for an element with no outline.
+    [[nodiscard]] std::optional<geom::Rect> bounding_box(std::size_t at) const;
+    // The paint servers, clip paths and masks by id; nothing for an id that is not one of them.
+    [[nodiscard]] std::optional<Gradient> gradient(std::string_view id) const;
+    [[nodiscard]] std::optional<Pattern> pattern(std::string_view id) const;
+    [[nodiscard]] std::optional<Clip> clip(std::string_view id) const;
+    [[nodiscard]] std::optional<Mask> mask(std::string_view id) const;
+    // A <use>'s target and placement; nothing for one that refers to nothing it may draw (`read`
+    // says why: no such id, or a reference back to itself or an ancestor).
+    [[nodiscard]] std::optional<Use> use(std::size_t at) const;
+    // An <image>'s source and box; a data URL decoded.
+    [[nodiscard]] std::optional<Image> image(std::size_t at) const;
 };
 
 struct Limits {
@@ -220,4 +295,6 @@ namespace mlibs::svg {
 Kind kind_of(std::string_view name) noexcept;
 std::optional<double> take_number(std::string_view& text);
 void cascade(Document& document);
+void check_references(Document& document);
+std::optional<AspectRatio> parse_aspect_ratio(std::string_view text);
 }  // namespace mlibs::svg

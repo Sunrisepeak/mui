@@ -180,9 +180,12 @@ static UTest cascading{
                    wrong.stroke_dasharray.empty() && close_to(wrong.opacity, 1) &&
                    wrong.font_weight == 400)
                 << "each left as it would be without it (an opacity of 2 is clamped to 1)";
+            // (Its paint servers, clip path and mask are not in it: those references are said
+            // too, and counted by the references' test.)
             std::vector<std::string> said;
             for (const auto& problem : document->problems)
-                said.push_back(problem.text());
+                if (!problem.message.contains("refers to"))
+                    said.push_back(problem.text());
             for (const auto& line : said)
                 std::println("  {}", line);
             expect(eq(said.size(), std::size_t{3})) << "fill, stroke-width and font-weight";

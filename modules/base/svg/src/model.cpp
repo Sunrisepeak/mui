@@ -204,6 +204,37 @@ std::optional<geom::AffineD> parse_transform(std::string_view text) {
     return out;
 }
 
+std::optional<AspectRatio> parse_aspect_ratio(std::string_view text) {
+    using Align = AspectRatio::Align;
+    constexpr std::array<std::pair<std::string_view, Align>, 10> aligns{{
+        {"none", Align::none},
+        {"xMinYMin", Align::x_min_y_min},
+        {"xMidYMin", Align::x_mid_y_min},
+        {"xMaxYMin", Align::x_max_y_min},
+        {"xMinYMid", Align::x_min_y_mid},
+        {"xMidYMid", Align::x_mid_y_mid},
+        {"xMaxYMid", Align::x_max_y_mid},
+        {"xMinYMax", Align::x_min_y_max},
+        {"xMidYMax", Align::x_mid_y_max},
+        {"xMaxYMax", Align::x_max_y_max},
+    }};
+    skip_space(text);
+    while (!text.empty() && space(text.back()))
+        text.remove_suffix(1);
+    const std::size_t gap = text.find(' ');
+    const std::string_view align = text.substr(0, gap);
+    std::string_view rest =
+        gap == std::string_view::npos ? std::string_view{} : text.substr(gap + 1);
+    skip_space(rest);
+    AspectRatio out;
+    const auto found = std::ranges::find(aligns, align, &std::pair<std::string_view, Align>::first);
+    if (found == aligns.end() || (!rest.empty() && rest != "meet" && rest != "slice"))
+        return std::nullopt;
+    out.align = found->second;
+    out.slice = rest == "slice";
+    return out;
+}
+
 geom::AffineD fit(const ViewBox& box, double width, double height, const AspectRatio& ratio) {
     if (box.width <= 0 || box.height <= 0)
         return {};

@@ -65,6 +65,53 @@ namespace mlibs::svg {
     enum class Overflow : std::uint8_t { visible, hidden } overflow = Overflow::visible;
   };
   inline constexpr std::size_t none = std::numeric_limits<std::size_t>::max();
+  enum class Units : std::uint8_t { object_bounding_box, user_space_on_use };
+  struct Stop {
+    double offset = 0;
+    geom::Color color = geom::Color::black();
+    float opacity = 1;
+  };
+  struct Gradient {
+    std::size_t element = none;
+    bool radial = false;
+    Units units = Units::object_bounding_box;
+    geom::AffineD transform;
+    enum class Spread : std::uint8_t { pad, reflect, repeat } spread = Spread::pad;
+    double x1 = 0, y1 = 0, x2 = 1, y2 = 0;
+    double cx = 0.5, cy = 0.5, r = 0.5, fx = 0.5, fy = 0.5, fr = 0;
+    std::vector<Stop> stops;
+  };
+  struct Pattern {
+    std::size_t element = none, content = none;
+    Units units = Units::object_bounding_box, content_units = Units::user_space_on_use;
+    geom::AffineD transform;
+    double x = 0, y = 0, width = 0, height = 0;
+    std::optional<ViewBox> view_box;
+    AspectRatio aspect_ratio;
+  };
+  struct Clip {
+    std::size_t element = none;
+    Units units = Units::user_space_on_use;
+    geom::AffineD transform;
+    std::vector<std::size_t> shapes;
+  };
+  struct Mask {
+    std::size_t element = none;
+    Units units = Units::object_bounding_box, content_units = Units::user_space_on_use;
+    double x = -0.1, y = -0.1, width = 1.2, height = 1.2;
+    bool luminance = true;
+  };
+  struct Use {
+    std::size_t target = none;
+    geom::AffineD transform;
+  };
+  struct Image {
+    std::string href;
+    std::string media_type;
+    std::vector<std::uint8_t> data;
+    double x = 0, y = 0, width = 0, height = 0;
+    AspectRatio aspect_ratio;
+  };
   struct Element {
     Kind kind = Kind::other;
     std::string name;
@@ -92,6 +139,13 @@ namespace mlibs::svg {
     [[nodiscard]] double length_of(std::size_t at, std::string_view attribute, char axis, double otherwise = 0) const;
     [[nodiscard]] geom::AffineD to_root(std::size_t at) const;
     [[nodiscard]] std::optional<geom::PathData> outline(std::size_t at) const;
+    [[nodiscard]] std::optional<geom::Rect> bounding_box(std::size_t at) const;
+    [[nodiscard]] std::optional<Gradient> gradient(std::string_view id) const;
+    [[nodiscard]] std::optional<Pattern> pattern(std::string_view id) const;
+    [[nodiscard]] std::optional<Clip> clip(std::string_view id) const;
+    [[nodiscard]] std::optional<Mask> mask(std::string_view id) const;
+    [[nodiscard]] std::optional<Use> use(std::size_t at) const;
+    [[nodiscard]] std::optional<Image> image(std::size_t at) const;
   };
   struct Limits {
     std::size_t elements = 1 << 20;

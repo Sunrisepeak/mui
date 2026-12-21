@@ -220,31 +220,9 @@ struct Reader {
                 document.view_box = ViewBox{values[0], values[1], values[2], values[3]};
         }
         if (const auto ratio = root.attribute("preserveAspectRatio")) {
-            std::string_view text = *ratio;
-            using Align = AspectRatio::Align;
-            constexpr std::array<std::pair<std::string_view, Align>, 10> aligns{{
-                {"none", Align::none},
-                {"xMinYMin", Align::x_min_y_min},
-                {"xMidYMin", Align::x_mid_y_min},
-                {"xMaxYMin", Align::x_max_y_min},
-                {"xMinYMid", Align::x_min_y_mid},
-                {"xMidYMid", Align::x_mid_y_mid},
-                {"xMaxYMid", Align::x_max_y_mid},
-                {"xMinYMax", Align::x_min_y_max},
-                {"xMidYMax", Align::x_mid_y_max},
-                {"xMaxYMax", Align::x_max_y_max},
-            }};
-            const std::size_t gap = text.find(' ');
-            const std::string_view align = text.substr(0, gap);
-            bool known = false;
-            for (const auto& [written, value] : aligns)
-                if (written == align) {
-                    document.aspect_ratio.align = value;
-                    known = true;
-                }
-            if (gap != std::string_view::npos)
-                document.aspect_ratio.slice = text.substr(gap + 1) == "slice";
-            if (!known)
+            if (const auto parsed = parse_aspect_ratio(*ratio))
+                document.aspect_ratio = *parsed;
+            else
                 problem(root.where,
                         std::format("preserveAspectRatio=\"{}\" is not one SVG knows", *ratio));
         }
@@ -285,6 +263,7 @@ std::expected<Document, std::vector<Problem>> read(std::string_view text, std::s
         return std::unexpected(std::move(reader.fatal));
     reader.root_viewport();
     cascade(document);
+    check_references(document);
     for (std::size_t at = 0; at < document.elements.size(); ++at)
         reader.check_lengths(at);
     return document;

@@ -271,6 +271,17 @@ void bend(const mlibs::geom::Mesh& rest, std::span<const Mat4> skin, mlibs::geom
 // what that reuses). A tree of its triangles (`Assets::trees`) is the caller's to build again.
 void bend(const mlibs::geom::ClusteredMesh& rest, std::span<const Mat4> skin, mlibs::geom::ClusteredMesh& out, std::vector<Vec3>& room);
 
+// A mesh morphed (glTF's morph targets): each position moved by the sum of its targets' moves times their weights
+// (`geom::Mesh::targets`, in their order; a weight past the targets, or a target past the weights, counts for
+// nothing), each normal and tangent likewise and then, where a target moved it, made of length 1 again (a tangent
+// keeps its handedness; where nothing moved it, it stays as it was, bit for bit).
+// glTF morphs before it skins: morph into one mesh, then `bend` that. `out` is made like `rest` the first time
+// and after that only its positions, normals and tangents are written: a frame's morphing allocates nothing. The
+// one morphing there is — the reference draws what it makes, a device is given what it makes.
+void morph(const mlibs::geom::Mesh& rest, std::span<const float> weights, mlibs::geom::Mesh& out);
+// The same, and its clusters' bounds and cones worked out again (as `bend`'s).
+void morph(const mlibs::geom::ClusteredMesh& rest, std::span<const float> weights, mlibs::geom::ClusteredMesh& out, std::vector<Vec3>& room);
+
 struct Assets {
     std::span<const mlibs::geom::ClusteredMesh* const> meshes;
     std::span<const Material> materials;

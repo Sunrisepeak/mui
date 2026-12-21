@@ -79,6 +79,16 @@ struct Skinning {
     std::uint32_t rest = 0;      // in `Imported::meshes`
 };
 
+// An instance whose mesh has morph targets: what is drawn (`Instance::mesh`) is `rest` morphed by `weights` (the
+// node's, or its mesh's: glTF's pose when nothing moves it) — mrender.mesh's `morph(imported.meshes[rest], weights,
+// its mesh, room)`, each frame at an animation's weights (`Path::weights`). `rest` keeps the targets and is not
+// itself placed. A skinned one is morphed first and then bent (`Skinning::rest` is the morphed mesh).
+struct Morphing {
+    std::uint32_t      instance = 0;  // in `Imported::instances`
+    std::uint32_t      rest = 0;      // in `Imported::meshes`
+    std::vector<float> weights;       // one a target
+};
+
 struct Imported {
     std::vector<mlibs::geom::ClusteredMesh> meshes;     // one a primitive carried, in the document's order
     std::vector<mesh::Material>             materials;  // the document's, in its order; then the one a primitive with none is given
@@ -92,6 +102,7 @@ struct Imported {
     std::vector<Node>            nodes;  // every node of the document, by its number
     std::vector<Skin>            skins;
     std::vector<Skinning>        skinned;  // in instance order
+    std::vector<Morphing>        morphed;  // in instance order
     std::vector<Animation>       animations;
     std::vector<Note>            notes;
     // Triangles in all the meshes, and the instances' box in the world.

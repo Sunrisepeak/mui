@@ -116,4 +116,52 @@ static UTest cases{"geom.stored", [] {
         const std::size_t before = level.positions.size();
         expect(!geom::append(level, bare, math::Mat4{}).has_value() && eq(level.positions.size(), before)) << "no normals against normals";
     };
+
+    "morph targets: stored and read back with what each moves, checked, and put into another mesh turned as what they move"_test = [] {
+        namespace math = mlibs::math;
+        geom::Mesh morphing = geom::box({1, 1, 1});
+        const std::size_t corners = morphing.positions.size();
+        geom::MorphTarget wider, tilted, shaded;
+        for (std::size_t corner = 0; corner < corners; ++corner) {
+            const float share = static_cast<float>(corner) / static_cast<float>(corners);
+            wider.positions.push_back({morphing.positions[corner].x, 0, 0});
+            tilted.positions.push_back({0, share, -share}), tilted.normals.push_back({share, 0, 0});
+            shaded.normals.push_back({0, 0, share}), shaded.tangents.push_back({share, share, 0});  // no positions moved
+        }
+        morphing.targets = {wider, tilted, shaded};
+        const auto clustered = geom::clustered(morphing);
+        expect(fatal(clustered.has_value())) << (clustered ? "" : clustered.error());
+        const std::vector<std::uint8_t> bytes = geom::stored(*clustered);
+        const auto back = geom::read_stored(bytes);
+        expect(fatal(back.has_value())) << (back ? "" : back.error());
+        expect(eq(back->mesh.targets.size(), std::size_t{3}) && back->mesh.targets[0].positions == wider.positions && back->mesh.targets[0].normals.empty());
+        expect(back->mesh.targets[1].positions == tilted.positions && back->mesh.targets[1].normals == tilted.normals && back->mesh.targets[1].tangents.empty());
+        expect(back->mesh.targets[2].positions.empty() && back->mesh.targets[2].normals == shaded.normals && back->mesh.targets[2].tangents == shaded.tangents);
+        expect(geom::stored(*back) == bytes) << "written again, the same bytes";
+        // A reader of before the targets passes them over: the mesh is the rest of it.
+        std::vector<std::uint8_t> older = bytes;
+        for (std::size_t section = 0; section < older[8]; ++section)
+            if (older[entry(section)] >= 11 && older[entry(section)] <= 14) put32(older, entry(section), 99);
+        const auto rest = geom::read_stored(older);
+        expect(rest.has_value() && rest->mesh.targets.empty() && rest->mesh.positions == morphing.positions);
+
+        geom::Mesh wrong = morphing;
+        wrong.targets[1].positions.pop_back();
+        expect(!geom::check(wrong).has_value() && geom::check(wrong).error().contains("morph target 1"));
+        wrong = morphing;
+        wrong.targets[2].normals[3].x = std::numeric_limits<float>::quiet_NaN();
+        expect(!geom::check(wrong).has_value());
+
+        // Put into a level twice as wide along x and turned a quarter about y: the moves are turned and stretched
+        // as the positions are (no offset: a move is a difference), the normals' moves as normals are.
+        const math::Mat4 place = math::translation({0, 0, 5}) * math::rotation(math::Quat::about({0, 1, 0}, 1.5707964f)) * math::scaling({2, 1, 1});
+        geom::Mesh level;
+        expect(geom::append(level, morphing, math::Mat4{}).has_value() && geom::append(level, morphing, place).has_value());
+        expect(eq(level.targets.size(), std::size_t{3}) && eq(level.targets[0].positions.size(), 2 * corners) && geom::check(level).has_value());
+        const math::Vec3 turned = level.targets[0].positions[corners + 1];
+        const math::Vec3 wanted = math::direction(place, wider.positions[1]);
+        expect(lt(math::length(turned - wanted), 1e-6f) && lt(std::abs(math::length(turned) - 2 * std::abs(wider.positions[1].x)), 1e-5f));
+        geom::Mesh unmorphed = geom::box({1, 1, 1});
+        expect(!geom::append(level, unmorphed, math::Mat4{}).has_value()) << "three targets against none";
+    };
 }};

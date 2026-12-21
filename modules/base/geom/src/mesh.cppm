@@ -24,6 +24,15 @@ using mlibs::math::Vec2;
 using mlibs::math::Vec4;
 using mlibs::math::Mat4;
 
+// A morph target (glTF's): how far it moves each position, normal and tangent at a weight of 1 — each none, or
+// one a position (a tangent's direction alone: its handedness stays). A renderer that is given the targets'
+// weights adds them (mrender.mesh's `morph`).
+struct MorphTarget {
+    std::vector<Vec3> positions;
+    std::vector<Vec3> normals;
+    std::vector<Vec3> tangents;
+};
+
 struct Mesh {
     std::vector<Vec3> positions;
     std::vector<Vec3> normals;    // none, or one a position
@@ -40,16 +49,19 @@ struct Mesh {
     // matrices bends the positions, normals and tangents by them (mrender.mesh's `bend`).
     std::vector<std::array<std::uint16_t, 4>> joints;
     std::vector<Vec4>                         weights;
+    // What it can be morphed into, in the order a set of weights counts them (glTF's `targets`).
+    std::vector<MorphTarget> targets;
     std::vector<std::uint32_t> indices;  // three a triangle
     [[nodiscard]] std::size_t triangles() const noexcept { return indices.size() / 3; }
 };
-// What is wrong with a mesh, or nothing: its attributes one a position or absent, its indices three a triangle and
-// each naming a position, every number a number.
+// What is wrong with a mesh, or nothing: its attributes one a position or absent (its targets' too), its indices
+// three a triangle and each naming a position, every number a number.
 [[nodiscard]] std::expected<void, std::string> check(const Mesh& mesh);
 // `from` put into `into` at `place`: its positions moved, its normals turned as a surface is (the inverse's
-// transpose), its tangents' directions turned, everything else as it is, its triangles after `into`'s. A level of
-// parts made one mesh. Refused (and `into` unchanged) where one has a kind of corner data the other has not (an
-// empty `into` takes `from`'s kinds), or `place` cannot be undone.
+// transpose), its tangents' directions turned, its targets' moves turned as what they move, everything else as it
+// is, its triangles after `into`'s. A level of parts made one mesh. Refused (and `into` unchanged) where one has a
+// kind of corner data the other has not or another number of targets (an empty `into` takes `from`'s kinds), or
+// `place` cannot be undone.
 [[nodiscard]] std::expected<void, std::string> append(Mesh& into, const Mesh& from, const Mat4& place);
 [[nodiscard]] Box3 bounds(const Mesh& mesh) noexcept;
 // Normals from the triangles: each position's the sum of its triangles' (so weighted by their area), of length 1.

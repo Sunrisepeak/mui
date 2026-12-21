@@ -215,6 +215,51 @@ static UTest cases{"mrender.mesh", [] {
         expect(again.has_value() && again->mesh.joints == rest.mesh.joints && again->mesh.weights == rest.mesh.weights);
     };
 
+    "morph targets: at no weight the mesh is as it is, at a weight each position moves its share of each target's move, normals and tangents of length 1 again, the clusters hold where it went — the second time nothing allocated"_test = [] {
+        geom::ClusteredMesh rest = *geom::clustered(geom::sphere(1, 12, 24), 24);
+        geom::MorphTarget taller, leaning;
+        for (const math::Vec3& at : rest.mesh.positions) {
+            taller.positions.push_back({0, at.y, 0});                    // twice as tall at a weight of 1
+            leaning.positions.push_back({0.5f * (at.y + 1), 0, 0});       // the top leans along x
+            leaning.normals.push_back({0.3f, 0, 0});
+        }
+        rest.mesh.targets = {taller, leaning};
+        expect(geom::check(rest.mesh).has_value());
+        geom::ClusteredMesh morphed;
+        std::vector<math::Vec3> room;
+        mesh::morph(rest, std::array{0.0f, 0.0f}, morphed, room);
+        expect(morphed.mesh.positions == rest.mesh.positions && morphed.mesh.normals == rest.mesh.normals) << "no weight: as it is, bit for bit";
+        const math::Vec3* const where = morphed.mesh.positions.data();
+        const std::array weights{0.5f, 1.0f};
+        mesh::morph(rest, weights, morphed, room);
+        expect(eq(static_cast<const void*>(morphed.mesh.positions.data()), static_cast<const void*>(where))) << "written over, not made again";
+        float worst = 0, longest = 0, shortest = 2;
+        for (std::size_t at = 0; at < rest.mesh.positions.size(); ++at) {
+            const math::Vec3 wanted = rest.mesh.positions[at] + taller.positions[at] * 0.5f + leaning.positions[at];
+            worst = std::max(worst, math::length(morphed.mesh.positions[at] - wanted));
+            longest = std::max(longest, math::length(morphed.mesh.normals[at])), shortest = std::min(shortest, math::length(morphed.mesh.normals[at]));
+        }
+        expect(lt(worst, 1e-6f) && lt(longest, 1.0f + 1e-5f) && gt(shortest, 1.0f - 1e-5f));
+        for (const geom::Cluster& cluster : morphed.clusters)
+            for (std::uint32_t index = cluster.first_index; index < cluster.first_index + cluster.triangle_count * 3; ++index)
+                expect(le(math::length(morphed.mesh.positions[morphed.mesh.indices[index]] - cluster.bounds.centre), cluster.bounds.radius * 1.0001f + 1e-5f));
+        // A weight past the targets counts for nothing; fewer weights than targets leave the rest unmoved.
+        geom::ClusteredMesh short_of;
+        mesh::morph(rest, std::array{0.5f}, short_of, room);
+        geom::ClusteredMesh long_of;
+        mesh::morph(rest, std::array{0.5f, 0.0f, 3.0f}, long_of, room);
+        expect(short_of.mesh.positions == long_of.mesh.positions);
+        // Morphed, then bent: glTF's order.
+        for (const math::Vec3& at : rest.mesh.positions) {
+            (void)at;
+            rest.mesh.joints.push_back({0, 0, 0, 0}), rest.mesh.weights.push_back({1, 0, 0, 0});
+        }
+        geom::ClusteredMesh skinned, bent;
+        mesh::morph(rest, weights, skinned, room);
+        mesh::bend(skinned, std::array{math::translation({0, 0, 2})}, bent, room);
+        expect(lt(math::length(bent.mesh.positions[5] - (skinned.mesh.positions[5] + math::Vec3{0, 0, 2})), 1e-6f));
+    };
+
     "a pixel says who drew it: the instance, the triangle facing the camera, its normal and its depth; where nothing is, nothing"_test = [] {
         scene::Scene world;
         put(world, 42, box, 0, {});

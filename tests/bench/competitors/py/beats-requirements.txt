@@ -1,0 +1,3 @@
+# librosa and mir_eval for py/beats.py (librosa's beat tracker and onset detector, MIREX's scoring), pinned.
+librosa==0.11.0
+mir_eval==0.8.2

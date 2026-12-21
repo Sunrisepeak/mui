@@ -90,6 +90,35 @@ namespace mlibs::hash {
   [[nodiscard]] std::array<std::uint8_t, 32> sha256(std::string_view bytes);
   [[nodiscard]] std::array<std::uint8_t, 20> sha1(std::string_view bytes);
   [[nodiscard]] std::string sha256_hex(std::string_view bytes);
+  using Digest = std::array<std::uint8_t, 32>;
+  struct Link {
+    std::uint64_t index = 0;
+    Digest entry{…};
+    Digest previous{…};
+    Digest hash{…};
+    friend bool operator==(const Link& left, const Link& right) noexcept;
+  };
+  struct Head {
+    std::uint64_t count = 0;
+    Digest hash{…};
+    friend bool operator==(const Head& left, const Head& right) noexcept;
+  };
+  [[nodiscard]] Digest link_hash(const Digest& previous, std::uint64_t index, const Digest& entry) noexcept;
+  struct Break {
+    enum class Fault : std::uint8_t { altered, reordered, forged, truncated, extended, unmatched, };
+    Fault fault = Fault::altered;
+    std::uint64_t index = 0;
+    [[nodiscard]] std::string text() const;
+  };
+  class Chain {
+    const Link& append(std::string_view entry);
+    const Link& append(std::span<const std::uint8_t> entry);
+    [[nodiscard]] Head head() const noexcept;
+    [[nodiscard]] std::span<const Link> links() const noexcept;
+    [[nodiscard]] static std::expected<Chain, Break> resume(std::span<const Link> links);
+  };
+  [[nodiscard]] std::expected<Head, Break> verify(std::span<const Link> links, std::optional<Head> head = std::nullopt);
+  [[nodiscard]] std::expected<Head, Break> verify(std::span<const std::string_view> entries, std::span<const Link> links, std::optional<Head> head = std::nullopt);
 }
 == mlibs.log
 export import mlibs.log.api;

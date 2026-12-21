@@ -30,6 +30,10 @@ main = "src/vector.cpp"
 kind = "bin"
 main = "src/lottie.cpp"
 
+[targets.omui-bench-beats]
+kind = "bin"
+main = "src/beats.cpp"
+
 [targets.omui-bench-machine]
 kind = "bin"
 main = "src/machine.cpp"
@@ -52,6 +56,9 @@ mlibs.utils = { path = "../../../modules/base/utils" }
 mlibs.math = { path = "../../../modules/base/math" }
 mlibs.image = { path = "../../../modules/base/image" }
 mlibs.markdown = { path = "../../../modules/content/markdown" }
+mlibs.signal = { path = "../../../modules/base/signal" }
+meng.audio = { path = "../../../modules/projects/meng/kernel/audio", default-features = false }  # read_wav
+mcpplibs.os = "0.4.19"  # omui-bench-beats: curl and gzip run, the corpus's files
 
 # The Web's programs read their input (the markdown corpus) from node's file system.
 [target.'cfg(os = "emscripten")'.build]

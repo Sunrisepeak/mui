@@ -60,6 +60,7 @@ std::expected<mlibs::geom::ClusteredMesh, std::string> optimised(mlibs::geom::Me
     meshopt_remapIndexBuffer(indices.data(), indices.data(), count, remap.data());
     moved(mesh.positions, remap, kept), moved(mesh.normals, remap, kept), moved(mesh.tangents, remap, kept), moved(mesh.uvs, remap, kept), moved(mesh.second_uvs, remap, kept), moved(mesh.colours, remap, kept);
     moved(mesh.joints, remap, kept), moved(mesh.weights, remap, kept);
+    for (mlibs::geom::MorphTarget& target : mesh.targets) moved(target.positions, remap, kept), moved(target.normals, remap, kept), moved(target.tangents, remap, kept);
     mesh.indices = std::move(indices);
     return mlibs::geom::clustered(std::move(mesh), runs);
 }

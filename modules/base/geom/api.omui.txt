@@ -108,6 +108,11 @@ namespace mlibs::geom {
   using mlibs::math::Vec2;
   using mlibs::math::Vec4;
   using mlibs::math::Mat4;
+  struct MorphTarget {
+    std::vector<Vec3> positions;
+    std::vector<Vec3> normals;
+    std::vector<Vec3> tangents;
+  };
   struct Mesh {
     std::vector<Vec3> positions;
     std::vector<Vec3> normals;
@@ -117,6 +122,7 @@ namespace mlibs::geom {
     std::vector<Vec4> colours;
     std::vector<std::array<std::uint16_t, 4>> joints;
     std::vector<Vec4> weights;
+    std::vector<MorphTarget> targets;
     std::vector<std::uint32_t> indices;
     [[nodiscard]] std::size_t triangles() const noexcept;
   };

@@ -17,6 +17,7 @@
 "compat.giflib" = ["MIT"]
 "compat.harfbuzz" = ["MIT"]
 "compat.libpng" = ["libpng"]
+"compat.llhttp" = ["MIT"]
 "compat.libvpx" = ["BSD-3-Clause"]  # with the WebM project's royalty-free patent grant
 "compat.libwebm" = ["BSD-3-Clause"]
 "compat.libwebp" = ["BSD-3-Clause"]

@@ -109,22 +109,12 @@ std::expected<int, std::string> run(const Options& options) {
     std::mutex said;
     std::vector<int> failures;  // each suite's
     const auto serve = [&](os::ipc::connection connection) {
-        std::string arrived;
-        std::optional<mlibs::http::Request> request;
-        while (!request) {
-            auto chunk = connection.read_for(std::chrono::seconds(10));
-            if (!chunk || !*chunk || (*chunk)->empty()) return;
-            arrived += **chunk;
-            auto parsed = mlibs::http::parse(arrived);
-            if (!parsed) return;
-            request = std::move(*parsed);
-        }
-        while (arrived.size() < request->head_size + request->body_length) {
-            auto chunk = connection.read_for(std::chrono::seconds(10));
-            if (!chunk || !*chunk || (*chunk)->empty()) return;
-            arrived += **chunk;
-        }
-        const std::string body = arrived.substr(request->head_size, request->body_length);
+        // A suite's output comes as one POST: a body up to 64 MiB.
+        mlibs::http::RequestReader reader({.body = 64 * 1024 * 1024});
+        auto received = mlibs::http::receive(connection, reader, std::chrono::seconds(10));
+        if (!received || !*received) return;
+        const auto& request = *received;
+        const std::string& body = request->body;
         const auto answer = [&](int status, std::string_view content, std::string_view type) {
             static_cast<void>(connection.write(mlibs::http::response(status, content, {.type = type})));
             connection.shutdown_write();

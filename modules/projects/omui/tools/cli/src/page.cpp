@@ -56,24 +56,13 @@ struct Http {
 };
 
 std::optional<Http> read_http(os::ipc::connection& c) {
-    std::string buf;
-    std::optional<mlibs::http::Request> head;
-    while (!head) {
-        auto got = c.read_for(std::chrono::seconds(10));
-        if (!got || !*got || (*got)->empty()) return std::nullopt;
-        buf += **got;
-        auto parsed = mlibs::http::parse(buf);
-        if (!parsed) return std::nullopt;  // not HTTP, or a head over 64 KiB
-        head = std::move(*parsed);
-    }
-    if (head->body_length > 8 * 1024 * 1024) return std::nullopt;
-    while (buf.size() < head->head_size + head->body_length) {
-        auto got = c.read_for(std::chrono::seconds(10));
-        if (!got || !*got || (*got)->empty()) return std::nullopt;
-        buf += **got;
-    }
-    return Http{head->method, head->path, head->query, std::string(head->header("origin")), std::string(head->header("authorization")),
-                buf.substr(head->head_size, head->body_length)};
+    // Not HTTP, a head over 64 KiB, a body over 8 MiB, or nothing whole in 10 s: no request.
+    mlibs::http::RequestReader reader({.head = 64 * 1024, .body = 8 * 1024 * 1024});
+    auto head = mlibs::http::receive(c, reader, std::chrono::seconds(10));
+    if (!head || !*head) return std::nullopt;
+    auto& request = **head;
+    return Http{request.method, request.path, request.query, std::string(request.header("origin")), std::string(request.header("authorization")),
+                std::move(request.body)};
 }
 
 void respond(os::ipc::connection& c, int status, std::string_view body, std::string_view origin, std::string_view type = "application/json") {

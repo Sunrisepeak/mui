@@ -52,14 +52,6 @@ mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap.git", rev = "3fb4999
 [test]
 features = ["boolean", "nearest", "outline"]
 
-# Temporary, until mwrap's wraps are released and their compat descriptors are in mcpp-index (mcpplibs/mwrap#58):
-# compat.clipper2 is read from a checkout of mcpp-index's staging branch beside the repository (git clone --branch
-# mwrap-staging https://github.com/mcpplibs/mcpp-index.git ../.mcpp-staging/mcpp-index). It is read when this member
-# is what is built; a member that depends on it reads its own indices. Before the final CI round the wraps are
-# released and indexed, and this section comes out.
-[indices]
-compat = { path = "../../../../.mcpp-staging/mcpp-index" }
-
 [dependencies]
 mlibs.utils = { path = "../utils" }
 mlibs.math  = { path = "../math" }

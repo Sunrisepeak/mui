@@ -21,13 +21,13 @@
 namespace   = "mlibs"
 name        = "utils"
 version     = "0.1.0"
-description = "Small tools: FNV-1a and SHA-256 hashes, base64, a program's bytes by owner, HTTP framing, nearest names, versions compared, messages without a locale, logging and invariants, tracing, and the checks test programs share"
+description = "Small tools: FNV-1a and SHA-256 hashes, base64, a program's bytes by owner, nearest names, versions compared, messages without a locale, logging and invariants, tracing, and the checks test programs share"
 license     = "Apache-2.0"
 platforms   = ["linux", "macos", "windows", "emscripten"]
 repo        = "https://github.com/Sunrisepeak/mui"
 
 [package.metadata.openmui]
-primary-module = "*"  # small tools, each its own module (mlibs.base64, mlibs.http …) (D-207)
+primary-module = "*"  # small tools, each its own module (mlibs.base64, mlibs.hash …) (D-207)
 maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "library: small domain-free tools for every package"
 kind = "module"

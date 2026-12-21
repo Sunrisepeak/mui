@@ -16,7 +16,7 @@ repo        = "https://github.com/Sunrisepeak/mui"
 primary-module = "*"  # its modules, each a part of the tool (<name>.program, …); none is the package's name
 maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "product: omui's tool"
-lower = ["mcpplibs.mpal", "mlibs.delivery"]  # lower-labelled parts it uses, each marked in its README
+lower = ["mcpplibs.mpal", "mlibs.delivery", "mlibs.http"]  # lower-labelled parts it uses, each marked in its README
 kind = "tool"
 agent = { library = "the contributors' checks: their commands are CI's and a person's, their records JSON reports; no subject of their own" }
 
@@ -35,7 +35,8 @@ cxxflags = ["-O2"]  # its checks read and compare large pages, pictures and repo
 mlibs.devtools   = { path = "../../../../../tools/devtools" }  # the common commands and what the steps share (run, lead, gpu)
 nlohmann.json    = "3.12.0"
 marzer.tomlplusplus = "3.4.0"  # a rendered template's manifest read as TOML
-mlibs.utils      = { path = "../../../../base/utils" }  # mlibs.http: the test page's server; mlibs.hash: bench apps' pictures
+mlibs.utils      = { path = "../../../../base/utils" }  # mlibs.hash: bench apps' pictures
+mlibs.http       = { path = "../../../../base/http" }  # the test page servers and the DevTools endpoint's client
 mlibs.image      = { path = "../../../../base/image" }  # atspi's and the window's pictures
 mlibs.delivery   = { path = "../../../../base/delivery" }  # gzip and the kinds a host compresses: the site served as Pages serves it
 mcpplibs.cmdline = "0.7.0"

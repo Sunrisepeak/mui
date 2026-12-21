@@ -91,39 +91,6 @@ namespace mlibs::hash {
   [[nodiscard]] std::array<std::uint8_t, 20> sha1(std::string_view bytes);
   [[nodiscard]] std::string sha256_hex(std::string_view bytes);
 }
-== mlibs.http
-export import mlibs.http.api;
-== mlibs.http.api
-namespace mlibs::http {
-  struct Request {
-    std::string method, path, query;
-    std::vector<std::pair<std::string, std::string>> headers;
-    std::size_t head_size = 0;
-    std::size_t body_length = 0;
-    [[nodiscard]] std::string_view header(std::string_view name) const;
-  };
-  [[nodiscard]] std::expected<std::optional<Request>, std::string> parse(std::string_view arrived, std::size_t most = 64 * 1024);
-  [[nodiscard]] std::string query_value(std::string_view query, std::string_view key);
-  [[nodiscard]] std::string decoded(std::string_view text);
-  struct Options {
-    std::string_view type = "application/json";
-    std::vector<std::pair<std::string, std::string>> headers;
-    bool keep_alive = false;
-  };
-  [[nodiscard]] std::string response(int status, std::string_view body, const Options& options = {…});
-  [[nodiscard]] std::string request(std::string_view method, std::string_view target, std::string_view host, const std::vector<std::pair<std::string, std::string>>& headers = {…}, std::string_view body = {…});
-  struct Response {
-    int status = 0;
-    std::string reason;
-    std::vector<std::pair<std::string, std::string>> headers;
-    std::size_t head_size = 0;
-    std::optional<std::size_t> body_length;
-    [[nodiscard]] std::string_view header(std::string_view name) const;
-  };
-  [[nodiscard]] std::expected<std::optional<Response>, std::string> parse_response(std::string_view arrived, std::size_t most = 64 * 1024);
-  [[nodiscard]] std::string_view reason(int status);
-  [[nodiscard]] std::string_view media_type(std::string_view extension);
-}
 == mlibs.log
 export import mlibs.log.api;
 == mlibs.log.api

@@ -16,13 +16,6 @@ using Clock = std::chrono::steady_clock;
 
 namespace {
 
-std::string lower(std::string_view text) {
-    std::string out(text);
-    for (char& letter : out)
-        letter = static_cast<char>(std::tolower(static_cast<unsigned char>(letter)));
-    return out;
-}
-
 std::uint32_t random_word() {
     static std::mutex lock;
     static std::mt19937 generator{std::random_device{}()};
@@ -194,39 +187,16 @@ std::expected<std::string, std::string> get(std::uint16_t port, std::string_view
                                                    {{"Connection", "close"}}));
         !sent)
         return std::unexpected(std::format("127.0.0.1:{}: {}", port, sent.error().message()));
-    std::string arrived;
-    std::optional<mlibs::http::Response> head;
-    const auto end = Clock::now() + timeout;
-    for (;;) {
-        if (!head) {
-            auto parsed = mlibs::http::parse_response(arrived);
-            if (!parsed)
-                return std::unexpected(parsed.error());
-            head = std::move(*parsed);
-        }
-        if (head && head->body_length && arrived.size() >= head->head_size + *head->body_length)
-            break;
-        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(end - Clock::now());
-        if (left.count() <= 0)
-            return std::unexpected(
-                std::format("GET {}: no whole answer in {} ms", target, timeout.count()));
-        auto chunk = connection->read_for(left);
-        if (!chunk)
-            return std::unexpected(std::format("GET {}: {}", target, chunk.error().message()));
-        if (!*chunk)
-            continue;
-        if ((*chunk)->empty())
-            break;  // the end
-        arrived += **chunk;
-    }
-    if (!head)
-        return std::unexpected(std::format("GET {}: no answer", target));
-    if (head->status < 200 || head->status >= 300)
-        return std::unexpected(std::format("GET {}: {}", target, head->status));
-    std::string body = arrived.substr(std::min(head->head_size, arrived.size()));
-    if (head->body_length)
-        body.resize(std::min(body.size(), *head->body_length));
-    return body;
+    mlibs::http::ResponseReader reader;
+    auto answer = mlibs::http::receive(*connection, reader, timeout);
+    if (!answer)
+        return std::unexpected(std::format("GET {}: {}", target, answer.error()));
+    if (!*answer)
+        return std::unexpected(
+            std::format("GET {}: no whole answer in {} ms", target, timeout.count()));
+    if ((*answer)->status < 200 || (*answer)->status >= 300)
+        return std::unexpected(std::format("GET {}: {}", target, (*answer)->status));
+    return std::move((*answer)->body);
 }
 
 std::expected<std::string, std::string> get(std::string_view url,
@@ -270,45 +240,20 @@ struct Server::State {
             key = next++;
             open[key] = &connection;
         }
-        std::string arrived;
+        mlibs::http::RequestReader reader;
         while (!stopping) {
-            std::optional<mlibs::http::Request> request;
-            bool ended = false;
-            while (!request && !stopping) {
-                auto parsed = mlibs::http::parse(arrived);
-                if (!parsed) {
-                    ended = true;
+            // A quarter of a second at a time, so that closing the server is seen.
+            auto request = mlibs::http::receive(connection, reader, std::chrono::milliseconds(250));
+            if (!request)
+                break;  // malformed, over the limits, or the connection failed
+            if (!*request) {
+                if (reader.ended())
                     break;
-                }
-                if (*parsed) {
-                    request = std::move(*parsed);
-                    break;
-                }
-                auto chunk = connection.read_for(std::chrono::milliseconds(250));
-                if (!chunk || (*chunk && (*chunk)->empty())) {
-                    ended = true;
-                    break;
-                }
-                if (*chunk)
-                    arrived += **chunk;
+                continue;
             }
-            if (ended || !request)
-                break;
-            while (arrived.size() < request->head_size + request->body_length && !stopping) {
-                auto chunk = connection.read_for(std::chrono::milliseconds(250));
-                if (!chunk || (*chunk && (*chunk)->empty())) {
-                    ended = true;
-                    break;
-                }
-                if (*chunk)
-                    arrived += **chunk;
-            }
-            if (ended || stopping)
-                break;
-            Arrived given{request->method, request->path, request->query, request->headers,
-                          arrived.substr(request->head_size, request->body_length)};
-            arrived.erase(0, request->head_size + request->body_length);
-            const bool keep = lower(given.header("connection")) != "close";
+            Arrived given{(*request)->method, (*request)->path, (*request)->query,
+                          (*request)->headers, std::move((*request)->body)};
+            const bool keep = (*request)->keep_alive;
             Reply reply = handler(given);
             if (!connection.write(mlibs::http::response(reply.status, reply.body,
                                                         {.type = reply.type,
@@ -812,25 +757,18 @@ std::expected<std::unique_ptr<Browser>, std::string> Browser::launch(const fs::p
                                                               {"Connection", "Upgrade"},
                                                               {"Sec-WebSocket-Key", key},
                                                               {"Sec-WebSocket-Version", "13"}})));
-    std::string arrived;
-    std::optional<mlibs::http::Response> head;
-    while (!head) {
-        auto chunk = connection->read_for(std::chrono::seconds(30));
-        if (!chunk || !*chunk || (*chunk)->empty())
-            return std::unexpected("the page's WebSocket did not answer its handshake");
-        arrived += **chunk;
-        auto parsed = mlibs::http::parse_response(arrived);
-        if (!parsed)
-            return std::unexpected(parsed.error());
-        head = std::move(*parsed);
-    }
-    if (head->status != 101 || head->header("sec-websocket-accept") != websocket::accept(key))
+    mlibs::http::ResponseReader reader;
+    auto head = mlibs::http::receive(*connection, reader, std::chrono::seconds(30));
+    if (!head)
+        return std::unexpected(std::format("the page's WebSocket handshake: {}", head.error()));
+    if (!*head)
+        return std::unexpected("the page's WebSocket did not answer its handshake");
+    if ((*head)->status != 101 || (*head)->header("sec-websocket-accept") != websocket::accept(key))
         return std::unexpected(
-            std::format("the page's WebSocket refused the handshake ({})", head->status));
+            std::format("the page's WebSocket refused the handshake ({})", (*head)->status));
     state->socket = std::move(*connection);
     State* shared = state.get();
-    state->reader =
-        std::jthread([shared, rest = arrived.substr(head->head_size)] { shared->read_all(rest); });
+    state->reader = std::jthread([shared, rest = reader.rest()] { shared->read_all(rest); });
 
     auto browser = std::make_unique<Browser>(std::move(state));
     if (const auto version = get(port, "/json/version")) {

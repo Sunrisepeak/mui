@@ -204,7 +204,8 @@ std::expected<std::string, std::string> Assets::apply(const std::map<std::string
         auto read = read_description(text);
         if (!read) return std::unexpected(std::format("{}: {}", path, read.error()));
         if (path != std::format("assets/{}.asset.xdef.json", read->id)) return std::unexpected(std::format("{} holds the asset `{}`", path, read->id));
-        if (!store().has(read->hash)) return std::unexpected(std::format("{}: the store has no block {}", path, read->hash));
+        if (!store().has(read->hash))
+            return std::unexpected(std::format("{}: the store has no block {} (collected: no retained history named it — asset.history.retention says what is kept; import the file again)", path, read->hash));
         next.emplace(read->id, std::move(*read));
     }
     std::string changed;

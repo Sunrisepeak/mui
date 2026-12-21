@@ -26,6 +26,23 @@ struct Commit {
     std::string changes;                       // what the step changed, as the subject says it: JSON ("" when not known)
 };
 
+// Which branches a history keeps, and for how long (the plan 2026-12-21's AS5; `retention@1`, the workspace's data,
+// `retention.json` in the history's directory): each rule names branches — a name, or a prefix ending in `*`
+// ("release/*"; "*" every branch) — and keeps the commits they reach, or only those of its last `days`. A branch's rule
+// is the first that matches it; a branch none matches keeps nothing of its own. Each tag's commit, and the last commit
+// of the branch worked on and of each kept branch, are always kept. No policy written keeps every branch whole.
+struct Keep {
+    std::string branches = "*";
+    std::optional<double> days;
+};
+struct Retention {
+    std::vector<Keep> keep{Keep{}};
+};
+inline constexpr std::string_view retention_format = "retention@1";
+[[nodiscard]] std::string write_retention(const Retention& retention);
+// A policy read back. Error: what is wrong, where ("keep/1: `days` is a number above 0").
+[[nodiscard]] std::expected<Retention, std::string> read_retention(std::string_view text);
+
 class History {
 public:
     // The store in `directory` (an application's .omui/design, a lab's own); made when first written.
@@ -68,6 +85,11 @@ public:
     [[nodiscard]] std::vector<Commit> log(std::string_view name, std::size_t limit = 100) const;
     // The nearest commit both reach (a merge's base), if any.
     [[nodiscard]] std::optional<std::string> common_ancestor(std::string_view first, std::string_view second) const;
+    // The retention policy (none written: every branch whole), written; and the commits it retains at `now` (seconds
+    // since the epoch), by id, in order.
+    [[nodiscard]] Retention retention() const;
+    std::expected<void, std::string> set_retention(const Retention& retention);
+    [[nodiscard]] std::vector<std::string> retained(double now) const;
 
 private:
     std::expected<Commit, std::string> commit_to(const std::string& branch, const std::map<std::string, std::string>& texts, std::string message,
@@ -185,6 +207,8 @@ private:
 //                                 address with the request that takes theirs (`refused_next`); `keep` [{address,
 //                                 property}] keeps ours at those
 //   tag      {name, at?}        → {tag, at}
+//   retention {keep?}           → {retention, retained}: the policy (written first when `keep` is given) and how
+//                                 many commits it retains now
 //   offer    {base, texts, name?, message?} → {branch, base, commit, next}: texts made elsewhere (a participant's
 //                                 edits while offline) committed as `offline/<actor>/<name>` at `base`; HEAD stays, and
 //                                 `merge` from that branch takes them in

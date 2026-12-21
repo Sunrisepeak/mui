@@ -630,6 +630,16 @@ namespace meng::agent {
     std::map<std::string, std::string> files;
     std::string changes;
   };
+  struct Keep {
+    std::string branches = "*";
+    std::optional<double> days;
+  };
+  struct Retention {
+    std::vector<Keep> keep{…};
+  };
+  inline constexpr std::string_view retention_format = "retention@1";
+  [[nodiscard]] std::string write_retention(const Retention& retention);
+  [[nodiscard]] std::expected<Retention, std::string> read_retention(std::string_view text);
   class History {
     explicit History(std::filesystem::path directory);
     [[nodiscard]] const std::filesystem::path& directory() const noexcept;
@@ -649,6 +659,9 @@ namespace meng::agent {
     [[nodiscard]] std::map<std::string, std::string> tags() const;
     [[nodiscard]] std::vector<Commit> log(std::string_view name, std::size_t limit = 100) const;
     [[nodiscard]] std::optional<std::string> common_ancestor(std::string_view first, std::string_view second) const;
+    [[nodiscard]] Retention retention() const;
+    std::expected<void, std::string> set_retention(const Retention& retention);
+    [[nodiscard]] std::vector<std::string> retained(double now) const;
   };
   [[nodiscard]] bool valid_ref_name(std::string_view name);
   struct TextMerge {

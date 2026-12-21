@@ -413,6 +413,81 @@ std::optional<std::string> History::common_ancestor(std::string_view first, std:
     return std::nullopt;
 }
 
+// The retention policy (retention.json in the history's directory).
+std::string write_retention(const Retention& retention) {
+    std::string keep;
+    for (const Keep& rule : retention.keep)
+        keep += std::format(R"({}{{"branches":{}{}}})", keep.empty() ? "" : ",", json_text(rule.branches), rule.days ? std::format(R"(,"days":{})", *rule.days) : std::string());
+    return std::format(R"({{"$format":{},"keep":[{}]}})", json_text(retention_format), keep) + "\n";
+}
+
+std::expected<Retention, std::string> read_retention(std::string_view text) {
+    const auto document = mlibs::json::Document::parse(text, "retention");
+    if (!document) return std::unexpected(document.error().text());
+    const mlibs::json::Node root = document->root();
+    if (!root.is_object()) return std::unexpected(std::string("a retention is an object: {\"$format\":\"retention@1\",\"keep\":[{\"branches\":\"main\"}]}"));
+    if (root["$format"].text().value_or("") != retention_format) return std::unexpected(std::format("`$format` is `{}`", retention_format));
+    for (const auto& member : root.members())
+        if (member.first != "$format" && member.first != "keep") return std::unexpected(std::format("`{}` is no member of a retention (it has `keep`)", member.first));
+    Retention out{.keep = {}};
+    std::size_t index = 0;
+    for (const mlibs::json::Node rule : root["keep"].items()) {
+        const std::string where = std::format("keep/{}", index++);
+        if (!rule.is_object()) return std::unexpected(std::format("{}: a rule is {{\"branches\":…, \"days\"?:…}}", where));
+        for (const auto& member : rule.members())
+            if (member.first != "branches" && member.first != "days")
+                return std::unexpected(std::format("{}: `{}` is no member of a rule (it has `branches`, `days`)", where, member.first));
+        Keep keep;
+        keep.branches = rule["branches"].text().value_or("");
+        const std::string_view stem = keep.branches.ends_with('*') ? std::string_view(keep.branches).substr(0, keep.branches.size() - 1) : std::string_view(keep.branches);
+        if (keep.branches.empty() || (!stem.empty() && !valid_ref_name(stem.ends_with('/') ? stem.substr(0, stem.size() - 1) : stem)))
+            return std::unexpected(std::format("{}: `branches` is a branch's name, or a prefix ending in `*` (\"release/*\", \"*\")", where));
+        if (rule["days"] && !rule["days"].is_null()) {
+            const auto days = rule["days"].number();
+            if (!days || !(*days > 0)) return std::unexpected(std::format("{}: `days` is a number above 0", where));
+            keep.days = *days;
+        }
+        out.keep.push_back(std::move(keep));
+    }
+    return out;
+}
+
+Retention History::retention() const {
+    const auto text = read(directory_ / "retention.json");
+    if (!text) return {};
+    auto policy = read_retention(*text);
+    return policy ? std::move(*policy) : Retention{};
+}
+
+std::expected<void, std::string> History::set_retention(const Retention& retention) { return write(directory_ / "retention.json", write_retention(retention)); }
+
+std::vector<std::string> History::retained(double now) const {
+    const Retention policy = retention();
+    std::set<std::string> kept;
+    for (const auto& tagged : tags()) kept.insert(tagged.second);
+    if (auto head = resolve("HEAD")) kept.insert(*head);
+    for (const auto& [name, last] : branches()) {
+        const auto rule = std::ranges::find_if(policy.keep, [&](const Keep& keep) {
+            return keep.branches.ends_with('*') ? std::string_view(name).starts_with(std::string_view(keep.branches).substr(0, keep.branches.size() - 1)) : name == keep.branches;
+        });
+        if (rule == policy.keep.end()) continue;
+        // The branch's commits, its last always; with `days`, those that are newer, along every parent.
+        const double since = rule->days ? now - *rule->days * 86400 : -std::numeric_limits<double>::infinity();
+        std::deque<std::string> queue{last};
+        std::set<std::string> seen;
+        while (!queue.empty()) {
+            const std::string id = queue.front();
+            queue.pop_front();
+            if (!seen.insert(id).second) continue;
+            auto commit = commit_of(id);
+            if (!commit || (id != last && commit->time < since)) continue;
+            kept.insert(id);
+            for (const auto& parent : commit->parents) queue.push_back(parent);
+        }
+    }
+    return {kept.begin(), kept.end()};
+}
+
 // ── a workspace: domains' sources under one history ──
 
 std::expected<void, std::string> Workspace::mount(std::string name, Sources& sources) {

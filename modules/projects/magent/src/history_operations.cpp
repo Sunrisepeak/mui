@@ -273,6 +273,19 @@ std::expected<std::string, std::string> HistoryOperations::run(std::string_view 
         if (!tagged) return refuse(tagged.error());
         return std::format("{{\"tag\":{},\"at\":{}}}", json_text(name), json_text(*tagged));
     }
+    if (operation == "retention") {
+        // Which branches are kept and for how long (the plan 2026-12-21's AS5): read, or written with `keep`; the
+        // commits it retains now, counted.
+        if (parameters["keep"] && !parameters["keep"].is_null()) {
+            auto read = read_retention(std::format(R"({{"$format":{},"keep":{}}})", json_text(retention_format), parameters["keep"].dump()));
+            if (!read) return refuse(read.error());
+            if (auto written = history_.set_retention(*read); !written) return refuse(written.error(), failed);
+        }
+        std::string policy = write_retention(history_.retention());
+        while (!policy.empty() && policy.back() == '\n') policy.pop_back();
+        const double now = std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
+        return std::format(R"({{"retention":{},"retained":{}}})", policy, history_.retained(now).size());
+    }
     return refuse(std::format("the history has no operation `{}`", operation));
 }
 

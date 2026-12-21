@@ -43,6 +43,35 @@ inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_asset
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_asset_references{{
     {"id", "string", "", false},
 }};
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_history{{
+    {"branch", "string", "whose commits (the one worked on when absent)", true},
+    {"limit", "integer", "at most this many (50)", true},
+}};
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_asset_history_commit{{
+    {"message", "string", "what this state of the assets is", false},
+}};
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_history_branch{{
+    {"name", "string", "letters, digits, - _ . /", false},
+    {"at", "string", "a branch, a tag, a commit", true},
+}};
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_history_switch{{
+    {"to", "string", "a branch, a tag or a commit", false},
+    {"force", "bool", "drop changes not committed", true},
+}};
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_history_diff{{
+    {"from", "string", "a commit (the branch's last when absent)", true},
+    {"to", "string", "a commit (none: the project as it is)", true},
+}};
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_history_tag{{
+    {"name", "string", "letters, digits, - _ . /", false},
+    {"at", "string", "a branch, a tag, a commit", true},
+}};
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_asset_history_retention{{
+    {"keep", "json", "the rules, in order, the first a branch matches its own: [{\"branches\":\"main\"},{\"branches\":\"*\",\"days\":30}] (none: read it)", true},
+}};
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_asset_collect{{
+    {"dry_run", "bool", "list what would be taken, take nothing", true},
+}};
 inline constexpr std::array<std::string_view, 1> examples_asset_list{{
     "{\"op\":\"asset.list\"}",
 }};
@@ -70,9 +99,34 @@ inline constexpr std::array<std::string_view, 1> examples_asset_remove{{
 inline constexpr std::array<std::string_view, 1> examples_asset_references{{
     "{\"op\":\"asset.references\",\"id\":\"logo\"}",
 }};
+inline constexpr std::array<std::string_view, 1> examples_asset_history{{
+    "{\"op\":\"asset.history\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_asset_history_commit{{
+    "{\"op\":\"asset.history.commit\",\"message\":\"the logo\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_asset_history_branch{{
+    "{\"op\":\"asset.history.branch\",\"name\":\"helper/try\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_asset_history_switch{{
+    "{\"op\":\"asset.history.switch\",\"to\":\"main\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_asset_history_diff{{
+    "{\"op\":\"asset.history.diff\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_asset_history_tag{{
+    "{\"op\":\"asset.history.tag\",\"name\":\"first\"}",
+}};
+inline constexpr std::array<std::string_view, 2> examples_asset_history_retention{{
+    "{\"op\":\"asset.history.retention\"}",
+    "{\"op\":\"asset.history.retention\",\"keep\":[{\"branches\":\"main\"},{\"branches\":\"*\",\"days\":30}]}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_asset_collect{{
+    "{\"op\":\"asset.collect\",\"dry_run\":true}",
+}};
 
 // A project's assets: images, fonts, drawings, animations and scenes imported into their working form (PNG, OpenType, SVG, Lottie, glTF), each described by `asset@1` — its identity, its content's hash, where it came from, its licence and author, whether a person has looked at it — with the content kept once, by its hash, beside the history.
-inline constexpr std::array<meng::agent::control::CatalogEntry, 10> catalog{{
+inline constexpr std::array<meng::agent::control::CatalogEntry, 18> catalog{{
     {{"asset.list", openas::Effect::read, false}, "The project's assets: each one's id, kind, content hash, licence and whether a person has reviewed it", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_asset_list},
     {{"asset.get", openas::Effect::read, false}, "An asset's description (`asset@1`): its identity, content, origin, licence, rights and review", parameters_asset_get, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_asset_get},
     {{"asset.import", openas::Effect::reversible, false}, "Import a file as an asset in its working form — an image as PNG, a font as OpenType, an SVG drawing, a Lottie animation, a glTF scene, a sound (WAV) with its tempo, beats and onsets — its origin and licence recorded, what the format's owner did not take listed in its facts; the same file with the same settings gives the same asset", parameters_asset_import, "json", meng::agent::control::Cost::bounded, "asset.remove of the answer's `id`", false, false, false, examples_asset_import},
@@ -83,6 +137,14 @@ inline constexpr std::array<meng::agent::control::CatalogEntry, 10> catalog{{
     {{"asset.remove", openas::Effect::reversible, false}, "Take an asset's description out of the project; its content stays in the store", parameters_asset_remove, "json", meng::agent::control::Cost::instant, "asset.put of the description it answers", false, false, false, examples_asset_remove},
     {{"asset.put", openas::Effect::reversible, false}, "Put a description (`asset@1`) in the project whose content is in the store: what asset.remove takes back", parameters_asset_put, "json", meng::agent::control::Cost::instant, "asset.remove of its id", false, false, false, {}},
     {{"asset.references", openas::Effect::read, false}, "Where an asset is referred to: the project's texts that name its id", parameters_asset_references, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_asset_references},
+    {{"asset.history", openas::Effect::read, false}, "The assets' history: the branch worked on, every branch and tag at its commit, a branch's commits newest first, and whether the descriptions have changes not committed", parameters_asset_history, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_asset_history},
+    {{"asset.history.commit", openas::Effect::reversible, false}, "Keeps the descriptions as they are as a commit on the branch worked on (under .studio/history in the project); their blocks are the store's", parameters_asset_history_commit, "json", meng::agent::control::Cost::bounded, "none: a commit adds to the history; it changes no description", false, false, false, examples_asset_history_commit},
+    {{"asset.history.branch", openas::Effect::reversible, false}, "A new branch at a commit (the one worked on when absent)", parameters_asset_history_branch, "json", meng::agent::control::Cost::instant, "none: a branch is a name for a commit; it changes no description", false, false, false, examples_asset_history_branch},
+    {{"asset.history.switch", openas::Effect::reversible, false}, "Works on another branch — or shows any commit — its descriptions put in; refused when a block they name is no longer in the store (not retained), or with changes not committed unless `force` drops them", parameters_asset_history_switch, "json", meng::agent::control::Cost::bounded, "asset.history.switch back", false, false, false, examples_asset_history_switch},
+    {{"asset.history.diff", openas::Effect::read, false}, "The descriptions that differ between two commits, or between a commit and the project as it is, by lines", parameters_asset_history_diff, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_asset_history_diff},
+    {{"asset.history.tag", openas::Effect::reversible, false}, "A name for a commit that is never moved; a tagged commit is always retained", parameters_asset_history_tag, "json", meng::agent::control::Cost::instant, "none: a tag names a commit; it changes no description", false, false, false, examples_asset_history_tag},
+    {{"asset.history.retention", openas::Effect::reversible, false}, "Which branches the history keeps and for how long (`retention@1`, the workspace's data): each rule's branches — a name, or a prefix ending in `*` — keep the commits they reach, or those of its last `days`; each tag's commit and the last commit of the branch worked on and of each kept branch are always kept; no rule set keeps everything", parameters_asset_history_retention, "json", meng::agent::control::Cost::bounded, "asset.history.retention with the `keep` it answered before", false, false, false, examples_asset_history_retention},
+    {{"asset.collect", openas::Effect::irreversible, false}, "Take out of the store the blocks no retained history names — neither the descriptions now nor any commit the retention keeps — and record the collection (`.studio/collected.jsonl`); a dry run lists them and takes nothing", parameters_asset_collect, "json", meng::agent::control::Cost::bounded, "none: a block taken is gone — a dry run first says which; an asset of a commit no longer retained is imported again", false, false, false, examples_asset_collect},
 }};
 
 inline constexpr std::array<std::string_view, 3> steps_import_an_image{{
@@ -90,8 +152,14 @@ inline constexpr std::array<std::string_view, 3> steps_import_an_image{{
     "{\"op\":\"asset.get\",\"id\":\"logo\"}",
     "{\"op\":\"asset.list\"}",
 }};
-inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{{
+inline constexpr std::array<std::string_view, 3> steps_keep_and_collect{{
+    "{\"op\":\"asset.history.retention\",\"keep\":[{\"branches\":\"main\"},{\"branches\":\"*\",\"days\":30}]}",
+    "{\"op\":\"asset.collect\",\"dry_run\":true}",
+    "{\"op\":\"asset.collect\"}",
+}};
+inline constexpr std::array<meng::agent::control::Task, 2> guide_tasks{{
     {"import-an-image", "Import an image with its licence, read its description back, and see that it is not reviewed yet", steps_import_an_image, "An import answers the description and `undo`. The same file with the same settings gives the same content hash and the same description, wherever it is imported."},
+    {"keep-and-collect", "Say which branches the assets' history keeps, see what a collection would take, then take it", steps_keep_and_collect, "asset.history.retention with `keep` sets the policy (the commits it retains are counted); asset.collect with `dry_run` lists the blocks no retained history names and their bytes; without it they are taken out and the collection recorded. Every retained commit still switches in, its blocks byte for byte."},
 }};
 inline constexpr meng::agent::control::Guide guide{"A project's assets: images, fonts, drawings, animations and scenes imported into their working form (PNG, OpenType, SVG, Lottie, glTF), each described by `asset@1` — its identity, its content's hash, where it came from, its licence and author, whether a person has looked at it — with the content kept once, by its hash, beside the history.", guide_tasks};
 }  // namespace mstudio::assets::catalog
@@ -99,7 +167,7 @@ inline constexpr meng::agent::control::Guide guide{"A project's assets: images, 
 // The listing (asset.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::assets::catalog::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "7278\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "13501\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "asset",
@@ -133,7 +201,31 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "7278\0" "" R"lis
      "inputSchema": {"type": "object", "properties": {"description": {"description": "{\"$format\":\"asset@1\",\"asset\":{…}}, as asset.get answers it"}}, "required": ["description"]}},
     {"name": "asset.references", "description": "Where an asset is referred to: the project's texts that name its id", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"asset.references","id":"logo"}],
-     "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}}
+     "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
+    {"name": "asset.history", "description": "The assets' history: the branch worked on, every branch and tag at its commit, a branch's commits newest first, and whether the descriptions have changes not committed", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"asset.history"}],
+     "inputSchema": {"type": "object", "properties": {"branch": {"type": "string", "description": "whose commits (the one worked on when absent)"}, "limit": {"type": "integer", "description": "at most this many (50)"}}, "required": []}},
+    {"name": "asset.history.commit", "description": "Keeps the descriptions as they are as a commit on the branch worked on (under .studio/history in the project); their blocks are the store's", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "none: a commit adds to the history; it changes no description", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"asset.history.commit","message":"the logo"}],
+     "inputSchema": {"type": "object", "properties": {"message": {"type": "string", "description": "what this state of the assets is"}}, "required": ["message"]}},
+    {"name": "asset.history.branch", "description": "A new branch at a commit (the one worked on when absent)", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "none: a branch is a name for a commit; it changes no description", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"asset.history.branch","name":"helper/try"}],
+     "inputSchema": {"type": "object", "properties": {"name": {"type": "string", "description": "letters, digits, - _ . /"}, "at": {"type": "string", "description": "a branch, a tag, a commit"}}, "required": ["name"]}},
+    {"name": "asset.history.switch", "description": "Works on another branch — or shows any commit — its descriptions put in; refused when a block they name is no longer in the store (not retained), or with changes not committed unless `force` drops them", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "asset.history.switch back", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"asset.history.switch","to":"main"}],
+     "inputSchema": {"type": "object", "properties": {"to": {"type": "string", "description": "a branch, a tag or a commit"}, "force": {"type": "boolean", "description": "drop changes not committed"}}, "required": ["to"]}},
+    {"name": "asset.history.diff", "description": "The descriptions that differ between two commits, or between a commit and the project as it is, by lines", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"asset.history.diff"}],
+     "inputSchema": {"type": "object", "properties": {"from": {"type": "string", "description": "a commit (the branch's last when absent)"}, "to": {"type": "string", "description": "a commit (none: the project as it is)"}}, "required": []}},
+    {"name": "asset.history.tag", "description": "A name for a commit that is never moved; a tagged commit is always retained", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "none: a tag names a commit; it changes no description", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"asset.history.tag","name":"first"}],
+     "inputSchema": {"type": "object", "properties": {"name": {"type": "string", "description": "letters, digits, - _ . /"}, "at": {"type": "string", "description": "a branch, a tag, a commit"}}, "required": ["name"]}},
+    {"name": "asset.history.retention", "description": "Which branches the history keeps and for how long (`retention@1`, the workspace's data): each rule's branches — a name, or a prefix ending in `*` — keep the commits they reach, or those of its last `days`; each tag's commit and the last commit of the branch worked on and of each kept branch are always kept; no rule set keeps everything", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "asset.history.retention with the `keep` it answered before", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"asset.history.retention"}, {"op":"asset.history.retention","keep":[{"branches":"main"},{"branches":"*","days":30}]}],
+     "inputSchema": {"type": "object", "properties": {"keep": {"description": "the rules, in order, the first a branch matches its own: [{\"branches\":\"main\"},{\"branches\":\"*\",\"days\":30}] (none: read it)"}}, "required": []}},
+    {"name": "asset.collect", "description": "Take out of the store the blocks no retained history names — neither the descriptions now nor any commit the retention keeps — and record the collection (`.studio/collected.jsonl`); a dry run lists them and takes nothing", "effect": "irreversible", "person": false, "delegated": false, "cost": "bounded", "undo": "none: a block taken is gone — a dry run first says which; an asset of a commit no longer retained is imported again", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"asset.collect","dry_run":true}],
+     "inputSchema": {"type": "object", "properties": {"dry_run": {"type": "boolean", "description": "list what would be taken, take nothing"}}, "required": []}}
   ],
   "tiers": [],
   "tasks": [
@@ -141,6 +233,11 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "7278\0" "" R"lis
       {"op":"asset.import","file":"art/logo.png","license":"CC0-1.0"},
       {"op":"asset.get","id":"logo"},
       {"op":"asset.list"}
+    ]},
+    {"name": "keep-and-collect", "summary": "Say which branches the assets' history keeps, see what a collection would take, then take it", "doc": "asset.history.retention with `keep` sets the policy (the commits it retains are counted); asset.collect with `dry_run` lists the blocks no retained history names and their bytes; without it they are taken out and the collection recorded. Every retained commit still switches in, its blocks byte for byte.", "steps": [
+      {"op":"asset.history.retention","keep":[{"branches":"main"},{"branches":"*","days":30}]},
+      {"op":"asset.collect","dry_run":true},
+      {"op":"asset.collect"}
     ]}
   ]
 }
@@ -148,5 +245,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "7278\0" "" R"lis
 }  // namespace mstudio::assets::catalog::carried
 
 export namespace mstudio::assets::catalog {
-inline constexpr std::string_view listing{carried::listing + 22, 7278};
+inline constexpr std::string_view listing{carried::listing + 23, 13501};
 }  // namespace mstudio::assets::catalog

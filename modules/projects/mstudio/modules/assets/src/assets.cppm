@@ -6,6 +6,10 @@
 // a person has reviewed it. The block is the content in its working form, kept once by its hash in the store beside
 // the history (`.studio/blocks/<2>/<sha256>`): the same content, however often imported, is one block.
 //
+// The descriptions have a history of their own (`.studio/history`, meng.agent's; `asset.history*`) whose retention
+// policy (`retention@1`) says which branches it keeps and for how long; `asset.collect` takes out of the store the blocks
+// that neither the descriptions now nor any commit the policy retains name (the plan 2026-12-21's AS5), a dry run first.
+//
 // The subject `asset` serves the catalog (asset.ops.xdef.ts) and the design service's facets: the assets as a tree
 // (an asset a node, its kind the node's), their properties (the licence, author, rights and label written by
 // `asset.set`, the review by `asset.review`), an image's picture (`preview`), and the descriptions as sources.
@@ -67,6 +71,10 @@ public:
     [[nodiscard]] std::expected<std::string, std::string> get(std::string_view hash) const;
     [[nodiscard]] bool has(std::string_view hash) const;
     [[nodiscard]] std::filesystem::path where(std::string_view hash) const;
+    // Every block kept, by name, with its size in bytes, in order of name.
+    [[nodiscard]] std::vector<std::pair<std::string, std::uint64_t>> blocks() const;
+    // A block taken out (what `asset.collect` takes). Error: the store has no block of that name, or it stays.
+    std::expected<void, std::string> drop(std::string_view hash);
 
 private:
     std::filesystem::path directory_;

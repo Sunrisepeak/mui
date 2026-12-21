@@ -13,6 +13,15 @@ namespace mstudio::assets {
 
 namespace {
 
+// The history's operations, by the catalog's names (meng.agent's HistoryOperations runs them).
+constexpr std::array<std::pair<std::string_view, std::string_view>, 7> history_operations{{{"asset.history", "history"},
+                                                                                           {"asset.history.commit", "commit"},
+                                                                                           {"asset.history.branch", "branch"},
+                                                                                           {"asset.history.switch", "switch"},
+                                                                                           {"asset.history.diff", "diff"},
+                                                                                           {"asset.history.tag", "tag"},
+                                                                                           {"asset.history.retention", "retention"}}};
+
 namespace fs = std::filesystem;
 namespace os = mcpplibs::os;
 using meng::agent::json_text;
@@ -126,12 +135,36 @@ std::expected<std::string, std::string> Store::get(std::string_view hash) const 
     return std::string(*read);
 }
 
+std::vector<std::pair<std::string, std::uint64_t>> Store::blocks() const {
+    std::vector<std::pair<std::string, std::uint64_t>> out;
+    std::error_code error;
+    for (auto entry = fs::recursive_directory_iterator(directory_, error); !error && entry != fs::recursive_directory_iterator(); entry.increment(error)) {
+        if (!entry->is_regular_file(error)) continue;
+        const std::string name = os::fs::utf8(entry->path().filename());
+        if (name.size() != 64 || !std::ranges::all_of(name, [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); })) continue;
+        out.emplace_back("sha256:" + name, entry->file_size(error));
+    }
+    std::ranges::sort(out);
+    return out;
+}
+
+std::expected<void, std::string> Store::drop(std::string_view hash) {
+    std::error_code error;
+    if (!has(hash)) return std::unexpected(std::format("the store has no block {}", hash));
+    fs::remove(where(hash), error);
+    if (error) return std::unexpected(std::format("the store: {} not taken out: {}", hash, error.message()));
+    return {};
+}
+
 // ── the subject ──────────────────────────────────────────────────────────────
 
 struct Assets::Impl {
     fs::path project;
     Store store;
-    explicit Impl(fs::path where) : project(std::move(where)), store(project / ".studio" / "blocks") {}
+    // The descriptions' history, and its operations over the subject's sources (made with the subject).
+    meng::agent::History history;
+    std::unique_ptr<meng::agent::HistoryOperations> operations;
+    explicit Impl(fs::path where) : project(std::move(where)), store(project / ".studio" / "blocks"), history(project / ".studio" / "history") {}
 
     // What an asset's working form is made into for a platform: a product outside the history, by the hash of all it is
     // made from — the deriver and its version, the block, the platform and its settings — so the same inputs are
@@ -204,9 +237,52 @@ struct Assets::Impl {
         if (!os::fs::write_atomic(file_of(description.id), write_description(description))) return std::unexpected(std::format("{} not written", description.id));
         return {};
     }
+    // The blocks no retained history names (the plan 2026-12-21's AS5): those the descriptions now name, and those of
+    // every commit the history's retention keeps, are kept — each description's block and the file it came from;
+    // the rest are listed, and unless it is a dry run taken out, the collection one line of `.studio/collected.jsonl`.
+    [[nodiscard]] std::expected<std::string, std::string> collect(const std::vector<Description>& now, bool dry_run, std::string_view by) {
+        std::set<std::string> named;
+        const auto name = [&](const Description& one) {
+            named.insert(one.hash);
+            if (!one.origin.source_hash.empty()) named.insert(one.origin.source_hash);
+        };
+        for (const Description& one : now) name(one);
+        const double at = std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
+        const std::vector<std::string> retained = history.retained(at);
+        for (const std::string& commit : retained) {
+            auto texts = history.texts_of(commit);
+            if (!texts) return std::unexpected(std::format("commit {} does not read ({}): nothing is collected", commit, texts.error()));
+            for (const auto& [path, text] : *texts) {
+                if (!path.ends_with(".asset.xdef.json")) continue;
+                auto read = read_description(text);
+                if (!read) return std::unexpected(std::format("commit {}: {}: {}: nothing is collected", commit, path, read.error()));
+                name(*read);
+            }
+        }
+        std::string blocks;
+        std::uint64_t bytes = 0;
+        std::size_t count = 0;
+        for (const auto& [hash, size] : store.blocks()) {
+            if (named.contains(hash)) continue;
+            if (!dry_run)
+                if (auto dropped = store.drop(hash); !dropped) return std::unexpected(dropped.error());
+            blocks += std::format("{}{}", blocks.empty() ? "" : ",", json_text(hash));
+            bytes += size, ++count;
+        }
+        const std::string out = std::format(R"({{"dry_run":{},"blocks":[{}],"count":{},"bytes":{},"retained":{}}})", dry_run, blocks, count, bytes, retained.size());
+        if (!dry_run && count > 0) {
+            const fs::path log = project / ".studio" / "collected.jsonl";
+            const std::string line = std::format(R"({{"at":{},"by":{},"blocks":[{}],"bytes":{},"retained":{}}})", at, json_text(by), blocks, bytes, retained.size()) + "\n";
+            if (!os::fs::write_atomic(log, os::fs::read(log).value_or("") + line)) return std::unexpected(std::format("{} not written (the blocks are taken out)", os::fs::utf8(log)));
+        }
+        return out;
+    }
 };
 
-Assets::Assets(fs::path project) : impl_(std::make_unique<Impl>(std::move(project))) {}
+Assets::Assets(fs::path project) : impl_(std::make_unique<Impl>(std::move(project))) {
+    impl_->operations = std::make_unique<meng::agent::HistoryOperations>(
+        impl_->history, *this, meng::agent::HistoryNames{.list = "asset.history", .commit = "asset.history.commit", .edit = "asset.put", .merge = "asset.history"});
+}
 Assets::~Assets() = default;
 
 std::span<const meng::agent::control::CatalogEntry> Assets::operations() const noexcept { return catalog::catalog; }
@@ -427,6 +503,42 @@ void Assets::operate(std::string_view operation, const meng::agent::Request& req
             }
         }
         answer.data(out + "]}");
+        return answer.result();
+    }
+    if (operation == "asset.collect") {
+        auto collected = impl.collect(list(), request["dry_run"].boolean().value_or(false), openas::format(request.actor));
+        if (!collected) return answer.fail(openas::error_code::failed, collected.error());
+        answer.data(*collected);
+        return answer.result();
+    }
+    if (const auto named = std::ranges::find(history_operations, operation, &std::pair<std::string_view, std::string_view>::first); named != history_operations.end()) {
+        const auto before = list();
+        const std::string branch = impl.history.head_branch();
+        std::string retention_before = meng::agent::write_retention(impl.history.retention());
+        while (retention_before.ends_with('\n')) retention_before.pop_back();
+        auto done = impl.operations->run(named->second, request.document->root(), openas::format(request.actor));
+        if (!done) {
+            const std::string_view code = impl.operations->refused_as.empty() ? std::string_view(openas::error_code::failed) : impl.operations->refused_as;
+            return answer.fail(code, done.error(), openas::exit_code::failed,
+                               impl.operations->refused_next.empty() ? std::format("[{}]", meng::agent::way_out("the history as it is", R"({"op":"asset.history"})"))
+                                                                     : impl.operations->refused_next);
+        }
+        // A switch puts other descriptions in: each asset that differs is a change, undone by switching back.
+        if (named->second == "switch") {
+            const auto after = list();
+            for (const Description& was : before)
+                if (const auto now = std::ranges::find(after, was.id, &Description::id); now == after.end()) answer.changed(was.id, "", "remove");
+                else if (write_description(*now) != write_description(was)) answer.changed(was.id, "", "set");
+            for (const Description& now : after)
+                if (std::ranges::find(before, now.id, &Description::id) == before.end()) answer.changed(now.id, "", "insert");
+            answer.undo(std::format(R"({{"op":"asset.history.switch","to":{}}})", json_text(branch)));
+        }
+        // A policy written is a change of the assets as a whole (no node's), undone by the policy before.
+        if (named->second == "retention" && request["keep"] && !request["keep"].is_null()) {
+            answer.changed("", "retention", "set", request["keep"].dump());
+            answer.undo(std::format(R"({{"op":"asset.history.retention","keep":{}}})", mlibs::json::Document::parse(retention_before, "retention")->root()["keep"].dump()));
+        }
+        answer.data(*done);
         return answer.result();
     }
     answer.fail(openas::error_code::not_found, std::format("`{}` is not one of the assets' operations", operation));

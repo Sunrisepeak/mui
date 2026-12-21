@@ -87,6 +87,43 @@ UTest cases{"agent.history", [] {
         expect(eq(merged->parents.size(), std::size_t{2}) && history.common_ancestor("try/hotter", "main") == std::optional<std::string>(on_main->id));
     };
 
+    "retention: every branch whole unless a policy says; a branch its first rule's, by name, prefix or days; tags and the branch worked on always kept"_test = [] {
+        agent::History history(fresh("agent-history-retention"));
+        const auto first = history.commit({{"a", "1"}}, "first", "person", "");
+        const auto second = history.commit({{"a", "2"}}, "second", "person", "");
+        expect(fatal(first.has_value() && second.has_value()));
+        expect(fatal(history.branch("helper/try").has_value() && history.switch_to("helper/try").has_value()));
+        const auto tried = history.commit({{"a", "3"}}, "tried", "agent:helper", "");
+        expect(fatal(tried.has_value() && history.switch_to("main").has_value()));
+        const double now = tried->time;
+        const auto kept = [&](double at) { return history.retained(at) | std::ranges::to<std::set<std::string>>(); };
+        const std::set<std::string> all{first->id, second->id, tried->id};
+        expect(kept(now) == all) << "no policy: every branch whole";
+        // main alone: the helper's commit goes, main's stay (the branch worked on its own last).
+        expect(fatal(history.set_retention({.keep = {{.branches = "main", .days = std::nullopt}}}).has_value()));
+        expect(kept(now) == std::set<std::string>{first->id, second->id});
+        // A prefix keeps the helper's branch again; a tag keeps its commit when no rule does.
+        expect(fatal(history.set_retention({.keep = {{.branches = "main", .days = std::nullopt}, {.branches = "helper/*", .days = std::nullopt}}}).has_value()));
+        expect(kept(now) == all);
+        expect(fatal(history.set_retention({.keep = {{.branches = "main", .days = std::nullopt}}}).has_value() && history.tag("kept", "helper/try").has_value()));
+        expect(kept(now) == all) << "a tagged commit is kept";
+        // Days: three days on, a rule of one keeps each branch's last alone.
+        expect(fatal(history.set_retention({.keep = {{.branches = "*", .days = 1.0}}}).has_value()));
+        expect(kept(now + 3 * 86400) == std::set<std::string>{second->id, tried->id});
+        expect(kept(now) == all) << "within the day, all";
+        // The policy as written reads back the same, byte for byte; what is wrong says where.
+        const std::string written = agent::write_retention(history.retention());
+        const auto read = agent::read_retention(written);
+        expect(fatal(read.has_value()));
+        expect(eq(agent::write_retention(*read), written));
+        expect(written.contains(R"("$format":"retention@1")") && written.contains(R"({"branches":"*","days":1})")) << written;
+        const auto zero = agent::read_retention(R"({"$format":"retention@1","keep":[{"branches":"main"},{"branches":"x","days":0}]})");
+        expect(!zero && zero.error().contains("keep/1") && zero.error().contains("days")) << (zero ? std::string() : zero.error());
+        const auto stray = agent::read_retention(R"({"$format":"retention@1","keep":[{"branch":"main"}]})");
+        expect(!stray && stray.error().contains("`branch`")) << (stray ? std::string() : stray.error());
+        expect(!agent::read_retention(R"({"keep":[]})")) << "its $format";
+    };
+
     "pictures by content, one a commit; names a branch or tag may have"_test = [] {
         agent::History history(fresh("agent-history-pictures"));
         const auto commit = history.commit({{"a", "1"}}, "one", "person", "");

@@ -29,6 +29,8 @@ namespace mstudio::assets {
     [[nodiscard]] std::expected<std::string, std::string> get(std::string_view hash) const;
     [[nodiscard]] bool has(std::string_view hash) const;
     [[nodiscard]] std::filesystem::path where(std::string_view hash) const;
+    [[nodiscard]] std::vector<std::pair<std::string, std::uint64_t>> blocks() const;
+    std::expected<void, std::string> drop(std::string_view hash);
   };
   inline constexpr std::array<std::string_view, 3> platforms{…};
   struct Imported {
@@ -88,6 +90,14 @@ namespace mstudio::assets::catalog {
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_asset_remove{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_asset_put{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_asset_references{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_history{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_asset_history_commit{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_history_branch{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_history_switch{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_history_diff{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_history_tag{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_asset_history_retention{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_asset_collect{…};
   inline constexpr std::array<std::string_view, 1> examples_asset_list{…};
   inline constexpr std::array<std::string_view, 1> examples_asset_get{…};
   inline constexpr std::array<std::string_view, 1> examples_asset_import{…};
@@ -97,9 +107,18 @@ namespace mstudio::assets::catalog {
   inline constexpr std::array<std::string_view, 1> examples_asset_review{…};
   inline constexpr std::array<std::string_view, 1> examples_asset_remove{…};
   inline constexpr std::array<std::string_view, 1> examples_asset_references{…};
-  inline constexpr std::array<meng::agent::control::CatalogEntry, 10> catalog{…};
+  inline constexpr std::array<std::string_view, 1> examples_asset_history{…};
+  inline constexpr std::array<std::string_view, 1> examples_asset_history_commit{…};
+  inline constexpr std::array<std::string_view, 1> examples_asset_history_branch{…};
+  inline constexpr std::array<std::string_view, 1> examples_asset_history_switch{…};
+  inline constexpr std::array<std::string_view, 1> examples_asset_history_diff{…};
+  inline constexpr std::array<std::string_view, 1> examples_asset_history_tag{…};
+  inline constexpr std::array<std::string_view, 2> examples_asset_history_retention{…};
+  inline constexpr std::array<std::string_view, 1> examples_asset_collect{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 18> catalog{…};
   inline constexpr std::array<std::string_view, 3> steps_import_an_image{…};
-  inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
+  inline constexpr std::array<std::string_view, 3> steps_keep_and_collect{…};
+  inline constexpr std::array<meng::agent::control::Task, 2> guide_tasks{…};
   inline constexpr meng::agent::control::Guide guide{…};
 }
 namespace mstudio::assets::catalog {

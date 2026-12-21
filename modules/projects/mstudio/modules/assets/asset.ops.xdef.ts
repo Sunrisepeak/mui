@@ -72,6 +72,63 @@ export default defineOps({
       name: "asset.references", effect: "read", summary: "Where an asset is referred to: the project's texts that name its id", result: "json", cost: "bounded",
       params: [{ name: "id", type: "string" }], examples: [{ op: "asset.references", id: "logo" }],
     },
+    {
+      name: "asset.history", effect: "read", summary: "The assets' history: the branch worked on, every branch and tag at its commit, a branch's commits newest first, and whether the descriptions have changes not committed",
+      params: [
+        { name: "branch", type: "string", doc: "whose commits (the one worked on when absent)", optional: true },
+        { name: "limit", type: "integer", doc: "at most this many (50)", optional: true },
+      ],
+      result: "json", cost: "bounded", examples: [{ op: "asset.history" }],
+    },
+    {
+      name: "asset.history.commit", effect: "reversible", summary: "Keeps the descriptions as they are as a commit on the branch worked on (under .studio/history in the project); their blocks are the store's",
+      params: [{ name: "message", type: "string", doc: "what this state of the assets is" }],
+      result: "json", cost: "bounded", undo: "none: a commit adds to the history; it changes no description", examples: [{ op: "asset.history.commit", message: "the logo" }],
+    },
+    {
+      name: "asset.history.branch", effect: "reversible", summary: "A new branch at a commit (the one worked on when absent)",
+      params: [
+        { name: "name", type: "string", doc: "letters, digits, - _ . /" },
+        { name: "at", type: "string", doc: "a branch, a tag, a commit", optional: true },
+      ],
+      result: "json", cost: "instant", undo: "none: a branch is a name for a commit; it changes no description", examples: [{ op: "asset.history.branch", name: "helper/try" }],
+    },
+    {
+      name: "asset.history.switch", effect: "reversible", summary: "Works on another branch — or shows any commit — its descriptions put in; refused when a block they name is no longer in the store (not retained), or with changes not committed unless `force` drops them",
+      params: [
+        { name: "to", type: "string", doc: "a branch, a tag or a commit" },
+        { name: "force", type: "bool", doc: "drop changes not committed", optional: true },
+      ],
+      result: "json", cost: "bounded", undo: "asset.history.switch back", examples: [{ op: "asset.history.switch", to: "main" }],
+    },
+    {
+      name: "asset.history.diff", effect: "read", summary: "The descriptions that differ between two commits, or between a commit and the project as it is, by lines",
+      params: [
+        { name: "from", type: "string", doc: "a commit (the branch's last when absent)", optional: true },
+        { name: "to", type: "string", doc: "a commit (none: the project as it is)", optional: true },
+      ],
+      result: "json", cost: "bounded", examples: [{ op: "asset.history.diff" }],
+    },
+    {
+      name: "asset.history.tag", effect: "reversible", summary: "A name for a commit that is never moved; a tagged commit is always retained",
+      params: [
+        { name: "name", type: "string", doc: "letters, digits, - _ . /" },
+        { name: "at", type: "string", doc: "a branch, a tag, a commit", optional: true },
+      ],
+      result: "json", cost: "instant", undo: "none: a tag names a commit; it changes no description", examples: [{ op: "asset.history.tag", name: "first" }],
+    },
+    {
+      name: "asset.history.retention", effect: "reversible", summary: "Which branches the history keeps and for how long (`retention@1`, the workspace's data): each rule's branches — a name, or a prefix ending in `*` — keep the commits they reach, or those of its last `days`; each tag's commit and the last commit of the branch worked on and of each kept branch are always kept; no rule set keeps everything",
+      params: [{ name: "keep", type: "json", doc: "the rules, in order, the first a branch matches its own: [{\"branches\":\"main\"},{\"branches\":\"*\",\"days\":30}] (none: read it)", optional: true }],
+      result: "json", cost: "bounded", undo: "asset.history.retention with the `keep` it answered before",
+      examples: [{ op: "asset.history.retention" }, { op: "asset.history.retention", keep: [{ branches: "main" }, { branches: "*", days: 30 }] }],
+    },
+    {
+      name: "asset.collect", effect: "irreversible", summary: "Take out of the store the blocks no retained history names — neither the descriptions now nor any commit the retention keeps — and record the collection (`.studio/collected.jsonl`); a dry run lists them and takes nothing",
+      params: [{ name: "dry_run", type: "bool", doc: "list what would be taken, take nothing", optional: true }],
+      result: "json", cost: "bounded", undo: "none: a block taken is gone — a dry run first says which; an asset of a commit no longer retained is imported again",
+      examples: [{ op: "asset.collect", dry_run: true }],
+    },
   ],
   tasks: [
     {
@@ -82,6 +139,16 @@ export default defineOps({
         { op: "asset.import", file: "art/logo.png", license: "CC0-1.0" },
         { op: "asset.get", id: "logo" },
         { op: "asset.list" },
+      ],
+    },
+    {
+      name: "keep-and-collect",
+      summary: "Say which branches the assets' history keeps, see what a collection would take, then take it",
+      doc: "asset.history.retention with `keep` sets the policy (the commits it retains are counted); asset.collect with `dry_run` lists the blocks no retained history names and their bytes; without it they are taken out and the collection recorded. Every retained commit still switches in, its blocks byte for byte.",
+      steps: [
+        { op: "asset.history.retention", keep: [{ branches: "main" }, { branches: "*", days: 30 }] },
+        { op: "asset.collect", dry_run: true },
+        { op: "asset.collect" },
       ],
     },
   ],

@@ -11,6 +11,7 @@ import mcpplibs.os;
 import meng.agent;
 import meng.agent.cts;
 import mlibs.base64;
+import mlibs.hash;
 import mlibs.image;
 import mlibs.json;
 import mlibs.text;
@@ -408,6 +409,60 @@ static UTest cases{"mstudio.assets", [] {
         expect(time.done && time.data.contains(R"("name":"beat 1")") && time.data.contains(R"("name":"onset 1")")) << time.data;
         const Said still = say(session, R"({"op":"time","subject":"asset","at":"logo"})");
         expect(still.done && still.data.contains(R"("duration":0)") && !still.data.contains(R"("name":)")) << "an image is still: " << still.data;
+    };
+
+    "AS5: the history's retention says what it keeps; a collection takes the blocks no retained commit names, a dry run first; every retained commit back byte for byte"_test = [] {
+        const auto where = project();
+        assets::Assets kept(where);
+        auto book = std::make_shared<agent::Changes>();
+        agent::SubjectSession session({&kept}, {.actor = {openas::Kind::person, "you", {}}, .changes = book});
+        expect(fatal(say(session, logo).done));
+        expect(fatal(say(session, R"({"op":"asset.history.commit","message":"the logo"})").done));
+        // An agent's try on a branch of its own: a font, committed there; main again, the font's description gone.
+        std::filesystem::copy_file(inter(), where / "art" / "inter.ttf");
+        expect(fatal(say(session, R"({"op":"asset.history.branch","name":"helper/try"})").done && say(session, R"({"op":"asset.history.switch","to":"helper/try"})").done));
+        expect(fatal(say(session, R"({"op":"asset.import","file":"art/inter.ttf","license":"OFL-1.1"})").done));
+        expect(fatal(say(session, R"({"op":"asset.history.commit","message":"a font"})").done));
+        const auto font = kept.find("inter");
+        expect(fatal(font.has_value()));
+        expect(fatal(say(session, R"({"op":"asset.history.switch","to":"main"})").done && !kept.find("inter")));
+        // No policy: every branch whole, nothing to take.
+        const Said whole = say(session, R"({"op":"asset.collect","dry_run":true})");
+        expect(whole.done && whole.data.contains(R"("blocks":[])")) << whole.data;
+        // main alone: the font's block is listed by a dry run and stays; collected, it is gone and the collection recorded.
+        const Said policy = say(session, R"({"op":"asset.history.retention","keep":[{"branches":"main"}]})");
+        expect(policy.done && policy.data.contains(R"("retained":1)")) << policy.data;
+        const Said listed = say(session, R"({"op":"asset.collect","dry_run":true})");
+        expect(listed.done && listed.data.contains(font->hash) && listed.data.contains(R"("dry_run":true)")) << listed.data;
+        expect(kept.store().has(font->hash)) << "a dry run takes nothing";
+        const Said taken = say(session, R"({"op":"asset.collect"})");
+        expect(taken.done && taken.data.contains(font->hash) && taken.data.contains(R"("count":1)")) << taken.data;
+        expect(!kept.store().has(font->hash));
+        expect(read(where / ".studio" / "collected.jsonl").contains(font->hash) && read(where / ".studio" / "collected.jsonl").contains("person:you"));
+        // Every commit the policy retains switches back in, each block it names there byte for byte.
+        agent::History history(where / ".studio" / "history");
+        const auto retained = history.retained(std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count());
+        expect(eq(retained.size(), std::size_t{1}));
+        for (const std::string& commit : retained) {
+            const auto texts = history.texts_of(commit);
+            expect(fatal(texts.has_value()));
+            for (const auto& [path, text] : *texts) {
+                const auto description = assets::read_description(text);
+                expect(fatal(description.has_value()));
+                for (const std::string& hash : {description->hash, description->origin.source_hash}) {
+                    const auto bytes = kept.store().get(hash);
+                    expect(bytes.has_value() && "sha256:" + mlibs::hash::sha256_hex(*bytes) == hash) << path << ": " << hash;
+                }
+            }
+            expect(say(session, std::format(R"({{"op":"asset.history.switch","to":"{}"}})", commit)).done);
+        }
+        // The try's commit was not retained: switching to it is refused and says why.
+        const Said gone = say(session, R"({"op":"asset.history.switch","to":"helper/try","force":true})");
+        expect(!gone.done && gone.records.contains("collected")) << gone.records;
+        // A policy written is taken back by undo: main alone again.
+        expect(say(session, R"({"op":"asset.history.retention","keep":[{"branches":"*","days":30}]})").done);
+        expect(say(session, R"({"op":"undo"})").done);
+        expect(history.retention().keep.size() == 1 && history.retention().keep.front().branches == "main" && !history.retention().keep.front().days);
     };
 
     "where an asset is named: the project's texts that refer to it"_test = [] {

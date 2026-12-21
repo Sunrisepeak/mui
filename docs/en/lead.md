@@ -12,7 +12,8 @@ Every metric is ours against the strongest competitor, measured on one machine i
 | hanim | `motion.drive-10k.web.mean_ms` | — | gsap, motion | — | planned |
 | hanim | `motion.document.bytes` | — | lottie, rive | — | planned |
 | hanim | `motion.playback.ms` | — | rive, lottie-web | — | planned |
-| hanim | `motion.gpu.morph-1m.ms` | — | hanim-cpu | — | needs a device |
+| hanim | `motion.gpu.morph-1m.ms` | hanim-gpu 1.0474 | hanim-cpu 7.28436 | 8.12× [6.94, 12.83] | **ahead** |
+| hanim | `motion.gpu.morph-1m-read.ms` | hanim-gpu-read 4.96471 | hanim-cpu 7.28436 | 1.71× [1.43, 2.47] | **ahead** |
 | hanim | `playback.lottie-200.median_ms` | hanim 0.628 | thorvg 0.91 | 1.45× [1.43, 1.45] | **ahead** |
 | hanim | `playback.formula-morph.median_ms` | hanim 0.114 | manim 0.948 | 13.33× [8.24, 13.62] | **ahead** |
 | hanim | `machine.switch-1000.web.mean_ms` | hanim-wasm 0.055 | rive 0.73464 | 13.04× [9.72, 13.55] | **ahead** |

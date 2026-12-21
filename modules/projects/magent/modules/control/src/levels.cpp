@@ -47,6 +47,15 @@ Policy policy_of(Level level, std::span<const std::string> merges) {
     return policy;
 }
 
+Level earned(const Trust& trust, Level ceiling, const Record& record) noexcept {
+    if (!trust.on || ceiling <= trust.floor) return ceiling;
+    const std::uint64_t promote = std::max<std::uint32_t>(trust.promote, 1);
+    const std::uint64_t lost = record.undone * trust.undone + record.refused * promote;
+    const std::uint64_t score = record.kept > lost ? record.kept - lost : 0;
+    const std::uint64_t above = std::min<std::uint64_t>(score / promote, static_cast<std::uint64_t>(ceiling) - static_cast<std::uint64_t>(trust.floor));
+    return static_cast<Level>(static_cast<std::uint64_t>(trust.floor) + above);
+}
+
 Level Levels::of(const openas::Actor& actor) const {
     const auto own = agents.find(openas::short_form(actor));
     return own != agents.end() ? own->second : level;
@@ -62,8 +71,8 @@ std::expected<Levels, std::string> read_levels(std::string_view snapshot) {
     if (!body.is_object()) return std::unexpected(std::string("/policy: an object with `level`, and `agents` and `merges` when wanted"));
     Levels out;
     for (const auto& [key, value] : body.members())
-        if (key != "level" && key != "agents" && key != "merges")
-            return std::unexpected(std::format("/policy/{}: no such field (a policy has level, agents, merges)", key));
+        if (key != "level" && key != "agents" && key != "merges" && key != "trust")
+            return std::unexpected(std::format("/policy/{}: no such field (a policy has level, agents, merges, trust)", key));
     if (const auto level = body["level"]; level) {
         const auto parsed_level = parse_level(level.text().value_or(""));
         if (!parsed_level) return std::unexpected(std::format("/policy/level: one of {}", words()));
@@ -85,6 +94,25 @@ std::expected<Levels, std::string> read_levels(std::string_view snapshot) {
             out.merges.push_back(*merge);
         }
     }
+    if (const auto trust = body["trust"]; trust) {
+        if (!trust.is_object()) return std::unexpected(std::string("/policy/trust: {floor, promote, undone} — levels earned by a record, between the floor and each agent's level"));
+        for (const auto& [key, value] : trust.members())
+            if (key != "on" && key != "floor" && key != "promote" && key != "undone")
+                return std::unexpected(std::format("/policy/trust/{}: no such field (trust has on, floor, promote, undone)", key));
+        out.trust.on = trust["on"].boolean().value_or(true);
+        if (const auto floor = trust["floor"]; floor) {
+            const auto parsed_floor = parse_level(floor.text().value_or(""));
+            if (!parsed_floor) return std::unexpected(std::format("/policy/trust/floor: one of {}", words()));
+            out.trust.floor = *parsed_floor;
+        }
+        for (const auto& [name, field] : {std::pair{"promote", &out.trust.promote}, std::pair{"undone", &out.trust.undone}})
+            if (const auto given = trust[name]; given) {
+                const auto number = given.integer();
+                if (!number || *number < (std::string_view(name) == "promote" ? 1 : 0) || *number > 1000000)
+                    return std::unexpected(std::format("/policy/trust/{}: a whole number{}", name, std::string_view(name) == "promote" ? ", 1 or more" : ""));
+                *field = static_cast<std::uint32_t>(*number);
+            }
+    }
     return out;
 }
 
@@ -101,7 +129,10 @@ std::string write_levels(const Levels& levels) {
     }
     out += ",\"merges\":[";
     for (std::size_t index = 0; index < levels.merges.size(); ++index) out += std::format("{}{}", index ? "," : "", mlibs::json::quote(levels.merges[index]));
-    return out + "]}}";
+    out += "]";
+    if (levels.trust.on)
+        out += std::format(R"(,"trust":{{"floor":"{}","promote":{},"undone":{}}})", level_name(levels.trust.floor), levels.trust.promote, levels.trust.undone);
+    return out + "}}";
 }
 
 }  // namespace meng::agent::control

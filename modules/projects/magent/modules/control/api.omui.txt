@@ -40,10 +40,21 @@ namespace meng::agent::control {
   inline constexpr std::string_view default_merges = "*.history.merge";
   [[nodiscard]] Restrictions restrictions_of(Level level, std::span<const std::string> merges);
   [[nodiscard]] Policy policy_of(Level level, std::span<const std::string> merges);
+  struct Trust {
+    bool on = false;
+    Level floor = Level::propose;
+    std::uint32_t promote = 20;
+    std::uint32_t undone = 3;
+  };
+  struct Record {
+    std::uint64_t kept = 0, undone = 0, refused = 0;
+  };
+  [[nodiscard]] Level earned(const Trust& trust, Level ceiling, const Record& record) noexcept;
   struct Levels {
     Level level = Level::edit;
     std::map<std::string, Level, std::less<>> agents;
     std::vector<std::string> merges{…};
+    Trust trust;
     [[nodiscard]] Level of(const openas::Actor& actor) const;
   };
   [[nodiscard]] std::expected<Levels, std::string> read_levels(std::string_view snapshot);

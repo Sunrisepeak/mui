@@ -78,6 +78,16 @@ agent's), which narrows what is above it; `policy_of(level, merges)` gives a hos
 policy. The kind `policy@1` belongs to this package: `read_levels` and
 `write_levels` read and write `{"$format":"policy@1","policy":{"level":…,"agents":{…},"merges":[…]}}`,
 one level for every agent and one per agent named as openas writes an actor.
+**Trust** (`policy@1`'s `trust`, the world plan's WO14) is optional and off
+unless a person turns it on: `{"floor":"propose","promote":20,"undone":3}`. On,
+an agent's level in a subject is the one its record there earns
+(`earned(trust, ceiling, record)`), between `floor` and the level set for it,
+which stays the ceiling: each batch of its changes a person looked at (`review`)
+and kept counts one, `promote` of them a level; each batch taken back costs
+`undone`; each request of its a person refused costs a whole level. The kernel
+reads the record from the session's books of changes and approvals and says it
+in the decision's basis (`the level its record in `pad` earns, edit (4 kept, 1
+taken back, 0 refused; at most open)`). A level of `open` narrows nothing.
 `Access::decide_with_basis` returns the decision together with its basis: the
 layer that left the operation out, the grant that covers it, or the effect under
 the cap and the mode. The kernel stores the basis with each fact.

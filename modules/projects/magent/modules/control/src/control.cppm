@@ -85,13 +85,35 @@ inline constexpr std::string_view default_merges = "*.history.merge";
 // A level as a host's policy: its mode, with the restrictions above as the user's layer.
 [[nodiscard]] Policy policy_of(Level level, std::span<const std::string> merges);
 
+// Trust earned by a record (the world plan §6, D-392's safety; optional, off unless a person turns it on). On, an
+// agent's level in a subject is no longer the one set for it but one it earns there, between `floor` and that level —
+// the ceiling stays the person's: each change of its that a person looked at and kept counts one, `promote` of them a
+// level; each change of its taken back costs `undone`; each request of its a person refused costs a whole level.
+struct Trust {
+    bool on = false;
+    Level floor = Level::propose;
+    std::uint32_t promote = 20;
+    std::uint32_t undone = 3;
+};
+// An agent's record in a subject: its changes a person looked at and kept, its changes taken back, its requests a
+// person refused.
+struct Record {
+    std::uint64_t kept = 0, undone = 0, refused = 0;
+};
+// The level a record earns: the floor and a level for each `promote` its score reaches (kept, less `undone` for each
+// taken back, less `promote` for each refused), at most `ceiling`; off, the ceiling itself. A ceiling under the floor
+// is the ceiling.
+[[nodiscard]] Level earned(const Trust& trust, Level ceiling, const Record& record) noexcept;
+
 // `policy@1`, this package's kind: a project's or a person's levels — one for every agent, one for an agent named
-// as openas writes an actor — and the operations that merge into the main line.
-//     {"$format":"policy@1","policy":{"level":"edit","agents":{"agent:helper":"observe"},"merges":["*.history.merge"]}}
+// as openas writes an actor —, the operations that merge into the main line, and trust when it is on.
+//     {"$format":"policy@1","policy":{"level":"edit","agents":{"agent:helper":"observe"},"merges":["*.history.merge"],
+//                                      "trust":{"floor":"propose","promote":20,"undone":3}}}
 struct Levels {
     Level level = Level::edit;
     std::map<std::string, Level, std::less<>> agents;
     std::vector<std::string> merges{std::string(default_merges)};
+    Trust trust;
     // An actor's level: its own entry (by kind and name; a delegate by itself), else the one for every agent.
     [[nodiscard]] Level of(const openas::Actor& actor) const;
 };

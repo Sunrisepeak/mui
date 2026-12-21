@@ -310,6 +310,54 @@ std::optional<std::string> place_in(Subject* subject, const Request& request) {
     return address.empty() ? std::string(subject->name()) : std::format("{}/{}", subject->name(), address);
 }
 
+// An agent's record in a subject (meng.agent.control's Trust): its batches of changes a person looked at and none of
+// which was taken back, those taken back, and its requests there a person refused.
+meng::agent::control::Record record_of(const Changes* changes, const Approvals* approvals, std::string_view actor, std::string_view subject) {
+    meng::agent::control::Record out;
+    if (changes) {
+        std::map<std::uint64_t, std::pair<bool, bool>> batches;  // a batch: every change looked at, any taken back
+        for (const Delta& delta : changes->read({.since = 0, .subject = subject, .at = {}, .limit = std::numeric_limits<std::size_t>::max()})) {
+            if (openas::short_form(delta.actor) != actor) continue;
+            auto& [reviewed, undone] = batches.try_emplace(delta.batch, true, false).first->second;
+            reviewed = reviewed && delta.reviewed;
+            undone = undone || delta.undone;
+        }
+        for (const auto& [batch, marks] : batches) {
+            if (marks.second) ++out.undone;
+            else if (marks.first) ++out.kept;
+        }
+    }
+    if (approvals)
+        for (const Approval& approval : approvals->list(actor))
+            if (approval.subject == subject && approval.state == Approval::State::refused) ++out.refused;
+    return out;
+}
+
+// The level an agent acts at in a subject where one narrows the access: its own (policy@1's `agents`), or — trust on —
+// the one its record there earns under that (or under the level for every agent). None: the access alone decides —
+// as at `open`, which narrows nothing (a narrowed access has no development session of its own to grant it).
+struct Narrowing {
+    meng::agent::control::Level level;
+    std::string said;  // for the decision's basis
+};
+std::optional<Narrowing> level_here(const meng::agent::control::Levels* levels, const Changes* changes, const Approvals* approvals, const openas::Actor& actor,
+                                    std::string_view subject) {
+    namespace control = meng::agent::control;
+    if (!levels) return std::nullopt;
+    const std::string actor_short = openas::short_form(actor);
+    const auto own = levels->agents.find(actor_short);
+    if (!levels->trust.on || actor.kind != openas::Kind::agent) {
+        if (own == levels->agents.end() || own->second == control::Level::open) return std::nullopt;
+        return Narrowing{own->second, std::format("the agent's own level {}", control::level_name(own->second))};
+    }
+    const control::Level ceiling = own != levels->agents.end() ? own->second : levels->level;
+    const control::Record record = record_of(changes, approvals, actor_short, subject);
+    const control::Level level = control::earned(levels->trust, ceiling, record);
+    if (level == control::Level::open) return std::nullopt;
+    return Narrowing{level, std::format("the level its record in `{}` earns, {} ({} kept, {} taken back, {} refused; at most {})", subject, control::level_name(level),
+                                        record.kept, record.undone, record.refused, control::level_name(ceiling))};
+}
+
 // How a request came to run unasked, for its fact: the approval, who answered it and, an approver, by which.
 std::string approved_text(const Approval& approval) {
     return std::format("approved ({}{}) by {}{}", approval.id, approval.scope == "once" ? "" : std::format(", {}", approval.scope), approval.by,
@@ -696,15 +744,15 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         // an operation that may be asked at all.
         const openas::Effect effect = found->delegated ? openas::Effect::read : found->operation.effect;
         auto decided = options_.access->decide_with_basis(request.op, effect, found->operation.person, options_.actor, options_.session.get(), request.op, place);
-        // The agent's own level, where one is set, narrows what the access allows (never widens it).
-        if (options_.levels)
-            if (const auto own = options_.levels->agents.find(openas::short_form(options_.actor)); own != options_.levels->agents.end()) {
-                const meng::agent::control::Access narrowed(meng::agent::control::policy_of(own->second, options_.levels->merges));
-                const auto second = narrowed.decide_with_basis(request.op, effect, found->operation.person, options_.actor, nullptr, request.op, place);
-                const auto rank = [](openas::Decision one) { return one == openas::Decision::refuse ? 2 : one == openas::Decision::ask ? 1 : 0; };
-                if (rank(second.decision) > rank(decided.decision))
-                    decided = {.decision = second.decision, .basis = std::format("the agent's own level {}: {}", meng::agent::control::level_name(own->second), second.basis), .grant = 0};
-            }
+        // The agent's own level, where one is set — or the one its record earns, trust on — narrows what the access
+        // allows (never widens it).
+        if (const auto narrowing = level_here(options_.levels.get(), options_.changes.get(), options_.approvals.get(), options_.actor, subject->name())) {
+            const meng::agent::control::Access narrowed(meng::agent::control::policy_of(narrowing->level, options_.levels->merges));
+            const auto second = narrowed.decide_with_basis(request.op, effect, found->operation.person, options_.actor, nullptr, request.op, place);
+            const auto rank = [](openas::Decision one) { return one == openas::Decision::refuse ? 2 : one == openas::Decision::ask ? 1 : 0; };
+            if (rank(second.decision) > rank(decided.decision))
+                decided = {.decision = second.decision, .basis = std::format("{}: {}", narrowing->said, second.basis), .grant = 0};
+        }
         openas::Decision decision = decided.decision;
         basis = decided.basis;
         let = decided;
@@ -806,20 +854,17 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         std::optional<std::uint64_t> queued;  // the approval it waits for, asked once
     };
     if (found->delegated && options_.access)
-        decided.may_run = [access = options_.access, levels = options_.levels, session = options_.session, actor = options_.actor,
+        decided.may_run = [access = options_.access, levels = options_.levels, changes = options_.changes, session = options_.session, actor = options_.actor,
                            approvals = options_.approvals, served = std::string(subject->name()), text = std::string(line), again = answered(request),
                            approval = request["approval"].integer(), agreed = request.answer == "yes", asked = std::make_shared<Asked>(),
                            op = request.op, place](openas::Effect effect, std::string_view what, Answer& answer) -> bool {
             auto decided = access->decide_with_basis(op, effect, false, actor, session.get(), op, place);
-            if (decided.decision != openas::Decision::refuse && levels)
-                if (const auto own = levels->agents.find(openas::short_form(actor)); own != levels->agents.end()) {
-                    const meng::agent::control::Access narrowed(meng::agent::control::policy_of(own->second, levels->merges));
+            if (decided.decision != openas::Decision::refuse)
+                if (const auto narrowing = level_here(levels.get(), changes.get(), approvals.get(), actor, served)) {
+                    const meng::agent::control::Access narrowed(meng::agent::control::policy_of(narrowing->level, levels->merges));
                     const auto second = narrowed.decide_with_basis(op, effect, false, actor, nullptr, op, place);
                     const auto rank = [](openas::Decision one) { return one == openas::Decision::refuse ? 2 : one == openas::Decision::ask ? 1 : 0; };
-                    if (rank(second.decision) > rank(decided.decision))
-                        decided = {.decision = second.decision,
-                                   .basis = std::format("the agent's own level {}: {}", meng::agent::control::level_name(own->second), second.basis),
-                                   .grant = 0};
+                    if (rank(second.decision) > rank(decided.decision)) decided = {.decision = second.decision, .basis = std::format("{}: {}", narrowing->said, second.basis), .grant = 0};
                 }
             if (decided.decision == openas::Decision::refuse) {
                 answer.fail(openas::error_code::refused, std::format("{} ({}) is not allowed in this session: {}", what, openas::name(effect), decided.basis),

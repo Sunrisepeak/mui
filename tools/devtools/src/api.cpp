@@ -6,6 +6,18 @@ import mcpplibs.os;
 namespace mlibs::devtools::api {
 namespace {
 
+// Whether the `'` at `at` separates the digits of a number (`20'000`, `0x1'00`, `1'000.5`) rather than opening a
+// character literal: the token it ends starts with a digit (a literal's prefix, `u8'x'`, `L'x'`, starts with a letter).
+bool digit_separator(std::string_view text, std::size_t at) {
+    std::size_t begin = at;
+    while (begin > 0) {
+        const char before = text[begin - 1];
+        if (!(std::isalnum(static_cast<unsigned char>(before)) || before == '_' || before == '.' || before == '\'')) break;
+        --begin;
+    }
+    return begin < at && std::isdigit(static_cast<unsigned char>(text[begin]));
+}
+
 // The unit without comments and preprocessor lines; string and character literals kept as they are written.
 std::string stripped(std::string_view text) {
     std::string out;
@@ -43,7 +55,7 @@ std::string stripped(std::string_view text) {
                 continue;
             }
         }
-        if (here == '"' || here == '\'') {
+        if (here == '"' || (here == '\'' && !digit_separator(text, at))) {
             const std::size_t begin = at++;
             while (at < text.size() && text[at] != here) at += text[at] == '\\' ? 2 : 1;
             at = std::min(at + 1, text.size());
@@ -121,7 +133,7 @@ public:
         int depth = 0;
         for (; at < text_.size(); ++at) {
             const char c = text_[at];
-            if (c == '"' || c == '\'') {
+            if (c == '"' || (c == '\'' && !digit_separator(text_, at))) {
                 for (++at; at < text_.size() && text_[at] != c; at += text_[at] == '\\' ? 2 : 1) {
                 }
                 continue;
@@ -145,7 +157,7 @@ public:
         };
         while (at < text_.size()) {
             const char c = text_[at];
-            if (c == '"' || c == '\'') {
+            if (c == '"' || (c == '\'' && !digit_separator(text_, at))) {
                 const std::size_t begin = at;
                 for (++at; at < text_.size() && text_[at] != c; at += text_[at] == '\\' ? 2 : 1) {
                 }

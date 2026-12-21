@@ -19,10 +19,12 @@ mstudio design film [--out F] [--branch B] [--fps N] [--seconds S]
                                          `meng video render` encodes them
 mstudio agent <verb> <app> …             omui's agent command with the designer's catalog: design.* typed by it
 mstudio mcp                              omui's MCP server with Live Design's verbs as design_* tools
+mstudio connect claude-code|codex|cursor [--dir DIR] [--scope project|user] [--remove]
+                                         the client's MCP configuration given `mstudio mcp`, beside its servers
 ```
 
-Every command is an operation of its catalog ([`mstudio.ops.xdef.ts`](mstudio.ops.xdef.ts)), the subject `mstudio` behind the tool kernel: `mstudio describe`, `mstudio find WORDS`, `mstudio <command> --help`. `open` and `mcp` hold the terminal: a person's command line runs them. `mstudio agent` and `mstudio mcp` are omui's own command and server (`omui::cli::agent`, `omui::cli::serve_mcp`) given the designer's catalog (`omui::cli::Verbs`): omui types and lists the verbs a tool above it carries, and knows none itself.
+Every command is an operation of its catalog ([`mstudio.ops.xdef.ts`](mstudio.ops.xdef.ts)), the subject `mstudio` behind the tool kernel: `mstudio describe`, `mstudio find WORDS`, `mstudio <command> --help`. `open` and `mcp` hold the terminal: a person's command line runs them. `mstudio agent` and `mstudio mcp` are omui's own command and server (`omui::cli::agent`, `omui::cli::serve_mcp`) given the designer's catalog (`omui::cli::Verbs`): omui types and lists the verbs a tool above it carries, and knows none itself. `mstudio connect` writes the server where each client reads its servers — Claude Code a project's `.mcp.json` (its person approves a project's server once), Cursor a project's `.cursor/mcp.json` or the user's `~/.cursor/mcp.json`, Codex its own `$CODEX_HOME/config.toml` (`~/.codex` by default; a project's `.codex/config.toml` is read only in a project Codex trusts) — beside the servers it has; the command is the bare `mstudio` when PATH finds this program, else its absolute path; the answer's `undo` takes it out.
 
 It offers itself to meng (`[package.metadata.meng.contributes] toolkit = { name = "studio", program = "mstudio" }`): `meng studio …` runs it.
 
-Tests: `mcpp test -p mstudio.cli` (plugin new, check and dev; design sync into git, the designer's verbs typed, the MCP server's design_* tools and their hints).
+Tests: `mcpp test -p mstudio.cli` (plugin new, check and dev; design sync into git, the designer's verbs typed, the MCP server's design_* tools and their hints; the three clients' configurations connected and taken out).

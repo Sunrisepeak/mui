@@ -28,6 +28,12 @@ export default defineOps({
         { op: "mstudio.plugin.check", dir: "notes" },
       ],
     },
+    {
+      name: "connect-a-client",
+      summary: "An agent client connected to Meng Studio in a project, and taken out again",
+      doc: "`mstudio connect claude-code` writes `mstudio mcp` into the project's .mcp.json beside the servers it has; Claude Code asks its person once to approve it. Cursor and Codex the same (`mstudio connect cursor`, `mstudio connect codex`). The answer's `undo` takes the server out.",
+      steps: [{ op: "mstudio.connect", client: "claude-code" }],
+    },
   ],
   operations: [
     {
@@ -117,6 +123,24 @@ export default defineOps({
       result: "json",
       cost: "heavy",
       undo: "none: delete the film",
+    },
+    {
+      name: "mstudio.connect",
+      effect: "reversible",
+      summary: "Connect an agent client to Meng Studio: `mstudio mcp` written as a server into the configuration the client reads, beside the servers it has — Claude Code a project's .mcp.json (its person approves it once), Cursor a project's .cursor/mcp.json or the user's, Codex its own ($CODEX_HOME/config.toml). The client then reaches the design_* and ui_* tools with no skill installed",
+      keywords: "mcp client configure claude cursor codex install setup",
+      params: [
+        { name: "client", type: "string", doc: "the client", values: ["claude-code", "codex", "cursor"] },
+        { name: "dir", type: "path", doc: "the project the client works in (here when absent)", optional: true },
+        { name: "scope", type: "string", doc: "the project's configuration, or the user's for every project (Codex: the user's alone; Claude Code: the project's here, `claude mcp add --scope user` for the user's)", optional: true, values: ["project", "user"] },
+        { name: "name", type: "string", doc: "the server's name in the configuration (mstudio)", optional: true },
+        { name: "file", type: "path", doc: "the configuration to write instead of where the client reads it (a client started with another home)", optional: true },
+        { name: "remove", type: "bool", doc: "take the server out instead, the other servers as they are", optional: true },
+      ],
+      result: "json",
+      cost: "instant",
+      undo: "the answer's `undo`: the server taken out (or written again, after `remove`)",
+      examples: [{ op: "mstudio.connect", client: "claude-code" }, { op: "mstudio.connect", client: "codex", scope: "user" }],
     },
     {
       name: "mstudio.mcp",

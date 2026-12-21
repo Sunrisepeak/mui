@@ -46,6 +46,14 @@ inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_mstud
     {"seconds", "number", "each step's time on screen (1.5)", true},
     {"replay", "path", "a replay (replay@1, as design.history.export writes it and the subject `replay` edits it) filmed instead, as the page plays it; its frames go beside it (<name>.film)", true},
 }};
+inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_mstudio_connect{{
+    {"client", "string", "the client", false, "claude-code codex cursor"},
+    {"dir", "path", "the project the client works in (here when absent)", true},
+    {"scope", "string", "the project's configuration, or the user's for every project (Codex: the user's alone; Claude Code: the project's here, `claude mcp add --scope user` for the user's)", true, "project user"},
+    {"name", "string", "the server's name in the configuration (mstudio)", true},
+    {"file", "path", "the configuration to write instead of where the client reads it (a client started with another home)", true},
+    {"remove", "bool", "take the server out instead, the other servers as they are", true},
+}};
 inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_mstudio_mcp{{
     {"app", "string", "the application a call names none of (default: the one running)", true},
     {"actor", "string", "who acts (default: the client's name, agent:claude-code)", true},
@@ -72,15 +80,20 @@ inline constexpr std::array<std::string_view, 1> examples_mstudio_design_sync{{
 inline constexpr std::array<std::string_view, 1> examples_mstudio_design_film{{
     "{\"op\":\"mstudio.design.film\"}",
 }};
+inline constexpr std::array<std::string_view, 2> examples_mstudio_connect{{
+    "{\"op\":\"mstudio.connect\",\"client\":\"claude-code\"}",
+    "{\"op\":\"mstudio.connect\",\"client\":\"codex\",\"scope\":\"user\"}",
+}};
 
 // Meng Studio's commands for Live Design: the design's history carried into git or made a film, the designer's verbs to a running application and over MCP, and the workbench's plugins made, checked and served (`mstudio plugin new|check|dev`). To design a running application, start it with Meng Studio in the project (`omui dev`), then drive the designer's verbs (`mstudio agent design.sources <app>`, `mstudio agent design.edit <app> app.ts "<text>"`) or connect an MCP client to `mstudio mcp` (the `design_*` tools beside omui's `ui_*`); the procedure is the designer's catalog, design.ops.xdef.ts. `mstudio describe` and `mstudio find WORDS` reach this catalog.
-inline constexpr std::array<meng::agent::control::CatalogEntry, 7> catalog{{
+inline constexpr std::array<meng::agent::control::CatalogEntry, 8> catalog{{
     {{"mstudio.open", openas::Effect::reversible, false}, "Meng Studio's workbench on a project: a window of editors over its designed domains — hanim's documents (*.animation.xdef.json): the outline beside the preview; its assets (images, fonts) in the asset browser —, each gesture a request on the person's record; the workbench and the domains served to agents beside the interface, what an agent changes shown as it happens", parameters_mstudio_open, "json", meng::agent::control::Cost::heavy, "none: it opens a window; each change made in it answers its own `undo`", false, false, false, examples_mstudio_open, "", {}, true},
     {{"mstudio.plugin.new", openas::Effect::reversible, false}, "A new plugin of the workbench, as a template that passes the suite: its manifest (<name>.plugin.xdef.ts), its catalog (<name>.ops.xdef.ts), its code (main.ts: an operation that writes and says how it is taken back, one that reads, its state kept), an editor's view with explicit node ids (a view or a domain plugin), a domain's design, and its cases (<name>.cases.xdef.ts). It answers a record per file written, then where to go on", parameters_mstudio_plugin_new, "json", meng::agent::control::Cost::bounded, "none as a request: delete the directory it wrote (it writes only files that were not there)", false, false, false, examples_mstudio_plugin_new},
     {{"mstudio.plugin.check", openas::Effect::read, false}, "Meng Studio's plugin suite (mstudio.plugin.cts) on a plugin's directory, held headless beside a workbench: its manifest, its operations decided, its commands without a window, an undo that gives its state back byte for byte, its views' explicit ids, its budget, its state across a reload, nothing beyond its author's level, its own cases, and a domain's design. A record per case — passed, failed (where and why) or unsupported (what it lacks) — then the totals; it fails when a case failed", parameters_mstudio_plugin_check, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_mstudio_plugin_check},
     {{"mstudio.plugin.dev", openas::Effect::reversible, false}, "A plugin served while it is written: held headless beside a workbench, its operations and the workbench's at an endpoint agents reach (`omui agent … mstudio.plugin.<name>`), each change of its files reloading it with its state kept; a record when it starts, one per reload", parameters_mstudio_plugin_dev, "json", meng::agent::control::Cost::heavy, "none: it serves; each change made through it answers its own `undo`", false, false, false, examples_mstudio_plugin_dev, "", {}, true},
     {{"mstudio.design.sync", openas::Effect::irreversible, false}, "Carries Live Design's history into git: each design commit a commit on design/<branch>, tags as design/<tag> (the work tree untouched); it asks the person first, as it writes references to keep. It answers a record per branch ({branch, design, git, ref}), and `git log design/<branch>` shows the design commits by their actors", parameters_mstudio_design_sync, "json", meng::agent::control::Cost::bounded, "none: delete the design/* references", false, false, false, examples_mstudio_design_sync},
     {{"mstudio.design.film", openas::Effect::irreversible, false}, "The design's history as a film (WebM): each step as it was presented, captioned — the frames made by the development player, encoded by the engine's video toolkit (`meng video render`; without meng the frames stay where they were made, and it says the command). It answers a record per step it ran ({step, command, exit}): `frames`, then `film`", parameters_mstudio_design_film, "json", meng::agent::control::Cost::heavy, "none: delete the film", false, false, false, examples_mstudio_design_film},
+    {{"mstudio.connect", openas::Effect::reversible, false}, "Connect an agent client to Meng Studio: `mstudio mcp` written as a server into the configuration the client reads, beside the servers it has — Claude Code a project's .mcp.json (its person approves it once), Cursor a project's .cursor/mcp.json or the user's, Codex its own ($CODEX_HOME/config.toml). The client then reaches the design_* and ui_* tools with no skill installed", parameters_mstudio_connect, "json", meng::agent::control::Cost::instant, "the answer's `undo`: the server taken out (or written again, after `remove`)", false, false, false, examples_mstudio_connect},
     {{"mstudio.mcp", openas::Effect::reversible, false}, "An MCP server on standard input and output: omui's (the ui_* tools, the project's commands) with Live Design's verbs as design_* tools", parameters_mstudio_mcp, "json", meng::agent::control::Cost::heavy, "none needed: it ends when its input does", false, false, false, {}, "", {}, true},
 }};
 
@@ -92,9 +105,13 @@ inline constexpr std::array<std::string_view, 2> steps_make_a_plugin{{
     "{\"op\":\"mstudio.plugin.new\",\"name\":\"notes\",\"role\":\"view\"}",
     "{\"op\":\"mstudio.plugin.check\",\"dir\":\"notes\"}",
 }};
-inline constexpr std::array<meng::agent::control::Task, 2> guide_tasks{{
+inline constexpr std::array<std::string_view, 1> steps_connect_a_client{{
+    "{\"op\":\"mstudio.connect\",\"client\":\"claude-code\"}",
+}};
+inline constexpr std::array<meng::agent::control::Task, 3> guide_tasks{{
     {"keep-the-design", "A design's history kept beside its code: carried into git, then made a film", steps_keep_the_design, "Keep the design beside the code: `mstudio design sync` carries the history into git as `design/<branch>`, the work tree untouched. Show how it was made: `mstudio design film --out design.webm` makes the history a captioned film."},
     {"make-a-plugin", "A plugin of the workbench made, held to the suite, and served while it is written", steps_make_a_plugin, "`mstudio plugin new notes --role view` writes a script plugin that passes the suite as it is: its manifest, its catalog, its code, an editor's view (every node with an explicit id) and its cases. `mstudio plugin check notes` runs Meng Studio's suite (mstudio.plugin.cts) on it, a record a case. `mstudio plugin dev notes` serves it to agents while it is written: each change of its files reloads it, its state kept."},
+    {"connect-a-client", "An agent client connected to Meng Studio in a project, and taken out again", steps_connect_a_client, "`mstudio connect claude-code` writes `mstudio mcp` into the project's .mcp.json beside the servers it has; Claude Code asks its person once to approve it. Cursor and Codex the same (`mstudio connect cursor`, `mstudio connect codex`). The answer's `undo` takes the server out."},
 }};
 inline constexpr meng::agent::control::Guide guide{"Meng Studio's commands for Live Design: the design's history carried into git or made a film, the designer's verbs to a running application and over MCP, and the workbench's plugins made, checked and served (`mstudio plugin new|check|dev`). To design a running application, start it with Meng Studio in the project (`omui dev`), then drive the designer's verbs (`mstudio agent design.sources <app>`, `mstudio agent design.edit <app> app.ts \"<text>\"`) or connect an MCP client to `mstudio mcp` (the `design_*` tools beside omui's `ui_*`); the procedure is the designer's catalog, design.ops.xdef.ts. `mstudio describe` and `mstudio find WORDS` reach this catalog.", guide_tasks};
 }  // namespace mstudio::cli::ops
@@ -102,7 +119,7 @@ inline constexpr meng::agent::control::Guide guide{"Meng Studio's commands for L
 // The listing (mstudio.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::cli::ops::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "11624\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "13810\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "mstudio",
@@ -126,6 +143,9 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "11624\0" "" R"li
     {"name": "mstudio.design.film", "description": "The design's history as a film (WebM): each step as it was presented, captioned — the frames made by the development player, encoded by the engine's video toolkit (`meng video render`; without meng the frames stay where they were made, and it says the command). It answers a record per step it ran ({step, command, exit}): `frames`, then `film`", "effect": "irreversible", "person": false, "delegated": false, "cost": "heavy", "undo": "none: delete the film", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"mstudio.design.film"}],
      "inputSchema": {"type": "object", "properties": {"out": {"type": "string", "description": "a file or directory path: the film (design.webm)"}, "branch": {"type": "string", "description": "whose commits"}, "fps": {"type": "integer", "description": "frames a second (30)"}, "seconds": {"type": "number", "description": "each step's time on screen (1.5)"}, "replay": {"type": "string", "description": "a file or directory path: a replay (replay@1, as design.history.export writes it and the subject `replay` edits it) filmed instead, as the page plays it; its frames go beside it (<name>.film)"}}, "required": []}},
+    {"name": "mstudio.connect", "description": "Connect an agent client to Meng Studio: `mstudio mcp` written as a server into the configuration the client reads, beside the servers it has — Claude Code a project's .mcp.json (its person approves it once), Cursor a project's .cursor/mcp.json or the user's, Codex its own ($CODEX_HOME/config.toml). The client then reaches the design_* and ui_* tools with no skill installed", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`: the server taken out (or written again, after `remove`)", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"mstudio.connect","client":"claude-code"}, {"op":"mstudio.connect","client":"codex","scope":"user"}],
+     "inputSchema": {"type": "object", "properties": {"client": {"type": "string", "enum": ["claude-code", "codex", "cursor"], "description": "the client"}, "dir": {"type": "string", "description": "a file or directory path: the project the client works in (here when absent)"}, "scope": {"type": "string", "enum": ["project", "user"], "description": "the project's configuration, or the user's for every project (Codex: the user's alone; Claude Code: the project's here, `claude mcp add --scope user` for the user's)"}, "name": {"type": "string", "description": "the server's name in the configuration (mstudio)"}, "file": {"type": "string", "description": "a file or directory path: the configuration to write instead of where the client reads it (a client started with another home)"}, "remove": {"type": "boolean", "description": "take the server out instead, the other servers as they are"}}, "required": ["client"]}},
     {"name": "mstudio.mcp", "description": "An MCP server on standard input and output: omui's (the ui_* tools, the project's commands) with Live Design's verbs as design_* tools", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "none needed: it ends when its input does", "undoable": false, "cancellable": false, "result": "json", "terminal": true,
      "inputSchema": {"type": "object", "properties": {"app": {"type": "string", "description": "the application a call names none of (default: the one running)"}, "actor": {"type": "string", "description": "who acts (default: the client's name, agent:claude-code)"}, "way": {"type": "string", "enum": ["semantic", "a11y-tree", "screenshot"], "description": "semantic (default); a11y-tree or screenshot (D-142)"}, "tools": {"type": "string", "description": "lean (default): the few tools most tasks use, and find finding the rest by intent; all: every tool on every turn"}, "ops": {"description": "an application's verbs as tools, from its <product>.ops.json listing (ops-gen); given again for more"}, "dir": {"type": "string", "description": "a file or directory path: where the running applications' endpoints are (default: the per-user directory)"}}, "required": []}}
   ],
@@ -138,6 +158,9 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "11624\0" "" R"li
     {"name": "make-a-plugin", "summary": "A plugin of the workbench made, held to the suite, and served while it is written", "doc": "`mstudio plugin new notes --role view` writes a script plugin that passes the suite as it is: its manifest, its catalog, its code, an editor's view (every node with an explicit id) and its cases. `mstudio plugin check notes` runs Meng Studio's suite (mstudio.plugin.cts) on it, a record a case. `mstudio plugin dev notes` serves it to agents while it is written: each change of its files reloads it, its state kept.", "steps": [
       {"op":"mstudio.plugin.new","name":"notes","role":"view"},
       {"op":"mstudio.plugin.check","dir":"notes"}
+    ]},
+    {"name": "connect-a-client", "summary": "An agent client connected to Meng Studio in a project, and taken out again", "doc": "`mstudio connect claude-code` writes `mstudio mcp` into the project's .mcp.json beside the servers it has; Claude Code asks its person once to approve it. Cursor and Codex the same (`mstudio connect cursor`, `mstudio connect codex`). The answer's `undo` takes the server out.", "steps": [
+      {"op":"mstudio.connect","client":"claude-code"}
     ]}
   ]
 }
@@ -145,5 +168,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "11624\0" "" R"li
 }  // namespace mstudio::cli::ops::carried
 
 export namespace mstudio::cli::ops {
-inline constexpr std::string_view listing{carried::listing + 23, 11624};
+inline constexpr std::string_view listing{carried::listing + 23, 13810};
 }  // namespace mstudio::cli::ops

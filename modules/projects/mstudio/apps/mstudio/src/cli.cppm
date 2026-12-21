@@ -58,4 +58,6 @@ int run_player(const std::filesystem::path& app, std::vector<std::string> player
 int plugin_new(const meng::agent::Arguments& arguments, const openas::Actor& actor, std::ostream& out, std::ostream& err);
 int plugin_check(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
 int plugin_dev(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
+// mstudio connect (connect.cpp): an agent client's configuration given `mstudio mcp` as a server, beside its others.
+int connect(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
 }  // namespace mstudio::cli

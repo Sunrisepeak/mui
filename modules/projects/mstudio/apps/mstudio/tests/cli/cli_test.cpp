@@ -172,4 +172,49 @@ static UTest cases{"mstudio", [] {
                 expect(t.get("description")->as_string().contains("the application's verb design.edit")) << t.json();
             }
     };
+
+    "mstudio connect (PL2): a client's configuration given `mstudio mcp` beside its servers; taken out by its undo"_test = [] {
+        namespace fs = std::filesystem;
+        const fs::path project = fs::temp_directory_path() / std::format("mstudio-connect-{}", std::random_device{}());
+        fs::remove_all(project);
+        fs::create_directories(project);
+        const std::string dir = mcpplibs::os::fs::utf8(project);
+        // Claude Code: the project's .mcp.json, a server it had kept.
+        (void)mcpplibs::os::fs::write(project / ".mcp.json", R"({"mcpServers":{"other":{"command":"other-server","args":[]}}})");
+        const Ran claude = invoke({"mstudio", "connect", "claude-code", "--dir", dir});
+        expect(fatal(eq(claude.code, 0))) << claude.err;
+        const auto config = omui::parse_json(*mcpplibs::os::fs::read(project / ".mcp.json"));
+        expect(fatal(config.has_value() && config->get("mcpServers")));
+        const Value& servers = *config->get("mcpServers");
+        expect(servers.get("other") != nullptr) << "the servers it had stay";
+        expect(fatal(servers.get("mstudio") != nullptr));
+        const Value::List& args = *servers.get("mstudio")->get("args")->list();
+        expect(!args.empty() && args.back().as_string() == "mcp" && !servers.get("mstudio")->get("command")->as_string().empty()) << servers.json();
+        // Its answer's undo takes it out, the others as they were; connected twice, one entry.
+        const auto answer = records(claude.out);
+        expect(fatal(!answer.empty() && answer.front().get("undo")));
+        const Value undo = *answer.front().get("undo");
+        expect(eq(invoke({"mstudio", "--request", undo.json()}).code, 0));
+        const auto after = omui::parse_json(*mcpplibs::os::fs::read(project / ".mcp.json"));
+        expect(after && after->get("mcpServers")->get("mstudio") == nullptr && after->get("mcpServers")->get("other") != nullptr) << after->json();
+        // Cursor: the project's .cursor/mcp.json, made where there was none.
+        expect(eq(invoke({"mstudio", "connect", "cursor", "--dir", dir}).code, 0));
+        expect(mcpplibs::os::fs::read(project / ".cursor" / "mcp.json").value_or("").contains(R"("mstudio")"));
+        // Codex: its own configuration ($CODEX_HOME/config.toml; here a file named), a table of TOML among the ones it
+        // has; a project's is refused.
+        const fs::path codex = project / "codex-home";
+        fs::create_directories(codex);
+        (void)mcpplibs::os::fs::write(codex / "config.toml", "model = \"o4\"\n\n[mcp_servers.mstudio]\ncommand = \"old\"\n\n[mcp_servers.mstudio.env]\nA = \"1\"\n\n[mcp_servers.other]\ncommand = \"x\"\n");
+        expect(invoke({"mstudio", "connect", "codex", "--scope", "project", "--dir", dir}).code != 0) << "Codex reads its own";
+        const Ran codex_ran = invoke({"mstudio", "connect", "codex", "--file", mcpplibs::os::fs::utf8(codex / "config.toml")});
+        expect(eq(codex_ran.code, 0)) << codex_ran.err;
+        const std::string toml = mcpplibs::os::fs::read(codex / "config.toml").value_or("");
+        expect(toml.starts_with("model = \"o4\"") && toml.contains("[mcp_servers.other]") && !toml.contains("command = \"old\"") && !toml.contains("A = \"1\"")) << toml;
+        expect(toml.contains("[mcp_servers.mstudio]\ncommand = ") && toml.contains("args = [\"mcp\"]") ) << toml;
+        // A client it does not know, a user's scope Claude Code keeps itself: refused, with what to do.
+        expect(invoke({"mstudio", "connect", "vim"}).code != 0);
+        const Ran user = invoke({"mstudio", "connect", "claude-code", "--scope", "user"});
+        expect(user.code != 0 && (user.out + user.err).contains("claude mcp add --scope user")) << user.out << user.err;
+        fs::remove_all(project);
+    };
 }};

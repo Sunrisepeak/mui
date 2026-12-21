@@ -114,6 +114,10 @@ omui::Element participants(Studio& studio, const Area& area) {
             out.push_back(said(words("participants.none"), base + ".none"));
             return out;
         }
+        // The roles a person gives here (role@1): none, or one defined.
+        std::vector<std::string> roles{""};
+        if (const auto defined = data_of(studio.ask(R"({"op":"workbench.roles"})")))
+            for (const auto& one : defined->root()["roles"].items()) roles.emplace_back(one["role"]["name"].text().value_or(""));
         for (const auto& one : who->root()["participants"].items()) {
             const std::string actor = one["actor"].text().value_or("");
             const std::string id = std::format("{}.{}", base, id_of(actor));
@@ -131,6 +135,16 @@ omui::Element participants(Studio& studio, const Area& area) {
                                            .label = words("participants.level", omui::Value{}.set("actor", actor)),
                                            .on_changed = [&studio, actor](std::string chosen) {
                                                (void)studio.ask(std::format(R"({{"op":"workbench.policy.set","level":{},"agent":{}}})", chosen, mlibs::json::quote(actor)));
+                                           }}));
+            // Its role, given or taken here (a person's to do).
+            if (roles.size() > 1)
+                row.push_back(omui::field({.id = id + ".role",
+                                           .type = "choice",
+                                           .value = std::format("\"{}\"", one["role"].text().value_or("")),
+                                           .values = roles,
+                                           .label = words("participants.role", omui::Value{}.set("actor", actor)),
+                                           .on_changed = [&studio, actor](std::string chosen) {
+                                               (void)studio.ask(std::format(R"({{"op":"workbench.role.set","participant":{},"role":{}}})", mlibs::json::quote(actor), chosen));
                                            }}));
             out.push_back(omui::row({.id = id, .gap = 8, .align = "center"}, std::move(row)));
         }

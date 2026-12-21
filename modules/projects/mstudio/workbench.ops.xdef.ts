@@ -117,7 +117,27 @@ export default defineOps({
       params: [{ name: "area", type: "string", doc: "an area's id (\"\": the canvas)", optional: true }, { name: "x", type: "number", optional: true }, { name: "y", type: "number", optional: true }, { name: "zoom", type: "number", optional: true }],
       undo: "the answer's `undo`", examples: [{ op: "workbench.view.set", area: "preview" }],
     },
-    { name: "workbench.participants", effect: "read", summary: "Who is here: each person and agent with their level, selection, the places they hold and what of theirs waits for a person", result: "json" },
+    { name: "workbench.participants", effect: "read", summary: "Who is here: each person and agent with their role, their level, selection, the places they hold and what of theirs waits for a person", result: "json" },
+    { name: "workbench.roles", effect: "read", summary: "The roles here (role@1): each one's name, what it is for, its level, the subjects it works with and those it reviews, and who has it", result: "json", cost: "instant" },
+    {
+      name: "workbench.role.define", effect: "reversible", summary: "Define a role, or replace one of the same name: a person's to do. A participant given it asks its subjects alone, works at its level at most and reads its review duties (`changes` with `duties`)",
+      result: "json", cost: "instant",
+      params: [{ name: "role", type: "json", doc: "{\"$format\":\"role@1\",\"role\":{name, doc, level, subjects, reviews}}" }],
+      undo: "the answer's `undo`",
+      examples: [{ op: "workbench.role.define", role: { $format: "role@1", role: { name: "reviewer", doc: "Looks at what agents changed", level: "observe", subjects: ["world"], reviews: ["world"] } } }],
+    },
+    {
+      name: "workbench.role.remove", effect: "reversible", summary: "Take a role out of those defined: a person's to do; refused while a participant has it",
+      result: "json", cost: "instant", params: [{ name: "name", type: "string", doc: "the role's name" }], undo: "the answer's `undo`",
+      examples: [{ op: "workbench.role.remove", name: "reviewer" }],
+    },
+    {
+      name: "workbench.role.set", effect: "reversible", summary: "Give a participant a role, or take theirs away (`role` \"\"): a person's to do; their next request is under it",
+      result: "json", cost: "instant",
+      params: [{ name: "participant", type: "string", doc: "an actor as openas writes it (`agent:helper`)" }, { name: "role", type: "string", doc: "a defined role's name (\"\": none)" }],
+      undo: "the answer's `undo`",
+      examples: [{ op: "workbench.role.set", participant: "agent:helper", role: "reviewer" }],
+    },
     { name: "workbench.policy.get", effect: "read", summary: "The levels agents work at (policy@1: observe, propose, edit, open; one for all, one an agent) and the access they make", result: "json" },
     {
       name: "workbench.policy.set", effect: "reversible", summary: "Set the level for every agent, or for one: a person raises a level, anyone lowers one", result: "json", cost: "instant",

@@ -546,6 +546,74 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         answer.result();
         return impl.changed(operation);
     }
+    if (operation == "workbench.roles" || operation == "workbench.role.define" || operation == "workbench.role.remove" || operation == "workbench.role.set") {
+        const Governance& rule = impl.governance;
+        if (!rule.roles) return answer.fail(openas::error_code::not_found, "this workbench keeps no roles (its host gave it none)", openas::exit_code::failed);
+        Roles& roles = *rule.roles;
+        if (operation == "workbench.roles") {
+            std::string out = "{\"roles\":[";
+            for (const auto& [name, role] : roles.defined) {
+                std::string who;
+                for (const auto& [participant, held] : roles.held)
+                    if (held == name) who += std::format("{}{}", who.empty() ? "" : ",", json_text(participant));
+                out += std::format("{}{{\"role\":{},\"held_by\":[{}]}}", out.size() > 10 ? "," : "", meng::agent::json_of(*role), who);
+            }
+            answer.data(out + "]}");
+            return answer.result();
+        }
+        if (request.actor.kind != openas::Kind::person)
+            return answer.fail(openas::error_code::refused, "roles are a person's to define and give: an agent asks its person", openas::exit_code::failed);
+        if (operation == "workbench.role.define") {
+            auto read = meng::agent::read_role(request["role"].dump());
+            if (!read) return wrong(std::format("`role`: {}", read.error()));
+            const auto before = roles.defined.find(read->name);
+            const std::string undo = before == roles.defined.end() ? std::format(R"({{"op":"workbench.role.remove","name":{}}})", json_text(read->name))
+                                                                   : std::format(R"({{"op":"workbench.role.define","role":{}}})", meng::agent::write_role(*before->second));
+            const std::string name = read->name;
+            roles.defined.insert_or_assign(name, std::make_shared<const meng::agent::Role>(std::move(*read)));
+            answer.changed(std::format("roles/{}", name), "", before == roles.defined.end() ? "insert" : "set");
+            answer.undo(undo);
+            answer.data(std::format(R"({{"role":{},"undo":{}}})", meng::agent::json_of(*roles.defined.at(name)), undo));
+            answer.result();
+            return impl.changed(operation);
+        }
+        if (operation == "workbench.role.remove") {
+            const std::string name = request["name"].text().value_or("");
+            const auto found = roles.defined.find(name);
+            if (found == roles.defined.end()) return answer.fail(openas::error_code::not_found, std::format("no role `{}` here", name), openas::exit_code::failed);
+            if (std::ranges::any_of(roles.held, [&](const auto& held) { return held.second == name; }))
+                return answer.fail(openas::error_code::refused, std::format("`{}` is held: take it from its participants first (workbench.role.set with \"\")", name),
+                                   openas::exit_code::failed);
+            const std::string undo = std::format(R"({{"op":"workbench.role.define","role":{}}})", meng::agent::write_role(*found->second));
+            roles.defined.erase(found);
+            answer.changed(std::format("roles/{}", name), "", "remove");
+            answer.undo(undo);
+            answer.data(std::format(R"({{"removed":{},"undo":{}}})", json_text(name), undo));
+            answer.result();
+            return impl.changed(operation);
+        }
+        const std::string given = request["participant"].text().value_or("");
+        const auto named = openas::parse(given);
+        if (!named) return wrong("`participant` is an actor as openas writes one (`agent:helper`)");
+        const std::string role = request["role"].text().value_or("");
+        if (!role.empty() && !roles.defined.contains(role)) {
+            std::string listed;
+            for (const auto& [name, kept] : roles.defined) listed += (listed.empty() ? "" : ", ") + name;
+            return answer.fail(openas::error_code::not_found, std::format("no role `{}` here (defined: {})", role, listed.empty() ? std::string("none") : listed),
+                               openas::exit_code::failed, std::format("[{}]", meng::agent::way_out("the roles here", R"({"op":"workbench.roles"})")));
+        }
+        const std::string who = openas::short_form(*named);
+        const auto before = roles.held.find(who);
+        const std::string was = before == roles.held.end() ? std::string() : before->second;
+        if (role.empty()) roles.held.erase(who);
+        else roles.held.insert_or_assign(who, role);
+        const std::string undo = std::format(R"({{"op":"workbench.role.set","participant":{},"role":{}}})", json_text(who), json_text(was));
+        answer.changed(std::format("participants/{}", who), "role", "set", json_text(role));
+        answer.undo(undo);
+        answer.data(std::format(R"({{"participant":{},"role":{},"undo":{}}})", json_text(who), json_text(role), undo));
+        answer.result();
+        return impl.changed(operation);
+    }
     if (operation == "workbench.policy.get" || operation == "workbench.policy.set" || operation == "workbench.stop" || operation == "workbench.participants" ||
         operation == "workbench.grant" || operation == "workbench.grants" || operation == "workbench.revoke") {
         const Governance& rule = impl.governance;
@@ -676,9 +744,11 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             held += "]";
             const std::size_t waiting = rule.approvals ? rule.approvals->list(who, true).size() : 0;
             const bool person = actor->kind == openas::Kind::person;
-            out += std::format(R"({}{{"actor":{},"kind":{},"level":{},"selection":{},"claims":{},"waiting":{}}})", comma ? "," : "", json_text(who),
-                               json_text(openas::name(actor->kind)), person ? std::string("null") : json_text(control::level_name(rule.levels->of(*actor))),
-                               strings_json(selection(openas::format(*actor))), held, waiting);
+            const auto role = rule.roles ? rule.roles->of(*actor) : nullptr;
+            out += std::format(R"({}{{"actor":{},"kind":{},"role":{},"level":{},"selection":{},"claims":{},"waiting":{}}})", comma ? "," : "", json_text(who),
+                               json_text(openas::name(actor->kind)), role ? json_text(role->name) : std::string("null"),
+                               person ? std::string("null") : json_text(control::level_name(rule.levels->of(*actor))), strings_json(selection(openas::format(*actor))), held,
+                               waiting);
             comma = true;
         }
         answer.data(out + "]}");

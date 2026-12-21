@@ -3,6 +3,7 @@ module mstudio.editors;
 
 import std;
 import meng.agent;
+import openas;
 import mlibs.json;
 import omui.ui.base;
 
@@ -194,8 +195,11 @@ void attach(Studio& studio, omui::Runtime& runtime) {
             if (std::ranges::any_of(subject->operations(), [&](const auto& entry) { return entry.operation.name == operation; })) out.push_back(subject);
         return out;
     };
+    // The roles a person defines and gives here: each participant's session takes its role from them.
+    auto roles = std::make_shared<Roles>();
+    books.role_of = [roles](const openas::Actor& actor) { return roles->of(actor); };
     const Governance governance{.access = access, .levels = books.levels, .approvals = books.approvals, .claims = books.claims, .facts = books.facts,
-                                .changes = books.changes, .annotations = books.annotations, .clock = [&runtime] { return runtime.now().count(); }};
+                                .changes = books.changes, .annotations = books.annotations, .clock = [&runtime] { return runtime.now().count(); }, .roles = roles};
     studio.workbench().govern(governance);
     studio.share(governance);
     runtime.ambient_after(omui::seconds(0.25), [&studio, &runtime] { follow(studio, runtime); });
@@ -204,6 +208,7 @@ void attach(Studio& studio, omui::Runtime& runtime) {
 void detach(Studio& studio, omui::Runtime& runtime) {
     studio.unserve();
     runtime.kernel_books().wake = nullptr;
+    runtime.kernel_books().role_of = nullptr;
 }
 
 }  // namespace mstudio::editors

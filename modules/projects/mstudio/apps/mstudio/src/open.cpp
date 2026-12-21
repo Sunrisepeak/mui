@@ -341,7 +341,15 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
     spec.title = "Meng Studio";
     spec.size = {1280, 800};
     spec.view = [&studio] { return editors::window(studio); };
-    spec.setup = [&studio](omui::Runtime& runtime) { editors::attach(studio, runtime); };
+    spec.setup = [&studio, dir](omui::Runtime& runtime) {
+        editors::attach(studio, runtime);
+        // The project's roles (`roles/<name>.role.xdef.json`, role@1), defined as its person would define them.
+        std::error_code ignored;
+        for (const auto& entry : std::filesystem::directory_iterator(dir / "roles", ignored))
+            if (mcpplibs::os::fs::utf8(entry.path().filename()).ends_with(".role.xdef.json"))
+                if (const auto text = mcpplibs::os::fs::read(entry.path()))
+                    (void)studio.ask(std::format(R"({{"op":"workbench.role.define","role":{}}})", std::string(*text)));
+    };
     // The layout's other windows (an area detached) on the desktop beside the first, followed while it runs.
     std::optional<editors::FollowedWindows> followed;
     spec.windows = [&studio, &followed](omui::Windows& windows) {

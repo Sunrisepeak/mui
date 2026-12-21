@@ -32,6 +32,9 @@ namespace mstudio::catalog {
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_selection_set{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_view_get{…};
   inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_workbench_view_set{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_role_define{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_role_remove{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workbench_role_set{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workbench_policy_set{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_grant{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_revoke{…};
@@ -60,6 +63,9 @@ namespace mstudio::catalog {
   inline constexpr std::array<std::string_view, 1> examples_workbench_editors{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_selection_set{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_view_set{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_role_define{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_role_remove{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_role_set{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_policy_set{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_stop{…};
   inline constexpr std::array<std::string_view, 2> examples_workbench_grant{…};
@@ -69,7 +75,7 @@ namespace mstudio::catalog {
   inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_disable{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_reload{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_settings_set{…};
-  inline constexpr std::array<meng::agent::control::CatalogEntry, 36> catalog{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 40> catalog{…};
   inline constexpr std::array<std::string_view, 3> steps_lay_out_the_workbench{…};
   inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
   inline constexpr meng::agent::control::Guide guide{…};
@@ -436,6 +442,11 @@ namespace mstudio {
 }
 == mstudio:workbench
 namespace mstudio {
+  struct Roles {
+    std::map<std::string, std::shared_ptr<const meng::agent::Role>, std::less<>> defined;
+    std::map<std::string, std::string, std::less<>> held;
+    [[nodiscard]] std::shared_ptr<const meng::agent::Role> of(const openas::Actor& actor) const;
+  };
   struct Governance {
     std::shared_ptr<meng::agent::control::Access> access;
     std::shared_ptr<meng::agent::control::Levels> levels;
@@ -445,6 +456,7 @@ namespace mstudio {
     std::shared_ptr<meng::agent::Changes> changes;
     std::shared_ptr<meng::agent::Annotations> annotations;
     std::function<double()> clock;
+    std::shared_ptr<Roles> roles;
   };
   struct View {
     std::string area;

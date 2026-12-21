@@ -765,6 +765,9 @@ public:
         std::shared_ptr<meng::agent::Annotations>    annotations;
         // What brings a subject for an operation none of its subjects has (SessionOptions::wake): a host's plugins.
         std::function<std::vector<meng::agent::Subject*>(std::string_view operation)> wake;
+        // The role a participant has here (SessionOptions::role; role@1), as the application that governs them
+        // gave it (Meng Studio's workbench). None: no roles.
+        std::function<std::shared_ptr<const meng::agent::Role>(const openas::Actor& actor)> role_of;
     };
     [[nodiscard]] KernelBooks& kernel_books() noexcept;
     // The pictures components show from elsewhere (Services::add_picture): what a host that draws on the CPU

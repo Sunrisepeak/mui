@@ -282,6 +282,37 @@ static UTest cases{"mstudio.workbench", [] {
         expect(rule.levels->level == meng::agent::control::Level::observe && rule.levels->agents.empty());
         expect(bench.ask(R"({"op":"workbench.policy.get"})").data.contains("\"level\":\"observe\""));
     };
+    test("roles (role@1): a person defines and gives them, an agent may not; participants show them; what a session takes; undone") = [] {
+        Desk bench;
+        auto roles = std::make_shared<mstudio::Roles>();
+        mstudio::Governance rule{.access = std::make_shared<meng::agent::control::Access>(meng::agent::control::policy_of(meng::agent::control::Level::edit, {})),
+                                 .levels = std::make_shared<meng::agent::control::Levels>(),
+                                 .approvals = {},
+                                 .claims = {},
+                                 .facts = std::make_shared<agent::Facts>(),
+                                 .changes = std::make_shared<agent::Changes>(),
+                                 .clock = [] { return 0.0; },
+                                 .roles = roles};
+        bench.workbench->govern(rule);
+        agent::SubjectSession helper({bench.workbench.get()}, {.actor = {openas::Kind::agent, "helper", {}}, .facts = rule.facts, .changes = rule.changes});
+        std::string said;
+        helper.request(R"({"op":"workbench.role.set","participant":"agent:helper","role":"designer"})", [&](std::string_view record) { said += record; });
+        expect(said.contains("refused") && said.contains("a person's to define and give")) << said;
+        const auto defined = bench.ask(R"({"op":"workbench.role.define","role":{"$format":"role@1","role":{"name":"reviewer","doc":"Looks at what agents changed","level":"observe","subjects":["workbench"],"reviews":["workbench"]}}})");
+        expect(defined.done && defined.data.contains(R"("undo":{"op":"workbench.role.remove","name":"reviewer"})")) << defined.data << defined.error;
+        expect(!bench.ask(R"({"op":"workbench.role.set","participant":"agent:helper","role":"designer"})").done) << "no such role";
+        const auto given = bench.ask(R"({"op":"workbench.role.set","participant":"agent:helper","role":"reviewer"})");
+        expect(given.done && given.data.contains(R"("undo":{"op":"workbench.role.set","participant":"agent:helper","role":""})")) << given.data;
+        const auto role = roles->of({openas::Kind::agent, "helper", {}});
+        expect(fatal(role != nullptr));
+        expect(role->name == "reviewer" && role->level == meng::agent::control::Level::observe) << "what a session of the helper's takes";
+        helper.request(R"({"op":"workbench.selection.get"})", [](std::string_view) {});
+        expect(bench.ask(R"({"op":"workbench.participants"})").data.contains(R"("actor":"agent:helper","kind":"agent","role":"reviewer")"));
+        expect(bench.ask(R"({"op":"workbench.roles"})").data.contains(R"("held_by":["agent:helper"])"));
+        expect(!bench.ask(R"({"op":"workbench.role.remove","name":"reviewer"})").done) << "held: not removed";
+        expect(bench.ask(R"({"op":"workbench.role.set","participant":"agent:helper","role":""})").done && !roles->of({openas::Kind::agent, "helper", {}}));
+        expect(bench.ask(R"({"op":"workbench.role.remove","name":"reviewer"})").done && roles->defined.empty());
+    };
     test("grants given by a person, with places, a budget and approvers; listed with their use; taken back by number") = [] {
         Desk bench;
         mstudio::Governance rule{.access = std::make_shared<meng::agent::control::Access>(meng::agent::control::policy_of(meng::agent::control::Level::edit, {})),

@@ -20,6 +20,19 @@ export namespace mstudio {
 // What governs the agents at this workbench (the design 2026-12-20 §13.4–§13.6): the access deciding their
 // requests, each agent's own level, what waits for a person's answer, who holds which place, the books of facts,
 // changes and annotations, and the clock claims run on. A host gives the ones its sessions use (omui's runtime: `kernel_books`).
+// The roles here (role@1, the plan 2026-12-21's PL3): those defined, by name, and which participant has which — a
+// person's to give. What a host's sessions take each participant's role from (`of`).
+struct Roles {
+    std::map<std::string, std::shared_ptr<const meng::agent::Role>, std::less<>> defined;
+    std::map<std::string, std::string, std::less<>> held;  // a participant (short form) → a role's name
+    [[nodiscard]] std::shared_ptr<const meng::agent::Role> of(const openas::Actor& actor) const {
+        const auto has = held.find(openas::short_form(actor));
+        if (has == held.end()) return nullptr;
+        const auto role = defined.find(has->second);
+        return role == defined.end() ? nullptr : role->second;
+    }
+};
+
 struct Governance {
     std::shared_ptr<meng::agent::control::Access> access;
     std::shared_ptr<meng::agent::control::Levels> levels;
@@ -29,6 +42,7 @@ struct Governance {
     std::shared_ptr<meng::agent::Changes> changes;
     std::shared_ptr<meng::agent::Annotations> annotations;
     std::function<double()> clock;
+    std::shared_ptr<Roles> roles;
 };
 
 // Where a participant looks: the area in front of them ("" the canvas) and the canvas's view as they see it.

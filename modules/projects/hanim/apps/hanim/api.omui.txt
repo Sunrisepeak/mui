@@ -54,6 +54,7 @@ namespace hanim::machine::tool {
 export import hanim;
 export import hanim.control;
 export import hanim.render.vector;
+export import hanim.lottie;
 export import mrender.raster;
 export import meng.agent.control;
 export import meng.agent;
@@ -202,6 +203,7 @@ namespace hanim::studio {
     [[nodiscard]] std::span<const Operation> operations() const noexcept;
     [[nodiscard]] std::vector<Governing> at(seconds time, std::string_view object = {…}) const;
     [[nodiscard]] std::expected<std::vector<ObjectState>, Problems> state(seconds time);
+    [[nodiscard]] std::expected<std::vector<lottie::BakedPart>, Problems> baked(seconds time);
     [[nodiscard]] std::expected<const mrender::DisplayList*, Problems> display(seconds time);
     [[nodiscard]] std::expected<void, Problems> render(seconds time, mrender::raster::Surface& surface);
     struct Drawing {
@@ -267,6 +269,7 @@ namespace hanim::studio {
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_document_sample{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_document_at{…};
   inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_document_vary{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_document_export{…};
   inline constexpr std::array<meng::agent::control::Parameter, 8> parameters_document_render{…};
   inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_document_set{…};
   inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_document_insert{…};
@@ -281,7 +284,7 @@ namespace hanim::studio {
   inline constexpr std::array<std::string_view, 1> examples_document_insert{…};
   inline constexpr std::array<std::string_view, 1> examples_document_remove{…};
   inline constexpr std::array<std::string_view, 1> examples_document_move{…};
-  inline constexpr std::array<meng::agent::control::CatalogEntry, 9> catalog{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 10> catalog{…};
   inline constexpr std::array<std::string_view, 2> steps_check_and_look{…};
   inline constexpr std::array<std::string_view, 1> steps_sample_the_moments{…};
   inline constexpr std::array<std::string_view, 1> steps_find_the_step_at_a_moment{…};

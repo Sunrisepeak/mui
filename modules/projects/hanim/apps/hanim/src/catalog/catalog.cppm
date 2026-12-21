@@ -27,6 +27,13 @@ inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_docum
     {"frames", "integer", "evenly spaced over the longest variant (8 by default)", true},
     {"at", "json", "given moments instead", true},
 }};
+inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_document_export{{
+    {"file", "path", "", false},
+    {"out", "path", "the Lottie file written (`.json`)", false},
+    {"to", "string", "the format: \"lottie\" (the default and, for now, the only one)", true},
+    {"fps", "number", "frames a second it is baked at (30 by default, 1 … 120): the animation agrees with the stage at every frame and is a line between", true},
+    {"duration", "number", "seconds of a program that loops forever (its own length otherwise)", true},
+}};
 inline constexpr std::array<meng::agent::control::Parameter, 8> parameters_document_render{{
     {"file", "path", "", false},
     {"out", "path", "the prefix of the files written", false},
@@ -94,11 +101,12 @@ inline constexpr std::array<std::string_view, 1> examples_document_move{{
 }};
 
 // Check, sample, point into, vary and render hanim animation documents (<name>.animation.xdef.json) headless, as the `hanim` command by each operation's name (`hanim document.check --file FILE`) or a tool of `hanim mcp`: a line of record each, exit 0 done, 1 the document's problems, 2 arguments that make no request. Operating a running host's Engine is hanim's own catalog; authoring in code is hanim's C++ API.
-inline constexpr std::array<meng::agent::control::CatalogEntry, 9> catalog{{
+inline constexpr std::array<meng::agent::control::CatalogEntry, 10> catalog{{
     {{"document.check", openas::Effect::read, false}, "The document's plan (duration, tracks, segments, markers, stage size) and the operations it took, or every problem at its JSON pointer (syntax at line and column)", parameters_document_check, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_document_check},
     {{"document.sample", openas::Effect::read, false}, "Every object at given moments: drawn or not, position, scale, rotation, fill, group opacity and the bounds it covers", parameters_document_sample, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_document_sample},
     {{"document.at", openas::Effect::read, false}, "What governs a moment someone points at: the steps that run then (of one object, if given), innermost first — each one's JSON pointer, start, end, how far through it is, the objects it moves and its own JSON: what to change to change what is seen", parameters_document_at, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_document_at},
     {{"document.vary", openas::Effect::reversible, false}, "Alternatives a person picks from by looking: one value (at a JSON pointer) set several ways, every variant drawn at the same moments, a row each under the document as written — a sheet, each variant's document, and a report with each one's duration, frame hashes or problems", parameters_document_vary, "json", meng::agent::control::Cost::heavy, "delete the written files", false, false, false, examples_document_vary},
+    {{"document.export", openas::Effect::reversible, false}, "The stage as a Lottie animation, baked at a rate: every part a shape layer with its place, outline, fill and stroke keyed where they change, the background a solid under them; the keyframes and bytes it took beside the document's", parameters_document_export, "json", meng::agent::control::Cost::heavy, "delete the written file", false, false, false, {}},
     {{"document.render", openas::Effect::reversible, false}, "The stage drawn at evenly spaced or given moments: PNG frames (and SVG), a strip of them, animations in the formats asked for (WebP and PNG lossless, GIF) and a report with each frame's pixel hash and objects", parameters_document_render, "json", meng::agent::control::Cost::heavy, "delete the written files", false, false, false, examples_document_render},
     {{"document.set", openas::Effect::reversible, false}, "Set one value of a document — by `file` and a JSON `pointer`, or by a designed subject's `node` and its `property` — the text changed there alone, the whole document read before it is written; null takes an optional member out", parameters_document_set, "json", meng::agent::control::Cost::bounded, "document.set with the answer's `before`", false, false, false, examples_document_set},
     {{"document.insert", openas::Effect::reversible, false}, "Insert an object or a step: a value into an array — by `file` and the array's `pointer`, or into a designed subject's `node` (a document's objects, a sequence's steps) — at `index` or at its end", parameters_document_insert, "json", meng::agent::control::Cost::bounded, "document.remove of the answer's `pointer`", false, false, false, examples_document_insert},
@@ -136,7 +144,7 @@ inline constexpr meng::agent::control::Guide guide{"Check, sample, point into, v
 // The listing (studio.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace hanim::studio::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "14610\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "15726\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "studio",
@@ -154,6 +162,8 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "14610\0" "" R"li
     {"name": "document.vary", "description": "Alternatives a person picks from by looking: one value (at a JSON pointer) set several ways, every variant drawn at the same moments, a row each under the document as written — a sheet, each variant's document, and a report with each one's duration, frame hashes or problems", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "delete the written files", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"document.vary","file":"studio/examples/bounce.animation.xdef.json","set":"/program/items/0/duration","value":[0.8,1.2,1.6],"out":"bounce-duration"}],
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}, "set": {"type": "string", "description": "the JSON pointer of the value to vary (a key the step lacks is added)"}, "value": {"description": "each value, as JSON, one --value each (15 at most)"}, "out": {"type": "string", "description": "a file or directory path: the prefix of the files written"}, "frames": {"type": "integer", "description": "evenly spaced over the longest variant (8 by default)"}, "at": {"description": "given moments instead"}}, "required": ["file", "set", "value", "out"]}},
+    {"name": "document.export", "description": "The stage as a Lottie animation, baked at a rate: every part a shape layer with its place, outline, fill and stroke keyed where they change, the background a solid under them; the keyframes and bytes it took beside the document's", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "delete the written file", "undoable": false, "cancellable": false, "result": "json",
+     "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}, "out": {"type": "string", "description": "a file or directory path: the Lottie file written (`.json`)"}, "to": {"type": "string", "description": "the format: \"lottie\" (the default and, for now, the only one)"}, "fps": {"type": "number", "description": "frames a second it is baked at (30 by default, 1 … 120): the animation agrees with the stage at every frame and is a line between"}, "duration": {"type": "number", "description": "seconds of a program that loops forever (its own length otherwise)"}}, "required": ["file", "out"]}},
     {"name": "document.render", "description": "The stage drawn at evenly spaced or given moments: PNG frames (and SVG), a strip of them, animations in the formats asked for (WebP and PNG lossless, GIF) and a report with each frame's pixel hash and objects", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "delete the written files", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"document.render","file":"studio/examples/bounce.animation.xdef.json","out":"bounce","frames":5}],
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}, "out": {"type": "string", "description": "a file or directory path: the prefix of the files written"}, "frames": {"type": "integer", "description": "1 … 240 evenly spaced (9 by default)"}, "at": {"description": "given moments instead"}, "to": {"description": "the animations written beside the frames: \"webp\" (lossless), \"apng\" (`<out>.png`, lossless), \"gif\" (one palette), or a list of them; \"frames\" alone (the default) writes none"}, "fps": {"type": "integer", "description": "frames a second of the animations (30 by default); with no `frames` or `at`, the moments are as many as the length takes at this rate"}, "webp": {"type": "integer", "description": "frames a second of an animated WebP: the same as `to: \"webp\"` with `fps`"}, "svg": {"type": "boolean", "description": "each frame as SVG too (vectors at any size; what SVG cannot say kept as pixels, counted per frame)"}}, "required": ["file", "out"]}},
@@ -195,5 +205,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "14610\0" "" R"li
 }  // namespace hanim::studio::carried
 
 export namespace hanim::studio {
-inline constexpr std::string_view listing{carried::listing + 23, 14610};
+inline constexpr std::string_view listing{carried::listing + 23, 15726};
 }  // namespace hanim::studio

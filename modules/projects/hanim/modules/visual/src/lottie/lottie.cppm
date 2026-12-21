@@ -19,6 +19,7 @@ export import hanim.core;
 export import mlibs.lottie;
 export import mrender.vector;
 export import mlibs.geom;
+export import hanim.object;
 
 export namespace hanim::lottie {
 
@@ -69,5 +70,42 @@ private:
 
 // The animation mapped: what it draws, and every refusal.
 [[nodiscard]] Scene import(const mlibs::lottie::Animation& animation, const Options& options = {});
+
+// ── writing (HX2) ──────────────────────────────────────────────────────────
+
+// A drawing at a moment, as baking takes it: its parts, each after its parent, with its place, paint and outline.
+struct BakedPart {
+    std::string id;
+    std::optional<std::size_t> parent;  // an earlier part's index
+    Transform2D local;
+    double opacity = 1;                 // its group's opacity (a fade), apart from its fill's alpha
+    std::optional<Rgba> fill;
+    std::optional<PartStroke> stroke;
+    mlibs::geom::FillRule fill_rule = mlibs::geom::FillRule::nonzero;
+    std::vector<PathContour> contours;
+    bool drawn = true;                  // false: not on the stage at that moment
+};
+using Sampler = std::function<std::expected<std::vector<BakedPart>, std::string>(seconds time)>;
+
+struct BakeOptions {
+    int width = 512, height = 512;
+    double frame_rate = 60;
+    seconds duration{1};
+    std::string name;
+    std::optional<Rgba> background;  // a solid layer under everything (Lottie has no background of its own)
+};
+// What baking made: the animation, and what it costs — its keyframes (a value written where it changes, with the
+// frames either side of a change, so the course between frames is a line) and its size written compact.
+struct Baked {
+    mlibs::lottie::Animation animation;
+    std::size_t keyframes = 0;
+    std::size_t bytes = 0;
+};
+
+// A drawing over time as a Lottie animation, sampled at every frame: a shape layer a part (parented as the parts
+// are), its transform, opacity, outline, fill and stroke keyed where they change. What Lottie interpolates between
+// two frames is a line, so the animation agrees with the drawing at every frame and is near it between. Refused
+// (said): parts whose outline changes its number of points between frames are held, not moved, between them.
+[[nodiscard]] std::expected<Baked, std::string> bake(const Sampler& sample, const BakeOptions& options);
 
 }  // namespace hanim::lottie

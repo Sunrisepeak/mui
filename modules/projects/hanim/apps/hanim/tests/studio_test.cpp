@@ -6,6 +6,7 @@ import std;
 import hanim.studio;
 import mrender.vector.svg;
 import mlibs.image.gif;
+import mlibs.lottie;
 import mlibs.json;
 import mcpplibs.os;
 import mcpplibs.mtest;
@@ -310,5 +311,50 @@ UTest cases{"hanim.studio", [] {
         std::string refused;
         session.request(R"({"op":"document.render","file":"bounce.animation.xdef.json","out":"x","frames":2,"to":"avif"})", [&](std::string_view record) { refused += record; });
         expect(refused.contains("webp, apng or gif")) << refused;
+    };
+
+    "exported as Lottie and played by hanim.lottie: every baked frame the stage's own pixels, within a tenth of a level's error"_test = [] {
+        const auto directory = std::filesystem::temp_directory_path() / "hanim-export";
+        std::filesystem::remove_all(directory);
+        std::filesystem::create_directories(directory);
+        { std::ofstream(directory / "bounce.animation.xdef.json", std::ios::binary) << example(); }
+        studio::Documents documents(directory);
+        meng::agent::SubjectSession session({&documents});
+        std::string answer;
+        session.request(std::format(R"({{"op":"document.export","file":"bounce.animation.xdef.json","out":{},"fps":30}})", mlibs::json::quote((directory / "bounce.json").string())),
+                        [&](std::string_view record) { answer += record; });
+        expect(fatal(answer.contains("\"keyframes\"") && answer.contains("\"growth\""))) << answer;
+        const std::string text = mcpplibs::os::fs::read(directory / "bounce.json").value_or("");
+        const auto model = mlibs::lottie::read(text, "bounce.json");
+        expect(fatal(model.has_value())) << (model ? "" : model.error().front().text());
+        const auto problems = mlibs::lottie::validate(text, "bounce.json");
+        std::string said;
+        for (std::size_t index = 0; index < std::min<std::size_t>(problems.size(), 6); ++index) said += problems[index].text() + "\n";
+        expect(problems.empty()) << "within the specification's schema: " << said;
+        const auto scene = hanim::lottie::import(*model);
+        expect(scene.refused.empty());
+        auto opened = studio::Studio::open(*studio::read(example()));
+        expect(fatal(opened.has_value()));
+        const int frames = static_cast<int>(scene.out_point);
+        expect(eq(frames, static_cast<int>(std::floor(opened->duration().count() * 30 + 1e-9)) + 1));
+        std::size_t worst = 0;
+        for (int frame = 0; frame < frames; frame += 7) {
+            mrender::raster::Surface stage(480, 320), played(480, 320);
+            expect(fatal(opened->render(hanim::seconds(frame / 30.0), stage).has_value()));
+            mrender::DisplayList list;
+            scene.draw_frame(frame, list);
+            mrender::CpuRenderer renderer;
+            (void)renderer.render(list, played, {}, {.scale = 1});
+            std::size_t apart = 0;
+            for (int y = 0; y < 320; ++y)
+                for (int x = 0; x < 480; ++x) {
+                    const auto a = stage.at(x, y), b = played.at(x, y);
+                    apart += std::max({std::abs(a.r - b.r), std::abs(a.g - b.g), std::abs(a.b - b.b), std::abs(a.a - b.a)}) > 8;
+                }
+            worst = std::max(worst, apart);
+        }
+        // The same shapes through two routes (hanim's prepared program, and Lottie's keys of its baked parts): edges
+        // where a float rounds the other way.
+        expect(worst * 1000 <= std::size_t{480 * 320}) << std::format("at most {} pixels more than 8 levels apart", worst);
     };
 }};

@@ -11,6 +11,8 @@ hanim document.vary   --file examples/bounce.animation.xdef.json --set /program/
                                                                    # each variant a row at the same moments: /tmp/bounce.variants.png
 hanim document.render --file examples/bounce.animation.xdef.json --out /tmp/bounce --to webp --to apng --to gif --fps 30
                                                                    # /tmp/bounce-000.png …, .strip.png, .webp, .png, .gif, .report.xdef.json
+hanim document.export --file examples/bounce.animation.xdef.json --out /tmp/bounce.json --fps 30
+                                                                   # the stage as a Lottie animation; its keyframes and bytes
 hanim document.set    --file examples/bounce.animation.xdef.json --pointer /objects/1/fill --value '"#3366ff"'
                                                                    # one value changed where it is, the rest byte for byte
 hanim machine.at      --file examples/button.machine.xdef.json --time 0.6

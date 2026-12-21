@@ -23,6 +23,7 @@ import std;
 export import hanim;
 export import hanim.control;
 export import hanim.render.vector;
+export import hanim.lottie;
 export import mrender.raster;
 export import meng.agent.control;
 export import meng.agent;
@@ -232,6 +233,9 @@ public:
     [[nodiscard]] std::vector<Governing> at(seconds time, std::string_view object = {}) const;
     // Every object at `time` (clamped to the program), in the document's order.
     [[nodiscard]] std::expected<std::vector<ObjectState>, Problems> state(seconds time);
+    // The parts the stage draws at a moment, as hanim.lottie bakes them: each object's parts (`<object>/<part>`),
+    // parented as they are, with their places, paint, outlines and the object's fade (on every part of it).
+    [[nodiscard]] std::expected<std::vector<lottie::BakedPart>, Problems> baked(seconds time);
     // The stage at `time` as the display list `render` draws (the studio's own,
     // valid until the next call): for other renderers, or SVG.
     [[nodiscard]] std::expected<const mrender::DisplayList*, Problems> display(seconds time);

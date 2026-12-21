@@ -64,6 +64,21 @@ export default defineOps({
       undo: "delete the written files",
     },
     {
+      name: "document.export",
+      effect: "reversible",
+      summary: "The stage as a Lottie animation, baked at a rate: every part a shape layer with its place, outline, fill and stroke keyed where they change, the background a solid under them; the keyframes and bytes it took beside the document's",
+      params: [
+        { name: "file", type: "path" },
+        { name: "out", type: "path", doc: "the Lottie file written (`.json`)" },
+        { name: "to", type: "string", doc: "the format: \"lottie\" (the default and, for now, the only one)", optional: true },
+        { name: "fps", type: "number", doc: "frames a second it is baked at (30 by default, 1 … 120): the animation agrees with the stage at every frame and is a line between", optional: true },
+        { name: "duration", type: "number", doc: "seconds of a program that loops forever (its own length otherwise)", optional: true },
+      ],
+      result: "json",
+      cost: "heavy",
+      undo: "delete the written file",
+    },
+    {
       name: "document.render",
       effect: "reversible",
       summary: "The stage drawn at evenly spaced or given moments: PNG frames (and SVG), a strip of them, animations in the formats asked for (WebP and PNG lossless, GIF) and a report with each frame's pixel hash and objects",

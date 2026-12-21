@@ -3,6 +3,7 @@ export import hanim.core;
 export import mlibs.lottie;
 export import mrender.vector;
 export import mlibs.geom;
+export import hanim.object;
 namespace hanim::lottie {
   struct Refusal {
     std::string at;
@@ -28,6 +29,31 @@ namespace hanim::lottie {
     void draw_frame(double frame, mrender::DisplayList& list) const;
   };
   [[nodiscard]] Scene import(const mlibs::lottie::Animation& animation, const Options& options = {…});
+  struct BakedPart {
+    std::string id;
+    std::optional<std::size_t> parent;
+    Transform2D local;
+    double opacity = 1;
+    std::optional<Rgba> fill;
+    std::optional<PartStroke> stroke;
+    mlibs::geom::FillRule fill_rule = mlibs::geom::FillRule::nonzero;
+    std::vector<PathContour> contours;
+    bool drawn = true;
+  };
+  using Sampler = std::function<std::expected<std::vector<BakedPart>, std::string>(seconds time)>;
+  struct BakeOptions {
+    int width = 512, height = 512;
+    double frame_rate = 60;
+    seconds duration{…};
+    std::string name;
+    std::optional<Rgba> background;
+  };
+  struct Baked {
+    mlibs::lottie::Animation animation;
+    std::size_t keyframes = 0;
+    std::size_t bytes = 0;
+  };
+  [[nodiscard]] std::expected<Baked, std::string> bake(const Sampler& sample, const BakeOptions& options);
 }
 == hanim.render.vector
 export import hanim.library;

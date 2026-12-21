@@ -770,6 +770,44 @@ std::expected<std::vector<ObjectState>, Problems> Studio::state(seconds time) {
     return states;
 }
 
+std::expected<std::vector<lottie::BakedPart>, Problems> Studio::baked(seconds time) {
+    if (auto sought = data_->seek(time); !sought) return std::unexpected(sought.error());
+    auto& d = *data_;
+    std::vector<lottie::BakedPart> out;
+    for (std::size_t index = 0; index < d.document.objects.size(); ++index) {
+        if (!d.track_of[index]) continue;
+        const auto frame = d.engine.frame(d.playback, *d.track_of[index]);
+        if (!frame) return std::unexpected(Problems{{"", frame.error().text()}});
+        // Its fade: the opacity effect's amount, when the segment it is in has one.
+        double opacity = 1;
+        if (frame->segment_index < d.plan.segments().size())
+            for (const auto& effect : d.plan.segments()[frame->segment_index].effects.effects())
+                if (effect.id == "opacity" && effect.offset < frame->effect_values.size()) opacity = frame->effect_values[effect.offset];
+        const FrameView& view = frame->geometry;
+        const std::size_t base = out.size();
+        for (std::size_t part = 0; part < view.parts.size(); ++part) {
+            const FramePart& source = view.parts[part];
+            out.push_back({.id = std::format("{}/{}", d.document.objects[index].id, source.info.id),
+                           .parent = source.info.parent < part ? std::optional<std::size_t>(base + source.info.parent) : std::nullopt,
+                           .local = source.local,
+                           .opacity = opacity,
+                           .fill = source.fill,
+                           .stroke = source.stroke,
+                           .fill_rule = source.fill_rule,
+                           .contours = {},
+                           .drawn = d.on_stage(index, time)});
+        }
+        for (const MorphContourInfo& contour : view.contours) {
+            const auto cubics = view.cubics.subspan(contour.first_cubic, contour.cubic_count);
+            if (cubics.empty() || contour.part >= view.parts.size()) continue;
+            PathContour made{.start = cubics.front().start, .segments = {}, .closed = contour.closed};
+            for (const ShapeCubic& cubic : cubics) made.segments.push_back(ShapeSegment::cubic(cubic.control1, cubic.control2, cubic.end));
+            out[base + contour.part].contours.push_back(std::move(made));
+        }
+    }
+    return out;
+}
+
 std::expected<const mrender::DisplayList*, Problems> Studio::display(seconds time) {
     if (auto sought = data_->seek(time); !sought) return std::unexpected(sought.error());
     const auto frame = data_->engine.program_frame(data_->playback);

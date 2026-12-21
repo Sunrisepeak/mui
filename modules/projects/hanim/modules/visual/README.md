@@ -79,6 +79,14 @@ drawn through its own matte (1), a repeater's copies of several groups and a cha
 (1). `tests/visual/lottie_test.cpp` holds the keys to the pixel: linear, eased, held and along a path, the
 specification's files at four frames each in two orders, every refusal at a pointer its file has, a set text.
 
+Writing (HX2): `lottie::bake(sample, options)` writes a drawing over time as a Lottie animation through mlibs.lottie's
+writer — sampled at every frame, a shape layer a part (parented as the parts are), its transform, opacity, outline,
+fill and stroke keyed only where they change (and either side of a change), so the animation is the drawing at every
+frame and a line between; an outline whose points change in number is held between frames; the keyframes and the
+bytes it took are returned. `hanim document.export` bakes a document with it: the bounce example (1.2 KB) at 30
+frames a second is 51 KB, its frames hanim's own pixels when played back by hanim.lottie (studio_test) and by ThorVG
+1.0.4 (0 % of pixels apart at five moments).
+
 ## Drawn paths, repeats, masks and letter ranges (HA5, `hanim.visual:ink`)
 
 hanim.core's trim, repeater and range selector, recorded into the display list: `stroke_trimmed` (a path drawing itself on), `repeated` (a drawing under each copy's transform and, where it is not opaque, a layer), `masked` (content through a track matte — mrender's MR5: the matte's alpha or luminance, or their opposites; either side animates by what it draws), `style_glyph_range` (the letters of a `DrawGlyphs` run styled by a range's weights: `mixed(rest, target, weight)`). Every one is a function of its numbers, so any time is the same drawing. `tests/visual/ink_test.cpp` samples each over its whole course on the CPU renderer — a path's ink up to its progress at nine times with an interruption (turned back at 0.6), a count growing from one copy to four with each copy's opacity, a matte circle growing then closing in (centre, corner and edge pixels in alpha, inverted and luminance modes), a range sweeping ten letters and turning back — and holds the pictures' pixels, not two endpoints.

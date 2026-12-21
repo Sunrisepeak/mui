@@ -36,7 +36,9 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 # `agent`: the stage as an agent's subject — this package's tests hold it to the agent contract (stage_test);
 # `timeline`: the subject `timeline` edits hanim.timeline's files; `machine`: the subject `machine` hanim.machine's.
 sunrisepeak.hanim = { path = "../..", features = ["agent", "timeline", "machine"] }
-"sunrisepeak.hanim.visual" = { path = "../../modules/visual" }  # hanim.render.vector, the bridge to mrender (modules/visual)
+# hanim.render.vector, the bridge to mrender (modules/visual); `lottie`: documents exported as Lottie (document.export)
+"sunrisepeak.hanim.visual" = { path = "../../modules/visual", features = ["lottie"] }
+mlibs.lottie = { path = "../../../../base/lottie" }
 # Documents' formulas and graphs (§25.5 F7): hanim.math's objects, mlibs.text's formulas set in Latin Modern Math
 # (deployed beside the program by its font pack) through HarfBuzz.
 "sunrisepeak.hanim.math" = { path = "../../modules/math" }

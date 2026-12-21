@@ -249,6 +249,35 @@ void render(Answer& answer, const std::string& file, Studio& opened, const Docum
     answer.data(report.dump());
 }
 
+// document.export: the stage as a Lottie animation, baked at `fps` (30): every part a shape layer keyed where it
+// changes, the background a solid under them; what it costs beside the document is said.
+void export_lottie(Answer& answer, const std::string& file, Studio& opened, const Document& document, const Request& request, std::size_t document_bytes) {
+    const std::string out = request["out"].text().value_or("");
+    if (out.empty()) return wrong(answer, "document.export takes --out FILE.json");
+    if (const auto to = request["to"].text().value_or("lottie"); to != "lottie") return wrong(answer, std::format("`to` is lottie, not `{}`", to));
+    const double fps = request["fps"].number().value_or(30);
+    if (!(fps >= 1 && fps <= 120)) return wrong(answer, "frames a second (`fps`) are 1 … 120");
+    double length = opened.duration().count();
+    if (const auto given = request["duration"].number()) length = *given;
+    if (!std::isfinite(length) || length < 0) return wrong(answer, "a program that loops forever is exported for a length: --duration S");
+    Json refused = Json::array();
+    if (document.world) refused.push_back("the world (3D) behind the objects: Lottie draws in the plane; render it as frames");
+    auto baked = lottie::bake(
+        [&](seconds time) -> std::expected<std::vector<lottie::BakedPart>, std::string> {
+            auto parts = opened.baked(time);
+            if (!parts) return std::unexpected(to_text(parts.error()));
+            return std::move(*parts);
+        },
+        {.width = static_cast<int>(document.width), .height = static_cast<int>(document.height), .frame_rate = fps, .duration = seconds{length},
+         .name = os::fs::utf8(os::fs::from_utf8(file).stem().stem()), .background = document.background});
+    if (!baked) return failed(answer, {{"", "baking: " + baked.error()}});
+    if (!written(answer, out, mlibs::lottie::write(baked->animation))) return;
+    answer.data(Json{{"ok", true}, {"file", file}, {"out", out}, {"frames", static_cast<std::size_t>(baked->animation.out_point)}, {"fps", fps},
+                     {"layers", baked->animation.layers.size()}, {"keyframes", baked->keyframes}, {"bytes", baked->bytes}, {"document_bytes", document_bytes},
+                     {"growth", document_bytes ? round3(static_cast<double>(baked->bytes) / static_cast<double>(document_bytes)) : 0.0}, {"refused", std::move(refused)}}
+                    .dump());
+}
+
 }  // namespace
 
 meng::agent::control::Guide Documents::guide() const noexcept {
@@ -313,6 +342,7 @@ void Documents::operate(std::string_view operation, const Request& request, Answ
     }
     if (operation == "document.vary") return vary(answer, file, *text, *document, request, *times, static_cast<int>(frames));
     if (operation == "document.render") return render(answer, file, *opened, *document, request, *times, static_cast<int>(frames), static_cast<int>(fps), formats);
+    if (operation == "document.export") return export_lottie(answer, file, *opened, *document, request, text->size());
 }
 
 }  // namespace hanim::studio

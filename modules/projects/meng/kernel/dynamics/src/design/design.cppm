@@ -17,6 +17,7 @@ import std;
 import meng.agent;
 import meng.agent.control;
 export import :world;
+export import :consequences;
 export import :catalog;  // world.design.ops.xdef.ts, ops-gen
 
 export namespace meng::dynamics::design {

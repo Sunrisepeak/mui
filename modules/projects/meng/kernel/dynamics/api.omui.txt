@@ -67,6 +67,7 @@ namespace meng::dynamics::cts {
 }
 == meng.dynamics.design
 export import :world;
+export import :consequences;
 export import :catalog;
 namespace meng::dynamics::design {
   class Worlds final : public meng::agent::DesignSubject, public meng::agent::Sources {
@@ -102,6 +103,8 @@ namespace meng::dynamics::design {
 namespace meng::dynamics::design {
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_world_get{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_world_check{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_world_consequences{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_world_why{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_world_set{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_world_add{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_world_remove{…};
@@ -110,11 +113,12 @@ namespace meng::dynamics::design {
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_world_edit{…};
   inline constexpr std::array<std::string_view, 1> examples_world_get{…};
   inline constexpr std::array<std::string_view, 1> examples_world_check{…};
+  inline constexpr std::array<std::string_view, 1> examples_world_consequences{…};
   inline constexpr std::array<std::string_view, 1> examples_world_set{…};
   inline constexpr std::array<std::string_view, 1> examples_world_add{…};
   inline constexpr std::array<std::string_view, 1> examples_world_edit{…};
   inline constexpr std::array<meng::agent::control::Way, 1> next_world_set{…};
-  inline constexpr std::array<meng::agent::control::CatalogEntry, 8> catalog{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 10> catalog{…};
   inline constexpr std::array<std::string_view, 2> steps_see_a_world{…};
   inline constexpr std::array<std::string_view, 2> steps_move_and_look{…};
   inline constexpr std::array<meng::agent::control::Task, 2> guide_tasks{…};
@@ -122,6 +126,48 @@ namespace meng::dynamics::design {
 }
 namespace meng::dynamics::design {
   inline constexpr std::string_view listing{…};
+}
+== meng.dynamics.design:consequences
+namespace meng::dynamics::design {
+  struct Mark {
+    std::uint64_t step = 0;
+    double time = 0;
+    std::string kind;
+    std::string one, other;
+    double speed = 0;
+    std::array<double, 3> point{…};
+  };
+  struct Run {
+    std::uint64_t steps = 0;
+    int hz = 60;
+    std::vector<Mark> marks;
+    std::vector<std::uint64_t> hashes;
+    std::vector<std::pair<std::string, std::vector<std::array<double, 3>>>> places;
+    std::size_t every = 1;
+    bool complete = true;
+    std::vector<std::uint8_t> saved;
+  };
+  [[nodiscard]] std::expected<Run, std::string> run(const WorldSpec& world, std::uint64_t steps, std::size_t every = 1, std::optional<std::chrono::milliseconds> budget = std::nullopt, const Run* before = nullptr);
+  struct Difference {
+    std::optional<std::uint64_t> parted;
+    std::vector<std::pair<std::string, double>> moved;
+    std::vector<Mark> only_before, only_after;
+  };
+  [[nodiscard]] Difference compare(const Run& before, const Run& after, double tolerance = 1e-3);
+  struct Expectation {
+    std::string id;
+    double at = 0;
+    std::string of, value, is;
+    std::string than;
+  };
+  struct Verdict {
+    std::string id;
+    bool held = false;
+    std::string actual, why;
+  };
+  [[nodiscard]] std::expected<std::vector<Expectation>, std::vector<std::string>> read_expectations(const mlibs::json::Node& world);
+  [[nodiscard]] std::vector<Verdict> check(const Run& run, const WorldSpec& world, std::span<const Expectation> expectations);
+  [[nodiscard]] std::vector<Mark> why(const Run& run, std::size_t mark, std::size_t depth = 16);
 }
 == meng.dynamics.design:world
 namespace meng::dynamics::design {

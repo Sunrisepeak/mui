@@ -19,7 +19,7 @@ A capability below its package's label is marked in its project's feature table 
 | mrender | 12 | 11 | 0 |
 | meng | 2 | 21 | 4 |
 | gongfu | 0 | 0 | 6 |
-| mlibs | 33 | 12 | 0 |
+| mlibs | 33 | 14 | 0 |
 | examples | 11 | 0 | 0 |
 | magent | 4 | 0 | 0 |
 | build plugins (mcpp) | 1 | 0 | 0 |
@@ -178,6 +178,8 @@ A capability below its package's label is marked in its project's feature table 
 | `mlibs.lottie` | [modules/base/lottie](../../modules/base/lottie) | preview |
 | `mlibs.project` | [modules/base/project](../../modules/base/project) | preview |
 | `mlibs.ts` | [modules/base/ts](../../modules/base/ts) | stable |
+| `mlibs.schema` | [modules/base/schema](../../modules/base/schema) | preview |
+| `mlibs.schema.tool` | [modules/base/schema/tool](../../modules/base/schema/tool) | preview |
 | `mlibs.xdef` | [modules/base/xdef](../../modules/base/xdef) | stable |
 | `mlibs.xdef.tool` | [modules/base/xdef/tool](../../modules/base/xdef/tool) | preview |
 | `mlibs.math` | [modules/base/math](../../modules/base/math) | stable |

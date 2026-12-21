@@ -165,7 +165,7 @@ std::expected<WorldSpec, std::vector<std::string>> read_world(const mlibs::json:
     Reader reader;
     WorldSpec out;
     if (!value.is_object()) return std::unexpected(std::vector<std::string>{"/: a world is an object of `settings` and `entities`"});
-    reader.only(value, std::array<std::string_view, 3>{"settings", "entities", "cells"}, "a world");
+    reader.only(value, std::array<std::string_view, 4>{"settings", "entities", "cells", "expectations"}, "a world");
     if (const auto settings = value["settings"]) {
         reader.only(settings, std::array<std::string_view, 3>{"hz", "gravity", "duration"}, "a world's settings");
         if (const auto hz = settings["hz"]) {

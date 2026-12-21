@@ -179,6 +179,22 @@ struct Worlds::Impl {
         return out;
     }
 
+    // ── runs: a world's future, kept by what it is composed of ──
+    std::map<std::string, std::pair<std::uint64_t, Run>> runs;
+    std::expected<Run, std::string> run_of(std::string_view world, const Loaded& loaded, std::uint64_t steps, std::optional<std::chrono::milliseconds> budget) {
+        const std::uint64_t hash = mlibs::hash::fnv1a(std::string_view(loaded.composed->json()));
+        auto& kept = runs[std::string(world)];
+        const Run* before = nullptr;
+        if (kept.first == hash) {
+            if (kept.second.complete && kept.second.steps >= steps) return kept.second;
+            if (!kept.second.complete) before = &kept.second;
+        }
+        auto made = run(*loaded.spec, steps, 1, budget, before);
+        if (!made) return made;
+        kept = {hash, *made};
+        return made;
+    }
+
     // ── writes ──
     // A draft of one world's file: each edit worked out on what the ones before it left.
     struct Draft {
@@ -482,6 +498,63 @@ void Worlds::operate(std::string_view operation, const agent::Request& request, 
         answer.data(std::format(R"({{"node":{},"value":{},"origins":{{{}}}}})", json_text(node), value.dump(), origins));
         return answer.result();
     }
+    if (operation == "world.consequences" || operation == "world.why") {
+        auto loaded = impl.loaded(address.world);
+        if (!loaded) return answer.fail(openas::error_code::not_found, loaded.error());
+        const WorldSpec& spec = *loaded->spec;
+        const double until = request["until"].number().value_or(spec.settings.duration);
+        if (!(until >= 0) || until > 3600) return wrong("`until` is seconds, 0 … 3600");
+        const auto steps = static_cast<std::uint64_t>(std::llround(until * spec.settings.hz));
+        const auto budget = request["budget"].integer();
+        auto ran = impl.run_of(address.world, *loaded, steps, budget ? std::optional(std::chrono::milliseconds(std::max<std::int64_t>(*budget, 1))) : std::nullopt);
+        if (!ran) return answer.fail(openas::error_code::failed, ran.error());
+        const auto mark_json = [](const Mark& mark) {
+            return std::format(R"({{"step":{},"time":{},"kind":{},"one":{},"other":{},"speed":{},"point":[{},{},{}]}})", mark.step, static_cast<float>(mark.time),
+                               json_text(mark.kind), json_text(mark.one), json_text(mark.other), static_cast<float>(mark.speed), static_cast<float>(mark.point[0]),
+                               static_cast<float>(mark.point[1]), static_cast<float>(mark.point[2]));
+        };
+        if (operation == "world.why") {
+            const auto mark = request["mark"].integer();
+            if (!mark || *mark < 0 || static_cast<std::size_t>(*mark) >= ran->marks.size())
+                return answer.fail(openas::error_code::not_found, std::format("`{}` has {} events: `mark` is one's index", address.world, ran->marks.size()));
+            std::string because;
+            for (const Mark& earlier : why(*ran, static_cast<std::size_t>(*mark))) because += (because.empty() ? "" : ",") + mark_json(earlier);
+            answer.data(std::format(R"({{"world":{},"mark":{},"because":[{}]}})", json_text(address.world), mark_json(ran->marks[static_cast<std::size_t>(*mark)]), because));
+            return answer.result();
+        }
+        std::string marks;
+        const std::size_t shown = std::min<std::size_t>(ran->marks.size(), 200);
+        for (std::size_t index = 0; index < shown; ++index) marks += (index ? "," : "") + mark_json(ran->marks[index]);
+        std::string verdicts;
+        const auto document = mlibs::json::Document::parse(loaded->composed->json(), loaded->file);
+        auto expectations = read_expectations(document->root()["world"]);
+        if (!expectations) return answer.fail(openas::error_code::invalid_argument, expectations.error().front());
+        for (const Verdict& verdict : check(*ran, spec, *expectations))
+            verdicts += std::format(R"({}{{"id":{},"held":{},"actual":{},"why":{}}})", verdicts.empty() ? "" : ",", json_text(verdict.id), verdict.held,
+                                    json_text(verdict.actual), json_text(verdict.why));
+        std::string difference;
+        if (const auto against = request["against"]) {
+            std::map<std::string, std::string> texts;
+            for (const auto& [file, text] : against.members()) texts[file] = text.text().value_or("");
+            auto other = version(texts);
+            if (!other) return answer.fail(openas::error_code::invalid_argument, other.error());
+            auto& versioned = static_cast<Worlds&>(**other);
+            auto other_loaded = versioned.impl_->loaded(address.world);
+            if (!other_loaded) return answer.fail(openas::error_code::invalid_argument, other_loaded.error());
+            auto other_run = run(*other_loaded->spec, ran->steps);
+            if (!other_run) return answer.fail(openas::error_code::failed, other_run.error());
+            const Difference compared = compare(*ran, *other_run);
+            std::string moved, only_before, only_after;
+            for (const auto& [id, distance] : compared.moved) moved += std::format(R"({}{{"id":{},"by":{}}})", moved.empty() ? "" : ",", json_text(id), static_cast<float>(distance));
+            for (const Mark& mark : compared.only_before) only_before += (only_before.empty() ? "" : ",") + mark_json(mark);
+            for (const Mark& mark : compared.only_after) only_after += (only_after.empty() ? "" : ",") + mark_json(mark);
+            difference = std::format(R"(,"difference":{{"parted":{},"moved":[{}],"only_before":[{}],"only_after":[{}]}})",
+                                     compared.parted ? std::format("{}", *compared.parted) : std::string("null"), moved, only_before, only_after);
+        }
+        answer.data(std::format(R"({{"world":{},"steps":{},"complete":{},"marks":[{}],"more":{},"expectations":[{}]{}}})", json_text(address.world), ran->steps,
+                                ran->complete, marks, ran->marks.size() - shown, verdicts, difference));
+        return answer.result();
+    }
     if (operation == "world.restore") {
         // An entry `$remove` of the world's own text taken out again (the undo of removing an entity another gives).
         auto draft = impl.draft(address.world);
@@ -641,9 +714,16 @@ std::expected<agent::DesignTime, std::string> Worlds::time(std::string_view at) 
         if (out.rate == 0) out.rate = 60;
         return out;
     }
-    auto loaded = impl_->loaded(split(at).world);
+    const std::string world = split(at).world;
+    auto loaded = impl_->loaded(world);
     if (!loaded) return std::unexpected(loaded.error());
-    return agent::DesignTime{.duration = loaded->spec->settings.duration, .rate = static_cast<double>(loaded->spec->settings.hz), .markers = {}, .spans = {}};
+    agent::DesignTime out{.duration = loaded->spec->settings.duration, .rate = static_cast<double>(loaded->spec->settings.hz), .markers = {}, .spans = {}};
+    // Its events as markers: where each pair begins to touch (the consequences' marks), within a call's budget.
+    const auto steps = static_cast<std::uint64_t>(std::llround(loaded->spec->settings.duration * loaded->spec->settings.hz));
+    if (auto ran = impl_->run_of(world, *loaded, steps, std::chrono::milliseconds(40)))
+        for (const Mark& mark : ran->marks)
+            if (mark.kind == "touch") out.markers.push_back({std::format("{} touches {}", mark.one, mark.other), mark.time});
+    return out;
 }
 
 std::expected<std::vector<agent::DesignPlacement>, std::string> Worlds::placements(std::string_view of, double time) {

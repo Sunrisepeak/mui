@@ -29,6 +29,31 @@ export default defineOps({
       result: "json",
     },
     {
+      name: "world.consequences",
+      examples: [{ node: "level", until: 2 }],
+      effect: "read",
+      summary: "What a world's design leads to, not played: its events (who begins and ends touching whom, when, how fast), whether its expectations hold, and — against another version of its texts — the step the two part, who ends elsewhere, the events only one has. A call that runs out of its budget answers what it reached and goes on from there next time",
+      params: [
+        { name: "node", type: "string", doc: "a world (`level`)" },
+        { name: "until", type: "number", doc: "seconds to run (the world's `duration` when none)", optional: true },
+        { name: "against", type: "json", doc: "another version's texts, by file name: the two compared from the same start", optional: true },
+        { name: "budget", type: "integer", doc: "milliseconds this call may run (none: to the end)", optional: true },
+      ],
+      result: "json",
+      cost: "bounded",
+    },
+    {
+      name: "world.why",
+      effect: "read",
+      summary: "Why an event happened: the events before it that involve its entities, back through those, latest first",
+      params: [
+        { name: "node", type: "string", doc: "a world (`level`)" },
+        { name: "mark", type: "integer", doc: "the event's index in world.consequences' `marks`" },
+      ],
+      result: "json",
+      cost: "bounded",
+    },
+    {
       name: "world.set",
       next: [{ why: "read the entity as it is written now", request: { op: "world.get", node: "level/entities/crate" } }],
       examples: [{ node: "level/entities/crate", property: "at", value: [0, 3, 0] }],

@@ -44,6 +44,15 @@ export default defineWorld({
 });
 )";
 
+constexpr std::string_view drop = R"({"$format":"world@2","world":{"settings":{"duration":2},"entities":[
+  {"id":"floor","body":"fixed","shape":{"box":[5,0.5,5]},"at":[0,-0.5,0]},
+  {"id":"crate","shape":{"box":[0.5,0.5,0.5]},"at":[0,2,0]},
+  {"id":"ball","shape":{"sphere":0.25},"at":[0,4,0]}],
+  "expectations":[{"id":"rests","at":2,"of":"crate","value":"y","is":"below","than":1},
+                  {"id":"lands","at":2,"of":"crate","value":"touching","is":"touching","than":"floor"},
+                  {"id":"flies","at":2,"of":"crate","value":"y","is":"above","than":3}]}}
+)";
+
 std::filesystem::path fresh(std::string_view name) {
     const auto directory = temp_dir() / name;
     std::filesystem::remove_all(directory);
@@ -52,6 +61,7 @@ std::filesystem::path fresh(std::string_view name) {
     std::ofstream(directory / "night.world.xdef.json", std::ios::binary) << night;
     std::ofstream(directory / "level.world.xdef.json", std::ios::binary) << level;
     std::ofstream(directory / "garden.world.xdef.ts", std::ios::binary) << garden;
+    std::ofstream(directory / "drop.world.xdef.json", std::ios::binary) << drop;
     return directory;
 }
 
@@ -174,5 +184,52 @@ static UTest cases{"dynamics.world.design", [] {
             << of(*later, "crate").position[1];
         expect(of(*later, "floor").position[1] == -0.5 && of(*later, "crate").size[0] == 1 && of(*later, "lamp").shape == "sphere");
         expect(!worlds.placements("level", 1000).has_value()) << "past what a design looks at";
+    };
+
+    "consequences, asked and not played: the events, the expectations held or not, why, and two versions compared"_test = [] {
+        const auto where = fresh("world-consequences");
+        design::Worlds worlds(where);
+        agent::SubjectSession session({&worlds});
+        const Said ran = ask(session, R"({"op":"world.consequences","node":"drop"})");
+        expect(fatal(ran.done)) << ran.records;
+        auto read = mlibs::json::Document::parse(ran.data, "ran");
+        expect(fatal(read.has_value()));
+        const auto root = read->root();
+        expect(root["complete"].boolean() == true && root["steps"].integer() == 120);
+        std::optional<std::size_t> landed, ball;
+        for (std::size_t index = 0; index < root["marks"].size(); ++index) {
+            const auto mark = root["marks"][index];
+            if (mark["kind"].text() == "touch" && mark["one"].text() == "floor" && mark["other"].text() == "crate" && !landed) landed = index;
+            if (mark["kind"].text() == "touch" && mark["other"].text() == "ball" && !ball) ball = index;
+        }
+        expect(fatal(landed.has_value() && ball.has_value() && *landed < *ball)) << ran.data;
+        expect(root["expectations"][0]["held"].boolean() == true && root["expectations"][1]["held"].boolean() == true &&
+               root["expectations"][2]["held"].boolean() == false)
+            << root["expectations"].dump();
+        const Said because = ask(session, std::format(R"({{"op":"world.why","node":"drop","mark":{}}})", *ball));
+        expect(because.data.contains(R"("kind":"touch","one":"floor","other":"crate")")) << "the ball's landing goes back to the crate's" << because.data;
+        // Another version: the crate a step to the side — the two part at once, the crate ends elsewhere.
+        std::string moved_text(drop);
+        constexpr std::string_view at_first = R"("at":[0,2,0])";
+        moved_text.replace(moved_text.find(at_first), at_first.size(), R"("at":[3,2,0])");
+        const Said compared = ask(session, std::format(R"({{"op":"world.consequences","node":"drop","against":{{"drop.world.xdef.json":{}}}}})", agent::json_text(moved_text)));
+        expect(fatal(compared.done)) << compared.records;
+        expect(compared.data.contains(R"("difference":{"parted":1,"moved":[{"id":"crate","by":3)")) << compared.data;
+        expect(compared.data.contains(R"("only_after":[)") && compared.data.contains("\"ball\"")) << "the ball meets the floor there, not the crate";
+    };
+
+    "a run that ran out of its budget goes on from where it stopped: the same steps, the same bits"_test = [] {
+        design::Worlds worlds(fresh("world-budget"));
+        const auto spec = worlds.world("drop");
+        expect(fatal(spec.has_value()));
+        const auto whole = design::run(*spec, 120);
+        const auto part = design::run(*spec, 120, 1, std::chrono::milliseconds(0));
+        expect(fatal(whole.has_value() && part.has_value()));
+        expect(!part->complete && part->steps < 120) << part->steps;
+        const auto rest = design::run(*spec, 120, 1, std::nullopt, &*part);
+        expect(fatal(rest.has_value()));
+        expect(rest->complete && rest->hashes == whole->hashes && rest->marks.size() == whole->marks.size());
+        const auto timed = worlds.time("drop");
+        expect(timed.has_value() && !timed->markers.empty() && timed->markers.front().name == "floor touches crate") << "its events as markers";
     };
 }};

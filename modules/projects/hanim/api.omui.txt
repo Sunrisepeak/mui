@@ -111,6 +111,9 @@ export import :set;
 export import :choreography;
 export import :presence;
 export import :camera;
+export import :trim;
+export import :repeater;
+export import :range;
 namespace hanim {
   inline constexpr int version_major = 0;
   inline constexpr int version_minor = 1;
@@ -506,6 +509,47 @@ namespace hanim {
   [[nodiscard]] std::span<const std::string_view> presence_names() noexcept;
   [[nodiscard]] std::expected<Presence, PresenceError> together(const Presence& first, const Presence& second);
 }
+== hanim.core:range
+namespace hanim {
+  enum class RangeShape : std::uint8_t { square, ramp_up, ramp_down, triangle, round, smooth };
+  struct RangeSelector {
+    double start = 0;
+    double end = 1;
+    double offset = 0;
+    RangeShape shape = RangeShape::square;
+    double softness = 0;
+    StaggerOrder order = StaggerOrder::forward;
+    std::uint64_t seed = 0;
+    double amount = 1;
+  };
+  namespace detail {
+    [[nodiscard]] inline double smoothstep(double t) noexcept;
+    [[nodiscard]] inline double profile(RangeShape shape, double softness, double x) noexcept;
+  }
+  [[nodiscard]] inline std::vector<double> select(const RangeSelector& selector, std::span<const std::uint64_t> keys);
+}
+== hanim.core:repeater
+namespace hanim {
+  struct Repeater {
+    double copies = 3;
+    double offset = 0;
+    Vec2 shift{…};
+    double turn = 0;
+    Vec2 growth{…};
+    Vec2 anchor{…};
+    double first_opacity = 1;
+    double last_opacity = 1;
+    bool later_above = true;
+  };
+  struct RepeatedCopy {
+    std::size_t index = 0;
+    double step = 0;
+    Transform2D transform;
+    Vec2 anchor{…};
+    double opacity = 1;
+  };
+  [[nodiscard]] inline std::vector<RepeatedCopy> repeat(const Repeater& repeater);
+}
 == hanim.core:set
 namespace hanim {
   struct Policy {
@@ -697,6 +741,27 @@ namespace hanim {
     template <class Sink> requires std::invocable<Sink&, std::string_view, const Value&> void sample(seconds t, Sink&& sink) const;
     [[nodiscard]] std::vector<std::pair<std::string, Value>> sample(seconds t) const;
   };
+}
+== hanim.core:trim
+namespace hanim {
+  struct PathContour {
+    Vec2 start{…};
+    std::vector<ShapeSegment> segments;
+    bool closed = false;
+    [[nodiscard]] ShapeContour view() const noexcept;
+  };
+  struct Trim {
+    double start = 0;
+    double end = 1;
+    double offset = 0;
+    enum class Contours : std::uint8_t { each, chained };
+    Contours contours = Contours::each;
+    [[nodiscard]] bool whole() const noexcept;
+    [[nodiscard]] static Trim from_lanes(const std::array<double, 3>& lanes, Contours how = Contours::each) noexcept;
+    [[nodiscard]] std::array<double, 3> lanes() const noexcept;
+  };
+  [[nodiscard]] double arc_length(const ShapeContour& contour) noexcept;
+  [[nodiscard]] std::vector<PathContour> trim_contours(std::span<const ShapeContour> contours, const Trim& trim);
 }
 == hanim.core:value
 namespace hanim {

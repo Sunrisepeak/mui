@@ -67,6 +67,18 @@ namespace hanim::vector_render {
 == hanim.visual
 export import :matter;
 export import :morph;
+export import :ink;
+== hanim.visual:ink
+namespace hanim::visual {
+  [[nodiscard]] mrender::Path path_of(std::span<const ShapeContour> contours);
+  [[nodiscard]] mrender::Path path_of(std::span<const PathContour> contours);
+  void stroke_trimmed(mrender::DisplayList& list, std::span<const ShapeContour> contours, const Trim& trim, const mrender::StrokeStyle& style, const mrender::Paint& paint);
+  [[nodiscard]] mlibs::geom::Affine copy_matrix(const RepeatedCopy& copy) noexcept;
+  template <class Draw> void repeated(mrender::DisplayList& list, const Repeater& repeater, Draw&& draw);
+  template <class Matte, class Content> void masked(mrender::DisplayList& list, mrender::MatteMode mode, Matte&& matte, Content&& content);
+  void style_glyph_range(mrender::DisplayList& list, std::size_t command, const RangeSelector& selector, std::span<const std::uint64_t> keys, const mrender::GlyphStyle& rest, const mrender::GlyphStyle& target);
+  [[nodiscard]] mrender::GlyphStyle mixed(const mrender::GlyphStyle& from, const mrender::GlyphStyle& to, double weight) noexcept;
+}
 == hanim.visual:matter
 namespace hanim::visual {
   using mlibs::geom::Affine;

@@ -119,6 +119,14 @@ namespace meng::agent {
 }
 == meng.agent:claims
 namespace meng::agent {
+  struct Reach {
+    std::optional<std::array<double, 2>> span;
+    std::optional<std::array<double, 4>> region;
+    [[nodiscard]] bool operator==(const Reach& other) const noexcept;
+  };
+  [[nodiscard]] bool overlap(const Reach& one, const Reach& other) noexcept;
+  [[nodiscard]] std::expected<Reach, std::string> read_reach(std::optional<std::vector<double>> span, std::optional<std::vector<double>> region);
+  [[nodiscard]] std::string reach_members(const Reach& reach);
   struct Claim {
     std::string part;
     std::string property;
@@ -127,6 +135,7 @@ namespace meng::agent {
     std::string intent;
     double since = 0, until = 0;
     double first = 0;
+    Reach reach;
   };
   struct ClaimRequest {
     std::string part;
@@ -134,6 +143,7 @@ namespace meng::agent {
     bool subtree = false;
     std::string intent;
     double seconds = 30;
+    Reach reach;
   };
   [[nodiscard]] bool within(std::string_view inner, std::string_view outer) noexcept;
   class Claims {
@@ -143,7 +153,7 @@ namespace meng::agent {
     bool release(std::string_view part, std::string_view property, std::string_view actor, bool anyones = false);
     void clear() noexcept;
     [[nodiscard]] std::vector<Claim> held(double now) const;
-    [[nodiscard]] std::optional<Claim> over(std::string_view part, std::string_view actor, double now) const;
+    [[nodiscard]] std::optional<Claim> over(std::string_view part, std::string_view actor, double now, const Reach& reach = {…}) const;
     [[nodiscard]] bool empty() const noexcept;
     [[nodiscard]] std::vector<Claim> waiting(double now) const;
   };
@@ -159,6 +169,9 @@ namespace meng::agent {
     bool preview = false;
     bool time = false;
     bool space = false;
+    bool diff = false;
+    bool reach = false;
+    bool assets = false;
   };
   [[nodiscard]] std::vector<std::string_view> facet_names(const Facets& facets);
   struct DesignNode {
@@ -211,6 +224,7 @@ namespace meng::agent {
   };
   struct PreviewAsk {
     std::string at;
+    std::string asset;
     double time = 0;
     std::string format;
     double scale = 1;
@@ -220,12 +234,36 @@ namespace meng::agent {
     std::uint32_t width = 0, height = 0;
     std::string bytes;
   };
+  struct DesignState {
+    struct Node {
+      std::string kind, parent;
+      std::size_t index = 0;
+      std::map<std::string, std::string> values;
+    };
+    std::map<std::string, Node> nodes;
+    bool whole = true;
+  };
+  struct DesignChange {
+    enum class Kind : std::uint8_t { added, removed, retyped, moved, changed };
+    std::string address;
+    Kind kind = Kind::changed;
+    std::string property, before, after;
+  };
+  struct DesignAsset {
+    std::string id, kind, label;
+    std::string hash;
+    std::string origin;
+    std::string license;
+    std::vector<std::string> uses;
+    std::vector<std::string> used_by;
+  };
   class Design {
     virtual ~Design() = default;
     [[nodiscard]] virtual Facets facets() const noexcept = 0;
     [[nodiscard]] virtual Sources* sources() noexcept;
     struct Place {
       std::string address, property;
+      Reach reach;
     };
     [[nodiscard]] virtual std::optional<Place> place_of(const Request& request) const;
     [[nodiscard]] virtual std::expected<std::vector<DesignNode>, std::string> children(std::string_view address);
@@ -236,7 +274,12 @@ namespace meng::agent {
     [[nodiscard]] virtual std::expected<Picture, std::string> preview(const PreviewAsk& ask);
     [[nodiscard]] virtual std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time);
     [[nodiscard]] virtual std::expected<std::vector<DesignBox>, std::string> boxes(std::string_view of, double time);
+    [[nodiscard]] virtual std::expected<std::unique_ptr<Design>, std::string> version(const std::map<std::string, std::string>& texts);
+    [[nodiscard]] virtual std::expected<std::vector<DesignAsset>, std::string> assets();
   };
+  [[nodiscard]] std::expected<DesignState, std::string> read_state(Design& design, std::string_view at = {…}, std::size_t most = 100000);
+  [[nodiscard]] std::vector<DesignChange> diff(const DesignState& before, const DesignState& after);
+  [[nodiscard]] std::string_view change_name(DesignChange::Kind kind) noexcept;
   struct Filled {
     std::string value, parent, address;
     std::optional<std::int64_t> index;

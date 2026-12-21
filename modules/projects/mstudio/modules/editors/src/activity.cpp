@@ -39,15 +39,17 @@ omui::Element history(Studio& studio, const Area& area) {
                                                                studio.refresh();
                                                            }})}));
         // What differs since the state marked, by address: read from the structure and properties of the two states.
-        const std::vector<Difference> differ = studio.since_mark();
+        const std::vector<meng::agent::DesignChange> differ = studio.since_mark();
         if (!differ.empty()) {
+            using Kind = meng::agent::DesignChange::Kind;
             std::vector<omui::Element> rows{omui::text({.text = words("history.since", omui::Value{}.set("count", static_cast<std::int64_t>(differ.size()))), .style = "label"})};
             for (std::size_t index = 0; index < differ.size() && index < 200; ++index) {
-                const Difference& one = differ[index];
-                const std::string line = one.kind == Difference::Kind::added     ? std::format("+ {} ({})", one.address, one.after)
-                                         : one.kind == Difference::Kind::removed ? std::format("− {} ({})", one.address, one.before)
-                                         : one.kind == Difference::Kind::retyped ? std::format("~ {}: {} → {}", one.address, one.before, one.after)
-                                                                                 : std::format("~ {} · {}: {} → {}", one.address, one.property, one.before, one.after);
+                const meng::agent::DesignChange& one = differ[index];
+                const std::string line = one.kind == Kind::added     ? std::format("+ {} ({})", one.address, one.after)
+                                         : one.kind == Kind::removed ? std::format("− {} ({})", one.address, one.before)
+                                         : one.kind == Kind::retyped ? std::format("~ {}: {} → {}", one.address, one.before, one.after)
+                                         : one.kind == Kind::moved   ? std::format("↕ {}: {} → {}", one.address, one.before, one.after)
+                                                                     : std::format("~ {} · {}: {} → {}", one.address, one.property, one.before, one.after);
                 rows.push_back(omui::text({.id = std::format("{}.differs.{}", base, index), .text = line, .style = "code", .color = "text"}));
             }
             out.push_back(omui::column({.id = base + ".differs", .padding = omui::Edges(6), .gap = 2, .background = "surface_variant", .radius = 6}, std::move(rows)));

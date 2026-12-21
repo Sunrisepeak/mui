@@ -215,4 +215,24 @@ UTest cases{"hanim.timeline.tool", [] {
         expect(!ask(person, *agent::fill(writes["keys.y"], {.value = "[[0],[1,1]]"})).error.empty());
         expect(read(file) == before);
     };
+
+    "claim units: two agents on one track, each holding a stretch of its time; an edit reaches its clip before and after"_test = [] {
+        const auto file = fresh("reach");
+        hanim::timeline::tool::Timelines designed(file.parent_path());
+        auto claims = std::make_shared<agent::Claims>();
+        const auto now = [] { return 1.0; };
+        agent::SubjectSession first({&designed}, {.actor = {openas::Kind::agent, "first", {}}, .claims = claims, .clock = now});
+        agent::SubjectSession second({&designed}, {.actor = {openas::Kind::agent, "second", {}}, .claims = claims, .clock = now});
+        const auto edit = [](int clip, std::string_view rest) {
+            return std::format(R"({{"op":"timeline.edit","file":"promo.timeline.xdef.json","track":0,"clip":{},{}}})", clip, rest);
+        };
+        // The picture track's first three seconds are the first's: the title (0–3 s); the fight (3–7 s) is not in them.
+        expect(ask(first, R"({"op":"claim","subject":"timeline","at":"promo/0","subtree":true,"span":[0,3],"intent":"the opening"})").error.empty());
+        expect(ask(second, edit(1, R"("edit":"move","at_seconds":4)")).error.empty()) << "the fight moved later, outside the first's stretch";
+        expect(eq(ask(second, edit(0, R"("edit":"trim","at_seconds":0,"length_seconds":2)")).error, std::string("refused"))) << "the title is held";
+        // The second holds 6–10 s of the same track beside it; the fight (now 4–8 s) moved back to 2 s reaches 2–8 s: held.
+        expect(ask(second, R"({"op":"claim","subject":"timeline","at":"promo/0","subtree":true,"span":[6,10]})").error.empty()) << "a stretch apart stands beside";
+        expect(eq(ask(first, edit(1, R"("edit":"move","at_seconds":2)")).error, std::string("refused"))) << "the move reaches into both";
+        expect(eq(ask(second, R"({"op":"claim","subject":"timeline","at":"promo/0","subtree":true,"span":[2,4]})").error, std::string("refused")));
+    };
 }};

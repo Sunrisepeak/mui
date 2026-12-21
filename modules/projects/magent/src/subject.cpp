@@ -649,7 +649,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
             const std::string asker = who();
             for (const Claim& held : options_.claims->held(now())) {
                 if (held.actor == asker || !(held.part == part || within(part, held.part) && held.subtree) ||
-                    !(held.property.empty() || place->property.empty() || held.property == place->property))
+                    !(held.property.empty() || place->property.empty() || held.property == place->property) || !overlap(held.reach, place->reach))
                     continue;
                 if (options_.actor.kind == openas::Kind::person) {
                     // A person is never held: the agent's claim is let go, and the agent finds it gone.
@@ -779,14 +779,15 @@ void SubjectSession::claim_request(const Request& request, Answer& answer, bool 
         std::string out = "{\"held\":[";
         bool comma = false;
         for (const Claim& held : claims.held(now())) {
-            out += std::format(R"({}{{"part":{},"property":{},"by":{},"intent":{},"until":{:.3f}}})", comma ? "," : "", json_text(held.part), json_text(held.property),
-                               json_text(held.actor), json_text(held.intent), held.until - now());
+            out += std::format(R"({}{{"part":{},"property":{}{},"by":{},"intent":{},"until":{:.3f}}})", comma ? "," : "", json_text(held.part), json_text(held.property),
+                               reach_members(held.reach), json_text(held.actor), json_text(held.intent), held.until - now());
             comma = true;
         }
         out += "],\"waiting\":[";
         comma = false;
         for (const Claim& waiter : claims.waiting(now())) {
-            out += std::format(R"({}{{"part":{},"property":{},"by":{}}})", comma ? "," : "", json_text(waiter.part), json_text(waiter.property), json_text(waiter.actor));
+            out += std::format(R"({}{{"part":{},"property":{}{},"by":{}}})", comma ? "," : "", json_text(waiter.part), json_text(waiter.property), reach_members(waiter.reach),
+                               json_text(waiter.actor));
             comma = true;
         }
         return out + "]}";
@@ -800,8 +801,26 @@ void SubjectSession::claim_request(const Request& request, Answer& answer, bool 
         answer.data(std::format(R"({{"released":{}}})", let_go));
         return answer.result();
     }
-    const ClaimRequest asked{.part = part, .property = property, .subtree = request["subtree"].boolean().value_or(false), .intent = request["intent"].text().value_or(""),
-                             .seconds = request["seconds"].number().value_or(30)};
+    // A stretch of the part's time or an area of it alone: `span` [start, end] in seconds, `region` [x, y, width, height].
+    const auto numbers = [&](std::string_view name) -> std::optional<std::vector<double>> {
+        const auto given = request[name];
+        if (!given) return std::nullopt;
+        std::vector<double> out;
+        for (const auto& item : given.items()) out.push_back(item.number().value_or(std::numeric_limits<double>::quiet_NaN()));
+        if (!given.is_array()) out.push_back(std::numeric_limits<double>::quiet_NaN());
+        return out;
+    };
+    const auto reach = read_reach(numbers("span"), numbers("region"));
+    if (!reach)
+        return answer.fail(openas::error_code::invalid_argument, std::format("`claim`: {}", reach.error()), openas::exit_code::failed,
+                           ways({way_out("a claim on a stretch of a part's time", R"({"op":"claim","subject":"<subject>","at":"<address>","span":[0,1]})"),
+                                 way_out("who holds what here", R"({"op":"claim","list":true})")}));
+    const ClaimRequest asked{.part = part,
+                             .property = property,
+                             .subtree = request["subtree"].boolean().value_or(false),
+                             .intent = request["intent"].text().value_or(""),
+                             .seconds = request["seconds"].number().value_or(30),
+                             .reach = *reach};
     const auto taken = claims.claim(asked, who(), now());
     if (!taken) {
         const double after = std::max(0.0, taken.error().until - now());
@@ -810,7 +829,8 @@ void SubjectSession::claim_request(const Request& request, Answer& answer, bool 
                                                                     taken.error().actor, after),
                            openas::exit_code::failed, ways({way_out("who holds what here", R"({"op":"claim","list":true})")}));
     }
-    answer.data(std::format(R"({{"part":{},"property":{},"until":{:.3f}}})", json_text(taken->part), json_text(taken->property), taken->until - now()));
+    answer.data(std::format(R"({{"part":{},"property":{}{},"until":{:.3f}}})", json_text(taken->part), json_text(taken->property), reach_members(taken->reach),
+                            taken->until - now()));
     answer.result();
 }
 

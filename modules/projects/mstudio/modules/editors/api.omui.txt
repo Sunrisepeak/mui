@@ -2,20 +2,6 @@
 export import omui.view;
 export import mstudio;
 namespace mstudio::editors {
-  struct Snapshot {
-    struct Node {
-      std::string kind;
-      std::map<std::string, std::string> values;
-    };
-    std::map<std::string, Node> nodes;
-  };
-  struct Difference {
-    enum class Kind : std::uint8_t { added, removed, retyped, changed };
-    std::string address;
-    Kind kind = Kind::changed;
-    std::string property, before, after;
-  };
-  [[nodiscard]] std::vector<Difference> differences(const Snapshot& before, const Snapshot& after);
   struct Drawing {
     const mrender::DisplayList* list = nullptr;
     double width = 0, height = 0;
@@ -39,9 +25,9 @@ namespace mstudio::editors {
     void share(const Governance& governance);
     [[nodiscard]] std::map<std::string, std::string> sources();
     [[nodiscard]] std::string domain() const;
-    [[nodiscard]] std::expected<Snapshot, std::string> snapshot();
+    [[nodiscard]] std::expected<meng::agent::DesignState, std::string> snapshot();
     void mark();
-    [[nodiscard]] std::vector<Difference> since_mark();
+    [[nodiscard]] std::vector<meng::agent::DesignChange> since_mark();
     std::expected<std::size_t, std::string> write_keys(std::string_view subject, const omui::Value& rows, const omui::Value& places);
     void hold_keys(std::string_view subject, const omui::Value& places);
     [[nodiscard]] std::string person() const;

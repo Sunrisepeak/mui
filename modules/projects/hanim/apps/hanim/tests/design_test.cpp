@@ -185,6 +185,20 @@ static UTest cases{"studio.design", [] {
         expect(read_text(directory / "bounce.animation.xdef.json") == before) << "in, to the end, and out: as it was";
     };
 
+    "diff: the documents' state before an insertion and a fill against now, by address"_test = [] {
+        const auto directory = fresh("bounce");
+        studio::Documents documents(directory);
+        agent::SubjectSession session({&documents});
+        const std::string before = std::format(R"({{"bounce.animation.xdef.json":{}}})", agent::json_text(read_text(directory / "bounce.animation.xdef.json")));
+        expect(asked(session, R"({"op":"document.insert","node":"bounce/program","index":0,"value":{"do":"wait","duration":0.25}})").back().contains("\"exitCode\":0"));
+        expect(asked(session, R"({"op":"document.set","node":"bounce/objects/ball","property":"fill","value":"#3366ff"})").back().contains("\"exitCode\":0"));
+        const std::string answer = asked(session, std::format(R"({{"op":"diff","subject":"document","from":{}}})", before)).front();
+        expect(answer.contains(R"("address":"bounce/objects/ball","change":"changed","property":"fill")") && answer.contains(R"("after":"#3366ff")")) << answer;
+        expect(answer.contains(R"("change":"added")") && answer.contains(R"("whole":true)")) << "the step inserted, the steps after it by their places: " << answer;
+        const std::string bad = asked(session, R"({"op":"diff","subject":"document","from":{"bounce.animation.xdef.json":"{"}})").front();
+        expect(bad.contains("\"code\":\"invalid-argument\"")) << bad;
+    };
+
     "the time of a document is its steps' spans; a pixel names its object and the steps moving it"_test = [] {
         studio::Documents documents(fresh("bounce"));
         agent::SubjectSession session({&documents});

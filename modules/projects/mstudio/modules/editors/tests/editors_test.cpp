@@ -344,11 +344,11 @@ static UTest cases{"mstudio.editors", [] {
         helper.request(R"({"op":"poster.set","at":"sky/sun","property":"fill","value":"#3366ff"})", [&](std::string_view record) { answered += record; });
         helper.request(R"({"op":"poster.remove","at":"ground/house"})", [&](std::string_view record) { answered += record; });
         const auto differ = desk.studio->since_mark();
-        const auto fill = std::ranges::find_if(differ, [](const editors::Difference& one) { return one.address == "sky/sun" && one.property == "fill"; });
+        const auto fill = std::ranges::find_if(differ, [](const meng::agent::DesignChange& one) { return one.address == "sky/sun" && one.property == "fill"; });
         expect(fill != differ.end() && fill->after == R"("#3366ff")" && fill->before != fill->after) << answered;
-        expect(std::ranges::any_of(differ, [](const editors::Difference& one) { return one.address == "ground/house" && one.kind == editors::Difference::Kind::removed; }))
+        expect(std::ranges::any_of(differ, [](const meng::agent::DesignChange& one) { return one.address == "ground/house" && one.kind == meng::agent::DesignChange::Kind::removed; }))
             << "the house removed";
-        expect(std::ranges::count_if(differ, [](const editors::Difference& one) { return one.address == "sky"; }) == 0) << "what did not change is not listed";
+        expect(std::ranges::count_if(differ, [](const meng::agent::DesignChange& one) { return one.address == "sky"; }) == 0) << "what did not change is not listed";
         expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"history","beside":"preview","side":"bottom","id":"hist"})").done);
         desk.studio->refresh();
         desk.headless.settle();

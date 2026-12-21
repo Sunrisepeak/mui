@@ -266,6 +266,8 @@ struct Documents::Held {
     std::filesystem::path directory;  // empty: not designed
     std::unique_ptr<DocumentWrites> writes;  // where its edits are written off the caller's thread (before `sources`: it outlives them)
     std::optional<DocumentSources> sources;
+    // Another state of the documents (`version`): their texts by file name, read in place of the directory's.
+    std::optional<std::map<std::string, std::string>> fixed;
     std::map<std::string, Opened> opened;  // by file name
     // A document's JSON, parsed once while its text is the same (a tree of every document reads each a few times).
     struct Parsed {
@@ -287,11 +289,19 @@ struct Documents::Held {
         return &*kept.document;
     }
 
-    [[nodiscard]] std::map<std::string, std::string> texts() { return sources ? sources->texts() : std::map<std::string, std::string>{}; }
+    [[nodiscard]] std::map<std::string, std::string> texts() {
+        if (fixed) return *fixed;
+        return sources ? sources->texts() : std::map<std::string, std::string>{};
+    }
     // A document's text by its stem: its file alone read (a tree of every document asks once a node).
     [[nodiscard]] std::expected<std::pair<std::string, std::string>, std::string> text_of(std::string_view stem) {
         const std::string file = std::format("{}{}", stem, suffix);
-        auto text = sources ? sources->text(file) : std::nullopt;
+        std::optional<std::string> text;
+        if (fixed) {
+            if (const auto found = fixed->find(file); found != fixed->end()) text = found->second;
+        } else if (sources) {
+            text = sources->text(file);
+        }
         if (!text) return std::unexpected(std::format("no document `{}` here (ask `tree`)", stem));
         return std::pair{file, std::move(*text)};
     }
@@ -353,9 +363,27 @@ std::uint64_t Documents::state_hash() const {
 agent::Design* Documents::design() noexcept { return held_->directory.empty() ? nullptr : this; }
 agent::Facets Documents::facets() const noexcept {
     if (held_->directory.empty()) return {};
-    return {.sources = true, .operations = true, .structure = true, .properties = true, .preview = true, .time = true, .space = true};
+    return {.sources = true, .operations = true, .structure = true, .properties = true, .preview = true, .time = true, .space = true, .diff = true};
 }
 agent::Sources* Documents::sources() noexcept { return held_->sources ? &*held_->sources : nullptr; }
+
+// The documents as other texts make them: each given read and opened first (a problem refused with its file), the
+// others as they are now; the directory's files beside them (a glTF) the same.
+std::expected<std::unique_ptr<agent::Design>, std::string> Documents::version(const std::map<std::string, std::string>& texts) {
+    if (held_->directory.empty()) return std::unexpected(std::string("a version is of a directory's documents"));
+    std::map<std::string, std::string> state = held_->texts();
+    for (const auto& [path, text] : texts) {
+        if (!path.ends_with(suffix) || path.contains('/') || path.contains('\\'))
+            return std::unexpected(std::format("{} is no animation document of this directory (<name>{})", path, suffix));
+        auto document = read(text);
+        if (!document) return std::unexpected(std::format("{}: {}", path, to_text(document.error())));
+        state.insert_or_assign(path, text);
+    }
+    auto out = std::make_unique<Documents>();
+    out->held_->directory = held_->directory;
+    out->held_->fixed = std::move(state);
+    return std::unique_ptr<agent::Design>(std::move(out));
+}
 
 std::expected<std::filesystem::path, std::string> Documents::file_of(std::string_view file) const {
     if (file.empty()) return std::unexpected(std::string("no `file` given"));

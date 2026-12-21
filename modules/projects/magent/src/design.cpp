@@ -19,6 +19,9 @@ std::vector<std::string_view> facet_names(const Facets& facets) {
     if (facets.preview) names.push_back("preview");
     if (facets.time) names.push_back("time");
     if (facets.space) names.push_back("space");
+    if (facets.diff) names.push_back("diff");
+    if (facets.reach) names.push_back("reach");
+    if (facets.assets) names.push_back("assets");
     return names;
 }
 
@@ -56,6 +59,134 @@ std::expected<DesignTime, std::string> Design::time(std::string_view) { return s
 std::expected<Picture, std::string> Design::preview(const PreviewAsk&) { return std::unexpected(lacks("preview")); }
 std::expected<std::vector<std::string>, std::string> Design::at(std::string_view, double, double, double) { return std::unexpected(lacks("preview")); }
 std::expected<std::vector<DesignBox>, std::string> Design::boxes(std::string_view, double) { return std::unexpected(lacks("space")); }
+std::expected<std::unique_ptr<Design>, std::string> Design::version(const std::map<std::string, std::string>&) { return std::unexpected(lacks("diff")); }
+std::expected<std::vector<DesignAsset>, std::string> Design::assets() { return std::unexpected(lacks("assets")); }
+
+std::expected<DesignState, std::string> read_state(Design& design, std::string_view at, std::size_t most) {
+    if (!design.facets().structure) return std::unexpected(lacks("structure"));
+    const bool properties = design.facets().properties;
+    DesignState out;
+    std::vector<std::string> pending{std::string(at)};
+    bool first = true;
+    while (!pending.empty()) {
+        const std::string parent = std::move(pending.back());
+        pending.pop_back();
+        auto children = design.children(parent);
+        if (!children) {
+            if (first) return std::unexpected(children.error());
+            continue;  // a node read a moment ago and gone: a state is compared as far as it reads
+        }
+        first = false;
+        for (std::size_t index = 0; index < children->size(); ++index) {
+            DesignNode& node = (*children)[index];
+            if (out.nodes.size() == most) {
+                out.whole = false;
+                return out;
+            }
+            DesignState::Node one{.kind = std::move(node.kind), .parent = parent, .index = index, .values = {}};
+            if (properties)
+                if (auto values = design.properties(node.address))
+                    for (DesignProperty& property : *values) one.values.emplace(std::move(property.name), property.value.empty() ? std::string("null") : std::move(property.value));
+            if (node.children > 0) pending.push_back(node.address);
+            out.nodes.insert_or_assign(std::move(node.address), std::move(one));
+        }
+    }
+    return out;
+}
+
+std::string_view change_name(DesignChange::Kind kind) noexcept {
+    switch (kind) {
+        case DesignChange::Kind::added: return "added";
+        case DesignChange::Kind::removed: return "removed";
+        case DesignChange::Kind::retyped: return "retyped";
+        case DesignChange::Kind::moved: return "moved";
+        case DesignChange::Kind::changed: return "changed";
+    }
+    return "changed";
+}
+
+namespace {
+
+// Two values the same as JSON: the same text, the same number, or the same once read and written again.
+bool same_value(const std::string& one, const std::string& other) {
+    if (one == other) return true;
+    auto first = mlibs::json::Document::parse(one, "value");
+    auto second = mlibs::json::Document::parse(other, "value");
+    if (!first || !second) return false;
+    // A number is its value, however written (1, 1.0, 1e0).
+    if (first->root().is_number() && second->root().is_number()) return first->root().number() == second->root().number();
+    return first->root().dump() == second->root().dump();
+}
+
+// The addresses among `siblings` (both states' nodes kept under one parent, by their place in the second) out of the
+// first's order: those not on a longest run whose places in the first rise.
+std::set<std::string> out_of_order(std::vector<std::pair<std::size_t, std::string>> siblings) {
+    // Patience sorting: tails[k] the least first-state place ending a rising run of k + 1; links to rebuild the run.
+    std::vector<std::size_t> tails, previous(siblings.size(), siblings.size());
+    for (std::size_t index = 0; index < siblings.size(); ++index) {
+        const auto at = std::ranges::lower_bound(tails, siblings[index].first, {}, [&](std::size_t kept) { return siblings[kept].first; });
+        const auto length = static_cast<std::size_t>(at - tails.begin());
+        if (length > 0) previous[index] = tails[length - 1];
+        if (at == tails.end()) tails.push_back(index);
+        else *at = index;
+    }
+    std::set<std::string> out;
+    for (const auto& [place, address] : siblings) out.insert(address);
+    for (std::size_t index = tails.empty() ? siblings.size() : tails.back(); index < siblings.size(); index = previous[index]) out.erase(siblings[index].second);
+    return out;
+}
+
+std::string where(const DesignState::Node& node) { return std::format("{{\"parent\":{},\"index\":{}}}", json_text(node.parent), node.index); }
+
+}  // namespace
+
+std::vector<DesignChange> diff(const DesignState& before, const DesignState& after) {
+    // The nodes in both that stay under the same parent, by parent, in the second state's order: those out of the first's.
+    std::map<std::string, std::vector<std::pair<std::size_t, std::string>>> kept;
+    std::map<std::string, std::size_t> after_place;
+    for (const auto& [address, node] : after.nodes)
+        if (const auto was = before.nodes.find(address); was != before.nodes.end() && was->second.parent == node.parent) after_place[address] = node.index;
+    for (const auto& [address, index] : after_place) kept[after.nodes.at(address).parent].emplace_back(index, address);
+    std::set<std::string> reordered;
+    for (auto& [parent, siblings] : kept) {
+        std::ranges::sort(siblings);
+        std::vector<std::pair<std::size_t, std::string>> by_first;
+        for (const auto& [index, address] : siblings) by_first.emplace_back(before.nodes.at(address).index, address);
+        reordered.merge(out_of_order(std::move(by_first)));
+    }
+    std::vector<DesignChange> out;
+    auto old = before.nodes.begin();
+    auto now = after.nodes.begin();
+    // Both maps in address order: one pass, as a merge.
+    while (old != before.nodes.end() || now != after.nodes.end()) {
+        if (now == after.nodes.end() || (old != before.nodes.end() && old->first < now->first)) {
+            out.push_back({.address = old->first, .kind = DesignChange::Kind::removed, .property = {}, .before = old->second.kind, .after = {}});
+            ++old;
+            continue;
+        }
+        if (old == before.nodes.end() || now->first < old->first) {
+            out.push_back({.address = now->first, .kind = DesignChange::Kind::added, .property = {}, .before = {}, .after = now->second.kind});
+            ++now;
+            continue;
+        }
+        if (old->second.kind != now->second.kind)
+            out.push_back({.address = now->first, .kind = DesignChange::Kind::retyped, .property = {}, .before = old->second.kind, .after = now->second.kind});
+        if (old->second.parent != now->second.parent || reordered.contains(now->first))
+            out.push_back({.address = now->first, .kind = DesignChange::Kind::moved, .property = {}, .before = where(old->second), .after = where(now->second)});
+        std::set<std::string> names;
+        for (const auto& [name, value] : old->second.values) names.insert(name);
+        for (const auto& [name, value] : now->second.values) names.insert(name);
+        for (const std::string& name : names) {
+            const auto was = old->second.values.find(name);
+            const auto is = now->second.values.find(name);
+            const std::string from = was == old->second.values.end() ? "null" : was->second, to = is == now->second.values.end() ? "null" : is->second;
+            if (!same_value(from, to)) out.push_back({.address = now->first, .kind = DesignChange::Kind::changed, .property = name, .before = from, .after = to});
+        }
+        ++old;
+        ++now;
+    }
+    return out;
+}
 
 namespace {
 
@@ -158,7 +289,9 @@ std::string ways_out(std::string_view subject, const Facets& facets) {
 
 }  // namespace
 
-bool design_request(std::string_view op) noexcept { return op == "tree" || op == "props" || op == "time" || op == "preview" || op == "at" || op == "space"; }
+bool design_request(std::string_view op) noexcept {
+    return op == "tree" || op == "props" || op == "time" || op == "preview" || op == "at" || op == "space" || op == "diff" || op == "assets";
+}
 
 void answer_design(std::string_view subject, Design& design, const Request& request, Answer& answer) {
     const Facets facets = design.facets();
@@ -270,9 +403,11 @@ void answer_design(std::string_view subject, Design& design, const Request& requ
     if (op == "preview") {
         if (!facets.preview) return missing_facet("preview");
         const PreviewAsk ask{.at = request["at"].text().value_or(""),
+                             .asset = request["asset"].text().value_or(""),
                              .time = request["time"].number().value_or(0),
                              .format = request["format"].text().value_or(""),
                              .scale = std::clamp(request["scale"].number().value_or(1.0), 0.05, 8.0)};
+        if (!ask.asset.empty() && !facets.assets) return missing_facet("assets");
         const std::vector<std::string> formats = design.formats();
         if (!ask.format.empty() && !std::ranges::contains(formats, ask.format)) {
             std::string offered;
@@ -311,6 +446,94 @@ void answer_design(std::string_view subject, Design& design, const Request& requ
                                json_text(box.label), number_text(box.x), number_text(box.y), number_text(box.width), number_text(box.height), pair(box.moves), pair(box.sizes));
         }
         answer.data(out + "]}");
+        return answer.result();
+    }
+    if (op == "diff") {
+        if (!facets.diff) return missing_facet("diff");
+        // A state's texts by path: an object of strings.
+        const auto texts_of = [](const mlibs::json::Node& given) -> std::optional<std::map<std::string, std::string>> {
+            if (!given.is_object()) return std::nullopt;
+            std::map<std::string, std::string> out;
+            for (const auto& [path, text] : given.members()) {
+                if (!text.text()) return std::nullopt;
+                out.emplace(path, *text.text());
+            }
+            return out;
+        };
+        const auto from = texts_of(request["from"]);
+        if (!from)
+            return refuse(openas::error_code::invalid_argument,
+                          "`diff` names the state compared: `from`, its sources' texts by path ({\"<path>\":\"<text>\"}, one not given as it is now); `to` the same (none: now)");
+        auto before = design.version(*from);
+        if (!before) return refuse(openas::error_code::invalid_argument, std::format("`{}`: `from` does not read: {}", subject, before.error()));
+        std::unique_ptr<Design> to_version;
+        if (request["to"]) {
+            const auto to = texts_of(request["to"]);
+            if (!to) return refuse(openas::error_code::invalid_argument, "`to` is the sources' texts by path, as `from` is");
+            auto made = design.version(*to);
+            if (!made) return refuse(openas::error_code::invalid_argument, std::format("`{}`: `to` does not read: {}", subject, made.error()));
+            to_version = std::move(*made);
+        }
+        Design& after = to_version ? *to_version : design;
+        const std::string at = request["at"].text().value_or("");
+        // A node at `at` in one state alone: the other has nothing under it.
+        auto first = read_state(**before, at);
+        auto second = read_state(after, at);
+        if (!first && !second) return refuse(openas::error_code::not_found, std::format("`{}`: {}", subject, second.error()));
+        if (!first && at.empty()) return refuse(openas::error_code::failed, std::format("`{}`: {}", subject, first.error()));
+        if (!second && at.empty()) return refuse(openas::error_code::failed, std::format("`{}`: {}", subject, second.error()));
+        const std::vector<DesignChange> changes = diff(first ? *first : DesignState{}, second ? *second : DesignState{});
+        const auto limit = static_cast<std::size_t>(std::clamp<std::int64_t>(request["limit"].integer().value_or(500), 1, 5000));
+        const auto skip = static_cast<std::size_t>(std::max<std::int64_t>(0, request["cursor"].integer().value_or(0)));
+        std::string out = std::format("{{\"subject\":{},\"at\":{},\"changes\":[", json_text(subject), json_text(at));
+        std::size_t given = 0;
+        for (std::size_t index = skip; index < changes.size() && given < limit; ++index, ++given) {
+            const DesignChange& change = changes[index];
+            const bool values = change.kind == DesignChange::Kind::changed || change.kind == DesignChange::Kind::moved;
+            const auto side = [&](const std::string& text) { return text.empty() ? std::string("null") : values ? text : json_text(text); };
+            out += std::format("{}{{\"address\":{},\"change\":{}", given ? "," : "", json_text(change.address), json_text(change_name(change.kind)));
+            if (!change.property.empty()) out += std::format(",\"property\":{}", json_text(change.property));
+            out += std::format(",\"before\":{},\"after\":{}}}", side(change.before), side(change.after));
+        }
+        out += skip + given < changes.size() ? std::format("],\"cursor\":{}", skip + given) : std::string("],\"cursor\":null");
+        const bool whole = (!first || first->whole) && (!second || second->whole);
+        answer.data(out + std::format(",\"count\":{},\"whole\":{}}}", changes.size(), whole));
+        return answer.result();
+    }
+    if (op == "assets") {
+        if (!facets.assets) return missing_facet("assets");
+        auto assets = design.assets();
+        if (!assets) return refuse(openas::error_code::failed, std::format("`{}`: {}", subject, assets.error()));
+        const std::string id = request["id"].text().value_or("");
+        const std::string at = request["at"].text().value_or("");
+        const std::string query = request["q"].text().value_or("");
+        const auto limit = static_cast<std::size_t>(std::clamp<std::int64_t>(request["limit"].integer().value_or(200), 1, 2000));
+        const auto skip = static_cast<std::size_t>(std::max<std::int64_t>(0, request["cursor"].integer().value_or(0)));
+        const auto list = [](const std::vector<std::string>& words) {
+            std::string out = "[";
+            for (std::size_t index = 0; index < words.size(); ++index) out += std::format("{}{}", index ? "," : "", json_text(words[index]));
+            return out + "]";
+        };
+        std::string out = std::format("{{\"subject\":{},\"assets\":[", json_text(subject));
+        std::size_t matched = 0, given = 0;
+        bool more = false;
+        for (const DesignAsset& asset : *assets) {
+            if (!id.empty() && asset.id != id) continue;
+            if (!at.empty() && std::ranges::none_of(asset.used_by, [&](const std::string& address) { return under(address, at); })) continue;
+            if (!(lower_contains(asset.id, query) || lower_contains(asset.label, query) || lower_contains(asset.kind, query))) continue;
+            if (matched++ < skip) continue;
+            if (given == limit) {
+                more = true;
+                break;
+            }
+            out += std::format("{}{{\"id\":{},\"kind\":{},\"label\":{},\"hash\":{},\"origin\":{},\"license\":{},\"uses\":{},\"used_by\":{}}}", given++ ? "," : "",
+                               json_text(asset.id), json_text(asset.kind), json_text(asset.label), asset.hash.empty() ? "null" : json_text(asset.hash),
+                               asset.origin.empty() ? "null" : json_text(asset.origin), asset.license.empty() ? "null" : json_text(asset.license), list(asset.uses),
+                               list(asset.used_by));
+        }
+        if (!id.empty() && given == 0 && skip == 0)
+            return refuse(openas::error_code::not_found, std::format("`{}` holds or uses no asset `{}` (ask `assets` without `id`)", subject, id));
+        answer.data(out + (more ? std::format("],\"cursor\":{}}}", skip + given) : std::string("],\"cursor\":null}")));
         return answer.result();
     }
     // `at`

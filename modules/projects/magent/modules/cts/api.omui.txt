@@ -58,6 +58,8 @@ namespace meng::agent::cts {
     [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
     [[nodiscard]] std::expected<std::vector<DesignBox>, std::string> boxes(std::string_view of, double time) override;
     [[nodiscard]] std::optional<Place> place_of(const Request& request) const override;
+    [[nodiscard]] std::expected<std::unique_ptr<Design>, std::string> version(const std::map<std::string, std::string>& texts) override;
+    [[nodiscard]] std::expected<std::vector<DesignAsset>, std::string> assets() override;
     [[nodiscard]] std::string text() const;
     [[nodiscard]] static DesignProbe probe();
     struct State;

@@ -12,7 +12,8 @@
 | hanim | `motion.drive-10k.web.mean_ms` | — | gsap, motion | — | 计划中 |
 | hanim | `motion.document.bytes` | — | lottie, rive | — | 计划中 |
 | hanim | `motion.playback.ms` | — | rive, lottie-web | — | 计划中 |
-| hanim | `motion.gpu.morph-1m.ms` | — | hanim-cpu | — | 待真机验证 |
+| hanim | `motion.gpu.morph-1m.ms` | hanim-gpu 1.0474 | hanim-cpu 7.28436 | 8.12× [6.94, 12.83] | **ahead** |
+| hanim | `motion.gpu.morph-1m-read.ms` | hanim-gpu-read 4.96471 | hanim-cpu 7.28436 | 1.71× [1.43, 2.47] | **ahead** |
 | hanim | `playback.lottie-200.median_ms` | hanim 0.628 | thorvg 0.91 | 1.45× [1.43, 1.45] | **ahead** |
 | hanim | `playback.formula-morph.median_ms` | hanim 0.066 | manim 0.947 | 13.65× [10.30, 14.48] | **far_ahead** |
 | hanim | `playback.formula-segments.median_ms` | hanim 0.086 | manim 1.195 | 14.73× [12.78, 16.13] | **far_ahead** |

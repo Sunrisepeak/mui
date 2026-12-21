@@ -179,8 +179,8 @@ Size Engine::layout(NodeId node, const Request& request) {
             return n.performed->size;
         }
         // A leaf placed at a size it was measured to: nothing to measure again, its content and baseline are the
-        // measurement's (a container still places its children).
-        if (n.children.empty() || n.measure) {
+        // measurement's. A node with children still places them, measured or not (a paragraph's links lie over it).
+        if (n.children.empty()) {
             Request measured_key = key;
             measured_key.perform = false;
             const auto answers = [&](const Node::Entry& entry) { return entry.request.same_constraints(measured_key) || entry.serves(measured_key, true); };

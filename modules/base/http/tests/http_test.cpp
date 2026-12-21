@@ -12,6 +12,11 @@ namespace os = mcpplibs::os;
 
 namespace {
 
+// A listening socket on the loopback. A page has none (its sockets are a WebSocket proxy's), and
+// node gives one only with its `ws` package: there the cases that listen are skipped, never passed.
+const capability loopback_listening{
+    "loopback listening", {.test = [] { return os::net::loopback_listener::listen(0).has_value(); }}};
+
 // Every byte fed on its own: the reader holds nothing back between pieces.
 template <class Reader>
 std::expected<void, std::string> bytewise(Reader& reader, std::string_view text) {
@@ -255,7 +260,7 @@ static UTest writing{
     }};
 
 static UTest receiving{
-    "http.receive", [] {
+    "http.receive", loopback_listening, [] {
         "from a connection: two requests sent together, then an answer that runs to the end"_test =
             [] {
                 auto listener = os::net::loopback_listener::listen(0);

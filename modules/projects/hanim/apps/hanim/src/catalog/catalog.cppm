@@ -71,6 +71,9 @@ inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_docum
     {"node", "string", "its address (with `into`)", true},
     {"into", "string", "the node it goes into (with `node`)", true},
 }};
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_document_edit{{
+    {"edits", "json", "the edits in order, each as its own request: [{\"op\":\"document.insert\",\"node\":\"bounce/objects\",\"value\":{…}}, {\"op\":\"document.set\",\"node\":\"bounce/objects/ball\",\"property\":\"fill\",\"value\":\"#ff6600\"}]", false},
+}};
 inline constexpr std::array<std::string_view, 1> examples_document_check{{
     "{\"op\":\"document.check\",\"file\":\"studio/examples/bounce.animation.xdef.json\"}",
 }};
@@ -99,9 +102,12 @@ inline constexpr std::array<std::string_view, 1> examples_document_remove{{
 inline constexpr std::array<std::string_view, 1> examples_document_move{{
     "{\"op\":\"document.move\",\"file\":\"bounce.animation.xdef.json\",\"pointer\":\"/program/items/5\",\"to\":\"/program/items\",\"index\":0}",
 }};
+inline constexpr std::array<std::string_view, 1> examples_document_edit{{
+    "{\"op\":\"document.edit\",\"edits\":[{\"op\":\"document.set\",\"file\":\"bounce.animation.xdef.json\",\"pointer\":\"/objects/0/fill\",\"value\":\"#ff6600\"},{\"op\":\"document.set\",\"file\":\"bounce.animation.xdef.json\",\"pointer\":\"/objects/0/at\",\"value\":[200,120]}]}",
+}};
 
 // Check, sample, point into, vary and render hanim animation documents (<name>.animation.xdef.json) headless, as the `hanim` command by each operation's name (`hanim document.check --file FILE`) or a tool of `hanim mcp`: a line of record each, exit 0 done, 1 the document's problems, 2 arguments that make no request. Operating a running host's Engine is hanim's own catalog; authoring in code is hanim's C++ API.
-inline constexpr std::array<meng::agent::control::CatalogEntry, 10> catalog{{
+inline constexpr std::array<meng::agent::control::CatalogEntry, 11> catalog{{
     {{"document.check", openas::Effect::read, false}, "The document's plan (duration, tracks, segments, markers, stage size) and the operations it took, or every problem at its JSON pointer (syntax at line and column)", parameters_document_check, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_document_check},
     {{"document.sample", openas::Effect::read, false}, "Every object at given moments: drawn or not, position, scale, rotation, fill, group opacity and the bounds it covers", parameters_document_sample, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_document_sample},
     {{"document.at", openas::Effect::read, false}, "What governs a moment someone points at: the steps that run then (of one object, if given), innermost first — each one's JSON pointer, start, end, how far through it is, the objects it moves and its own JSON: what to change to change what is seen", parameters_document_at, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_document_at},
@@ -112,6 +118,7 @@ inline constexpr std::array<meng::agent::control::CatalogEntry, 10> catalog{{
     {{"document.insert", openas::Effect::reversible, false}, "Insert an object or a step: a value into an array — by `file` and the array's `pointer`, or into a designed subject's `node` (a document's objects, a sequence's steps) — at `index` or at its end", parameters_document_insert, "json", meng::agent::control::Cost::bounded, "document.remove of the answer's `pointer`", false, false, false, examples_document_insert},
     {{"document.remove", openas::Effect::reversible, false}, "Take out an object, a step or an optional member — by `file` and `pointer`, or by a designed subject's `node`", parameters_document_remove, "json", meng::agent::control::Cost::bounded, "document.insert of the answer's `before` at its `pointer`", false, false, false, examples_document_remove},
     {{"document.move", openas::Effect::reversible, false}, "Move an object or a step to another place in an array — by `file`, `pointer` and the array `to`, or by a designed subject's `node` and the node `into` — before `index`", parameters_document_move, "json", meng::agent::control::Cost::bounded, "document.move back to the answer's `from`", false, false, false, examples_document_move},
+    {{"document.edit", openas::Effect::reversible, false}, "Several edits of one document as one change: each a request of document.set, .insert, .remove or .move, worked out on the text the ones before it left; the document is read, opened and written once, and taken back as one, the last first", parameters_document_edit, "json", meng::agent::control::Cost::bounded, "the answer's undo: each edit's, the last first", false, false, false, examples_document_edit},
 }};
 
 inline constexpr std::array<std::string_view, 2> steps_check_and_look{{
@@ -144,7 +151,7 @@ inline constexpr meng::agent::control::Guide guide{"Check, sample, point into, v
 // The listing (studio.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace hanim::studio::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "15726\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "16800\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "studio",
@@ -178,7 +185,10 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "15726\0" "" R"li
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path: a <name>.animation.xdef.json (with `pointer`)"}, "pointer": {"type": "string", "description": "its JSON pointer (with `file`)"}, "node": {"type": "string", "description": "its address, as `tree` gives it"}}, "required": []}},
     {"name": "document.move", "description": "Move an object or a step to another place in an array — by `file`, `pointer` and the array `to`, or by a designed subject's `node` and the node `into` — before `index`", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "document.move back to the answer's `from`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"document.move","file":"bounce.animation.xdef.json","pointer":"/program/items/5","to":"/program/items","index":0}],
-     "inputSchema": {"type": "object", "properties": {"index": {"type": "integer", "description": "before which element of where it goes (as it is before the move)"}, "file": {"type": "string", "description": "a file or directory path: a <name>.animation.xdef.json (with `pointer` and `to`)"}, "pointer": {"type": "string", "description": "its JSON pointer (with `file`)"}, "to": {"type": "string", "description": "the array's JSON pointer (with `file`)"}, "node": {"type": "string", "description": "its address (with `into`)"}, "into": {"type": "string", "description": "the node it goes into (with `node`)"}}, "required": ["index"]}}
+     "inputSchema": {"type": "object", "properties": {"index": {"type": "integer", "description": "before which element of where it goes (as it is before the move)"}, "file": {"type": "string", "description": "a file or directory path: a <name>.animation.xdef.json (with `pointer` and `to`)"}, "pointer": {"type": "string", "description": "its JSON pointer (with `file`)"}, "to": {"type": "string", "description": "the array's JSON pointer (with `file`)"}, "node": {"type": "string", "description": "its address (with `into`)"}, "into": {"type": "string", "description": "the node it goes into (with `node`)"}}, "required": ["index"]}},
+    {"name": "document.edit", "description": "Several edits of one document as one change: each a request of document.set, .insert, .remove or .move, worked out on the text the ones before it left; the document is read, opened and written once, and taken back as one, the last first", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "the answer's undo: each edit's, the last first", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"document.edit","edits":[{"op":"document.set","file":"bounce.animation.xdef.json","pointer":"/objects/0/fill","value":"#ff6600"},{"op":"document.set","file":"bounce.animation.xdef.json","pointer":"/objects/0/at","value":[200,120]}]}],
+     "inputSchema": {"type": "object", "properties": {"edits": {"description": "the edits in order, each as its own request: [{\"op\":\"document.insert\",\"node\":\"bounce/objects\",\"value\":{…}}, {\"op\":\"document.set\",\"node\":\"bounce/objects/ball\",\"property\":\"fill\",\"value\":\"#ff6600\"}]"}}, "required": ["edits"]}}
   ],
   "tiers": [],
   "tasks": [
@@ -205,5 +215,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "15726\0" "" R"li
 }  // namespace hanim::studio::carried
 
 export namespace hanim::studio {
-inline constexpr std::string_view listing{carried::listing + 23, 15726};
+inline constexpr std::string_view listing{carried::listing + 23, 16800};
 }  // namespace hanim::studio

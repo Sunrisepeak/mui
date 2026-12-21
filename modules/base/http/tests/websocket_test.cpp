@@ -12,6 +12,11 @@ namespace os = mcpplibs::os;
 
 namespace {
 
+// A listening socket on the loopback. A page has none (its sockets are a WebSocket proxy's), and
+// node gives one only with its `ws` package: there the cases that listen are skipped, never passed.
+const capability loopback_listening{
+    "loopback listening", {.test = [] { return os::net::loopback_listener::listen(0).has_value(); }}};
+
 // Everything each side has to write, handed to the other until neither has more.
 void exchange(http::Framing& client, http::Framing& server) {
     for (int round = 0; round < 16; ++round) {
@@ -238,7 +243,7 @@ static UTest framing{
     }};
 
 static UTest
-    sockets{"http.websocket.socket", [] {
+    sockets{"http.websocket.socket", loopback_listening, [] {
                 "a client and a server over the loopback: echo, then a close both ways"_test = [] {
                     auto listener = os::net::loopback_listener::listen(0);
                     expect(listener.has_value());

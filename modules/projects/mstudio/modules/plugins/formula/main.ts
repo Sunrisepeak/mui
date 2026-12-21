@@ -108,8 +108,8 @@ operation("formula.designer.preview", (asked_: { subject?: string; of: string; t
 // step before (`<id>-<n>-from`), as small as a document's scale goes (a twentieth of a pixel) until, at the moment it
 // takes over from what shows that step, the two swap sizes: the cut is between two identical pictures. (Scale, not
 // opacity: a formula's ink is its terms', so it has no fill of its own to fade.) The program holds each step `hold`
-// seconds, then morphs it into the next over `change` seconds: one sequence after what the program does, so the
-// derivation is a write an object and one for the program.
+// seconds, then morphs it into the next over `change` seconds: one sequence after what the program does. The objects
+// and the sequence are one change of the document (document.edit): one check, one write, one undo.
 operation("formula.designer.derive", (asked_: { subject?: string; at: string; steps: unknown; hold?: number; change?: number }) => {
   const subject = subject_of(asked_), at = text(asked_.at);
   const steps = Array.isArray(asked_.steps) ? asked_.steps.map(text).filter((one) => one !== "") : [];
@@ -138,9 +138,11 @@ operation("formula.designer.derive", (asked_: { subject?: string; at: string; st
     if (objects.some((object) => object.address.endsWith(`/${one}`))) throw new Error(`\`${document}\` has an object \`${one}\` already: a derivation of \`${id}\` is there; take it back first`);
   const unseen = 1e-4;  // the least scale a document takes
   const object = (name: string, latex: string, extra: Asked) => ({ id: name, shape: { formula: { latex, size } }, fill, at: place, ...extra });
+  // The objects and the sequence as one change of the document: one check, one write (document.edit).
+  const edits: Asked[] = [];
   let added = objects.length;
-  for (let step = 1; step <= steps.length; ++step) asked({ op: "document.insert", node: `${document}/objects`, index: added++, value: object(target(step), formulas[step], { hidden: true }) });
-  for (let step = 2; step <= steps.length; ++step) asked({ op: "document.insert", node: `${document}/objects`, index: added++, value: object(copy(step), formulas[step - 1], { scale: unseen }) });
+  for (let step = 1; step <= steps.length; ++step) edits.push({ op: "document.insert", node: `${document}/objects`, index: added++, value: object(target(step), formulas[step], { hidden: true }) });
+  for (let step = 2; step <= steps.length; ++step) edits.push({ op: "document.insert", node: `${document}/objects`, index: added++, value: object(copy(step), formulas[step - 1], { scale: unseen }) });
   const sized = (name: string, factor: number) => ({ do: "scale_to", object: name, to: factor, duration: 0 });
   const items: Asked[] = [];
   let shown = id;
@@ -151,9 +153,11 @@ operation("formula.designer.derive", (asked_: { subject?: string; at: string; st
     items.push({ do: "morph", object: moving, into: target(step), duration: asked_.change ?? 1 });
     shown = moving;
   }
-  asked({ op: "document.insert", node: root.address, index: root.children, value: { do: "sequence", items } });
-  // Taken back the last first: the sequence, then the objects.
-  const undo: Asked[] = [{ op: "document.remove", node: `${root.address}/${root.children}` }];
-  for (const one of [...made].reverse()) undo.push({ op: "document.remove", node: `${document}/objects/${one}` });
+  edits.push({ op: "document.insert", node: root.address, index: root.children, value: { do: "sequence", items } });
+  asked({ op: "document.edit", edits });
+  // Taken back as one change, the last first: the sequence, then the objects.
+  const removals: Asked[] = [{ op: "document.remove", node: `${root.address}/${root.children}` }];
+  for (const one of [...made].reverse()) removals.push({ op: "document.remove", node: `${document}/objects/${one}` });
+  const undo: Asked[] = [{ op: "document.edit", edits: removals }];
   return { steps: steps.length, last: target(steps.length), objects: made, changed: [{ at: `${document}/program`, property: "insert", value: steps }], undo };
 });

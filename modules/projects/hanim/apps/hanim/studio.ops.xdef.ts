@@ -172,6 +172,27 @@ export default defineOps({
       ],
       keywords: "reorder",
     },
+    {
+      name: "document.edit",
+      effect: "reversible",
+      summary: "Several edits of one document as one change: each a request of document.set, .insert, .remove or .move, worked out on the text the ones before it left; the document is read, opened and written once, and taken back as one, the last first",
+      params: [
+        { name: "edits", type: "json", doc: "the edits in order, each as its own request: [{\"op\":\"document.insert\",\"node\":\"bounce/objects\",\"value\":{…}}, {\"op\":\"document.set\",\"node\":\"bounce/objects/ball\",\"property\":\"fill\",\"value\":\"#ff6600\"}]" },
+      ],
+      result: "json",
+      cost: "bounded",
+      undo: "the answer's undo: each edit's, the last first",
+      examples: [
+        {
+          op: "document.edit",
+          edits: [
+            { op: "document.set", file: "bounce.animation.xdef.json", pointer: "/objects/0/fill", value: "#ff6600" },
+            { op: "document.set", file: "bounce.animation.xdef.json", pointer: "/objects/0/at", value: [200, 120] },
+          ],
+        },
+      ],
+      keywords: "batch transaction several",
+    },
   ],
   tasks: [
     {

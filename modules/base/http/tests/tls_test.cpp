@@ -15,6 +15,11 @@ namespace net = mcpplibs::os::net;
 
 namespace {
 
+// A listening socket on the loopback. A page has none (its sockets are a WebSocket proxy's), and
+// node gives one only with its `ws` package: there the cases that listen are skipped, never passed.
+const capability loopback_listening{
+    "loopback listening", {.test = [] { return net::loopback_listener::listen(0).has_value(); }}};
+
 std::unique_ptr<http::Server> secure_server(const tls::Identity& identity) {
     auto secure = tls::server(identity, std::chrono::seconds(5));
     if (!secure)
@@ -49,7 +54,7 @@ static UTest identities{
             expect(!tls::self_signed(std::span<const std::string>{}).has_value()) << "no name";
         };
 
-        "https on the loopback: the client verifies the certificate and the name; kept alive"_test =
+        "https on the loopback: the client verifies the certificate and the name; kept alive"_test[loopback_listening] =
             [] {
                 const auto identity = tls::self_signed({"localhost", "127.0.0.1"});
                 expect(identity.has_value());
@@ -81,7 +86,7 @@ static UTest identities{
                 }
             };
 
-        "wss on the loopback: a WebSocket through the TLS server, a large message echoed"_test =
+        "wss on the loopback: a WebSocket through the TLS server, a large message echoed"_test[loopback_listening] =
             [] {
                 const auto identity = tls::self_signed({"localhost"});
                 expect(identity.has_value());
@@ -119,7 +124,7 @@ static UTest identities{
                 expect(after && !*after && socket->closed() && socket->closed()->code == 1000);
             };
 
-        "refused: another certificate trusted, a name the certificate lacks, plain HTTP to TLS"_test =
+        "refused: another certificate trusted, a name the certificate lacks, plain HTTP to TLS"_test[loopback_listening] =
             [] {
                 const auto identity = tls::self_signed({"localhost"});
                 const auto stranger = tls::self_signed({"localhost"});

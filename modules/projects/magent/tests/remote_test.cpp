@@ -24,6 +24,11 @@ namespace crypto = mlibs::crypto;
 
 namespace {
 
+// A listening socket on the loopback. A page has none (its sockets are a WebSocket proxy's), and
+// node gives one only with its `ws` package: there the cases that listen are skipped, never passed.
+const capability loopback_listening{
+    "loopback listening", {.test = [] { return mcpplibs::os::net::loopback_listener::listen(0).has_value(); }}};
+
 // A tally: `tally.add` adds to it (reversible), `tally.read` reads it.
 class Tally final : public agent::Subject {
 public:
@@ -274,7 +279,7 @@ std::optional<agent::Fact> last_fact(const agent::Facts& facts, std::string_view
 
 }  // namespace
 
-static UTest cases{"agent.remote", [] {
+static UTest cases{"agent.remote", loopback_listening, [] {
     "two participants over an emulated network edit at once; each has every change pushed in order, the last one included"_test = [] {
         World world;
         Link link(world.authority->local(), std::chrono::milliseconds(15));

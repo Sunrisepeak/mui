@@ -153,7 +153,7 @@ static UTest cases{"mstudio", [] {
         for (const omui::cli::Verbs& carried : mstudio::cli::designer_verbs()) verbs.push_back(omui::parse_json(carried.listing).value());
         omui::mcp::Server server({.directory = std::filesystem::temp_directory_path() / "mstudio-mcp-empty", .verbs = verbs, .every_tool = true});
         const Value::List tools = server.tools();
-        expect(eq(tools.size(), std::size_t{74})) << "twenty ui_* tools, Live Design's thirty-five, runtime generation's sixteen and the tasks' three";
+        expect(eq(tools.size(), std::size_t{75})) << "twenty ui_* tools, Live Design's thirty-six (design.history.offer the last), runtime generation's sixteen and the tasks' three";
         std::set<std::string> names;
         for (const Value& tool : tools) names.insert(std::string(tool.get("name")->as_string()));
         for (const auto* name : {"design_begin", "design_sources", "design_edit", "design_set", "design_history_commit", "design_show", "design_commit", "design_pace"})

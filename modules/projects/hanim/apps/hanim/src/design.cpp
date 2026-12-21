@@ -677,6 +677,24 @@ std::expected<agent::DesignTime, std::string> Documents::time(std::string_view a
 std::vector<std::string> Documents::formats() const { return {std::string(agent::rgba8)}; }
 
 std::optional<agent::Design::Place> Documents::place_of(const agent::Request& request) const {
+    // Several edits (`document.edit`): the node every one of them is at or inside (none: an edit that names no node
+    // but inserts), so a claim on any part of it is met.
+    if (request.op == "document.edit") {
+        std::optional<std::vector<std::string_view>> common;  // the shared leading words of the edits' addresses
+        std::vector<std::string> nodes;
+        for (const auto& edit : request["edits"].items())
+            if (const auto node = edit["node"].text(); node && edit["op"].text().value_or("") != "document.insert") nodes.push_back(*node);
+        for (const std::string& node : nodes) {
+            std::vector<std::string_view> words;
+            for (const auto word : std::views::split(std::string_view(node), '/')) words.emplace_back(word.begin(), word.end());
+            if (!common) common = std::move(words);
+            else common->resize(static_cast<std::size_t>(std::ranges::mismatch(*common, words).in1 - common->begin()));
+        }
+        if (!common || common->empty()) return std::nullopt;
+        std::string address;
+        for (const std::string_view word : *common) address += std::format("{}{}", address.empty() ? "" : "/", word);
+        return Place{.address = address, .property = {}};
+    }
     const auto node = request["node"].text();
     if (!node || request.op == "document.insert") return std::nullopt;
     return Place{.address = *node, .property = request["property"].text().value_or("")};
@@ -856,161 +874,240 @@ std::string edit_pointer_of(std::string_view said) {
 }  // namespace
 
 void Documents::change(std::string_view operation, const agent::Request& request, agent::Answer& answer) {
-    const auto refuse = [&](std::string_view text) { answer.fail(openas::error_code::invalid_argument, text); };
-    // Where: `node` (a designed subject's address), or `file` and `pointer`.
-    std::string file, pointer;
-    const auto node = request["node"].text();
-    std::optional<mlibs::json::Document> parsed;
-    std::optional<std::string> term_source;  // a term written: the formula's whole LaTeX after it
-    if (node) {
-        if (held_->directory.empty()) return refuse("`node` names a node of a designed subject: give `file` and `pointer` here");
-        const Address split_address = split(*node);
-        auto text = held_->text_of(split_address.document);
-        if (!text) return answer.fail(openas::error_code::not_found, text.error());
-        file = text->first;
-        auto document = mlibs::json::Document::parse(text->second, file);
-        if (!document) return refuse(std::format("{} does not read: {}", file, document.error().text()));
-        const auto located = locate(document->root(), split_address);
-        if (!located) return answer.fail(openas::error_code::not_found, located.error());
-        pointer = located->pointer;
-        // Into a node: a document's objects, a step's steps.
-        if (operation == "document.insert") {
-            if (located->kind == "objects") pointer = "/objects";
-            else if (located->kind == "world") pointer = "/world/nodes";
-            else if (located->kind == "step" && document->root().at(pointer)["items"].is_array()) pointer += "/items";
-            else return refuse(std::format("`{}` takes nothing inside it: insert into `<doc>/objects`, `<doc>/world` or a step with steps", *node));
+    // One edit worked out on a document's text: where it is, the text after it, and what the book of changes keeps of
+    // it (where, what, the request that takes it back).
+    struct Prepared {
+        std::string file;
+        std::filesystem::path path;
+        std::string text_before, text;  // the document's text before this edit and after it
+        std::string said, where, property, kind, value, undo;
+    };
+    struct Refused {
+        std::string_view code;
+        std::string text;
+    };
+    const auto wrong = [](std::string text) { return std::unexpected(Refused{openas::error_code::invalid_argument, std::move(text)}); };
+    const auto missing = [](std::string text) { return std::unexpected(Refused{openas::error_code::not_found, std::move(text)}); };
+    // `text_now`: the document's text as the edits before this one left it (a `document.edit`), else its file's.
+    const auto prepare = [&](std::string_view op, mlibs::json::Node asked, const std::string* text_now) -> std::expected<Prepared, Refused> {
+        if (op != "document.set" && op != "document.insert" && op != "document.remove" && op != "document.move")
+            return wrong(std::format("`{}` is no edit of a document: document.set, .insert, .remove or .move", op));
+        // Where: `node` (a designed subject's address), or `file` and `pointer`.
+        std::string file, pointer;
+        const auto node = asked["node"].text();
+        std::optional<mlibs::json::Document> parsed;
+        std::optional<std::string> term_source;  // a term written: the formula's whole LaTeX after it
+        if (node) {
+            if (held_->directory.empty()) return wrong("`node` names a node of a designed subject: give `file` and `pointer` here");
+            const Address split_address = split(*node);
+            auto text = held_->text_of(split_address.document);
+            if (!text) return missing(text.error());
+            file = text->first;
+            auto document = mlibs::json::Document::parse(text_now ? std::string_view(*text_now) : std::string_view(text->second), file);
+            if (!document) return wrong(std::format("{} does not read: {}", file, document.error().text()));
+            const auto located = locate(document->root(), split_address);
+            if (!located) return missing(located.error());
+            pointer = located->pointer;
+            // Into a node: a document's objects, a step's steps.
+            if (op == "document.insert") {
+                if (located->kind == "objects") pointer = "/objects";
+                else if (located->kind == "world") pointer = "/world/nodes";
+                else if (located->kind == "step" && document->root().at(pointer)["items"].is_array()) pointer += "/items";
+                else return wrong(std::format("`{}` takes nothing inside it: insert into `<doc>/objects`, `<doc>/world` or a step with steps", *node));
+            }
+            if (op == "document.set") {
+                const auto property = asked["property"].text();
+                if (!property || property->empty()) return wrong("`node` is given with `property`, the name `props` gives");
+                if (located->kind == "term") {
+                    // A term's LaTeX written in place: the formula's source with the term's bytes replaced.
+                    if (*property != "latex") return wrong("a term's property is `latex` (its own LaTeX)");
+                    const auto value = asked["value"].text();
+                    if (!value) return wrong("a term's `latex` is a string: the term's own LaTeX (`3`, `\\frac{1}{2}`)");
+                    auto tree = formula_tree(document->root().at(pointer));
+                    if (!tree) return wrong(tree.error());
+                    const auto* term = tree->find(located->term);
+                    term_source = tree->source.substr(0, term->source_begin) + *value + tree->source.substr(term->source_end);
+                    pointer += "/shape/formula/latex";
+                } else {
+                    pointer += "/" + *property;
+                }
+            }
+            parsed = std::move(*document);
+        } else {
+            file = asked["file"].text().value_or("");
+            pointer = asked["pointer"].text().value_or("");
+            if (file.empty() || (pointer.empty() && op != "document.insert")) return wrong(std::format("`{}` names where: `node`, or `file` and `pointer`", op));
+            if (op == "document.insert" && pointer.empty()) return wrong("`document.insert` names the array: `pointer` (/objects, /program/items)");
         }
-        if (operation == "document.set") {
-            const auto property = request["property"].text();
-            if (!property || property->empty()) return refuse("`node` is given with `property`, the name `props` gives");
-            if (located->kind == "term") {
-                // A term's LaTeX written in place: the formula's source with the term's bytes replaced.
-                if (*property != "latex") return refuse("a term's property is `latex` (its own LaTeX)");
-                const auto value = request["value"].text();
-                if (!value) return refuse("a term's `latex` is a string: the term's own LaTeX (`3`, `\\frac{1}{2}`)");
-                auto tree = formula_tree(document->root().at(pointer));
-                if (!tree) return refuse(tree.error());
-                const auto* term = tree->find(located->term);
-                term_source = tree->source.substr(0, term->source_begin) + *value + tree->source.substr(term->source_end);
-                pointer += "/shape/formula/latex";
-            } else {
-                pointer += "/" + *property;
+        const auto path = file_of(file);
+        if (!path) return wrong(path.error());
+        const mlibs::trace::Span stage("document.read", "hanim.studio");  // where an edit's time goes
+        std::expected<std::string, std::string> read_text = text_now ? std::expected<std::string, std::string>(*text_now) : read_file(*path);
+        if (!read_text) return missing(std::format("cannot read {}: {}", file, read_text.error()));
+        const std::string& text = *read_text;
+        const std::string before = std::string(edit::value_at(text, pointer).value_or("null"));
+        std::expected<std::string, std::string> changed = std::unexpected(std::string());
+        std::string said;
+        if (op == "document.set") {
+            const auto value = asked["value"];
+            if (!value) return wrong("`document.set` needs `value` (null: an optional member taken out)");
+            const std::string written = term_source ? agent::json_text(*term_source) : document_text(value);
+            changed = edit::set(text, pointer, written);
+            said = std::format(R"({{"file":{},"pointer":{},"before":{},"value":{}}})", agent::json_text(file), agent::json_text(pointer), before, written);
+        } else if (op == "document.insert") {
+            const auto value = asked["value"];
+            if (!value) return wrong("`document.insert` needs `value`: the object or step");
+            std::string inserted = document_text(value);
+            // An object's id (a world node's) is its own in the document: a taken one gets a number.
+            if ((pointer == "/objects" || pointer == "/world/nodes") && value["id"].text()) {
+                auto document = mlibs::json::Document::parse(text, file);
+                const std::string wanted = *value["id"].text();
+                std::string id = wanted;
+                const auto taken = [&](std::string_view candidate) {
+                    if (!document) return false;
+                    for (const auto& object : document->root().at(pointer).items())
+                        if (object["id"].text() == candidate) return true;
+                    return false;
+                };
+                for (int counter = 2; taken(id); ++counter) id = std::format("{}-{}", wanted, counter);
+                if (id != wanted) inserted = edit::set(inserted, "/id", agent::json_text(id)).value_or(inserted);
+            }
+            const auto array = edit::value_at(text, pointer);
+            const std::size_t length = array ? mlibs::json::Document::parse(*array, "array").transform([](const mlibs::json::Document& one) { return one.root().size(); }).value_or(0) : 0;
+            const auto index = static_cast<std::size_t>(std::clamp<std::int64_t>(asked["index"].integer().value_or(static_cast<std::int64_t>(length)), 0, static_cast<std::int64_t>(length)));
+            changed = edit::insert(text, pointer, index, inserted);
+            said = std::format(R"({{"file":{},"pointer":{},"value":{}}})", agent::json_text(file), agent::json_text(std::format("{}/{}", pointer, index)), inserted);
+        } else if (op == "document.remove") {
+            changed = edit::remove(text, pointer);
+            said = std::format(R"({{"file":{},"pointer":{},"before":{}}})", agent::json_text(file), agent::json_text(pointer), before);
+        } else if (op == "document.move") {
+            std::string to = asked["to"].text().value_or("");
+            if (const auto into = asked["into"].text()) {
+                if (!parsed) return wrong("`into` goes with `node`; with `file` and `pointer`, give the array `to`");
+                const auto located = locate(parsed->root(), split(*into));
+                if (!located) return missing(located.error());
+                if (located->kind == "objects") to = "/objects";
+                else if (located->kind == "world") to = "/world/nodes";
+                else if (located->kind == "step" && parsed->root().at(located->pointer)["items"].is_array()) to = located->pointer + "/items";
+                else return wrong(std::format("`{}` takes nothing inside it", *into));
+            }
+            if (to.empty()) return wrong("`document.move` names where it goes: `into` (a node) or `to` (an array's pointer)");
+            const auto index = asked["index"].integer();
+            if (!index || *index < 0) return wrong("`document.move` needs `index`, 0 or more");
+            changed = edit::move(text, pointer, to, static_cast<std::size_t>(*index));
+            said = std::format(R"({{"file":{},"from":{},"to":{},"index":{}}})", agent::json_text(file), agent::json_text(pointer), agent::json_text(to), *index);
+        }
+        if (!changed) return wrong(changed.error());
+        // What changed, by address (H3), and the request that takes it back: the book of changes keeps both.
+        Prepared out{.file = file, .path = *path, .text_before = text, .text = std::move(*changed), .said = said, .where = node ? *node : stem_of(file),
+                     .property = {}, .kind = {}, .value = {}, .undo = {}};
+        const auto in_file = [&](std::string_view at) { return std::format(R"("file":{},"pointer":{})", agent::json_text(file), agent::json_text(at)); };
+        const auto parent_of = [](std::string_view at) { return std::string(at.substr(0, at.rfind('/'))); };
+        const auto index_of = [](std::string_view at) { return std::string(at.substr(at.rfind('/') + 1)); };
+        if (op == "document.set") {
+            out.property = node ? asked["property"].text().value_or("") : pointer;
+            out.kind = "set";
+            out.value = term_source ? agent::json_text(*term_source) : asked["value"].dump();
+            out.undo = std::format(R"({{"op":"document.set",{},"value":{}}})", in_file(pointer), before);
+        } else if (op == "document.insert") {
+            out.kind = "insert";
+            out.undo = std::format(R"({{"op":"document.remove",{}}})", in_file(edit_pointer_of(said)));
+        } else if (op == "document.remove") {
+            out.kind = "remove";
+            out.undo = std::format(R"({{"op":"document.insert","file":{},"pointer":{},"index":{},"value":{}}})", agent::json_text(file), agent::json_text(parent_of(pointer)),
+                                   index_of(pointer), before);
+        } else {
+            auto moved = mlibs::json::Document::parse(said, "said");
+            const std::string to = moved ? moved->root()["to"].text().value_or("") : std::string();
+            const std::int64_t index = moved ? moved->root()["index"].integer().value_or(0) : 0;
+            // Where it ended: `index` is before which element as the array was before the move, so a move later in
+            // the same array ends one sooner; taken back, it goes before the element now at its old place (one later
+            // when it goes back down the same array).
+            const std::string from_array = parent_of(pointer);
+            const std::string from_text = index_of(pointer);
+            std::int64_t from_index = 0;
+            (void)std::from_chars(from_text.data(), from_text.data() + from_text.size(), from_index);
+            const bool same = from_array == to;
+            const std::int64_t ended = same && index > from_index ? index - 1 : index;
+            const std::int64_t back = same && from_index > ended ? from_index + 1 : from_index;
+            out.kind = "move";
+            out.undo = std::format(R"({{"op":"document.move",{},"to":{},"index":{}}})", in_file(std::format("{}/{}", to, ended)), agent::json_text(from_array), back);
+        }
+        return out;
+    };
+    // The document after the edits: read and opened whole before anything is written (what is kept always reads),
+    // written once, and the studio opened to check it the one shown next.
+    const auto keep = [&](const std::string& file, const std::filesystem::path& path, const std::string& text_before, const std::string& text) -> bool {
+        std::optional<mlibs::trace::Span> stage(std::in_place, "document.check", "hanim.studio");
+        auto document = read(text);
+        if (!document) {
+            std::string problems;
+            for (const Problem& problem : document.error()) problems += std::format("{}{}: {}", problems.empty() ? "" : "; ", problem.where, problem.text);
+            answer.fail(openas::error_code::invalid_argument, std::format("{} would not read: {}", file, problems));
+            return false;
+        }
+        document->directory = path.parent_path();
+        auto opened = Studio::open(*document);
+        if (!opened) {
+            answer.fail(openas::error_code::invalid_argument, std::format("{} would not open: {}", file, to_text(opened.error())));
+            return false;
+        }
+        stage.emplace("document.write", "hanim.studio");
+        if (text != text_before) {
+            // A file an earlier write could not keep is written first: failing still, this edit waits, saying why.
+            if (held_->writes && !held_->directory.empty())
+                if (auto settled = held_->writes->settle(held_->directory); !settled) {
+                    answer.fail(openas::error_code::failed, settled.error());
+                    return false;
+                }
+            if (held_->writes && !held_->directory.empty() && path.parent_path() == held_->directory) held_->writes->write(path, text);
+            else if (auto written = mcpplibs::os::fs::write_atomic(path, text); !written) {
+                answer.fail(openas::error_code::failed, std::format("{}: {}", file, written.error().message()));
+                return false;
             }
         }
-        parsed = std::move(*document);
-    } else {
-        file = request["file"].text().value_or("");
-        pointer = request["pointer"].text().value_or("");
-        if (file.empty() || (pointer.empty() && operation != "document.insert"))
-            return refuse(std::format("`{}` names where: `node`, or `file` and `pointer`", operation));
-        if (operation == "document.insert" && pointer.empty()) return refuse("`document.insert` names the array: `pointer` (/objects, /program/items)");
-    }
-    const auto path = file_of(file);
-    if (!path) return refuse(path.error());
-    std::optional<mlibs::trace::Span> stage(std::in_place, "document.read", "hanim.studio");  // where an edit's time goes
-    const auto text = read_file(*path);
-    if (!text) return answer.fail(openas::error_code::not_found, std::format("cannot read {}: {}", file, text.error()));
-    const std::string before = std::string(edit::value_at(*text, pointer).value_or("null"));
-    std::expected<std::string, std::string> changed = std::unexpected(std::string());
-    std::string said;
-    if (operation == "document.set") {
-        const auto value = request["value"];
-        if (!value) return refuse("`document.set` needs `value` (null: an optional member taken out)");
-        const std::string written = term_source ? agent::json_text(*term_source) : document_text(value);
-        changed = edit::set(*text, pointer, written);
-        said = std::format(R"({{"file":{},"pointer":{},"before":{},"value":{}}})", agent::json_text(file), agent::json_text(pointer), before, written);
-    } else if (operation == "document.insert") {
-        const auto value = request["value"];
-        if (!value) return refuse("`document.insert` needs `value`: the object or step");
-        std::string inserted = document_text(value);
-        // An object's id (a world node's) is its own in the document: a taken one gets a number.
-        if ((pointer == "/objects" || pointer == "/world/nodes") && value["id"].text()) {
-            auto document = mlibs::json::Document::parse(*text, file);
-            const std::string wanted = *value["id"].text();
-            std::string id = wanted;
-            const auto taken = [&](std::string_view candidate) {
-                if (!document) return false;
-                for (const auto& object : document->root().at(pointer).items())
-                    if (object["id"].text() == candidate) return true;
-                return false;
-            };
-            for (int counter = 2; taken(id); ++counter) id = std::format("{}-{}", wanted, counter);
-            if (id != wanted) inserted = edit::set(inserted, "/id", agent::json_text(id)).value_or(inserted);
+        stage.reset();
+        // The studio opened to check the edit is the one shown next: a document of this directory is not opened twice.
+        if (!held_->directory.empty() && path.parent_path() == held_->directory)
+            held_->opened[mcpplibs::os::fs::utf8(path.filename())] = {.text = mlibs::hash::fnv1a(text), .studio = std::move(*opened)};
+        return true;
+    };
+    // Several edits of one document as one change (`document.edit`): each worked out on the text the ones before it
+    // left, then the document read, opened and written once; taken back the last first.
+    if (operation == "document.edit") {
+        const auto edits = request["edits"];
+        if (!edits.is_array() || edits.size() == 0)
+            return answer.fail(openas::error_code::invalid_argument, "`edits` lists the edits in order, each a request of document.set, .insert, .remove or .move: "
+                                                                       R"([{"op":"document.insert","node":"intro/objects","value":{…}}, …])");
+        std::vector<Prepared> done;
+        std::size_t index = 0;
+        for (const auto& edit : edits.items()) {
+            const std::string op = edit["op"].text().value_or("");
+            auto one = prepare(op, edit, done.empty() ? nullptr : &done.back().text);
+            if (!one) return answer.fail(one.error().code, std::format("edits/{}: {}", index, one.error().text));
+            if (!done.empty() && one->file != done.front().file)
+                return answer.fail(openas::error_code::invalid_argument, std::format("edits/{}: the edits are of one document ({}), not {}: one document.edit a document", index, done.front().file, one->file));
+            done.push_back(std::move(*one));
+            ++index;
         }
-        const auto array = edit::value_at(*text, pointer);
-        const std::size_t length = array ? mlibs::json::Document::parse(*array, "array").transform([](const mlibs::json::Document& one) { return one.root().size(); }).value_or(0) : 0;
-        const auto index = static_cast<std::size_t>(std::clamp<std::int64_t>(request["index"].integer().value_or(static_cast<std::int64_t>(length)), 0, static_cast<std::int64_t>(length)));
-        changed = edit::insert(*text, pointer, index, inserted);
-        said = std::format(R"({{"file":{},"pointer":{},"value":{}}})", agent::json_text(file), agent::json_text(std::format("{}/{}", pointer, index)), inserted);
-    } else if (operation == "document.remove") {
-        changed = edit::remove(*text, pointer);
-        said = std::format(R"({{"file":{},"pointer":{},"before":{}}})", agent::json_text(file), agent::json_text(pointer), before);
-    } else if (operation == "document.move") {
-        std::string to = request["to"].text().value_or("");
-        if (const auto into = request["into"].text()) {
-            if (!parsed) return refuse("`into` goes with `node`; with `file` and `pointer`, give the array `to`");
-            const auto located = locate(parsed->root(), split(*into));
-            if (!located) return answer.fail(openas::error_code::not_found, located.error());
-            if (located->kind == "objects") to = "/objects";
-            else if (located->kind == "world") to = "/world/nodes";
-            else if (located->kind == "step" && parsed->root().at(located->pointer)["items"].is_array()) to = located->pointer + "/items";
-            else return refuse(std::format("`{}` takes nothing inside it", *into));
+        if (!keep(done.front().file, done.front().path, done.front().text_before, done.back().text)) return;
+        std::string undo, said;
+        for (const Prepared& one : done) {
+            answer.changed(one.where, one.property, one.kind, one.value);
+            said += std::format("{}{}", said.empty() ? "" : ",", one.said);
         }
-        if (to.empty()) return refuse("`document.move` names where it goes: `into` (a node) or `to` (an array's pointer)");
-        const auto index = request["index"].integer();
-        if (!index || *index < 0) return refuse("`document.move` needs `index`, 0 or more");
-        changed = edit::move(*text, pointer, to, static_cast<std::size_t>(*index));
-        said = std::format(R"({{"file":{},"from":{},"to":{},"index":{}}})", agent::json_text(file), agent::json_text(pointer), agent::json_text(to), *index);
+        for (auto one = done.rbegin(); one != done.rend(); ++one) undo += std::format("{}{}", undo.empty() ? "" : ",", one->undo);
+        answer.undo(std::format("[{}]", undo));
+        answer.data(std::format(R"({{"file":{},"edits":[{}]}})", agent::json_text(done.front().file), said));
+        answer.result();
+        return;
     }
-    if (!changed) return refuse(changed.error());
-    // The whole document is read and opened before anything is written: what is kept always reads.
-    stage.emplace("document.check", "hanim.studio");
-    auto document = read(*changed);
-    if (!document) {
-        std::string problems;
-        for (const Problem& problem : document.error()) problems += std::format("{}{}: {}", problems.empty() ? "" : "; ", problem.where, problem.text);
-        return refuse(std::format("{} would not read: {}", file, problems));
-    }
-    document->directory = path->parent_path();
-    auto opened = Studio::open(*document);
-    if (!opened) return refuse(std::format("{} would not open: {}", file, to_text(opened.error())));
-    stage.emplace("document.write", "hanim.studio");
-    if (*changed != *text) {
-        // A file an earlier write could not keep is written first: failing still, this edit waits, saying why.
-        if (held_->writes && !held_->directory.empty())
-            if (auto settled = held_->writes->settle(held_->directory); !settled) return answer.fail(openas::error_code::failed, settled.error());
-        if (held_->writes && !held_->directory.empty() && path->parent_path() == held_->directory) held_->writes->write(*path, *changed);
-        else if (auto written = mcpplibs::os::fs::write_atomic(*path, *changed); !written)
-            return answer.fail(openas::error_code::failed, std::format("{}: {}", file, written.error().message()));
-    }
-    stage.reset();
-    // The studio opened to check the edit is the one shown next: a document of this directory is not opened twice.
-    if (!held_->directory.empty() && path->parent_path() == held_->directory)
-        held_->opened[mcpplibs::os::fs::utf8(path->filename())] = {.text = mlibs::hash::fnv1a(*changed), .studio = std::move(*opened)};
-    // What changed, by address (H3), and the request that takes it back: the book of changes keeps both.
-    const std::string where = node ? *node : stem_of(file);
-    const auto in_file = [&](std::string_view at) { return std::format(R"("file":{},"pointer":{})", agent::json_text(file), agent::json_text(at)); };
-    const auto parent_of = [](std::string_view at) { return std::string(at.substr(0, at.rfind('/'))); };
-    const auto index_of = [](std::string_view at) { return std::string(at.substr(at.rfind('/') + 1)); };
-    if (operation == "document.set") {
-        answer.changed(where, node ? request["property"].text().value_or("") : pointer, "set", term_source ? agent::json_text(*term_source) : request["value"].dump());
-        answer.undo(std::format(R"({{"op":"document.set",{},"value":{}}})", in_file(pointer), before));
-    } else if (operation == "document.insert") {
-        const std::string at = edit_pointer_of(said);
-        answer.changed(where, {}, "insert");
-        answer.undo(std::format(R"({{"op":"document.remove",{}}})", in_file(at)));
-    } else if (operation == "document.remove") {
-        answer.changed(where, {}, "remove");
-        answer.undo(std::format(R"({{"op":"document.insert","file":{},"pointer":{},"index":{},"value":{}}})", agent::json_text(file), agent::json_text(parent_of(pointer)),
-                                index_of(pointer), before));
-    } else if (operation == "document.move") {
-        auto moved = mlibs::json::Document::parse(said, "said");
-        const std::string to = moved ? moved->root()["to"].text().value_or("") : std::string();
-        const std::int64_t index = moved ? moved->root()["index"].integer().value_or(0) : 0;
-        answer.changed(where, {}, "move");
-        answer.undo(std::format(R"({{"op":"document.move",{},"to":{},"index":{}}})", in_file(std::format("{}/{}", to, index)), agent::json_text(parent_of(pointer)), index_of(pointer)));
-    }
-    answer.data(said);
+    auto one = prepare(operation, request.document->root(), nullptr);
+    if (!one) return answer.fail(one.error().code, one.error().text);
+    if (!keep(one->file, one->path, one->text_before, one->text)) return;
+    answer.changed(one->where, one->property, one->kind, one->value);
+    answer.undo(one->undo);
+    answer.data(one->said);
     answer.result();
 }
 

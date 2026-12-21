@@ -336,6 +336,7 @@ namespace hanim::studio {
   inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_document_insert{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_document_remove{…};
   inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_document_move{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_document_edit{…};
   inline constexpr std::array<std::string_view, 1> examples_document_check{…};
   inline constexpr std::array<std::string_view, 1> examples_document_sample{…};
   inline constexpr std::array<std::string_view, 1> examples_document_at{…};
@@ -345,7 +346,8 @@ namespace hanim::studio {
   inline constexpr std::array<std::string_view, 1> examples_document_insert{…};
   inline constexpr std::array<std::string_view, 1> examples_document_remove{…};
   inline constexpr std::array<std::string_view, 1> examples_document_move{…};
-  inline constexpr std::array<meng::agent::control::CatalogEntry, 10> catalog{…};
+  inline constexpr std::array<std::string_view, 1> examples_document_edit{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 11> catalog{…};
   inline constexpr std::array<std::string_view, 2> steps_check_and_look{…};
   inline constexpr std::array<std::string_view, 1> steps_sample_the_moments{…};
   inline constexpr std::array<std::string_view, 1> steps_find_the_step_at_a_moment{…};

@@ -15,7 +15,7 @@ mstudio plugin check modules/plugins/formula               Meng Studio's suite o
 |---|---|---|
 | a term's box, submitted (`formula.designer.term`) | the term's `latex`: the source with the term's bytes replaced | the source before |
 | the source's box, submitted (`formula.designer.source`) | the object's `latex` | the source before |
-| a derivation (`formula.designer.derive`) | the objects' insert, then the program's inserts (a hold, a morph) a step | the steps, then the objects, removed |
+| a derivation (`formula.designer.derive`) | one `document.edit`: the objects inserted, then one sequence (a hold, a morph a step) in the program — one check, one write | one `document.edit`: the sequence, then the objects, removed |
 
 ## Acceptance
 

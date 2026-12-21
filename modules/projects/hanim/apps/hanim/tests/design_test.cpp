@@ -222,6 +222,37 @@ static UTest cases{"studio.design", [] {
         expect(read_text(directory / "bounce.animation.xdef.json") == before) << "in, to the end, and out: as it was";
     };
 
+    "several edits as one change (`document.edit`): each on the text the ones before left, written once, undone whole; one refused, none written"_test = [] {
+        const auto directory = fresh("bounce");
+        const auto before = read_text(directory / "bounce.animation.xdef.json");
+        studio::Documents documents(directory);
+        auto book = std::make_shared<agent::Changes>();
+        agent::SubjectSession session({&documents}, {.actor = {openas::Kind::person, "you", {}}, .changes = book});
+        // A step inserted, then a fill set and the new step moved by the address the insert made.
+        const auto done = asked(session, R"({"op":"document.edit","edits":[
+            {"op":"document.insert","node":"bounce/program","index":0,"value":{"do":"wait","duration":0.25}},
+            {"op":"document.set","node":"bounce/objects/ball","property":"fill","value":"#ff6600"},
+            {"op":"document.move","node":"bounce/program/0","into":"bounce/program","index":2}]})");
+        expect(fatal(done.back().contains("\"exitCode\":0"))) << done.front();
+        const std::string after = read_text(directory / "bounce.animation.xdef.json");
+        expect(after.contains("#ff6600") && after.contains("0.25") && after != before) << after;
+        const auto tree = asked(session, R"({"op":"tree","subject":"document","at":"bounce/program"})");
+        expect(tree.front().contains(R"("address":"bounce/program/1","kind":"step","label":"wait · 0.25 s")")) << tree.front();
+        // One change in the book, three places; the person's undo takes all three back to the byte.
+        const auto changes = asked(session, R"({"op":"changes","subject":"document"})");
+        expect(changes.front().contains("bounce/objects/ball") && changes.front().contains("bounce/program")) << changes.front();
+        expect(asked(session, R"({"op":"undo"})").back().contains("\"exitCode\":0"));
+        expect(read_text(directory / "bounce.animation.xdef.json") == before) << "taken back whole";
+        // A later edit the document would not read: nothing written, the refusal saying which edit.
+        const auto refused = asked(session, R"({"op":"document.edit","edits":[
+            {"op":"document.set","node":"bounce/objects/ball","property":"fill","value":"#00ff00"},
+            {"op":"document.set","node":"bounce/objects/ball","property":"fill","value":"not a colour"}]})");
+        expect(refused.front().contains("\"code\":\"invalid-argument\"")) << refused.front();
+        expect(read_text(directory / "bounce.animation.xdef.json") == before) << "none of them written";
+        const auto unknown = asked(session, R"({"op":"document.edit","edits":[{"op":"document.render"}]})");
+        expect(unknown.front().contains("edits/0") && unknown.front().contains("document.set, .insert, .remove or .move")) << unknown.front();
+    };
+
     "diff: the documents' state before an insertion and a fill against now, by address"_test = [] {
         const auto directory = fresh("bounce");
         studio::Documents documents(directory);

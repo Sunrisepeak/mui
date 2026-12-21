@@ -13,6 +13,11 @@ namespace net = mcpplibs::os::net;
 
 namespace {
 
+// A listening socket on the loopback. A page has none (its sockets are a WebSocket proxy's), and
+// node gives one only with its `ws` package: there the cases that listen are skipped, never passed.
+const capability loopback_listening{
+    "loopback listening", {.test = [] { return net::loopback_listener::listen(0).has_value(); }}};
+
 http::Reply echo_reply(const http::Request& request) {
     return {.body = request.method + " " + request.path + " " + request.body, .type = "text/plain"};
 }
@@ -45,7 +50,7 @@ std::optional<mcpplibs::os::ipc::connection> raw_upgrade(std::uint16_t port) {
 }  // namespace
 
 static UTest listening{
-    "http.server", [] {
+    "http.server", loopback_listening, [] {
         "at the unspecified address: the port the system chose, reached over IPv4's and IPv6's loopback"_test =
             [] {
                 auto server = http::Server::start({.at = {net::address::any_v4(), 0}}, echo_reply);
@@ -151,7 +156,7 @@ static UTest listening{
     }};
 
 static UTest watching{
-    "http.server.websocket", [] {
+    "http.server.websocket", loopback_listening, [] {
         "a WebSocket through the server: echoed, then closed both ways"_test = [] {
             auto server =
                 http::Server::start({}, echo_reply, [](http::Socket& socket, const http::Request&) {

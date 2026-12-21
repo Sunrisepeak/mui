@@ -231,7 +231,13 @@ PreparedShapeMorph::prepare(ShapeContour from, ShapeContour to, ShapeMorphOption
         mb = Measured(*b, options.arc_samples);
     }
     if (auto ok = valid(mb, ab); !ok) return std::unexpected(ok.error());
-    result.phase_ = options.align_start && !open ? phase_for(ma, mb, options.alignment_samples) : 0;
+    // The same contour at both ends (a part whose properties alone move): the search could only answer 0, since
+    // the cost at 0 is exactly 0 and a candidate replaces it only when strictly less.
+    const bool same = from.start == to.start && from.closed == to.closed && from.segments.size() == to.segments.size() &&
+                      std::ranges::equal(from.segments, to.segments, [](const ShapeSegment& left, const ShapeSegment& right) {
+                          return left.verb == right.verb && left.end == right.end && left.control1 == right.control1 && left.control2 == right.control2;
+                      });
+    result.phase_ = options.align_start && !open && !(same && !result.reversed_) ? phase_for(ma, mb, options.alignment_samples) : 0;
     if (result.phase_ != 0) {
         *b = rotate_start(mb, result.phase_);
         mb = Measured(*b, options.arc_samples);

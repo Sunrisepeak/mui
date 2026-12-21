@@ -199,6 +199,35 @@ UTest cases{"layout", [] {
         check_frame(e, p, {0, 0, 50, 60});  // 50 wide: 3 words a line, 3 lines — not one line of 170 cut to 50
     };
 
+    "a measured node with children still places them: a paragraph's links over its words, set after it was measured"_test = [] {
+        // In a column that stretches it, in one that does not, in a row, and at a width of its own.
+        for (int shape = 0; shape < 4; ++shape) {
+            layout::Engine e;
+            layout::Style cs;
+            cs.direction = shape == 2 ? layout::Direction::row : layout::Direction::column;
+            if (shape == 1) cs.align_items = layout::Align::start;
+            auto root = e.create(cs);
+            Words nine{9};
+            layout::Style ps;
+            if (shape == 3) ps.width = pt(120);
+            auto p = e.create(ps);
+            e.set_measure(p, measure_words, &nine);
+            layout::Style ls;
+            ls.position = layout::Position::absolute;
+            ls.left = pt(0), ls.top = pt(0), ls.width = pt(0), ls.height = pt(0);
+            auto link = e.create(ls);
+            e.append(root, p);
+            e.append(p, link);
+            e.compute(root, {400, 400});
+            // Measured, then the link's box set from where its words fell, and laid out again at the same size.
+            ls.left = pt(20), ls.top = pt(0), ls.width = pt(30), ls.height = pt(20);
+            e.set_style(link, ls);
+            e.compute(root, {400, 400});
+            const auto frame = e.frame(link);
+            expect(frame.x == 20 && frame.width == 30 && frame.height == 20) << "shape " << shape << ": " << frame.x << " " << frame.width << "x" << frame.height;
+        }
+    };
+
     "column: stretch, center, end, space-between"_test = [] {
         layout::Engine e;
         layout::Style cs;

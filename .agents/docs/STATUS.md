@@ -97,6 +97,7 @@ N8 (2026-12-20) and the self-review with it, N10 (slice 1) to N14 (slice 5) are 
 - Labels: `formula.designer`, the subject `replay` and the editor `commits` preview.
 - Departures: subagents stopped on the user's word (no more from now); their parked work — HX5's split (`hx5-split-wip`), EV4 (`line-b-ev4-wip`), and EG6, HA8, OM8, PL1 — moves to the main session. The os chain: index #1122 merged with its candidate rows red (they wait on openkal-platform 0.33.7, #9 rerunning); os#43 (0.4.21) waits on the same group. AS4's video needs design (its decoder's owner is in meng). DS5's rest waits on HA8.
 - Next: slice 7 — WB5, WB1, ED6, ED8, EG4, WB2, HX5, PL5, EV5, AS5, with the carried PL1, OM8, HA8, EV4, EG6; the matrix's reds by root cause.
+- Matrix (macOS and Windows still running): fixed by root cause — mlibs.layout's leaf shortcut left a measured node's children unplaced (oweb, mstudio, Linux); the MCP tool count (75); the platform pages; the formula designer's budget (a contour morphed into itself searched its phase: 18.7 → 9.4 ms). Open: Web's listening tests (openkal-emscripten 0.16.1 refuses a socket node cannot give; the cases require a capability), promo-video's pinned hash, mrender's `matte_test` on wasm, quay's SIGSEGV on arm64.
 
 ## Counters (plan §3.3)
 

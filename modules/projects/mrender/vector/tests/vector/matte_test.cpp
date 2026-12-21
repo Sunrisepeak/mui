@@ -158,7 +158,7 @@ static UTest cases{"render.matte", [] {
         expect(pixels.at(2, 48) == white);    // outside the clip
     };
 
-    "bands drawn at the same time give the serial bytes and ids; a frame drawn again the same"_test = [] {
+    if constexpr (threads) "bands drawn at the same time give the serial bytes and ids; a frame drawn again the same"_test = [] {
         Threads pool;
         for (const render::MatteMode mode : modes) {
             render::DisplayList dl;

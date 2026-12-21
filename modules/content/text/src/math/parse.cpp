@@ -160,6 +160,9 @@ struct Macro {
 };
 
 constexpr std::size_t most_expansions = 1000;  // KaTeX's maxExpand
+// Groups and commands one inside another: a level is a call, about 7 KB of stack unoptimised, and the smallest main
+// thread is Windows' 1 MB. A count, not the stack left, so that every platform refuses the same formulas.
+constexpr std::size_t most_levels = 100;
 
 class Reader {
 public:
@@ -587,6 +590,8 @@ private:
     // it; \over and its kin make the row a fraction of what is before and after them; a declaration (\color{red},
     // \displaystyle, \large) holds to the row's end, the old font switches (\rm, \bf) too.
     Result row(std::size_t begin, bool braced) {
+        const Level level(*this);
+        if (levels_ > most_levels) return too_deep(begin);
         std::vector<std::uint32_t> items;
         const Font font = font_;
         if (braced) scopes_.emplace_back();
@@ -802,20 +807,34 @@ private:
         return made;
     }
 
+    // One more group or command inside those being read, while it is.
+    struct Level {
+        explicit Level(Reader& reader) noexcept : reader_(reader) { ++reader_.levels_; }
+        Level(const Level&) = delete;
+        Level& operator=(const Level&) = delete;
+        ~Level() { --reader_.levels_; }
+        Reader& reader_;
+    };
+    std::unexpected<ParseError> too_deep(std::size_t begin) const {
+        return fail(begin, std::format("more than {} groups and commands one inside another", most_levels), "define a part of the formula apart, or draw it as formulas side by side");
+    }
+
     // A script's or a command's argument: a group, a command, or one character.
     Result argument() {
-        skip_space();
-        if (at_ >= text_.size()) return fail(at_, "an argument missing at the end", "give it one: x^2, x^{n+1}");
-        if (text_[at_] == '{') {
-            const std::size_t begin = at_++;
-            auto group = row(begin, true);
-            // A group of one is that one: x^{2} has the tree and the addresses of x^2.
-            if (group && out_.nodes[*group].children.size() == 1) return out_.nodes[*group].children.front();
-            return group;
+        while (true) {
+            skip_space();
+            if (at_ >= text_.size()) return fail(at_, "an argument missing at the end", "give it one: x^2, x^{n+1}");
+            if (text_[at_] == '{') {
+                const std::size_t begin = at_++;
+                auto group = row(begin, true);
+                // A group of one is that one: x^{2} has the tree and the addresses of x^2.
+                if (group && out_.nodes[*group].children.size() == 1) return out_.nodes[*group].children.front();
+                return group;
+            }
+            auto one = atom();
+            if (!one || *one != no_node) return one;
+            // A directive (\relax) is no argument: the next is.
         }
-        auto one = atom();
-        if (one && *one == no_node) return argument();  // a directive (\relax) is no argument: the next is
-        return one;
     }
     // An argument in `font`.
     Result argument_in(Font font) {
@@ -901,7 +920,20 @@ private:
     // ---- Atoms and commands.
 
     Result atom() {
-        skip_space();
+        // A macro's body in its place, read on here: an expansion is a turn of this loop, not a call inside the last
+        // one, so a macro that calls itself ends at the expansions' limit whatever the thread's stack.
+        while (true) {
+            skip_space();
+            if (at_ >= text_.size() || text_[at_] != '\\') break;
+            const std::size_t call = at_++;
+            const std::string name = command_name();
+            const auto made = name.empty() ? std::nullopt : macro(name);
+            if (!made) {
+                at_ = call;
+                break;
+            }
+            if (auto done = expand(call, *made, name); !done) return std::unexpected(done.error());
+        }
         const std::size_t begin = at_;
         if (at_ >= text_.size()) return fail(at_, "something missing at the end", "finish the formula");
         const char here = text_[at_];
@@ -936,9 +968,11 @@ private:
     }
 
     Result command(std::size_t begin) {
+        const Level level(*this);
+        if (levels_ > most_levels) return too_deep(begin);
         const std::string name = command_name();
         if (name.empty()) return fail(begin, "a backslash at the end", "remove it, or finish the command");
-        // A macro: its body in its place, read on.
+        // A macro (inside text: math's are atom()'s): its body in its place, read on.
         if (const auto made = macro(name)) {
             auto done = expand(begin, *made, name);
             if (!done) return std::unexpected(done.error());
@@ -1991,6 +2025,7 @@ private:
     std::size_t      equations_ = 0;          // the numbers given
     std::vector<std::map<std::string, Macro, std::less<>>> scopes_{1};  // the macros defined, a scope a group
     std::size_t      expansions_ = 0;
+    std::size_t      levels_ = 0;             // the groups and commands being read, one inside another
     Font             font_ = Font::normal;    // the math alphabet letters are set in
     Font             text_font_ = Font::normal;  // text's (\textbf …)
     int              in_text_ = 0;            // math inside text: `$` ends a row

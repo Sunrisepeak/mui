@@ -414,6 +414,31 @@ UTest cases{"text.math", [] {
         }
     };
 
+    "nested without end: a macro that calls itself, groups, commands and text one inside another, are refused, not run out of stack"_test = [] {
+        const auto times = [](std::string_view part, int count) {
+            std::string out;
+            for (int index = 0; index < count; ++index) out += part;
+            return out;
+        };
+        const auto refused = [](const std::string& latex, std::string_view what) {
+            const auto formula = math::parse(latex);
+            expect(!formula && formula.error().what.contains(what) && !formula.error().way.empty()) << latex.substr(0, 40) << (formula ? " read" : ": " + formula.error().what);
+        };
+        refused(R"(\def\a{\a}\a)", "a macro that calls itself");
+        refused(R"(\def\a{\b}\def\b{\a}x^\a)", "a macro that calls itself");
+        refused(times("{", 20000), "one inside another");
+        refused(times(R"(\sqrt )", 20000) + "x", "one inside another");
+        refused(times(R"(\text{)", 20000), "one inside another");
+        refused(times(R"(\left()", 20000), "one inside another");
+        // As deep as the limit allows, read and laid out; directives before an argument are read past, however many.
+        const auto deep = math::parse(times("{", 99) + "x" + times("}", 99));
+        expect(deep.has_value()) << (deep ? "" : deep.error().what);
+        const auto roots = math::parse(times(R"(\sqrt )", 99) + "x");
+        expect(fatal(roots.has_value())) << (roots ? "" : roots.error().what);
+        expect(eq(set(*roots).glyphs.empty(), false));
+        expect(math::parse(R"(\frac)" + times(R"(\relax )", 20000) + "ab").has_value());
+    };
+
     "math alphabets and text: \\mathbb, \\mathbf, the old switches; \\text's words, spaces, escapes, ligatures, math in it"_test = [] {
         expect(read(R"(\mathbb{R} \mathbf{x1})").find("0")->text == U"ℝ" && read(R"(\mathbf{x1})").find("0.0")->text == U"𝐱" &&
                read(R"(\mathbf{x1})").find("0.1")->text == U"𝟏");

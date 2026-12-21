@@ -5,6 +5,9 @@
 import std;
 import hanim.studio;
 import mrender.vector.svg;
+import mlibs.image.gif;
+import mlibs.json;
+import mcpplibs.os;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
@@ -250,5 +253,62 @@ UTest cases{"hanim.studio", [] {
         expect(!studio::vary(text, "/program/items/9/x", values).has_value()) << "nowhere";
         expect(!studio::vary(text, "program", values).has_value()) << "not a pointer";
         expect(!studio::vary(text, "/program/items/0/bounces", std::vector<std::string>{"four"}).has_value()) << "not JSON";
+    };
+
+    "rendered to animations: the WebP's and the PNG's frames decode to the pixels drawn; the GIF is the same bytes each time"_test = [] {
+        const auto directory = std::filesystem::temp_directory_path() / "hanim-render-to";
+        std::filesystem::remove_all(directory);
+        std::filesystem::create_directories(directory);
+        { std::ofstream(directory / "bounce.animation.xdef.json", std::ios::binary) << example(); }
+        studio::Documents documents(directory);
+        meng::agent::SubjectSession session({&documents});
+        const auto render = [&](std::string_view name) {
+            std::string answer;
+            session.request(std::format(R"({{"op":"document.render","file":"bounce.animation.xdef.json","out":{},"frames":16,"to":["webp","apng","gif"],"fps":24}})",
+                                        mlibs::json::quote((directory / name).string())),
+                            [&](std::string_view record) { answer += record; });
+            return answer;
+        };
+        const std::string answer = render("bounce");
+        expect(fatal(answer.contains("bounce.webp") && answer.contains("bounce.png") && answer.contains("bounce.gif"))) << answer;
+        // The frames as the stage draws them at the moments the command chose (the same arithmetic), equal ones
+        // merged as the encoders merge them: an animation shows a frame that does not change as one, longer.
+        auto opened = studio::Studio::open(*studio::read(example()));
+        expect(fatal(opened.has_value()));
+        std::vector<std::vector<std::uint8_t>> drawn;
+        for (int index = 0; index < 16; ++index) {
+            mrender::raster::Surface surface(480, 320);
+            expect(fatal(opened->render(hanim::seconds(opened->duration().count() * index / 15), surface).has_value()));
+            const auto bytes = std::as_bytes(surface.pixels());
+            std::vector<std::uint8_t> pixels(bytes.size());
+            std::ranges::transform(bytes, pixels.begin(), [](std::byte one) { return std::to_integer<std::uint8_t>(one); });
+            expect(fatal(std::ranges::all_of(std::views::drop(pixels, 3) | std::views::stride(4), [](std::uint8_t alpha) { return alpha == 255; })))
+                << "the stage is opaque: its premultiplied pixels are the file's straight ones";
+            if (drawn.empty() || drawn.back() != pixels) drawn.push_back(std::move(pixels));
+        }
+        expect(fatal(drawn.size() > 4)) << "the ball moves through the frames";
+        for (const auto& [format, played] : {std::pair{"webp", mlibs::image::load_animated_webp(directory / "bounce.webp")},
+                                             std::pair{"apng", mlibs::image::load_apng(directory / "bounce.png")}}) {
+            expect(fatal(played.has_value())) << format << ": " << (played ? "" : played.error());
+            expect(eq(played->frames.size(), drawn.size())) << format;
+            for (std::size_t index = 0; index < std::min(drawn.size(), played->frames.size()); ++index)
+                expect(played->frames[index].image.rgba == drawn[index]) << std::format("{} frame {} is the pixels drawn", format, index);
+            std::uint32_t length = 0;
+            for (const auto& frame : played->frames) length += frame.delay_ms;
+            // 16 frames at 24 a second: WebP rounds each start to the millisecond, PNG keeps each delay exact (its
+            // milliseconds rounded once a frame as read).
+            expect(std::abs(static_cast<int>(length) - 16 * 1000 / 24) <= static_cast<int>(played->frames.size())) << std::format("{}: {} ms", format, length);
+        }
+        // GIF holds 256 colours: every frame written, on one palette; written again, the same bytes.
+        const auto gif = mlibs::image::load_gif(directory / "bounce.gif");
+        expect(fatal(gif.has_value())) << (gif ? "" : gif.error());
+        expect(eq(gif->frames.size(), std::size_t{16}));
+        const auto first = mcpplibs::os::fs::read(directory / "bounce.gif").value_or("");
+        expect(fatal(render("again").contains("again.gif")));
+        expect(!first.empty() && mcpplibs::os::fs::read(directory / "again.gif").value_or("") == first) << "the same GIF twice";
+        // A format it does not write is refused, with the ones it does.
+        std::string refused;
+        session.request(R"({"op":"document.render","file":"bounce.animation.xdef.json","out":"x","frames":2,"to":"avif"})", [&](std::string_view record) { refused += record; });
+        expect(refused.contains("webp, apng or gif")) << refused;
     };
 }};

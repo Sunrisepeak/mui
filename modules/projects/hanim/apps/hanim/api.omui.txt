@@ -267,7 +267,7 @@ namespace hanim::studio {
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_document_sample{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_document_at{…};
   inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_document_vary{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_document_render{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 8> parameters_document_render{…};
   inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_document_set{…};
   inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_document_insert{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_document_remove{…};

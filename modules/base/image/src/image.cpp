@@ -289,6 +289,107 @@ std::expected<std::vector<std::uint8_t>, std::string> encode_apng(std::span<cons
     return out;
 }
 
+// ── animated PNG, read ──────────────────────────────────────────────────────
+
+std::expected<Animation, std::string> decode_apng(std::span<const std::uint8_t> bytes) {
+    constexpr std::array<std::uint8_t, 8> signature{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a};
+    if (bytes.size() < 8 || !std::equal(signature.begin(), signature.end(), bytes.begin())) return std::unexpected("apng: not a PNG");
+    const auto be32_at = [](std::span<const std::uint8_t> data, std::size_t at) {
+        return (std::uint32_t{data[at]} << 24) | (std::uint32_t{data[at + 1]} << 16) | (std::uint32_t{data[at + 2]} << 8) | data[at + 3];
+    };
+    // A frame as the file gives it: its rectangle, how long it shows, how it is laid on what is there and what
+    // is left after it, and its image data (IDAT, or fdAT's after its sequence number).
+    struct Part {
+        std::uint32_t width = 0, height = 0, x = 0, y = 0;
+        std::uint16_t delay_num = 0, delay_den = 0;
+        std::uint8_t  dispose = 0, blend = 0;
+        std::vector<std::span<const std::uint8_t>> data;
+    };
+    std::span<const std::uint8_t> header;
+    std::vector<std::pair<std::string, std::span<const std::uint8_t>>> before;  // PLTE, tRNS, gAMA …: every frame's
+    std::vector<Part> parts;
+    std::uint32_t loops = 0;
+    bool animated = false, seen_data = false;
+    for (std::size_t at = 8; at + 12 <= bytes.size();) {
+        const std::uint32_t length = be32_at(bytes, at);
+        if (at + 12 + length > bytes.size()) return std::unexpected("apng: a chunk runs past the end");
+        const std::string type(reinterpret_cast<const char*>(bytes.data() + at + 4), 4);
+        const std::span<const std::uint8_t> data = bytes.subspan(at + 8, length);
+        at += 12 + length;
+        if (type == "IHDR") header = data;
+        else if (type == "acTL" && length >= 8) animated = true, loops = be32_at(data, 4);
+        else if (type == "fcTL" && length >= 26)
+            parts.push_back({be32_at(data, 4), be32_at(data, 8), be32_at(data, 12), be32_at(data, 16),
+                             static_cast<std::uint16_t>((data[20] << 8) | data[21]), static_cast<std::uint16_t>((data[22] << 8) | data[23]), data[24], data[25], {}});
+        else if (type == "IDAT") {
+            seen_data = true;
+            if (!parts.empty()) parts.back().data.push_back(data);  // the first frame's (a default image before any fcTL is not one)
+        } else if (type == "fdAT" && length >= 4) {
+            if (parts.empty()) return std::unexpected("apng: frame data before a frame's control");
+            parts.back().data.push_back(data.subspan(4));
+        } else if (type == "IEND") break;
+        else if (!seen_data && type != "acTL" && type != "fcTL") before.emplace_back(type, data);
+    }
+    if (header.size() != 13) return std::unexpected("apng: no IHDR");
+    const int width = static_cast<int>(be32_at(header, 0)), height = static_cast<int>(be32_at(header, 4));
+    if (!animated || parts.empty()) {
+        auto still = decode_png(bytes);
+        if (!still) return std::unexpected(still.error());
+        return Animation{.width = still->width, .height = still->height, .loops = 0, .frames = {{std::move(*still), 0}}};
+    }
+    Animation out{.width = width, .height = height, .loops = loops, .frames = {}};
+    Image canvas{.width = width, .height = height, .alpha = Alpha::straight, .rgba = std::vector<std::uint8_t>(static_cast<std::size_t>(width) * height * 4, 0)};
+    for (const Part& part : parts) {
+        if (part.x + part.width > static_cast<std::uint32_t>(width) || part.y + part.height > static_cast<std::uint32_t>(height) || part.width == 0 || part.height == 0)
+            return std::unexpected("apng: a frame outside the image");
+        // The frame as a PNG of its own: its size in the header, the shared chunks, its data.
+        std::vector<std::uint8_t> png(signature.begin(), signature.end());
+        std::vector<std::uint8_t> own(header.begin(), header.end());
+        own[0] = static_cast<std::uint8_t>(part.width >> 24), own[1] = static_cast<std::uint8_t>(part.width >> 16), own[2] = static_cast<std::uint8_t>(part.width >> 8),
+        own[3] = static_cast<std::uint8_t>(part.width);
+        own[4] = static_cast<std::uint8_t>(part.height >> 24), own[5] = static_cast<std::uint8_t>(part.height >> 16), own[6] = static_cast<std::uint8_t>(part.height >> 8),
+        own[7] = static_cast<std::uint8_t>(part.height);
+        chunk(png, "IHDR", own);
+        for (const auto& [type, data] : before) chunk(png, type, data);
+        for (const auto data : part.data) chunk(png, "IDAT", data);
+        chunk(png, "IEND", {});
+        auto image = decode_png(png);
+        if (!image) return std::unexpected("apng: a frame: " + image.error());
+        const Image previous = canvas;
+        for (std::uint32_t y = 0; y < part.height; ++y)
+            for (std::uint32_t x = 0; x < part.width; ++x) {
+                const std::uint8_t* from = image->rgba.data() + (static_cast<std::size_t>(y) * part.width + x) * 4;
+                std::uint8_t* to = canvas.rgba.data() + (static_cast<std::size_t>(part.y + y) * width + part.x + x) * 4;
+                if (part.blend == 0 || from[3] == 255) {
+                    std::copy_n(from, 4, to);
+                } else if (from[3] != 0) {
+                    // Over, straight alpha: what the frame covers, then what shows through it.
+                    const double cover = from[3] / 255.0, under = to[3] / 255.0, shown = cover + under * (1 - cover);
+                    for (int channel = 0; channel < 3; ++channel)
+                        to[channel] = static_cast<std::uint8_t>(std::lround((from[channel] * cover + to[channel] * under * (1 - cover)) / shown));
+                    to[3] = static_cast<std::uint8_t>(std::lround(shown * 255));
+                }
+            }
+        const std::uint16_t den = part.delay_den ? part.delay_den : 100;
+        out.frames.push_back({canvas, static_cast<std::uint32_t>(std::lround(part.delay_num * 1000.0 / den))});
+        // What the frame leaves: kept (0), cleared (1), or the canvas before it (2; the first frame's, cleared).
+        const std::uint8_t dispose = &part == &parts.front() && part.dispose == 2 ? 1 : part.dispose;
+        if (dispose == 1) {
+            for (std::uint32_t y = 0; y < part.height; ++y)
+                std::fill_n(canvas.rgba.data() + (static_cast<std::size_t>(part.y + y) * width + part.x) * 4, static_cast<std::size_t>(part.width) * 4, std::uint8_t{0});
+        } else if (dispose == 2) {
+            canvas = previous;
+        }
+    }
+    return out;
+}
+
+std::expected<Animation, std::string> load_apng(const std::filesystem::path& file) {
+    auto bytes = read_file(file);
+    if (!bytes) return std::unexpected(bytes.error());
+    return decode_apng(*bytes);
+}
+
 // ── cutting ─────────────────────────────────────────────────────────────────
 
 namespace {

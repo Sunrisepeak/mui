@@ -66,13 +66,15 @@ export default defineOps({
     {
       name: "document.render",
       effect: "reversible",
-      summary: "The stage drawn at evenly spaced or given moments: PNG frames (and SVG), a strip of them, an optional animated WebP and a report with each frame's pixel hash and objects",
+      summary: "The stage drawn at evenly spaced or given moments: PNG frames (and SVG), a strip of them, animations in the formats asked for (WebP and PNG lossless, GIF) and a report with each frame's pixel hash and objects",
       params: [
         { name: "file", type: "path" },
         { name: "out", type: "path", doc: "the prefix of the files written" },
         { name: "frames", type: "integer", doc: "1 … 240 evenly spaced (9 by default)", optional: true },
         { name: "at", type: "json", doc: "given moments instead", optional: true },
-        { name: "webp", type: "integer", doc: "frames a second of an animated WebP", optional: true },
+        { name: "to", type: "json", doc: "the animations written beside the frames: \"webp\" (lossless), \"apng\" (`<out>.png`, lossless), \"gif\" (one palette), or a list of them; \"frames\" alone (the default) writes none", optional: true },
+        { name: "fps", type: "integer", doc: "frames a second of the animations (30 by default); with no `frames` or `at`, the moments are as many as the length takes at this rate", optional: true },
+        { name: "webp", type: "integer", doc: "frames a second of an animated WebP: the same as `to: \"webp\"` with `fps`", optional: true },
         { name: "svg", type: "bool", doc: "each frame as SVG too (vectors at any size; what SVG cannot say kept as pixels, counted per frame)", optional: true },
       ],
       result: "json",

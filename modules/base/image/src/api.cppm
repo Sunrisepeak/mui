@@ -122,6 +122,11 @@ struct Animation {
 // Any WebP (a still one is an animation of one frame).
 [[nodiscard]] std::expected<Animation, std::string> decode_animated_webp(std::span<const std::uint8_t> bytes);
 [[nodiscard]] std::expected<Animation, std::string> load_animated_webp(const std::filesystem::path& file);
+// Any PNG (a still one is an animation of one frame): each frame laid on the canvas as its control says
+// (its rectangle, over or in place of what is there), and what it leaves for the next (kept, cleared or
+// the canvas before it).
+[[nodiscard]] std::expected<Animation, std::string> decode_apng(std::span<const std::uint8_t> bytes);
+[[nodiscard]] std::expected<Animation, std::string> load_apng(const std::filesystem::path& file);
 
 // JPEG, 8 bits a sample, baseline or progressive, with or without arithmetic coding; grey and four-ink (CMYK,
 // YCCK) files come back as colours. A JPEG has no alpha: decoding gives every pixel opaque, encoding writes each

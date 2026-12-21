@@ -6,6 +6,7 @@ import std;
 import openas;
 import meng.agent;
 import mlibs.image;
+import mlibs.image.gif;
 import mlibs.hash;
 import mlibs.json;
 import mcpplibs.os;
@@ -167,8 +168,10 @@ void vary(Answer& answer, const std::string& file, const std::string& text, cons
     answer.data(report.dump());
 }
 
-// document.render: frames as PNG (and SVG), a strip of them, an animated WebP, and a report.
-void render(Answer& answer, const std::string& file, Studio& opened, const Document& document, const Request& request, std::vector<double> times, int frames, int fps) {
+// document.render: frames as PNG (and SVG), a strip of them, an animation in the formats asked for (`to`: an animated
+// WebP or PNG, lossless, or a GIF on one palette), and a report.
+void render(Answer& answer, const std::string& file, Studio& opened, const Document& document, const Request& request, std::vector<double> times, int frames, int fps,
+            const std::vector<std::string>& formats) {
     const std::string out = request["out"].text().value_or("");
     if (out.empty()) return wrong(answer, "document.render takes --out PREFIX");
     const bool svg = request["svg"].boolean().value_or(false);
@@ -224,11 +227,18 @@ void render(Answer& answer, const std::string& file, Studio& opened, const Docum
     if (const auto png = mlibs::image::encode_png(view(strip));
         png && os::fs::write_atomic(os::fs::from_utf8(out + ".strip.png"), std::string_view(reinterpret_cast<const char*>(png->data()), png->size())))
         outputs.push_back(out + ".strip.png");
-    if (fps) {
-        std::vector<mlibs::image::View> views;
-        for (const auto& picture : pictures) views.push_back(view(picture));
-        if (mlibs::image::save_animated_webp(os::fs::from_utf8(out + ".webp"), views, {.delay_num = 1, .delay_den = static_cast<std::uint16_t>(fps), .loops = 0, .lossless = true}))
-            outputs.push_back(out + ".webp");
+    // The frames as one animation each format asked for, `fps` a second: WebP and PNG lossless (their frames decode
+    // to the very pixels drawn), GIF on one palette chosen from every frame.
+    std::vector<mlibs::image::View> views;
+    for (const auto& picture : pictures) views.push_back(view(picture));
+    const auto delay_den = static_cast<std::uint16_t>(fps);
+    for (const std::string& format : formats) {
+        const std::string name = std::format("{}.{}", out, format == "apng" ? "png" : format);
+        const auto saved = format == "webp"   ? mlibs::image::save_animated_webp(os::fs::from_utf8(name), views, {.delay_num = 1, .delay_den = delay_den, .loops = 0, .lossless = true})
+                           : format == "apng" ? mlibs::image::save_apng(os::fs::from_utf8(name), views, {.delay_num = 1, .delay_den = delay_den, .loops = 0})
+                                              : mlibs::image::save_gif(os::fs::from_utf8(name), views, {.delay_num = 1, .delay_den = delay_den, .loops = 0});
+        if (!saved) return failed(answer, {{"", std::format("{}: {}", format, saved.error())}});
+        outputs.push_back(name);
     }
     Json report{{"kind", "hanim.render"}, {"version", 1}, {"ok", true}, {"file", file}, {"plan", plan(opened)},
                 {"renderer", "cpu"}, {"frames", std::move(list)}, {"outputs", std::move(outputs)}, {"operations", operations_of(opened)}};
@@ -253,9 +263,19 @@ void Documents::operate(std::string_view operation, const Request& request, Answ
     const std::string file = request["file"].text().value_or("");
     const auto times = numbers(request["at"]);
     if (!times) return wrong(answer, "`at` is a time in seconds, 0 or more, or an array of them");
-    const auto frames = request["frames"].integer().value_or(0), fps = request["webp"].integer().value_or(0);
+    // The animations asked for: `to` (one format or a list; "frames" alone writes none), and `webp: N` as before (an
+    // animated WebP at N frames a second).
+    std::vector<std::string> formats;
+    for (const auto& one : request["to"].is_array() ? request["to"].items() : std::vector<mlibs::json::Node>{}) formats.emplace_back(one.text().value_or(""));
+    if (const auto single = request["to"].text()) formats.emplace_back(*single);
+    if (request["webp"] && !std::ranges::contains(formats, "webp")) formats.emplace_back("webp");
+    std::erase(formats, "frames");
+    for (const std::string& format : formats)
+        if (format != "webp" && format != "apng" && format != "gif") return wrong(answer, std::format("`to` is frames, webp, apng or gif, not `{}`", format));
+    const auto frames = request["frames"].integer().value_or(0);
+    const auto fps = request["fps"].integer().value_or(request["webp"].integer().value_or(formats.empty() ? 0 : 30));
     if (request["frames"] && (frames < 1 || frames > 240)) return wrong(answer, "`frames` takes 1 … 240");
-    if (request["webp"] && (fps < 1 || fps > 120)) return wrong(answer, "`webp` takes frames a second, 1 … 120");
+    if ((request["fps"] || request["webp"]) && (fps < 1 || fps > 120)) return wrong(answer, "frames a second (`fps`, `webp`) are 1 … 120");
     const auto text = read_file(*where);
     if (!text) return failed(answer, {{"", std::format("cannot read {}: {}", file, text.error())}});
     auto document = read(*text);
@@ -292,7 +312,7 @@ void Documents::operate(std::string_view operation, const Request& request, Answ
         return answer.data(Json{{"ok", true}, {"plan", plan(*opened)}, {"samples", std::move(samples)}, {"operations", operations_of(*opened)}}.dump());
     }
     if (operation == "document.vary") return vary(answer, file, *text, *document, request, *times, static_cast<int>(frames));
-    if (operation == "document.render") return render(answer, file, *opened, *document, request, *times, static_cast<int>(frames), static_cast<int>(fps));
+    if (operation == "document.render") return render(answer, file, *opened, *document, request, *times, static_cast<int>(frames), static_cast<int>(fps), formats);
 }
 
 }  // namespace hanim::studio

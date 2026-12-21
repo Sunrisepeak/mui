@@ -64,6 +64,8 @@ namespace mlibs::image {
   };
   [[nodiscard]] std::expected<Animation, std::string> decode_animated_webp(std::span<const std::uint8_t> bytes);
   [[nodiscard]] std::expected<Animation, std::string> load_animated_webp(const std::filesystem::path& file);
+  [[nodiscard]] std::expected<Animation, std::string> decode_apng(std::span<const std::uint8_t> bytes);
+  [[nodiscard]] std::expected<Animation, std::string> load_apng(const std::filesystem::path& file);
   struct JpegOptions {
     int quality = 90;
     bool full_colour = false;

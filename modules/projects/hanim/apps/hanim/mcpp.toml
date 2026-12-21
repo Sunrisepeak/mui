@@ -59,7 +59,7 @@ mrender.raster = { path = "../../../mrender/raster" }
 # The command is the subject `document` behind the tool kernel's entries (meng.agent:host, T0).
 meng.agent    = { path = "../../../magent" }
 mlibs.json     = { path = "../../../../base/json" }
-mlibs.image    = { path = "../../../../base/image" }
+mlibs.image    = { path = "../../../../base/image", features = ["gif"] }  # frames as PNG; animations as WebP, PNG and GIF
 mlibs.utils    = { path = "../../../../base/utils" }
 openlifa.openas = "0.2.1"
 mcpplibs.os    = "0.4.19"

@@ -9,8 +9,8 @@ hanim document.at     --file examples/bounce.animation.xdef.json --at 1.9 --obje
                                                                    # the steps that govern that moment: JSON pointers, timing, JSON
 hanim document.vary   --file examples/bounce.animation.xdef.json --set /program/items/0/bounces --value 0 --value 4 --out /tmp/bounce
                                                                    # each variant a row at the same moments: /tmp/bounce.variants.png
-hanim document.render --file examples/bounce.animation.xdef.json --out /tmp/bounce --frames 16 --webp 30
-                                                                   # /tmp/bounce-000.png …, .strip.png, .webp, .report.xdef.json
+hanim document.render --file examples/bounce.animation.xdef.json --out /tmp/bounce --to webp --to apng --to gif --fps 30
+                                                                   # /tmp/bounce-000.png …, .strip.png, .webp, .png, .gif, .report.xdef.json
 hanim document.set    --file examples/bounce.animation.xdef.json --pointer /objects/1/fill --value '"#3366ff"'
                                                                    # one value changed where it is, the rest byte for byte
 hanim machine.at      --file examples/button.machine.xdef.json --time 0.6

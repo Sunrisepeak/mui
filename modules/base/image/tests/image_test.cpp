@@ -13,66 +13,40 @@ std::uint32_t be32(std::span<const std::uint8_t> b, std::size_t at) {
     return (std::uint32_t{b[at]} << 24) | (std::uint32_t{b[at + 1]} << 16) | (std::uint32_t{b[at + 2]} << 8) | b[at + 3];
 }
 
-// An APNG played back: each shown frame composited over the one before (the
-// test's own reader: chunks into single-frame PNGs that decode_png reads),
-// with how many delays it lasts.
-std::vector<std::pair<image::Image, std::uint32_t>> play(std::span<const std::uint8_t> apng) {
-    std::vector<std::pair<image::Image, std::uint32_t>> shown;
-    std::vector<std::uint8_t> ihdr;
-    image::Image canvas;
-    std::array<std::uint32_t, 5> fc{};  // w, h, x, y, delay numerator
-    std::vector<std::uint8_t> data;
-    auto flush = [&] {
-        if (data.empty()) return;
-        // A PNG of this frame alone: the IHDR with its size, its data as IDAT.
-        std::vector<std::uint8_t> png{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a};
-        auto put = [&](std::string_view type, std::vector<std::uint8_t> body) {
-            for (int s = 24; s >= 0; s -= 8) png.push_back(static_cast<std::uint8_t>(body.size() >> s));
-            std::vector<std::uint8_t> crc_in(type.begin(), type.end());
-            crc_in.insert(crc_in.end(), body.begin(), body.end());
-            png.insert(png.end(), crc_in.begin(), crc_in.end());
-            std::uint32_t c = 0xffffffffu;
-            for (std::uint8_t x : crc_in) {
-                c ^= x;
-                for (int k = 0; k < 8; ++k) c = (c & 1) ? 0xedb88320u ^ (c >> 1) : c >> 1;
-            }
-            c ^= 0xffffffffu;
-            for (int s = 24; s >= 0; s -= 8) png.push_back(static_cast<std::uint8_t>(c >> s));
-        };
-        std::vector<std::uint8_t> h = ihdr;
-        for (int i = 0; i < 4; ++i) h[static_cast<std::size_t>(i)] = static_cast<std::uint8_t>(fc[0] >> (24 - 8 * i)), h[static_cast<std::size_t>(4 + i)] = static_cast<std::uint8_t>(fc[1] >> (24 - 8 * i));
-        put("IHDR", h);
-        put("IDAT", data);
-        put("IEND", {});
-        auto part = image::decode_png(png);
-        expect(part.has_value()) << (part ? "" : part.error());
-        if (!part) return;
-        for (std::uint32_t y = 0; y < fc[1]; ++y)
-            std::memcpy(canvas.rgba.data() + ((fc[3] + y) * static_cast<std::uint32_t>(canvas.width) + fc[2]) * 4, part->rgba.data() + y * fc[0] * 4, fc[0] * 4);
-        shown.emplace_back(canvas, fc[4]);
-        data.clear();
-    };
-    for (std::size_t at = 8; at + 12 <= apng.size();) {
-        const std::uint32_t n = be32(apng, at);
-        const std::string_view type(reinterpret_cast<const char*>(apng.data() + at + 4), 4);
-        const auto body = apng.subspan(at + 8, n);
-        if (type == "IHDR") {
-            ihdr.assign(body.begin(), body.end());
-            canvas.width = static_cast<int>(be32(body, 0));
-            canvas.height = static_cast<int>(be32(body, 4));
-            canvas.rgba.assign(static_cast<std::size_t>(canvas.width) * canvas.height * 4, 0);
-        } else if (type == "fcTL") {
-            flush();
-            fc = {be32(body, 4), be32(body, 8), be32(body, 12), be32(body, 16), (std::uint32_t{body[20]} << 8) | body[21]};
-        } else if (type == "IDAT") {
-            data.insert(data.end(), body.begin(), body.end());
-        } else if (type == "fdAT") {
-            data.insert(data.end(), body.begin() + 4, body.end());
-        }
-        at += 12 + n;
+// A PNG chunk written by hand: its length, type, data and CRC.
+void put_chunk(std::vector<std::uint8_t>& png, std::string_view type, std::span<const std::uint8_t> body, std::optional<std::uint32_t> sequence = {}) {
+    std::vector<std::uint8_t> typed(type.begin(), type.end());
+    if (sequence)
+        for (int shift = 24; shift >= 0; shift -= 8) typed.push_back(static_cast<std::uint8_t>(*sequence >> shift));
+    typed.insert(typed.end(), body.begin(), body.end());
+    for (int shift = 24; shift >= 0; shift -= 8) png.push_back(static_cast<std::uint8_t>((typed.size() - 4) >> shift));
+    png.insert(png.end(), typed.begin(), typed.end());
+    std::uint32_t crc = 0xffffffffu;
+    for (const std::uint8_t byte : typed) {
+        crc ^= byte;
+        for (int bit = 0; bit < 8; ++bit) crc = (crc & 1) ? 0xedb88320u ^ (crc >> 1) : crc >> 1;
     }
-    flush();
-    return shown;
+    crc ^= 0xffffffffu;
+    for (int shift = 24; shift >= 0; shift -= 8) png.push_back(static_cast<std::uint8_t>(crc >> shift));
+}
+
+// A picture's image data as a PNG of it holds it (its IDAT chunks joined: one zlib stream).
+std::vector<std::uint8_t> image_data(const image::Image& picture) {
+    const auto png = image::encode_png(image::view(picture));
+    expect(fatal(png.has_value()));
+    std::vector<std::uint8_t> data;
+    for (std::size_t at = 8; at + 12 <= png->size();) {
+        const std::uint32_t length = be32(*png, at);
+        if (std::string_view(reinterpret_cast<const char*>(png->data() + at + 4), 4) == "IDAT") data.insert(data.end(), png->begin() + static_cast<std::ptrdiff_t>(at + 8), png->begin() + static_cast<std::ptrdiff_t>(at + 8 + length));
+        at += 12 + length;
+    }
+    return data;
+}
+
+image::Image pixels(int width, std::initializer_list<std::array<std::uint8_t, 4>> colours) {
+    image::Image picture{.width = width, .height = 1};
+    for (const auto& colour : colours) picture.rgba.insert(picture.rgba.end(), colour.begin(), colour.end());
+    return picture;
 }
 
 // FNV-1a over the pixels: a pin that names a whole picture.
@@ -219,20 +193,54 @@ UTest cases{"image", [] {
         // To a viewer without APNG it is the first frame.
         auto still = image::decode_png(*apng);
         expect(still.has_value() && still->rgba == frames[0].rgba) << "the first frame";
-        const auto shown = play(*apng);
-        expect(eq(shown.size(), std::size_t{5}));  // frames 3 and 4 are one, shown twice as long
+        const auto shown = image::decode_apng(*apng);
+        expect(fatal(shown.has_value())) << (shown ? "" : shown.error());
+        expect(eq(shown->frames.size(), std::size_t{5}));  // frames 3 and 4 are one, shown twice as long
         const std::array<std::size_t, 5> which{0, 1, 2, 3, 5};
-        const std::array<std::uint32_t, 5> lasts{1, 1, 1, 2, 1};
-        for (std::size_t k = 0; k < shown.size() && k < 5; ++k) {
-            expect(shown[k].first.rgba == frames[which[k]].rgba) << std::format("frame {}", k);
-            expect(eq(shown[k].second, lasts[k]));
+        const std::array<std::uint32_t, 5> lasts{100, 100, 100, 200, 100};
+        for (std::size_t k = 0; k < shown->frames.size() && k < 5; ++k) {
+            expect(shown->frames[k].image.rgba == frames[which[k]].rgba) << std::format("frame {}", k);
+            expect(eq(shown->frames[k].delay_ms, lasts[k]));
         }
         auto one = image::encode_apng(std::span(views).first(1));
-        expect(one.has_value() && play(*one).size() == 1) << "one frame";
+        expect(one.has_value() && image::decode_apng(*one).value_or(image::Animation{}).frames.size() == 1) << "one frame";
         image::Image other;
         other.width = 8, other.height = 8, other.rgba.assign(8 * 8 * 4, 0);
         const std::array<image::View, 2> mixed{views[0], image::view(other)};
         expect(!image::encode_apng(mixed).has_value()) << "every frame the size of the first";
+    };
+
+    "an animated PNG read as a viewer shows it: a frame laid over what is there, the canvas before it put back, its rectangle cleared"_test = [] {
+        // Two pixels: red and green; then blue at half alpha over the green, gone after it; then white over the red,
+        // which clears to nothing after it — written by hand, as another encoder may.
+        std::vector<std::uint8_t> png{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a};
+        put_chunk(png, "IHDR", std::array<std::uint8_t, 13>{0, 0, 0, 2, 0, 0, 0, 1, 8, 6, 0, 0, 0});
+        put_chunk(png, "acTL", std::array<std::uint8_t, 8>{0, 0, 0, 3, 0, 0, 0, 0});
+        std::uint32_t sequence = 0;
+        const auto control = [&](std::uint8_t width, std::uint8_t x, std::uint8_t dispose, std::uint8_t blend) {
+            put_chunk(png, "fcTL", std::array<std::uint8_t, 22>{0, 0, 0, width, 0, 0, 0, 1, 0, 0, 0, x, 0, 0, 0, 0, 0, 1, 0, 10, dispose, blend}, sequence++);
+        };
+        control(2, 0, 0, 0);
+        put_chunk(png, "IDAT", image_data(pixels(2, {{255, 0, 0, 255}, {0, 255, 0, 255}})));
+        control(1, 1, 2, 1);
+        put_chunk(png, "fdAT", image_data(pixels(1, {{0, 0, 255, 128}})), sequence++);
+        control(1, 0, 1, 0);
+        put_chunk(png, "fdAT", image_data(pixels(1, {{255, 255, 255, 255}})), sequence++);
+        put_chunk(png, "IEND", {});
+        const auto shown = image::decode_apng(png);
+        expect(fatal(shown.has_value())) << (shown ? "" : shown.error());
+        expect(fatal(eq(shown->frames.size(), std::size_t{3})));
+        expect(shown->width == 2 && shown->height == 1 && shown->loops == 0);
+        const auto rgba = [&](std::size_t frame) { return shown->frames[frame].image.rgba; };
+        expect(rgba(0) == std::vector<std::uint8_t>{255, 0, 0, 255, 0, 255, 0, 255}) << "the first frame";
+        expect(rgba(1) == std::vector<std::uint8_t>{255, 0, 0, 255, 0, 127, 128, 255}) << "blue at half over green";
+        expect(rgba(2) == std::vector<std::uint8_t>{255, 255, 255, 255, 0, 255, 0, 255}) << "the green put back, white in place of red";
+        expect(eq(shown->frames[1].delay_ms, std::uint32_t{100}));
+        // A still PNG is an animation of one frame; bytes that are not a PNG are refused.
+        const auto still = image::encode_png(image::view(pixels(2, {{1, 2, 3, 255}, {4, 5, 6, 255}})));
+        expect(fatal(still.has_value()));
+        expect(image::decode_apng(*still).value_or(image::Animation{}).frames.size() == 1) << "a still PNG";
+        expect(!image::decode_apng(std::array<std::uint8_t, 4>{1, 2, 3, 4}).has_value()) << "not a PNG";
     };
 
     "cutting art out of a green sheet: keyed out without a fringe, its pieces found, joined across small gaps, in reading order"_test = [] {

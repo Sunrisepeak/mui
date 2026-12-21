@@ -89,14 +89,14 @@ Every layer and the four first-tier platforms together, each project under its o
 
 Each node gets a block of at most 12 lines: date and head; the CI run and each row's verdict; the nine counters; labels changed; new reds and what was done; departures from the plan and why; the next stage re-estimated.
 
-N8 (2026-12-20) and the self-review with it, N10 (slice 1), N11 (slice 2), N12 (slice 3) and N13 (slice 4) are in the archive; N9 is slice 0's node of plan H.
+N8 (2026-12-20) and the self-review with it, N10 (slice 1) to N14 (slice 5) are in the archive; N9 is slice 0's node of plan H.
 
-**N14 — slice 5 of plan H, three dimensions (2026-12-21, at the head of DS5 (1)(2); no matrix: D-381; a push runs lint).**
-- Done: MK6, MK7, ED4, DS4, MK3 (1), DS5 (1)(2) (main); MW1–MW9 released (mwrap 2026.12.21.2), ML20, SD1 (openmui 0.5.4), ML5, ML19 (a) (os 0.4.20) (line A). The slice's end: grants with places, ends, budgets and approvers; design@1's facet `world` and the kernel's `place`, so one write path serves the 3D viewport editor, the 3D designer and agents; a session with an authority over Noise on WebSocket; the skeleton designer's bones and weight painting.
-- Counters: lint 0; STATUS 200 lines; claims without evidence 0; ledger unchanged (ML20's STIX corpus and ML5's 1.75 layouts a node are tests, not ledger rows); packages +1 (`mlibs.text.fonts.stix`); reds +0; cross-tier interface changes 4 (openas 0.2.6 in 35 members; design@1 `world` with hanim and mstudio; `place` with mstudio; mwrap's pins).
-- Labels: `meng.agent.remote` (feature `remote`) preview; `scene.designer` and `skeleton.designer` preview.
-- Departures: line B's OM4 GPU step is still uncommitted (verification set running), so HA1 (2), HA7's rest, HA4, HA8, HA9, HA6, EV3 and EV4 carry into slice 6; DS5's 3D part waits on HA8; mcpp#1119 (stale producer keys after a package-cache restore) is worked around by removing the keys. ML19 (2): openkal 0.27.2 released, openkal-linux 0.28.4 ready; macOS, Windows and os follow.
-- Next: slice 6 — DS3, EV7, AS4, MK3 (finish), MK4, MK5, ED5 here; ML6, ML7, ML15 and ML19 (2) on line A; line B's carried items, then PL1 and OM8.
+**N15 — slice 6 of plan H, formulas, sound and sessions (2026-12-21, at a950ce27f; matrix requested: run 50777945645, all lanes).**
+- Done: DS3, AS4 (1), MK3 (2)–(4), MK4, MK5, ED5, and WB3 ahead of slice 7 (main); EV7, ML6, ML15, ML7's fs::keep in os 0.4.21's PR (line A); OM4's device step, HA1 (2), HA4, HA6, HA9, EV3 (line B). The slice's end: the formula designer; sound with its beats and onsets; sessions over Noise with signed requests, invitations and a hash-chained book; the commits browser, the replay edited and filmed frame for frame as the page plays it.
+- Counters: lint 0; STATUS 199 lines; claims without evidence 0; ledger +3 (EV7's formula rows, EV3 `motion.gpu.morph-1m.ms` and `-read`); packages +0; reds +0; cross-tier interface changes 3 (mlibs.signal's WAV with meng.audio and mstudio.assets; design.film's `replay` with omui's player entry; mlibs.http's `receive` with magent).
+- Labels: `formula.designer`, the subject `replay` and the editor `commits` preview.
+- Departures: subagents stopped on the user's word (no more from now); their parked work — HX5's split (`hx5-split-wip`), EV4 (`line-b-ev4-wip`), and EG6, HA8, OM8, PL1 — moves to the main session. The os chain: index #1122 merged with its candidate rows red (they wait on openkal-platform 0.33.7, #9 rerunning); os#43 (0.4.21) waits on the same group. AS4's video needs design (its decoder's owner is in meng). DS5's rest waits on HA8.
+- Next: slice 7 — WB5, WB1, ED6, ED8, EG4, WB2, HX5, PL5, EV5, AS5, with the carried PL1, OM8, HA8, EV4, EG6; the matrix's reds by root cause.
 
 ## Counters (plan §3.3)
 

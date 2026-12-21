@@ -92,7 +92,7 @@
     {
       "project": "hanim",
       "id": "playback.lottie-200.median_ms",
-      "about": "a Lottie animation of 200 rounded rectangles (move, turn, scale, fade on cubic-bezier eases), every frame sought and drawn on one CPU thread at 512²: hanim's engine and mrender against ThorVG playing the Lottie file (the same picture: 0.002 % of pixels apart); rlottie draws it differently (no turn or scale) and is not compared",
+      "about": "a Lottie animation of 200 rounded rectangles (move, turn, scale, fade on cubic-bezier eases), written as one Lottie file and every frame drawn from it on one CPU thread at 512²: hanim (mlibs.lottie read, hanim.lottie mapped, mrender's CPU renderer) against ThorVG (the same picture: 0.002 % of pixels apart); rlottie draws it differently (no turn or scale) and is not compared",
       "better": "lower",
       "key": "lottie-200",
       "field": "median_ms",

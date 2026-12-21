@@ -220,13 +220,6 @@
       "paths": [
         "mlibs:modules/base/lottie/"
       ],
-      "allow": [
-        {
-          "path": "showcase:bench/competitors/src/",
-          "why": "the benchmark writes its Lottie file for ThorVG and rlottie itself",
-          "until": "the benchmark writes its Lottie file with mlibs.lottie"
-        }
-      ],
       "together": [
         "\"ty\"",
         "\"ks\""

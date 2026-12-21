@@ -973,6 +973,18 @@ void paint(const Op& op, double frame, double opacity, mrender::DisplayList& lis
     list.stroke_path(path, style, ink);
 }
 
+// How many paints ops lay, counting a repeater's as many (its copies overlap): one or none can take a layer's opacity
+// on itself, the same pixels as the layer laid apart at that opacity.
+std::size_t paints(const std::vector<Op>& ops) {
+    std::size_t count = 0;
+    for (const Op& op : ops) {
+        if (op.item->kind == Kind::repeater) count += 2 * paints(op.child);
+        else if (op.item->kind == Kind::group) count += paints(op.child);
+        else ++count;
+    }
+    return count;
+}
+
 void draw_ops(const std::vector<Op>& ops, double frame, double opacity, mrender::DisplayList& list) {
     // The last item is drawn first: the first in the list is on top.
     for (std::size_t index = ops.size(); index-- > 0;) {
@@ -1093,11 +1105,17 @@ struct Drawer {
         if (opacity <= 0) return;
         list.push_transform(single(world(composition, layer, frame)));
         const auto mode = blend ? layer.blend : mrender::BlendMode::normal;
-        const bool layered = opacity < 1 || mode != mrender::BlendMode::normal;
+        // A shape layer that lays one paint takes its opacity on that paint: the same pixels, no layer of its own.
+        std::vector<PathContour> geometry;
+        std::vector<Op> ops;
+        if (layer.kind == LayerKind::shape) ops = plan(layer.shapes, local, geometry);
+        const bool folded = opacity < 1 && mode == mrender::BlendMode::normal && layer.kind == LayerKind::shape && layer.masks.empty() && paints(ops) <= 1;
+        const bool layered = !folded && (opacity < 1 || mode != mrender::BlendMode::normal);
         if (layered) list.push_layer(static_cast<float>(opacity), mode);
         std::size_t mattes = 0;
         mask(layer, local, list, mattes);
-        content(composition, layer, frame, list, depth);
+        if (layer.kind == LayerKind::shape) draw_ops(ops, local, folded ? opacity : 1, list);
+        else content(composition, layer, frame, list, depth);
         for (; mattes > 0; --mattes) list.pop_matte();
         if (layered) list.pop_layer();
         list.pop_transform();

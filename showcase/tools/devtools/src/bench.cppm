@@ -24,6 +24,7 @@ export namespace showcase::devtools::bench {
 struct Options {
     int rounds = 0;        // 0: the tables
     bool dry_run = false;  // with rounds: the verdicts printed, nothing written
+    std::string key;       // with rounds: only the sides of this comparison (`switch-1000`); empty: every one
 };
 
 // The run's exit status, or why it could not run.

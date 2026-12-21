@@ -1,6 +1,6 @@
 # 领先度：和最强的比
 
-每个指标都是我们对最强竞品，在同一台机器、同一个作业里交替测量；判定看比值的 95% 区间：低于 0.95× 为落后，到 1.2× 为持平，1.2× 起为领先，10× 起或竞品做不到为远超。落后的照样列在这里；没有设备测的如实写明。由领先度台账生成（2026-12-20）。
+每个指标都是我们对最强竞品，在同一台机器、同一个作业里交替测量；判定看比值的 95% 区间：低于 0.95× 为落后，到 1.2× 为持平，1.2× 起为领先，10× 起或竞品做不到为远超。落后的照样列在这里；没有设备测的如实写明。由领先度台账生成（2026-12-21）。
 
 ## 指标
 
@@ -15,6 +15,9 @@
 | hanim | `motion.gpu.morph-1m.ms` | — | hanim-cpu | — | 待真机验证 |
 | hanim | `playback.lottie-200.median_ms` | hanim 2.099 | thorvg 1.666 | 0.79× [0.79, 0.80] | **behind** |
 | hanim | `playback.formula-morph.median_ms` | hanim 0.114 | manim 0.948 | 13.33× [8.24, 13.62] | **ahead** |
+| hanim | `machine.switch-1000.web.mean_ms` | hanim-wasm 0.055 | rive 0.73464 | 13.04× [9.72, 13.55] | **ahead** |
+| hanim | `machine.switch-1000.web.p95_ms` | hanim-wasm 0.0863 | rive 1.03217 | 11.36× [9.20, 11.66] | **ahead** |
+| hanim | `machine.switch-1000.web.runtime_bytes` | hanim-wasm 851233 | rive 939774 | 1.10× [1.10, 1.10] | **par** |
 | mrender | `raster.fills-1000.median_ms` | mrender 18.158 | skia 23.147 | 1.27× [1.25, 1.28] | **ahead** |
 | mrender | `raster.gradients-200.median_ms` | mrender 11.723 | skia 11.632 | 0.99× [0.99, 1.00] | **par** |
 | mrender | `raster.small-5000.median_ms` | mrender 3.867 | resvg 12.905 | 3.35× [3.34, 3.38] | **ahead** |
@@ -104,7 +107,7 @@
 | omui.components | H.components: Agent 批量做出带全部状态、动效、无障碍和契约的组件变体，人并排挑选和微调 | planned | — |
 | hanim | F: AI 产出可编辑的动画程序：读回计划、精确修改、确定、可嵌入 | evidence | — |
 | hanim | H: Agent 驱动的设计与动效工作台：分支方案、画面指认、参数微调 | evidence | — |
-| hanim | hanim.one-engine: 一个引擎服务 UI、视频和游戏，三处逐位一致 | planned | — |
+| hanim | hanim.one-engine: 一个引擎服务 UI、视频和游戏，三处逐位一致 | planned | ahead |
 | hanim | hanim.morph: 跨表示、拓扑对齐的形变 | evidence | ahead |
 | mrender | B.pixels: 为 Agent 审查而生的像素：像素归属到节点，带语义的矢量截图 | evidence | ahead |
 | mrender | mrender.same-source: CPU 与 GPU 同源：CPU 参考逐位，GPU 差 ≤ 1/255 | evidence | — |
@@ -137,3 +140,4 @@
 | a pixel to the node that drew it, the nodes it sits in, and the line of the program that built each (ui_drew), headless | react-devtools (partial), flutter-devtools (partial), playwright-mcp (none) | **ahead** |
 | every omui page offers its operations as WebMCP tools where the browser has navigator.modelContext — no application code; what needs the person asked through the browser | webmcp (app-defined), mcp-apps (app-defined), playwright-mcp (partial) | **ahead** |
 | an agent playtests a game headless at a person's tier, at many times real time, and reports where it is hard or tedious, each problem with a record that replays to the same bytes | godot-mcp (none), unity-ml-agents (partial), modl-ai (partial) | **ahead** |
+| an interactive state machine as a function of its inputs' timeline: the same places bit for bit natively and on the Web (Rive's light switch, 1000 of them, one digest), sought to any earlier instant; Rive's state machine repeats in one process and cannot be sought | rive (partial) | **ahead** |

@@ -30,13 +30,17 @@ main = "src/vector.cpp"
 kind = "bin"
 main = "src/lottie.cpp"
 
+[targets.omui-bench-machine]
+kind = "bin"
+main = "src/machine.cpp"
+
 [targets.omui-bench-markdown]
 kind = "bin"
 main = "src/markdown.cpp"
 
 [dependencies]
 mcpplibs.cmdline = "0.7.0"
-sunrisepeak.hanim = { path = "../../../modules/projects/hanim" }
+sunrisepeak.hanim = { path = "../../../modules/projects/hanim", features = ["machine"] }  # the machine: Rive's light switch
 "sunrisepeak.hanim.visual" = { path = "../../../modules/projects/hanim/modules/visual" }  # hanim.render.vector, the bridge to mrender (modules/visual)
 mrender.vector = { path = "../../../modules/projects/mrender/vector" }
 mrender.raster = { path = "../../../modules/projects/mrender/raster" }

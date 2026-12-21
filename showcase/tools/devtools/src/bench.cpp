@@ -88,7 +88,8 @@ std::expected<int, std::string> competitors(const fs::path& root, const Options&
     else
         for (const auto& artifact : *built)
             if (artifact.kind == "bin") program[mcpplibs::os::fs::utf8(artifact.path.filename())] = mcpplibs::os::fs::utf8(artifact.path);
-    for (const std::string_view name : {"omui-bench-motion", "omui-bench-vector", "omui-bench-markdown", "omui-bench-lottie", "omui-bench-formula", "omui-bench-motion.js", "omui-bench-markdown.js"})
+    for (const std::string_view name : {"omui-bench-motion", "omui-bench-vector", "omui-bench-markdown", "omui-bench-lottie", "omui-bench-formula", "omui-bench-machine",
+                                        "omui-bench-motion.js", "omui-bench-markdown.js", "omui-bench-machine.js"})
         if (!program.contains(std::string(name))) return std::unexpected(std::format("the build reported no {}", name));
     const fs::path corpus_path = work / "markdown.corpus.md";
     if (!(std::ofstream(corpus_path, std::ios::binary) << corpus(root))) return std::unexpected("the markdown corpus cannot be written");
@@ -96,6 +97,8 @@ std::expected<int, std::string> competitors(const fs::path& root, const Options&
                       lottie_dir = mcpplibs::os::fs::utf8(work / "lottie"), lottie_players = mcpplibs::os::fs::utf8(here / "py" / "lottie.py"),
                       formula_dir = mcpplibs::os::fs::utf8(work / "formula"), formula_player = mcpplibs::os::fs::utf8(here / "py" / "formula.py"),
                       manim_text = mcpplibs::os::fs::utf8(manim_python),
+                      // The machine's WebAssembly beside its program: the size it reports.
+                      machine_wasm = program["omui-bench-machine.js"].substr(0, program["omui-bench-machine.js"].size() - 3) + ".wasm",
                       python_text = mcpplibs::os::fs::utf8(python);
     const auto node = run::output(root, "node", {"--version"});
     std::cout << std::format("node {}, {} threads\n", node.value_or("?"), std::thread::hardware_concurrency()) << std::flush;
@@ -111,6 +114,9 @@ std::expected<int, std::string> competitors(const fs::path& root, const Options&
             all &= said("motion, native: ", program["omui-bench-motion"], {});
             all &= said("motion, wasm:   ", "node", {program["omui-bench-motion.js"]});
             all &= said("motion, gsap:   ", "node", {"gsap-1000.mjs"}, work);
+            all &= said("machine, native: ", program["omui-bench-machine"], {});
+            all &= said("machine, wasm:   ", "node", {program["omui-bench-machine.js"], "--wasm", machine_wasm});
+            all &= said("machine, rive:   ", "node", {"rive-switch.mjs"}, work);
         }
         // The vector scenes: written by our side, drawn by all three, compared. The Lottie animation: written by our
         // side, played by hanim, ThorVG and rlottie, frame 60 compared.
@@ -152,8 +158,17 @@ std::expected<int, std::string> competitors(const fs::path& root, const Options&
         {"mlibs.markdown-wasm", "", "markdown", "node", {program["omui-bench-markdown.js"], corpus_text, "--runs", "5", "--json"}},
         {"markdown-competitors", "name", "markdown", "node", {mcpplibs::os::fs::utf8(work / "markdown.mjs"), corpus_text, "--runs", "5"}},
         {"hanim", "", "formula-morph", program["omui-bench-formula"], {"--out", formula_dir, "--runs", "3"}},
+        // Rive's light switch, 1000 of them: hanim's machine natively and in node beside Rive's runtime in node.
+        {"hanim-native", "", "switch-1000", program["omui-bench-machine"], {"--json"}},
+        {"hanim-wasm", "", "switch-1000", "node", {program["omui-bench-machine.js"], "--json", "--wasm", machine_wasm}},
+        {"rive", "", "switch-1000", "node", {mcpplibs::os::fs::utf8(work / "rive-switch.mjs"), "--json"}},
     };
     if (manim) sides.push_back({"manim", "player", "formula-morph", manim_text, {"-I", formula_player, formula_dir, "--runs", "3"}});
+    // One comparison alone (`--key`): its sides, the other metrics as the ledger has them.
+    if (!options.key.empty()) {
+        std::erase_if(sides, [&](const Sample& side) { return side.key != options.key; });
+        if (sides.empty()) return std::unexpected(std::format("no comparison has the key `{}`", options.key));
+    }
     for (int round = 1; round <= options.rounds; ++round) {
         std::cout << std::format("round {} of {}\n", round, options.rounds) << std::flush;
         for (const auto& side : sides) {

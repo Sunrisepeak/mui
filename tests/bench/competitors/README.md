@@ -11,8 +11,8 @@ showcase-devtools bench competitors --ledger --rounds 15   # the lead ledger: 15
 
 | | |
 |---|---|
-| [src](src) | our side, package `showcase.bench.competitors`: `omui-bench-motion` (hanim) and `omui-bench-vector` (mrender), programs that run natively and as WebAssembly |
-| [js](js) | their side, pinned in `package.json`: GSAP, Skia (through @napi-rs/canvas), resvg |
+| [src](src) | our side, package `showcase.bench.competitors`: `omui-bench-motion` and `omui-bench-machine` (hanim), `omui-bench-vector` (mrender), programs that run natively and as WebAssembly |
+| [js](js) | their side, pinned in `package.json`: GSAP, Skia (through @napi-rs/canvas), resvg, Rive's lite WebAssembly runtime |
 | [py](py) | their side, pinned in `requirements.txt`: ThorVG and rlottie, Lottie's native players (their C libraries through ctypes) |
 | [apps](apps) | whole applications, both sides (`showcase-devtools bench apps`): omui in each world beside Slint, Flutter and NSH — size, start, memory, rest, a click, a live board and a scrolled list, each in a real window and measured from outside the process (C1, N2) |
 | [terminal](terminal) | the smallest terminal application, both sides: the same counter with ratatui, FTXUI and Ink beside omui's `tests/size/terminal` — the program and what it needs at run time (CF1's F4; taken by hand, 2026-11-26) |
@@ -39,6 +39,20 @@ showcase-devtools bench competitors --ledger --rounds 15   # the lead ledger: 15
 What it says: on the Web, in the same JavaScript engine, hanim's interactive mode does this work about 4.8× faster on average and 2× at the median and p95 than GSAP, and its worst frame (the one that retargets all 1000) is under half of GSAP's (1000 new tweens: ~3.6 ms; hanim's retarget keeps position and velocity in place). Natively it is a further 1.6× faster.
 
 What it does not say: a browser's frame (node has no page, layout or paint; both sides write numbers, neither styles an element) — a page-level comparison, both driving 1000 elements' transforms, is next. Springs and an elastic ease are not the same curve; the work per value (a closed-form spring against an ease) is of the same order.
+
+## An interactive state machine: hanim and Rive
+
+`js/rive-switch.mjs` ↔ `src/machine.cpp`: Rive's light switch — its runtime's own example (`tests/unit_tests/assets/light_switch.riv`: a boolean `On`, the animation states `Off` and `On`, 200 ms linear transitions, entered by `On`) — 1000 of them. Rive's side writes that file itself with the light's x keyed (100 off, 300 on) where the example keys its opacity, the one change, since the runtime's JavaScript reads a node's x and not its opacity; hanim's side is the same chart as a `machine@1` (an input with its initial value, two states playing two sources, two transitions with a 0.2 s linear fade), the light's place the sources' places weighed. Every switch is turned over every 30th frame after the first (switch i at the frames where frame + i is a multiple of 30), each machine advanced a 60 Hz frame and the place read; 300 frames to warm up, 3000 measured. Rive: `@rive-app/canvas-advanced-lite` 2.61.0, its smallest WebAssembly runtime, `advanceAndApply` and the node's x a switch a frame, nothing drawn.
+
+| 2026-12-21, one machine shared (1-minute load 60–63 on 32 threads), 15 rounds alternating (medians of the rounds) | mean | p50 | p95 | WebAssembly |
+|---|---:|---:|---:|---:|
+| hanim's machine, WebAssembly (emscripten, release) in node 26.7.0 | **0.055 ms** | 0.048 ms | 0.086 ms | 851,233 B |
+| Rive 2.61.0, its lite WebAssembly runtime in the same node | 0.735 ms | 0.673 ms | 1.032 ms | 939,774 B |
+| hanim's machine, native (release, GCC 16) | 0.032 ms | 0.026 ms | 0.052 ms | — |
+
+What it says: in the same JavaScript engine hanim's machine does this work in 1/13 of Rive's time (ledger: `machine.switch-1000.web.mean_ms`, ahead, 13.0× [9.72, 13.6]; the p95 11.4× [9.20, 11.7]); Rive's state machines alone, the places not read (`--unread`), take about half of its frame, still about 7× hanim's whole one. What each side needs on the Web is level (`runtime_bytes`, par, 1.10×: hanim's program — the machine, the benchmark, its command line — against Rive's runtime, which also holds its renderer; their JavaScript beside it 82 KB and 49 KB). The two agree on the scene: the first switch's places (`--course N`) are Rive's to within 3.1e-5 (its single-precision floats), a frame earlier — hanim takes an input at the instant it is written, Rive at the advance after it. Determinism: hanim's 3.3 million places give one digest natively and on the Web, again on a second run, and a machine sought back to earlier frames gives their places; Rive's give one digest again in the same process, and its state machine cannot be sought (ledger: `hanim.one-engine`, Rive partial).
+
+What it does not say: a page's frame (nothing is drawn or laid out on either side). Rive's side crosses from JavaScript into its runtime for each switch, as a page that drives Rive does; hanim's runs in WebAssembly throughout, as an omui application does. Rive's native runtime (rive-cpp) is not measured here.
 
 ## A formula animation: hanim and Manim
 

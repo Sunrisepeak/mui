@@ -41,6 +41,7 @@ int bench_step(std::string_view name, const cmd::ParsedArgs& given, const fs::pa
             }
         }
         options.dry_run = given.is_flag_set("dry-run");
+        if (const auto key = given.value("key")) options.key = std::string(*key);
     }
     const auto status = bench::competitors(root, options);
     if (!status) {
@@ -60,6 +61,7 @@ std::vector<Command> commands() {
         .option(Option("ledger").help("the lead ledger: rounds alternating, each metric judged, the ledger and its pages written"))
         .option(Option("rounds").takes_value().value_name("N").help("with --ledger: how many (default: 15)"))
         .option(Option("dry-run").help("with --ledger: print the verdicts, write nothing"))
+        .option(Option("key").takes_value().value_name("KEY").help("with --ledger: only this comparison's sides (switch-1000, drive-1000, …), the other metrics as the ledger has them"))
                        .action([](const cmd::ParsedArgs& given) { return bench_step("competitors", given, root()); }), .group = "bench", .group_description = "The benchmarks against the best of each field (bench/competitors)"});
     out.push_back({.app = bench::apps_command_line()
                        .action([](const cmd::ParsedArgs& given) { return bench_step("apps", given, root()); }), .group = "bench"});

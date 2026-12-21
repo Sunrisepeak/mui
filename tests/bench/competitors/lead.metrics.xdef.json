@@ -117,6 +117,46 @@
       "status": "measured"
     },
     {
+      "project": "hanim",
+      "id": "machine.switch-1000.web.mean_ms",
+      "about": "Rive's light switch (a boolean, two animation states, 200 ms linear transitions), 1000 of them, each turned over every 30th frame and advanced a 60 Hz frame, the light's place read: mean frame (hanim's machine in WebAssembly in node vs Rive's lite WebAssembly runtime in the same node)",
+      "better": "lower",
+      "key": "switch-1000",
+      "field": "mean_ms",
+      "ours": "hanim-wasm",
+      "competitors": [
+        "rive"
+      ],
+      "status": "measured",
+      "doc": "--- hanim: interactive state machines, the Web (the same V8) ---------------"
+    },
+    {
+      "project": "hanim",
+      "id": "machine.switch-1000.web.p95_ms",
+      "about": "the same work: the 95th percentile frame",
+      "better": "lower",
+      "key": "switch-1000",
+      "field": "p95_ms",
+      "ours": "hanim-wasm",
+      "competitors": [
+        "rive"
+      ],
+      "status": "measured"
+    },
+    {
+      "project": "hanim",
+      "id": "machine.switch-1000.web.runtime_bytes",
+      "about": "what the Web needs to run it: hanim's program (the machine, the benchmark, its command line) against Rive's smallest runtime (canvas-advanced-lite), WebAssembly alone",
+      "better": "lower",
+      "key": "switch-1000",
+      "field": "runtime_bytes",
+      "ours": "hanim-wasm",
+      "competitors": [
+        "rive"
+      ],
+      "status": "measured"
+    },
+    {
       "project": "mrender",
       "id": "raster.fills-1000.median_ms",
       "about": "1000 translucent blobs of six cubics",

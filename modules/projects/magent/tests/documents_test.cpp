@@ -1,0 +1,252 @@
+// A kind's files in a directory as a subject's documents (meng.agent.documents): the four changes and what takes each
+// back — a JSON file and a data module's TypeScript both to the bytes —, a move whose places shift under it, a change
+// that would not read refused whole, the texts put back as one.
+import std;
+import mcpplibs.mtest;
+import mlibs.json;
+import mlibs.ts;
+import openas;
+import meng.agent;
+import meng.agent.documents;
+
+using namespace mcpplibs::mtest;
+namespace agent = meng::agent;
+namespace documents = meng::agent::documents;
+using mlibs::json::Document;
+using mlibs::json::Node;
+
+namespace {
+
+std::string read(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), {}};
+}
+void write(const std::filesystem::path& path, std::string_view text) { std::ofstream(path, std::ios::binary) << text; }
+
+std::filesystem::path fresh(std::string_view name) {
+    const auto directory = std::filesystem::temp_directory_path() / "agent-documents" / name;
+    std::filesystem::remove_all(directory);
+    std::filesystem::create_directories(directory);
+    return directory;
+}
+
+// Trees of named items: {"items": [{"name": …, "items": […]}]}; `<stem>/<name>/<name>…`.
+std::expected<documents::Located, std::string> locate(const Node& root, const std::string& stem, std::span<const std::string> inside) {
+    std::string pointer;
+    Node here = root;
+    for (const std::string& name : inside) {
+        const auto items = here["items"].items();
+        const auto found = std::ranges::find_if(items, [&](const Node& item) { return item["name"].text() == name; });
+        if (found == items.end()) return std::unexpected(std::format("`{}` has no item `{}`", stem, name));
+        pointer += std::format("/items/{}", found - items.begin());
+        here = *found;
+    }
+    return documents::Located{.pointer = pointer, .inside = pointer + "/items"};
+}
+std::optional<std::string> nameless(const Node& at) {
+    for (const Node& item : at["items"].items()) {
+        if (!item["name"].text()) return std::string("an item without a name");
+        if (auto why = nameless(item)) return why;
+    }
+    return std::nullopt;
+}
+
+documents::Files json_trees(const std::filesystem::path& directory) {
+    return {.name = "tree",
+            .suffix = ".tree.xdef.json",
+            .directory = directory,
+            .locate = locate,
+            .refused = [](std::string_view text, std::string_view file) -> std::optional<std::string> {
+                const auto document = Document::parse(text, std::string(file));
+                return document ? nameless(document->root()) : std::optional(document.error().text());
+            }};
+}
+documents::Files ts_trees(const std::filesystem::path& directory) {
+    const auto value = [](std::string_view text, std::string_view file) -> std::expected<std::string, std::string> {
+        constexpr std::array<mlibs::ts::DefinedKind, 1> kinds{mlibs::ts::DefinedKind{"tree", 1}};
+        auto data = mlibs::ts::evaluate_source(text, file, {.modules = {{"test/define", mlibs::ts::define_module(kinds)}}});
+        if (!data) return std::unexpected(data.error().text());
+        return data->json;
+    };
+    return {.name = "tree",
+            .suffix = ".tree.xdef.ts",
+            .directory = directory,
+            .locate = locate,
+            .refused = [value](std::string_view text, std::string_view file) -> std::optional<std::string> {
+                const auto json = value(text, file);
+                if (!json) return json.error();
+                const auto document = Document::parse(*json, std::string(file));
+                return document ? nameless(document->root()) : std::optional(document.error().text());
+            },
+            .value = value};
+}
+
+struct Done {
+    std::string error, undo;
+};
+Done change(const documents::Files& files, std::string_view request) {
+    const auto asked = agent::parse_request(request);
+    expect(fatal(asked.has_value())) << request;
+    Done out;
+    agent::Answer answer(
+        [&](std::string_view record) {
+            const auto said = Document::parse(record, "record");
+            if (said && said->root()["kind"].text() == "error") out.error = said->root()["text"].text().value_or("?");
+        },
+        "");
+    files.change(asked->op, *asked, answer);
+    out.undo = answer.noted()->undo;
+    return out;
+}
+
+constexpr std::string_view json_tree = R"json({
+  "items": [
+    { "name": "a", "note": "first",
+      "items": [ { "name": "a1" }, { "name": "a2", "note": "x" }, { "name": "a3" } ] },
+    { "name": "b" },
+    {
+      "name": "c",
+      "items": [
+        { "name": "c1", "items": [ { "name": "deep" } ] },
+        { "name": "c2" }
+      ]
+    }
+  ]
+}
+)json";
+// The same tree as a person writes a module: comments, single quotes, a name, a trailing comma.
+constexpr std::string_view ts_tree = R"ts(// A tree.
+import { defineTree } from 'test/define';
+
+const note: string = "shared";
+
+export default defineTree({
+  items: [
+    { name: 'a', note, items: [{ name: 'a1' }, { name: 'a2', note: 'x' }, { name: 'a3' }] },
+    { name: 'b' },  // the plain one
+    {
+      name: 'c',
+      items: [
+        { name: 'c1', items: [{ name: 'deep' }] },
+        { name: 'c2' },
+      ],
+    },
+  ],
+});
+)ts";
+
+// Every item's pointer, and every list's (with its length), of a tree's value.
+void places(const Node& at, std::string pointer, std::vector<std::string>& items, std::vector<std::pair<std::string, std::size_t>>& lists) {
+    const auto inside = at["items"];
+    if (!inside) return;
+    lists.emplace_back(pointer + "/items", inside.size());
+    std::size_t index = 0;
+    for (const Node& item : inside.items()) {
+        items.push_back(std::format("{}/items/{}", pointer, index++));
+        places(item, items.back(), items, lists);
+    }
+}
+
+}  // namespace
+
+UTest cases{"meng.agent.documents", [] {
+    "set, insert and remove by address: the text changed there alone, each taken back to the bytes — JSON, and a module as a person wrote it"_test = [] {
+        for (const bool module : {false, true}) {
+            const auto directory = fresh(module ? "edit-ts" : "edit-json");
+            const auto files = module ? ts_trees(directory) : json_trees(directory);
+            const auto file = directory / ("one" + std::string(files.suffix));
+            const std::string_view written = module ? ts_tree : json_tree;
+            write(file, written);
+            const auto one = [&](std::string_view request, std::string_view now_has) {
+                const Done done = change(files, request);
+                expect(fatal(done.error.empty())) << done.error;
+                const std::string text = read(file);
+                expect(text != written && text.contains(now_has)) << text;
+                const Done back = change(files, done.undo);
+                expect(back.error.empty()) << back.error << done.undo;
+                expect(eq(read(file), written)) << request;
+                // And done again as the undo's own undo says.
+                expect(change(files, back.undo).error.empty() && files.read(read(file), "again")->root().dump() == files.read(text, "text")->root().dump());
+                write(file, written);
+            };
+            one(R"({"op":"tree.set","node":"one/a/a2","property":"note","value":"y"})", "\"y\"");
+            one(R"({"op":"tree.set","node":"one/b","property":"note","value":"added"})", "\"added\"");
+            one(R"({"op":"tree.set","node":"one/a/a2","property":"note","value":null})", "a2");
+            one(R"({"op":"tree.insert","node":"one/a","index":1,"value":{"name":"new"}})", "\"new\"");
+            one(R"({"op":"tree.insert","node":"one/b","value":{"name":"first"}})", "\"first\"");  // its list made for it
+            one(R"({"op":"tree.remove","node":"one/c/c1"})", "c2");
+            one(R"({"op":"tree.remove","node":"one/b"})", "a1");
+            one(R"({"op":"tree.move","node":"one/a/a1","into":"one/a","index":3})", "a1");
+            one(R"({"op":"tree.move","node":"one/a","into":"one/c","index":0})", "a1");
+            one(R"({"op":"tree.move","node":"one/a","into":"one/b","index":0})", "a1");  // into one with no list
+            // Several as one, each on what the ones before it left: taken back as one.
+            one(R"({"op":"tree.edit","edits":[{"op":"tree.insert","node":"one","index":0,"value":{"name":"zero"}},{"op":"tree.set","node":"one/zero","property":"note","value":"n"},{"op":"tree.remove","node":"one/b"},{"op":"tree.move","node":"one/c/c2","into":"one/zero","index":0}]})", "zero");
+        }
+    };
+
+    "a move taken back wherever it went: 400 of them at random, and the places that shift under it"_test = [] {
+        const auto directory = fresh("moves");
+        const auto files = json_trees(directory);
+        const auto file = directory / "one.tree.xdef.json";
+        write(file, json_tree);
+        std::uint32_t seed = 7;
+        const auto next = [&](std::size_t below) {
+            seed = seed * 1664525u + 1013904223u;
+            return static_cast<std::size_t>((seed >> 16) % below);
+        };
+        int moved = 0;
+        for (int round = 0; round < 400; ++round) {
+            const auto before = files.open("one");
+            expect(fatal(before.has_value())) << before.error();
+            std::vector<std::string> items;
+            std::vector<std::pair<std::string, std::size_t>> lists;
+            places(before->root(), "", items, lists);
+            const std::string item = items[next(items.size())];
+            const auto [list, length] = lists[next(lists.size())];
+            if (list.starts_with(item + "/")) continue;  // into itself
+            const std::size_t index = next(length + 1);
+            const std::string name = before->root().at(item)["name"].text().value_or("");
+            const Done done = change(files, std::format(R"({{"op":"tree.move","file":"one.tree.xdef.json","pointer":"{}","to":"{}","index":{}}})", item, list, index));
+            expect(fatal(done.error.empty())) << done.error;
+            const auto after = files.open("one");
+            // The way back names the item where it is.
+            const auto back = agent::parse_request(done.undo);
+            expect(after->root().at((*back)["pointer"].text().value_or("?"))["name"].text() == name) << done.undo;
+            const std::string kept = read(file);
+            expect(change(files, done.undo).error.empty()) << done.undo;
+            expect(files.open("one")->root().dump() == before->root().dump()) << item << " → " << list << " " << index << "\n" << files.open("one")->root().dump();
+            write(file, kept);
+            ++moved;
+        }
+        expect(moved > 250) << moved;
+    };
+
+    "refused, and nothing written: a change that would not read, a node not there, a place not said; the texts put back as one"_test = [] {
+        const auto directory = fresh("refused");
+        const auto files = json_trees(directory);
+        const auto file = directory / "one.tree.xdef.json";
+        write(file, json_tree);
+        write(directory / "other.tree.xdef.json", R"({"items":[]})");
+        for (const auto& [request, why] : {std::pair{R"({"op":"tree.set","node":"one/a","property":"name","value":null})", "an item without a name"},
+                                           std::pair{R"({"op":"tree.insert","node":"one/a","value":{"note":"?"}})", "an item without a name"},
+                                           std::pair{R"({"op":"tree.remove","node":"one/z"})", "no item `z`"}, std::pair{R"({"op":"tree.remove","node":"two/z"})", "no tree `two` here"},
+                                           std::pair{R"({"op":"tree.set","node":"one/a","value":1})", "`property`"}, std::pair{R"({"op":"tree.set","node":"one/a","property":"note"})", "needs `value`"},
+                                           std::pair{R"({"op":"tree.remove"})", "names where"}, std::pair{R"({"op":"tree.grow","node":"one/a"})", "not one of the tree's changes"},
+                                           std::pair{R"({"op":"tree.move","node":"one/a","into":"other","index":0})", "another document"},
+                                           std::pair{R"({"op":"tree.edit","edits":[{"op":"tree.remove","node":"one/a"},{"op":"tree.remove","node":"one/a/a1"}]})", "edits/1: `one` has no item `a`"},
+                                           std::pair{R"({"op":"tree.edit","edits":[{"op":"tree.remove","node":"one/a"},{"op":"tree.insert","node":"other","value":{"name":"x"}}]})", "edits/1: an edit's changes are of one document"},
+                                           std::pair{R"({"op":"tree.edit"})", "`edits` lists"}}) {
+            const Done done = change(files, request);
+            expect(done.error.contains(why)) << request << ": " << done.error;
+        }
+        expect(eq(read(file), std::string(json_tree)));
+        const auto before = files.texts();
+        expect(eq(before.size(), 2u));
+        const std::uint64_t hash = files.hash();
+        expect(!files.apply({{"one.tree.xdef.json", R"({"items":[{}]})"}}) && !files.apply({{"../one.tree.xdef.json", "{}"}}));
+        expect(files.hash() == hash) << "one that does not read: none written, none removed";
+        const auto put = files.apply({{"one.tree.xdef.json", R"({"items":[{"name":"z"}]})"}});
+        expect(put && *put == R"({"changed":["one.tree.xdef.json"],"removed":["other.tree.xdef.json"]})") << put.value_or("");
+        expect(files.apply(before).has_value() && files.hash() == hash);
+    };
+}};

@@ -126,6 +126,13 @@ UTest cases{"hanim.machine.tool", [] {
         const Answered broken = ask(person, R"({"op":"machine.set","node":"button/transitions/1","property":"to","value":"nowhere"})");
         expect(!broken.error.empty() && broken.error.contains("not a state")) << broken.error;
         expect(read(file) == kept);
+        // A state renamed with the transitions that name it, as one: alone, each step would leave a machine that does not read.
+        const Answered renamed = ask(person, R"({"op":"machine.edit","edits":[{"op":"machine.set","node":"button/states/idle","property":"name","value":"resting"},{"op":"machine.set","file":"button.machine.xdef.json","pointer":"/machine/initial","value":"resting"},{"op":"machine.set","node":"button/transitions/0","property":"to","value":"resting"},{"op":"machine.set","node":"button/transitions/1","property":"from","value":"resting"},{"op":"machine.set","node":"button/transitions/2","property":"to","value":"resting"}]})");
+        expect(renamed.error.empty()) << renamed.error;
+        expect(!read(file).contains(R"("idle")") && read(file).contains(R"("name": "resting")")) << read(file);
+        expect(!ask(person, R"({"op":"machine.set","node":"button/states/resting","property":"name","value":"idle"})").error.empty());
+        expect(ask(person, R"({"op":"undo"})").error.empty());
+        expect(read(file) == kept) << "taken back as one, to the bytes";
         // Its time: the trial's three seconds, a span each time a state is active.
         const Answered time = ask(person, R"({"op":"time","subject":"machine","at":"button"})");
         expect(fatal(time.data.has_value())) << time.error;

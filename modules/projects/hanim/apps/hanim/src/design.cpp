@@ -9,6 +9,7 @@ import std;
 import mlibs.rhi;
 import openas;
 import meng.agent;
+import meng.agent.documents;
 import mlibs.json;
 import mlibs.ts;
 import mlibs.hash;
@@ -17,30 +18,6 @@ import mcpplibs.os;
 import mlibs.text.math;
 
 namespace hanim::studio {
-
-namespace {
-
-// A value as a document writes it inline: `[120, 70]`, `{ "rect": { "size": [64, 64] } }` — so a value set and the
-// value set back give the text its very bytes again, whatever the request's JSON looked like.
-std::string document_text(const mlibs::json::Node& value) {
-    if (value.is_array()) {
-        std::string out = "[";
-        bool first = true;
-        for (const auto& item : value.items()) out += std::format("{}{}", std::exchange(first, false) ? "" : ", ", document_text(item));
-        return out + "]";
-    }
-    if (value.is_object()) {
-        const auto members = value.members();
-        if (members.empty()) return "{}";
-        std::string out = "{ ";
-        bool first = true;
-        for (const auto& [key, member] : members) out += std::format("{}{}: {}", std::exchange(first, false) ? "" : ", ", meng::agent::json_text(key), document_text(member));
-        return out + " }";
-    }
-    return value.dump();
-}
-
-}  // namespace
 
 namespace {
 
@@ -952,13 +929,13 @@ void Documents::change(std::string_view operation, const agent::Request& request
         if (op == "document.set") {
             const auto value = asked["value"];
             if (!value) return wrong("`document.set` needs `value` (null: an optional member taken out)");
-            const std::string written = term_source ? agent::json_text(*term_source) : document_text(value);
-            changed = edit::assign(text, pointer, written);
+            const std::string written = term_source ? agent::json_text(*term_source) : agent::documents::inline_text(value);
+            changed = meng::agent::documents::assign(text, pointer, written);
             said = std::format(R"({{"file":{},"pointer":{},"before":{},"value":{}}})", agent::json_text(file), agent::json_text(pointer), before, written);
         } else if (op == "document.insert") {
             const auto value = asked["value"];
             if (!value) return wrong("`document.insert` needs `value`: the object or step");
-            std::string inserted = document_text(value);
+            std::string inserted = agent::documents::inline_text(value);
             // An object's id (a world node's) is its own in the document: a taken one gets a number.
             if ((pointer == "/objects" || pointer == "/world/nodes") && value["id"].text()) {
                 auto document = mlibs::json::Document::parse(text, file);

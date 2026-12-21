@@ -104,6 +104,25 @@ export default defineOps({
       keywords: "reorder draw order",
     },
     {
+      name: "rig.edit",
+      effect: "reversible",
+      summary: "Several changes of one rig as one: each a request of rig.set, .insert, .remove or .move, worked out on the text the ones before it left; the rig is read and written once, and taken back as one (a bone renamed with what names it)",
+      params: [{ name: "edits", type: "json", doc: "the changes in order, each as its own request" }],
+      result: "json",
+      cost: "bounded",
+      undo: "rig.edit of each change's undo, the last first",
+      examples: [
+        {
+          op: "rig.edit",
+          edits: [
+            { op: "rig.set", node: "arm/bones/lower", property: "length", value: 30 },
+            { op: "rig.set", node: "arm/bones/upper", property: "length", value: 34 },
+          ],
+        },
+      ],
+      keywords: "batch transaction several rename together",
+    },
+    {
       name: "rig.paint",
       effect: "reversible",
       summary: "Paint a bone's weight on a mesh attachment's vertices, a brush at the bind pose (the setup without its IK): within `radius` of `at`, `strength` × the falloff more of `bone` (`erase`: less), the other bones keeping the sum 1; one write of the mesh's vertices",

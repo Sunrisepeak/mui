@@ -13,6 +13,46 @@ export import :replay;
 export import :role;
 export import :host;
 export import :subject;
+== meng.agent.documents
+namespace meng::agent::documents {
+  struct Address {
+    std::string stem;
+    std::vector<std::string> inside;
+  };
+  [[nodiscard]] Address split(std::string_view address);
+  [[nodiscard]] std::optional<std::size_t> index_of(std::string_view word);
+  struct Located {
+    std::string pointer;
+    std::optional<std::string> inside;
+  };
+  [[nodiscard]] std::expected<std::string, std::string> assign(std::string_view text, std::string_view pointer, std::string_view value);
+  [[nodiscard]] std::string inline_text(const mlibs::json::Node& value, bool module = false);
+  class Replaced {
+    void keep(std::string_view file, std::string value, std::string text);
+    [[nodiscard]] std::optional<std::string> text(std::string_view file, std::string_view value) const;
+    void step(std::string before, std::string_view after);
+    [[nodiscard]] std::optional<std::string> before(std::string_view text) const;
+  };
+  struct Files {
+    std::string_view name;
+    std::string_view suffix;
+    std::filesystem::path directory;
+    std::function<std::expected<Located, std::string>(const mlibs::json::Node& root, const std::string& stem, std::span<const std::string> inside)> locate;
+    std::function<std::optional<std::string>(std::string_view text, std::string_view file)> refused;
+    std::function<std::expected<std::string, std::string>(std::string_view text, std::string_view file)> value = {…};
+    std::function<bool(std::string_view pointer)> one_or_list = {…};
+    std::function<std::expected<std::vector<std::string>, std::string>(std::string_view verb, const mlibs::json::Node& asked, const mlibs::json::Node& root)> steps = {…};
+    [[nodiscard]] std::filesystem::path path(std::string_view file) const;
+    [[nodiscard]] std::expected<mlibs::json::Document, std::string> open(std::string_view stem) const;
+    [[nodiscard]] std::expected<mlibs::json::Document, std::string> read(std::string_view text, std::string_view file) const;
+    [[nodiscard]] std::map<std::string, std::string> texts() const;
+    [[nodiscard]] std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts) const;
+    [[nodiscard]] std::uint64_t hash() const;
+    void change(std::string_view operation, const Request& request, Answer& answer) const;
+    [[nodiscard]] std::optional<Design::Place> place_of(const Request& request) const;
+    [[nodiscard]] DesignProperty property(std::string_view node, std::string_view property, ValueType type, const mlibs::json::Node& value, bool optional = false, std::string values = {…}) const;
+  };
+}
 == meng.agent.remote
 export import meng.agent;
 export import meng.agent.control;

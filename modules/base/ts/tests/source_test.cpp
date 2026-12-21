@@ -99,6 +99,18 @@ static UTest cases{"ts.source", [] {
         expect(gravity.has_value() && gravity->contains("gravity: [0, -1.62, 0]")) << text_of(gravity);
     };
 
+    "a member renamed: its key alone, written as it was, its value and place kept"_test = [] {
+        constexpr std::string_view plain = "export default define({ idle: { to: 'a' }, 'b-c': 1, \"d\": 2, note });\n";
+        const auto bare = source::rename(plain, "/idle", "resting");
+        expect(bare == std::string("export default define({ resting: { to: 'a' }, 'b-c': 1, \"d\": 2, note });\n")) << text_of(bare);
+        expect(source::rename(*bare, "/resting", "idle") == std::string(plain));
+        expect(source::rename(plain, "/idle", "at-rest") == std::string("export default define({ \"at-rest\": { to: 'a' }, 'b-c': 1, \"d\": 2, note });\n"));
+        expect(source::rename(plain, "/b-c", "b") == std::string("export default define({ idle: { to: 'a' }, 'b': 1, \"d\": 2, note });\n"));
+        expect(source::rename(plain, "/note", "said") == std::string("export default define({ idle: { to: 'a' }, 'b-c': 1, \"d\": 2, said: note });\n"));
+        expect(source::rename(R"({"a": {"b": 1}})", "/a/b", "c") == std::string(R"({"a": {"c": 1}})"));
+        expect(!source::rename(plain, "/idle", "d") && !source::rename(plain, "/nowhere", "x") && !source::rename(R"({"a": [1]})", "/a/0", "x"));
+    };
+
     "computed values are placed where they are computed and refused, with the two ways out"_test = [] {
         const auto size = source::place(module, "/entities/0/size");
         expect(size.has_value() && !size->literal && size->what == "an expression" && size->line == 15) << (size ? size->what : size.error());

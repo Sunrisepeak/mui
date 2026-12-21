@@ -5,9 +5,8 @@ import std;
 import openas;
 import hanim;
 import hanim.machine;
-import hanim.studio;
+import meng.agent.documents;
 import mlibs.json;
-import mlibs.hash;
 import mcpplibs.os;
 import nlohmann.json;
 
@@ -17,7 +16,7 @@ namespace {
 
 namespace os = mcpplibs::os;
 namespace agent = meng::agent;
-namespace edit = hanim::studio::edit;
+namespace documents = meng::agent::documents;
 using Json = nlohmann::json;
 using agent::Answer;
 using agent::DesignNode;
@@ -34,7 +33,6 @@ std::string utf8(const std::filesystem::path& path) {
     const std::u8string text = path.filename().u8string();
     return {reinterpret_cast<const char*>(text.data()), text.size()};
 }
-std::string stem_of(std::string_view name) { return std::string(name.substr(0, name.size() - suffix.size())); }
 std::string fixed(double value) {
     std::string out = std::format("{:.3f}", value);
     while (out.ends_with('0')) out.pop_back();
@@ -172,26 +170,6 @@ void at(Answer& answer, const std::filesystem::path& path, const Request& reques
 
 // ── the design's addresses ──
 
-struct Address {
-    std::string stem;
-    std::vector<std::string> inside;  // "states", "on", "high"; "transitions", "2"
-};
-Address split(std::string_view address) {
-    Address out;
-    for (const auto part : std::views::split(address, '/')) {
-        const std::string_view word(part.begin(), part.end());
-        if (out.stem.empty() && out.inside.empty()) out.stem = word;
-        else out.inside.emplace_back(word);
-    }
-    return out;
-}
-std::optional<std::size_t> number_of(std::string_view word) {
-    std::size_t value = 0;
-    const auto [end, error] = std::from_chars(word.data(), word.data() + word.size(), value);
-    if (word.empty() || error != std::errc{} || end != word.data() + word.size()) return std::nullopt;
-    return value;
-}
-
 constexpr std::array<std::string_view, 5> sections{"inputs", "states", "transitions", "bindings", "trial"};
 // A section's items' kind of node.
 std::string_view item_kind(std::string_view section) {
@@ -206,7 +184,7 @@ struct Located {
     std::string pointer;  // "/machine", "/machine/states/1/states/0"
     std::string kind;     // machine, a section's name, or its item's kind
 };
-std::expected<Located, std::string> locate(const Node& root, const Address& address) {
+std::expected<Located, std::string> locate(const Node& root, const documents::Address& address) {
     if (address.inside.empty()) return Located{"/machine", "machine"};
     const std::string& section = address.inside.front();
     if (!std::ranges::contains(sections, section)) return std::unexpected(std::format("`{}` is no part of a machine (inputs, states, transitions, bindings, trial)", section));
@@ -234,21 +212,10 @@ std::expected<Located, std::string> locate(const Node& root, const Address& addr
         }
         return Located{pointer, "state"};
     }
-    const auto index = number_of(address.inside[1]);
+    const auto index = documents::index_of(address.inside[1]);
     if (address.inside.size() > 2 || !index || *index >= list.size())
         return std::unexpected(std::format("`{}` has no {} `{}` (by its index)", address.stem, item_kind(section), address.inside[1]));
     return Located{std::format("{}/{}", pointer, *index), std::string(item_kind(section))};
-}
-
-std::string set_request(std::string_view node, std::string_view property) {
-    return std::format(R"({{"op":"machine.set","node":{},"property":{},"value":{{"$value":{{}}}}}})", agent::json_text(node), agent::json_text(property));
-}
-DesignProperty property_of(std::string_view node, std::string_view name, ValueType type, const Node& value, bool optional = false, std::string values = {}) {
-    DesignProperty out{.name = std::string(name), .type = type, .value = value ? value.dump() : std::string("null"), .values = std::move(values)};
-    out.optional = optional;
-    if (type == ValueType::duration) out.unit = "s", out.minimum = 0.0;
-    out.write = set_request(node, name);
-    return out;
 }
 
 std::size_t inside_count(const Node& node) { return node.is_array() ? node.size() : 0; }
@@ -267,75 +234,39 @@ void state_addresses(const Node& list, const std::string& base, std::map<std::st
 
 // ── the subject ──
 
-std::filesystem::path Machines::file_of(std::string_view given) const {
-    std::filesystem::path file = os::fs::from_utf8(given);
-    if (!directory_.empty() && file.is_relative()) file = directory_ / file;
-    return file;
-}
+Machines::Machines(std::filesystem::path directory)
+    : files_{.name = "machine",
+             .suffix = suffix,
+             .directory = std::move(directory),
+             .locate = [](const Node& root, const std::string& stem, std::span<const std::string> inside) -> std::expected<documents::Located, std::string> {
+                 const auto located = locate(root, {.stem = stem, .inside = {inside.begin(), inside.end()}});
+                 if (!located) return std::unexpected(located.error());
+                 // Into a node: the array its items are in.
+                 std::optional<std::string> into;
+                 if (located->kind == "state") into = located->pointer + "/states";
+                 else if (std::ranges::contains(sections, located->kind)) into = located->pointer;
+                 return documents::Located{.pointer = located->pointer, .inside = std::move(into)};
+             },
+             .refused = [](std::string_view text, std::string_view file) -> std::optional<std::string> {
+                 if (auto checked = read(text, file); !checked) return checked.error().text();
+                 return std::nullopt;
+             }} {}
 
 void Machines::operate(std::string_view operation, const Request& request, Answer& answer) {
-    if (operation == "machine.set" || operation == "machine.insert" || operation == "machine.remove" || operation == "machine.move") return change(operation, request, answer);
+    if (std::ranges::contains(std::array<std::string_view, 5>{"machine.set", "machine.insert", "machine.remove", "machine.move", "machine.edit"}, operation)) return files_.change(operation, request, answer);
     const auto file = request["file"].text();
     if (!file) return wrong(answer, std::format("`{}` names its `file`: a <name>{}", operation, suffix));
-    if (operation == "machine.check") return check(answer, file_of(*file));
-    if (operation == "machine.at") return tool::at(answer, file_of(*file), request);
+    if (operation == "machine.check") return check(answer, files_.path(*file));
+    if (operation == "machine.at") return tool::at(answer, files_.path(*file), request);
     answer.fail(openas::error_code::not_found, std::format("`{}` is not one of the machine's operations", operation));
-}
-
-std::uint64_t Machines::state_hash() const {
-    if (directory_.empty()) return 0;
-    mlibs::hash::Fnv1a hash;
-    for (const auto& [name, text] : const_cast<Machines*>(this)->texts()) hash.str(name).str(text);
-    return hash.value();
-}
-
-std::map<std::string, std::string> Machines::texts() {
-    std::map<std::string, std::string> out;
-    std::error_code error;
-    for (const auto& entry : std::filesystem::directory_iterator(directory_, error)) {
-        const std::string name = utf8(entry.path());
-        if (!entry.is_regular_file() || !name.ends_with(suffix)) continue;
-        if (auto text = os::fs::read(entry.path())) out.emplace(name, std::move(*text));
-    }
-    return out;
-}
-
-std::expected<std::string, std::string> Machines::apply(const std::map<std::string, std::string>& texts, Reason) {
-    // Each read first: nothing is written unless all do.
-    for (const auto& [name, text] : texts) {
-        if (!name.ends_with(suffix) || name.contains('/') || name.contains('\\')) return std::unexpected(std::format("{} is not a machine of this directory (<name>{})", name, suffix));
-        if (auto read_file = read(text, name); !read_file) return std::unexpected(std::format("{} does not read: {}", name, read_file.error().text()));
-    }
-    Json changed = Json::array(), removed = Json::array();
-    for (const auto& [name, text] : this->texts())
-        if (!texts.contains(name)) {
-            std::error_code error;
-            std::filesystem::remove(directory_ / os::fs::from_utf8(name), error);
-            removed.push_back(name);
-        }
-    for (const auto& [name, text] : texts) {
-        const auto file = directory_ / os::fs::from_utf8(name);
-        if (os::fs::read(file).value_or("") == text) continue;
-        if (!os::fs::write_atomic(file, text)) return std::unexpected(std::format("{} not written", name));
-        changed.push_back(name);
-    }
-    return Json{{"changed", changed}, {"removed", removed}}.dump();
-}
-
-std::string Machines::state() { return std::format("{:016x}", state_hash()); }
-
-std::optional<agent::Design::Place> Machines::place_of(const Request& request) const {
-    const auto node = request["node"].text();
-    if (!node || request.op == "machine.insert") return std::nullopt;
-    return Place{.address = *node, .property = request["property"].text().value_or("")};
 }
 
 std::expected<std::vector<DesignNode>, std::string> Machines::children(std::string_view address) {
     std::vector<DesignNode> out;
     if (address.empty()) {
         for (const auto& [name, text] : texts()) {
-            auto document = mlibs::json::Document::parse(text, name);
-            const std::string stem = stem_of(name);
+            const auto document = files_.read(text, name);
+            const std::string stem = name.substr(0, name.size() - suffix.size());
             std::string label = stem;
             if (!document) label += " (does not read)";
             else if (const auto states = document->root()["machine"]["states"]; states.is_array()) label += std::format(" ({} states)", states.size());
@@ -343,13 +274,11 @@ std::expected<std::vector<DesignNode>, std::string> Machines::children(std::stri
         }
         return out;
     }
-    const Address split_address = split(address);
-    auto text = os::fs::read(directory_ / os::fs::from_utf8(split_address.stem + std::string(suffix)));
-    if (!text) return std::unexpected(std::format("no machine `{}` here (ask `tree`)", split_address.stem));
-    auto document = mlibs::json::Document::parse(*text, split_address.stem);
-    if (!document) return std::unexpected(document.error().text());
+    const documents::Address place = documents::split(address);
+    const auto document = files_.open(place.stem);
+    if (!document) return std::unexpected(document.error());
     const Node root = document->root();
-    const auto located = locate(root, split_address);
+    const auto located = locate(root, place);
     if (!located) return std::unexpected(located.error());
     const std::string base(address);
     const Node node = root.at(located->pointer);
@@ -410,13 +339,11 @@ std::vector<agent::NodeKind> Machines::kinds() const {
 }
 
 std::expected<std::vector<DesignProperty>, std::string> Machines::properties(std::string_view address) {
-    const Address split_address = split(address);
-    auto text = os::fs::read(directory_ / os::fs::from_utf8(split_address.stem + std::string(suffix)));
-    if (!text) return std::unexpected(std::format("no machine `{}` here (ask `tree`)", split_address.stem));
-    auto document = mlibs::json::Document::parse(*text, split_address.stem);
-    if (!document) return std::unexpected(document.error().text());
+    const documents::Address place = documents::split(address);
+    const auto document = files_.open(place.stem);
+    if (!document) return std::unexpected(document.error());
     const Node root = document->root();
-    const auto located = locate(root, split_address);
+    const auto located = locate(root, place);
     if (!located) return std::unexpected(located.error());
     const Node node = root.at(located->pointer);
     const Node machine = root["machine"];
@@ -431,64 +358,64 @@ std::expected<std::vector<DesignProperty>, std::string> Machines::properties(std
     };
     std::vector<DesignProperty> out;
     if (located->kind == "machine") {
-        out.push_back(property_of(address, "doc", ValueType::text, node["doc"], true));
-        out.push_back(property_of(address, "sources", ValueType::list, node["sources"], true, "text"));
-        out.push_back(property_of(address, "events", ValueType::list, node["events"], true, "text"));
-        out.push_back(property_of(address, "initial", ValueType::reference, node["initial"], true, "state"));
-        out.push_back(property_of(address, "layers", ValueType::list, node["layers"], true, "reference"));
-        out.push_back(property_of(address, "blend", ValueType::json, node["blend"], true));
-        out.push_back(property_of(address, "length", ValueType::duration, node["length"], true));
+        out.push_back(files_.property(address, "doc", ValueType::text, node["doc"], true));
+        out.push_back(files_.property(address, "sources", ValueType::list, node["sources"], true, "text"));
+        out.push_back(files_.property(address, "events", ValueType::list, node["events"], true, "text"));
+        out.push_back(files_.property(address, "initial", ValueType::reference, node["initial"], true, "state"));
+        out.push_back(files_.property(address, "layers", ValueType::list, node["layers"], true, "reference"));
+        out.push_back(files_.property(address, "blend", ValueType::json, node["blend"], true));
+        out.push_back(files_.property(address, "length", ValueType::duration, node["length"], true));
         return out;
     }
     if (located->kind == "input") {
-        out.push_back(property_of(address, "name", ValueType::text, node["name"]));
-        out.push_back(property_of(address, "type", ValueType::choice, node["type"], false, "boolean number trigger"));
+        out.push_back(files_.property(address, "name", ValueType::text, node["name"]));
+        out.push_back(files_.property(address, "type", ValueType::choice, node["type"], false, "boolean number trigger"));
         const bool boolean = node["type"].text() == "boolean";
-        out.push_back(property_of(address, "initial", boolean ? ValueType::boolean : ValueType::number, node["initial"], true));
-        out.push_back(property_of(address, "doc", ValueType::text, node["doc"], true));
+        out.push_back(files_.property(address, "initial", boolean ? ValueType::boolean : ValueType::number, node["initial"], true));
+        out.push_back(files_.property(address, "doc", ValueType::text, node["doc"], true));
         return out;
     }
     if (located->kind == "state") {
-        out.push_back(property_of(address, "name", ValueType::text, node["name"]));
-        out.push_back(property_of(address, "parallel", ValueType::boolean, node["parallel"], true));
-        out.push_back(property_of(address, "initial", ValueType::choice, node["initial"], true, names(node["states"])));
-        out.push_back(property_of(address, "play", ValueType::json, node["play"], true));
-        out.push_back(property_of(address, "at", ValueType::vector, node["at"], true));
+        out.push_back(files_.property(address, "name", ValueType::text, node["name"]));
+        out.push_back(files_.property(address, "parallel", ValueType::boolean, node["parallel"], true));
+        out.push_back(files_.property(address, "initial", ValueType::choice, node["initial"], true, names(node["states"])));
+        out.push_back(files_.property(address, "play", ValueType::json, node["play"], true));
+        out.push_back(files_.property(address, "at", ValueType::vector, node["at"], true));
         if (const Node play = node["play"]; play.is_object()) {
             // What it plays, field by field.
             std::string sources = names(machine["sources"], "");
             if (sources.empty()) sources = std::string(play["source"].text().value_or(""));
-            out.push_back(property_of(address, "play/source", ValueType::choice, play["source"], false, sources));
-            out.push_back(property_of(address, "play/speed", ValueType::number, play["speed"], true));
-            out.push_back(property_of(address, "play/length", ValueType::duration, play["length"], true));
-            out.push_back(property_of(address, "play/loop", ValueType::boolean, play["loop"], true));
+            out.push_back(files_.property(address, "play/source", ValueType::choice, play["source"], false, sources));
+            out.push_back(files_.property(address, "play/speed", ValueType::number, play["speed"], true));
+            out.push_back(files_.property(address, "play/length", ValueType::duration, play["length"], true));
+            out.push_back(files_.property(address, "play/loop", ValueType::boolean, play["loop"], true));
         }
-        out.push_back(property_of(address, "doc", ValueType::text, node["doc"], true));
+        out.push_back(files_.property(address, "doc", ValueType::text, node["doc"], true));
         return out;
     }
     if (located->kind == "transition") {
-        out.push_back(property_of(address, "from", ValueType::reference, node["from"], false, "state"));
-        out.push_back(property_of(address, "to", ValueType::reference, node["to"], false, "state"));
-        out.push_back(property_of(address, "on", ValueType::choice, node["on"], true, names(machine["events"], "")));
-        out.push_back(property_of(address, "when", ValueType::json, node["when"], true));
-        out.push_back(property_of(address, "after", ValueType::duration, node["after"], true));
-        out.push_back(property_of(address, "fade", ValueType::duration, node["fade"], true));
-        out.push_back(property_of(address, "ease", ValueType::ease, node["ease"], true));
-        out.push_back(property_of(address, "doc", ValueType::text, node["doc"], true));
+        out.push_back(files_.property(address, "from", ValueType::reference, node["from"], false, "state"));
+        out.push_back(files_.property(address, "to", ValueType::reference, node["to"], false, "state"));
+        out.push_back(files_.property(address, "on", ValueType::choice, node["on"], true, names(machine["events"], "")));
+        out.push_back(files_.property(address, "when", ValueType::json, node["when"], true));
+        out.push_back(files_.property(address, "after", ValueType::duration, node["after"], true));
+        out.push_back(files_.property(address, "fade", ValueType::duration, node["fade"], true));
+        out.push_back(files_.property(address, "ease", ValueType::ease, node["ease"], true));
+        out.push_back(files_.property(address, "doc", ValueType::text, node["doc"], true));
         return out;
     }
     if (located->kind == "binding") {
-        out.push_back(property_of(address, "property", ValueType::text, node["property"]));
-        out.push_back(property_of(address, "input", ValueType::reference, node["input"], false, "input"));
-        out.push_back(property_of(address, "map", ValueType::json, node["map"], true));
-        out.push_back(property_of(address, "both_ways", ValueType::boolean, node["both_ways"], true));
+        out.push_back(files_.property(address, "property", ValueType::text, node["property"]));
+        out.push_back(files_.property(address, "input", ValueType::reference, node["input"], false, "input"));
+        out.push_back(files_.property(address, "map", ValueType::json, node["map"], true));
+        out.push_back(files_.property(address, "both_ways", ValueType::boolean, node["both_ways"], true));
         return out;
     }
     if (located->kind == "write") {
-        out.push_back(property_of(address, "at", ValueType::duration, node["at"]));
+        out.push_back(files_.property(address, "at", ValueType::duration, node["at"]));
         for (const std::string_view key : {"set", "fire", "send"})
-            if (node[key]) out.push_back(property_of(address, key, ValueType::text, node[key]));
-        if (node["set"]) out.push_back(property_of(address, "value", ValueType::json, node["value"]));
+            if (node[key]) out.push_back(files_.property(address, key, ValueType::text, node[key]));
+        if (node["set"]) out.push_back(files_.property(address, "value", ValueType::json, node["value"]));
         return out;
     }
     return out;  // a section: its items are its nodes
@@ -496,12 +423,12 @@ std::expected<std::vector<DesignProperty>, std::string> Machines::properties(std
 
 std::expected<agent::DesignTime, std::string> Machines::time(std::string_view at) {
     if (at.empty()) return std::unexpected(std::string("a directory's machines each have their trial's time: `at` names one (ask `tree`)"));
-    const Address split_address = split(at);
-    auto opened = open(directory_ / os::fs::from_utf8(split_address.stem + std::string(suffix)));
+    const std::string stem = documents::split(at).stem;
+    auto opened = open(files_.path(stem + std::string(suffix)));
     if (!opened) return std::unexpected(opened.error());
-    auto document = mlibs::json::Document::parse(opened->text, split_address.stem);
+    auto document = mlibs::json::Document::parse(opened->text, stem);
     std::map<std::string, std::string, std::less<>> addresses;
-    state_addresses(document->root()["machine"]["states"], split_address.stem + "/states", addresses);
+    state_addresses(document->root()["machine"]["states"], stem + "/states", addresses);
     const sc::Chart& chart = opened->file.description->chart;
     agent::DesignTime out{.duration = opened->file.length.count(), .rate = 60, .markers = {}, .spans = {}};
     const auto trial = document->root()["machine"]["trial"].items();
@@ -513,27 +440,6 @@ std::expected<agent::DesignTime, std::string> Machines::time(std::string_view at
         out.spans.push_back({.address = addresses.contains(name) ? addresses.find(name)->second : name, .label = name, .start = span.from.count(), .end = span.to.count(), .write = {}});
     }
     return out;
-}
-
-void Machines::change(std::string_view operation, const Request& request, Answer& answer) {
-    const edit::JsonSubject machines{
-        .name = "machine",
-        .suffix = suffix,
-        .directory = directory_,
-        .locate = [](const Node& root, const std::string& stem, std::span<const std::string> inside) -> std::expected<edit::Located, std::string> {
-            const auto located = locate(root, Address{.stem = stem, .inside = {inside.begin(), inside.end()}});
-            if (!located) return std::unexpected(located.error());
-            // Into a node: the array its items are in.
-            std::optional<std::string> into;
-            if (located->kind == "state") into = located->pointer + "/states";
-            else if (std::ranges::contains(sections, located->kind)) into = located->pointer;
-            return edit::Located{.pointer = located->pointer, .inside = std::move(into)};
-        },
-        .refused = [](std::string_view text, std::string_view file) -> std::optional<std::string> {
-            if (auto checked = read(text, file); !checked) return checked.error().text();
-            return std::nullopt;
-        }};
-    edit::change(machines, operation, request, answer);
 }
 
 }  // namespace hanim::machine::tool

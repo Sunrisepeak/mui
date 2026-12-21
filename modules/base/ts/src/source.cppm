@@ -88,6 +88,9 @@ struct Place {
 // `value` into the array at `array` before its element `index` (its length or more: at its end).
 [[nodiscard]] std::expected<std::string, std::string> insert(std::string_view text, std::string_view array, std::size_t index,
                                                              std::string_view value);
+// The member at `pointer` given the key `name`, its value and its place as they are. Error: it is an element, a member
+// of that name is there, or its key is computed.
+[[nodiscard]] std::expected<std::string, std::string> rename(std::string_view text, std::string_view pointer, std::string_view name);
 // The member or element at `pointer` taken out, with its separator.
 [[nodiscard]] std::expected<std::string, std::string> remove(std::string_view text, std::string_view pointer);
 // The element at `pointer` into the array at `to` before its element `index` (as `to` is before the move).

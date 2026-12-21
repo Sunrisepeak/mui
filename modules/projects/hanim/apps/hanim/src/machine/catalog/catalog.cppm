@@ -41,6 +41,9 @@ inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_machi
     {"node", "string", "its address (with `into`)", true},
     {"into", "string", "the node it goes into (with `node`)", true},
 }};
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_machine_edit{{
+    {"edits", "json", "the changes in order, each as its own request", false},
+}};
 inline constexpr std::array<std::string_view, 1> examples_machine_check{{
     "{\"op\":\"machine.check\",\"file\":\"button.machine.xdef.json\"}",
 }};
@@ -60,15 +63,19 @@ inline constexpr std::array<std::string_view, 1> examples_machine_remove{{
 inline constexpr std::array<std::string_view, 1> examples_machine_move{{
     "{\"op\":\"machine.move\",\"node\":\"button/transitions/2\",\"into\":\"button/transitions\",\"index\":0}",
 }};
+inline constexpr std::array<std::string_view, 1> examples_machine_edit{{
+    "{\"op\":\"machine.edit\",\"edits\":[{\"op\":\"machine.set\",\"node\":\"button/states/pressed\",\"property\":\"name\",\"value\":\"held\"},{\"op\":\"machine.set\",\"node\":\"button/transitions/2\",\"property\":\"to\",\"value\":\"held\"},{\"op\":\"machine.set\",\"node\":\"button/transitions/3\",\"property\":\"from\",\"value\":\"held\"}]}",
+}};
 
 // Check animation state machines, try one at a moment of its trial (what is active, what each layer plays and how much, the bound properties), and change one by a JSON pointer or a designed node's property: inputs, states and what they play, transitions and their fades, bindings, the trial. Each operation is `hanim` by its name (`hanim machine.check --file F`), or a tool of `hanim mcp`: a line of record each, exit 0 done, 1 refused or failed with why and the ways out, 2 arguments that make no request. A machine is a function of its inputs' timeline: the same trial gives the same answer at every moment, sought in any order.
-inline constexpr std::array<meng::agent::control::CatalogEntry, 6> catalog{{
+inline constexpr std::array<meng::agent::control::CatalogEntry, 7> catalog{{
     {{"machine.check", openas::Effect::read, false}, "The machine (its states as a tree, inputs, events, transitions, sources, layers, bindings, its trial's length), or its problem at its JSON pointer, line and column", parameters_machine_check, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_machine_check},
     {{"machine.at", openas::Effect::read, false}, "The machine at a moment of its trial: the active states, each source a layer plays (where in it, how much), the inputs' values, the bound properties", parameters_machine_at, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_machine_at},
     {{"machine.set", openas::Effect::reversible, false}, "Set one value of a machine — by `file` and a JSON `pointer`, or by a designed subject's `node` and its `property` — the text changed there alone, the whole machine read before it is written; null takes an optional member out", parameters_machine_set, "json", meng::agent::control::Cost::bounded, "machine.set with the answer's `before`", false, false, false, examples_machine_set},
     {{"machine.insert", openas::Effect::reversible, false}, "Insert an input, a state, a transition, a binding or a write of the trial: a value into an array — by `file` and the array's `pointer`, or into a designed subject's `node` (`<m>/inputs`, `<m>/states` or a state, `<m>/transitions`, `<m>/bindings`, `<m>/trial`) — at `index` or at its end", parameters_machine_insert, "json", meng::agent::control::Cost::bounded, "machine.remove of the answer's `pointer`", false, false, false, examples_machine_insert},
     {{"machine.remove", openas::Effect::reversible, false}, "Take out an input, a state, a transition, a binding, a write or an optional member — by `file` and `pointer`, or by a designed subject's `node`; refused when what is left does not read (a transition still naming the state)", parameters_machine_remove, "json", meng::agent::control::Cost::bounded, "machine.insert of the answer's `before` at its `pointer`", false, false, false, examples_machine_remove},
     {{"machine.move", openas::Effect::reversible, false}, "Move a state, a transition (its order is its priority), an input, a binding or a write: by `node` into the node `into` at `index`, or by `file` and `pointer` into the array `to` at `index`", parameters_machine_move, "json", meng::agent::control::Cost::bounded, "machine.move back to where it was", false, false, false, examples_machine_move},
+    {{"machine.edit", openas::Effect::reversible, false}, "Several changes of one machine as one: each a request of machine.set, .insert, .remove or .move, worked out on the text the ones before it left; the machine is read and written once, and taken back as one (a state renamed with what names it)", parameters_machine_edit, "json", meng::agent::control::Cost::bounded, "machine.edit of each change's undo, the last first", false, false, false, examples_machine_edit},
 }};
 
 inline constexpr std::array<std::string_view, 3> steps_try_a_machine{{
@@ -95,7 +102,7 @@ inline constexpr meng::agent::control::Guide guide{"Check animation state machin
 // The listing (machine.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace hanim::machine::tool::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8783\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "9731\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "machine",
@@ -118,7 +125,10 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8783\0" "" R"lis
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path: a <name>.machine.xdef.json (with `pointer`)"}, "pointer": {"type": "string", "description": "its JSON pointer (with `file`)"}, "node": {"type": "string", "description": "its address, as `tree` gives it"}}, "required": []}},
     {"name": "machine.move", "description": "Move a state, a transition (its order is its priority), an input, a binding or a write: by `node` into the node `into` at `index`, or by `file` and `pointer` into the array `to` at `index`", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "machine.move back to where it was", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"machine.move","node":"button/transitions/2","into":"button/transitions","index":0}],
-     "inputSchema": {"type": "object", "properties": {"index": {"type": "integer", "description": "before which element of where it goes (as that array is before the move)"}, "file": {"type": "string", "description": "a file or directory path: a <name>.machine.xdef.json (with `pointer` and `to`)"}, "pointer": {"type": "string", "description": "its JSON pointer (with `file`)"}, "to": {"type": "string", "description": "the array's JSON pointer (with `file`)"}, "node": {"type": "string", "description": "its address (with `into`)"}, "into": {"type": "string", "description": "the node it goes into (with `node`)"}}, "required": ["index"]}}
+     "inputSchema": {"type": "object", "properties": {"index": {"type": "integer", "description": "before which element of where it goes (as that array is before the move)"}, "file": {"type": "string", "description": "a file or directory path: a <name>.machine.xdef.json (with `pointer` and `to`)"}, "pointer": {"type": "string", "description": "its JSON pointer (with `file`)"}, "to": {"type": "string", "description": "the array's JSON pointer (with `file`)"}, "node": {"type": "string", "description": "its address (with `into`)"}, "into": {"type": "string", "description": "the node it goes into (with `node`)"}}, "required": ["index"]}},
+    {"name": "machine.edit", "description": "Several changes of one machine as one: each a request of machine.set, .insert, .remove or .move, worked out on the text the ones before it left; the machine is read and written once, and taken back as one (a state renamed with what names it)", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "machine.edit of each change's undo, the last first", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"machine.edit","edits":[{"op":"machine.set","node":"button/states/pressed","property":"name","value":"held"},{"op":"machine.set","node":"button/transitions/2","property":"to","value":"held"},{"op":"machine.set","node":"button/transitions/3","property":"from","value":"held"}]}],
+     "inputSchema": {"type": "object", "properties": {"edits": {"description": "the changes in order, each as its own request"}}, "required": ["edits"]}}
   ],
   "tiers": [],
   "tasks": [
@@ -141,5 +151,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8783\0" "" R"lis
 }  // namespace hanim::machine::tool::carried
 
 export namespace hanim::machine::tool {
-inline constexpr std::string_view listing{carried::listing + 22, 8783};
+inline constexpr std::string_view listing{carried::listing + 22, 9731};
 }  // namespace hanim::machine::tool

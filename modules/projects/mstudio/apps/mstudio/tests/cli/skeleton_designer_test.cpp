@@ -199,7 +199,7 @@ static UTest cases{"mstudio.skeleton_designer", [] {
         expect(window.get("lower/name", "text").starts_with("· · lower")) << window.get("lower/name", "text");
         const std::string before = read(project.document);
         expect(fatal(window.click("lower/child")));
-        expect(read(project.document).contains(R"("name":"lower-2")")) << read(project.document);
+        expect(read(project.document).contains(R"("name": "lower-2")")) << read(project.document);
         expect(window.studio->ask(R"({"op":"undo"})").done);
         expect(read(project.document) == before) << "taken back to the byte";
     };

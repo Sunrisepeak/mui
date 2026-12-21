@@ -69,6 +69,7 @@ namespace mlibs::ts::source {
   [[nodiscard]] std::optional<std::string_view> value_at(std::string_view text, std::string_view pointer);
   [[nodiscard]] std::expected<std::string, std::string> set(std::string_view text, std::string_view pointer, std::string_view value);
   [[nodiscard]] std::expected<std::string, std::string> insert(std::string_view text, std::string_view array, std::size_t index, std::string_view value);
+  [[nodiscard]] std::expected<std::string, std::string> rename(std::string_view text, std::string_view pointer, std::string_view name);
   [[nodiscard]] std::expected<std::string, std::string> remove(std::string_view text, std::string_view pointer);
   [[nodiscard]] std::expected<std::string, std::string> move(std::string_view text, std::string_view pointer, std::string_view to, std::size_t index);
 }

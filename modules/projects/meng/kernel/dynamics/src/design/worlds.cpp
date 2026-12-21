@@ -10,6 +10,7 @@ import mlibs.xdef;
 import mlibs.xdef.compose;
 import meng.agent;
 import meng.agent.control;
+import meng.agent.documents;
 import meng.dynamics.rigid3;
 import mlibs.hash;
 import mlibs.schema;
@@ -72,8 +73,8 @@ std::string vector_text(std::span<const double> values) {
 struct Worlds::Impl {
     fs::path directory;
     std::optional<std::map<std::string, std::string>> overlay;  // a version's texts, in place of the directory's
-    // What a remove or a set took out, by file and pointer, as its text was: written back as it was by its undo.
-    std::map<std::string, std::string> replaced;
+    // What a remove or a set took out, as its text was: written back as it was by its undo.
+    agent::documents::Replaced replaced;
 
     // ── the files ──
     std::vector<std::string> files() const {
@@ -391,14 +392,11 @@ struct Worlds::Impl {
                 for (const auto word : std::views::split(property, '.')) at += "/" + escape(std::string_view(word.begin(), word.end()));
                 if (const auto read = mlibs::json::Document::parse(*snapshot, draft.file); read && read->root().at(at)) before = read->root().at(at).dump();
             }
-            const std::string key = std::format("{}#{}/{}", draft.file, pointer, property);
-            std::string written = value.dump();
-            if (const auto kept = replaced.find(key); kept != replaced.end())
-                if (const auto old = mlibs::json::Document::parse(kept->second, "kept"); old && old->root().dump() == written) written = kept->second;
+            const std::string written = replaced.text(draft.file, value.dump()).value_or(value.dump());
             {
                 std::string at = in_text(draft.file, pointer);
                 for (const auto word : std::views::split(property, '.')) at += "/" + escape(std::string_view(word.begin(), word.end()));
-                if (const auto was = source::value_at(draft.text, at)) replaced[key] = std::string(*was);
+                if (const auto was = source::value_at(draft.text, at)) replaced.keep(draft.file, before, std::string(*was));
             }
             auto done = assign(draft, pointer, property, written);
             if (!done) return std::unexpected(done.error());
@@ -416,9 +414,7 @@ struct Worlds::Impl {
             for (int counter = 2; std::ranges::find(now->spec->entities, id, &Entity::id) != now->spec->entities.end(); ++counter) id = std::format("{}-{}", wanted, counter);
             std::string text = given.dump();
             if (id != wanted || !given["id"]) text = source::set(text, "/id", json_text(id)).value_or(text);
-            if (const auto kept = replaced.find(std::format("{}#entity:{}", draft.file, id)); kept != replaced.end())
-                if (const auto old = mlibs::json::Document::parse(kept->second, "kept"); old && old->root().dump() == mlibs::json::Document::parse(text, "new")->root().dump())
-                    text = kept->second;
+            text = replaced.text(draft.file, text).value_or(text);
             const auto own = source::value_at(draft.text, root_entities);
             std::expected<std::string, std::string> made = std::unexpected(std::string());
             if (!own) {
@@ -465,12 +461,12 @@ struct Worlds::Impl {
             const std::string as_was = composed ? composed->root()["world"]["entities"][found->index].dump() : std::string("{}");
             std::expected<std::string, std::string> made = std::unexpected(std::string());
             if (own) {
-                if (const auto text = source::value_at(draft.text, written)) replaced[std::format("{}#entity:{}", draft.file, address.id)] = std::string(*text);
                 // The entity as this file writes it (an instance's `$from` kept), not as it composes.
                 std::string own_json = as_was;
                 if (const auto snapshot = snapshot_of(draft.file, draft.text))
                     if (const auto read = mlibs::json::Document::parse(*snapshot, draft.file); read && read->root().at(found->origin.pointer))
                         own_json = read->root().at(found->origin.pointer).dump();
+                if (const auto text = source::value_at(draft.text, written)) replaced.keep(draft.file, own_json, std::string(*text));
                 made = source::remove(draft.text, written);
                 draft.undos.push_back(std::format(R"({{"op":"world.add","node":{},"entity":{},"index":{}}})", json_text(draft.world), own_json, own_index));
             } else {

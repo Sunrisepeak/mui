@@ -108,7 +108,7 @@ mlibs.math = { path = "../../../../base/math" }
 meng.matter = { path = "../matter", default-features = false }
 
 [feature-deps.design]
-meng.agent           = { path = "../../../magent" }
+meng.agent           = { path = "../../../magent", features = ["documents"] }  # what a change replaced, as its text was
 "meng.agent.control" = { path = "../../../magent/modules/control" }
 openlifa.openas      = "0.2.8"
 mcpplibs.os          = "0.4.21"

@@ -162,15 +162,15 @@ UTest cases{"hanim.rig.tool", [] {
         const Answered painted = ask(person, R"({"op":"rig.paint","node":"arm/skins/default/3","bone":"upper","at":[76,0],"radius":10,"strength":1})");
         expect(painted.error.empty()) << painted.error;
         const std::string now = read(file);
-        expect(now.contains(R"({"bone":"upper","at":[76,6],"weight":0.4})") && now.contains(R"({"bone":"lower","at":[36,6],"weight":0.6})")) << now;
-        expect(now.contains(R"({"bone":"lower","at":[0,6],"weight":0.5})")) << "outside the brush: as it was";
+        expect(now.contains(R"({ "bone": "upper", "at": [76, 6], "weight": 0.4 })") && now.contains(R"({ "bone": "lower", "at": [36, 6], "weight": 0.6 })")) << now;
+        expect(now.contains(R"({ "bone": "lower", "at": [0, 6], "weight": 0.5 })")) << "outside the brush: as it was";
         const Answered posed = ask(person, std::format(R"({{"op":"rig.at","file":{}}})", agent::json_text(mcpplibs::os::fs::utf8(file))));
         expect(fatal(posed.data.has_value())) << posed.error;
         expect(ask(person, R"({"op":"undo"})").error.empty());
         expect(read(file) == before) << "undone to the very bytes";
         // Erased: the upper arm's half at (40, 6) loses a quarter of it.
         expect(ask(person, R"({"op":"rig.paint","node":"arm/skins/default/3","bone":"upper","at":[40,0],"radius":8,"strength":1,"erase":true})").error.empty());
-        expect(read(file).contains(R"({"bone":"upper","at":[40,6],"weight":0.375})")) << read(file);
+        expect(read(file).contains(R"({ "bone": "upper", "at": [40, 6], "weight": 0.375 })")) << read(file);
         expect(ask(person, R"({"op":"undo"})").error.empty() && read(file) == before);
         // A region is not painted; a bone that is not there is said so.
         expect(ask(person, R"({"op":"rig.paint","node":"arm/skins/default/2","bone":"upper","at":[40,0]})").error.contains("no mesh"));

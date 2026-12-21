@@ -6,6 +6,7 @@ import std;
 import hanim.studio;
 import openas;
 import meng.agent.cts;
+import meng.agent.documents;
 import mcpplibs.mtest;
 import mcpplibs.os;
 import mlibs.hash;
@@ -14,7 +15,7 @@ using namespace mcpplibs::mtest;
 namespace agent = meng::agent;
 namespace contract = meng::agent::cts;
 namespace studio = hanim::studio;
-namespace edit = hanim::studio::edit;
+namespace documents = meng::agent::documents;
 
 namespace {
 
@@ -165,12 +166,12 @@ static UTest cases{"studio.design", [] {
 
     "a document has no null values: null takes a member out, keeps an absent one absent, and is refused for an element"_test = [] {
         // The splicing itself is mlibs.ts:source's (source_test); this is hanim's rule over it.
-        const auto added = edit::assign(document, "/objects/0/fill", R"("#000000")");
+        const auto added = documents::assign(document, "/objects/0/fill", R"("#000000")");
         expect(added.has_value() && added->contains(R"({ "id": "a", "at": [1, 2], "fill": "#000000" })")) << (added ? *added : added.error());
-        expect(edit::assign(*added, "/objects/0/fill", "null") == std::string(document)) << "a member added, then taken out";
-        expect(edit::assign(document, "/objects/0/ease", "null") == std::string(document)) << "absent, and to be absent";
-        expect(!edit::assign(document, "/objects/1", "null").has_value()) << "an element is taken out with remove";
-        expect(!edit::assign(document, "/objects/5/fill", "1").has_value() && !edit::assign(document, "/nowhere/x", "null").has_value());
+        expect(documents::assign(*added, "/objects/0/fill", "null") == std::string(document)) << "a member added, then taken out";
+        expect(documents::assign(document, "/objects/0/ease", "null") == std::string(document)) << "absent, and to be absent";
+        expect(!documents::assign(document, "/objects/1", "null").has_value()) << "an element is taken out with remove";
+        expect(!documents::assign(document, "/objects/5/fill", "1").has_value() && !documents::assign(document, "/nowhere/x", "null").has_value());
     };
 
     "the same write by a node and by a file and its pointer: the same text, the rest byte for byte"_test = [] {

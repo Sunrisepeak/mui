@@ -34,9 +34,16 @@ sources = ["src/*.cppm", "src/*.cpp"]
 [features]
 session = { sources = ["src/session/*.cppm", "src/session/*.cpp"] }
 remote = { sources = ["src/remote/*.cppm", "src/remote/*.cpp"] }
+# A subject whose documents are a kind's files in a directory (src/documents/, module meng.agent.documents): their
+# texts, and set, insert, remove and move spliced into them (JSON, or a data module's TypeScript). A feature: it takes
+# the TypeScript reader.
+documents = { sources = ["src/documents/*.cppm", "src/documents/*.cpp"] }
 
 [feature-deps.session]
 nlohmann.json = "3.12.0"
+
+[feature-deps.documents]
+mlibs.ts = { path = "../../base/ts" }
 
 # A session with a workspace's authority over the network (meng.agent.remote): a WebSocket whose
 # messages are a Noise XX channel keyed by Ed25519 identities; invitations, signed requests, revocation
@@ -56,7 +63,7 @@ mcpplibs.os   = "0.4.21"
 mcpplibs.cmdline = { version = "0.7.0", features = ["agent-skills"] }
 
 [test]
-features = ["session", "remote"]  # tests/session_test.cpp, tests/remote_test.cpp
+features = ["session", "remote", "documents"]  # tests/session_test.cpp, tests/remote_test.cpp, tests/documents_test.cpp
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"

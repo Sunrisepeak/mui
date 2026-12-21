@@ -709,6 +709,26 @@ std::expected<std::string, std::string> insert(std::string_view text, std::strin
     return with_item(*code, list->first, index >= items.size() ? std::nullopt : std::optional(index), value);
 }
 
+std::expected<std::string, std::string> rename(std::string_view text, std::string_view pointer, std::string_view name) {
+    auto found = parent_of(text, pointer, "renamed");
+    if (!found) return std::unexpected(found.error());
+    const Code& code = found->code;
+    const std::size_t object = found->parent.first;
+    if (!found->child) return std::unexpected(std::format("`{}` leads nowhere written", pointer));
+    if (!code.is(object, "{")) return std::unexpected(std::format("`{}` is an element: only an object's members have names", pointer));
+    if (code.member(object, name)) return std::unexpected(std::format("`{}` has a member `{}` already", pointer_of(std::span(found->tokens).first(found->tokens.size() - 1)), name));
+    const auto at = code.member(object, found->tokens.back());
+    if (!at) return std::unexpected(refusal(code, pointer, *found->child));
+    const auto [first, last] = *at;
+    // The new key as the old one is written: quoted as it is, bare where it is and can be.
+    const std::string_view was = code.word(first);
+    const bool quoted = code.token(first).kind == Kind::literal && (was.front() == '"' || was.front() == '\'');
+    std::string key = !quoted && is_name(name) ? std::string(name) : quoted_key(name);
+    if (quoted && was.front() == '\'' && is_name(name)) key = std::format("'{}'", name);
+    if (first == last) key += std::format(": {}", was);  // `{ name }`
+    return spliced(code.text(), code.token(first).begin, code.token(first).end, key);
+}
+
 std::expected<std::string, std::string> remove(std::string_view text, std::string_view pointer) {
     auto found = parent_of(text, pointer, "taken out");
     if (!found) return std::unexpected(found.error());

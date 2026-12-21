@@ -104,6 +104,26 @@ export default defineOps({
       examples: [{ op: "machine.move", node: "button/transitions/2", into: "button/transitions", index: 0 }],
       keywords: "reorder priority",
     },
+    {
+      name: "machine.edit",
+      effect: "reversible",
+      summary: "Several changes of one machine as one: each a request of machine.set, .insert, .remove or .move, worked out on the text the ones before it left; the machine is read and written once, and taken back as one (a state renamed with what names it)",
+      params: [{ name: "edits", type: "json", doc: "the changes in order, each as its own request" }],
+      result: "json",
+      cost: "bounded",
+      undo: "machine.edit of each change's undo, the last first",
+      examples: [
+        {
+          op: "machine.edit",
+          edits: [
+            { op: "machine.set", node: "button/states/pressed", property: "name", value: "held" },
+            { op: "machine.set", node: "button/transitions/2", property: "to", value: "held" },
+            { op: "machine.set", node: "button/transitions/3", property: "from", value: "held" },
+          ],
+        },
+      ],
+      keywords: "batch transaction several rename together",
+    },
   ],
   tasks: [
     {

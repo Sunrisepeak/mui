@@ -4,9 +4,8 @@ module hanim.rig.tool;
 import std;
 import openas;
 import hanim.skeleton.rig;
-import hanim.studio;
+import meng.agent.documents;
 import mlibs.json;
-import mlibs.hash;
 import mlibs.image;
 import mlibs.math;
 import mrender.vector;
@@ -20,7 +19,7 @@ namespace {
 
 namespace os = mcpplibs::os;
 namespace agent = meng::agent;
-namespace edit = hanim::studio::edit;
+namespace documents = meng::agent::documents;
 namespace flat = hanim::skeleton::flat;
 namespace det = mlibs::math::det;
 using Json = nlohmann::json;
@@ -40,7 +39,6 @@ std::string utf8(const std::filesystem::path& path) {
     const std::u8string text = path.filename().u8string();
     return {reinterpret_cast<const char*>(text.data()), text.size()};
 }
-std::string stem_of(std::string_view name) { return std::string(name.substr(0, name.size() - suffix.size())); }
 double rounded(double value) { return std::round(value * 1000.0) / 1000.0; }
 
 struct Opened {
@@ -200,26 +198,6 @@ void at(Answer& answer, const std::filesystem::path& path, const Request& reques
 
 // ── the design's addresses ──
 
-struct Address {
-    std::string stem;
-    std::vector<std::string> inside;  // "bones", "upper"; "clips", "wave", "bones", "0"
-};
-Address split(std::string_view address) {
-    Address out;
-    for (const auto part : std::views::split(address, '/')) {
-        const std::string_view word(part.begin(), part.end());
-        if (out.stem.empty() && out.inside.empty()) out.stem = word;
-        else out.inside.emplace_back(word);
-    }
-    return out;
-}
-std::optional<std::size_t> number_of(std::string_view word) {
-    std::size_t value = 0;
-    const auto [end, error] = std::from_chars(word.data(), word.data() + word.size(), value);
-    if (word.empty() || error != std::errc{} || end != word.data() + word.size()) return std::nullopt;
-    return value;
-}
-
 constexpr std::array<std::string_view, 7> sections{"bones", "slots", "skins", "ik", "transforms", "paths", "clips"};
 constexpr std::array<std::string_view, 4> track_lists{"bones", "slots", "deforms", "ik"};
 std::string_view item_kind(std::string_view section) {
@@ -249,12 +227,12 @@ std::expected<Located, std::string> locate(const Node& root, const std::string& 
     pointer += std::format("/{}", found - items.begin());
     if (inside.size() == 2) return Located{pointer, std::string(item_kind(section)), {}};
     if (section == "skins" && inside.size() == 3) {
-        const auto index = number_of(inside[2]);
+        const auto index = documents::index_of(inside[2]);
         if (!index || *index >= (*found)["attachments"].size()) return std::unexpected(std::format("skin `{}` has no attachment `{}` (by its index)", inside[1], inside[2]));
         return Located{std::format("{}/attachments/{}", pointer, *index), "attachment", {}};
     }
     if (section == "clips" && inside.size() == 4 && std::ranges::contains(track_lists, inside[2])) {
-        const auto index = number_of(inside[3]);
+        const auto index = documents::index_of(inside[3]);
         if (!index || *index >= (*found)[inside[2]].size()) return std::unexpected(std::format("clip `{}` has no {} track `{}` (by its index)", inside[1], inside[2], inside[3]));
         return Located{std::format("{}/{}/{}", pointer, inside[2], *index), "track", inside[2]};
     }
@@ -269,16 +247,6 @@ std::optional<std::string> inside_of(const Located& located) {
     return std::nullopt;
 }
 
-std::string set_request(std::string_view node, std::string_view property) {
-    return std::format(R"({{"op":"rig.set","node":{},"property":{},"value":{{"$value":{{}}}}}})", agent::json_text(node), agent::json_text(property));
-}
-DesignProperty property_of(std::string_view node, std::string_view name, ValueType type, const Node& value, bool optional = false, std::string values = {}) {
-    DesignProperty out{.name = std::string(name), .type = type, .value = value ? value.dump() : std::string("null"), .values = std::move(values)};
-    out.optional = optional;
-    if (type == ValueType::duration) out.unit = "s", out.minimum = 0.0;
-    out.write = set_request(node, name);
-    return out;
-}
 DesignProperty ranged(DesignProperty property, std::optional<double> minimum, std::optional<double> maximum, std::string unit = {}) {
     property.minimum = minimum;
     property.maximum = maximum;
@@ -340,20 +308,20 @@ void grow(Frame& frame, bool& any, std::span<const flat::Draw> items, const flat
 // `rig.paint`: a bone's weight brushed on a mesh attachment's vertices at the setup pose (flat::painted), written as one
 // `rig.set` of the mesh's vertices, so it is one change of the rig's history and its undo the vertices before.
 namespace {
-void paint(const std::filesystem::path& directory_, const edit::JsonSubject& rigs, const Request& request, Answer& answer) {
+void paint(const documents::Files& rigs, const Request& request, Answer& answer) {
     const auto node = request["node"].text();
     const auto bone_name = request["bone"].text();
     const auto at = request["at"].items();
     if (!node || !bone_name || at.size() != 2 || !at[0].number() || !at[1].number())
         return wrong(answer, "`rig.paint` names the mesh attachment (`node`, as `tree` gives it), the `bone` and where the brush is (`at`: [x, y] in the world at setup)");
-    if (directory_.empty()) return wrong(answer, "`rig.paint` paints a designed subject's attachment: serve a directory of rigs");
-    const Address split_address = split(*node);
-    const std::string file = split_address.stem + std::string(suffix);
-    auto text = os::fs::read(directory_ / os::fs::from_utf8(file));
-    if (!text) return answer.fail(openas::error_code::not_found, std::format("no rig `{}` here (ask `tree`)", split_address.stem));
+    if (rigs.directory.empty()) return wrong(answer, "`rig.paint` paints a designed subject's attachment: serve a directory of rigs");
+    const documents::Address place = documents::split(*node);
+    const std::string file = place.stem + std::string(suffix);
+    auto text = os::fs::read(rigs.path(file));
+    if (!text) return answer.fail(openas::error_code::not_found, std::format("no rig `{}` here (ask `tree`)", place.stem));
     auto parsed = mlibs::json::Document::parse(*text, file);
     if (!parsed) return answer.fail(openas::error_code::failed, parsed.error().text());
-    const auto located = locate(parsed->root(), split_address.stem, split_address.inside);
+    const auto located = locate(parsed->root(), place.stem, place.inside);
     if (!located) return answer.fail(openas::error_code::not_found, located.error());
     if (located->kind != "attachment") return wrong(answer, std::format("`{}` is no attachment: paint a skin's mesh (`<rig>/skins/<skin>/<index>`)", *node));
     // Which skin and attachment the pointer names: /rig/skins/S/attachments/A.
@@ -405,95 +373,40 @@ void paint(const std::filesystem::path& directory_, const edit::JsonSubject& rig
                                                     agent::json_text(located->pointer + "/mesh/vertices"), value));
     if (!written) return answer.fail(openas::error_code::failed, written.error());
     written->actor = request.actor;
-    edit::change(rigs, "rig.set", *written, answer);
+    rigs.change("rig.set", *written, answer);
 }
 }  // namespace
 
-std::filesystem::path Rigs::file_of(std::string_view given) const {
-    std::filesystem::path file = os::fs::from_utf8(given);
-    if (!directory_.empty() && file.is_relative()) file = directory_ / file;
-    return file;
-}
+Rigs::Rigs(std::filesystem::path directory)
+    : files_{.name = "rig",
+             .suffix = suffix,
+             .directory = std::move(directory),
+             .locate = [](const Node& root, const std::string& stem, std::span<const std::string> inside) -> std::expected<documents::Located, std::string> {
+                 auto located = locate(root, stem, inside);
+                 if (!located) return std::unexpected(located.error());
+                 return documents::Located{.pointer = located->pointer, .inside = inside_of(*located)};
+             },
+             .refused = [](std::string_view text, std::string_view file) -> std::optional<std::string> {
+                 if (auto checked = skeleton::rig::read(text, file); !checked) return checked.error().text();
+                 return std::nullopt;
+             }} {}
 
 void Rigs::operate(std::string_view operation, const Request& request, Answer& answer) {
-    if (operation == "rig.set" || operation == "rig.insert" || operation == "rig.remove" || operation == "rig.move" || operation == "rig.paint") {
-        const edit::JsonSubject rigs{
-            .name = "rig",
-            .suffix = suffix,
-            .directory = directory_,
-            .locate = [](const Node& root, const std::string& stem, std::span<const std::string> inside) -> std::expected<edit::Located, std::string> {
-                auto located = locate(root, stem, inside);
-                if (!located) return std::unexpected(located.error());
-                return edit::Located{.pointer = located->pointer, .inside = inside_of(*located)};
-            },
-            .refused = [](std::string_view text, std::string_view file) -> std::optional<std::string> {
-                if (auto checked = skeleton::rig::read(text, file); !checked) return checked.error().text();
-                return std::nullopt;
-            }};
-        if (operation == "rig.paint") return paint(directory_, rigs, request, answer);
-        return edit::change(rigs, operation, request, answer);
-    }
+    if (std::ranges::contains(std::array<std::string_view, 5>{"rig.set", "rig.insert", "rig.remove", "rig.move", "rig.edit"}, operation)) return files_.change(operation, request, answer);
+    if (operation == "rig.paint") return paint(files_, request, answer);
     const auto file = request["file"].text();
     if (!file) return wrong(answer, std::format("`{}` names its `file`: a <name>{}", operation, suffix));
-    if (operation == "rig.check") return check(answer, file_of(*file));
-    if (operation == "rig.at") return tool::at(answer, file_of(*file), request);
+    if (operation == "rig.check") return check(answer, files_.path(*file));
+    if (operation == "rig.at") return tool::at(answer, files_.path(*file), request);
     answer.fail(openas::error_code::not_found, std::format("`{}` is not one of the rig's operations", operation));
-}
-
-std::uint64_t Rigs::state_hash() const {
-    if (directory_.empty()) return 0;
-    mlibs::hash::Fnv1a hash;
-    for (const auto& [name, text] : const_cast<Rigs*>(this)->texts()) hash.str(name).str(text);
-    return hash.value();
-}
-
-std::map<std::string, std::string> Rigs::texts() {
-    std::map<std::string, std::string> out;
-    std::error_code error;
-    for (const auto& entry : std::filesystem::directory_iterator(directory_, error)) {
-        const std::string name = utf8(entry.path());
-        if (!entry.is_regular_file() || !name.ends_with(suffix)) continue;
-        if (auto text = os::fs::read(entry.path())) out.emplace(name, std::move(*text));
-    }
-    return out;
-}
-
-std::expected<std::string, std::string> Rigs::apply(const std::map<std::string, std::string>& texts, Reason) {
-    // Each read first: nothing is written unless all do.
-    for (const auto& [name, text] : texts) {
-        if (!name.ends_with(suffix) || name.contains('/') || name.contains('\\')) return std::unexpected(std::format("{} is not a rig of this directory (<name>{})", name, suffix));
-        if (auto read_rig = skeleton::rig::read(text, name); !read_rig) return std::unexpected(std::format("{} does not read: {}", name, read_rig.error().text()));
-    }
-    Json changed = Json::array(), removed = Json::array();
-    for (const auto& [name, text] : this->texts())
-        if (!texts.contains(name)) {
-            std::error_code error;
-            std::filesystem::remove(directory_ / os::fs::from_utf8(name), error);
-            removed.push_back(name);
-        }
-    for (const auto& [name, text] : texts) {
-        const auto file = directory_ / os::fs::from_utf8(name);
-        if (os::fs::read(file).value_or("") == text) continue;
-        if (!os::fs::write_atomic(file, text)) return std::unexpected(std::format("{} not written", name));
-        changed.push_back(name);
-    }
-    return Json{{"changed", changed}, {"removed", removed}}.dump();
-}
-
-std::string Rigs::state() { return std::format("{:016x}", state_hash()); }
-
-std::optional<agent::Design::Place> Rigs::place_of(const Request& request) const {
-    const auto node = request["node"].text();
-    if (!node || request.op == "rig.insert") return std::nullopt;
-    return Place{.address = *node, .property = request["property"].text().value_or("")};
 }
 
 std::expected<std::vector<DesignNode>, std::string> Rigs::children(std::string_view address) {
     std::vector<DesignNode> out;
     if (address.empty()) {
         for (const auto& [name, text] : texts()) {
-            auto document = mlibs::json::Document::parse(text, name);
-            const std::string stem = stem_of(name);
+            const auto document = files_.read(text, name);
+            const std::string stem = name.substr(0, name.size() - suffix.size());
             std::string label = stem;
             if (!document) label += " (does not read)";
             else label += std::format(" ({} bones, {} clips)", document->root()["rig"]["bones"].size(), document->root()["rig"]["clips"].size());
@@ -501,13 +414,11 @@ std::expected<std::vector<DesignNode>, std::string> Rigs::children(std::string_v
         }
         return out;
     }
-    const Address split_address = split(address);
-    auto text = os::fs::read(directory_ / os::fs::from_utf8(split_address.stem + std::string(suffix)));
-    if (!text) return std::unexpected(std::format("no rig `{}` here (ask `tree`)", split_address.stem));
-    auto document = mlibs::json::Document::parse(*text, split_address.stem);
-    if (!document) return std::unexpected(document.error().text());
+    const documents::Address place = documents::split(address);
+    const auto document = files_.open(place.stem);
+    if (!document) return std::unexpected(document.error());
     const Node root = document->root();
-    const auto located = locate(root, split_address.stem, split_address.inside);
+    const auto located = locate(root, place.stem, place.inside);
     if (!located) return std::unexpected(located.error());
     const std::string base(address);
     const Node node = root.at(located->pointer);
@@ -586,28 +497,26 @@ std::vector<agent::NodeKind> Rigs::kinds() const {
 }
 
 std::expected<std::vector<DesignProperty>, std::string> Rigs::properties(std::string_view address) {
-    const Address split_address = split(address);
-    auto text = os::fs::read(directory_ / os::fs::from_utf8(split_address.stem + std::string(suffix)));
-    if (!text) return std::unexpected(std::format("no rig `{}` here (ask `tree`)", split_address.stem));
-    auto document = mlibs::json::Document::parse(*text, split_address.stem);
-    if (!document) return std::unexpected(document.error().text());
+    const documents::Address place = documents::split(address);
+    const auto document = files_.open(place.stem);
+    if (!document) return std::unexpected(document.error());
     const Node root = document->root();
-    const auto located = locate(root, split_address.stem, split_address.inside);
+    const auto located = locate(root, place.stem, place.inside);
     if (!located) return std::unexpected(located.error());
     const Node node = root.at(located->pointer);
     const Node rig = root["rig"];
     std::vector<DesignProperty> out;
     const auto add = [&](std::string_view name, ValueType type, bool optional = true, std::string values = {}) {
-        out.push_back(property_of(address, name, type, node.at(std::format("/{}", name)), optional, std::move(values)));
+        out.push_back(files_.property(address, name, type, node.at(std::format("/{}", name)), optional, std::move(values)));
     };
     const std::string kind = located->kind;
     if (kind == "bone") {
         add("name", ValueType::text, false);
         add("parent", ValueType::reference, true, "bone");
-        out.push_back(ranged(property_of(address, "length", ValueType::number, node["length"], true), 0.0, std::nullopt));
+        out.push_back(ranged(files_.property(address, "length", ValueType::number, node["length"], true), 0.0, std::nullopt));
         add("x", ValueType::number);
         add("y", ValueType::number);
-        out.push_back(ranged(property_of(address, "rotation", ValueType::number, node["rotation"], true), std::nullopt, std::nullopt, "deg"));
+        out.push_back(ranged(files_.property(address, "rotation", ValueType::number, node["rotation"], true), std::nullopt, std::nullopt, "deg"));
         add("scale", ValueType::vector);
         add("shear", ValueType::vector);
         add("inherit", ValueType::choice, true, "normal only_translation no_rotation_or_reflection no_scale no_scale_or_reflection");
@@ -638,10 +547,10 @@ std::expected<std::vector<DesignProperty>, std::string> Rigs::properties(std::st
             add("region/path", ValueType::text);
             add("region/x", ValueType::number);
             add("region/y", ValueType::number);
-            out.push_back(ranged(property_of(address, "region/rotation", ValueType::number, node["region"]["rotation"], true), std::nullopt, std::nullopt, "deg"));
+            out.push_back(ranged(files_.property(address, "region/rotation", ValueType::number, node["region"]["rotation"], true), std::nullopt, std::nullopt, "deg"));
             add("region/scale", ValueType::vector);
-            out.push_back(ranged(property_of(address, "region/width", ValueType::number, node["region"]["width"], false), 0.0, std::nullopt, "px"));
-            out.push_back(ranged(property_of(address, "region/height", ValueType::number, node["region"]["height"], false), 0.0, std::nullopt, "px"));
+            out.push_back(ranged(files_.property(address, "region/width", ValueType::number, node["region"]["width"], false), 0.0, std::nullopt, "px"));
+            out.push_back(ranged(files_.property(address, "region/height", ValueType::number, node["region"]["height"], false), 0.0, std::nullopt, "px"));
             add("region/colour", ValueType::vector);
         } else if (form == "mesh") {
             add("mesh/path", ValueType::text);
@@ -658,8 +567,8 @@ std::expected<std::vector<DesignProperty>, std::string> Rigs::properties(std::st
         add("name", ValueType::text, false);
         add("bones", ValueType::list, false, "reference");
         add("target", ValueType::reference, false, "bone");
-        out.push_back(ranged(property_of(address, "mix", ValueType::number, node["mix"], true), 0.0, 1.0));
-        out.push_back(ranged(property_of(address, "bend", ValueType::integer, node["bend"], true), -1.0, 1.0));
+        out.push_back(ranged(files_.property(address, "mix", ValueType::number, node["mix"], true), 0.0, 1.0));
+        out.push_back(ranged(files_.property(address, "bend", ValueType::integer, node["bend"], true), -1.0, 1.0));
         add("stretch", ValueType::boolean);
         add("compress", ValueType::boolean);
         add("order", ValueType::integer);
@@ -669,8 +578,8 @@ std::expected<std::vector<DesignProperty>, std::string> Rigs::properties(std::st
         add("bones", ValueType::list, false, "reference");
         add("target", ValueType::reference, false, "bone");
         for (const std::string_view mix : {"mix_rotate", "mix_x", "mix_y", "mix_scale_x", "mix_scale_y"})
-            out.push_back(ranged(property_of(address, mix, ValueType::number, node[mix], true), 0.0, 1.0));
-        out.push_back(ranged(property_of(address, "offset_rotation", ValueType::number, node["offset_rotation"], true), std::nullopt, std::nullopt, "deg"));
+            out.push_back(ranged(files_.property(address, mix, ValueType::number, node[mix], true), 0.0, 1.0));
+        out.push_back(ranged(files_.property(address, "offset_rotation", ValueType::number, node["offset_rotation"], true), std::nullopt, std::nullopt, "deg"));
         add("offset", ValueType::vector);
         add("offset_scale", ValueType::vector);
         add("order", ValueType::integer);
@@ -683,8 +592,8 @@ std::expected<std::vector<DesignProperty>, std::string> Rigs::properties(std::st
         add("curve", ValueType::boolean);
         add("position", ValueType::number);
         add("spacing", ValueType::number);
-        for (const std::string_view mix : {"mix_rotate", "mix_x", "mix_y"}) out.push_back(ranged(property_of(address, mix, ValueType::number, node[mix], true), 0.0, 1.0));
-        out.push_back(ranged(property_of(address, "offset_rotation", ValueType::number, node["offset_rotation"], true), std::nullopt, std::nullopt, "deg"));
+        for (const std::string_view mix : {"mix_rotate", "mix_x", "mix_y"}) out.push_back(ranged(files_.property(address, mix, ValueType::number, node[mix], true), 0.0, 1.0));
+        out.push_back(ranged(files_.property(address, "offset_rotation", ValueType::number, node["offset_rotation"], true), std::nullopt, std::nullopt, "deg"));
         add("order", ValueType::integer);
         add("doc", ValueType::text);
     } else if (kind == "clip") {
@@ -715,23 +624,23 @@ std::expected<std::vector<DesignProperty>, std::string> Rigs::properties(std::st
 
 std::expected<agent::DesignTime, std::string> Rigs::time(std::string_view at) {
     if (at.empty()) return std::unexpected(std::string("a directory's rigs each have their clips' time: `at` names a rig or a clip (ask `tree`)"));
-    const Address split_address = split(at);
-    auto opened = open(directory_ / os::fs::from_utf8(split_address.stem + std::string(suffix)));
+    const documents::Address place = documents::split(at);
+    auto opened = open(files_.path(place.stem + std::string(suffix)));
     if (!opened) return std::unexpected(opened.error());
-    auto document = mlibs::json::Document::parse(opened->text, split_address.stem);
+    auto document = mlibs::json::Document::parse(opened->text, place.stem);
     const Node clips = document->root()["rig"]["clips"];
     // A rig: its clips side by side, each its span.
-    if (split_address.inside.size() < 2 || split_address.inside[0] != "clips") {
+    if (place.inside.size() < 2 || place.inside[0] != "clips") {
         agent::DesignTime out{.duration = 0, .rate = 60, .markers = {}, .spans = {}};
         for (const flat::Clip& clip : opened->rig.clips) {
-            const std::string address = std::format("{}/clips/{}", split_address.stem, clip.name);
+            const std::string address = std::format("{}/clips/{}", place.stem, clip.name);
             out.duration = std::max(out.duration, static_cast<double>(clip.duration));
-            out.spans.push_back({.address = address, .label = clip.name, .start = 0, .end = clip.duration, .write = set_request(address, "duration")});
+            out.spans.push_back({.address = address, .label = clip.name, .start = 0, .end = clip.duration, .write = files_.property(address, "duration", ValueType::duration, {}).write});
         }
         return out;
     }
-    const flat::Clip* clip = opened->rig.clip(split_address.inside[1]);
-    if (!clip) return std::unexpected(std::format("`{}` has no clip `{}`", split_address.stem, split_address.inside[1]));
+    const flat::Clip* clip = opened->rig.clip(place.inside[1]);
+    if (!clip) return std::unexpected(std::format("`{}` has no clip `{}`", place.stem, place.inside[1]));
     const auto written_clips = clips.items();
     const Node written = *std::ranges::find_if(written_clips, [&](const Node& one) { return one["name"].text() == clip->name; });
     agent::DesignTime out{.duration = clip->duration, .rate = 60, .markers = {}, .spans = {}};
@@ -741,7 +650,7 @@ std::expected<agent::DesignTime, std::string> Rigs::time(std::string_view at) {
             const std::vector<double> times = key_times(tracks[index]);
             if (times.empty()) continue;
             const std::string label = track_label(tracks[index], list);
-            out.spans.push_back({.address = std::format("{}/clips/{}/{}/{}", split_address.stem, clip->name, list, index), .label = label, .start = times.front(), .end = times.back(), .write = {}});
+            out.spans.push_back({.address = std::format("{}/clips/{}/{}/{}", place.stem, clip->name, list, index), .label = label, .start = times.front(), .end = times.back(), .write = {}});
             for (const double time : times) out.markers.push_back({.name = std::format("{} @ {} s", label, rounded(time)), .time = time});
         }
     }
@@ -766,11 +675,11 @@ struct Drawn {
 std::expected<Drawn, std::string> draw(const std::filesystem::path& directory, std::string_view of, double time, double scale_asked, bool objects) {
     if (of.empty()) return std::unexpected(std::string("a directory draws a rig at a time: `at` names a rig or one of its clips (ask `tree`)"));
     if (!(scale_asked > 0) || scale_asked > 16) return std::unexpected(std::string("`scale` is pixels a unit, more than 0 and at most 16"));
-    const Address split_address = split(of);
-    auto opened = open(directory / os::fs::from_utf8(split_address.stem + std::string(suffix)));
+    const documents::Address drawn_node = documents::split(of);
+    auto opened = open(directory / os::fs::from_utf8(drawn_node.stem + std::string(suffix)));
     if (!opened) return std::unexpected(opened.error());
     std::optional<std::string_view> clip;
-    if (split_address.inside.size() >= 2 && split_address.inside[0] == "clips") clip = split_address.inside[1];
+    if (drawn_node.inside.size() >= 2 && drawn_node.inside[0] == "clips") clip = drawn_node.inside[1];
     const skeleton::rig::Document& rig = opened->rig;
     auto pose = pose_of(rig, clip, time);
     if (!pose) return std::unexpected(pose.error());
@@ -826,10 +735,10 @@ std::expected<Drawn, std::string> draw(const std::filesystem::path& directory, s
         std::vector<std::string> addresses;
         for (std::size_t index = 0; index < skin.entries.size(); ++index)
             if (skin.entries[index].slot == item.slot && skin.entries[index].name == name)
-                addresses.push_back(std::format("{}/skins/{}/{}", split_address.stem, skin.name, index));
+                addresses.push_back(std::format("{}/skins/{}/{}", drawn_node.stem, skin.name, index));
         const flat::Slot& slot = definition.slots[item.slot];
-        addresses.push_back(std::format("{}/slots/{}", split_address.stem, slot.name));
-        addresses.push_back(std::format("{}/bones/{}", split_address.stem, definition.bones[slot.bone].name));
+        addresses.push_back(std::format("{}/slots/{}", drawn_node.stem, slot.name));
+        addresses.push_back(std::format("{}/bones/{}", drawn_node.stem, definition.bones[slot.bone].name));
         out.nodes.push_back(std::move(addresses));
         return static_cast<std::uint32_t>(out.nodes.size());
     };
@@ -876,7 +785,7 @@ std::expected<Drawn, std::string> draw(const std::filesystem::path& directory, s
 
 std::expected<agent::Picture, std::string> Rigs::preview(const agent::PreviewAsk& ask) {
     if (!ask.asset.empty()) return std::unexpected(std::format("the rigs draw a rig, not the asset `{}` (its picture is the subject `asset`'s)", ask.asset));
-    auto drawn = draw(directory_, ask.at, ask.time, ask.scale, false);
+    auto drawn = draw(files_.directory, ask.at, ask.time, ask.scale, false);
     if (!drawn) return std::unexpected(drawn.error());
     const auto& surface = drawn->surface;
     agent::Picture picture{.format = std::string(agent::rgba8), .width = static_cast<std::uint32_t>(surface.width()), .height = static_cast<std::uint32_t>(surface.height()), .bytes = {}};
@@ -886,7 +795,7 @@ std::expected<agent::Picture, std::string> Rigs::preview(const agent::PreviewAsk
 }
 
 std::expected<std::vector<std::string>, std::string> Rigs::at(std::string_view of, double x, double y, double time) {
-    auto drawn = draw(directory_, of, time, 1, true);
+    auto drawn = draw(files_.directory, of, time, 1, true);
     if (!drawn) return std::unexpected(drawn.error());
     const int width = drawn->surface.width(), height = drawn->surface.height();
     const auto pixel_x = static_cast<int>(std::floor(x)), pixel_y = static_cast<int>(std::floor(y));

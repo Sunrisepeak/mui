@@ -427,3 +427,50 @@ namespace mlibs::geom {
   };
   std::size_t nearest_by_search(std::span<const double> points, std::size_t dimensions, std::span<const double> query, std::span<Neighbour> out);
 }
+== mlibs.geom.outline
+export import mlibs.geom;
+namespace mlibs::geom {
+  enum class Combine2D : std::uint8_t { unite, subtract, intersect, exclude, };
+  struct OutlineOptions {
+    float tolerance = 1.0f / 64;
+    double grid = 1.0 / 4096;
+  };
+  struct Origin {
+    enum class Source : std::uint8_t { first, second, crossing };
+    Source source = Source::first;
+    std::size_t verb = 0;
+    double t = 0;
+    std::array<std::size_t, 4> ends{…};
+  };
+  struct Combined {
+    PathData path;
+    std::vector<Origin> origins;
+    std::vector<Origin> ends;
+    std::vector<std::size_t> contour_starts;
+    std::vector<std::size_t> contour_closes;
+    double grid = 0;
+  };
+  [[nodiscard]] std::expected<Combined, std::string> combine(PathView first, PathView second, Combine2D how, FillRule rule = FillRule::nonzero, OutlineOptions options = {…});
+  enum class Join : std::uint8_t { miter, round, bevel, square };
+  enum class Ends : std::uint8_t { closed, joined, butt, square, round, };
+  struct OffsetOptions {
+    Join join = Join::miter;
+    Ends ends = Ends::closed;
+    double miter_limit = 4;
+    OutlineOptions outline{…};
+  };
+  [[nodiscard]] std::expected<Combined, std::string> offset(PathView outline, double distance, OffsetOptions options = {…});
+  struct Piece {
+    bool traced = true;
+    Origin::Source source = Origin::Source::first;
+    std::size_t verb = 0;
+    double from = 0, to = 1;
+  };
+  struct Restored {
+    PathData path;
+    std::vector<Piece> pieces;
+  };
+  [[nodiscard]] Restored restore_curves(const Combined& combined, PathView first, PathView second);
+  [[nodiscard]] std::expected<Restored, std::string> combine_curves(PathView first, PathView second, Combine2D how, FillRule rule = FillRule::nonzero, OutlineOptions options = {…});
+  [[nodiscard]] double enclosed_area(PathView outline, FillRule rule = FillRule::nonzero, float tolerance = 1.0f / 64);
+}

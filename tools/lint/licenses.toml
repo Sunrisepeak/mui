@@ -13,6 +13,7 @@
 "compat.freetype" = ["FreeType"]
 "compat.glx-headers" = ["MIT"]
 "compat.box2d" = ["MIT"]
+"compat.clipper2" = ["BSL-1.0"]
 "compat.giflib" = ["MIT"]
 "compat.harfbuzz" = ["MIT"]
 "compat.libpng" = ["libpng"]

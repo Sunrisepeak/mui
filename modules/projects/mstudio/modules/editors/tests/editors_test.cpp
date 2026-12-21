@@ -13,6 +13,7 @@ import mlibs.json;
 import mlibs.testing;
 import mlibs.image;
 import mcpplibs.os;
+import mlibs.crypto;
 import mstudio.assets;
 import omui.agent;
 import omui.ui.base;
@@ -315,6 +316,105 @@ static UTest cases{"mstudio.editors", [] {
         expect(!answered.contains("\"exitCode\":0")) << answered;
         desk.headless.settle();
         expect(desk.studio->policy.peek() == "agents: observe") << desk.studio->policy.peek();
+    };
+
+    test("shared with other machines (CO1): an invitation joins, a participant edits and is seen here with its link; each takes back its own; through a relay alike") = [] {
+        namespace remote = meng::agent::remote;
+        namespace crypto = mlibs::crypto;
+        Desk desk;
+        mstudio::Governance rule{.access = std::make_shared<meng::agent::control::Access>(meng::agent::control::policy_of(meng::agent::control::Level::edit, std::vector<std::string>{})),
+                                 .levels = std::make_shared<meng::agent::control::Levels>(),
+                                 .approvals = std::make_shared<agent::Approvals>(),
+                                 .claims = std::make_shared<agent::Claims>(),
+                                 .facts = std::make_shared<agent::Facts>(),
+                                 .changes = std::make_shared<agent::Changes>(),
+                                 .clock = [] { return 0.0; }};
+        expect(!editors::authority_for(*desk.studio, {}).has_value()) << "nothing governed: not shared";
+        desk.workbench.govern(rule);
+        desk.studio->share(rule);
+        const crypto::SigningKey ben = crypto::SigningKey::generate();
+        auto authority = editors::authority_for(*desk.studio, {.admit = [&](const crypto::PublicKey& key) -> std::expected<remote::Participant, std::string> {
+                                                                   if (key != ben.public_key()) return std::unexpected(std::string("an unknown key"));
+                                                                   return remote::Participant{.actor = {openas::Kind::agent, "ben", {}}, .restrictions = {}};
+                                                               }});
+        expect(fatal(authority.has_value())) << (authority ? "" : authority.error());
+        remote::Authority& host = **authority;
+        // What a participant asks is served at the owner's safe point (the window's frame; here, this loop).
+        const auto polled = [&host](const std::function<void()>& work) {
+            std::atomic<bool> done{false};
+            std::jthread working([&] {
+                work();
+                done = true;
+            });
+            while (!done) {
+                (void)host.poll();
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+        };
+        const auto ask_from = [&polled](agent::Session& session, std::string_view line) {
+            std::string said;
+            polled([&] { session.request(line, [&](std::string_view record) { said += record; }); });
+            return said;
+        };
+        // The person invites from the panel; an invitation for whoever holds its code, as the authority signs it.
+        expect(desk.studio->ask(R"({"op":"workbench.area.switch","area":"outline","editor":"participants"})").done);
+        desk.headless.settle();
+        auto& runtime = desk.headless.runtime();
+        expect(runtime.perform(desk.node("participants.outline.grant.who"), "set_value", omui::Value{}.set("value", std::string("agent:ada"))));
+        expect(runtime.perform(desk.node("participants.outline.grant.operations"), "set_value", omui::Value{}.set("value", std::string("poster.*,workbench.*,undo"))));
+        expect(runtime.perform(desk.node("participants.outline.grant.invite"), "activate", {}));
+        desk.headless.settle();
+        expect(runtime.valid(desk.node("participants.outline.grant.said"))) << "the invitation and its code said";
+        const auto invited = desk.studio->ask(R"({"op":"authority.invite","grant":"agent:ada=reversible@poster.*,workbench.*,undo"})");
+        expect(fatal(invited.done)) << invited.text;
+        const auto answer = *mlibs::json::Document::parse(invited.data, "answer");
+        auto invitation = remote::read_invitation(answer.root()["invitation"].dump());
+        expect(fatal(invitation.has_value()));
+        const crypto::SigningKey ada = crypto::SigningKey::generate();
+        auto joined = remote::RemoteSession::join(*invitation, ada, answer.root()["code"].text().value_or(""));
+        expect(fatal(joined.has_value())) << (joined ? "" : joined.error());
+        remote::RemoteSession& session = **joined;
+        expect(openas::short_form(session.actor()) == "agent:ada");
+        // Ada selects and edits from her machine: her place and the change are the workbench's, the fact sealed by her key.
+        expect(ask_from(session, R"({"op":"workbench.selection.set","addresses":["sky/sun"]})").contains("\"exitCode\":0"));
+        const std::string set = ask_from(session, R"({"op":"poster.set","at":"sky/sun","property":"x","value":40})");
+        expect(set.contains("\"exitCode\":0")) << set;
+        const auto present = desk.studio->ask(R"({"op":"workbench.participants"})");
+        expect(present.data.contains("agent:ada")) << present.data;
+        desk.studio->refresh();
+        desk.headless.settle();
+        expect(runtime.valid(desk.node("participants.outline.shared.agent_ada"))) << "seen here with her link";
+        const auto facts = rule.facts->read({.since = 0, .subject = "poster", .failed = false, .limit = 10, .actor = "agent:ada"});
+        expect(fatal(!facts.empty()));
+        expect(remote::verify(facts.back()).has_value()) << "her change keeps her signature";
+        // The person changes another property; each takes back their own.
+        expect(desk.studio->ask(R"({"op":"poster.set","at":"sky/sun","property":"fill","value":"#3366ff"})").done);
+        expect(ask_from(session, R"({"op":"undo"})").contains("\"exitCode\":0"));
+        const auto props = desk.studio->ask(R"({"op":"props","subject":"poster","at":"sky/sun"})").data;
+        expect(props.contains("#3366ff")) << "the person's change stays: " << props;
+        // The head she keeps checks against the authority's after more was recorded.
+        std::expected<remote::SignedHead, std::string> kept = std::unexpected(std::string("not checked"));
+        polled([&] { kept = session.check(); });
+        expect(fatal(kept.has_value())) << (kept ? "" : kept.error());
+        (void)desk.studio->ask(R"({"op":"poster.set","at":"sky/sun","property":"x","value":12})");
+        std::expected<remote::SignedHead, std::string> again = std::unexpected(std::string("not checked"));
+        polled([&] { again = session.check(*kept); });
+        expect(again.has_value() && again->head.count > kept->head.count) << (again ? "" : again.error());
+        // Ben, admitted by his key, through a relay that carries ciphertext alone.
+        std::vector<std::string> carried;
+        std::mutex guard;
+        auto relay = remote::Relay::start({.to = host.local(), .seen = [&](std::string_view message) {
+                                               std::scoped_lock lock(guard);
+                                               carried.emplace_back(message);
+                                           }});
+        expect(fatal(relay.has_value()));
+        auto through = remote::RemoteSession::connect((*relay)->local(), "/agent", ben, host.public_key());
+        expect(fatal(through.has_value())) << (through ? "" : through.error());
+        const std::string who = ask_from(**through, R"({"op":"workbench.participants"})");
+        expect(who.contains("agent:ada") && who.contains("\"exitCode\":0")) << who;
+        std::scoped_lock lock(guard);
+        expect(!carried.empty());
+        for (const std::string& message : carried) expect(!message.contains("workbench.participants") && !message.contains("agent:ada")) << "a message in clear";
     };
 
     test("who else is where (O2): another's selection and claim marked by address on the outline's rows and above the preview, said in the tree") = [] {

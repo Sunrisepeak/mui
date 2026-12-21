@@ -30,6 +30,7 @@ struct Studio::Impl {
     };
     std::vector<Origin> origins;
     std::vector<meng::agent::Subject*> domains;  // the origins' subjects now (rebuild)
+    std::vector<meng::agent::Subject*> beside;   // held beside them (add_subject): a shared workbench's authority
     openas::Actor person;
     std::unique_ptr<meng::agent::SubjectSession> session;
     bool stale = false;  // the domains changed since the session was made: made again before its next request
@@ -107,6 +108,7 @@ struct Studio::Impl {
     void make_session() {
         std::vector<meng::agent::Subject*> subjects{workbench};
         std::ranges::copy(domains, std::back_inserter(subjects));
+        std::ranges::copy(beside, std::back_inserter(subjects));
         const Governance rule = governance.value_or(Governance{});
         session = std::make_unique<meng::agent::SubjectSession>(std::move(subjects), meng::agent::SessionOptions{.access = rule.access,
                                                                                                                  .actor = person,
@@ -136,6 +138,7 @@ struct Studio::Impl {
     [[nodiscard]] bool changes(std::string_view operation) const {
         std::vector<meng::agent::Subject*> subjects{workbench};
         std::ranges::copy(domains, std::back_inserter(subjects));
+        std::ranges::copy(beside, std::back_inserter(subjects));
         for (meng::agent::Subject* subject : subjects)
             for (const auto& entry : subject->operations())
                 if (entry.operation.name == operation) return entry.operation.effect != openas::Effect::read;
@@ -178,6 +181,21 @@ std::vector<meng::agent::Subject*> Studio::subjects() const {
     std::vector<meng::agent::Subject*> out{impl_->workbench};
     std::ranges::copy(impl_->domains, std::back_inserter(out));
     return out;
+}
+
+void Studio::add_subject(meng::agent::Subject* subject) {
+    if (!subject || std::ranges::contains(impl_->beside, subject)) return;
+    impl_->beside.push_back(subject);
+    impl_->stale = true;
+    impl_->serve_subjects(subjects());
+    refresh();
+}
+
+void Studio::remove_subject(meng::agent::Subject* subject) {
+    if (std::erase(impl_->beside, subject) == 0) return;
+    impl_->stale = true;
+    impl_->serve_subjects(subjects());
+    refresh();
 }
 
 std::string Studio::domain() const {
@@ -255,6 +273,8 @@ std::string said(const std::vector<omui::viewdoc::Diagnostic>& diagnostics, std:
 void Studio::Impl::serve_subjects(const std::vector<meng::agent::Subject*>& own) {
     if (!services) return;
     std::vector<meng::agent::Subject*> wanted = own;
+    for (meng::agent::Subject* subject : beside)
+        if (!std::ranges::contains(wanted, subject)) wanted.push_back(subject);
     for (meng::agent::Subject* subject : workbench->plugins().subjects())
         if (!std::ranges::contains(wanted, subject)) wanted.push_back(subject);
     for (meng::agent::Subject* subject : served)
@@ -574,7 +594,8 @@ void Studio::refresh(std::string_view operation) {
                 for (const auto& one : rule.access->given()) given += std::format("{}:{};", one.number, one.ran);
             if (rule.approvals)
                 for (const auto& one : rule.approvals->list({}, false)) given += std::format("a{}:{};", one.id, static_cast<int>(one.state));
-            grants.set(given.empty() ? 0 : mlibs::hash::fnv1a(given));
+            if (rule.facts) given += std::format("f{};", rule.facts->last());
+            governed.set(given.empty() ? 0 : mlibs::hash::fnv1a(given));
         }
         // Who else is where: the others' selections, then the claims held (each with what for).
         const mlibs::trace::Span others("studio.refresh.presence", "mstudio.editors");

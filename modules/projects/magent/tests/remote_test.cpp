@@ -597,6 +597,27 @@ static UTest cases{"agent.remote", loopback_listening, [] {
         expect(joined.has_value() && joined->outcome == "done" && joined->text.contains("agent:ada joined"));
     };
 
+    "through a relay (CO1): the same requests answered, the relay carrying ciphertext alone — no request, no answer in clear"_test = [] {
+        World world;
+        std::vector<std::string> carried;
+        std::mutex guard;
+        auto relay = remote::Relay::start({.at = {mcpplibs::os::net::address::loopback_v4(), 0}, .to = world.authority->local(), .target = "/agent",
+                                           .seen = [&](std::string_view message) {
+                                               std::scoped_lock lock(guard);
+                                               carried.emplace_back(message);
+                                           },
+                                           .wait = std::chrono::milliseconds(5000)});
+        expect(fatal(relay.has_value())) << (relay ? "" : relay.error());
+        auto session = world.connected(world.ada, (*relay)->local());
+        expect(openas::short_form(session->actor()) == "agent:ada") << "the authority's key checked through the relay";
+        const Said added = asked(*world.authority, *session, R"({"op":"tally.add","by":41})");
+        expect(added.done() && added.all().contains("\"count\":41") && world.tally.count == 41) << added.all();
+        expect((*relay)->carried() >= 4u && (*relay)->connected() == 1u);
+        std::scoped_lock lock(guard);
+        for (const std::string& message : carried)
+            expect(!message.contains("tally.add") && !message.contains("\"count\"") && !message.contains("agent:ada")) << "a message in clear";
+    };
+
     "another key where the authority's was expected ends the connection; a key not admitted is refused with why"_test = [] {
         World world;
         const crypto::SigningKey stranger = crypto::SigningKey::generate();

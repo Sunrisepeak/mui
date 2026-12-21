@@ -349,7 +349,12 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
     spec.title = "Meng Studio";
     spec.size = {1280, 800};
     spec.view = [&studio] { return editors::window(studio); };
-    spec.setup = [&studio, dir](omui::Runtime& runtime) {
+    // Shared with other machines (`--share HOST:PORT`, CO1): the window is the workspace's authority, what participants
+    // ask served each frame; its address and key said on the output as it starts.
+    std::unique_ptr<meng::agent::remote::Authority> authority;
+    const std::optional<std::string> share = arguments.value("share");
+    const std::string address = arguments.value("address").value_or("");
+    spec.setup = [&studio, dir, &authority, share, address, &out, &err](omui::Runtime& runtime) {
         // The book of facts kept with the project (.mstudio/facts.jsonl): what was asked here stays on record across
         // runs, its hash chain verified and exported from the activity panel (workbench.facts.*).
         runtime.kernel_books().facts = meng::agent::Facts::kept_in(dir / ".mstudio" / "facts.jsonl");
@@ -360,6 +365,25 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
             if (mcpplibs::os::fs::utf8(entry.path().filename()).ends_with(".role.xdef.json"))
                 if (const auto text = mcpplibs::os::fs::read(entry.path()))
                     (void)studio.ask(std::format(R"({{"op":"workbench.role.define","role":{}}})", std::string(*text)));
+        if (share) {
+            auto started = share_workbench(studio, *share, address, err);
+            if (!started) {
+                err << std::format("mstudio open: not shared: {}\n", started.error());
+                return;
+            }
+            authority = std::move(*started);
+            out << std::format(R"({{"shared":{{"at":{},"authority":{}}}}})", mlibs::json::quote(authority->local().to_string()),
+                               mlibs::json::quote(authority->public_key().hex()))
+                << '\n' << std::flush;
+            // What participants asked, served at the window's safe point, about each frame (until it stops sharing).
+            auto tick = std::make_shared<std::function<void()>>();
+            *tick = [&runtime, &authority, weak = std::weak_ptr<std::function<void()>>(tick)] {
+                if (!authority) return;
+                (void)authority->poll();
+                if (const auto next = weak.lock()) runtime.ambient_after(omui::seconds(1.0 / 120.0), [next] { (*next)(); });
+            };
+            (*tick)();
+        }
     };
     // The layout's other windows (an area detached) on the desktop beside the first, followed while it runs.
     std::optional<editors::FollowedWindows> followed;
@@ -367,7 +391,11 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
         followed.emplace(studio, editors::WindowsHost{.open = [&windows](std::string_view id, std::string_view title) { return windows.open(id, title); },
                                                       .close = [&windows](std::string_view id) { windows.close(id); }});
     };
-    spec.teardown = [&studio, &followed](omui::Runtime& runtime) {
+    spec.teardown = [&studio, &followed, &authority](omui::Runtime& runtime) {
+        if (authority) {
+            studio.remove_subject(&authority->subject());
+            authority.reset();
+        }
         followed.reset();
         editors::detach(studio, runtime);
     };

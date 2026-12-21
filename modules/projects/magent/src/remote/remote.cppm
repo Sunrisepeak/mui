@@ -258,4 +258,40 @@ private:
     std::unique_ptr<State> state_;
 };
 
+// A relay (the plan 2026-12-21's CO1; `mstudio relay`): where a participant that cannot reach the authority connects
+// instead. It forwards each message both ways as it came, unopened: the channel is Noise from the participant to the
+// authority, so the relay carries ciphertext it holds no key to — it reads no request, forges none, and is no party to
+// the handshake (the authority's key is checked by the participant through it). It is run by whoever needs it; no
+// service is operated for it.
+struct RelayOptions {
+    // Where it listens (the loopback by default; `any_v4` for other machines; port 0: the system's choice).
+    mcpplibs::os::net::endpoint at{mcpplibs::os::net::address::loopback_v4(), 0};
+    // The authority it carries to, and the target there.
+    mcpplibs::os::net::endpoint to{mcpplibs::os::net::address::loopback_v4(), 0};
+    std::string target = "/agent";
+    // Each message it carried, as it carried it (none: not told): what shows that it carries ciphertext alone.
+    std::function<void(std::string_view message)> seen;
+    std::chrono::milliseconds wait{5000};  // to reach the authority for a participant
+};
+
+class Relay {
+public:
+    [[nodiscard]] static std::expected<std::unique_ptr<Relay>, std::string> start(RelayOptions options);
+    ~Relay();
+    Relay(const Relay&) = delete;
+    Relay& operator=(const Relay&) = delete;
+    // Where it listens (the port the system chose).
+    [[nodiscard]] mcpplibs::os::net::endpoint local() const;
+    // Messages carried so far, both ways; participants carried now.
+    [[nodiscard]] std::uint64_t carried() const noexcept;
+    [[nodiscard]] std::size_t connected() const noexcept;
+    // No more participants; those carried now cut off.
+    void close();
+
+    struct State;
+    explicit Relay(std::unique_ptr<State> state);
+private:
+    std::unique_ptr<State> state_;
+};
+
 }  // namespace meng::agent::remote

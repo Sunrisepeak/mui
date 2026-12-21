@@ -17,6 +17,7 @@ import std;
 export import omui.view;
 export import mstudio;
 import meng.agent;
+export import meng.agent.remote;
 import omui.ui.base;
 import mlibs.rhi;
 import mrender.raster;
@@ -63,6 +64,10 @@ public:
     [[nodiscard]] meng::agent::SubjectSession& session() noexcept;
     // The workbench and the domains: what the application serves agents beside its interface.
     [[nodiscard]] std::vector<meng::agent::Subject*> subjects() const;
+    // A subject the person's session holds beside them, served with them (a workspace's authority when the workbench
+    // is shared: its `authority.*`); taken out again.
+    void add_subject(meng::agent::Subject* subject);
+    void remove_subject(meng::agent::Subject* subject);
     // The books an application's runtime keeps for its sessions (what was asked, what changed, who holds which
     // place) and its clock: the person's session uses them from now on, so agents read what the person did and a
     // person's gesture holds a property against their writes (`attach` gives the runtime's).
@@ -121,9 +126,9 @@ public:
     omui::Signal<std::vector<omui::PresenceMark>> presence = omui::signal<std::vector<omui::PresenceMark>>({});
     // The book of annotations' revision (0 the workbench governs none): the annotations follow it, whoever wrote.
     omui::Signal<std::uint64_t> remarks = omui::signal<std::uint64_t>(0);
-    // The grants given and the approvals answered, as one hash (0 none): the participants panel follows it, whoever
-    // gave, used or took one back.
-    omui::Signal<std::uint64_t> grants = omui::signal<std::uint64_t>(0);
+    // Who is here and what governs them, as one hash (0 none): the grants given and used, the approvals answered, and
+    // the facts on record (a participant joining or leaving is one). The participants panel follows it.
+    omui::Signal<std::uint64_t> governed = omui::signal<std::uint64_t>(0);
     // The marks of an address: at it, or holding a part around it (a claim of the part and everything inside).
     [[nodiscard]] std::vector<omui::PresenceMark> presence_at(std::string_view address) const;
     // The marks within what an area or card shows (`of`; "" all): at it or anywhere inside it.
@@ -260,6 +265,14 @@ private:
 // times a second, so what an agent changes shows. `detach` lets go (its teardown).
 void attach(Studio& studio, omui::Runtime& runtime);
 void detach(Studio& studio, omui::Runtime& runtime);
+
+// The authority that shares the workbench with other machines (the plan 2026-12-21's CO1; meng.agent.remote): it
+// serves the workbench and the domains, each participant's request decided by the workbench's access and kept in the
+// person's books — a participant is one more here: in `workbench.participants`, its selection and claims marked, its
+// changes taken back by itself. Its own subject (`authority.*`: who is here with each link's round trip, invitations,
+// revocations) is held beside them in the person's session. What participants ask is served when its owner polls
+// (`Authority::poll`: the window's, each frame). Error: the workbench governs no agents yet, or it cannot listen.
+[[nodiscard]] std::expected<std::unique_ptr<meng::agent::remote::Authority>, std::string> authority_for(Studio& studio, meng::agent::remote::AuthorityOptions options);
 
 // An address as an element id: each '/' a '.', each other character an id cannot have ('agent:helper') a '_'.
 [[nodiscard]] std::string id_of(std::string_view address);

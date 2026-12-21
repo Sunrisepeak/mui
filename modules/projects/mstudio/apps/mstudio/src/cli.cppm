@@ -10,6 +10,7 @@ import omui.cli;
 import openas;
 import std;
 import mstudio.plugin.cts;
+import mstudio.editors;  // the window made the workspace's authority (share_workbench)
 export import meng.agent;
 
 export namespace mstudio::cli {
@@ -65,4 +66,10 @@ int connect(const meng::agent::Arguments& arguments, std::ostream& out, std::ost
 int pack(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
 int install(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
 std::vector<std::string> installed_plugins(const std::filesystem::path& project);
+// mstudio join | relay, open --share (remote.cpp; CO1): a participant without a window, a relay carrying ciphertext, and
+// the window made the workspace's authority (listening at `listen`, reached at `address`).
+int join(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
+int relay(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
+std::expected<std::unique_ptr<meng::agent::remote::Authority>, std::string> share_workbench(editors::Studio& studio, std::string_view listen, std::string_view address,
+                                                                                         std::ostream& err);
 }  // namespace mstudio::cli

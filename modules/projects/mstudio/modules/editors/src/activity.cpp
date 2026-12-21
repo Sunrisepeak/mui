@@ -141,6 +141,18 @@ omui::Element granting_form(Studio& studio, const std::string& base) {
                                           const Studio::Reply reply = studio.ask(std::format(R"({{"op":"workbench.grant","grant":{}}})", mlibs::json::quote(text)));
                                           form->said.set(reply.done ? words("grants.given", omui::Value{}.set("grant", text)) : reply.text);
                                       }}),
+                    // The same grant as an invitation, when the workbench is shared (`authority.invite`): signed by its
+                    // authority, for whoever holds the one-time code it answers once.
+                    omui::button({.id = base + ".grant.invite", .text = words("grants.invite"), .variant = omui::ButtonVariant::secondary,
+                                  .on_activated =
+                                      [&studio, form] {
+                                          const Studio::Reply reply = studio.ask(std::format(R"({{"op":"authority.invite","grant":{}}})", mlibs::json::quote(form->text())));
+                                          if (!reply.done) return form->said.set(reply.data.empty() && reply.text.contains("authority.invite") ? words("grants.not_shared") : reply.text);
+                                          const auto answer = mlibs::json::Document::parse(reply.data, "answer");
+                                          const std::string code = answer ? std::string(answer->root()["code"].text().value_or("")) : std::string();
+                                          form->said.set(std::format("{}\n{}", words("grants.invited", omui::Value{}.set("code", code)),
+                                                                     answer ? answer->root()["invitation"].dump() : reply.data));
+                                      }}),
                     omui::dynamic([form, base] {
                         std::vector<omui::Element> out;
                         if (const std::string said_last = form->said.get(); !said_last.empty())
@@ -154,7 +166,7 @@ omui::Element participants(Studio& studio, const Area& area) {
     return omui::scroll({.id = base, .grow = 1, .padding = omui::Edges(8), .label = words("participants.label")}, {omui::column({.gap = 8}, {omui::dynamic([&studio, base] {
         (void)studio.policy.get();
         (void)studio.state.get();
-        (void)studio.grants.get();
+        (void)studio.governed.get();
         std::vector<omui::Element> out;
         out.push_back(omui::button({.id = base + ".stop", .text = words("participants.stop"), .variant = omui::ButtonVariant::danger, .on_activated = [&studio] {
                                        (void)studio.ask(R"({"op":"workbench.stop"})");
@@ -233,6 +245,22 @@ omui::Element participants(Studio& studio, const Area& area) {
                                           .style = "caption",
                                           .color = "text_muted"}));
             }
+        // Shared with other machines (CO1): where, by which key, and each participant connected with its link's round trip.
+        if (const auto shared = data_of(studio.ask(R"({"op":"authority.who"})"))) {
+            const auto root = shared->root();
+            const std::string key(root["authority"].text().value_or(""));
+            out.push_back(omui::text({.id = base + ".shared", .text = words("shared.at", omui::Value{}.set("at", std::string(root["at"].text().value_or(""))).set("key", key.substr(0, 12))),
+                                      .style = "label"}));
+            for (const auto& one : root["participants"].items()) {
+                const std::string actor(one["actor"].text().value_or(""));
+                const auto rtt = one["rtt"].number();
+                out.push_back(omui::text({.id = std::format("{}.shared.{}", base, id_of(actor)),
+                                          .text = rtt ? words("shared.link", omui::Value{}.set("actor", actor).set("ms", std::format("{:.1f}", *rtt)))
+                                                      : words("shared.joined", omui::Value{}.set("actor", actor)),
+                                          .style = "caption",
+                                          .color = "text_muted"}));
+            }
+        }
         // The grants given here: each with how much it let run, taken back by its number.
         if (const auto given = data_of(studio.ask(R"({"op":"workbench.grants"})")); given && given->root()["grants"].size() > 0) {
             out.push_back(omui::text({.text = words("grants.label"), .style = "label"}));

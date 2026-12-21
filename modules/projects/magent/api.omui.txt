@@ -137,6 +137,25 @@ namespace meng::agent::remote {
     struct State;
     explicit RemoteSession(std::unique_ptr<State> state);
   };
+  struct RelayOptions {
+    mcpplibs::os::net::endpoint at{…};
+    mcpplibs::os::net::endpoint to{…};
+    std::string target = "/agent";
+    std::function<void(std::string_view message)> seen;
+    std::chrono::milliseconds wait{…};
+  };
+  class Relay {
+    [[nodiscard]] static std::expected<std::unique_ptr<Relay>, std::string> start(RelayOptions options);
+    ~Relay();
+    Relay(const Relay&) = delete;
+    Relay& operator=(const Relay&) = delete;
+    [[nodiscard]] mcpplibs::os::net::endpoint local() const;
+    [[nodiscard]] std::uint64_t carried() const noexcept;
+    [[nodiscard]] std::size_t connected() const noexcept;
+    void close();
+    struct State;
+    explicit Relay(std::unique_ptr<State> state);
+  };
 }
 == meng.agent.remote:catalog
 namespace meng::agent::remote::catalog {

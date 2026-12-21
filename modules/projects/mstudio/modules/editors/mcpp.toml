@@ -15,7 +15,7 @@ repo        = "https://github.com/Sunrisepeak/mui"
 maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity); the design's §19
 separate = "dependency: the editors draw with omui, which the core (`mstudio`) does not take: a workbench held headless needs none of them"
 kind = "tool"
-reexports = ["omui.view"]  # what its interface re-exports (lint module-closure; mstudio is its family)
+reexports = ["omui.view", "meng.agent"]  # what its interface re-exports (lint module-closure; mstudio is its family): `authority_for` answers meng.agent.remote's Authority
 agent = { library = "what it shows and changes is the workbench's and the domains' catalogs and facets, through the person's session: an agent asks the same requests" }
 
 [targets.mstudio-editors]
@@ -26,7 +26,7 @@ sources = ["src/*.cppm", "src/*.cpp"]
 
 [dependencies]
 mstudio       = { path = "../.." }
-meng.agent    = { path = "../../../magent" }
+meng.agent    = { path = "../../../magent", features = ["remote"] }  # the workbench shared with other machines (authority_for, share.cpp)
 openlifa.openas = "0.2.8"
 omui.view     = { path = "../../../omui/view" }
 omui.ui.base  = { path = "../../../omui/components/base" }  # buttons, tabs

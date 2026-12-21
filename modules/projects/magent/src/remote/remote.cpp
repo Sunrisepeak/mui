@@ -1335,4 +1335,70 @@ std::optional<double> RemoteSession::round_trip() const noexcept { return state_
 const std::vector<std::uint8_t>& RemoteSession::binding() const noexcept { return state_->binding; }
 const openas::Actor& RemoteSession::actor() const noexcept { return state_->actor; }
 
+// --- the relay ---
+
+struct Relay::State {
+    RelayOptions options;
+    std::unique_ptr<mlibs::http::Server> server;
+    std::atomic<std::uint64_t> carried{0};
+    std::atomic<std::size_t> connected{0};
+    std::atomic<bool> closing{false};
+
+    // One participant carried: the authority reached for it, then each message forwarded both ways until either ends.
+    void carry(mlibs::http::Socket& participant) {
+        auto connection = mcpplibs::os::net::connect(options.to);
+        if (!connection) return (void)participant.close(1011, std::format("the relay reaches no authority at {}", options.to.to_string()));
+        auto upstream = mlibs::http::Socket::connect(std::move(*connection), options.target, options.to.to_string(), options.wait);
+        if (!upstream) return (void)participant.close(1011, std::format("the authority at {} did not take a WebSocket", options.to.to_string()));
+        ++connected;
+        std::atomic<bool> ended{false};
+        const auto pump = [&](mlibs::http::Socket& from, mlibs::http::Socket& into) {
+            while (!ended && !closing) {
+                auto message = from.receive(std::chrono::milliseconds(100));
+                if (!message || (!*message && from.closed())) break;
+                if (!*message) continue;
+                if (options.seen) options.seen((*message)->data);
+                if (!into.send((*message)->data, (*message)->binary)) break;
+                ++carried;
+            }
+            ended = true;
+        };
+        std::jthread back([&] { pump(*upstream, participant); });
+        pump(participant, *upstream);
+        back.join();
+        (void)upstream->close();
+        (void)participant.close();
+        --connected;
+    }
+};
+
+Relay::Relay(std::unique_ptr<State> state) : state_(std::move(state)) {}
+Relay::~Relay() { close(); }
+
+std::expected<std::unique_ptr<Relay>, std::string> Relay::start(RelayOptions options) {
+    auto state = std::make_unique<State>();
+    state->options = std::move(options);
+    State* held = state.get();
+    mlibs::http::ServerOptions server{.at = held->options.at, .limits = {}, .socket = {}, .connections = 64, .idle = std::chrono::milliseconds(30000), .secure = {}};
+    auto started = mlibs::http::Server::start(
+        std::move(server),
+        [](const mlibs::http::Request&) { return mlibs::http::Reply{.status = 404, .body = R"({"error":"a relay carries WebSocket"})", .type = "application/json", .headers = {}}; },
+        [held](mlibs::http::Socket& socket, const mlibs::http::Request& request) {
+            if (request.path != held->options.target) return (void)socket.close(1008, std::format("the relay carries {}", held->options.target));
+            held->carry(socket);
+        });
+    if (!started) return std::unexpected(started.error());
+    state->server = std::move(*started);
+    return std::make_unique<Relay>(std::move(state));
+}
+
+mcpplibs::os::net::endpoint Relay::local() const { return state_->server->local(); }
+std::uint64_t Relay::carried() const noexcept { return state_->carried; }
+std::size_t Relay::connected() const noexcept { return state_->connected; }
+void Relay::close() {
+    if (!state_ || !state_->server) return;
+    state_->closing = true;
+    state_->server->close();
+}
+
 }  // namespace meng::agent::remote

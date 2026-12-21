@@ -114,6 +114,7 @@ export import :camera;
 export import :trim;
 export import :repeater;
 export import :range;
+export import :shutter;
 namespace hanim {
   inline constexpr int version_major = 0;
   inline constexpr int version_minor = 1;
@@ -654,6 +655,24 @@ namespace hanim {
     [[nodiscard]] std::expected<ShapeCubic, ShapeMorphError> sample_segment(const Turn::Frame& turn, std::size_t segment) const noexcept;
   };
 }
+== hanim.core:shutter
+namespace hanim {
+  struct Shutter {
+    double angle = 180;
+    double phase = 0;
+    double softness = 0;
+    std::uint32_t samples = 8;
+    static constexpr std::uint32_t most = 4096;
+  };
+  struct Exposure {
+    seconds at{…};
+    double weight = 1;
+  };
+  [[nodiscard]] bool valid(const Shutter& shutter) noexcept;
+  [[nodiscard]] std::size_t sample(const Shutter& shutter, seconds frame_start, seconds frame, std::span<Exposure> out) noexcept;
+  [[nodiscard]] std::vector<Exposure> exposures(const Shutter& shutter, seconds frame_start, seconds frame);
+  [[nodiscard]] std::uint32_t affordable(const Shutter& shutter, seconds budget, seconds per_sample) noexcept;
+}
 == hanim.core:time
 export import mlibs.time;
 namespace hanim {
@@ -677,7 +696,6 @@ namespace hanim {
     void seek(std::int64_t frame) noexcept;
     [[nodiscard]] std::int64_t frame() const noexcept;
     [[nodiscard]] mlibs::time::Rate frame_rate() const noexcept;
-    [[nodiscard]] seconds subframe(int i, int n, double shutter = 0.5) const noexcept;
   };
 }
 == hanim.core:timeline
@@ -1738,6 +1756,12 @@ namespace hanim {
     [[nodiscard]] Program pulse(ObjectInput object, Vec2 factor = {…}, RecipeOptions = {…});
     [[nodiscard]] Program shake(ObjectInput object, Vec2 amplitude = {…}, RecipeOptions = {…});
     [[nodiscard]] Program wobble(ObjectInput object, double radians = .12, RecipeOptions = {…});
+    struct BeatOptions {
+      Vec2 factor{…};
+      std::size_t first = 0, every = 1, count = 0;
+      RecipeOptions cue;
+    };
+    [[nodiscard]] Program on_beats(ObjectInput object, std::span<const double> beats, BeatOptions options = {…});
     struct MoveWaypoint {
       seconds at;
       Vec2 offset;
@@ -1940,6 +1964,7 @@ namespace hanim {
 }
 == hanim.timeline
 export import :model;
+export import :markers;
 export import :edit;
 export import :file;
 export import :direct;
@@ -2025,6 +2050,26 @@ namespace hanim::timeline {
   [[nodiscard]] std::optional<Flicks> parse_time(std::string_view text, Rate rate);
   [[nodiscard]] std::string time_text(Flicks t, Rate rate);
 }
+== hanim.timeline:markers
+namespace hanim::timeline {
+  [[nodiscard]] std::vector<Marker> track(const Timeline& timeline, std::optional<MarkerKind> kind = {…});
+  [[nodiscard]] std::optional<Marker> after(std::span<const Marker> markers, Flicks time, bool strictly = false);
+  [[nodiscard]] std::optional<Marker> before(std::span<const Marker> markers, Flicks time);
+  [[nodiscard]] std::optional<Marker> nearest(std::span<const Marker> markers, Flicks time);
+  [[nodiscard]] std::vector<Marker> between(std::span<const Marker> markers, Flicks from, Flicks to);
+  [[nodiscard]] std::vector<double> seconds_of(std::span<const Marker> markers);
+  struct Placed {
+    Flicks at = 0, length = 0;
+    friend constexpr bool operator==(const Placed& one, const Placed& other) noexcept;
+  };
+  enum class Alignment : std::uint8_t { snap, follow, hold };
+  struct AlignOptions {
+    Alignment how = Alignment::snap;
+    Flicks tolerance = 0;
+    std::size_t skip = 0;
+  };
+  [[nodiscard]] std::vector<Placed> align(std::span<const Placed> steps, std::span<const Marker> markers, const AlignOptions& options = {…});
+}
 == hanim.timeline:model
 export import mlibs.time;
 namespace hanim::timeline {
@@ -2059,9 +2104,12 @@ namespace hanim::timeline {
     bool muted = false;
     std::vector<Clip> clips;
   };
+  enum class MarkerKind : std::uint8_t { cue, beat, onset, word, chapter };
   struct Marker {
     Flicks at = 0;
     std::string name;
+    MarkerKind kind = MarkerKind::cue;
+    float strength = 1;
     friend bool operator==(const Marker&, const Marker&) = default;
   };
   struct Timeline {

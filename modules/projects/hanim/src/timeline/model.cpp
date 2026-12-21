@@ -57,6 +57,8 @@ std::vector<std::string> check(const Timeline& timeline) {
         }
     for (std::size_t i = 1; i < timeline.markers.size(); ++i)
         if (timeline.markers[i].at < timeline.markers[i - 1].at) out.push_back(std::format("marker `{}` is out of order", timeline.markers[i].name));
+    for (const Marker& marker : timeline.markers)
+        if (!(marker.strength >= 0 && marker.strength <= 1)) out.push_back(std::format("marker `{}`: a strength of {} (0 … 1)", marker.name, marker.strength));
     return out;
 }
 

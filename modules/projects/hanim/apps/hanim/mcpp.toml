@@ -78,6 +78,7 @@ meng.agent.cts = { path = "../../../magent/modules/cts" }
 mlibs.json      = { path = "../../../../base/json" }
 mlibs.utils = { path = "../../../../base/utils" }
 mrender.rhi.sdl = { path = "../../../mrender/rhi/sdl" }
+mrender.effect  = { path = "../../../mrender/effect" }  # shutter_blur_test: a moving rectangle's sub-frames added by the shutter's weights
 # rhi_sdl_test: hanim.rhi's suite on SDL_GPU. The owner runs its suite against a backend (D-161);
 # here, because hanim.rhi runs on the Web too and this backend does not.
 sunrisepeak.hanim.rhi = { path = "../../modules/rhi" }

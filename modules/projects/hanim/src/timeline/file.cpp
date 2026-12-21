@@ -15,7 +15,8 @@ namespace {
 using mlibs::json::Node;
 
 constexpr std::array<std::string_view, 7> timeline_keys{"name", "rate", "sample_rate", "size", "markers", "tracks", "doc"};
-constexpr std::array<std::string_view, 2> marker_keys{"at", "name"};
+constexpr std::array<std::string_view, 4> marker_keys{"at", "name", "kind", "strength"};
+constexpr std::array<std::string_view, 5> marker_kinds{"cue", "beat", "onset", "word", "chapter"};
 constexpr std::array<std::string_view, 5> track_keys{"name", "kind", "muted", "clips", "doc"};
 constexpr std::array<std::string_view, 10> clip_keys{"name", "source", "at", "length", "in", "speed", "level", "fade", "properties", "doc"};
 constexpr std::array<std::string_view, 3> fade_keys{"in", "out", "ease"};
@@ -207,6 +208,16 @@ std::expected<Timeline, std::vector<Problem>> read_timeline(std::string_view tex
         Marker marker;
         if (auto v = r.time(m["at"], "a marker's `at`")) marker.at = *v;
         if (auto s = r.text(m["name"], "a marker's `name`")) marker.name = *s;
+        if (const Node kn = m["kind"]) {
+            if (auto s = r.text(kn, "a marker's `kind`")) {
+                if (const auto k = std::ranges::find(marker_kinds, *s); k != marker_kinds.end()) marker.kind = static_cast<MarkerKind>(k - marker_kinds.begin());
+                else r.error(kn, std::format("`{}` is not a kind of marker", *s), mlibs::names::nearest(*s, marker_kinds));
+            }
+        }
+        if (const Node sn = m["strength"]) {
+            if (const auto v = sn.number(); v && *v >= 0 && *v <= 1) marker.strength = static_cast<float>(*v);
+            else r.error(sn, "a marker's `strength` is a number from 0 to 1", "strength: 0.8");
+        }
         tl.markers.push_back(std::move(marker));
     });
     r.objects(t["tracks"], "tracks", "track", [&](const Node& n) {
@@ -239,7 +250,13 @@ std::string write_timeline(const Timeline& tl) {
     if (!tl.markers.empty()) {
         s += ",\n  \"markers\": [";
         for (std::size_t i = 0; i < tl.markers.size(); ++i)
-            s += std::format("{}\n    {{\"at\": {}, \"name\": {}}}", i ? "," : "", when(tl.markers[i].at), json_text(tl.markers[i].name));
+        {
+            const Marker& marker = tl.markers[i];
+            s += std::format("{}\n    {{\"at\": {}, \"name\": {}", i ? "," : "", when(marker.at), json_text(marker.name));
+            if (marker.kind != MarkerKind::cue) s += std::format(", \"kind\": \"{}\"", marker_kinds[static_cast<std::size_t>(marker.kind)]);
+            if (marker.strength != 1) s += std::format(", \"strength\": {}", marker.strength);
+            s += "}";
+        }
         s += "\n  ]";
     }
     s += ",\n  \"tracks\": [";

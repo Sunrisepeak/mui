@@ -71,9 +71,15 @@ struct Track {
     std::vector<Clip> clips;  // by `at`, none overlapping (`check` says when not)
 };
 
+// What a marker marks: a cue (a named instant: a cut, a chapter's start), a beat or an onset (a sound's, found by
+// analysis or by hand), a narrated word, a chapter. Steps are aligned to the markers of one kind (`track`, `align`).
+enum class MarkerKind : std::uint8_t { cue, beat, onset, word, chapter };
+
 struct Marker {
     Flicks      at = 0;
     std::string name;
+    MarkerKind  kind = MarkerKind::cue;
+    float       strength = 1;  // how strong a beat or onset is: 0 … 1 (1 for a marker that has no strength)
     friend bool operator==(const Marker&, const Marker&) = default;
 };
 

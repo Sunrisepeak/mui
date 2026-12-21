@@ -94,9 +94,11 @@ std::expected<Imported, std::string> import_bytes(std::string_view bytes, std::s
         return Imported{.kind = "image", .format = "image/png", .bytes = std::string(encoded->begin(), encoded->end()),
                         .facts = std::format(R"({{"width":{},"height":{}}})", image->width, image->height), .importer = "mstudio.image@1"};
     }
+    if (auto owned = import_owned(bytes)) return std::move(*owned);
     const std::uint32_t version = big32(bytes, 0);
     if (version != 0x00010000 && version != 0x4f54544f && version != 0x74727565)
-        return std::unexpected(std::string("not a file imported here: an image (PNG, WebP, JPEG) or an OpenType font (.otf, .ttf)"));
+        return std::unexpected(std::string(
+            "not a file imported here: an image (PNG, WebP, JPEG), an OpenType font (.otf, .ttf), an SVG drawing, a Lottie animation (.json) or a glTF scene (.glb, .gltf)"));
     auto names = font_names(bytes);
     if (!names) return std::unexpected(std::format("the font does not read: {}", names.error()));
     const auto named = [&](int id) { return names->contains(id) ? names->at(id) : std::string(); };
@@ -109,14 +111,15 @@ std::expected<Imported, std::string> import_bytes(std::string_view bytes, std::s
 }
 
 std::expected<meng::agent::Picture, std::string> Assets::preview(const meng::agent::PreviewAsk& ask) {
-    const auto found = find(ask.at);
-    if (!found) return std::unexpected(std::format("no asset `{}` (ask `tree`)", ask.at));
-    if (found->kind != "image") return std::unexpected(std::format("`{}` is a {}: only an image has a picture", ask.at, found->kind));
+    const std::string_view id = ask.asset.empty() ? ask.at : ask.asset;
+    const auto found = find(id);
+    if (!found) return std::unexpected(std::format("no asset `{}` (ask `tree`)", id));
     if (!ask.format.empty() && ask.format != meng::agent::rgba8) return std::unexpected(std::format("a picture is {} here", meng::agent::rgba8));
     auto block = store().get(found->hash);
     if (!block) return std::unexpected(block.error());
+    if (found->kind != "image") return owned_picture(*found, *block, ask.time, ask.scale > 0 ? ask.scale : 1);
     auto image = mlibs::image::decode_png(bytes_of(*block));
-    if (!image) return std::unexpected(std::format("`{}`'s block does not read: {}", ask.at, image.error()));
+    if (!image) return std::unexpected(std::format("`{}`'s block does not read: {}", id, image.error()));
     return meng::agent::Picture{.format = std::string(meng::agent::rgba8), .width = static_cast<std::uint32_t>(image->width),
                                 .height = static_cast<std::uint32_t>(image->height), .bytes = std::string(image->rgba.begin(), image->rgba.end())};
 }

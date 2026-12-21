@@ -9,7 +9,7 @@ export default defineOps({
   product: "asset",
   module: "mstudio.assets",
   namespace: "mstudio::assets::catalog",
-  doc: "A project's assets: images and fonts imported into their working form (PNG, OpenType), each described by `asset@1` — its identity, its content's hash, where it came from, its licence and author, whether a person has looked at it — with the content kept once, by its hash, beside the history.",
+  doc: "A project's assets: images, fonts, drawings, animations and scenes imported into their working form (PNG, OpenType, SVG, Lottie, glTF), each described by `asset@1` — its identity, its content's hash, where it came from, its licence and author, whether a person has looked at it — with the content kept once, by its hash, beside the history.",
   generated: "src/catalog",
   operations: [
     { name: "asset.list", effect: "read", summary: "The project's assets: each one's id, kind, content hash, licence and whether a person has reviewed it", result: "json" },
@@ -18,10 +18,10 @@ export default defineOps({
       params: [{ name: "id", type: "string" }], examples: [{ op: "asset.get", id: "logo" }],
     },
     {
-      name: "asset.import", effect: "reversible", summary: "Import a file as an asset in its working form — an image as PNG, a font as OpenType — its origin and licence recorded; the same file with the same settings gives the same asset",
+      name: "asset.import", effect: "reversible", summary: "Import a file as an asset in its working form — an image as PNG, a font as OpenType, an SVG drawing, a Lottie animation, a glTF scene — its origin and licence recorded, what the format's owner did not take listed in its facts; the same file with the same settings gives the same asset",
       result: "json", cost: "bounded",
       params: [
-        { name: "file", type: "path", doc: "the file: PNG, WebP or JPEG for an image; OpenType (.otf, .ttf) for a font" },
+        { name: "file", type: "path", doc: "the file: PNG, WebP or JPEG for an image; OpenType (.otf, .ttf) for a font; SVG for a drawing; Lottie (.json) for an animation; glTF (.glb, or a .gltf holding its buffers) for a scene" },
         { name: "license", type: "string", doc: "its licence, an SPDX identifier (CC0-1.0, OFL-1.1, LicenseRef-…)" },
         { name: "id", type: "string", doc: "its id: letters, digits, '-' and '_' (none: the file's name without its extension)", optional: true },
         { name: "author", type: "string", doc: "who made it", optional: true },

@@ -26,11 +26,12 @@ bool contains_folded(std::string_view text, std::string_view wanted) {
     return fold(text).contains(fold(wanted));
 }
 
-// An image asset's thumbnail: its picture fitted to the box (the design service's `preview` of the subject `asset`).
+// An asset's thumbnail: its picture fitted to the box (the design service's `preview` of the subject `asset`: an image's
+// own, a drawing's, an animation's and a scene's drawn by their formats' owners); a font's letters.
 omui::Element thumbnail(Studio& studio, std::string id, std::string kind, std::string slot) {
-    if (kind != "image")
+    if (kind == "font")
         return omui::column({.width = 48, .height = 48, .justify = "center", .align = "center", .background = "surface_variant", .radius = 6},
-                            {omui::text({.text = kind == "font" ? "Aa" : "·", .style = "label"})});
+                            {omui::text({.text = "Aa", .style = "label"})});
     return omui::painter({.id = std::move(slot),
                           .width = 48,
                           .height = 48,

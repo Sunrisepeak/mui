@@ -37,8 +37,8 @@ struct Origin {
 // An asset's description: what `asset@1` holds.
 struct Description {
     std::string id;
-    std::string kind;    // image, font
-    std::string format;  // its working form: image/png, font/otf, font/ttf
+    std::string kind;    // image, font, drawing, animation, scene
+    std::string format;  // its working form: image/png, font/otf, font/ttf, image/svg+xml, video/lottie+json, model/gltf-binary, model/gltf+json
     std::string hash;    // "sha256:<hex>" of the block
     std::uint64_t bytes = 0;
     std::string label;   // a line a person reads ("" its id)
@@ -76,9 +76,12 @@ struct Imported {
     std::string kind, format, bytes, facts = "{}";
     std::string importer;  // its name and version ("mstudio.image@1")
 };
-// The importers built in: an image (PNG, WebP, JPEG) into PNG, decoded and written again so that its bytes depend on
-// its pixels alone; a font (OpenType: TrueType or CFF outlines) kept as it is, its names read. Error: not a file of a
-// kind imported here, or one that does not read.
+// The importers: an image (PNG, WebP, JPEG) into PNG, decoded and written again so that its bytes depend on its pixels
+// alone; a font (OpenType: TrueType or CFF outlines) kept as it is, its names read; and, dispatched to the formats'
+// owners (the plan 2026-12-21's AS1), an SVG drawing (`drawing`: mlibs.svg and hanim.svg; its text with one kind of
+// line end), a Lottie animation (`animation`: mlibs.lottie and hanim.lottie; as mlibs.lottie writes it) and a glTF
+// scene (`scene`: mrender.asset; a .glb, or a .gltf holding its buffers and pictures), each with what the mapping did
+// not take in its facts. Error: not a file of a kind imported here, or one that does not read.
 [[nodiscard]] std::expected<Imported, std::string> import_bytes(std::string_view bytes, std::string_view settings = "{}");
 
 class Assets final : public meng::agent::DesignSubject, public meng::agent::Sources {
@@ -107,7 +110,8 @@ public:
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
     [[nodiscard]] std::vector<std::string> formats() const override;
-    // An image asset's picture (`at` its id), RGBA8 at its own size.
+    // An asset's picture (`asset` its id, or `at`), RGBA8: an image at its own size, a drawing and an animation (at
+    // `time`; 0: half way) at theirs times the scale, a scene 256 pixels a side times the scale.
     [[nodiscard]] std::expected<meng::agent::Picture, std::string> preview(const meng::agent::PreviewAsk& ask) override;
     // What drew a pixel of an image asset's picture: the asset itself, inside it.
     [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
@@ -131,5 +135,14 @@ private:
 
 // Whether an id may name an asset: 1–64 of letters, digits, '-' and '_'.
 [[nodiscard]] bool valid_id(std::string_view id) noexcept;
+
+}  // namespace mstudio::assets
+
+namespace mstudio::assets {
+
+// The formats others own (formats.cpp): an SVG drawing, a Lottie animation or a glTF scene imported — none when the
+// bytes are none of them — and the picture of one kept, at a moment (an animation; 0: half way) and a scale.
+[[nodiscard]] std::optional<std::expected<Imported, std::string>> import_owned(std::string_view bytes);
+[[nodiscard]] std::expected<meng::agent::Picture, std::string> owned_picture(const Description& description, std::string_view block, double time, double scale);
 
 }  // namespace mstudio::assets

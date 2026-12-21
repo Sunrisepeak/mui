@@ -2,12 +2,15 @@
 // settings, here and in another project, gives the same block and the same description byte for byte; its origin and
 // licence are read back; a font's names and licence are read from it; a change of what a person says of an asset is
 // taken back by the kernel's `undo`; a review is a person's; a removal is taken back with the block still in the
-// store; where it is named is found; and the assets pass the design service's suite as any designed domain does.
+// store; where it is named is found; and the assets pass the design service's suite as any designed domain does. A
+// drawing, an animation and a scene are dispatched to their formats' owners (the plan 2026-12-21's AS1): the same
+// content however saved is the same block, what the mapping did not take is in the facts, and their pictures are drawn.
 import std;
 import mcpplibs.mtest;
 import mcpplibs.os;
 import meng.agent;
 import meng.agent.cts;
+import mlibs.base64;
 import mlibs.image;
 import mlibs.json;
 import mlibs.text;
@@ -68,6 +71,45 @@ Said say(agent::Session& session, std::string_view line) {
 std::string read(const std::filesystem::path& file) { return mcpplibs::os::fs::read(file).value_or(""); }
 
 constexpr std::string_view logo = R"({"op":"asset.import","file":"art/logo.png","license":"CC0-1.0","author":"the studio"})";
+
+const std::filesystem::path data = std::filesystem::path(__FILE__).parent_path() / "data";
+
+// A .gltf's document with its one buffer packed as a .glb: the header, the JSON chunk (spaces to four bytes), the
+// binary chunk (zeros to four).
+std::string glb_of(std::string_view gltf) {
+    auto parsed = mlibs::json::Document::parse(gltf, "triangle.gltf");
+    expect(fatal(parsed.has_value()));
+    const std::string uri = parsed->root()["buffers"][0]["uri"].text().value_or("");
+    const auto decoded = mlibs::base64::decode(uri.substr(uri.find(',') + 1));
+    expect(fatal(decoded.has_value()));
+    std::string binary(decoded->begin(), decoded->end());
+    std::string json(gltf.substr(0, gltf.find_last_not_of("\n") + 1));
+    const std::string data_uri = std::format(R"(,"uri":"{}")", uri);
+    json.erase(json.find(data_uri), data_uri.size());
+    while (json.size() % 4) json += ' ';
+    while (binary.size() % 4) binary += '\0';
+    std::string out;
+    const auto word = [&](std::uint32_t value) {
+        for (int shift = 0; shift < 32; shift += 8) out += static_cast<char>((value >> shift) & 0xff);
+    };
+    out += "glTF";
+    word(2);
+    word(static_cast<std::uint32_t>(12 + 8 + json.size() + 8 + binary.size()));
+    word(static_cast<std::uint32_t>(json.size()));
+    word(0x4e4f534a);
+    out += json;
+    word(static_cast<std::uint32_t>(binary.size()));
+    word(0x004e4942);
+    out += binary;
+    return out;
+}
+
+// How many of a picture's pixels are not see-through.
+std::size_t seen(const std::string& rgba) {
+    std::size_t count = 0;
+    for (std::size_t at = 3; at < rgba.size(); at += 4) count += rgba[at] != 0 ? 1 : 0;
+    return count;
+}
 
 }  // namespace
 
@@ -197,6 +239,81 @@ static UTest cases{"mstudio.assets", [] {
             expect(!say(session, std::format(R"({{"op":"describe","operation":"{}"}})", operation)).records.contains("IGNORE")) << operation;
         // And it does nothing: the assets are as they were.
         expect(kept.list().size() == 1 && kept.find("told").has_value()) << "told, still here, nothing removed";
+    };
+
+    "AS1: a drawing, an animation and a scene, each its format owner's — the same content one block, what was not taken said"_test = [] {
+        const auto where = project();
+        const std::string drawing = read(data / "badge.svg"), animation = read(data / "pulse.json"), scene = read(data / "triangle.gltf");
+        // The same content saved otherwise: Windows' line ends and a byte-order mark; the animation spaced out; the scene as one .glb.
+        std::string windows = "\xef\xbb\xbf";
+        for (const char letter : drawing) windows += letter == '\n' ? std::string("\r\n") : std::string(1, letter);
+        std::string spaced;
+        for (const char letter : animation) spaced += letter == ',' ? std::string(",\n  ") : std::string(1, letter);
+        const std::map<std::string, std::string> files{{"badge.svg", drawing},        {"badge-windows.svg", windows}, {"pulse.json", animation},
+                                                       {"pulse-spaced.json", spaced}, {"triangle.gltf", scene}};
+        for (const auto& [name, text] : files) (void)mcpplibs::os::fs::write_atomic(where / "art" / name, text);
+        assets::Assets kept(where);
+        agent::SubjectSession session({&kept});
+        for (const auto& [name, text] : files) {
+            const Said imported = say(session, std::format(R"({{"op":"asset.import","file":"art/{}","license":"CC0-1.0","author":"the test"}})", name));
+            expect(imported.done) << name << ": " << imported.records;
+        }
+        const auto badge = kept.find("badge"), pulse = kept.find("pulse"), triangle = kept.find("triangle");
+        expect(fatal(badge && pulse && triangle && kept.find("badge-windows") && kept.find("pulse-spaced")));
+        expect(badge->kind == "drawing" && badge->format == "image/svg+xml" && badge->origin.importer == "hanim.svg@1") << badge->format;
+        expect(kept.find("badge-windows")->hash == badge->hash) << "one line end and no mark: the same block";
+        expect(badge->facts.contains(R"("parts":)") && badge->facts.contains(R"("refusals":1)") && badge->facts.contains(R"("at":"5:)")) << "the text refused, where: " << badge->facts;
+        expect(pulse->kind == "animation" && pulse->format == "video/lottie+json" && pulse->origin.importer == "hanim.lottie@1");
+        expect(kept.find("pulse-spaced")->hash == pulse->hash) << "as mlibs.lottie writes it: the same block";
+        expect(pulse->facts.contains(R"("frame_rate":30)") && pulse->facts.contains(R"("seconds":1)") && pulse->facts.contains(R"("refusals":0)")) << pulse->facts;
+        expect(triangle->kind == "scene" && triangle->format == "model/gltf+json" && triangle->facts.contains(R"("triangles":1)")) << triangle->facts;
+        // The scene packed as one .glb: kept as it is.
+        (void)mcpplibs::os::fs::write_atomic(where / "art" / "packed.glb", glb_of(scene));
+        const Said packed = say(session, R"({"op":"asset.import","file":"art/packed.glb","license":"CC0-1.0"})");
+        expect(packed.done && kept.find("packed")->format == "model/gltf-binary") << packed.records;
+        // Imported again, here or in another project: the same block, the same description.
+        expect(say(session, R"({"op":"asset.import","file":"art/badge.svg","license":"CC0-1.0","author":"the test"})").data.contains(R"("unchanged":true)"));
+        const auto elsewhere = project();
+        (void)mcpplibs::os::fs::write_atomic(elsewhere / "art" / "pulse.json", animation);
+        assets::Assets other(elsewhere);
+        agent::SubjectSession there({&other});
+        expect(say(there, R"({"op":"asset.import","file":"art/pulse.json","license":"CC0-1.0","author":"the test"})").done);
+        expect(read(elsewhere / "assets" / "pulse.asset.xdef.json") == read(where / "assets" / "pulse.asset.xdef.json")) << "the description, byte for byte";
+        // Where it came from and its licence, as an agent asks.
+        const Said got = say(session, R"({"op":"asset.get","id":"triangle"})");
+        expect(got.data.contains(R"("license":"CC0-1.0")") && got.data.contains(R"("importer":"mrender.asset@1")") && got.data.contains(R"("file":"triangle.gltf")")) << got.data;
+        // A scene naming a file beside it: refused, with the way on.
+        std::string apart = scene;
+        const auto uri = apart.find("data:");
+        apart.replace(uri, apart.find('"', uri) - uri, "triangle.bin");
+        (void)mcpplibs::os::fs::write_atomic(where / "art" / "apart.gltf", apart);
+        const Said refused = say(session, R"({"op":"asset.import","file":"art/apart.gltf","license":"CC0-1.0"})");
+        expect(!refused.done && refused.records.contains("triangle.bin") && refused.records.contains("as one .glb")) << refused.records;
+    };
+
+    "AS1: a drawing's, an animation's and a scene's pictures, drawn by their owners"_test = [] {
+        const auto where = project();
+        for (const std::string_view name : {"badge.svg", "pulse.json", "triangle.gltf"})
+            std::filesystem::copy_file(data / name, where / "art" / name);
+        assets::Assets kept(where);
+        agent::SubjectSession session({&kept});
+        for (const std::string_view name : {"badge.svg", "pulse.json", "triangle.gltf"})
+            expect(say(session, std::format(R"({{"op":"asset.import","file":"art/{}","license":"CC0-1.0"}})", name)).done) << name;
+        const auto drawn = [&](std::string_view id, double time = 0) {
+            auto description = kept.find(id);
+            expect(fatal(description.has_value()));
+            auto picture = kept.preview({.at = {}, .asset = std::string(id), .time = time, .format = {}, .scale = 1});
+            expect(fatal(picture.has_value())) << (picture ? std::string() : picture.error());
+            return *picture;
+        };
+        const auto badge = drawn("badge");
+        expect(badge.width == 64 && badge.height == 64 && seen(badge.bytes) == 64 * 64) << "the ground covers it";
+        const auto at = [](const agent::Picture& picture, int x, int y) { return picture.bytes.substr((static_cast<std::size_t>(y) * picture.width + x) * 4, 4); };
+        expect(at(badge, 32, 14) == std::string("\xff\xcc\x33\xff", 4)) << "the disc's yellow inside it";
+        const auto small = drawn("pulse", 0.0001), large = drawn("pulse");
+        expect(small.width == 64 && seen(small.bytes) > 0 && seen(large.bytes) > seen(small.bytes) * 4) << seen(small.bytes) << " then " << seen(large.bytes);
+        const auto scene = drawn("triangle");
+        expect(scene.width == 256 && scene.height == 256 && seen(scene.bytes) > 1000) << seen(scene.bytes) << " pixels of the triangle";
     };
 
     "where an asset is named: the project's texts that refer to it"_test = [] {

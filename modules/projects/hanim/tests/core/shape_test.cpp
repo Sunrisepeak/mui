@@ -532,4 +532,33 @@ UTest cases{"hanim.shape", [] {
         }
         expect(mixed == 0xe553e91666ebc58dull) << std::format("{:016x}", mixed);  // pinned with GCC 16 on x86-64
     };
+    "polygons whose corners differ in their last bits all have their morph: a start a hair from a corner is that corner"_test = [] {
+        // Corners as a platform's own cosine rounds them (the last place either way): macOS' refused one of two thousand.
+        const auto polygon = [](int corners, double radius, double turn, std::uint64_t& seed, Vec2& start) {
+            std::vector<ShapeSegment> edges;
+            const auto nudged = [&](double value) {
+                seed = seed * 6364136223846793005ull + 1442695040888963407ull;
+                const auto way = (seed >> 60) % 3;
+                return way == 0 ? value : std::nextafter(value, way == 1 ? 1e9 : -1e9);
+            };
+            for (int corner = 0; corner < corners; ++corner) {
+                const double angle = turn + 2 * std::numbers::pi * corner / corners;
+                const Vec2 at{nudged(radius * std::cos(angle)), nudged(radius * std::sin(angle))};
+                if (corner == 0) start = at;
+                else edges.push_back(ShapeSegment::line(at));
+            }
+            return edges;
+        };
+        std::map<ShapeMorphError, int> refused;
+        std::uint64_t seed = 1;
+        for (int round = 0; round < 8; ++round)
+            for (int index = 0; index < 2000; ++index) {
+                Vec2 from_start{}, to_start{};
+                const auto from = polygon(3 + index % 5, 20 + index % 13, 0.1 * index, seed, from_start);
+                const auto to = polygon(4 + index % 7, 30 + index % 11, -0.07 * index, seed, to_start);
+                const auto plan = PreparedShapeMorph::prepare({from_start, from}, {to_start, to}, {});
+                if (!plan) ++refused[plan.error()];
+            }
+        expect(refused.empty()) << (refused.empty() ? std::string{} : std::format("{} of 16000 refused: {}", refused.begin()->second, describe(refused.begin()->first).name));
+    };
 }};

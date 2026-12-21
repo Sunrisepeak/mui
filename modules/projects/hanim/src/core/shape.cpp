@@ -132,6 +132,15 @@ struct Measured {
         const auto i = index(u);
         return curves[i].point(parameter(i, u));
     }
+    // `u`, or the corner it lies a hair from (a billionth of the perimeter): a contour started there is not cut,
+    // where cutting would leave an edge too short to have a length.
+    double at_corner(double u) const noexcept {
+        constexpr double hair = 1e-9;
+        const auto i = index(u);
+        if (u - metrics[i].start <= hair) return metrics[i].start;
+        if (metrics[i].end - u <= hair) return i + 1 < metrics.size() ? metrics[i + 1].start : 0;
+        return u;
+    }
     Vec2 normalized(double u) const noexcept {
         auto p = point(u);
         return {(p.x - center.x) / scale, (p.y - center.y) / scale};
@@ -237,7 +246,7 @@ PreparedShapeMorph::prepare(ShapeContour from, ShapeContour to, ShapeMorphOption
                       std::ranges::equal(from.segments, to.segments, [](const ShapeSegment& left, const ShapeSegment& right) {
                           return left.verb == right.verb && left.end == right.end && left.control1 == right.control1 && left.control2 == right.control2;
                       });
-    result.phase_ = options.align_start && !open && !(same && !result.reversed_) ? phase_for(ma, mb, options.alignment_samples) : 0;
+    result.phase_ = options.align_start && !open && !(same && !result.reversed_) ? mb.at_corner(phase_for(ma, mb, options.alignment_samples)) : 0;
     if (result.phase_ != 0) {
         *b = rotate_start(mb, result.phase_);
         mb = Measured(*b, options.arc_samples);

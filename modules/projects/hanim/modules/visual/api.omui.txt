@@ -1,3 +1,34 @@
+== hanim.lottie
+export import hanim.core;
+export import mlibs.lottie;
+export import mrender.vector;
+export import mlibs.geom;
+namespace hanim::lottie {
+  struct Refusal {
+    std::string at;
+    std::string what;
+    std::string instead;
+    bool left_out = true;
+    [[nodiscard]] std::string text() const;
+  };
+  namespace detail {
+    struct SceneData;
+  }
+  using SetText = std::function<std::expected<std::vector<mlibs::geom::PathData>, std::string>(const mlibs::lottie::Animation& animation, const mlibs::lottie::TextDocument& document)>;
+  struct Options {
+    SetText set_text;
+  };
+  class Scene {
+    int width = 0, height = 0;
+    double frame_rate = 60;
+    double in_point = 0, out_point = 0;
+    std::vector<Refusal> refused;
+    [[nodiscard]] seconds duration() const noexcept;
+    void draw(seconds time, mrender::DisplayList& list) const;
+    void draw_frame(double frame, mrender::DisplayList& list) const;
+  };
+  [[nodiscard]] Scene import(const mlibs::lottie::Animation& animation, const Options& options = {…});
+}
 == hanim.render.vector
 export import hanim.library;
 export import hanim.effect;

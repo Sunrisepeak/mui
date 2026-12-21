@@ -1184,4 +1184,24 @@ std::expected<Animation, std::vector<json::Problem>> read(std::string_view text,
     return std::move(*animation);
 }
 
+template <class T>
+std::expected<Property<T>, std::vector<json::Problem>> read_slot(const Slot& slot) {
+    auto document = json::Document::parse(slot.property, std::format("slot `{}`", slot.id));
+    if (!document)
+        return std::unexpected(std::vector<json::Problem>{document.error()});
+    Reader reader(*document);
+    auto property = reader.property<T>(document->root(), "the slot's property");
+    if (!property || !reader.problems.empty()) {
+        if (reader.problems.empty())
+            reader.problem(document->root(), "the slot's property could not be read");
+        return std::unexpected(std::move(reader.problems));
+    }
+    return std::move(*property);
+}
+
+template std::expected<Property<double>, std::vector<json::Problem>> read_slot<double>(const Slot&);
+template std::expected<Property<Vector>, std::vector<json::Problem>> read_slot<Vector>(const Slot&);
+template std::expected<Property<Color>, std::vector<json::Problem>> read_slot<Color>(const Slot&);
+template std::expected<Property<Bezier>, std::vector<json::Problem>> read_slot<Bezier>(const Slot&);
+
 }  // namespace mlibs::lottie

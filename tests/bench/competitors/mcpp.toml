@@ -41,7 +41,10 @@ main = "src/markdown.cpp"
 [dependencies]
 mcpplibs.cmdline = "0.7.0"
 sunrisepeak.hanim = { path = "../../../modules/projects/hanim", features = ["machine"] }  # the machine: Rive's light switch
-"sunrisepeak.hanim.visual" = { path = "../../../modules/projects/hanim/modules/visual" }  # hanim.render.vector, the bridge to mrender (modules/visual)
+# hanim.render.vector, the bridge to mrender (modules/visual); `lottie`: a Lottie corpus beside ThorVG (--corpus)
+"sunrisepeak.hanim.visual" = { path = "../../../modules/projects/hanim/modules/visual", features = ["lottie"] }
+mlibs.lottie = { path = "../../../modules/base/lottie" }
+mlibs.json = { path = "../../../modules/base/json" }
 mrender.vector = { path = "../../../modules/projects/mrender/vector" }
 mrender.raster = { path = "../../../modules/projects/mrender/raster" }
 mlibs.geom = { path = "../../../modules/base/geom" }

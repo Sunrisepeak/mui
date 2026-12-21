@@ -7,6 +7,8 @@
 //
 //   omui-bench-lottie --out DIR [--runs N]      DIR/lottie-200.json, DIR/lottie-200.hanim.rgba (frame 60); one JSON line
 //   omui-bench-lottie --compare DIR             frame 60 of each player (DIR/lottie-200.<player>.rgba) beside hanim's
+//   omui-bench-lottie --corpus DIR --files SRC  a Lottie corpus (SRC) as ThorVG drew it (py/lottie_corpus.py wrote DIR)
+//                                               beside hanim.lottie's drawing: frames within ThorVG's, file by file
 //   omui-bench-lottie --out DIR --phases        where a frame's time goes: hanim's seek and evaluation, the display
 //                                               list recorded, mrender's drawing (each part's median over the frames);
 //                                               and inside the evaluation: the program's sample, the animation's, the
@@ -18,6 +20,8 @@ import mlibs.math;
 import mlibs.geom;
 import hanim;
 import hanim.render.vector;
+import hanim.lottie;
+import mlibs.json;
 import mrender.raster;
 import mrender.vector;
 
@@ -168,6 +172,64 @@ int compare(const std::filesystem::path& dir) {
     return 0;
 }
 
+// A Lottie corpus beside ThorVG (py/lottie_corpus.py wrote DIR: each file's frames as ThorVG draws them and a manifest):
+// each file read by mlibs.lottie, mapped by hanim.lottie and drawn at the same frames and size by mrender's CPU
+// renderer. A frame agrees when at most 1 % of its pixels have a premultiplied channel more than 64 of 255 from
+// ThorVG's. One JSON line a file (its frames' pixels apart, hanim's refusals), then the corpus's.
+int corpus(const std::filesystem::path& thorvg, const std::filesystem::path& files) {
+    const auto manifest_text = read(thorvg / "manifest.json");
+    if (!manifest_text) {
+        std::println(std::cerr, "omui-bench-lottie: no {}", (thorvg / "manifest.json").string());
+        return 1;
+    }
+    const auto manifest = mlibs::json::Document::parse(std::string_view(reinterpret_cast<const char*>(manifest_text->data()), manifest_text->size()), "manifest.json");
+    if (!manifest) return 1;
+    std::size_t frames = 0, within = 0, animations = 0, refused = 0;
+    for (const auto& animation : manifest->root()["animations"].items()) {
+        if (!animation["loaded"].boolean().value_or(false)) continue;
+        const std::string file(animation["file"].text().value_or(""));
+        std::filesystem::path path;
+        for (const auto& entry : std::filesystem::recursive_directory_iterator(files))
+            if (entry.path().filename() == file) path = entry.path();
+        const auto text = read(path);
+        if (!text) continue;
+        const auto model = mlibs::lottie::read(std::string_view(reinterpret_cast<const char*>(text->data()), text->size()), file);
+        if (!model) {
+            std::println(R"({{"file":"{}","read":false}})", file);
+            continue;
+        }
+        const auto scene = hanim::lottie::import(*model);
+        ++animations, refused += !scene.refused.empty();
+        const int width = static_cast<int>(animation["width"].integer().value_or(0)), height = static_cast<int>(animation["height"].integer().value_or(0));
+        std::string apart;
+        std::size_t index = 0, agreeing = 0;
+        for (const auto& frame : animation["frames"].items()) {
+            mrender::DisplayList list;
+            scene.draw_frame(frame.number().value_or(0), list);
+            mrender::raster::Surface surface(width, height);
+            mrender::CpuRenderer renderer;
+            (void)renderer.render(list, surface, {}, {.scale = static_cast<float>(width) / static_cast<float>(scene.width)});
+            const auto theirs = read(thorvg / std::format("{}.{}.rgba", std::filesystem::path(file).stem().string(), index++));
+            if (!theirs || theirs->size() != static_cast<std::size_t>(width) * height * 4) continue;
+            std::size_t off = 0;
+            for (int y = 0; y < height; ++y)
+                for (int x = 0; x < width; ++x) {
+                    const auto ours = surface.at(x, y);
+                    const std::uint8_t* given = theirs->data() + (static_cast<std::size_t>(y) * width + x) * 4;
+                    const int difference = std::max({std::abs(ours.r - given[0]), std::abs(ours.g - given[1]), std::abs(ours.b - given[2]), std::abs(ours.a - given[3])});
+                    off += difference > 64;
+                }
+            const bool agrees = off * 100 <= static_cast<std::size_t>(width) * height;
+            ++frames, within += agrees, agreeing += agrees;
+            apart += std::format("{}{:.3f}", apart.empty() ? "" : ",", 100.0 * off / (static_cast<double>(width) * height));
+        }
+        std::println(R"({{"file":"{}","frames_within":{},"percent_apart":[{}],"refusals":{}}})", file, agreeing, apart, scene.refused.size());
+    }
+    std::println(R"({{"corpus":"{}","player":"{}","animations":{},"with_refusals":{},"frames":{},"within":{},"fraction":{:.4f}}})", files.filename().string(),
+                 manifest->root()["player"].text().value_or(""), animations, refused, frames, within, frames ? static_cast<double>(within) / frames : 0.0);
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -177,6 +239,8 @@ int main(int argc, char** argv) {
         .option(Option("out").takes_value().value_name("DIR").help("where the animation, the document and frame 60 go"))
         .option(Option("runs").value_type<int>().help("passes over the 120 frames, after one to warm up (default 3)"))
         .option(Option("compare").takes_value().value_name("DIR").help("frame 60 of each player beside hanim's"))
+        .option(Option("corpus").takes_value().value_name("DIR").help("a corpus's frames as ThorVG drew them (py/lottie_corpus.py) beside hanim.lottie's"))
+        .option(Option("files").takes_value().value_name("DIR").help("with --corpus: where the corpus's files are"))
         .option(Option("phases").help("with --out: where a frame's time goes (evaluation, recording, drawing)"));
     auto parsed = line.parse(argc, argv);
     if (!parsed) {
@@ -185,6 +249,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     if (const auto dir = parsed->value("compare")) return compare(*dir);
+    if (const auto dir = parsed->value("corpus")) return corpus(*dir, parsed->value("files").value_or("."));
     const std::filesystem::path out = parsed->value("out").value_or("");
     if (out.empty()) {
         std::println(std::cerr, "omui-bench-lottie: --out DIR (omui-bench-lottie --help)");

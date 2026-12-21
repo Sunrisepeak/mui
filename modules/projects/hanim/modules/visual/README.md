@@ -55,6 +55,30 @@ pixel in a thousand more than 64 of 255 apart, 243 of them the very same pixels;
 keeps to CSS where resvg does not, or sizes a drawing without a size another way) and are listed. A refused case is
 checked by its line and its way out; a set text by its glyphs' parts and pixels.
 
+## Lottie animations (HX1, `hanim.lottie`, the feature `lottie`)
+
+`lottie::import(model, options)` maps mlibs.lottie's model once to hanim's values: each animated property a course of
+keys on hanim's eases (a keyframe's handles are a cubic-bézier `Ease`, `h` a hold, several handles one ease a
+dimension), a position's spatial tangents a curve its keys travel along by arc length, a trim hanim.core's
+`trim_contours` (each shape, or all as one), a repeater hanim.core's `repeat`. `Scene::draw` records the composition
+at any time into a display list: layers with their parents, in and out points, start times, a precomposition's stretch
+and time remap (clipped to its size), masks (adds, subtracts, intersects as mattes), track mattes chained as they
+are given and a layer another takes as its matte drawn only as that matte, blend modes, shapes with their groups'
+transforms and opacities, fills and strokes with their rules, caps, joins and dashes, linear and centred radial
+gradients with their alpha stops, slots given their values (mlibs.lottie's `read_slot`), a text layer's documents set
+by the caller (`Options::set_text`). Each property is a pure function of the frame, so any frame in any order is the
+same list. What it does not draw is a refusal at its JSON pointer with what to write instead: expressions, effects,
+3D layers, images, merge, offset, pucker, zig-zag and twist modifiers, a mask's expansion, a radial gradient's
+highlight (mrender's radial gradient has no focal point yet: MR7).
+
+Beside ThorVG (`omui-bench-lottie --corpus`, its frames drawn by `py/lottie_corpus.py`): mlibs.lottie's corpus of 75
+files (the specification's 24 and 51 of Skottie's), five moments each — of the 74 ThorVG loads, 345 of 370 frames are
+within 1 % of pixels more than 64 of 255 apart (2026-12-21). Where they part: effects hanim refuses (2 files), a
+skewed stroke ThorVG draws at one width where hanim strokes the shape before the transform, as SVG does (1), a matte
+drawn through its own matte (1), a repeater's copies of several groups and a chained trim's order (2), a 24-pixel icon
+(1). `tests/visual/lottie_test.cpp` holds the keys to the pixel: linear, eased, held and along a path, the
+specification's files at four frames each in two orders, every refusal at a pointer its file has, a set text.
+
 ## Drawn paths, repeats, masks and letter ranges (HA5, `hanim.visual:ink`)
 
 hanim.core's trim, repeater and range selector, recorded into the display list: `stroke_trimmed` (a path drawing itself on), `repeated` (a drawing under each copy's transform and, where it is not opaque, a layer), `masked` (content through a track matte — mrender's MR5: the matte's alpha or luminance, or their opposites; either side animates by what it draws), `style_glyph_range` (the letters of a `DrawGlyphs` run styled by a range's weights: `mixed(rest, target, weight)`). Every one is a function of its numbers, so any time is the same drawing. `tests/visual/ink_test.cpp` samples each over its whole course on the CPU renderer — a path's ink up to its progress at nine times with an interruption (turned back at 0.6), a count growing from one copy to four with each copy's opacity, a matte circle growing then closing in (centre, corner and edge pixels in alpha, inverted and luminance modes), a range sweeping ten letters and turning back — and holds the pictures' pixels, not two endpoints.

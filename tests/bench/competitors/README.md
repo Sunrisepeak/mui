@@ -69,6 +69,8 @@ What it says: hanim draws a frame of this animation in 1/13 of Manim's time (led
 
 `src/lottie.cpp` ↔ `py/lottie.py`: 200 rounded rectangles, each moving through three places, turning, scaling and fading on the same cubic-bezier eases (easeInOutCubic), 2 s at 60 frames a second on a 512 × 512 stage — made from a seed and written as a Lottie file, which ThorVG and rlottie play; hanim plays the same values as its own objects and programs (the engine sought, the frame recorded as a display list, mrender's CPU renderer). Every frame is drawn whole on one thread, visited in a scrambled order (frame 37·k mod 120: a seek each time), the clock round the seek and the drawing; frame 60 of each is compared with hanim's (`omui-bench-lottie --compare`). `omui-bench-lottie --out DIR --phases` says where hanim's frame goes: the seek and evaluation, the display list recorded, mrender's drawing.
 
+The Lottie corpus beside ThorVG (`py/lottie_corpus.py DIR FILE…`, then `omui-bench-lottie --corpus DIR --files SRC`): each file drawn by ThorVG at five moments of its course (its first frame, a quarter, half, three quarters, its last; at most 512 on the longer side; a process a file, so one it crashes on is recorded) and by hanim.lottie at the same frames; a frame agrees when at most 1 % of its pixels have a premultiplied channel more than 64 of 255 from ThorVG's. One JSON line a file, then the corpus's fraction (the acceptance record `plan-h` HX1). ThorVG's wheel needs the toolchain's C++ runtime on `LD_LIBRARY_PATH`.
+
 | 2026-11-16, one machine, 15 rounds alternating (medians of the rounds) | median frame | p95 | frame 60 against hanim's |
 |---|---:|---:|---|
 | hanim (release, GCC 16) | 1.072 ms | 1.124 | — |

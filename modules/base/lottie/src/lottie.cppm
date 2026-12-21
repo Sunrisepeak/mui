@@ -579,6 +579,11 @@ struct Beyond {
 [[nodiscard]] std::expected<Animation, std::vector<json::Problem>>
 read(std::string_view text, std::string file = "animation.json");
 
+// A slot's property (Slot::property) read as the type of the properties that name it (`sid`): double, Vector (a
+// gradient's stops too), Color or Bezier. A player gives a property with a slot the slot's value this way.
+template <class T>
+[[nodiscard]] std::expected<Property<T>, std::vector<json::Problem>> read_slot(const Slot& slot);
+
 struct WriteOptions {
     bool pretty = false;  // two spaces a level; compact otherwise
 };

@@ -1,0 +1,144 @@
+// HX1: Lottie animations as hanim's (hanim.lottie). The specification's examples are mapped, each refusal at its
+// pointer, and drawn through their whole course: any frame the same pixels however it is reached.
+import std;
+import hanim.lottie;
+import mlibs.hash;
+import mlibs.json;
+import mrender.raster;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace raster = mrender::raster;
+
+namespace {
+
+std::filesystem::path data() { return std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path() / "data" / "lottie"; }
+
+std::string read(const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), {}};
+}
+
+std::uint64_t drawn(const hanim::lottie::Scene& scene, double frame) {
+    mrender::DisplayList list;
+    scene.draw_frame(frame, list);
+    raster::Surface surface(scene.width, scene.height);
+    mrender::CpuRenderer renderer;
+    (void)renderer.render(list, surface, {}, {.scale = 1});
+    mlibs::hash::Fnv1a hash;
+    hash.bytes(std::as_bytes(surface.pixels()));
+    return hash.value();
+}
+
+// The column of the first pixel in row `y` whose alpha is past half: where a shape's left edge is.
+int left_edge(const raster::Surface& surface, int y) {
+    for (int x = 0; x < surface.width(); ++x)
+        if (surface.at(x, y).a > 127) return x;
+    return -1;
+}
+raster::Surface picture(const hanim::lottie::Scene& scene, double frame) {
+    mrender::DisplayList list;
+    scene.draw_frame(frame, list);
+    raster::Surface surface(scene.width, scene.height);
+    mrender::CpuRenderer renderer;
+    (void)renderer.render(list, surface, {}, {.scale = 1});
+    return surface;
+}
+// A 200 × 100 animation of one 20 × 20 square whose position is keyed as the file says (tests/data/lottie-keys).
+hanim::lottie::Scene keyed(std::string_view name, const hanim::lottie::Options& options = {}) {
+    const auto file = data().parent_path() / "lottie-keys" / std::format("{}.json", name);
+    const auto model = mlibs::lottie::read(read(file), file.filename().string());
+    expect(fatal(model.has_value())) << (model ? "" : model.error().front().text());
+    return hanim::lottie::import(*model, options);
+}
+
+}  // namespace
+
+static UTest cases_lottie{"hanim.lottie", [] {
+    "the specification's examples map and draw the same at any frame, in any order"_test = [] {
+        std::vector<std::filesystem::path> files;
+        for (const auto& entry : std::filesystem::directory_iterator(data()))
+            if (entry.path().extension() == ".json") files.push_back(entry.path());
+        std::ranges::sort(files);
+        expect(fatal(eq(files.size(), std::size_t{24})));
+        for (const auto& file : files) {
+            const auto model = mlibs::lottie::read(read(file), file.filename().string());
+            expect(fatal(model.has_value())) << file.filename().string();
+            const auto scene = hanim::lottie::import(*model);
+            // Every refusal is at a pointer the file has, and says what to do instead.
+            const std::string text = read(file);
+            for (const auto& refusal : scene.refused)
+                expect(!refusal.instead.empty() && mlibs::json::locate(text, refusal.at).has_value()) << file.filename().string() << ": " << refusal.text();
+            const double last = std::max(scene.in_point, scene.out_point - 1);
+            const std::array<double, 4> frames{scene.in_point, (scene.in_point + last) / 2, last, scene.in_point + (last - scene.in_point) / 3};
+            std::array<std::uint64_t, 4> first{};
+            for (std::size_t index = 0; index < frames.size(); ++index) first[index] = drawn(scene, frames[index]);
+            for (std::size_t index = frames.size(); index-- > 0;)
+                expect(eq(drawn(scene, frames[index]), first[index])) << file.filename().string() << " at " << frames[index];
+        }
+    };
+
+    "what it cannot draw is refused at its pointer: an unknown layer and shape, an image, an expression"_test = [] {
+        const auto refusals = [](std::string_view name) {
+            const auto model = mlibs::lottie::read(read(data() / name), std::string(name));
+            expect(fatal(model.has_value()));
+            return hanim::lottie::import(*model).refused;
+        };
+        const auto has = [](const std::vector<hanim::lottie::Refusal>& all, std::string_view at, std::string_view what, bool left_out) {
+            return std::ranges::any_of(all, [&](const auto& one) { return one.at == at && one.what.contains(what) && one.left_out == left_out; });
+        };
+        expect(has(refusals("test-unknown-layer.json"), "/layers/0", "a layer of type 137", true));
+        expect(has(refusals("test-unknown-shape.json"), "/layers/0/shapes/0", "a shape of type `unknown`", false));
+        expect(has(refusals("test-embedded-image.json"), "/assets/0", "an image asset", true));
+        expect(has(refusals("test-gradient-fill.json"), "/layers/0/ks/r", "an expression", false));
+        expect(refusals("slots.json").empty()) << "slots are given their values";
+    };
+
+    "keys on hanim's eases: linear, a cubic bézier, a hold and a path the position travels by its length"_test = [] {
+        // Linear from x 0 to 100 over 10 frames: the square's left edge (its centre − 10) at x = 10·frame − 10, +20.
+        const auto linear = keyed("linear");
+        for (const double frame : {0.0, 2.5, 5.0, 10.0, 20.0})
+            expect(eq(left_edge(picture(linear, frame), 50), static_cast<int>(10 + 10 * std::min(frame, 10.0)))) << "linear at " << frame;
+        // An ease in and out: slower than linear early, the same at the middle by symmetry, faster late.
+        const auto eased = keyed("eased");
+        const double at_quarter = hanim::Ease::bezier(0.42, 0, 0.58, 1)(0.25) * 100;
+        expect(std::abs(left_edge(picture(eased, 2.5), 50) - (10 + at_quarter)) <= 1) << left_edge(picture(eased, 2.5), 50) << " vs " << 10 + at_quarter;
+        expect(eq(left_edge(picture(eased, 5), 50), 60));
+        // A hold: the first value until the next key.
+        const auto held = keyed("held");
+        expect(eq(left_edge(picture(held, 9.9), 50), 10) && eq(left_edge(picture(held, 10), 50), 110));
+        // Spatial tangents: along a curve bulging up 40 px, at an even speed along it — halfway is its top.
+        const auto arc = keyed("arc");
+        const auto top = picture(arc, 5);
+        int highest = -1;
+        for (int y = 0; y < top.height() && highest < 0; ++y)
+            for (int x = 0; x < top.width(); ++x)
+                if (top.at(x, y).a > 127) {
+                    highest = y;
+                    break;
+                }
+        expect(std::abs(highest - 30) <= 2) << "the top of the curve, the square's top 10 above its centre: " << highest;
+        // Any order, the same pixels.
+        expect(eq(drawn(arc, 7), drawn(arc, 7))) << "the same frame twice";
+    };
+
+    "a text layer set by the caller: its documents' glyphs, the one in force at each frame, filled as it says"_test = [] {
+        expect(eq(keyed("text").refused.size(), std::size_t{1})) << "no setter: refused";
+        std::vector<std::string> asked;
+        const hanim::lottie::Options options{.set_text = [&](const mlibs::lottie::Animation&, const mlibs::lottie::TextDocument& document)
+                                                 -> std::expected<std::vector<mlibs::geom::PathData>, std::string> {
+            asked.push_back(document.text);
+            // A box a letter, 12 wide and 16 high, on the baseline.
+            std::vector<mlibs::geom::PathData> glyphs;
+            for (std::size_t index = 0; index < document.text.size(); ++index)
+                glyphs.push_back(*mlibs::geom::parse_path_data(std::format("M {} 0 h 10 v -16 h -10 Z", 12 * index)));
+            return glyphs;
+        }};
+        const auto scene = keyed("text", options);
+        expect(scene.refused.empty() && asked == std::vector<std::string>{"AB", "ABC"});
+        const auto before = picture(scene, 5), after = picture(scene, 15);
+        // The layer at (10, 40): the boxes from x 10, their tops at y 24. The third box only from frame 10, green.
+        expect(before.at(15, 32).b > 200 && before.at(39, 32).a == 0) << "two blue boxes before frame 10";
+        expect(after.at(39, 32).g > 200 && after.at(15, 32).g > 200) << "three green ones after";
+    };
+}};

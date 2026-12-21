@@ -67,7 +67,7 @@ mlibs.json     = { path = "../../../../base/json" }
 mlibs.image    = { path = "../../../../base/image", features = ["gif"] }  # frames as PNG; animations as WebP, PNG and GIF
 mlibs.utils    = { path = "../../../../base/utils" }
 openlifa.openas = "0.2.6"
-mcpplibs.os    = "0.4.20"
+mcpplibs.os    = "0.4.21"
 nlohmann.json  = "3.12.0"
 
 [dev-dependencies]
@@ -83,7 +83,7 @@ mrender.effect  = { path = "../../../mrender/effect" }  # shutter_blur_test: a m
 # here, because hanim.rhi runs on the Web too and this backend does not.
 sunrisepeak.hanim.rhi = { path = "../../modules/rhi" }
 mlibs.cts = { path = "../../../../base/cts" }
-mcpplibs.os = "0.4.20"
+mcpplibs.os = "0.4.21"
 
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major

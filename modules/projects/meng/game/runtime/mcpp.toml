@@ -34,7 +34,7 @@ lines = { sources = ["src/lines/*.cppm", "src/lines/*.cpp"] }
 net = { sources = ["src/net/*.cppm", "src/net/*.cpp"] }
 
 [feature-deps.lines]
-mcpplibs.os      = "0.4.20"
+mcpplibs.os      = "0.4.21"
 mcpplibs.cmdline = { version = "0.7.0", features = ["agent-skills"] }
 
 [dependencies]

@@ -37,6 +37,6 @@ meng.agent.cts = { path = "../../../../magent/modules/cts" }
 mlibs.json      = { path = "../../../../../base/json" }
 mlibs.image     = { path = "../../../../../base/image" }
 mlibs.utils     = { path = "../../../../../base/utils" }
-mcpplibs.os     = "0.4.20"
+mcpplibs.os     = "0.4.21"
 mrender.vector  = { path = "../../../../mrender/vector" }  # flat_test: a weighted mesh drawn by mrender.display's mesh command
 mrender.raster  = { path = "../../../../mrender/raster" }

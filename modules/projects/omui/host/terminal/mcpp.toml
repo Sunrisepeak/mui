@@ -43,7 +43,7 @@ meng.agent   = { path = "../../../magent" }
 "meng.agent.control" = { path = "../../../magent/modules/control" }
 mlibs.utils   = { path = "../../../../base/utils" }
 openlifa.openas = "0.2.6"
-mcpplibs.os   = "0.4.20"  # raw keys, the terminal's size, the standard streams
+mcpplibs.os   = "0.4.21"  # raw keys, the terminal's size, the standard streams
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"

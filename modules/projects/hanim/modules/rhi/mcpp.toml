@@ -42,4 +42,4 @@ mlibs.cts   = { path = "../../../../base/cts" }
 [dev-dependencies]
 mcpplibs.mtest     = "0.11.6"
 mrender.rhi.webgpu = { path = "../../../mrender/rhi/webgpu" }
-mcpplibs.os        = "0.4.20"
+mcpplibs.os        = "0.4.21"

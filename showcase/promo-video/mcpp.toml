@@ -57,7 +57,7 @@ omui.gallery.style_gallery      = { path = "../style-gallery" }
 showcase.widget_breakout  = { path = "../widget-breakout" }
 "showcase.widget_breakout.headless" = { path = "../widget-breakout/headless" }  # its simulation (src/sim)
 mcpplibs.cmdline                    = "0.7.0"
-mcpplibs.os                         = "0.4.20"
+mcpplibs.os                         = "0.4.21"
 
 [build-dependencies]
 omui.build = { path = "../../mcpp/build", host-module = true }

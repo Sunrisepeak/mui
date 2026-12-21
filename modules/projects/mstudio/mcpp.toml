@@ -38,7 +38,7 @@ mlibs.xdef     = { path = "../../base/xdef" }  # a snapshot's format checked bef
 mlibs.utils    = { path = "../../base/utils" } # mlibs.names: the nearest field for a mistyped one
 mlibs.ops      = { path = "../../base/ops" }   # a script plugin's catalog, read when it is activated
 mlibs.project  = { path = "../../base/project" }  # a project's declared domains, which activate the plugins that serve them
-mcpplibs.os    = "0.4.20"
+mcpplibs.os    = "0.4.21"
 # A script plugin's context: QuickJS-ng with the language alone (mstudio:script).
 mcpplibs.mwrap.quickjs_ng = "0.17.0"
 

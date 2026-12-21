@@ -51,7 +51,7 @@ mlibs.json    = { path = "../../base/json" }
 # Authority: every request of a subject is decided there first (openas).
 meng.agent.control = { path = "modules/control" }
 openlifa.openas = "0.2.6"
-mcpplibs.os   = "0.4.20"
+mcpplibs.os   = "0.4.21"
 # The command tree, its help and an agent's sheets (D-324): one command-line implementation.
 mcpplibs.cmdline = { version = "0.7.0", features = ["agent-skills"] }
 

@@ -42,7 +42,7 @@ mrender.asset   = { path = "../../../mrender/asset" }
 mrender.raster  = { path = "../../../mrender/raster" }
 # Sound (AS4): a WAV file read, and what it says of time found, by mlibs.signal.
 mlibs.signal    = { path = "../../../../base/signal" }
-mcpplibs.os     = "0.4.20"
+mcpplibs.os     = "0.4.21"
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"

@@ -35,7 +35,7 @@ meng.audio.device = { path = "../../../modules/projects/meng/kernel/audio/device
 mrender.raster   = { path = "../../../modules/projects/mrender/raster" }
 mlibs.rhi        = { path = "../../../modules/gfx/rhi" }
 mcpplibs.cmdline = "0.7.0"
-mcpplibs.os      = "0.4.20"
+mcpplibs.os      = "0.4.21"
 
 [build-dependencies]
 omui.build = { path = "../../../mcpp/build", host-module = true }

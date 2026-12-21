@@ -32,7 +32,7 @@ mlibs.devtools   = { path = "../../../../../tools/devtools" }  # the common comm
 mlibs.image      = { path = "../../../../base/image" }  # eval compare's sheets
 nlohmann.json    = "3.12.0"
 mcpplibs.cmdline = "0.7.0"
-mcpplibs.os      = "0.4.20"
+mcpplibs.os      = "0.4.21"
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"

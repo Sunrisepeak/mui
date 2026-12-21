@@ -116,6 +116,7 @@ mlibs.json           = { path = "../../../../base/json" }
 mlibs.ts             = { path = "../../../../base/ts" }
 mlibs.xdef           = { path = "../../../../base/xdef", features = ["compose"] }
 mlibs.expr           = { path = "../../../../base/expr" }  # a behaviour's `each`, read as the one tree and compiled
+mlibs.schema         = { path = "../../../../base/schema" }  # a component a schema declares: checked and typed by its table
 meng.matter          = { path = "../matter" }  # the same features as cts takes: one build of it (rigid3 takes it without)
 
 [feature-deps.cts]

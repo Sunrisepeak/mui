@@ -12,13 +12,15 @@ namespace {
 using mlibs::json::Document;
 using mlibs::json::Node;
 
+// A chart's condition is data (`{"input": "speed", "is": ">=", "value": 2}`), each comparison named by its operator's
+// symbol; no expression text is read here (an expression is mlibs.expr's, lowered by its reader).
 constexpr std::array<std::pair<std::string_view, Compare>, 6> comparisons{{
     {"==", Compare::equal},
     {"!=", Compare::not_equal},
     {"<", Compare::less},
     {"<=", Compare::less_equal},
     {">", Compare::greater},
-    {">=", Compare::greater_equal},
+    {">=", Compare::greater_equal},  // OWNER-OK: a comparison named in data, not an expression's text
 }};
 
 struct Reader {

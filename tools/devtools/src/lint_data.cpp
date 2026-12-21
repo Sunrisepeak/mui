@@ -5,6 +5,7 @@ module mlibs.devtools.lint;
 import std;
 import tomlplusplus;
 import mlibs.ops;
+import mlibs.schema.tool;
 import mlibs.json;
 import mlibs.xdef.tool;
 import mlibs.devtools.repos;
@@ -323,6 +324,21 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
     }
 
     done("ops");
+    // schema: a schema's declaration (`<name>.schema.xdef.ts`) that names where its code goes has that code current —
+    // what schema-gen makes of it now (the world plan's WO2).
+    for (const auto& file : files) {
+        if (!file.ends_with(".schema.xdef.ts")) continue;
+        const auto schema = mlibs::schema::tool::read_file(root / path_of(file));
+        if (!schema) {
+            add("schema", file, schema.error().empty() ? std::string("does not read") : schema.error().front());
+            continue;
+        }
+        if (schema->generated().empty()) continue;  // data alone: nothing generated
+        for (const auto& [output, text] : mlibs::schema::tool::outputs(*schema, root / path_of(file)))
+            if (read_text(output).value_or("") != text)
+                add("schema", utf8_of(output.lexically_relative(root)), std::format("not what {} makes now: schema-gen {}", file_name(file), file));
+    }
+    done("schema");
     // agent-surface (D-174): every package of a project says how an agent reaches what it holds — the packages under
     // the paths its repository's identity names (`lint.agentSurface`).
     {

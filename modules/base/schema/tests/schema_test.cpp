@@ -5,6 +5,7 @@ import std;
 import mcpplibs.mtest;
 import mlibs.json;
 import mlibs.schema;
+import mlibs.schema.cts;
 
 using namespace mcpplibs::mtest;
 namespace schema = mlibs::schema;
@@ -33,6 +34,10 @@ mlibs::json::Document parsed(std::string_view text) { return *mlibs::json::Docum
 }  // namespace
 
 static UTest cases{"schema", [] {
+    "the round trip a table promises, over the sample's components (mlibs.schema.roundtrip@1)"_test = [] {
+        mlibs::schema::cts::declare_roundtrip(parts().components(), {.subject = "game.parts"});
+    };
+
     "laid out by alignment, largest first: nothing padded between fields, the tail to the alignment"_test = [] {
         const auto* health = parts().find("Health");
         const auto* motion = parts().find("Motion");

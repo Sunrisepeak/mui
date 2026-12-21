@@ -299,6 +299,36 @@ export default defineSystem({
         expect(!worlds.behavior("ghost").has_value());
     };
 
+    "a component a schema declares: checked against its table, its fields typed properties written where they are"_test = [] {
+        const auto where = fresh("world-schema");
+        std::ofstream(where / "parts.schema.xdef.ts", std::ios::binary) << R"(import { defineSchema } from "mlibs/define";
+export default defineSchema({ module: "game.parts", namespace: "game", components: {
+  Health: { fields: { current: { type: "u16", unit: "hp", max: 999, default: 100 }, regen: { type: "f32", unit: "hp/s" } } },
+  Team: { fields: { side: { type: "choice", values: ["red", "blue"], default: "red" } } } } });
+)";
+        std::ofstream(where / "arena.world.xdef.json", std::ios::binary) << R"({"$format":"world@2","world":{"entities":[
+  {"id":"floor","body":"fixed","shape":{"box":[5,0.5,5]},"at":[0,-0.5,0]},
+  {"id":"hero","character":{},"components":{"Health":{"current":50},"Team":{"side":"blue"},"Notes":{"free":"as written"}}}]}}
+)";
+        design::Worlds worlds(where);
+        agent::SubjectSession session({&worlds});
+        const Said props = ask(session, R"({"op":"props","subject":"world","at":"arena/entities/hero"})");
+        expect(fatal(props.done)) << props.records;
+        expect(props.data.contains(R"("name":"components.Health.current","type":"integer","value":50,)") && props.data.contains(R"("unit":"hp")") &&
+               props.data.contains(R"("maximum":999)"))
+            << props.data;
+        expect(props.data.contains(R"("name":"components.Health.regen","type":"number","value":0,)")) << "a field not written: its default";
+        expect(props.data.contains(R"("name":"components.Team.side","type":"choice","value":"blue","values":"red blue")")) << props.data;
+        expect(!props.data.contains("components.Notes.")) << "a component no schema declares stays as written";
+        // Written through its property: the file has it where it is.
+        expect(ask(session, R"({"op":"world.set","node":"arena/entities/hero","property":"components.Health.current","value":70})").done);
+        expect(read(where / "arena.world.xdef.json").contains(R"("Health":{"current":70})")) << read(where / "arena.world.xdef.json");
+        // Past its table: refused at its pointer, nothing written.
+        const Said past = ask(session, R"({"op":"world.set","node":"arena/entities/hero","property":"components.Health.current","value":5000})");
+        expect(past.code == "failed" && past.text.contains("/world/entities/1/components/Health/current: current 5000 is above its most, 999")) << past.text;
+        expect(read(where / "arena.world.xdef.json").contains(R"("current":70)"));
+    };
+
     "a run that ran out of its budget goes on from where it stopped: the same steps, the same bits"_test = [] {
         design::Worlds worlds(fresh("world-budget"));
         const auto spec = worlds.world("drop");

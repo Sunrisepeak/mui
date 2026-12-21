@@ -12,6 +12,7 @@ import meng.agent;
 import meng.agent.control;
 import meng.dynamics.rigid3;
 import mlibs.hash;
+import mlibs.schema;
 
 namespace meng::dynamics::design {
 
@@ -98,6 +99,56 @@ struct Worlds::Impl {
         auto read = os::fs::read(directory / os::fs::from_utf8(std::string(file)));
         return read ? std::optional(std::string(*read)) : std::nullopt;
     }
+    // The schemas beside the worlds (`<name>.schema.xdef.json` or `.ts`, schema@1; always the directory's, a version's
+    // too): a component one declares is checked against its table and its fields are typed properties. Kept by text.
+    struct SchemaFile {
+        std::string text;
+        std::shared_ptr<const mlibs::schema::Schema> schema;
+        std::vector<std::string> problems;
+    };
+    std::vector<std::shared_ptr<const mlibs::schema::Schema>> schemas(std::vector<std::string>* problems = nullptr) const {
+        std::vector<std::string> names;
+        std::error_code error;
+        for (fs::directory_iterator entry(directory, error), end; !error && entry != end; entry.increment(error)) {
+            const std::string name = os::fs::utf8(entry->path().filename());
+            if (name.ends_with(".schema.xdef.json") || name.ends_with(".schema.xdef.ts")) names.push_back(name);
+        }
+        std::ranges::sort(names);
+        std::vector<std::shared_ptr<const mlibs::schema::Schema>> out;
+        for (const std::string& name : names) {
+            // A data module and its snapshot side by side: the snapshot is what it evaluates to.
+            if (name.ends_with(".ts") && std::ranges::contains(names, name.substr(0, name.size() - 3) + ".json")) continue;
+            auto read = os::fs::read(directory / os::fs::from_utf8(name));
+            if (!read) continue;
+            SchemaFile& kept = schema_files[name];
+            if (kept.text != *read || (!kept.schema && kept.problems.empty())) {
+                kept = {std::string(*read), nullptr, {}};
+                std::optional<std::string> snapshot = kept.text;
+                if (name.ends_with(".ts")) {
+                    constexpr std::array<mlibs::ts::DefinedKind, 1> kinds{mlibs::ts::DefinedKind{"schema", 1}};
+                    auto data = mlibs::ts::evaluate_source(kept.text, name, {.modules = {{"mlibs/define", mlibs::ts::define_module(kinds)}}});
+                    if (data) snapshot = data->snapshot();
+                    else kept.problems.push_back(std::format("{}: {}", name, data.error().text())), snapshot.reset();
+                }
+                if (snapshot) {
+                    auto schema = mlibs::schema::Schema::read(*snapshot, name);
+                    if (schema) kept.schema = std::make_shared<const mlibs::schema::Schema>(std::move(*schema));
+                    else
+                        for (const std::string& problem : schema.error()) kept.problems.push_back(std::format("{}: {}", name, problem));
+                }
+            }
+            if (kept.schema) out.push_back(kept.schema);
+            if (problems) std::ranges::copy(kept.problems, std::back_inserter(*problems));
+        }
+        return out;
+    }
+    static const mlibs::schema::ComponentInfo* declared(std::span<const std::shared_ptr<const mlibs::schema::Schema>> schemas, std::string_view component) {
+        for (const auto& schema : schemas)
+            if (const auto* found = schema->find(component)) return found;
+        return nullptr;
+    }
+    mutable std::map<std::string, SchemaFile> schema_files;
+
     // A document whose value is an entity another world instances (`$from`), not a world: no `settings` or `entities`.
     bool part(std::string_view file) const {
         const auto text = text_of(file);
@@ -163,6 +214,28 @@ struct Worlds::Impl {
         auto spec = read_world(document->root()["world"]);
         if (!spec) {
             for (const std::string& problem : spec.error()) out.problems.push_back(std::format("{}: /world{}", out.file, problem.starts_with("/:") ? problem.substr(1) : problem));
+            return out;
+        }
+        // Each component a schema declares, checked against its table: an entity's, and the world's own.
+        std::vector<std::string> problems;
+        const auto tables = schemas(&problems);
+        const auto check = [&](const std::string& components, const std::string& at) {
+            if (tables.empty() || components == "{}") return;
+            const auto parsed = mlibs::json::Document::parse(components, out.file);
+            if (!parsed) return;
+            for (const auto& [name, value] : parsed->root().members()) {
+                const auto* table = declared(tables, name);
+                if (!table) continue;
+                std::vector<std::byte> bytes(table->size);
+                mlibs::schema::fill_defaults(*table, bytes);
+                if (const auto problem = mlibs::schema::from_json(*table, value, bytes, std::format("{}/{}", at, name)))
+                    problems.push_back(std::format("{}: {}: {}", out.file, problem->pointer, problem->text));
+            }
+        };
+        for (std::size_t index = 0; index < spec->entities.size(); ++index) check(spec->entities[index].components, std::format("/world/entities/{}/components", index));
+        check(spec->components, "/world/components");
+        if (!problems.empty()) {
+            out.problems = std::move(problems);
             return out;
         }
         out.composed = std::move(*composed);
@@ -731,6 +804,41 @@ std::expected<std::vector<agent::DesignProperty>, std::string> Worlds::propertie
                        .optional = true, .write = set_request(address, "material.restitution")});
     }
     out.push_back({.name = "components", .type = ValueType::json, .value = entity.components, .optional = true, .write = set_request(address, "components")});
+    // A component a schema declares: each of its fields a typed property (`components.Health.current`), its unit and
+    // range the table's, its value the written one or the default.
+    if (const auto tables = impl_->schemas(); !tables.empty())
+        if (const auto parsed = mlibs::json::Document::parse(entity.components, "components"))
+            for (const auto& [name, value] : parsed->root().members()) {
+                const auto* table = Impl::declared(tables, name);
+                if (!table) continue;
+                std::vector<std::byte> bytes(table->size);
+                mlibs::schema::fill_defaults(*table, bytes);
+                (void)mlibs::schema::from_json(*table, value, bytes);
+                const auto whole = mlibs::json::Document::parse(mlibs::schema::to_json(*table, bytes), "component");
+                for (const mlibs::schema::FieldInfo& field : table->fields) {
+                    const std::string property = std::format("components.{}.{}", name, field.name);
+                    agent::DesignProperty typed{.name = property, .value = whole ? whole->root()[field.name].dump() : std::string("null"), .unit = std::string(field.unit),
+                                                .optional = true, .write = set_request(address, property)};
+                    using mlibs::schema::Type;
+                    switch (field.type) {
+                        case Type::boolean: typed.type = ValueType::boolean; break;
+                        case Type::f32:
+                        case Type::f64: typed.type = ValueType::number; break;
+                        case Type::vec2:
+                        case Type::vec3:
+                        case Type::vec4: typed.type = ValueType::vector; break;
+                        case Type::quat: typed.type = ValueType::rotation; break;
+                        case Type::choice:
+                            typed.type = ValueType::choice;
+                            for (const std::string_view word : field.choices) typed.values += std::format("{}{}", typed.values.empty() ? "" : " ", word);
+                            break;
+                        default: typed.type = ValueType::integer; break;
+                    }
+                    if (std::isfinite(field.minimum)) typed.minimum = field.minimum;
+                    if (std::isfinite(field.maximum)) typed.maximum = field.maximum;
+                    out.push_back(std::move(typed));
+                }
+            }
     out.push_back({.name = "behavior", .type = ValueType::text, .value = json_text(entity.behavior), .optional = true, .write = set_request(address, "behavior")});
     return out;
 }

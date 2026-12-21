@@ -30,5 +30,16 @@ sources = ["src/*.cppm", "src/*.cpp"]
 [dependencies]
 mlibs.json = { path = "../json" }
 
+# The round trip a table promises (src/cts/, module mlibs.schema.cts; WO2): a conformance suite over any table — the
+# contract's owner carries it (D-65). A feature: a reader links no suite.
+[features]
+cts = { sources = ["src/cts/*.cppm", "src/cts/*.cpp"] }
+
+[feature-deps.cts]
+mlibs.cts = { path = "../cts" }
+
+[test]
+features = ["cts"]  # tests/schema_test.cpp runs the suite over its sample
+
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"

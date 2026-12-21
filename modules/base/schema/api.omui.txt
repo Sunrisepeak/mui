@@ -57,3 +57,9 @@ namespace mlibs::schema {
     [[nodiscard]] std::string emit_declarations() const;
   };
 }
+== mlibs.schema.cts
+export import mlibs.schema;
+namespace mlibs::schema::cts {
+  inline constexpr std::string_view roundtrip_contract = "mlibs.schema.roundtrip@1";
+  void declare_roundtrip(std::span<const ComponentInfo> components, mlibs::cts::Against who, std::source_location at = std::source_location::current());
+}

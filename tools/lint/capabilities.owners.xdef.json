@@ -259,6 +259,7 @@
     {
       "name": "expression-text",
       "owner": "mlibs.expr",
+      "strings": true,
       "use": "mlibs::expr::parse, the tree (Expr, Node, Op, Scalar), text(), references(), Diagnostic; a reader lowers the tree to its own evaluation",
       "paths": [
         "mlibs:modules/base/expr/"

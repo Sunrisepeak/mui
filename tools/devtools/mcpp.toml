@@ -13,7 +13,7 @@ license     = "Apache-2.0"
 primary-module = "*"  # its modules, each a part of the tool (<name>.program, …); none is the package's name
 maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "product: the repositories' common tool, the library each repository's own is made on"
-lower = ["mlibs.xdef.tool", "mlibs.project"]  # lower-labelled parts it uses, each marked in its README
+lower = ["mlibs.xdef.tool", "mlibs.project", "mlibs.schema.tool"]  # lower-labelled parts it uses, each marked in its README
 kind = "tool"
 
 [targets.mlibs-devtools-core]
@@ -34,6 +34,7 @@ nlohmann.json    = "3.12.0"
 marzer.tomlplusplus = "3.4.0"  # the lint reads every manifest
 mlibs.json       = { path = "../../modules/base/json" }  # the lint holds documents to their schemas
 mlibs.ops = { path = "../../modules/base/ops" }  # ops: each catalog's committed outputs current
+mlibs.schema.tool = { path = "../../modules/base/schema/tool" }  # schema: each schema's generated code current
 "mlibs.xdef.tool" = { path = "../../modules/base/xdef/tool" }  # data-format: the container's checker
 mlibs.xdef       = { path = "../../modules/base/xdef" }  # a snapshot's format checked first (the projects' identities)
 mlibs.project    = { path = "../../modules/base/project" }  # the identities' kind and its define module: a repository's lint evaluates them

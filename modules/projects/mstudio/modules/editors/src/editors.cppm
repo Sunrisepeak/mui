@@ -167,7 +167,8 @@ using EditorView = std::function<omui::Element(Studio& studio, const Area& area)
 // reads: `outline` (`structure`: a domain's nodes, the person's selection marked; pressing one selects it),
 // `preview` (`preview`: a document's picture at the area's moment; pressing a pixel selects the node that drew it)
 // `properties` (`properties`: the area's node or the person's selection, each property edited the way its type is,
-// and written by the request the facet gives for it), `timeline` (`time`: a document's spans on one scale and its
+// and written by the request the facet gives for it), `curves` (`curves`: the same node's easings as curves, a
+// gesture one write of its property), `timeline` (`time`: a document's spans on one scale and its
 // moment, which moves the document's previews), `operations` (`operations`: the domain's catalog, an operation a form
 // sent as the person's request) and `source` (`sources`: the domain's sources as text, read only); `history` (what
 // differs since a state marked, by address, from the structure and properties of the two states; the book of
@@ -186,6 +187,9 @@ void add_editors(Workbench& workbench);
 [[nodiscard]] omui::Element canvas(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element preview(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element properties(Studio& studio, const Area& area);
+// The curve editor (`curves`, curves.cpp): the node's easings — every property typed `ease` — a curve each, its
+// Bézier handles dragged; one gesture is one write of the property, held while it is under way.
+[[nodiscard]] omui::Element curves(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element timeline(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element operations(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element source(Studio& studio, const Area& area);

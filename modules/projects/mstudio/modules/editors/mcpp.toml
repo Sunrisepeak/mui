@@ -30,6 +30,7 @@ meng.agent    = { path = "../../../magent" }
 openlifa.openas = "0.2.1"
 omui.view     = { path = "../../../omui/view" }
 omui.ui.base  = { path = "../../../omui/components/base" }  # buttons, tabs
+omui.ui.curve = { path = "../../../omui/components/curve" }  # the curve editor (`curves`)
 omui.ui.graph = { path = "../../../omui/components/graph" }  # a plugin's view names `graph_editor` (a state machine's designer)
 mlibs.json    = { path = "../../../../base/json" }
 mlibs.utils   = { path = "../../../../base/utils" }  # mlibs.base64: a picture's bytes in JSON

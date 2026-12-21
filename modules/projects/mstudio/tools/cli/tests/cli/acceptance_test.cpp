@@ -4,6 +4,7 @@
 // holds refused to an agent with when to try again, each undo one's own, an undo refused where another changed the
 // place since (item 3); the same requests replayed give the same text and pixels (item 4); a property set in the
 // panel and the same request sent as a command give the same text, the same fact and the same inverse (item 11).
+// And the curve editor (plan 2026-12-21 ED1): a step's easing dragged by its handle, one write, held while dragged.
 // Items 1, 12, 13 and 16 are the suites' (workbench_test, meng.agent's levels and governance tests, the editors'
 // governed and interface cases); items 5 and 14 are measured on the real window (the acceptance's ledger rows).
 import std;
@@ -188,6 +189,12 @@ struct Desk {
     void release(omui::Point at) {
         headless.step({omui::PointerEvent{.kind = omui::PointerKind::up, .position = at, .button = omui::MouseButton::left, .buttons = 0}});
         headless.settle();
+    }
+    // The middle of an item a component draws (a curve's key or handle): a node of the semantic tree, not of the runtime.
+    omui::Point item(std::string_view id) {
+        for (const auto& each : headless.tree().snapshot({}).nodes)
+            if (each.id.ends_with(std::format("/{}", id)) && each.bounds) return {each.bounds->x + each.bounds->width / 2, each.bounds->y + each.bounds->height / 2};
+        return {-1, -1};
     }
     // A point of the document's own (480 × 320) where the preview shows it, fitted and centred.
     omui::Point shown(double x, double y) {
@@ -411,5 +418,48 @@ static UTest cases{"mstudio.acceptance", [] {
         const auto command_changes = book->read({.since = 0, .subject = "document", .at = {}, .limit = 64});
         expect(fatal(!panel_changes.empty() && !command_changes.empty()));
         expect(panel_changes.back().undo == command_changes.back().undo && !command_changes.back().undo.empty()) << command_changes.back().undo;
+    };
+
+    test("ED1: a step's easing as a curve — a handle dragged is one write, held from agents while the hand is down, undone to the byte") = [] {
+        Desk desk;
+        auto other = desk.agent_session("other");
+        const std::string original = text_of(desk.project);
+        // The move of the ball after it lands (the sequence's third step, its first item): `in_out_cubic`.
+        expect(desk.studio->ask(R"({"op":"workbench.selection.set","addresses":["bounce/program/2/0"]})").done);
+        expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"curves","beside":"preview","side":"right","id":"ease"})").done);
+        desk.headless.settle();
+        const omui::NodeId editor = desk.node("curves.ease.editor");
+        expect(fatal(desk.headless.runtime().valid(editor))) << "the curve editor in the area";
+        expect(desk.headless.runtime().get(editor, "curves").json().contains("in_out_cubic")) << desk.headless.runtime().get(editor, "curves").json();
+        // A named easing made a Bézier fitted to it, so its controls can move: one write.
+        expect(desk.headless.runtime().perform(editor, "to_bezier", omui::Value{}.set("curve", "ease").set("key", 0)));
+        desk.headless.settle();
+        const std::string fitted = text_of(desk.project);
+        expect(fitted != original && fitted.contains("cubic-bezier(")) << fitted;
+        // The person drags the first control: held meanwhile, written once when the hand lets go.
+        const omui::Point control = desk.item("ease.h0.1");
+        expect(fatal(control.x >= 0)) << "the control drawn";
+        const omui::Rect drawn = desk.bounds("curves.ease.editor");
+        expect(control.x >= drawn.x && control.x <= drawn.x + drawn.width && control.y >= drawn.y && control.y <= drawn.y + drawn.height)
+            << std::format("the control at {} {} within the editor {} {} {} {}", control.x, control.y, drawn.x, drawn.y, drawn.width, drawn.height);
+        expect(desk.headless.runtime().hit_test(control) == desk.node("curves.ease.editor")) << "what is there: " << desk.headless.runtime().path(desk.headless.runtime().hit_test(control));
+        desk.headless.step({omui::PointerEvent{.kind = omui::PointerKind::down, .position = control, .button = omui::MouseButton::left, .buttons = 1}});
+        desk.drag_to({control.x + 12, control.y - 6});
+        desk.drag_to({control.x + 24, control.y - 12});
+        const Said held = say(other, R"({"op":"document.set","node":"bounce/program/2/0","property":"ease","value":"linear"})");
+        expect(!held.done && held.code == "refused" && held.data.contains("retry_after")) << held.records;
+        expect(text_of(desk.project) == fitted) << "nothing written while the hand is down";
+        desk.release({control.x + 24, control.y - 12});
+        const std::string dragged = text_of(desk.project);
+        expect(dragged != fitted && dragged.contains("cubic-bezier(")) << dragged;
+        // One gesture, one change: the conversion and the drag, two batches of the person's.
+        std::set<std::int64_t> batches;
+        for (const auto& change : desk.rule.changes->read({.since = 0, .subject = "document", .at = {}, .limit = 64})) batches.insert(static_cast<std::int64_t>(change.batch));
+        expect(batches.size() == 2u) << batches.size();
+        desk.now += 3;  // past a gesture's lease
+        expect(desk.studio->ask(R"({"op":"undo"})").done);
+        expect(text_of(desk.project) == fitted) << "the drag taken back to the byte";
+        expect(desk.studio->ask(R"({"op":"undo"})").done);
+        expect(text_of(desk.project) == original) << "and the conversion";
     };
 }};

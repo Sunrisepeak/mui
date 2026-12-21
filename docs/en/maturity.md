@@ -19,7 +19,7 @@ A capability below its package's label is marked in its project's feature table 
 | mrender | 12 | 10 | 0 |
 | meng | 2 | 21 | 4 |
 | gongfu | 0 | 0 | 6 |
-| mlibs | 32 | 9 | 0 |
+| mlibs | 32 | 10 | 0 |
 | examples | 11 | 0 | 0 |
 | magent | 4 | 0 | 0 |
 | build plugins (mcpp) | 1 | 0 | 0 |
@@ -183,6 +183,7 @@ A capability below its package's label is marked in its project's feature table 
 | `mcpplibs.mpal` | [modules/base/mpal](../../modules/base/mpal) | preview |
 | `mlibs.simulation` | [modules/base/simulation](../../modules/base/simulation) | stable |
 | `mlibs.statechart` | [modules/base/statechart](../../modules/base/statechart) | preview |
+| `mlibs.svg` | [modules/base/svg](../../modules/base/svg) | preview |
 | `mlibs.unicode` | [modules/base/unicode](../../modules/base/unicode) | stable |
 | `mlibs.utils` | [modules/base/utils](../../modules/base/utils) | stable |
 | `mlibs.rhi` | [modules/gfx/rhi](../../modules/gfx/rhi) | stable |

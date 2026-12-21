@@ -78,6 +78,11 @@ UTest cases{"geom.path", [] {
         expect(flags && flags->points.back() == Point{10, 0}) << "flags without separators";
         const auto line = parse_path_data("M0 0 A0 5 0 0 1 10 0");
         expect(line && line->verbs.back() == PathVerb::line) << "a degenerate arc is a line";
+        const auto reopened = parse_path_data("M10 50 L10 10 L50 10 z l5 5");
+        expect(reopened && reopened->verbs == std::vector<PathVerb>{PathVerb::move, PathVerb::line, PathVerb::line, PathVerb::close,
+                                                                    PathVerb::move, PathVerb::line} &&
+               reopened->points[3] == Point{10, 50} && reopened->points[4] == Point{15, 55})
+            << "a segment after z begins a subpath at the closed one's start";
         for (const auto& [bad, at] : std::array{std::pair{std::string_view("L10 10"), std::size_t{1}}, std::pair{std::string_view("M0 0 X5"), std::size_t{6}},
                                                 std::pair{std::string_view("M0 0 C1 2 3"), std::size_t{11}}, std::pair{std::string_view(""), std::size_t{0}}}) {
             const auto refused = parse_path_data(bad);

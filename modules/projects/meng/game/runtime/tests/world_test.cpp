@@ -91,6 +91,25 @@ static UTest cases{"runtime.world", [] {
         contract::declare(probe, {.subject = "meng.runtime.world"});
     };
 
+    "the participant contract (WO16): a player, a character and a developer — one identity, one decision, one book; lockstep; the episode replays"_test = [] {
+        namespace contract = meng::agent::cts;
+        contract::declare_participant(
+            {
+                .make = []() -> std::unique_ptr<agent::Subject> { return std::make_unique<meng::runtime::World>(fresh("participant")); },
+                .start = R"({"op":"world.play","node":"yard"})",
+                .lockstep = R"({"op":"world.play","node":"yard","pace":"lockstep"})",
+                .player = "yard/entities/hero",
+                .npc = "yard/entities/guard",
+                .act = R"({"op":"world.act","seat":{"$address":{}},"axis":[1,0]})",
+                .observe = R"({"op":"world.observe","seat":{"$address":{}}})",
+                .step = R"({"op":"world.step","steps":1})",
+                .developer = "yard/entities/crate",
+                .write = R"({"op":"world.set","node":"yard/entities/crate","property":"at","value":[-3,1.5,0]})",
+                .replay = R"({"op":"world.replay"})",
+            },
+            {.subject = "meng.runtime.world"});
+    };
+
     "one subject: designed and played at the same addresses; a person and an agent seated alike; the document played again"_test = [] {
         meng::runtime::World world(fresh("one"));
         double now = 0;

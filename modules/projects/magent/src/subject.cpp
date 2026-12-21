@@ -951,8 +951,9 @@ void SubjectSession::claim_request(const Request& request, Answer& answer, bool 
         std::string out = "{\"held\":[";
         bool comma = false;
         for (const Claim& held : claims.held(now())) {
-            out += std::format(R"({}{{"part":{},"property":{}{},"by":{},"intent":{},"until":{:.3f}}})", comma ? "," : "", json_text(held.part), json_text(held.property),
-                               reach_members(held.reach), json_text(held.actor), json_text(held.intent), held.until - now());
+            out += std::format(R"({}{{"part":{},"kind":"{}","property":{}{},"by":{},"intent":{},"until":{:.3f}}})", comma ? "," : "", json_text(held.part),
+                               held.kind == ClaimKind::seat ? "seat" : "edit", json_text(held.property), reach_members(held.reach), json_text(held.actor),
+                               json_text(held.intent), held.until - now());
             comma = true;
         }
         out += "],\"waiting\":[";

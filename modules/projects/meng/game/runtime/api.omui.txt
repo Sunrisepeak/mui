@@ -198,23 +198,29 @@ namespace meng::runtime {
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_world_step{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_world_seek{…};
   inline constexpr std::array<meng::agent::control::Parameter, 8> parameters_world_branch{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_world_inputs{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_world_replay{…};
   inline constexpr std::array<std::string_view, 1> examples_world_observe{…};
   inline constexpr std::array<std::string_view, 1> examples_world_state{…};
   inline constexpr std::array<std::string_view, 1> examples_world_act{…};
   inline constexpr std::array<std::string_view, 1> examples_world_step{…};
   inline constexpr std::array<std::string_view, 1> examples_world_seek{…};
   inline constexpr std::array<std::string_view, 1> examples_world_branch{…};
+  inline constexpr std::array<std::string_view, 1> examples_world_inputs{…};
+  inline constexpr std::array<std::string_view, 1> examples_world_replay{…};
   inline constexpr std::array<meng::agent::control::Way, 2> next_world_act{…};
   inline constexpr std::array<meng::agent::control::Way, 1> next_world_step{…};
   inline constexpr std::array<meng::agent::control::Way, 1> next_world_seek{…};
-  inline constexpr std::array<meng::agent::control::CatalogEntry, 6> catalog{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_world_inputs{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 8> catalog{…};
   inline constexpr std::array<std::string_view, 2> steps_take_a_seat{…};
+  inline constexpr std::array<std::string_view, 6> steps_evaluate_in_lockstep{…};
   inline constexpr std::array<std::string_view, 2> steps_look_at_the_game{…};
   inline constexpr std::array<std::string_view, 3> steps_play_a_moment{…};
   inline constexpr std::array<std::string_view, 2> steps_watch_it_change{…};
   inline constexpr std::array<std::string_view, 2> steps_ask_before_acting{…};
   inline constexpr std::array<std::string_view, 3> steps_go_back_and_try_otherwise{…};
-  inline constexpr std::array<meng::agent::control::Task, 6> guide_tasks{…};
+  inline constexpr std::array<meng::agent::control::Task, 7> guide_tasks{…};
   inline constexpr meng::agent::control::Guide guide{…};
 }
 namespace meng::runtime {

@@ -153,7 +153,7 @@ UTest cases{"runtime", [] {
         expect(described.data()["about"].text().value_or("").starts_with("A chase on a line: walk onto the mark and it jumps elsewhere; five catches end the game — "))
             << "the game's rules first, then what the runtime is: " << described.data()["about"].dump();
         const auto first = described.data()["tasks"][0];
-        expect(first["name"].text() == "catch-the-first-mark" && eq(described.data()["tasks"].size(), std::size_t{7})) << described.data()["tasks"].dump();
+        expect(first["name"].text() == "catch-the-first-mark" && eq(described.data()["tasks"].size(), std::size_t{8})) << described.data()["tasks"].dump();
         expect(first["steps"].dump() ==
                R"([{"op":"world.act","axis":[1]},{"op":"world.step","steps":60},{"op":"world.act"},{"op":"world.step","steps":1},{"op":"world.observe"}])")
             << first["steps"].dump();
@@ -208,7 +208,7 @@ UTest cases{"runtime", [] {
         expect(who["name"].text() == "world" && who["interface"].text() == "meng.world@0.1");
         expect(who["capabilities"]["time"].boolean() == true && who["capabilities"]["preview"].boolean() == true);
         expect(who["capabilities"]["causes"].boolean() == false) << "what it cannot do yet it says";
-        expect(eq(ask(session, R"({"op":"describe","subject":"world"})").data()["operations"].size(), std::size_t{6}));
+        expect(eq(ask(session, R"({"op":"describe","subject":"world"})").data()["operations"].size(), std::size_t{8}));
 
         const auto seen = ask(session, R"({"op":"world.observe"})");
         expect(seen.data()["frame"].integer() == 0 && seen.data()["tier"].text() == "human");

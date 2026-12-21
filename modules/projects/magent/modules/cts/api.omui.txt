@@ -36,6 +36,16 @@ namespace meng::agent::cts {
     std::string world;
   };
   void declare_design(const DesignProbe& probe, mlibs::cts::Against who = {…}, std::source_location at = std::source_location::current());
+  inline constexpr std::string_view participant_contract = "meng.agent.participant@1";
+  struct ParticipantProbe {
+    std::function<std::unique_ptr<Subject>()> make;
+    std::string start, lockstep;
+    std::string player, npc;
+    std::string act, observe, step;
+    std::string developer, write;
+    std::string replay;
+  };
+  void declare_participant(const ParticipantProbe& probe, mlibs::cts::Against who = {…}, std::source_location at = std::source_location::current());
   class Poster final : public DesignSubject {
     Poster();
     ~Poster() override;

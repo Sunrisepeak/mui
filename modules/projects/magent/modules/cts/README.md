@@ -57,6 +57,20 @@ Its own package so that the kernel carries no test framework.
 mcpp test -p meng.agent.cts
 ```
 
+## Participants (`meng.agent.participant@1`)
+
+`declare_participant` holds a subject that offers seats to the world plan's three presets (§4) through the kernel alone — a player's seat, a character's (`npc`: what it senses, agents alone) and a developer's edit claim: `<subject>/participant.<case>`. The probe names the seats, the requests that act and look from a seat (`{"$address":{}}` where the seat goes), a step, a place to claim and a write there, and the request that plays the episode again.
+
+| Case | Needs | Checks |
+|---|---|---|
+| `participant.seats` | — | `seats` lists the player's seat (view `player`) and the character's (view `senses`, agents alone) |
+| `participant.player` | — | A person sits and acts; a second does not share the seat or act from it; the action is on record as the person's; left, the other sits |
+| `participant.npc` | — | A person may not sit where agents alone may; an agent sits and acts through the same request; what it senses is not what a player is shown |
+| `participant.developer` | developer | An agent's claim keeps another agent's write there waiting; a person's write takes it over |
+| `participant.one.book` | developer | The seats and the claim are one book's (kinds `seat` and `edit`); the three are one book of facts |
+| `participant.lockstep` | lockstep | Under the pace lockstep a step waits until every occupied seat has acted, then steps |
+| `participant.replay` | replay | The episode played again, no one seated: the same bits |
+
 ## The design service (`meng.agent.design@1`)
 
 `declare_design` holds a designed subject (`DesignSubject`) to the facets a generic editor and an agent read, through the same session: `<subject>/design.<case>`.

@@ -223,7 +223,7 @@ static UTest cases{"agent.design", [] {
         expect(done(holder, R"({"op":"claim","subject":"poster","at":"sky","subtree":true,"span":[0,0.5]})"));
         expect(!done(writer, R"({"op":"poster.set","at":"sky/sun","property":"x","value":10})"));
         const std::string listed = asked(holder, R"({"op":"claim","list":true})").front();
-        expect(listed.contains(R"("part":"poster/sky","property":"","span":[0,0.5])") && listed.contains(R"("region":[0,0,80,96])")) << listed;
+        expect(listed.contains(R"("part":"poster/sky","kind":"edit","property":"","span":[0,0.5])") && listed.contains(R"("region":[0,0,80,96])")) << listed;
         const std::string wrong = asked(holder, R"({"op":"claim","subject":"poster","at":"sky","span":[1]})").front();
         expect(wrong.contains("\"code\":\"invalid-argument\"") && wrong.contains("a span is [start, end]")) << wrong;
     };

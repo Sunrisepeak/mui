@@ -103,6 +103,32 @@ struct DesignProbe {
 // Every case against the probe's subject: mtest's conformance cases `<subject>/design.<case>`.
 void declare_design(const DesignProbe& probe, mlibs::cts::Against who = {}, std::source_location at = std::source_location::current());
 
+// The participant's contract (the world plan §4, WO16): one suite over the three presets — a player's seat, a
+// character's (`npc`: what it senses, agents alone) and a developer's edit claim — through the kernel alone: one
+// identity, one decision, one book. A player and a character sit the same way and act through the same request; a
+// person may not sit where only agents may; two do not share a seat; a developer's claim keeps another agent's
+// write waiting and a person's takes it over; the seats and the claim are one book's, the three one book of facts;
+// under the pace lockstep a step waits for every occupied seat; and the episode played again is the same bits.
+inline constexpr std::string_view participant_contract = "meng.agent.participant@1";
+
+struct ParticipantProbe {
+    // A new subject that offers seats, in the same first state each time.
+    std::function<std::unique_ptr<Subject>()> make;
+    // Sent first by its owner (a world played); empty: none. And the same at the pace lockstep (empty: that case is
+    // unsupported).
+    std::string start, lockstep;
+    // A player's seat and a character's (the `npc` preset: the view `senses`, agents alone).
+    std::string player, npc;
+    // From a seat (`{"$address":{}}` where the seat goes): an action, and the view seen from it. And a step of its time.
+    std::string act, observe, step;
+    // A place a developer claims (an address of the subject) and a write there.
+    std::string developer, write;
+    // The episode played again: answers `same`.
+    std::string replay;
+};
+
+void declare_participant(const ParticipantProbe& probe, mlibs::cts::Against who = {}, std::source_location at = std::source_location::current());
+
 // The suite's sample domain (the plan's K1): a poster of shapes on layers, each shape shown for a span of time and
 // filled with a colour or a pattern (its assets) — every facet of meng.agent.design@1 in one small subject, so that a
 // generic editor is developed against it before a real domain joins. Its source is one text, `poster.json`, written in

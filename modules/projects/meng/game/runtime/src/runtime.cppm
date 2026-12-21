@@ -221,6 +221,7 @@ public:
         }
         if (seats_.empty())
             seats_.push_back({SeatSpec{.at = "player", .view = "player", .tier = options_.tier}, meng::AgentLane(options_.tier, G::steps_per_second), {}});
+        if (options_.record) first_.emplace(initial);
     }
 
     // One step: the owner's input for it; where the agents have the seats, each seat's actions of this step put in.
@@ -360,6 +361,8 @@ public:
         if (operation == "world.step") return play(request, answer);
         if (operation == "world.seek") return seek(request, answer);
         if (operation == "world.branch") return branch(request, answer);
+        if (operation == "world.inputs") return inputs_request(request, answer);
+        if (operation == "world.replay") return replay(request, answer);
     }
 
 private:
@@ -619,6 +622,38 @@ private:
         answer.data(status());
     }
 
+    // An episode's record: every seat's actions by the step they took effect at, with who gave each.
+    void inputs_request(const meng::agent::Request& request, meng::agent::Answer& answer) const {
+        const auto since = static_cast<std::uint64_t>(std::max<std::int64_t>(0, request["since"].integer().value_or(0)));
+        const auto limit = static_cast<std::size_t>(std::clamp<std::int64_t>(request["limit"].integer().value_or(1000), 1, 100000));
+        std::string listed;
+        std::size_t count = 0;
+        for (const meng::agent::Input& input : inputs_.all()) {
+            if (input.step < since || count == limit) continue;
+            listed += std::format("{}{{\"step\":{},\"seat\":{},\"actor\":{},\"action\":{}}}", count++ ? "," : "", input.step, meng::agent::json_text(input.seat),
+                                  meng::agent::json_text(input.actor), input.action.empty() ? std::string("null") : input.action);
+        }
+        answer.data(std::format(R"({{"frame":{},"recorded":{},"inputs":[{}]}})", timeline_.frame(), options_.record, listed));
+    }
+    // The game played again through each step's recorded input, no one seated and no agent asked: from its first state
+    // when its host keeps every step (`Options::record`), else from the earliest frame the history keeps — to a frame,
+    // its hash, and at the frame it is at, whether it is the same bits.
+    void replay(const meng::agent::Request& request, meng::agent::Answer& answer) const {
+        const std::int64_t now = timeline_.frame();
+        const std::int64_t from = first_ ? 0 : timeline_.earliest();
+        const std::int64_t most = first_ ? static_cast<std::int64_t>(recorded_.size()) : timeline_.latest();
+        const std::int64_t to = std::clamp<std::int64_t>(request["to"].integer().value_or(now), from, most);
+        State replayed = first_ ? *first_ : [&] {
+            auto copy = timeline_;
+            (void)copy.seek(from);
+            return copy.state();
+        }();
+        for (std::int64_t at = from; at < to; ++at) G::step(replayed, first_ ? recorded_[static_cast<std::size_t>(at)] : timeline_.input(at));
+        const std::uint64_t hash = G::checksum(replayed);
+        const std::string same = to == now ? (hash == G::checksum(timeline_.state()) ? "true" : "false") : "null";
+        answer.data(std::format(R"({{"from":{},"frame":{},"hash":"{:016x}","same":{}}})", from, to, hash, same));
+    }
+
     void branch(const meng::agent::Request& request, meng::agent::Answer& answer) const {
         auto actions = actions_of(request);
         if (!actions) return answer.fail(openas::error_code::invalid_argument, actions.error());
@@ -691,6 +726,7 @@ private:
     meng::agent::Gate              gate_;
     meng::agent::Inputs            inputs_;
     std::vector<Input>             recorded_;
+    std::optional<State>           first_;  // with Options::record: where a replay begins
     // The guide as last asked: the game's tasks as requests, and what views them.
     mutable bool                              told_ = false;
     mutable std::string                       about_;

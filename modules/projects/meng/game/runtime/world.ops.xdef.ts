@@ -84,10 +84,32 @@ export default defineOps({
       result: "json",
       cost: "bounded",
     },
+    {
+      name: "world.inputs",
+      next: [{ why: "play it again from the first step and compare", request: { op: "world.replay" } }],
+      examples: [{ since: 0 }],
+      effect: "read",
+      summary: "An episode's record: every seat's actions by the step they took effect at, with who gave each — what an evaluation keeps",
+      params: [
+        { name: "since", type: "integer", doc: "from this step (0 when none is given)", optional: true },
+        { name: "limit", type: "integer", doc: "at most this many (1000 when none is given)", optional: true },
+      ],
+      result: "json",
+      cost: "bounded",
+    },
+    {
+      name: "world.replay",
+      examples: [{}],
+      effect: "read",
+      summary: "The game played again through each step's recorded input — no one seated, no agent asked — from its first state when its host keeps every step, else from the earliest frame kept, to a frame: its hash, and at the frame it is at, whether it is the same bits",
+      params: [{ name: "to", type: "integer", doc: "the frame to play to (where the game is when none is given)", optional: true }],
+      result: "json",
+      cost: "bounded",
+    },
   ],
   tiers: [
-    { name: "human", doc: "As a person plays: shown what is drawn, a tenth of a second's reaction, ten actions a second.", view: "drawn", reaction_ms: 100, actions_per_second: 10, operations: ["world.observe", "world.state", "world.act", "world.step", "world.seek", "world.branch"] },
-    { name: "assist", doc: "Privileged: shown everything, no reaction time, no limit.", view: "full", reaction_ms: 0, actions_per_second: 0, operations: ["world.observe", "world.state", "world.act", "world.step", "world.seek", "world.branch"] },
+    { name: "human", doc: "As a person plays: shown what is drawn, a tenth of a second's reaction, ten actions a second.", view: "drawn", reaction_ms: 100, actions_per_second: 10, operations: ["world.observe", "world.state", "world.act", "world.step", "world.seek", "world.branch", "world.inputs", "world.replay"] },
+    { name: "assist", doc: "Privileged: shown everything, no reaction time, no limit.", view: "full", reaction_ms: 0, actions_per_second: 0, operations: ["world.observe", "world.state", "world.act", "world.step", "world.seek", "world.branch", "world.inputs", "world.replay"] },
   ],
   tasks: [
     {
@@ -97,6 +119,19 @@ export default defineOps({
       steps: [
         { op: "world.state" },
         { op: "world.observe" },
+      ],
+    },
+    {
+      name: "evaluate-in-lockstep",
+      summary: "An evaluation: the world waits for its seated participants (pace lockstep), each looks from its seat and acts, the step is played; the episode's record replays to the same bits without them",
+      doc: "Under the pace lockstep (`world.play` with `pace: \"lockstep\"`) a step is played once every occupied seat has acted for it; `world.step` answers `waiting` with the seats it waits for. Look from a seat (`world.observe` with `seat`), act from it (`world.act`), step. `world.inputs` is the episode's record — who did what at which step — and `world.replay` plays the game again from its first state through it, with no one seated: the same hash is the evaluation reproduced.",
+      steps: [
+        { op: "world.state" },
+        { op: "world.observe" },
+        { op: "world.act", axis: [1] },
+        { op: "world.step" },
+        { op: "world.inputs" },
+        { op: "world.replay" },
       ],
     },
     {

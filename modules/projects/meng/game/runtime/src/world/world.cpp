@@ -417,7 +417,8 @@ struct World::Impl {
         stop();
         seat_words = std::move(words);
         // Ten seconds of history to seek within: a snapshot is a copy of the whole world (rigid3's branch).
-        Options options{.stepping = Stepping::agent, .seat = Seat::agent, .keep = 10 * static_cast<std::int64_t>(hz), .pace = *pace};
+        // Every step kept from the first: an episode replays to the same bits (`world.replay`).
+        Options options{.stepping = Stepping::agent, .seat = Seat::agent, .keep = 10 * static_cast<std::int64_t>(hz), .pace = *pace, .record = true};
         std::size_t index = 0;
         for (const design::Entity& entity : spec->entities) {
             if (!entity.seat || index >= seat_words.size()) continue;

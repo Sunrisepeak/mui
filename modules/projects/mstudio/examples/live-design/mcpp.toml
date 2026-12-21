@@ -49,7 +49,7 @@ omui.build = { path = "../../../../../mcpp/build", host-module = true }
 
 [dev-dependencies]
 mcpplibs.mtest     = "0.11.6"
-mcpplibs.os        = "0.4.14"
+mcpplibs.os        = "0.4.19"
 meng.agent        = { path = "../../../magent" }
 omui.player        = { path = "../../../omui/player" }
 mstudio.designer   = { path = "../../designer" }

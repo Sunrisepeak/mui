@@ -102,52 +102,32 @@ std::expected<int, std::string> run(const Options& options) {
             }
     const std::string page = page_of(options, preloaded);
 
-    auto listener = os::net::loopback_listener::listen(0);
-    if (!listener) return std::unexpected(std::format("no server on the loopback: {}", listener.error().message()));
-    const std::uint16_t port = listener->port();
     Finish finish;
     std::mutex said;
     std::vector<int> failures;  // each suite's
-    const auto serve = [&](os::ipc::connection connection) {
-        std::string arrived;
-        std::optional<mlibs::http::Request> request;
-        while (!request) {
-            auto chunk = connection.read_for(std::chrono::seconds(10));
-            if (!chunk || !*chunk || (*chunk)->empty()) return;
-            arrived += **chunk;
-            auto parsed = mlibs::http::parse(arrived);
-            if (!parsed) return;
-            request = std::move(*parsed);
-        }
-        while (arrived.size() < request->head_size + request->body_length) {
-            auto chunk = connection.read_for(std::chrono::seconds(10));
-            if (!chunk || !*chunk || (*chunk)->empty()) return;
-            arrived += **chunk;
-        }
-        const std::string body = arrived.substr(request->head_size, request->body_length);
-        const auto answer = [&](int status, std::string_view content, std::string_view type) {
-            static_cast<void>(connection.write(mlibs::http::response(status, content, {.type = type})));
-            connection.shutdown_write();
+    const auto serve = [&](const mlibs::http::Request& request) -> mlibs::http::Reply {
+        const std::string& body = request.body;
+        const auto answer = [](int status, std::string content, std::string_view type) {
+            return mlibs::http::Reply{.status = status, .body = std::move(content), .type = std::string(type)};
         };
-        if (request->method == "POST") {
+        if (request.method == "POST") {
             {
                 const std::scoped_lock hold(said);
-                if (request->path == "/out") {
+                if (request.path == "/out") {
                     std::cout << body << '\n' << std::flush;
                     if (const auto failed = summary_failures(body)) failures.push_back(*failed);
-                } else if (request->path == "/err") {
+                } else if (request.path == "/err") {
                     std::cerr << body << '\n' << std::flush;
                 }
             }
-            if (request->path == "/exit") {
+            if (request.path == "/exit") {
                 int code = 0;
                 std::from_chars(body.data(), body.data() + body.size(), code);
                 finish.with(code);
             }
-            answer(200, "", "text/plain");
-            return;
+            return answer(200, "", "text/plain");
         }
-        const std::string path = mlibs::http::decoded(request->path);
+        const std::string path = mlibs::http::decoded(request.path);
         if (path == "/" || path == "/index.html") return answer(200, page, "text/html");
         if (path.starts_with("/preload/")) {
             const std::string rest = path.substr(9);
@@ -155,23 +135,18 @@ std::expected<int, std::string> run(const Options& options) {
             std::size_t index = options.preloads.size();
             std::from_chars(rest.data(), rest.data() + std::min(slash, rest.size()), index);
             if (index < options.preloads.size() && slash != std::string::npos)
-                if (const auto bytes = os::fs::read(options.preloads[index].first / fs::path(os::fs::from_utf8(rest.substr(slash + 1))).filename()))
-                    return answer(200, *bytes, "application/octet-stream");
+                if (auto bytes = os::fs::read(options.preloads[index].first / fs::path(os::fs::from_utf8(rest.substr(slash + 1))).filename()))
+                    return answer(200, std::move(*bytes), "application/octet-stream");
             return answer(404, "", "text/plain");
         }
         const fs::path file = directory / fs::path(os::fs::from_utf8(path)).filename();
-        if (const auto bytes = os::fs::read(file)) return answer(200, *bytes, mlibs::http::media_type(os::fs::utf8(file.extension())));
-        answer(404, "", "text/plain");
+        if (auto bytes = os::fs::read(file)) return answer(200, std::move(*bytes), mlibs::http::media_type(os::fs::utf8(file.extension())));
+        return answer(404, "", "text/plain");
     };
-    std::atomic<bool> stopping{false};
-    std::jthread server([&] {
-        std::vector<std::jthread> connections;
-        while (!stopping) {
-            auto accepted = listener->accept();
-            if (!accepted || stopping) break;
-            connections.emplace_back(serve, std::move(*accepted));
-        }
-    });
+    // mlibs.http's server on the loopback; a suite's output comes as one POST: a body up to 64 MiB.
+    auto server = mlibs::http::Server::start({.limits = {.body = 64 * 1024 * 1024}}, serve);
+    if (!server) return std::unexpected(std::format("no server on the loopback: {}", server.error()));
+    const std::uint16_t port = (*server)->local().port;
 
     const fs::path profile = fs::temp_directory_path() / std::format("omui-chrome-{}", std::random_device{}());
     fs::create_directories(profile, error);
@@ -215,9 +190,7 @@ std::expected<int, std::string> run(const Options& options) {
         browser->kill();
         if (watcher.joinable()) watcher.join();
     }
-    stopping = true;
-    static_cast<void>(os::net::connect_loopback(port));  // wakes the accept
-    if (server.joinable()) server.join();
+    (*server)->close();
     for (int attempt = 0; attempt < 5 && fs::exists(profile); ++attempt) {
         fs::remove_all(profile, error);
         if (fs::exists(profile)) std::this_thread::sleep_for(std::chrono::milliseconds(200));

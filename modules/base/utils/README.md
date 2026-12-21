@@ -6,7 +6,6 @@ Small domain-agnostic tools that are not libraries of their own yet, one directo
 |---|---|---|
 | [hash](src/hash/README.md) | `mlibs.hash` | FNV-1a (64 and 32 bit): determinism hashes, content hashes, cache keys, generated ids; SHA-256 where another tool states a digest — the one implementation (lint `hash`) |
 | [base64](src/base64/README.md) | `mlibs.base64` | RFC 4648 base64: pictures in JSON and SVG, read back by the command line — the one implementation |
-| [http](src/http/README.md) | `mlibs.http` | HTTP/1.1's framing for a program's own loopback server (omui's bridge, the test page servers): a request's head, a response — the one implementation |
 | [version](src/version/README.md) | `mlibs.version` | Versions compared (`0.1.10` after `0.1.9`, a pre-release before its release) — the one implementation, for the launcher and the release tool |
 | [names](src/names/README.md) | `mlibs.names` | The nearest name for a typo ("did you mean `x`?") — the one implementation, for every reader of names a person or an agent wrote |
 | [size](src/size/size.cppm) | `mlibs.size` | Where a program's bytes go: a WebAssembly program's or an ELF program's sections, its code by owner (a C++ module, a namespace, a C library by its prefix) and its largest functions — for `check size` (mlibs.devtools) and omui-gen's page split |

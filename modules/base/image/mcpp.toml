@@ -52,18 +52,10 @@ mcpplibs.mwrap.basis_universal = "2.50.1"
 
 # The collection at its pull request's head until the wrap is released (mcpplibs/mwrap#58).
 [feature-deps.gif]
-mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap.git", rev = "3fb4999e0aba4275cc8756c6361f04f93199b74e", features = ["giflib"] }
+mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap.git", rev = "c142652a260de1f5467c8949c97048f39138f31c", features = ["giflib"] }
 
 [test]
 features = ["ktx2", "gif"]
-
-# Temporary, until mwrap's wraps are released and their compat descriptors are in mcpp-index (mcpplibs/mwrap#58):
-# compat.giflib is read from a checkout of mcpp-index's staging branch beside the repository (git clone --branch
-# mwrap-staging https://github.com/mcpplibs/mcpp-index.git ../.mcpp-staging/mcpp-index). It is read when this member
-# is what is built; a member that depends on it reads its own indices. Before the final CI round the wraps are
-# released and indexed, and this section comes out.
-[indices]
-compat = { path = "../../../../.mcpp-staging/mcpp-index" }
 
 [dependencies]
 mlibs.compose = { path = "../compose" }  # the decoder's slot

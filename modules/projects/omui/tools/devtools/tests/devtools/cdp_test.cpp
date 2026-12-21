@@ -1,109 +1,23 @@
-// omui-devtools cdp: WebSocket frames written as a client writes them (masked) and read back whole,
-// in pieces, at each length's encoding (7, 16 and 64 bits: a screenshot's several MB), fragments
-// joined, control frames passed through; the handshake's accept key (RFC 6455's own example); gzip
-// chosen as Pages chooses it and round-tripped; a request path resolved without leaving the root; a
+// omui-devtools cdp (its WebSocket is mlibs.http's, tested there): gzip chosen as Pages chooses it
+// and round-tripped; a request path resolved without leaving the root; a
 // page script's reading of values; a check's error emulated; the server answering over the
-// loopback, kept alive, gzip when asked.
+// loopback, kept alive, gzip when asked; a real headless Chromium driven over its page's WebSocket,
+// and on an https page of mlibs.http's TLS server opening a wss to it.
 import std;
 import mcpplibs.mtest;
 import mcpplibs.os;
 import mlibs.delivery;
 import nlohmann.json;
+import mlibs.http;
+import mlibs.http.tls;
+import omui.devtools.browser;
 import omui.devtools.cdp;
 
 using namespace mcpplibs::mtest;
 namespace cdp = omui::devtools::cdp;
-namespace ws = omui::devtools::cdp::websocket;
-
-namespace {
-
-// A server's frame (unmasked) of `payload`.
-std::string server_frame(ws::Opcode opcode, std::string_view payload, bool fin = true) {
-    std::string out;
-    out += static_cast<char>((fin ? 0x80 : 0) | static_cast<int>(opcode));
-    if (payload.size() < 126) {
-        out += static_cast<char>(payload.size());
-    } else if (payload.size() <= 0xffff) {
-        out += static_cast<char>(126);
-        out += static_cast<char>(payload.size() >> 8);
-        out += static_cast<char>(payload.size() & 0xff);
-    } else {
-        out += static_cast<char>(127);
-        for (int shift = 56; shift >= 0; shift -= 8)
-            out += static_cast<char>((static_cast<std::uint64_t>(payload.size()) >> shift) & 0xff);
-    }
-    return out + std::string(payload);
-}
-
-}  // namespace
 
 static UTest cases{
     "devtools.cdp", [] {
-        "a client's frame is masked and reads back as it was written, at every length's encoding"_test =
-            [] {
-                for (const std::size_t size :
-                     {std::size_t{0}, std::size_t{5}, std::size_t{125}, std::size_t{126},
-                      std::size_t{65535}, std::size_t{65536}, std::size_t{3} << 20}) {
-                    std::string payload(size, '\0');
-                    for (std::size_t index = 0; index < size; ++index)
-                        payload[index] = static_cast<char>(index * 31 + 7);
-                    const std::string written =
-                        ws::frame(ws::Opcode::text, payload, {0x12, 0x34, 0x56, 0x78});
-                    expect((static_cast<std::uint8_t>(written[1]) & 0x80) != 0) << "masked";
-                    if (size > 0)
-                        expect(written.substr(written.size() - size) != payload)
-                            << "the payload is masked on the wire";
-                    const auto read = ws::parse(written);
-                    expect(read && *read && (*read)->fin && (*read)->opcode == ws::Opcode::text &&
-                           (*read)->size == written.size());
-                    if (read && *read)
-                        expect((*read)->payload == payload) << size;
-                    // In pieces: nothing until the last byte has come.
-                    expect(ws::parse(std::string_view(written).substr(0, written.size() - 1))
-                               .value_or(std::nullopt) == std::nullopt);
-                }
-            };
-
-        "a server's frames: one after another in what arrived; fragments joined; control frames between them"_test =
-            [] {
-                const std::string arrived = server_frame(ws::Opcode::text, "{\"id\":", false) +
-                                            server_frame(ws::Opcode::ping, "beat") +
-                                            server_frame(ws::Opcode::continuation, "1}") +
-                                            server_frame(ws::Opcode::close, "");
-                ws::Assembler messages;
-                std::vector<std::pair<ws::Opcode, std::string>> got;
-                for (std::string_view rest = arrived; !rest.empty();) {
-                    const auto frame = ws::parse(rest);
-                    if (!frame || !*frame)
-                        break;
-                    rest.remove_prefix((*frame)->size);
-                    const auto message = messages.add(std::move(**frame));
-                    if (message && *message)
-                        got.push_back(**message);
-                }
-                expect(eq(got.size(), std::size_t{3}));
-                if (got.size() == 3) {
-                    expect(got[0].first == ws::Opcode::ping &&
-                           eq(got[0].second, std::string("beat")));
-                    expect(got[1].first == ws::Opcode::text &&
-                           eq(got[1].second, std::string("{\"id\":1}")));
-                    expect(got[2].first == ws::Opcode::close);
-                }
-                ws::Assembler stray;
-                expect(!stray.add({.fin = true, .opcode = ws::Opcode::continuation, .payload = "x"})
-                            .has_value())
-                    << "a continuation with nothing started";
-                expect(!ws::parse(std::string("\x83\x00", 2)).has_value()) << "a reserved opcode";
-                expect(!ws::parse(server_frame(ws::Opcode::binary, std::string(300, 'x')), 100)
-                            .has_value())
-                    << "larger than allowed";
-            };
-
-        "the handshake's accept key: RFC 6455's example"_test = [] {
-            expect(eq(ws::accept("dGhlIHNhbXBsZSBub25jZQ=="),
-                      std::string("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=")));
-        };
-
         "what Pages serves: the word in Accept-Encoding, the content types (gzip and its kinds are mlibs.delivery's)"_test =
             [] {
                 expect(cdp::accepts_gzip("gzip, deflate, br") &&
@@ -210,4 +124,84 @@ static UTest cases{
                 std::error_code error;
                 std::filesystem::remove_all(directory, error);
             };
-    }};
+    
+        "a real Chromium over its page's WebSocket: a value, a large answer, an event, the close"_test = [] {
+            const auto chrome = omui::devtools::browser::chromium();
+            if (!chrome)
+                return skip("no headless Chromium here (OMUI_CHROME, or the workspace's on PATH)");
+            auto launched = cdp::Browser::launch(*chrome, {});
+            expect(launched.has_value()) << (launched ? "" : launched.error());
+            if (!launched)
+                return;
+            auto& browser = **launched;
+            expect(!browser.version().empty());
+            const auto sum = browser.value("6 * 7");
+            expect(sum && *sum == 42);
+            // Two MiB back in one message: the 64-bit length and fragments, as a screenshot's are.
+            const auto large = browser.value("'x'.repeat(2 * 1024 * 1024)");
+            expect(large && large->is_string() && large->get<std::string>().size() == std::size_t{2} << 20);
+            std::atomic<int> logged{0};
+            browser.on([&](std::string_view method, const nlohmann::json&) {
+                if (method == "Runtime.consoleAPICalled")
+                    ++logged;
+            });
+            expect(browser.call("Runtime.enable").has_value());
+            expect(browser.value("console.log('heard'), 1").has_value());
+            browser.pump(std::chrono::milliseconds(500));
+            expect(logged.load() >= 1) << "the console event delivered";
+            browser.close();
+        };
+
+        "a real Chromium on an https page of a TLS listener, its WebSocket over wss"_test = [] {
+            const auto chrome = omui::devtools::browser::chromium();
+            if (!chrome)
+                return skip("no headless Chromium here (OMUI_CHROME, or the workspace's on PATH)");
+            const auto identity = mlibs::http::tls::self_signed({"127.0.0.1", "localhost"});
+            expect(identity.has_value());
+            if (!identity)
+                return;
+            auto secure = mlibs::http::tls::server(*identity);
+            expect(secure.has_value());
+            if (!secure)
+                return;
+            auto server = mlibs::http::Server::start(
+                {.secure = *secure},
+                [](const mlibs::http::Request&) {
+                    return mlibs::http::Reply{.body = "<!doctype html><title>secure</title>",
+                                              .type = "text/html; charset=utf-8"};
+                },
+                [](mlibs::http::Socket& socket, const mlibs::http::Request&) {
+                    for (;;) {
+                        auto message = socket.receive(std::chrono::seconds(10));
+                        if (!message || !*message)
+                            return;
+                        static_cast<void>(socket.send("echo " + (*message)->data));
+                    }
+                });
+            expect(server.has_value());
+            if (!server)
+                return;
+            const std::uint16_t port = (*server)->local().port;
+            // The certificate is its own: this browser is told to take it (a person adds it).
+            auto launched = cdp::Browser::launch(*chrome, {.flags = {"--ignore-certificate-errors"}});
+            expect(launched.has_value()) << (launched ? "" : launched.error());
+            if (!launched)
+                return;
+            auto& browser = **launched;
+            const auto navigated =
+                browser.call("Page.navigate", {{"url", std::format("https://127.0.0.1:{}/", port)}});
+            expect(navigated.has_value());
+            browser.pump(std::chrono::milliseconds(1500));
+            const auto where = browser.value("location.protocol + ' ' + document.title");
+            expect(where && *where == "https: secure") << (where ? where->dump() : where.error());
+            const auto echoed = browser.value(std::format(
+                "new Promise((resolve, reject) => {{ const ws = new WebSocket('wss://127.0.0.1:{}/socket');"
+                " ws.onopen = () => ws.send('from chromium');"
+                " ws.onmessage = event => {{ resolve(event.data); ws.close(1000); }};"
+                " ws.onerror = () => reject('the wss failed'); }})",
+                port));
+            expect(echoed && *echoed == "echo from chromium") << (echoed ? echoed->dump() : echoed.error());
+            browser.close();
+        };
+}};
+

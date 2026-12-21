@@ -1,0 +1,48 @@
+# mlibs.http — HTTP/1.1 for a program's own servers and clients, once for the whole repository:
+# messages read by llhttp (Node.js's parser, through mwrap's collection) from what has arrived —
+# heads, bodies by length or in chunks, several on one connection, an upgrade and what follows it,
+# every limit checked before the bytes are kept — and messages written; a whole message received
+# from a connection of mcpplibs.os; WebSocket (RFC 6455): the handshake, wslay's framing, a socket.
+# A package of its own rather than a tool of mlibs.utils: utils
+# takes the standard library alone, and what reads untrusted network input here is a third-party
+# parser (D-377).
+[package]
+namespace   = "mlibs"
+name        = "http"
+version     = "0.1.0"
+description = "HTTP/1.1 messages read with llhttp (chunked bodies, pipelining, upgrades, limits) and written, received from a connection; WebSocket (RFC 6455) framing with wslay, a client and a server"
+license     = "Apache-2.0"
+platforms   = ["linux", "macos", "windows", "emscripten"]
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "library: HTTP for every program that serves or reaches a page (omui's bridge, omui's devtools); its parser is a third-party library, which mlibs.utils cannot take"
+kind = "module"
+agent = { library = "the transport under an agent's endpoints: a message and its limits; an agent reaches what it carries through the catalog that serves it" }
+
+[targets.mlibs-http]
+kind = "lib"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp", "src/native/*.cpp"]
+
+# `tls` (D-379): TLS 1.2 and 1.3 under the streams (src/tls, `import mlibs.http.tls;`), by mbedTLS;
+# only what listens to or reaches a browser over https asks for it.
+[features]
+tls = { sources = ["src/tls/*.cppm", "src/tls/native/*.cpp"] }
+
+[feature-deps.tls]
+mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap.git", rev = "c142652a260de1f5467c8949c97048f39138f31c", features = ["mbedtls"] }
+
+[test]
+features = ["tls"]
+
+[dependencies]
+# The collection at its pull request's head until the wrap is released (mcpplibs/mwrap#58).
+mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap.git", rev = "c142652a260de1f5467c8949c97048f39138f31c", features = ["llhttp", "wslay"] }
+mcpplibs.os = "0.4.19"  # the connection a message is received from; listening at any address
+mlibs.utils = { path = "../utils" }  # WebSocket's handshake: SHA-1 and base64
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.6"

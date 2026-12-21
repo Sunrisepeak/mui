@@ -37,4 +37,4 @@ meng.agent.cts = { path = "../../../../magent/modules/cts" }
 mlibs.json      = { path = "../../../../../base/json" }
 mlibs.image     = { path = "../../../../../base/image" }
 mlibs.utils     = { path = "../../../../../base/utils" }
-mcpplibs.os     = "0.4.14"
+mcpplibs.os     = "0.4.19"

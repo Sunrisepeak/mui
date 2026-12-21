@@ -33,7 +33,7 @@ mlibs.text.fonts = { path = "../../modules/content/text/fonts" }  # every script
 mcpplibs.cmdline = "0.7.0"
 omui.sdk         = { path = "../../modules/projects/omui/sdk" }
 omui.ui.markdown = { path = "../../modules/projects/omui/components/markdown" }
-mcpplibs.os         = "0.4.14"
+mcpplibs.os         = "0.4.19"
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"

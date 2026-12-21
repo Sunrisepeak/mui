@@ -28,6 +28,8 @@ A timeline's gain automation auditioned (a WAV, an omui view's frames, a report)
 
 `omui agent <operation> <app> …` and `omui page <operation> …` are the protocol's catalogs (omui.agent: `ui.*`, and the verbs `generate.*`, `task.*`; Meng Studio's `mstudio agent` adds its designer's `design.*`) through the same tool kernel: an operation's words are its parameters in the catalog's order, or `--name value` (`--dry-run` is `dry_run`; a switch alone is true, or takes the `true`/`false` after it); `--actor` says who acts (default `agent:omui-cli` for what changes something); `--out FILE` keeps a picture, its vectors or a trace the answer carries. `omui agent <operation> --help` describes one whole. A `ui.*` operation goes out as the protocol's request, a verb as `invoke`; the application decides what it admits. An operation of none of these catalogs with a dot in its name — a subject the application holds beside its interface: a site's pages (`omui page site.describe`, `omui page site.search --query install`), a game's world — and `subjects` (who is there) go to the application as the request the words make, and its own session answers.
 
+`omui connect`'s bridge (the person's page and agent meet on 127.0.0.1) reads its requests with `mlibs.http` (preview: the bridge is the one part of this tool that rests on it): a request that is not HTTP, or has a head over 64 KiB or a body over 8 MiB, is dropped.
+
 ```text
 omui agent ls                                   the applications that listen
 omui agent describe <app>                       interface, spec, operations

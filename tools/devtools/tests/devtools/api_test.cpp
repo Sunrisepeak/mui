@@ -89,6 +89,39 @@ static UTest cases{"devtools.api", [] {
         expect(!text.contains("hidden") && !text.contains("helper") && !text.contains("points_")) << "private and unexported left out";
     };
 
+    "a digit separator is no character literal: what follows a number written 20'000 is read"_test = [] {
+        const auto lines = api::exported(R"cpp(export module demo.limits;
+import std;
+export namespace demo {
+struct Limits {
+    std::chrono::milliseconds idle{30'000};
+    std::size_t bytes = 0x10'0000;
+    double share = 1'000.5;
+    char quote = '\'';
+    char letter = u8'a';
+    std::string_view note = "it's 1'2";
+};
+[[nodiscard]] Limits defaults();
+}  // namespace demo
+)cpp");
+        std::string text;
+        for (const auto& line : lines) text += line + "\n";
+        expect(lines == std::vector<std::string>{
+                            "namespace demo {",
+                            "  struct Limits {",
+                            "    std::chrono::milliseconds idle{…};",
+                            "    std::size_t bytes = 0x10'0000;",
+                            "    double share = 1'000.5;",
+                            "    char quote = '\\'';",
+                            "    char letter = u8'a';",
+                            "    std::string_view note = \"it's 1'2\";",
+                            "  };",
+                            "  [[nodiscard]] Limits defaults();",
+                            "}",
+                        })
+            << text;
+    };
+
     "a manifest's interface globs"_test = [] {
         const auto globs = api::interface_globs(R"([build]
 sources = ["src/*.cppm", "src/*.cpp", "src/kit/*.cppm"]

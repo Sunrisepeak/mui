@@ -127,21 +127,14 @@
     {
       "name": "websocket-handshake",
       "owner": "mlibs.http",
-      "use": "mlibs::http's WebSocket client and server (RFC 6455; until it is a package of its own, mlibs.utils' http)",
+      "use": "mlibs::http's WebSocket client and server (RFC 6455)",
       "paths": [
-        "mlibs:modules/base/http/",
-        "mlibs:modules/base/utils/src/http/",
-        "mlibs:modules/base/utils/tests/http/"
+        "mlibs:modules/base/http/"
       ],
       "allow": [
         {
           "path": "mlibs:modules/base/utils/tests/hash/",
           "why": "mlibs.hash's SHA-1 vector is RFC 6455's own example"
-        },
-        {
-          "path": "omui:tools/devtools/src/cdp.cpp",
-          "why": "the DevTools protocol client frames its own WebSocket",
-          "until": "the DevTools client takes its WebSocket from mlibs.http"
         }
       ],
       "pattern": "258EAFA5-E914-47DA-95CA-C5AB0DC85B11",

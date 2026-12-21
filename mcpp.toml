@@ -33,6 +33,7 @@ members = [
     "modules/base/delivery",
     "modules/base/dynamics",
     "modules/base/geom",
+    "modules/base/http",
     "modules/base/image",
     "modules/base/json",
     "modules/base/lottie",
@@ -359,3 +360,11 @@ ldflags = ["-Wl,--allow-multiple-definition", "-Wl,--gc-sections"]
 # HarfBuzz's amalgamated unit exceeds COFF's 2^15 sections under GCC; the big
 # object format lifts the limit. Graph-wide, so it reaches that dependency.
 dialect_cxxflags = ["-Wa,-mbig-obj"]
+
+# Temporary, until mwrap's wraps (mcpplibs/mwrap#58) are released and their compat descriptors are in mcpp-index:
+# every member reads the `compat` packages from a clone of mcpp-index's staging branch beside the repository
+# (git clone --branch mwrap-staging https://github.com/mcpplibs/mcpp-index.git ../.mcpp-staging/mcpp-index), which
+# holds them (llhttp, wslay, Clipper2, nanoflann, giflib) beside everything mcpp-index has. Before the final CI
+# round the wraps are released and indexed, and this section comes out.
+[workspace.indices]
+compat = { path = "../.mcpp-staging/mcpp-index" }

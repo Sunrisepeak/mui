@@ -60,7 +60,7 @@ mrender.rhi.webgl   = { path = "../../../mrender/rhi/webgl" }
 mlibs.text     = { path = "../../../../content/text" }
 mlibs.utils    = { path = "../../../../base/utils" }
 mlibs.image    = { path = "../../../../base/image" }
-mcpplibs.os      = "0.4.14"
+mcpplibs.os      = "0.4.19"
 openlifa.openas  = "0.2.1"  # src/toy: Toy's errors in openas's words
 
 [dev-dependencies]

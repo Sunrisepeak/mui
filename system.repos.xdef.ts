@@ -64,6 +64,8 @@ export default defineRepos({
             name: "hanim",
             // The layout of a repository (D-327): its tree here is the repository's, root for root; its consumer
             // probes, out-of-tree projects run by the repositories' tool, are its own checks (tools/consumers).
+            // Outside the organisation (its owner's, D-292): the cut-over pushes and merges with its owner's login.
+            account: "Sunrisepeak",
             paths: {
                 [hanim]: "",
                 "tools/ci/hanim-api-probe": "tools/consumers/api-probe",

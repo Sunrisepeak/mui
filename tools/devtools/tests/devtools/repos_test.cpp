@@ -35,6 +35,22 @@ static UTest cases{"devtools.repos", [] {
         expect(!table.origin("nobody", "x").has_value());
     };
 
+    "a repository outside the organisation names the account that acts on it; the others name none (EG5)"_test = [] {
+        const auto root = scratch("account");
+        // The table's kind as its owner declares it (mlibs.xdef's registry reads it from the root's manifest).
+        std::ofstream(root / "mcpp.toml") << "[package]\nnamespace = \"mlibs\"\nname = \"devtools\"\n[package.metadata.openmui.xdef]\n"
+                                              "kinds = { repos = 1 }\nmodules = { \"mlibs/devtools\" = [\"repos\"] }\n";
+        std::ofstream(root / "system.repos.xdef.ts")
+            << "import { defineRepos } from \"mlibs/devtools\";\nexport default defineRepos({ shared: [], external: {}, repos: ["
+               "{ name: \"system\", paths: { \"system.repos.xdef.ts\": \"system.repos.xdef.ts\" } }, "
+               "{ name: \"hanim\", account: \"Sunrisepeak\", paths: { \"hanim\": \"\" } }, { name: \"omui\", paths: { \"omui\": \"\" } }] });\n";
+        const auto table = repos::read(root);
+        expect(fatal(table.has_value() && table->has_value())) << (table ? "no table" : table.error());
+        expect(fatal((*table)->find("hanim") != nullptr && (*table)->find("omui") != nullptr));
+        expect((*table)->find("hanim")->account == "Sunrisepeak" && (*table)->find("omui")->account.empty());
+        std::filesystem::remove_all(root);
+    };
+
     "a repository of its own: its own paths as they are, a lower repository's beside it"_test = [] {
         const auto root = scratch("own");
         std::ofstream(root / "site.project.xdef.ts") << "export default {};\n";

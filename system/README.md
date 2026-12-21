@@ -8,6 +8,7 @@
 | `release` | the release channel: the templates' closure and its index entries, the tool and the runtime as a release ships them, the release tried as a new user meets it |
 | `platforms` | the platform pages from `docs/release.platforms.xdef.json` |
 | `local [MEMBER…]` | CI's matrix on this one Linux machine, for when hosted runners are unavailable (wine for the Windows row) |
+| `cutover` | each repository, lowest first, exported by address at the train's commits, committed on its `design` branch, pushed (`--push`), proposed (`--pr`) and, at release quality, merged into main with a merge commit (`--merge`); the train (`train.xdef.json`) written after each. A repository outside the organisation names in the table the account that acts on it (`account`: hanim's owner): git's credential helper and `GH_TOKEN` are that login's for it alone, so no step of its round is manual |
 
 It stays in the system's repository; the repositories it exports carry their own tools (`<repository>-devtools`, made on mlibs.devtools).
 

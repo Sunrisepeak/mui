@@ -626,17 +626,18 @@ std::vector<Command> commands() {
         .description("The cut-over (design 2026-12-17 §7, SP9): each repository, lowest first, exported by address at the train's commits, committed on its design branch, pushed and proposed; the train written")
         .option(Option("only").takes_value().value_name("A,B").help("these repositories (still lowest first)"))
         .option(Option("work").takes_value().value_name("DIR").help("the clones and the exports (default: target/cutover)"))
-        .option(Option("push").help("push each design branch (GH_TOKEN for the account that may)"))
+        .option(Option("push").help("push each design branch (a repository's table entry names the account that may, else GH_TOKEN's)"))
         .option(Option("pr").help("open each repository's pull request from design to main when it has none, else bring its title and text up to date"))
         .option(Option("message").takes_value().value_name("TEXT").help("what the round's commit says after `<repository>: ` (default: the design checkpoint)"))
         .option(Option("restart").help("begin each design branch again from main: its commits replaced by one (pushed with a lease)"))
         .option(Option("ci").takes_value().value_name("LANES").help("the commit's last paragraph `CI: LANES` (test: each repository's tests run)"))
+        .option(Option("merge").help("merge each repository's pull request into main with a merge commit, lowest first (at release quality)"))
                        .action([](const cmd::ParsedArgs& given) {
                            meng::system::cutover::Asked asked{.work = mcpplibs::os::fs::from_utf8(given.value("work").value_or("")),
                                                              .message = given.value("message").value_or(""),
                                                              .ci = given.value("ci").value_or(""),
                                                              .push = given.is_flag_set("push"), .pull_request = given.is_flag_set("pr"),
-                                                             .restart = given.is_flag_set("restart")};
+                                                             .restart = given.is_flag_set("restart"), .merge = given.is_flag_set("merge")};
                            for (const auto part : std::views::split(std::string_view(given.value("only").value_or("")), ','))
                                if (!part.empty()) asked.only.emplace_back(part.begin(), part.end());
                            return meng::system::cutover::run(root(), asked);

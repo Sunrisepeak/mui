@@ -16,6 +16,14 @@ static UTest cases{"system.cutover", [] {
         expect(cutover::left_above(order, std::vector<std::string>{"mstudio"}).empty() && cutover::left_above(order, {}).empty());
     };
 
+    "a repository outside the organisation is acted on with its account's credentials (EG5); one inside, the environment's"_test = [] {
+        const auto outside = cutover::acting("Sunrisepeak", "gho_token");
+        expect(outside.git == std::vector<std::string>{"-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"}) << "git asks gh, as that login";
+        expect(outside.variables.size() == 1u && outside.variables[0].first == "GH_TOKEN" && outside.variables[0].second == "gho_token");
+        const auto inside = cutover::acting("", "");
+        expect(inside.git.empty() && inside.variables.empty()) << "nothing set: GH_TOKEN or the default login acts";
+    };
+
     "the train written and read back: its repositories in order, each at its commit"_test = [] {
         const cutover::Train train{.cars = {{.name = "mlibs", .address = "https://github.com/meng-engine/mlibs", .commit = "a1", .from = "f0"},
                                             {.name = "mpal", .address = "https://github.com/meng-engine/mpal", .commit = "b2", .from = "f0"}}};

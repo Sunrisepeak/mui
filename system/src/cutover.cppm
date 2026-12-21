@@ -35,7 +35,17 @@ struct Asked {
     bool push = false;              // `design` pushed to each repository
     bool pull_request = false;      // and its pull request opened when it has none, else its title and text current
     bool restart = false;           // each design branch begun again from main (pushed with a lease)
+    bool merge = false;             // each repository's pull request merged into main with a merge commit, lowest first
 };
+
+// How git and gh act on a repository whose table entry names an account (one outside the organisation, the plan
+// 2026-12-21's EG5): git's credential helper gh's, and GH_TOKEN that account's token. An empty account: nothing set,
+// the environment's credentials act.
+struct Acting {
+    std::vector<std::string> git;                                // git's options before its command
+    std::vector<std::pair<std::string, std::string>> variables;  // set for git and gh
+};
+[[nodiscard]] Acting acting(std::string_view account, std::string_view token);
 
 // A round of only some repositories takes every one above the lowest it names: a repository above takes its lower
 // ones at the train's commits, so one left out would keep a lower repository's older commit beside the newer one (two

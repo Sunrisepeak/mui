@@ -4,6 +4,7 @@ import std;
 import mcpplibs.os;
 import nlohmann.json;
 import mlibs.devtools.run;
+import mlibs.devtools.repos;
 import meng.system.split;
 
 namespace meng::system::cutover {
@@ -17,9 +18,11 @@ namespace {
 
 fs::path path_of(std::string_view utf8) { return mcpplibs::os::fs::from_utf8(utf8); }
 
-// `git ARGS…` in `where`: its output, or what it said when it failed.
-std::expected<std::string, std::string> git(const fs::path& where, std::vector<std::string> args) {
-    auto done = process::program(where, "git", std::move(args), {.cwd = where, .merged = true});
+// `git ARGS…` in `where`, as `as` acts: its output, or what it said when it failed.
+std::expected<std::string, std::string> git(const fs::path& where, std::vector<std::string> args, const Acting& as = {}) {
+    std::vector<std::string> all = as.git;
+    std::ranges::move(args, std::back_inserter(all));
+    auto done = process::program(where, "git", std::move(all), {.cwd = where, .merged = true, .variables = as.variables});
     if (!done) return std::unexpected(done.error());
     if (done->status != 0) return std::unexpected(done->out);
     std::string out = std::move(done->out);
@@ -56,17 +59,22 @@ bool taken_in(const fs::path& exported, std::string_view commit) {
 }
 
 // `gh ARGS…`, tried again after a moment when it fails (GitHub's API ends a connection now and then: `EOF`).
-std::expected<process::Ran, std::string> gh(const fs::path& root, std::vector<std::string> args) {
+std::expected<process::Ran, std::string> gh(const fs::path& root, std::vector<std::string> args, const Acting& as = {}) {
     std::expected<process::Ran, std::string> ran = std::unexpected(std::string("not run"));
     for (int attempt = 0; attempt < 3; ++attempt) {
         if (attempt > 0) std::this_thread::sleep_for(std::chrono::seconds(5 * attempt));
-        ran = process::program(root, "gh", args, {.merged = true});
+        ran = process::program(root, "gh", args, {.merged = true, .variables = as.variables});
         if (ran && ran->status == 0) break;
     }
     return ran;
 }
 
 }  // namespace
+
+Acting acting(std::string_view account, std::string_view token) {
+    if (account.empty()) return {};
+    return {.git = {"-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"}, .variables = {{"GH_TOKEN", std::string(token)}}};
+}
 
 std::expected<Train, std::string> read(const fs::path& root) {
     Train train;
@@ -133,11 +141,20 @@ int run(const fs::path& root, const Asked& asked) {
     if (const auto dirty = git(root, {"status", "--porcelain", "--untracked-files=no", "--", ".", std::format(":!{}", train_file)}); !dirty || !dirty->empty())
         return failed("the tree has uncommitted changes: the train records the commit it was exported from");
     const fs::path work = asked.work.empty() ? root / "target" / "cutover" : asked.work;
+    const auto read_table = mlibs::devtools::repos::read(root);
+    const mlibs::devtools::repos::Table* table = read_table && *read_table ? &**read_table : nullptr;
 
     for (const auto& name : *order) {
         if (!asked.only.empty() && !std::ranges::contains(asked.only, name)) continue;
         const auto address = splitting::address(root, name);
         if (!address) return failed(address.error());
+        // Who acts on it: the account its table entry names (a repository outside the organisation), else the environment.
+        Acting as;
+        if (const auto* entry = table ? table->find(name) : nullptr; entry && !entry->account.empty()) {
+            const auto token = process::output(root, "gh", {"auth", "token", "--user", entry->account});
+            if (!token) return failed(std::format("{}: no login for {} here: `gh auth login` as {} first ({})", name, entry->account, entry->account, token.error()));
+            as = acting(entry->account, *token);
+        }
         // Its lower repositories at the train's commits (all of them: a member takes only those it names).
         splitting::Reach reach;
         for (const auto& car : train->cars)
@@ -152,10 +169,10 @@ int run(const fs::path& root, const Asked& asked) {
         std::error_code error;
         if (!fs::exists(clone / ".git", error)) {
             fs::create_directories(clone.parent_path(), error);
-            if (auto cloned = git(clone.parent_path(), {"clone", "--quiet", *address, "clone"}); !cloned)
+            if (auto cloned = git(clone.parent_path(), {"clone", "--quiet", *address, "clone"}, as); !cloned)
                 return failed(std::format("{}: clone {}: {}", name, *address, cloned.error()));
         }
-        if (auto fetched = git(clone, {"fetch", "--quiet", "origin"}); !fetched) return failed(std::format("{}: fetch: {}", name, fetched.error()));
+        if (auto fetched = git(clone, {"fetch", "--quiet", "origin"}, as); !fetched) return failed(std::format("{}: fetch: {}", name, fetched.error()));
         const bool remote_design = git(clone, {"rev-parse", "--verify", "--quiet", "origin/design"}).has_value();
         if (auto checked = git(clone, {"checkout", "--quiet", "-B", "design", remote_design && !asked.restart ? "origin/design" : "origin/main"}); !checked)
             return failed(std::format("{}: checkout: {}", name, checked.error()));
@@ -180,12 +197,12 @@ int run(const fs::path& root, const Asked& asked) {
         if (asked.push) {
             std::vector<std::string> push{"push", "--quiet", "origin", "design"};
             if (asked.restart) push.insert(push.begin() + 2, "--force-with-lease=design");
-            if (auto pushed = git(clone, push); !pushed) return failed(std::format("{}: push: {}", name, pushed.error()));
+            if (auto pushed = git(clone, push, as); !pushed) return failed(std::format("{}: push: {}", name, pushed.error()));
             std::println("  {:<9} pushed to {} design", name, *address);
         }
         if (asked.pull_request) {
             const std::string slug = slug_of(*address);
-            const auto listed = gh(root, {"pr", "list", "-R", slug, "--head", "design", "--state", "open", "--json", "number", "--jq", ".[0].number"});
+            const auto listed = gh(root, {"pr", "list", "-R", slug, "--head", "design", "--state", "open", "--json", "number", "--jq", ".[0].number"}, as);
             if (!listed || listed->status != 0) return failed(std::format("{}: pull requests: {}", name, listed ? listed->out : listed.error()));
             std::optional<std::string> open = listed->out;
             std::erase(*open, '\n');
@@ -196,14 +213,25 @@ int run(const fs::path& root, const Asked& asked) {
                 "git dependencies at the commits its manifests name; `{}-devtools lower` checks them out beside it.",
                 name, name);
             if (open && !open->empty()) {
-                const auto edited = gh(root, {"pr", "edit", *open, "-R", slug, "--title", title, "--body", body});
+                const auto edited = gh(root, {"pr", "edit", *open, "-R", slug, "--title", title, "--body", body}, as);
                 if (!edited || edited->status != 0) return failed(std::format("{}: pull request #{}: {}", name, *open, edited ? edited->out : edited.error()));
                 std::println("  {:<9} pull request #{}: title and text current", name, *open);
             } else {
-                const auto made = gh(root, {"pr", "create", "-R", slug, "--base", "main", "--head", "design", "--title", title, "--body", body});
+                const auto made = gh(root, {"pr", "create", "-R", slug, "--base", "main", "--head", "design", "--title", title, "--body", body}, as);
                 if (!made || made->status != 0) return failed(std::format("{}: pull request: {}", name, made ? made->out : made.error()));
                 std::print("  {:<9} {}", name, made->out);
             }
+        }
+        // Merged into main with a merge commit (release quality reached: the person asked), lowest first.
+        if (asked.merge) {
+            const std::string slug = slug_of(*address);
+            const auto listed = gh(root, {"pr", "list", "-R", slug, "--head", "design", "--state", "open", "--json", "number", "--jq", ".[0].number"}, as);
+            std::string open = listed && listed->status == 0 ? listed->out : std::string();
+            std::erase(open, '\n');
+            if (open.empty()) return failed(std::format("{}: no open pull request from design to merge (`--pr` opens it)", name));
+            const auto merged = gh(root, {"pr", "merge", open, "-R", slug, "--merge"}, as);
+            if (!merged || merged->status != 0) return failed(std::format("{}: merge #{}: {}", name, open, merged ? merged->out : merged.error()));
+            std::println("  {:<9} pull request #{} merged into main", name, open);
         }
         // The train: this repository at its commit, before the one above it is exported.
         auto car = std::ranges::find(train->cars, name, &Car::name);

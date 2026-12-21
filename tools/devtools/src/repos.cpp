@@ -94,7 +94,7 @@ std::expected<std::optional<Table>, std::string> read(const std::filesystem::pat
     for (const auto& [path, address] : repos["external"].members()) table.external.emplace(path, address.text().value_or(""));
     std::map<std::string, std::string> claimed;  // a path → the repository that took it first
     for (const auto& one : repos["repos"].items()) {
-        Repository repository{.name = one["name"].text().value_or("")};
+        Repository repository{.name = one["name"].text().value_or(""), .paths = {}, .account = std::string(one["account"].text().value_or(""))};
         for (const auto& [from, to] : one["paths"].members()) {
             if (const auto [at, fresh] = claimed.emplace(from, repository.name); !fresh)
                 table.problems.push_back(std::format("{} is taken by {} and by {}: a path is one repository's", from, at->second, repository.name));

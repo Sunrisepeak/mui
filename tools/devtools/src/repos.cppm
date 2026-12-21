@@ -12,6 +12,9 @@ inline constexpr std::string_view table_file = "system.repos.xdef.ts";
 struct Repository {
     std::string name;
     std::vector<std::pair<std::string, std::string>> paths;  // from this tree → in the repository ("" its root)
+    // The GitHub login whose credentials push to it and open, edit and merge its pull requests: a repository outside
+    // the organisation (hanim's, its owner's). Empty: the environment's (GH_TOKEN, or the default login).
+    std::string account;
 };
 
 struct Landing {

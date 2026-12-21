@@ -565,8 +565,8 @@ void Worlds::operate(std::string_view operation, const agent::Request& request, 
         auto expectations = read_expectations(document->root()["world"]);
         if (!expectations) return answer.fail(openas::error_code::invalid_argument, expectations.error().front());
         for (const Verdict& verdict : check(*ran, spec, *expectations))
-            verdicts += std::format(R"({}{{"id":{},"held":{},"actual":{},"why":{}}})", verdicts.empty() ? "" : ",", json_text(verdict.id), verdict.held,
-                                    json_text(verdict.actual), json_text(verdict.why));
+            verdicts += std::format(R"({}{{"id":{},"held":{},"actual":{},"why":{}{}}})", verdicts.empty() ? "" : ",", json_text(verdict.id), verdict.held,
+                                    json_text(verdict.actual), json_text(verdict.why), verdict.owner.empty() ? std::string() : std::format(R"(,"owner":{})", json_text(verdict.owner)));
         std::string difference;
         if (const auto against = request["against"]) {
             std::map<std::string, std::string> texts;

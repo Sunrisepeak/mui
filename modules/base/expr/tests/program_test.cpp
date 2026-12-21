@@ -101,10 +101,28 @@ static UTest cases{"mlibs.expr.program", [] {
         expect(refused(std::array{write("current", "e.current > 0")}).starts_with("`current` is a number"));
         expect(refused(std::array{write("current", "e.regen % 2")}).starts_with("`%` is an integer's remainder"));
         expect(refused(std::array{write("current", "1"), write("current", "2")}).starts_with("`current` is written twice"));
-        expect(refused(std::array{write("current", "other.current")}).starts_with("`.current`: a program reads the fields of `e`"));
+        expect(refused(std::array{write("current", "other.current")}).starts_with("`other.current` is no field, and `.current` reads the fields of `e`"))
+            << refused(std::array{write("current", "other.current")});
+        expect(refused(std::array{write("current", "(e.current).x")}).starts_with("`.x`: a program reads the fields of `e`"));
         expect(refused(std::array{write("current", "e.alive && 1")}).starts_with("a condition is wanted here"));
         expect(refused(std::array{write("speed", "1")}).starts_with("`speed` is no field to write"));
         expect(refused(std::array{write("current", "[1, 2]")}).starts_with("`list` is not a program's"));
+    };
+
+    "a record of records, flattened: a field named `crate.y` is read as `crate.y`"_test = [] {
+        struct Moment {
+            double time = 0, crate_y = 0, hero_x = 0;
+            std::uint8_t held = 0;
+        };
+        const std::array<expr::Field, 4> fields{{{"time", expr::Kind::f64, at(&Moment::time)},
+                                                 {"crate.y", expr::Kind::f64, at(&Moment::crate_y)},
+                                                 {"hero.x", expr::Kind::f64, at(&Moment::hero_x)},
+                                                 {"held", expr::Kind::boolean, at(&Moment::held)}}};
+        const auto program = expr::Program::compile(fields, std::array{write("held", "crate.y < 0.6 && hero.x > 2 && time >= 1")});
+        expect(fatal(program.has_value())) << (program ? "" : program.error().message);
+        std::array<Moment, 2> moments{{{1.5, 0.5, 3, 0}, {1.5, 0.9, 3, 0}}};
+        program->run(std::as_writable_bytes(std::span(moments)), sizeof(Moment));
+        expect(moments[0].held == 1 && moments[1].held == 0);
     };
 
     "the same program over the same batch: the same bytes, run after run"_test = [] {

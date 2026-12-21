@@ -32,7 +32,7 @@ export default defineOps({
       name: "world.consequences",
       examples: [{ node: "level", until: 2 }],
       effect: "read",
-      summary: "What a world's design leads to, not played: its events (who begins and ends touching whom, when, how fast), whether its expectations hold, and — against another version of its texts — the step the two part, who ends elsewhere, the events only one has. A call that runs out of its budget answers what it reached and goes on from there next time",
+      summary: "What a world's design leads to, not played: its events (who begins and ends touching whom, when, how fast), whether its expectations hold (each as data — an entity's x, y, z, speed or touching at a moment — or as a predicate over every entity's values, `crate.y < 0.6 && crate.speed < 0.2`, at a moment or by a deadline; its `owner` said back), and — against another version of its texts — the step the two part, who ends elsewhere, the events only one has. A call that runs out of its budget answers what it reached and goes on from there next time",
       params: [
         { name: "node", type: "string", doc: "a world (`level`)" },
         { name: "until", type: "number", doc: "seconds to run (the world's `duration` when none)", optional: true },

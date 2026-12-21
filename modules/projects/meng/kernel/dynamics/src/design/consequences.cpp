@@ -4,6 +4,7 @@ module meng.dynamics.design;
 
 import std;
 import mlibs.json;
+import mlibs.expr;
 import meng.dynamics.rigid3;
 
 namespace meng::dynamics::design {
@@ -183,19 +184,57 @@ Difference compare(const Run& before, const Run& after, double tolerance) {
     return out;
 }
 
+namespace {
+
+// A predicate's moment: every entity's x, y, z and speed by `<id>.<value>`, the time, and what it says (`held`).
+struct Moment {
+    std::vector<double> values;  // the fields', in order; the last is `held` as a byte (kept as a double's room)
+};
+std::vector<mlibs::expr::Field> moment_fields(const WorldSpec& world) {
+    std::vector<mlibs::expr::Field> out{{"time", mlibs::expr::Kind::f64, 0}};
+    for (const Entity& entity : world.entities)
+        for (const std::string_view value : {"x", "y", "z", "speed"})
+            out.push_back({std::format("{}.{}", entity.id, value), mlibs::expr::Kind::f64, out.size() * sizeof(double)});
+    out.push_back({"held", mlibs::expr::Kind::boolean, out.size() * sizeof(double)});
+    return out;
+}
+std::expected<mlibs::expr::Program, std::string> predicate(const WorldSpec& world, std::string_view text) {
+    auto tree = mlibs::expr::parse(text);
+    if (!tree) return std::unexpected(tree.error().text());
+    const auto fields = moment_fields(world);
+    const std::array<mlibs::expr::Assignment, 1> writes{{{"held", std::move(*tree)}}};
+    auto program = mlibs::expr::Program::compile(fields, writes, "world");
+    if (!program) return std::unexpected(program.error().text());
+    return std::move(*program);
+}
+
+}  // namespace
+
 std::expected<std::vector<Expectation>, std::vector<std::string>> read_expectations(const mlibs::json::Node& world) {
     std::vector<Expectation> out;
     std::vector<std::string> problems;
     for (const auto& node : world["expectations"].items()) {
         Expectation one;
         one.id = node["id"].text().value_or("");
+        one.owner = node["owner"].text().value_or("");
         one.at = node["at"].number().value_or(-1);
+        if (const auto by = node["by"]) one.by = by.number().value_or(-1);
+        one.holds = node["holds"].text().value_or("");
+        if (one.id.empty()) problems.push_back(std::format("{}: an expectation names its `id`", node.pointer()));
+        if (!one.holds.empty()) {
+            // A predicate: at a moment, or by one; checked against the world's entities when it runs.
+            if (one.by ? *one.by < 0 : one.at < 0) problems.push_back(std::format("{}: `at` (the moment) or `by` (the latest), 0 seconds or later", node.pointer()));
+            if (node["of"] || node["value"] || node["is"]) problems.push_back(std::format("{}: `holds` says it all — no `of`, `value` or `is` beside it", node.pointer()));
+            if (auto tree = mlibs::expr::parse(one.holds); !tree) problems.push_back(std::format("{}/holds: {}", node.pointer(), tree.error().text()));
+            out.push_back(std::move(one));
+            continue;
+        }
         one.of = node["of"].text().value_or("");
         one.value = node["value"].text().value_or("");
         one.is = node["is"].text().value_or("");
         const auto than = node["than"];
         one.than = than.is_string() ? than.text().value_or("") : than.dump();
-        if (one.id.empty() || one.of.empty()) problems.push_back(std::format("{}: an expectation names its `id` and the entity it is `of`", node.pointer()));
+        if (one.of.empty()) problems.push_back(std::format("{}: an expectation names the entity it is `of`, or says what `holds`", node.pointer()));
         if (one.at < 0) problems.push_back(std::format("{}/at: the moment, 0 seconds or later", node.pointer()));
         const bool touching = one.value == "touching";
         if (!touching && one.value != "x" && one.value != "y" && one.value != "z" && one.value != "speed")
@@ -210,8 +249,49 @@ std::expected<std::vector<Expectation>, std::vector<std::string>> read_expectati
 
 std::vector<Verdict> check(const Run& run, const WorldSpec& world, std::span<const Expectation> expectations) {
     std::vector<Verdict> out;
+    // Each entity's value at a sample of the run: its place, and its speed over the samples before.
+    const auto value_at = [&](const std::vector<std::array<double, 3>>& path, std::size_t sample, std::string_view value) {
+        if (value == "speed") {
+            const std::size_t earlier = sample == 0 ? 0 : sample - 1;
+            const double seconds = sample == earlier ? 1 : static_cast<double>(run.every) / run.hz;
+            return distance_between(path[earlier], path[sample]) / seconds;
+        }
+        return path[sample][static_cast<std::size_t>(value[0] - 'x')];
+    };
     for (const Expectation& expectation : expectations) {
-        Verdict verdict{.id = expectation.id};
+        Verdict verdict{.id = expectation.id, .owner = expectation.owner};
+        if (!expectation.holds.empty()) {
+            auto program = predicate(world, expectation.holds);
+            if (!program) {
+                verdict.why = std::format("`{}` does not read: {}", expectation.holds, program.error());
+                out.push_back(std::move(verdict));
+                continue;
+            }
+            const auto fields = moment_fields(world);
+            std::vector<double> moment(fields.size(), 0.0);
+            const double last = expectation.by.value_or(expectation.at);
+            const auto last_step = std::min<std::uint64_t>(static_cast<std::uint64_t>(std::llround(last * run.hz)), run.steps);
+            const std::size_t first_sample = expectation.by ? 0 : static_cast<std::size_t>(last_step / run.every), last_sample = static_cast<std::size_t>(last_step / run.every);
+            std::optional<double> when;
+            for (std::size_t sample = first_sample; sample <= last_sample && !when; ++sample) {
+                moment[0] = static_cast<double>(sample * run.every) / run.hz;
+                std::size_t at = 1;
+                for (const Entity& entity : world.entities) {
+                    const auto path = std::ranges::find(run.places, entity.id, &std::pair<std::string, std::vector<std::array<double, 3>>>::first);
+                    const bool known = path != run.places.end() && !path->second.empty();
+                    const std::size_t kept = known ? std::min(sample, path->second.size() - 1) : 0;
+                    for (const std::string_view value : {"x", "y", "z", "speed"}) moment[at++] = known ? value_at(path->second, kept, value) : 0.0;
+                }
+                moment.back() = 0;
+                program->run(std::as_writable_bytes(std::span(moment)), moment.size() * sizeof(double));
+                if (std::bit_cast<std::array<std::uint8_t, 8>>(moment.back())[0] != 0) when = moment[0];
+            }
+            verdict.held = when.has_value();
+            verdict.actual = when ? std::format("held at {} s", *when) : std::format("not by {} s", last);
+            verdict.why = std::format("`{}` {} ({})", expectation.holds, verdict.held ? "holds" : "does not hold", verdict.actual);
+            out.push_back(std::move(verdict));
+            continue;
+        }
         const auto step = std::min<std::uint64_t>(static_cast<std::uint64_t>(std::llround(expectation.at * run.hz)), run.steps);
         if (std::ranges::find(world.entities, expectation.of, &Entity::id) == world.entities.end()) {
             verdict.why = std::format("no entity `{}`", expectation.of);
@@ -235,16 +315,7 @@ std::vector<Verdict> check(const Run& run, const WorldSpec& world, std::span<con
         }
         const auto path = std::ranges::find(run.places, expectation.of, &std::pair<std::string, std::vector<std::array<double, 3>>>::first);
         const std::size_t sample = std::min<std::size_t>(static_cast<std::size_t>(step / run.every), path->second.size() - 1);
-        double actual = 0;
-        if (expectation.value == "speed") {
-            const std::size_t earlier = sample == 0 ? 0 : sample - 1;
-            const auto& one = path->second[earlier];
-            const auto& two = path->second[sample];
-            const double seconds = sample == earlier ? 1 : static_cast<double>(run.every) / run.hz;
-            actual = distance_between(one, two) / seconds;
-        } else {
-            actual = path->second[sample][static_cast<std::size_t>(expectation.value[0] - 'x')];
-        }
+        const double actual = value_at(path->second, sample, expectation.value);
         double than = 0;
         std::from_chars(expectation.than.data(), expectation.than.data() + expectation.than.size(), than);
         if (expectation.is == "above") verdict.held = actual > than;

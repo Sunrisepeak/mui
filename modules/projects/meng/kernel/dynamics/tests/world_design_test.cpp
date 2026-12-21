@@ -50,7 +50,10 @@ constexpr std::string_view drop = R"({"$format":"world@2","world":{"settings":{"
   {"id":"ball","shape":{"sphere":0.25},"at":[0,4,0]}],
   "expectations":[{"id":"rests","at":2,"of":"crate","value":"y","is":"below","than":1},
                   {"id":"lands","at":2,"of":"crate","value":"touching","is":"touching","than":"floor"},
-                  {"id":"flies","at":2,"of":"crate","value":"y","is":"above","than":3}]}}
+                  {"id":"flies","at":2,"of":"crate","value":"y","is":"above","than":3},
+                  {"id":"settles","owner":"person:ana","by":1.5,"holds":"crate.y < 0.6 && crate.speed < 0.2"},
+                  {"id":"above","at":0.5,"holds":"ball.y > crate.y + 1"},
+                  {"id":"sinks","owner":"agent:helper","by":2,"holds":"crate.y < 0"}]}}
 )";
 
 std::filesystem::path fresh(std::string_view name) {
@@ -206,6 +209,11 @@ static UTest cases{"dynamics.world.design", [] {
         expect(root["expectations"][0]["held"].boolean() == true && root["expectations"][1]["held"].boolean() == true &&
                root["expectations"][2]["held"].boolean() == false)
             << root["expectations"].dump();
+        // Predicates (mlibs.expr over every entity's values): by a deadline, at a moment; each with its owner.
+        const auto settles = root["expectations"][3], above = root["expectations"][4], sinks = root["expectations"][5];
+        expect(settles["held"].boolean() == true && settles["owner"].text() == "person:ana" && settles["actual"].text().value_or("").starts_with("held at ")) << settles.dump();
+        expect(above["held"].boolean() == true) << above.dump();
+        expect(sinks["held"].boolean() == false && sinks["actual"].text() == "not by 2 s" && sinks["owner"].text() == "agent:helper") << sinks.dump();
         const Said because = ask(session, std::format(R"({{"op":"world.why","node":"drop","mark":{}}})", *ball));
         expect(because.data.contains(R"("kind":"touch","one":"floor","other":"crate")")) << "the ball's landing goes back to the crate's" << because.data;
         // Another version: the crate a step to the side — the two part at once, the crate ends elsewhere.

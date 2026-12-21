@@ -61,15 +61,20 @@ struct Difference {
 [[nodiscard]] Difference compare(const Run& before, const Run& after, double tolerance = 1e-3);
 
 // An expectation as data: at `at` seconds, the entity `of`'s `value` (`x`, `y`, `z`, `speed`, or `touching`) `is`
-// `above`, `below` or `near` `than` (a number, or for `touching` an entity's id that it `is` touching or not).
+// `above`, `below` or `near` `than` (a number, or for `touching` an entity's id that it `is` touching or not). Or as a
+// predicate (`holds`, mlibs.expr's text over every entity's `x`, `y`, `z` and `speed` and the `time`:
+// `crate.y < 0.6 && hero.x > 2`), at `at` — or by `by`: at some moment up to it. Either has its `owner` (who asked for
+// it), said back with its verdict.
 struct Expectation {
-    std::string id;
+    std::string id, owner;
     double at = 0;
+    std::optional<double> by;  // a predicate: it holds at some moment up to this
     std::string of, value, is;
     std::string than;  // a number or an id, as written
+    std::string holds;  // a predicate, as written
 };
 struct Verdict {
-    std::string id;
+    std::string id, owner;
     bool held = false;
     std::string actual, why;
 };

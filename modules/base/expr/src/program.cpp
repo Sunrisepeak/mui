@@ -118,10 +118,18 @@ private:
         }
     }
     std::expected<Type, Diagnostic> load(const Node& node) {
-        if (node.op == Op::member && (node.args[0]->op != Op::ref || node.args[0]->name != self_))
+        // A field named with a dot (`crate.y`: a record of records, flattened) is read as written.
+        std::string dotted;
+        if (node.op == Op::member && node.args[0]->op == Op::ref && node.args[0]->name != self_) {
+            dotted = std::format("{}.{}", node.args[0]->name, node.name);
+            if (!field(dotted))
+                return refuse(node, std::format("`{}` is no field, and `.{}` reads the fields of `{}` ({})", dotted, node.name, self_, nearest(dotted)),
+                              std::format("write `{}.{}`", self_, node.name));
+        } else if (node.op == Op::member && node.args[0]->op != Op::ref) {
             return refuse(node, std::format("`.{}`: a program reads the fields of `{}`", node.name, self_), std::format("write `{}.{}`", self_, node.name));
+        }
         if (node.op == Op::ref && node.name == self_) return refuse(node, std::format("`{}` is the whole value: read one of its fields", self_), std::format("write `{}.<field>`", self_));
-        const auto found = field(node.name);
+        const auto found = field(dotted.empty() ? node.name : dotted);
         if (!found) return refuse(node, std::format("`{}` is no field ({})", node.name, nearest(node.name)));
         const Field& one = fields_[*found];
         reads.push_back(one.name);

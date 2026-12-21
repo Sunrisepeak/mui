@@ -191,13 +191,15 @@ namespace meng::dynamics::design {
   };
   [[nodiscard]] Difference compare(const Run& before, const Run& after, double tolerance = 1e-3);
   struct Expectation {
-    std::string id;
+    std::string id, owner;
     double at = 0;
+    std::optional<double> by;
     std::string of, value, is;
     std::string than;
+    std::string holds;
   };
   struct Verdict {
-    std::string id;
+    std::string id, owner;
     bool held = false;
     std::string actual, why;
   };

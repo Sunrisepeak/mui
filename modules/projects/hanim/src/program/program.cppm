@@ -359,6 +359,17 @@ struct RecipeOptions {
 [[nodiscard]] Program pulse(ObjectInput object, Vec2 factor = {1.08,1.08}, RecipeOptions = {});
 [[nodiscard]] Program shake(ObjectInput object, Vec2 amplitude = {8,0}, RecipeOptions = {});
 [[nodiscard]] Program wobble(ObjectInput object, double radians = .12, RecipeOptions = {});
+// On the beat (HA6): `pulse` on each of `beats` (seconds from the program's start, any order; a timeline's marker
+// track gives them: `hanim::timeline::seconds_of(track(timeline, MarkerKind::beat))`). `first` beats are left out,
+// then every `every`-th is used, `count` of them at most (0: all). A cue starts exactly at its beat; a beat that
+// comes while the last cue still runs (the cue's duration, 0.18 s by default here) is not used: a cue does not
+// start over itself. No beats used: a program that waits for nothing.
+struct BeatOptions {
+    Vec2          factor{1.08, 1.08};
+    std::size_t   first = 0, every = 1, count = 0;
+    RecipeOptions cue;  // the pulse's: its duration (0.18 s when unset), easing and part
+};
+[[nodiscard]] Program on_beats(ObjectInput object, std::span<const double> beats, BeatOptions options = {});
 // Timed translation waypoints, relative to the actual pose at this recipe's
 // start. Each point's easing/path describes the incoming leg. The first leg
 // starts at offset zero/time zero; times must be finite and strictly increase.

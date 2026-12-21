@@ -50,7 +50,8 @@ export interface Timeline {
     sample_rate?: number;
     /** [width, height]. */
     size?: [number, number];
-    markers?: { at: Time; name: string }[];
+    /** A cue by default; a beat or an onset carries a strength (0 … 1). */
+    markers?: { at: Time; name: string; kind?: "cue" | "beat" | "onset" | "word" | "chapter"; strength?: number }[];
     tracks?: Track[];
 }
 /** `export default defineTimeline({ name: "promo", rate: 60, tracks: [{ name: "picture", kind: "video", clips: […] }] })`. */

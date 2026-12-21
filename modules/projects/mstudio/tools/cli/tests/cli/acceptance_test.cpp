@@ -6,7 +6,8 @@
 // panel and the same request sent as a command give the same text, the same fact and the same inverse (item 11).
 // And the curve editor (plan 2026-12-21 ED1): a step's easing dragged by its handle, one write, held while dragged;
 // direct manipulation over the preview (ED3): an object's box dragged, snapped, one write, held while dragged; the
-// console (ED7): a request typed and answered, the log `log` gives, a trace summed.
+// console (ED7): a request typed and answered, the log `log` gives, a trace summed; the editors read by a screen
+// reader and spoken in English and Chinese (ED10).
 // Items 1, 12, 13 and 16 are the suites' (workbench_test, meng.agent's levels and governance tests, the editors'
 // governed and interface cases); items 5 and 14 are measured on the real window (the acceptance's ledger rows).
 import std;
@@ -18,6 +19,8 @@ import mlibs.json;
 import mstudio.editors;
 import omui.host.headless;
 import omui.agent;
+import omui.accessibility;
+import mlibs.i18n;
 import hanim.studio;
 import openas;
 
@@ -547,5 +550,59 @@ static UTest cases{"mstudio.acceptance", [] {
         for (int frame = 0; frame < 3; ++frame) desk.headless.step();
         expect(fatal(desk.press("console.con.trace")));
         expect(!text("console.con.trace.0").empty()) << "a span summed: " << text("console.con.trace.0");
+    };
+
+    test("ED10: the editors as a screen reader reads them — every control named, in English and in Chinese, the language switched live") = [] {
+        Desk desk;
+        for (const std::string_view open : {R"({"op":"workbench.area.open","editor":"properties","beside":"preview","side":"right","id":"props"})",
+                                            R"({"op":"workbench.area.open","editor":"keys","beside":"props","side":"bottom","id":"keys"})",
+                                            R"({"op":"workbench.area.open","editor":"console","beside":"preview","side":"bottom","id":"con"})",
+                                            R"({"op":"workbench.area.open","editor":"participants","beside":"con","side":"right","id":"who"})"})
+            expect(desk.studio->ask(open).done) << open;
+        desk.headless.settle();
+        omui::Runtime& runtime = desk.headless.runtime();
+        const auto text = [&](std::string_view id) {
+            const omui::NodeId found = desk.node(id);
+            const omui::Value value = runtime.valid(found) ? runtime.get(found, "text") : omui::Value{};
+            return value.type() == omui::Value::Type::text ? std::string(value.as_string()) : std::string();
+        };
+        // Every node a reader can act on has a name, in each language.
+        const auto unnamed = [&] {
+            omui::accessibility::Mirror mirror(runtime);
+            const auto read = mirror.refresh();
+            std::vector<std::string> out;
+            std::size_t acting = 0;
+            using omui::accessibility::Action;
+            // What a person acts on (pressed, focused, set, stepped), not what only scrolls into view.
+            for (const auto& node : read.nodes)
+                if (node.has(Action::click) || node.has(Action::focus) || node.has(Action::set_value) || node.has(Action::increment) || node.has(Action::expand)) {
+                    ++acting;
+                    if (node.label.empty()) {
+                        std::string path;
+                        for (const auto& each : desk.headless.tree().snapshot({}).nodes)
+                            if (omui::accessibility::key_of(each.id) == node.key) path = each.id;
+                        out.push_back(std::format("{} ({})", path, node.role));
+                    }
+                }
+            expect(acting > 20) << "the window's controls: " << acting;
+            return out;
+        };
+        const auto english = unnamed();
+        std::string listed;
+        for (const std::string& one : english) listed += one + "; ";
+        expect(english.empty()) << "unnamed: " << listed;
+        expect(eq(text("properties.props.empty"), std::string("Select a node (in the outline, or a pixel of the preview): its properties show here.")));
+        expect(eq(text("workbench.stop"), std::string("Stop agents")));
+        // Chinese, chosen while the window is open: the editors speak it at the next settle.
+        omui::languages().request({*mlibs::i18n::Locale::parse("zh-Hans")});
+        desk.headless.settle();
+        expect(eq(text("properties.props.empty"), std::string("选择一个节点（在大纲中，或预览中的一个像素）：它的属性显示在这里。")));
+        expect(eq(text("workbench.stop"), std::string("停止 Agent")));
+        expect(eq(text("keys.keys.empty"), std::string("选择节点（在大纲、时间线或预览中）：它们带关键帧的属性显示在这里，每个一行。")));
+        const auto chinese = unnamed();
+        expect(chinese.empty()) << "unnamed: " << (chinese.empty() ? std::string() : chinese.front());
+        omui::languages().request({*mlibs::i18n::Locale::parse("en")});
+        desk.headless.settle();
+        expect(eq(text("workbench.stop"), std::string("Stop agents"))) << "and back";
     };
 }};

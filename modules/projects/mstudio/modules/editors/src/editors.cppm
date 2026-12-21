@@ -234,4 +234,12 @@ void detach(Studio& studio, omui::Runtime& runtime);
 // An address as an element id: each '/' a '.', each other character an id cannot have ('agent:helper') a '_'.
 [[nodiscard]] std::string id_of(std::string_view address);
 
+// The editors' words in the person's language (words.cpp: a catalog in English, the source every key has, and one in
+// Simplified Chinese; mlibs.i18n's MessageFormat 2): a message by its key under `studio.`, its arguments by name.
+// `words` is read where it is made, so in a computation it is made again when the language changes; `spoken` is a
+// source a property follows wherever it is bound. Both give the catalogs to omui's languages the first time.
+[[nodiscard]] std::string words(std::string_view key, const omui::Value& args = {});
+[[nodiscard]] omui::Source spoken(std::string key, std::vector<omui::TrArg> args = {});
+void load_words();
+
 }  // namespace mstudio::editors

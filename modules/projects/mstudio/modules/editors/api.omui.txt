@@ -88,4 +88,7 @@ namespace mstudio::editors {
   void attach(Studio& studio, omui::Runtime& runtime);
   void detach(Studio& studio, omui::Runtime& runtime);
   [[nodiscard]] std::string id_of(std::string_view address);
+  [[nodiscard]] std::string words(std::string_view key, const omui::Value& args = {…});
+  [[nodiscard]] omui::Source spoken(std::string key, std::vector<omui::TrArg> args = {…});
+  void load_words();
 }

@@ -128,11 +128,11 @@ omui::Element keys(Studio& studio, const Area& area) {
         const std::vector<std::string> nodes = !of.empty() ? std::vector<std::string>{of} : selected;
         const std::string domain = studio.domain();
         if (domain.empty()) {
-            say("Nothing here is designed: keys come from a domain with the facet `properties`.", "none");
+            say(words("keys.none"), "none");
             return out;
         }
         if (nodes.empty()) {
-            say("Select nodes (in the outline, the timeline or the preview): their keyed properties show here, a row each.", "empty");
+            say(words("keys.empty"), "empty");
             return out;
         }
         // Each document's time once: where its spans start and its frames.
@@ -187,10 +187,10 @@ omui::Element keys(Studio& studio, const Area& area) {
                 rows.push_back(std::move(row));
             }
         }
-        out.push_back(omui::text({.id = base + ".at", .text = nodes.size() == 1 ? nodes.front() : std::format("{} nodes", nodes.size()), .style = "label"}));
+        const std::string what = nodes.size() == 1 ? nodes.front() : words("keys.nodes", omui::Value{}.set("count", static_cast<std::int64_t>(nodes.size())));
+        out.push_back(omui::text({.id = base + ".at", .text = what, .style = "label"}));
         if (rows.empty()) {
-            say(nodes.size() == 1 ? std::format("`{}` has no keyed property: a clip's keyed properties show here.", nodes.front())
-                                  : std::string("None of the selected nodes has a keyed property."),
+            say(nodes.size() == 1 ? words("keys.no_keys_of", omui::Value{}.set("at", nodes.front())) : words("keys.no_keys"),
                 "no-keys");
             return out;
         }
@@ -200,7 +200,7 @@ omui::Element keys(Studio& studio, const Area& area) {
         out.push_back(omui::dope_sheet(
             {.id = base + ".sheet",
              .end = std::max(end, 1.0) * 1.05,
-             .label = std::format("the keys of {}", nodes.size() == 1 ? nodes.front() : std::format("{} nodes", nodes.size())),
+             .label = words("keys.label", omui::Value{}.set("what", what)),
              .rate = rate > 0 ? rate : 30.0,
              .rows = omui::Value(std::move(rows)),
              .selected = chosen,

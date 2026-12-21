@@ -26,22 +26,22 @@ std::optional<mlibs::json::Document> data_of(const Studio::Reply& reply) {
 
 omui::Element history(Studio& studio, const Area& area) {
     const std::string base = "history." + id_of(area.id);
-    return omui::scroll({.id = base, .grow = 1, .padding = omui::Edges(8), .label = "the history"}, {omui::column({.gap = 8}, {omui::dynamic([&studio, base] {
+    return omui::scroll({.id = base, .grow = 1, .padding = omui::Edges(8), .label = words("history.label")}, {omui::column({.gap = 8}, {omui::dynamic([&studio, base] {
         (void)studio.state.get();
         (void)studio.layout.get();
         std::vector<omui::Element> out;
         // Taking back one's own last change: the kernel's `undo`, refused (and said) when another changed the place since.
-        out.push_back(omui::row({.gap = 6}, {omui::button({.id = base + ".undo", .text = "Undo my last change", .variant = omui::ButtonVariant::secondary, .on_activated = [&studio] {
+        out.push_back(omui::row({.gap = 6}, {omui::button({.id = base + ".undo", .text = words("history.undo"), .variant = omui::ButtonVariant::secondary, .on_activated = [&studio] {
                                                                (void)studio.ask(R"({"op":"undo"})");
                                                            }}),
-                                             omui::button({.id = base + ".mark", .text = "Mark this state", .variant = omui::ButtonVariant::ghost, .on_activated = [&studio] {
+                                             omui::button({.id = base + ".mark", .text = words("history.mark"), .variant = omui::ButtonVariant::ghost, .on_activated = [&studio] {
                                                                studio.mark();
                                                                studio.refresh();
                                                            }})}));
         // What differs since the state marked, by address: read from the structure and properties of the two states.
         const std::vector<Difference> differ = studio.since_mark();
         if (!differ.empty()) {
-            std::vector<omui::Element> rows{omui::text({.text = std::format("Since the mark: {} difference{}", differ.size(), differ.size() == 1 ? "" : "s"), .style = "label"})};
+            std::vector<omui::Element> rows{omui::text({.text = words("history.since", omui::Value{}.set("count", static_cast<std::int64_t>(differ.size()))), .style = "label"})};
             for (std::size_t index = 0; index < differ.size() && index < 200; ++index) {
                 const Difference& one = differ[index];
                 const std::string line = one.kind == Difference::Kind::added     ? std::format("+ {} ({})", one.address, one.after)
@@ -54,7 +54,7 @@ omui::Element history(Studio& studio, const Area& area) {
         }
         const auto read = data_of(studio.ask(R"({"op":"changes","since":0,"limit":500})"));
         if (!read || read->root()["changes"].size() == 0) {
-            out.push_back(said("Nothing has changed yet.", base + ".empty"));
+            out.push_back(said(words("history.empty"), base + ".empty"));
             return out;
         }
         // By batch, the latest first: who, which fact, whether a person has looked at it, and each change.
@@ -80,11 +80,11 @@ omui::Element history(Studio& studio, const Area& area) {
         for (auto batch = batches.rbegin(); batch != batches.rend(); ++batch) {
             const std::string id = std::format("{}.{}", base, batch->number);
             std::vector<omui::Element> rows{omui::row({.gap = 8, .align = "center"},
-                                                      {omui::text({.text = std::format("{} · fact {}{}", batch->by, batch->fact, batch->undone ? " · taken back" : ""), .style = "label"}),
+                                                      {omui::text({.text = words(batch->undone ? "history.undone" : "history.batch", omui::Value{}.set("by", batch->by).set("fact", static_cast<std::int64_t>(batch->fact))), .style = "label"}),
                                                        omui::spacer()})};
             if (!batch->reviewed)
                 rows.front().children.push_back(omui::button({.id = id + ".review",
-                                                              .text = "Mark reviewed",
+                                                              .text = words("common.review"),
                                                               .variant = omui::ButtonVariant::primary,
                                                               .on_activated = [&studio, number = batch->number] {
                                                                   (void)studio.ask(std::format(R"({{"op":"review","batch":{}}})", number));
@@ -100,24 +100,23 @@ omui::Element history(Studio& studio, const Area& area) {
 
 omui::Element participants(Studio& studio, const Area& area) {
     const std::string base = "participants." + id_of(area.id);
-    return omui::scroll({.id = base, .grow = 1, .padding = omui::Edges(8), .label = "the participants"}, {omui::column({.gap = 8}, {omui::dynamic([&studio, base] {
+    return omui::scroll({.id = base, .grow = 1, .padding = omui::Edges(8), .label = words("participants.label")}, {omui::column({.gap = 8}, {omui::dynamic([&studio, base] {
         (void)studio.policy.get();
         (void)studio.state.get();
         std::vector<omui::Element> out;
-        out.push_back(omui::button({.id = base + ".stop", .text = "Stop all agents", .variant = omui::ButtonVariant::danger, .on_activated = [&studio] {
+        out.push_back(omui::button({.id = base + ".stop", .text = words("participants.stop"), .variant = omui::ButtonVariant::danger, .on_activated = [&studio] {
                                        (void)studio.ask(R"({"op":"workbench.stop"})");
                                    }}));
         const auto who = data_of(studio.ask(R"({"op":"workbench.participants"})"));
         if (!who) {
-            out.push_back(said("This workbench governs no agents.", base + ".none"));
+            out.push_back(said(words("participants.none"), base + ".none"));
             return out;
         }
         for (const auto& one : who->root()["participants"].items()) {
             const std::string actor = one["actor"].text().value_or("");
             const std::string id = std::format("{}.{}", base, id_of(actor));
             std::vector<omui::Element> row{omui::text({.text = actor, .style = "label"}),
-                                           omui::text({.text = std::format("{} selected · {} held · {} waiting", one["selection"].size(), one["claims"].size(),
-                                                                           one["waiting"].integer().value_or(0)),
+                                           omui::text({.text = words("participants.counts", omui::Value{}.set("selected", static_cast<std::int64_t>(one["selection"].size())).set("held", static_cast<std::int64_t>(one["claims"].size())).set("waiting", one["waiting"].integer().value_or(0))),
                                                        .style = "caption",
                                                        .color = "text_muted"}),
                                            omui::spacer()};
@@ -127,7 +126,7 @@ omui::Element participants(Studio& studio, const Area& area) {
                                            .type = "choice",
                                            .value = std::format("\"{}\"", *level),
                                            .values = {"observe", "propose", "edit", "open"},
-                                           .label = std::format("the level of {}", actor),
+                                           .label = words("participants.level", omui::Value{}.set("actor", actor)),
                                            .on_changed = [&studio, actor](std::string chosen) {
                                                (void)studio.ask(std::format(R"({{"op":"workbench.policy.set","level":{},"agent":{}}})", chosen, mlibs::json::quote(actor)));
                                            }}));
@@ -146,12 +145,12 @@ omui::Element participants(Studio& studio, const Area& area) {
                 };
                 out.push_back(omui::column(
                     {.id = id, .padding = omui::Edges(6), .gap = 4, .background = "accent_subtle", .radius = 6},
-                    {omui::text({.text = std::format("{} asks: {} ({})", approval["by"].text().value_or(""), approval["operation"].text().value_or(""), approval["effect"].text().value_or("")),
+                    {omui::text({.text = words("approvals.asks", omui::Value{}.set("by", std::string(approval["by"].text().value_or(""))).set("operation", std::string(approval["operation"].text().value_or(""))).set("effect", std::string(approval["effect"].text().value_or("")))),
                                  .style = "label"}),
                      omui::text({.text = approval["basis"].text().value_or(""), .style = "caption", .color = "text_muted"}),
-                     omui::row({.gap = 6}, {omui::button({.id = id + ".once", .text = "Allow once", .variant = omui::ButtonVariant::primary, .on_activated = answer("yes", "once")}),
-                                            omui::button({.id = id + ".always", .text = "Always", .variant = omui::ButtonVariant::secondary, .on_activated = answer("yes", "always")}),
-                                            omui::button({.id = id + ".no", .text = "Refuse", .variant = omui::ButtonVariant::ghost, .on_activated = answer("no", "once")})})}));
+                     omui::row({.gap = 6}, {omui::button({.id = id + ".once", .text = words("approvals.once"), .variant = omui::ButtonVariant::primary, .on_activated = answer("yes", "once")}),
+                                            omui::button({.id = id + ".always", .text = words("approvals.always"), .variant = omui::ButtonVariant::secondary, .on_activated = answer("yes", "always")}),
+                                            omui::button({.id = id + ".no", .text = words("approvals.refuse"), .variant = omui::ButtonVariant::ghost, .on_activated = answer("no", "once")})})}));
             }
         return out;
     })})});
@@ -159,14 +158,14 @@ omui::Element participants(Studio& studio, const Area& area) {
 
 omui::Element activity(Studio& studio, const Area& area) {
     const std::string base = "activity." + id_of(area.id);
-    return omui::scroll({.id = base, .grow = 1, .padding = omui::Edges(8), .label = "the activity"}, {omui::column({.gap = 4}, {omui::dynamic([&studio, base] {
+    return omui::scroll({.id = base, .grow = 1, .padding = omui::Edges(8), .label = words("activity.label")}, {omui::column({.gap = 4}, {omui::dynamic([&studio, base] {
         (void)studio.state.get();
         (void)studio.layout.get();
         (void)studio.policy.get();
         std::vector<omui::Element> out;
         const auto read = data_of(studio.ask(R"({"op":"log","limit":100})"));
         if (!read || read->root()["facts"].size() == 0) {
-            out.push_back(said("Nothing is on record yet.", base + ".empty"));
+            out.push_back(said(words("activity.empty"), base + ".empty"));
             return out;
         }
         // The book of facts, the latest first: who asked what, how it ended, and on what basis it was decided.

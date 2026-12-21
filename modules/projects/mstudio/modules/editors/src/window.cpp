@@ -90,7 +90,7 @@ omui::Element status_bar(Studio& studio) {
                                   .style = "caption",
                                   .color = "text_muted"}),
                       omui::spacer(),
-                      omui::button({.id = "workbench.stop", .text = "Stop agents", .variant = omui::ButtonVariant::ghost, .on_activated = [&studio] {
+                      omui::button({.id = "workbench.stop", .text = spoken("window.stop"), .variant = omui::ButtonVariant::ghost, .on_activated = [&studio] {
                                         (void)studio.ask(R"({"op":"workbench.stop"})");
                                     }})});
 }
@@ -98,11 +98,12 @@ omui::Element status_bar(Studio& studio) {
 omui::Element window(Studio& studio) {
     return omui::column({.id = "workbench", .grow = 1, .background = "background"}, {omui::dynamic([&studio] {
                             (void)studio.layout.get();
+                            omui::languages().track();  // the window made again in the person's language when it changes
                             const Layout& layout = studio.workbench().layout();
                             std::vector<omui::Element> out;
                             // The main window: the first (the canvas, its cards, is an area's editor: `canvas`).
                             if (layout.windows.empty())
-                                out.push_back(omui::text({.id = "workbench.empty", .text = "The layout has no window: workbench.area.open opens an editor in one.", .color = "text_muted"}));
+                                out.push_back(omui::text({.id = "workbench.empty", .text = words("window.empty"), .color = "text_muted"}));
                             else out.push_back(node_view(studio, layout.windows.front().root));
                             return out;
                         }),

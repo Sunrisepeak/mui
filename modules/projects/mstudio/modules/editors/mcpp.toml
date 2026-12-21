@@ -35,6 +35,7 @@ omui.ui.timeline = { path = "../../../omui/components/timeline" }  # the dope sh
 omui.ui.manipulate = { path = "../../../omui/components/manipulate" }  # the boxes moved by hand over the preview
 omui.ui.graph = { path = "../../../omui/components/graph" }  # a plugin's view names `graph_editor` (a state machine's designer)
 mlibs.json    = { path = "../../../../base/json" }
+mlibs.i18n    = { path = "../../../../content/i18n" }  # the editors' catalogs (words.cpp)
 mlibs.utils   = { path = "../../../../base/utils" }  # mlibs.base64: a picture's bytes in JSON; mlibs.trace: the console's trace
 mrender.raster = { path = "../../../mrender/raster" }
 mlibs.rhi      = { path = "../../../../gfx/rhi" }  # a world drawn on the window's device (Drawing::world)

@@ -51,7 +51,7 @@ omui::Element outline(Studio& studio, const Area& area) {
         out.data = reply.data, out.error = reply.text, out.done = reply.done;
         return out;
     });
-    return omui::scroll({.id = "outline." + id_of(area_id), .grow = 1, .padding = omui::Edges(6), .label = "the outline"},
+    return omui::scroll({.id = "outline." + id_of(area_id), .grow = 1, .padding = omui::Edges(6), .label = words("outline.label")},
                         {omui::column({.gap = 2}, {omui::dynamic([&studio, area_id, of, tree] {
                              const Read& read = tree.get();
                              (void)studio.presence.get();  // who else is where: marked on their rows
@@ -59,12 +59,12 @@ omui::Element outline(Studio& studio, const Area& area) {
                              const std::string& domain = read.domain;
                              std::vector<omui::Element> out;
                              if (domain.empty()) {
-                                 out.push_back(note("Nothing here is designed: an outline lists a domain that has the facet `structure`.", "outline." + id_of(area_id) + ".none"));
+                                 out.push_back(note(words("outline.none"), "outline." + id_of(area_id) + ".none"));
                                  return out;
                              }
                              auto parsed = mlibs::json::Document::parse(read.data.empty() ? std::string_view("{}") : std::string_view(read.data), "tree");
                              if (!read.done || !parsed) {
-                                 out.push_back(note(read.error.empty() ? std::string("The outline could not be read.") : read.error, "outline." + id_of(area_id) + ".error"));
+                                 out.push_back(note(read.error.empty() ? words("outline.error") : read.error, "outline." + id_of(area_id) + ".error"));
                                  return out;
                              }
                              for (const auto& node : parsed->root()["nodes"].items()) {
@@ -90,7 +90,7 @@ omui::Element outline(Studio& studio, const Area& area) {
                                                           omui::presence_marks(studio.presence_at(row.address),
                                                                                "outline." + id_of(area_id) + "." + id_of(row.address) + ".marks")}));
                              }
-                             if (out.empty()) out.push_back(note(std::format("`{}` has no nodes under `{}`.", domain, of), "outline." + id_of(area_id) + ".empty"));
+                             if (out.empty()) out.push_back(note(words("outline.empty", omui::Value{}.set("domain", domain).set("at", of)), "outline." + id_of(area_id) + ".empty"));
                              return out;
                          })})});
 }
@@ -241,7 +241,7 @@ omui::Element manipulation(Studio& studio, const std::string& area_id, const std
              .frame = omui::Value{}.set("x", 0.0).set("y", 0.0).set("width", width).set("height", height),
              .handles = sizable,
              .items = omui::Value(std::move(items)),
-             .label = std::format("the boxes of {}", of),
+             .label = words("preview.boxes", omui::Value{}.set("of", of)),
              .selected = chosen,
              // An edit made: each node's properties written, together; a marquee's choice made the person's selection.
              .on_edited =
@@ -346,7 +346,7 @@ omui::Element preview(Studio& studio, const Area& area) {
         {.id = "preview." + id_of(area_id),
          .grow = 1,
          .role = omui::Role::image,
-         .label = std::format("the picture of {}", of),
+         .label = words("preview.picture", omui::Value{}.set("of", of)),
          .paint =
              [&studio, area_id, of, placed, moment](omui::PaintContext& context) {
                  if (!placed->watch.active()) {

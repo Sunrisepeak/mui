@@ -68,12 +68,12 @@ omui::Element console(Studio& studio, const Area& area) {
         said.set(said.peek() + 1);
     };
     return omui::scroll(
-        {.id = base, .grow = 1, .padding = omui::Edges(8), .label = "the console"},
+        {.id = base, .grow = 1, .padding = omui::Edges(8), .label = words("console.label")},
         {omui::column(
             {.gap = 8},
             {// The request line: a request as an agent sends it (`{"op":…}`, or an operation's name alone), sent on Enter.
              omui::text_box({.id = base + ".line",
-                             .label = "a request, as an agent sends it",
+                             .label = spoken("console.line"),
                              .placeholder = R"({"op":"subjects"})",
                              .text = line,
                              .on_changed = [line](std::string text) { line.set(std::move(text)); },
@@ -96,17 +96,17 @@ omui::Element console(Studio& studio, const Area& area) {
              }),
              // The book of facts, as `log` answers it: the latest last, filtered by subject and to failures.
              omui::row({.gap = 8, .align = "center"},
-                       {omui::text({.text = "Log", .style = "label"}),
-                        omui::text_box({.id = base + ".subject", .label = "the subject the log shows (empty: all)", .placeholder = "every subject",
+                       {omui::text({.text = spoken("console.log"), .style = "label"}),
+                        omui::text_box({.id = base + ".subject", .label = spoken("console.subject"), .placeholder = spoken("console.every"),
                                         .on_changed = [subject](std::string text) { subject.set(std::move(text)); }}),
-                        omui::field({.id = base + ".failed", .type = "boolean", .value = "false", .label = "failures alone",
+                        omui::field({.id = base + ".failed", .type = "boolean", .value = "false", .label = words("console.failed"),
                                      .on_changed = [failed](std::string value) { failed.set(value == "true"); }})}),
              omui::dynamic([&studio, base, subject, failed, said] {
                  (void)studio.state.get();
                  (void)said.get();
                  std::vector<omui::Element> out;
                  const auto lines = log_lines(studio, subject.get(), failed.get(), 50);
-                 if (lines.empty()) out.push_back(caption("Nothing on record here yet.", base + ".log.empty"));
+                 if (lines.empty()) out.push_back(caption(words("console.empty"), base + ".log.empty"));
                  for (std::size_t index = 0; index < lines.size(); ++index) out.push_back(caption(lines[index], std::format("{}.log.{}", base, index), "text"));
                  return out;
              }),
@@ -115,7 +115,7 @@ omui::Element console(Studio& studio, const Area& area) {
                  const bool on = recording.get();
                  std::vector<omui::Element> out;
                  out.push_back(omui::button({.id = base + ".trace",
-                                             .text = on ? "Stop tracing" : "Trace",
+                                             .text = words(on ? "console.stop" : "console.trace"),
                                              .variant = on ? omui::ButtonVariant::primary : omui::ButtonVariant::secondary,
                                              .on_activated =
                                                  [recording, traced] {
@@ -130,7 +130,7 @@ omui::Element console(Studio& studio, const Area& area) {
                                                  }}));
                  for (std::size_t index = 0; index < traced->size() && index < 40; ++index) {
                      const mlibs::trace::Stat& stat = (*traced)[index];
-                     out.push_back(caption(std::format("{} · {} × · {:.3f} ms in all · {:.3f} ms at most", stat.name, stat.count, stat.total_ms, stat.max_ms),
+                     out.push_back(caption(words("console.stat", omui::Value{}.set("name", stat.name).set("count", static_cast<std::int64_t>(stat.count)).set("total", std::format("{:.3f}", stat.total_ms)).set("most", std::format("{:.3f}", stat.max_ms))),
                                            std::format("{}.trace.{}", base, index), "text"));
                  }
                  return out;

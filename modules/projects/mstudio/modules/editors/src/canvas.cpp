@@ -50,7 +50,7 @@ omui::Element card_view(Studio& studio, const Card& card, const Canvas& view, co
          .gap = 6,
          .align = "center",
          .background = "surface_variant",
-         .label = std::format("move {}", card.id),
+         .label = words("canvas.move", omui::Value{}.set("card", card.id)),
          .on = {{"pointer_down",
                  [drag](const omui::Value& args) {
                      *drag = {.on = true, .from_x = number(args, "x"), .from_y = number(args, "y"), .moved_x = 0, .moved_y = 0};
@@ -76,13 +76,13 @@ omui::Element card_view(Studio& studio, const Card& card, const Canvas& view, co
                  }}}},
         {omui::text({.id = "card." + id + ".name", .text = card.of.empty() ? card.editor : std::format("{} · {}", card.editor, card.of), .style = "caption"}),
          omui::spacer(),
-         omui::button({.id = "card." + id + ".expand", .text = "Expand", .variant = omui::ButtonVariant::ghost, .on_activated = [&studio, card_id = card.id] {
+         omui::button({.id = "card." + id + ".expand", .text = words("canvas.expand"), .variant = omui::ButtonVariant::ghost, .on_activated = [&studio, card_id = card.id] {
                            (void)studio.ask(std::format(R"({{"op":"workbench.canvas.expand","card":{}}})", mlibs::json::quote(card_id)));
                        }})});
     const Area as_area{.id = card.id, .editor = card.editor, .of = card.of, .state = card.state};
     // A canvas on a card would hold the canvas again, without end: said instead.
     omui::Element body = card.editor == "canvas"
-                             ? omui::text({.id = "card." + id + ".self", .text = "A card does not hold the canvas: expand it into an area.", .style = "caption", .color = "text_muted"})
+                             ? omui::text({.id = "card." + id + ".self", .text = words("canvas.self"), .style = "caption", .color = "text_muted"})
                              : view_of(card.editor)(studio, as_area);
     const auto plus = [](const omui::Signal<float>& one, const omui::Signal<float>& other) { return omui::derive([one, other] { return one.get() + other.get(); }); };
     omui::Element made = omui::column({.id = "card." + id,
@@ -96,7 +96,7 @@ omui::Element card_view(Studio& studio, const Card& card, const Canvas& view, co
                                        .translate_y = plus(shift_y, pan_y),
                                        .scale = zoom,
                                        .clip = true,
-                                       .label = std::format("the card {}", card.id)},
+                                       .label = words("canvas.card", omui::Value{}.set("card", card.id))},
                                       {std::move(title), omui::column({.min_height = 0, .grow = 1}, {std::move(body)})});
     // Drawn at the zoom about its middle: placed so that its top left is the canvas point's place on screen.
     const double left = (card.x - view.x) * view.zoom - card.w / 2 * (1 - view.zoom);
@@ -118,7 +118,7 @@ omui::Element canvas(Studio& studio, const Area& area) {
     };
     omui::Element ground = omui::box(
         {.id = "canvas." + area_id + ".ground",
-         .label = "the canvas's ground: drag to look elsewhere",
+         .label = words("canvas.ground"),
          .on = {{"pointer_down",
                  [pan](const omui::Value& args) { *pan = {.on = true, .from_x = number(args, "x"), .from_y = number(args, "y"), .moved_x = 0, .moved_y = 0}; }},
                 {"pointer_move",
@@ -149,16 +149,16 @@ omui::Element canvas(Studio& studio, const Area& area) {
         view_to(now.x, now.y, std::clamp(now.zoom * factor, 0.125, 8.0));
     };
     omui::Element tools = omui::row({.id = "canvas." + area_id + ".tools", .padding = omui::Edges(4), .gap = 4, .align = "center", .background = "surface", .radius = 6},
-                                    {omui::button({.id = "canvas." + area_id + ".farther", .text = "−", .variant = omui::ButtonVariant::ghost, .on_activated = [zoom_by] { zoom_by(0.8); }}),
+                                    {omui::button({.id = "canvas." + area_id + ".farther", .text = spoken("canvas.farther"), .variant = omui::ButtonVariant::ghost, .on_activated = [zoom_by] { zoom_by(0.8); }}),
                                      omui::text({.id = "canvas." + area_id + ".zoom",
                                                  .text = omui::derive([&studio, zoom_now] {
                                                      (void)studio.layout.get();
                                                      return std::format("{}%", static_cast<int>(std::lround(zoom_now() * 100)));
                                                  }),
                                                  .style = "caption"}),
-                                     omui::button({.id = "canvas." + area_id + ".nearer", .text = "+", .variant = omui::ButtonVariant::ghost, .on_activated = [zoom_by] { zoom_by(1.25); }})});
+                                     omui::button({.id = "canvas." + area_id + ".nearer", .text = spoken("canvas.nearer"), .variant = omui::ButtonVariant::ghost, .on_activated = [zoom_by] { zoom_by(1.25); }})});
     absolute(tools, 8, 8);
-    return omui::box({.id = "canvas." + area_id, .min_width = 0, .min_height = 0, .grow = 1, .background = "surface_variant", .clip = true, .label = "the canvas"},
+    return omui::box({.id = "canvas." + area_id, .min_width = 0, .min_height = 0, .grow = 1, .background = "surface_variant", .clip = true, .label = words("canvas.label")},
                      {std::move(ground), omui::dynamic([&studio, area_id, pan_x, pan_y] {
                           (void)studio.layout.get();  // the cards and the view are the layout's
                           const Canvas& view = studio.workbench().layout().canvas;
@@ -166,7 +166,7 @@ omui::Element canvas(Studio& studio, const Area& area) {
                           for (const Card& card : view.cards) out.push_back(card_view(studio, card, view, pan_x, pan_y));
                           if (view.cards.empty()) {
                               omui::Element none = omui::text({.id = "canvas." + area_id + ".none",
-                                                               .text = "No card is on the canvas: workbench.canvas.place puts an editor here, workbench.canvas.collapse an area.",
+                                                               .text = words("canvas.none"),
                                                                .style = "caption",
                                                                .color = "text_muted"});
                               absolute(none, 12, 56);

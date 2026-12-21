@@ -83,17 +83,17 @@ omui::Element curves(Studio& studio, const Area& area) {
         const std::string at = !of.empty() ? of : selected.empty() ? std::string() : selected.front();
         const std::string domain = studio.domain();
         if (domain.empty()) {
-            say("Nothing here is designed: easings come from a domain with the facet `properties`.", "none");
+            say(words("curves.none"), "none");
             return out;
         }
         if (at.empty()) {
-            say("Select a node (in the outline, or a pixel of the preview): its easings show here as curves.", "empty");
+            say(words("curves.empty"), "empty");
             return out;
         }
         const auto reply = studio.ask(std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::json::quote(domain), mlibs::json::quote(at)));
         auto parsed = mlibs::json::Document::parse(reply.data.empty() ? std::string_view("{}") : std::string_view(reply.data), "props");
         if (!reply.done || !parsed) {
-            say(reply.text.empty() ? std::string("The properties could not be read.") : reply.text, "error");
+            say(reply.text.empty() ? words("properties.error") : reply.text, "error");
             return out;
         }
         // Each easing a curve of two keys over the unit square: what the editor draws and its handles move.
@@ -114,7 +114,7 @@ omui::Element curves(Studio& studio, const Area& area) {
         }
         out.push_back(omui::text({.id = std::format("curves.{}.at", id_of(area_id)), .text = at, .style = "label"}));
         if (list.empty()) {
-            say(std::format("`{}` has no easing: a step's, a transition's or a blend's `ease` shows here.", at), "no-easing");
+            say(words("curves.no_easing", omui::Value{}.set("at", at)), "no-easing");
             return out;
         }
         // The first easing chosen: its controls are the ones a hand finds (the editor shows the chosen curve's).
@@ -122,7 +122,7 @@ omui::Element curves(Studio& studio, const Area& area) {
         out.push_back(omui::curve_editor(
             {.id = std::format("curves.{}.editor", id_of(area_id)),
              .curves = omui::Value(std::move(list)),
-             .label = std::format("the easings of {}", at),
+             .label = words("curves.label", omui::Value{}.set("at", at)),
              .selected = first,
              .snap_x = 0.01,
              .snap_y = 0.01,

@@ -22,6 +22,8 @@ mrender::mesh::gpu::cts::declare(**device, {.subject = (*device)->caps().device}
 | `mesh.open` | how open a place is: darker where the reference's rays find it shut |
 | `mesh.textures` | a floor of tiles: sharp near, the mean of its tiles far away |
 | `mesh.surface` | the surface's other pictures: roughness and metal, the normal (by the mesh's tangents and, on a mesh with none, worked out at the pixel), emission and shade |
+| `mesh.morphed` | a ball with two morph targets, one pass through every frame: at four sets of weights the reference's picture of the same morphed mesh, the same bytes with no cluster left out, at no weight the loaded mesh's bytes; weights changed, the reference's velocity; unchanged, none |
+| `mesh.morphed.samples` | Khronos' AnimatedMorphCube, MorphPrimitivesTest and MorphStressTest at the file's weights and at three moments of the weights' animation (MorphPrimitivesTest has none: three weights of its target): at most a thousandth of the frame's pixels further than 1 level from the reference; with the pictures off also at most a thousandth of those drawn, each at a step of the reference's picture — as the file is too on a device that keeps a corner to 1/256 of a pixel (one that keeps it to 1/16 reads a slanted picture its own way) |
 
 Where it runs, and what it measured there (480 × 270; pixels further than 6 levels from the reference, of 129,600):
 
@@ -31,7 +33,7 @@ Where it runs, and what it measured there (480 × 270; pixels further than 6 lev
 | the page's WebGPU (headless Chromium, SwiftShader) | `tests/mesh_webgpu_test.cpp`, `omui-devtools check browser` | 24 | 367 | 128 | 871 |
 | the page's WebGL2 (ANGLE on SwiftShader) | `tests/mesh_webgl_test.cpp`, `omui-devtools check browser` | 24 | 367 | 128 | 871 |
 
-All eleven cases pass on each. WebGL2 runs the same shaders (ESSL) and the same float targets as WebGPU: no case is lowered for it.
+All 24 cases pass on each, and on an RTX 4080 through SDL_GPU. WebGL2 runs the same shaders (ESSL) and the same float targets as WebGPU: no case is lowered for it.
 
 ## Agent surface
 

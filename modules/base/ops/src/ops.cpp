@@ -716,4 +716,168 @@ std::string emit_catalog_markdown(const Catalog& catalog) {
     return out;
 }
 
+namespace {
+
+// The path of an operation's method: its name after the product's (`hanim.player.seek` → player, seek), each part a
+// JavaScript name (`-` and other marks to `_`, a leading digit behind `_`).
+std::vector<std::string> method_path(const Catalog& catalog, std::string_view name) {
+    std::string_view rest = name;
+    if (rest.starts_with(catalog.product) && rest.size() > catalog.product.size() && rest[catalog.product.size()] == '.')
+        rest.remove_prefix(catalog.product.size() + 1);
+    std::vector<std::string> parts;
+    for (const auto part : std::views::split(rest, '.')) {
+        std::string word;
+        for (const char c : std::string_view(part.begin(), part.end()))
+            word += (std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '$') ? c : '_';
+        if (word.empty() || std::isdigit(static_cast<unsigned char>(word.front()))) word.insert(word.begin(), '_');
+        parts.push_back(std::move(word));
+    }
+    return parts;
+}
+
+// A tree of methods: a node is a method (an operation's index) or a namespace of further nodes, in the catalog's order.
+struct method_tree {
+    std::vector<std::pair<std::string, method_tree>> children;
+    std::optional<std::size_t> operation;
+    method_tree& at(const std::string& key) {
+        for (auto& [name, child] : children)
+            if (name == key) return child;
+        children.emplace_back(key, method_tree{});
+        return children.back().second;
+    }
+};
+
+method_tree tree_of(const Catalog& catalog) {
+    method_tree root;
+    for (std::size_t index = 0; index < catalog.operations.size(); ++index) {
+        method_tree* node = &root;
+        for (const auto& part : method_path(catalog, catalog.operations[index].name)) node = &node->at(part);
+        node->operation = index;
+    }
+    return root;
+}
+
+std::string ts_type(const OpParameter& parameter) {
+    if (!parameter.values.empty()) {
+        std::string words;
+        for (const auto& word : parameter.values) words += std::format("{}{}", words.empty() ? "" : " | ", json_string(word));
+        return words;
+    }
+    if (parameter.type == "bool") return "boolean";
+    if (parameter.type == "integer" || parameter.type == "number" || parameter.type == "seconds") return "number";
+    if (parameter.type == "json") return "unknown";
+    return "string";
+}
+
+// A comment's text, kept from closing the comment it is in.
+std::string comment(std::string_view text) {
+    std::string out(text);
+    for (std::size_t at = out.find("*/"); at != std::string::npos; at = out.find("*/", at + 2)) out.replace(at, 2, "*\\/");
+    return out;
+}
+
+void emit_js_node(const Catalog& catalog, const method_tree& node, std::string& out, int depth) {
+    const std::string pad(static_cast<std::size_t>(depth) * 2, ' ');
+    for (std::size_t index = 0; index < node.children.size(); ++index) {
+        const auto& [name, child] = node.children[index];
+        const char* comma = index + 1 < node.children.size() ? "," : "";
+        if (child.operation && child.children.empty()) {
+            const auto& operation = catalog.operations[*child.operation];
+            out += std::format("{}/** {} */\n{}{}: (args = {{}}) => call({}, args){}\n", pad, comment(operation.summary), pad, json_string(name),
+                               json_string(operation.name), comma);
+        } else {
+            out += std::format("{}{}: {{\n", pad, json_string(name));
+            if (child.operation) {
+                // An operation whose name is also a namespace's: the namespace's own call (`ui` beside `ui.capture`).
+                const auto& operation = catalog.operations[*child.operation];
+                out += std::format("{}  /** {} */\n{}  \"$\": (args = {{}}) => call({}, args){}\n", pad, comment(operation.summary), pad,
+                                   json_string(operation.name), child.children.empty() ? "" : ",");
+            }
+            emit_js_node(catalog, child, out, depth + 1);
+            out += std::format("{}}}{}\n", pad, comma);
+        }
+    }
+}
+
+std::string args_type(const Operation& operation) {
+    if (operation.parameters.empty()) return "Record<string, never>";
+    std::string fields;
+    for (const auto& parameter : operation.parameters)
+        fields += std::format("{}{}: {}; ", json_string(parameter.name), parameter.optional ? "?" : "", ts_type(parameter));
+    return std::format("{{ {}}}", fields);
+}
+
+bool all_optional(const Operation& operation) {
+    return std::ranges::all_of(operation.parameters, [](const OpParameter& parameter) { return parameter.optional; });
+}
+
+std::string doc_of(const Operation& operation, const std::string& pad) {
+    std::string out = std::format("{}/**\n{} * {}\n{} *\n{} * Effect: {}{}.{}\n", pad, pad, comment(operation.summary), pad, pad, comment(operation.effect),
+                                  operation.undoable ? ", undoable" : "", operation.result.empty() ? "" : std::format(" Result: {}.", comment(operation.result)));
+    for (const auto& parameter : operation.parameters)
+        out += std::format("{} * @param args.{} {}{}\n", pad, parameter.name, parameter.optional ? "(optional) " : "",
+                           comment(parameter.doc.empty() ? parameter.type : parameter.doc));
+    return out + std::format("{} */\n", pad);
+}
+
+void emit_dts_node(const Catalog& catalog, const method_tree& node, std::string& out, int depth) {
+    const std::string pad(static_cast<std::size_t>(depth) * 2, ' ');
+    for (const auto& [name, child] : node.children) {
+        const auto method = [&](const std::string& key, const Operation& operation, const std::string& at) {
+            out += doc_of(operation, at);
+            out += std::format("{}{}(args{}: {}): Promise<unknown>;\n", at, key, all_optional(operation) ? "?" : "", args_type(operation));
+        };
+        if (child.operation && child.children.empty()) {
+            method(json_string(name), catalog.operations[*child.operation], pad);
+        } else {
+            out += std::format("{}{}: {{\n", pad, json_string(name));
+            if (child.operation) method("\"$\"", catalog.operations[*child.operation], pad + "  ");
+            emit_dts_node(catalog, child, out, depth + 1);
+            out += std::format("{}}};\n", pad);
+        }
+    }
+}
+
+std::string type_name(const Catalog& catalog) {
+    std::string out;
+    bool upper = true;
+    for (const char c : catalog.product) {
+        if (!std::isalnum(static_cast<unsigned char>(c))) { upper = true; continue; }
+        out += upper ? static_cast<char>(std::toupper(static_cast<unsigned char>(c))) : c;
+        upper = false;
+    }
+    return (out.empty() || std::isdigit(static_cast<unsigned char>(out.front())) ? "Ops" + out : out) + "Ops";
+}
+
+}  // namespace
+
+std::string emit_catalog_js(const Catalog& catalog) {
+    std::string out = std::format("// Generated by ops-gen from the operation catalog of {} (mlibs.ops). Do not edit.\n//\n"
+                                  "// bind(call): a method per operation, each `call(name, args)` --- the page's transport to the program.\n\n",
+                                  catalog.product);
+    out += "export const operations = Object.freeze([\n";
+    for (std::size_t index = 0; index < catalog.operations.size(); ++index)
+        out += std::format("  {}{}\n", json_string(catalog.operations[index].name), index + 1 < catalog.operations.size() ? "," : "");
+    out += "]);\n\nexport function bind(call) {\n  return {\n";
+    emit_js_node(catalog, tree_of(catalog), out, 2);
+    out += "  };\n}\n";
+    return out;
+}
+
+std::string emit_catalog_dts(const Catalog& catalog) {
+    const std::string name = type_name(catalog);
+    std::string out = std::format("// Generated by ops-gen from the operation catalog of {} (mlibs.ops). Do not edit.\n\n", catalog.product);
+    out += "export declare const operations: readonly [";
+    for (std::size_t index = 0; index < catalog.operations.size(); ++index)
+        out += std::format("{}{}", index ? ", " : "", json_string(catalog.operations[index].name));
+    out += "];\n\n";
+    out += std::format("/** {} */\nexport interface {} {{\n", comment(catalog.doc.empty() ? catalog.product : catalog.doc), name);
+    emit_dts_node(catalog, tree_of(catalog), out, 1);
+    out += "}\n\n";
+    out += "/** The page's transport: sends the operation `name` with `args` to the program and resolves with its result. */\n";
+    out += "export type Call = (name: string, args: Record<string, unknown>) => Promise<unknown>;\n\n";
+    out += std::format("export declare function bind(call: Call): {};\n", name);
+    return out;
+}
+
 }  // namespace mlibs::ops

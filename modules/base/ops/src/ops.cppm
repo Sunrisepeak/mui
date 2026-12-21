@@ -7,7 +7,9 @@
 //     cost, undo, cancellation), which the product's control adapter uses;
 //   - `<product>.ops.json`: the operations as tools (name, description, a JSON
 //     schema of the parameters), what CLI and MCP bindings list;
-//   - `<product>.ops.md`: the reference a person reads.
+//   - `<product>.ops.md`: the reference a person reads;
+//   - with `--js`, a page's interface: `<product>.ops.js` (`bind(call)`, a method per operation) and its
+//     declarations, `<product>.ops.d.ts` (ML15).
 //
 // Every problem is reported with its line, before anything is written.
 export module mlibs.ops;
@@ -92,5 +94,14 @@ inline constexpr int catalog_version = 2;
 [[nodiscard]] std::string emit_catalog_cpp(const Catalog& catalog, std::string_view source);
 [[nodiscard]] std::string emit_catalog_json(const Catalog& catalog);
 [[nodiscard]] std::string emit_catalog_markdown(const Catalog& catalog);
+// A page's interface to the catalog (ML15): an ES module `<product>.ops.js` whose `bind(call)` gives an object with a
+// method per operation, nested by the dots of its name after the product (`hanim.player.seek` → `player.seek`), each
+// calling `call(name, args)` --- the page's transport to the program in its wasm module (an export that takes a
+// request, a page endpoint, a worker) --- and `operations`, every name; and its declarations `<product>.ops.d.ts`: each
+// method's parameters typed from the catalog (string, number, integer, bool, path, seconds, json; a closed set as a
+// union of its words), optional where the catalog says, each documented with the operation's summary, effect and
+// result. One method per operation, in the catalog's order, and nothing else.
+[[nodiscard]] std::string emit_catalog_js(const Catalog& catalog);
+[[nodiscard]] std::string emit_catalog_dts(const Catalog& catalog);
 
 }  // namespace mlibs::ops

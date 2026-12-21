@@ -5,6 +5,7 @@ import std;
 import mcpplibs.mtest;
 import mlibs.ops;
 import mcpplibs.os;
+import mlibs.ts;
 
 using namespace mcpplibs::mtest;
 namespace gen = mlibs::ops;
@@ -39,7 +40,7 @@ UTest cases{"mlibs.ops", [] {
   "operations": [
     {"name": "x.look", "effect": "read", "summary": "looks", "result": "json", "params": [{"name": "at", "type": "json"}],
      "examples": [{"at": [1, 2]}]},
-    {"name": "x.move", "effect": "reversible", "summary": "moves", "undo": "x.move back", "next": [{"why": "see where it is", "request": {"op": "x.look", "at": [0, 0]}}], "params": [
+    {"name": "x.move", "effect": "reversible", "undo": "the request before", "summary": "moves", "undo": "x.move back", "next": [{"why": "see where it is", "request": {"op": "x.look", "at": [0, 0]}}], "params": [
       {"name": "by", "type": "number"}, {"name": "note", "type": "string", "optional": true}]},
     {"name": "x.rest", "effect": "read", "summary": "rests", "keywords": ["sleep", "idle"]}
   ],
@@ -158,6 +159,67 @@ export default { product: "x" };
         std::filesystem::remove_all(directory, error);
     };
 
+    "a page's interface (ML15): a method per operation, nested by its name, calling it by that name; its parameters typed"_test = [] {
+        const auto catalog = gen::read_catalog(R"json({"$format": "ops@2", "ops": {
+  "product": "hanim",
+  "doc": "hanim's page runtime",
+  "operations": [
+    {"name": "hanim.load", "effect": "reversible", "undo": "the request before", "summary": "loads a document", "result": "json", "params": [
+      {"name": "document", "type": "path", "doc": "the document"},
+      {"name": "fit", "type": "string", "optional": true, "values": ["contain", "cover"]}]},
+    {"name": "hanim.player.seek", "effect": "reversible", "undo": "seek back", "undoable": true, "summary": "moves to a moment */ (not a comment's end)", "params": [
+      {"name": "at", "type": "seconds"}]},
+    {"name": "hanim.player.play", "effect": "reversible", "undo": "the request before", "summary": "plays", "params": [
+      {"name": "loop", "type": "bool", "optional": true}]},
+    {"name": "hanim.player", "effect": "read", "summary": "the player's state"},
+    {"name": "hanim.input.set", "effect": "reversible", "undo": "the request before", "summary": "sets an input", "params": [
+      {"name": "name", "type": "string"}, {"name": "value", "type": "json"}, {"name": "frame", "type": "integer", "optional": true}]},
+    {"name": "hanim.2d-view", "effect": "read", "summary": "a name that is no JavaScript name"}
+  ]
+}})json", "hanim.ops.xdef.json");
+        expect(fatal(catalog.has_value())) << (catalog ? std::string() : catalog.error().front());
+        const std::string js = gen::emit_catalog_js(*catalog);
+        const std::string dts = gen::emit_catalog_dts(*catalog);
+        // Run in a QuickJS: bind with a call that records, then call every method the object has.
+        const std::string probe = R"js(import { bind, operations } from "hanim/ops";
+const calls = [];
+const api = bind((name, args) => { calls.push({ name, args }); return Promise.resolve(name); });
+const paths = [];
+const walk = (node, at) => {
+  for (const key of Object.keys(node)) {
+    const value = node[key];
+    if (typeof value === "function") { paths.push([...at, key].join(".")); value({ probe: key }); }
+    else walk(value, [...at, key]);
+  }
+};
+walk(api, []);
+export default { kind: "probe", format: "probe@1", value: { operations: [...operations], paths, calls } };
+)js";
+        const auto ran = mlibs::ts::evaluate_source(probe, "probe.js", mlibs::ts::DataOptions{.modules = {{"hanim/ops", js}}});
+        expect(fatal(ran.has_value())) << (ran ? "" : ran.error().message);
+        expect(ran->json.contains(R"("operations":["hanim.load","hanim.player.seek","hanim.player.play","hanim.player","hanim.input.set","hanim.2d-view"])"))
+            << "every name, in the catalog's order: " << ran->json;
+        expect(ran->json.contains(R"("paths":["load","player.$","player.seek","player.play","input.set","_2d_view"])"))
+            << "a method per operation, nested by its name; a namespace's own call as `$`; a name made a JavaScript name: " << ran->json;
+        for (const auto& operation : catalog->operations)
+            expect(ran->json.contains(std::format(R"("name":"{}")", operation.name))) << operation.name << " is called by its name";
+        expect(ran->json.contains(R"({"name":"hanim.player.seek","args":{"probe":"seek"}})")) << "the arguments as given";
+        // The declarations: one method each, its parameters typed and optional as the catalog says.
+        expect(dts.contains(R"(export interface HanimOps {)")) << dts;
+        expect(dts.contains(R"("load"(args: { "document": string; "fit"?: "contain" | "cover"; }): Promise<unknown>;)")) << dts;
+        expect(dts.contains(R"("seek"(args: { "at": number; }): Promise<unknown>;)")) << dts;
+        expect(dts.contains(R"("play"(args?: { "loop"?: boolean; }): Promise<unknown>;)")) << "all optional: the argument too";
+        expect(dts.contains(R"("set"(args: { "name": string; "value": unknown; "frame"?: number; }): Promise<unknown>;)")) << dts;
+        expect(dts.contains(R"("$"(args?: Record<string, never>): Promise<unknown>;)")) << "the namespace's own call, taking nothing";
+        expect(dts.contains("moves to a moment *\\/ (not a comment's end)") && !dts.contains("moment */ (not")) << "a summary does not close its comment";
+        expect(dts.contains("Effect: reversible, undoable.")) << "the effect, and that it is undoable";
+        expect(dts.contains(R"(export declare const operations: readonly ["hanim.load", "hanim.player.seek")"));
+        expect(dts.contains("export declare function bind(call: Call): HanimOps;"));
+        std::size_t methods = 0;
+        for (std::size_t at = dts.find("): Promise<unknown>;"); at != std::string::npos; at = dts.find("): Promise<unknown>;", at + 1)) ++methods;
+        expect(eq(methods, catalog->operations.size())) << "one method per operation and nothing else";
+    };
+
     "a malformed catalog is reported line by line"_test = [] {
         const auto broken = gen::read_catalog(R"({"$format": "ops@2", "ops": {
   "product": "x",
@@ -165,7 +227,7 @@ export default { product: "x" };
   "namespace": "x::control",
   "operations": [
     {"name": "Bad Name", "effect": "maybe", "summary": "something"},
-    {"name": "x.change", "effect": "reversible", "summary": "changes"},
+    {"name": "x.change", "effect": "reversible", "undo": "the request before", "summary": "changes"},
     {"name": "x.run", "effect": "read", "delegated": true, "summary": "runs what it names"},
     {"name": "x.peek", "effect": "read", "undoable": true, "summary": "reads"}
   ]

@@ -50,4 +50,6 @@ namespace mlibs::ops {
   [[nodiscard]] std::string emit_catalog_cpp(const Catalog& catalog, std::string_view source);
   [[nodiscard]] std::string emit_catalog_json(const Catalog& catalog);
   [[nodiscard]] std::string emit_catalog_markdown(const Catalog& catalog);
+  [[nodiscard]] std::string emit_catalog_js(const Catalog& catalog);
+  [[nodiscard]] std::string emit_catalog_dts(const Catalog& catalog);
 }

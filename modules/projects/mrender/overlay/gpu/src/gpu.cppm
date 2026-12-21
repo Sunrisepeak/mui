@@ -26,7 +26,9 @@ public:
     ~GridPass();
 
     // The grid laid over `colour` (rgba8_unorm, a colour target holding the scene's picture, `width` × `height`), hidden
-    // by `deep` (r32_float, sampled, of the same size): recorded as one pass that keeps what is there.
+    // by `deep` (r32_float, sampled, of the same size): a copy of the picture and one pass over it, each pixel with a
+    // line on it written as the reference's `paint_grid` works it out (the same level, but for a rounding in a
+    // pixel in a thousand), the others kept.
     // `depth.reversed` and `depth.tolerance` say how `deep` is read; its values are not used (the texture is).
     void record(mlibs::rhi::CommandList& list, mlibs::rhi::Texture colour, mlibs::rhi::Texture deep, const View& view, const Grid& grid, std::uint32_t width, std::uint32_t height,
                 const Depth& depth = {});
@@ -44,6 +46,8 @@ private:
     mlibs::rhi::GraphicsPipeline pipeline_;
     mlibs::rhi::Sampler          nearest_;
     mlibs::rhi::Buffer           cover_;
+    mlibs::rhi::Texture          behind_;  // the picture before the grid, as sampled
+    std::uint32_t                width_ = 0, height_ = 0;
 };
 
 }  // namespace mrender::overlay::gpu

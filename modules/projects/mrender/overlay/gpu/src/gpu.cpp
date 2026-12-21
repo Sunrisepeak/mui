@@ -38,7 +38,7 @@ rhi::Result<GridPass> GridPass::make(rhi::Device& device) {
     auto pipeline = device.create(rhi::GraphicsPipelineDesc{.vertex = &shaders::grid::grid_vs,
                                                             .fragment = &shaders::grid::grid_fs,
                                                             .vertex_buffers = layout,
-                                                            .blend = rhi::Blend::premultiplied(),
+                                                            .blend = rhi::Blend::replace(),
                                                             .label = "mrender.overlay.grid"});
     auto nearest = device.create(rhi::SamplerDesc{rhi::Filter::nearest, rhi::Filter::nearest});
     auto cover = device.create(rhi::BufferDesc{3 * 3 * sizeof(float), rhi::BufferUsage::vertex, "mrender.overlay.grid.cover"});
@@ -60,11 +60,11 @@ rhi::Result<GridPass> GridPass::make(rhi::Device& device) {
 }
 
 GridPass::GridPass(GridPass&& other) noexcept
-    : device_(std::exchange(other.device_, nullptr)), pipeline_(std::exchange(other.pipeline_, {})), nearest_(std::exchange(other.nearest_, {})), cover_(std::exchange(other.cover_, {})) {}
+    : device_(std::exchange(other.device_, nullptr)), pipeline_(std::exchange(other.pipeline_, {})), nearest_(std::exchange(other.nearest_, {})), cover_(std::exchange(other.cover_, {})), behind_(std::exchange(other.behind_, {})), width_(std::exchange(other.width_, 0)), height_(std::exchange(other.height_, 0)) {}
 GridPass& GridPass::operator=(GridPass&& other) noexcept {
     if (this != &other) {
         release();
-        device_ = std::exchange(other.device_, nullptr), pipeline_ = std::exchange(other.pipeline_, {}), nearest_ = std::exchange(other.nearest_, {}), cover_ = std::exchange(other.cover_, {});
+        device_ = std::exchange(other.device_, nullptr), pipeline_ = std::exchange(other.pipeline_, {}), nearest_ = std::exchange(other.nearest_, {}), cover_ = std::exchange(other.cover_, {}), behind_ = std::exchange(other.behind_, {}), width_ = std::exchange(other.width_, 0), height_ = std::exchange(other.height_, 0);
     }
     return *this;
 }
@@ -75,6 +75,7 @@ void GridPass::release() noexcept {
     if (pipeline_) device_->destroy(pipeline_);
     if (nearest_) device_->destroy(nearest_);
     if (cover_) device_->destroy(cover_);
+    if (behind_) device_->destroy(behind_);
     device_ = nullptr;
 }
 
@@ -102,11 +103,24 @@ void GridPass::record(rhi::CommandList& list, rhi::Texture colour, rhi::Texture 
     uniforms.size = {static_cast<float>(width), static_cast<float>(height), grid.width, depth.tolerance};
     uniforms.flags = {depth.reversed ? 1.0f : 0.0f, 0, 0, 0};
     uniforms.colour[0] = of(grid.minor), uniforms.colour[1] = of(grid.major), uniforms.colour[2] = of(grid.axis_first), uniforms.colour[3] = of(grid.axis_second);
+    // The picture as it is, for the pass to read what it lays the grid over.
+    if (!behind_ || width_ != width || height_ != height) {
+        if (behind_) {
+            static_cast<void>(device_->wait_idle());
+            device_->destroy(behind_);
+            behind_ = {};
+        }
+        const auto made = device_->create(rhi::TextureDesc{rhi::Format::rgba8_unorm, width, height, rhi::TextureUsage::color_target | rhi::TextureUsage::sampled, "mrender.overlay.grid.behind"});
+        if (!made) return;
+        behind_ = *made, width_ = width, height_ = height;
+    }
+    list.copy(colour, rhi::Region{0, 0, width, height}, behind_);
     list.begin_render({colour, rhi::LoadOp::load});
     list.set_viewport(0, 0, static_cast<float>(width), static_cast<float>(height));
     list.set_pipeline(pipeline_);
     list.push_uniforms(rhi::Stage::fragment, 0, uniforms);
     list.bind_texture(rhi::Stage::fragment, 0, deep, nearest_);
+    list.bind_texture(rhi::Stage::fragment, 1, behind_, nearest_);
     list.bind_vertex_buffer(0, cover_);
     list.draw(3);
     list.end_render();

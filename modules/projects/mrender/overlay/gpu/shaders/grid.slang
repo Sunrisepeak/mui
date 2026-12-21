@@ -2,7 +2,10 @@
 // meets the plane, how far that is from the nearest line of each direction in pixels (the ground's change from
 // this pixel to the next), the cover that makes, the fade with the distance from the eye, and the depth hiding it —
 // read from the picture of how deep what stops the eye is (`mrender.mesh.gpu`'s `record_depth`), the rule
-// of `Depth::hides`. Drawn premultiplied over the picture: colour × alpha + what was there × (1 − alpha).
+// of `Depth::hides`. Laid over the picture as the reference lays it: colour × alpha + what was there × (1 − alpha),
+// worked out here in the picture's own levels and rounded here, then written as that whole level — not left to the
+// device's blend, which rounds as each device does (a level off in one pixel of five). Where no line is, the pixel is
+// not written.
 struct VIn {
     float3 position : TEXCOORD0;  // already in clip space
 };
@@ -32,6 +35,7 @@ struct Grid {
 };
 [[vk::binding(0, 3)]] ConstantBuffer<Grid> grid : register(b0, space3);
 [[vk::binding(0, 2)]] Sampler2D deep : register(t0, space2) : register(s0, space2);
+[[vk::binding(1, 2)]] Sampler2D behind : register(t1, space2) : register(s1, space2);  // the picture as it was: a copy of what the grid is laid over
 
 struct Ground {
     bool   ok;
@@ -107,22 +111,24 @@ bool hides(int2 pixel, float z) {
 float4 grid_fs(VOut frag) : SV_Target {
     const int2 whole = int2(floor(frag.clip.xy));
     const float2 centre = float2(whole) + 0.5;
-    const float4 nothing = float4(0, 0, 0, 0);
     const float half_cells = grid.first.w;
     const Ground here = ground_at(centre);
-    if (!here.ok || abs(here.cell.x) > half_cells + 1 || abs(here.cell.y) > half_cells + 1) return nothing;
+    if (!here.ok || abs(here.cell.x) > half_cells + 1 || abs(here.cell.y) > half_cells + 1) discard;
     const float fade = clamp(1.0 - length(here.point - grid.eye.xyz) / grid.up.w, 0.0, 1.0);
-    if (fade <= 0.01) return nothing;
+    if (fade <= 0.01) discard;
     const Ground right = ground_at(centre + float2(1, 0)), below = ground_at(centre + float2(0, 1));
-    if (!right.ok || !below.ok) return nothing;
+    if (!right.ok || !below.ok) discard;
     const float2 step = abs(right.cell - here.cell) + abs(below.cell - here.cell);
     const float4 along_first = layer(here.cell.y, step.y, here.cell.x, false);
     const float4 along_second = layer(here.cell.x, step.x, here.cell.y, true);
-    if (along_first.a <= 0 && along_second.a <= 0) return nothing;
+    if (along_first.a <= 0 && along_second.a <= 0) discard;
     const float4 at = float4(here.point, 1);
     const float clip_w = dot(grid.both[3], at);
-    if (clip_w > 0 && hides(whole, dot(grid.both[2], at) / clip_w)) return nothing;
+    if (clip_w > 0 && hides(whole, dot(grid.both[2], at) / clip_w)) discard;
     const float alpha_first = along_first.a * fade, alpha_second = along_second.a * fade;
     const float3 colour = along_second.rgb * alpha_second + along_first.rgb * alpha_first * (1.0 - alpha_second);
-    return float4(colour, alpha_second + alpha_first * (1.0 - alpha_second));
+    const float alpha = alpha_second + alpha_first * (1.0 - alpha_second);
+    const float4 was = behind.SampleLevel((float2(whole) + 0.5) / grid.size.xy, 0);
+    const float3 level = floor(colour * 255.0 + round(was.rgb * 255.0) * (1.0 - alpha) + 0.5);
+    return float4(clamp(level, 0.0, 255.0) / 255.0, was.a);
 }

@@ -98,7 +98,8 @@ static UTest cases{"host.sdl3.gpu.viewport.device", [] {
                      d.main().gpu() ? "the device" : "the CPU", width, height, level1, 100.0 * static_cast<double>(level1) / count, level6, 100.0 * static_cast<double>(level6) / count, sum / count, worst);
         expect(eq(alpha_wrong, std::size_t{0})) << "every pixel is opaque";
         expect(lt(static_cast<double>(level6), 0.001 * count)) << "pixels along an edge";
-        // The rest within a level (the grid's rounding, which the device's blend does by its own rule): a pixel off by more is an edge's.
+        expect(lt(sum / count, 0.1));
+        // And no pixel but an edge's is further than a level.
         expect(lt(static_cast<double>(level1), 0.001 * count)) << "pixels further than a level";
 
         // The depth the overlay is hidden by, and who drew each pixel.

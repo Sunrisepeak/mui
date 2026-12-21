@@ -28,7 +28,7 @@ sunrisepeak.hanim = { git = "https://github.com/Sunrisepeak/hanim", rev = "…" 
 
 | Directory | What it holds |
 |---|---|
-| [src](src) | The core, `sunrisepeak.hanim`: `core/` always; `object` to `engine` by default; `timeline`, `machine`, `agent` by feature ([docs/engine.md](docs/engine.md)) |
+| [src](src) | The core, `sunrisepeak.hanim`: `core/` always; `object` to `engine` by default; `timeline`, `machine` (`machine-kernel`: the machines alone, what `hanim.skeleton` runs on; `machine`: with the documents), `agent` by feature ([docs/engine.md](docs/engine.md)) |
 | [modules](modules) | [visual](modules/visual), the bridge to mrender; [scene](modules/scene), the bridge to its 3D scenes; [math](modules/math), mathematical pictures; [rhi](modules/rhi), device kernels; [skeleton](modules/skeleton), skeletal animation |
 | [apps](apps) | [hanim](apps/hanim), the command: animation documents and timelines, checked, edited and rendered headless |
 | [tools](tools) | `hanim-devtools`, this repository's checks |

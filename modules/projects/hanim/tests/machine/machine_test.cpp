@@ -283,4 +283,68 @@ UTest cases{"hanim machine", [] {
         const std::string chart_problem = problem(R"({ "$format": "machine@1", "machine": { "states": [{ "name": "a" }], "colour": 1 } })");
         expect(chart_problem.contains("/machine/colour") && chart_problem.contains("`bindings`")) << "the chart's reader names hanim's keys too: " << chart_problem;
     };
+
+    "a machine's image resumed goes on to the same bits, mid-fade and with the entries it had"_test = [] {
+        const Button d = button();
+        auto machine = hm::Machine::start(d.description);
+        expect(machine.has_value());
+        if (!machine) return;
+        (void)machine->set(d.hovered, 1);
+        machine->advance(seconds{0.1});  // idle → hover is fading in
+        (void)machine->set(d.hovered, 0);
+        machine->advance(seconds{0.05});  // and back before it was done: three entries
+        const hm::Image image = machine->image();
+        expect(image.layers.size() == 1u && image.layers.front().size() >= 2u) << "the fades are in the image";
+        auto again = hm::Machine::resume(d.description, image);
+        expect(again.has_value()) << (again ? "" : again.error().text());
+        if (!again) return;
+        expect(again->digest() == machine->digest()) << "the same at the instant";
+        const auto head = again->head();
+        expect(head.has_value() && head->progress < 1.0) << "a fade still going";
+        for (int step = 0; step < 90; ++step) {
+            if (step == 7) (void)machine->set(d.hovered, 1), (void)again->set(d.hovered, 1);
+            if (step == 40) (void)machine->fire(d.press), (void)again->fire(d.press);
+            machine->advance(seconds{1.0 / 60});
+            again->advance(seconds{1.0 / 60});
+            expect(again->digest() == machine->digest()) << "step " << step;
+        }
+        // An image of another chart's tables is refused.
+        hm::Image wrong = image;
+        wrong.run.values.push_back(0);
+        expect(!hm::Machine::resume(d.description, wrong).has_value());
+    };
+
+    "a cut's fade is an input's value at the instant it is taken, and a source says how long it has played"_test = [] {
+        sc::Builder b;
+        const auto fade = b.number("fade", 0.2);
+        const auto go = b.event("go");
+        const auto first = b.state("first"), second = b.state("second");
+        b.transition({.from = first, .to = second, .on = go});
+        auto chart = b.build();
+        expect(chart.has_value());
+        if (!chart) return;
+        auto description = std::make_shared<hm::Description>();
+        description->chart = std::move(*chart);
+        description->plays = {std::nullopt, hm::Play{.source = 1, .length = seconds{1.0}}, hm::Play{.source = 2, .speed = 2.0}};
+        description->blends = {hm::Blend{.fade = seconds{9}, .ease = hanim::ease::linear, .fade_input = fade}};
+        auto machine = hm::Machine::start(description);
+        expect(machine.has_value());
+        if (!machine) return;
+        machine->advance(seconds{0.5});
+        (void)machine->set(fade, 0.5);
+        (void)machine->send(go);
+        machine->advance(seconds{0.25});  // half the 0.5 s fade, linear
+        expect(std::abs(weight_of(*machine, 2) - 0.5) < 1e-9) << weight_of(*machine, 2);
+        // The first has played 0.75 s, the second 0.25 s at speed 2: 0.5 s of its source, not wrapped (no length).
+        for (const auto& source : machine->sources()) {
+            if (source.source == 1) expect(std::abs(source.elapsed.count() - 0.75) < 1e-9) << source.elapsed.count();
+            if (source.source == 2) expect(std::abs(source.elapsed.count() - 0.5) < 1e-9 && source.entered == machine->run().entered(second)) << source.elapsed.count();
+        }
+        // Sought back, and the fade is the same: taken again from the kept change, not from the input's present value.
+        (void)machine->set(fade, 4.0);
+        expect(machine->seek(seconds{0.6}).has_value());
+        expect(std::abs(weight_of(*machine, 2) - 0.2) < 1e-9) << weight_of(*machine, 2);
+        expect(machine->seek(seconds{0.75}).has_value());
+        expect(std::abs(weight_of(*machine, 2) - 0.5) < 1e-9) << weight_of(*machine, 2);
+    };
 }};

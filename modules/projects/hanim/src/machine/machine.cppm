@@ -38,9 +38,14 @@ struct Play {
 };
 
 // How a transition hands its layer's child to the next: a crossfade over `fade`, eased.
+//
+// `fade_input`: the fade is a number input's value (seconds) at the instant the transition is taken — what a
+// caller who chooses the fade at the moment of the write (a cut to a state over this long) writes before it. A value
+// that is negative or not a number gives `fade`.
 struct Blend {
-    seconds fade{0.2};
-    Ease    ease = ease::smoothstep;
+    seconds                     fade{0.2};
+    Ease                        ease = ease::smoothstep;
+    std::optional<sc::InputId>  fade_input;
 };
 
 
@@ -141,6 +146,31 @@ struct Source {
     std::uint32_t source = 0;
     seconds       time{0};  // where in the source, its speed and length applied
     double        weight = 0;
+    // How long the source has played since its entry, the speed applied and the length not (a loop's laps are
+    // `elapsed / length`), and the instant it was entered at: with it, a source is the same one from one frame to the next.
+    seconds       elapsed{0};
+    sc::Flicks    entered = 0;
+};
+
+// The newest entry of a layer: the state a transition last handed it to, when, and how far its fade has gone (1: done).
+struct Head {
+    sc::StateId state{};
+    sc::Flicks  at = 0;
+    double      progress = 1;  // the fade's, before the ease
+    double      eased = 1;     // after it
+};
+
+// A machine's state as plain data, to keep outside the process and start again from (`resume`): the run, and the
+// entries each layer holds. Nothing of the history before it: it is the earliest instant kept.
+struct Fade {
+    sc::StateId state{};
+    sc::Flicks  at = 0, fade = 0;
+    Ease        ease{};
+};
+struct Image {
+    sc::Run::Image                run;
+    std::vector<std::vector<Fade>> layers;  // by layer, oldest first
+    sc::Flicks                    now = 0;
 };
 
 class Machine {
@@ -149,7 +179,13 @@ public:
     static constexpr std::size_t most = 8;
 
     // A machine at instant 0 in its chart's initial configuration; refused when the description does not hold.
-    [[nodiscard]] static std::expected<Machine, Error> start(std::shared_ptr<const Description> description, sc::Retention retention = {});
+    // `seekable` false: no marks are kept along the run (a mark is a copy of the layers, which allocates every few
+    // writes): a seek back reaches only as far as the start of the run, or of the image it was resumed from.
+    [[nodiscard]] static std::expected<Machine, Error> start(std::shared_ptr<const Description> description, sc::Retention retention = {}, bool seekable = true);
+    // A machine from an image of one of the same description's (refused when its tables are not the description's).
+    [[nodiscard]] static std::expected<Machine, Error> resume(std::shared_ptr<const Description> description, const Image& image, sc::Retention retention = {}, bool seekable = true);
+    // Room for `changes` writes now: the writes within it do not allocate.
+    void reserve(std::size_t changes) { recording_.reserve(changes); }
 
     // Writes at the present: what they take is played from this instant.
     std::expected<void, sc::Error> set(sc::InputId input, double value);
@@ -157,6 +193,8 @@ public:
     std::expected<void, sc::Error> send(sc::EventId event);
     // Time on: the dwells that fall due taken at their own instants; nothing allocates.
     void advance(seconds by);
+    // The same to an instant (no earlier than now).
+    void advance_to(sc::Flicks to);
     // Any kept instant, before or after the present: the run, the layers and their sources as they were there.
     std::expected<void, sc::Error> seek(seconds at);
 
@@ -168,6 +206,10 @@ public:
     std::expected<void, Error> property_changed(std::size_t binding, double value);
 
     [[nodiscard]] seconds now() const noexcept { return seconds{mlibs::time::to_seconds(now_)}; }
+    [[nodiscard]] sc::Flicks instant() const noexcept { return now_; }
+    // The newest entry of a layer (none for a layer that is not active) and the machine as data.
+    [[nodiscard]] std::optional<Head> head(std::size_t layer = 0) const noexcept;
+    [[nodiscard]] Image image() const;
     [[nodiscard]] std::span<const Source> sources() const noexcept { return sources_; }
     [[nodiscard]] const sc::Run& run() const noexcept { return recording_.run(); }
     [[nodiscard]] const Description& description() const noexcept { return *description_; }
@@ -192,7 +234,9 @@ private:
         std::vector<Layer> layers;
     };
 
-    Machine(std::shared_ptr<const Description> description, sc::Retention retention);
+    Machine(std::shared_ptr<const Description> description, sc::Retention retention, bool seekable);
+    Machine(std::shared_ptr<const Description> description, sc::Retention retention, bool seekable, const sc::Run& from, const Image& image);
+    [[nodiscard]] sc::Flicks fade_of(const Blend& blend, sc::Flicks at) const noexcept;
     void enter_initial();
     void take(std::span<const sc::Taken> taken);
     void sample();
@@ -206,6 +250,7 @@ private:
     std::vector<Mark>                  marks_;
     sc::Flicks                         now_ = 0;
     std::size_t                        writes_ = 0;
+    bool                               seekable_ = true;
 };
 
 // A trial played on a machine started from the file's description: writes due at or before `to` taken at their

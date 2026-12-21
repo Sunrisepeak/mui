@@ -238,6 +238,20 @@ std::uint64_t Run::digest() const noexcept {
     return hash.value();
 }
 
+Run::Image Run::image() const { return {now_, active_, entered_, values_}; }
+
+bool Run::restore(const Image& image) noexcept {
+    if (image.active.size() != active_.size() || image.entered.size() != entered_.size() || image.values.size() != values_.size()) return false;
+    now_ = image.now;
+    std::ranges::copy(image.active, active_.begin());
+    std::ranges::copy(image.entered, entered_.begin());
+    std::ranges::copy(image.values, values_.begin());
+    taken_.clear();
+    lost_ = 0;
+    stalled_ = false;
+    return true;
+}
+
 bool Run::same(const Run& other) const noexcept {
     if (chart_ != other.chart_ || now_ != other.now_ || active_ != other.active_ || values_.size() != other.values_.size()) return false;
     for (std::size_t index = 0; index < active_.size(); ++index)

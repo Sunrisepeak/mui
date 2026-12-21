@@ -2,6 +2,8 @@ module hanim.skeleton;
 
 import std;
 import mlibs.hash;
+import mlibs.time;
+import hanim.machine;
 
 namespace hanim::skeleton {
 
@@ -197,140 +199,277 @@ std::optional<std::uint32_t> Machine::parameter(std::string_view name) const noe
     return std::nullopt;
 }
 
-StateMachine::StateMachine(std::shared_ptr<const Machine> machine) : machine_(std::move(machine)) {
-    values_.assign(machine_->parameters.size(), 0.0f);
-    sources_[0] = {.state = machine_->initial, .share = 0};
-    count_ = 1, target_ = 0;
-    fade_ = 0, elapsed_ = 0;
+// ── the machine on hanim's ───────────────────────────────────────────────
+//
+// The chart: the root holds one atomic state a machine state (`s<index>`), the first one named the initial; a
+// parameter is a number input (`p<index>`); a transition is the chart's, one from each state it leaves (the ones that
+// leave "any state": each, but into itself), in the order given, which is the order they are tried in; `ended` is the
+// dwell of the clip's length at the state's speed. What is not a condition (`go`) is an event to each state
+// (`go<index>`), with the fade the input `fade` has at that instant.
+
+namespace sc = mlibs::statechart;
+namespace hm = hanim::machine;
+
+constexpr std::uint32_t not_a_machine_transition = 0xfffffffeu;
+
+struct Compiled {
+    std::shared_ptr<const hm::Description>  description;
+    std::vector<std::uint32_t>              of_chart;  // a chart transition's machine transition (not_a_machine_transition: a `go`)
+    std::vector<sc::InputId>                inputs;    // by parameter
+    sc::InputId                             fade{};
+    std::vector<sc::EventId>                go;        // by state
+    std::vector<std::vector<std::uint32_t>> triggers;  // by machine transition: the parameters whose triggers it takes
+};
+
+namespace {
+
+constexpr sc::StateId chart_state(std::uint32_t state) noexcept { return sc::StateId{static_cast<std::uint16_t>(state + 1)}; }
+
+// What a character keeps of its writes: the last two seconds, a checkpoint every 256 writes, no marks (it is never sought back).
+sc::Retention retention() { return {.keep = sc::flicks(2.0), .every = 256}; }
+
+}  // namespace
+
+std::expected<std::shared_ptr<const Compiled>, Error> compile(const Machine& machine, const Rig& rig) {
+    if (auto checked = machine.check(rig); !checked) return std::unexpected(checked.error());
+    if (machine.states.size() > 60000 || machine.parameters.size() > 60000 || machine.transitions.size() > 4000)
+        return std::unexpected(Error{"a machine with more than 60000 states or parameters, or 4000 transitions"});
+    sc::Builder chart;
+    auto made = std::make_shared<Compiled>();
+    for (std::size_t index = 0; index < machine.parameters.size(); ++index) made->inputs.push_back(chart.number(std::format("p{}", index)));
+    made->fade = chart.number("fade", 0.2);
+    for (std::size_t index = 0; index < machine.states.size(); ++index) {
+        chart.state(std::format("s{}", index));
+        made->go.push_back(chart.event(std::format("go{}", index)));
+    }
+    chart.initial(sc::root, chart_state(machine.initial));
+    auto description = std::make_shared<hm::Description>();
+    description->plays.resize(machine.states.size() + 1);
+    for (std::size_t index = 0; index < machine.states.size(); ++index) {
+        const State& state = machine.states[index];
+        const float duration = rig.clips[state.clip].duration;
+        hm::Play play{.source = static_cast<std::uint32_t>(index), .speed = state.speed, .loop = state.loop};
+        if (duration > 0) play.length = hanim::seconds{duration};
+        description->plays[index + 1] = play;
+    }
+    made->triggers.resize(machine.transitions.size());
+    for (std::size_t index = 0; index < machine.transitions.size(); ++index) {
+        const Transition& transition = machine.transitions[index];
+        for (const Condition& condition : transition.when)
+            if (condition.kind == Condition::Kind::trigger) made->triggers[index].push_back(condition.parameter);
+        for (std::uint32_t from = 0; from < machine.states.size(); ++from) {
+            if (transition.from == any_state ? transition.to == from : transition.from != from) continue;
+            sc::Transition built{.from = chart_state(from), .to = chart_state(transition.to)};
+            for (const Condition& condition : transition.when) {
+                if (condition.kind == Condition::Kind::ended) {
+                    const State& state = machine.states[from];
+                    built.after = sc::flicks(rig.clips[state.clip].duration / std::max(1e-6f, std::abs(state.speed)));
+                    continue;
+                }
+                const sc::InputId input = made->inputs[condition.parameter];
+                sc::Condition one;
+                switch (condition.kind) {
+                    case Condition::Kind::above: one = sc::Condition::compare(input, sc::Compare::greater, condition.value); break;
+                    case Condition::Kind::below: one = sc::Condition::compare(input, sc::Compare::less, condition.value); break;
+                    default: one = sc::Condition::compare(input, sc::Compare::not_equal, 0.0); break;
+                }
+                built.when = built.when.always() ? std::move(one) : (std::move(built.when) && std::move(one));
+            }
+            chart.transition(built);
+            made->of_chart.push_back(static_cast<std::uint32_t>(index));
+            description->blends.push_back({.fade = hanim::seconds{transition.fade}, .ease = transition.ease});
+        }
+    }
+    // A cut to a state, from any other (and from itself: it starts again).
+    for (std::uint32_t to = 0; to < machine.states.size(); ++to)
+        for (const sc::StateId from : {sc::root, chart_state(to)}) {
+            chart.transition({.from = from, .to = chart_state(to), .on = made->go[to]});
+            made->of_chart.push_back(not_a_machine_transition);
+            description->blends.push_back({.fade = hanim::seconds{0.2}, .fade_input = made->fade});
+        }
+    auto built = chart.build();
+    if (!built) return std::unexpected(Error{built.error().text()});
+    description->chart = std::move(*built);
+    if (auto checked = hm::check(*description); !checked) return std::unexpected(Error{checked.error().text()});
+    made->description = std::move(description);
+    return made;
 }
 
-float StateMachine::faded() const noexcept { return fade_ > 0 ? std::min(1.0f, elapsed_ / fade_) : 1.0f; }
+MachineStage::MachineStage(std::shared_ptr<const Machine> machine, std::shared_ptr<const Compiled> compiled) : machine_(std::move(machine)), compiled_(std::move(compiled)) {
+    values_.assign(machine_->parameters.size(), 0.0f);
+    if (!compiled_) return;
+    auto started = hm::Machine::start(compiled_->description, retention(), false);
+    if (!started) return;
+    run_.emplace(std::move(*started));
+    run_->reserve(64);
+}
 
-std::expected<void, Error> StateMachine::set(std::string_view parameter, float value) {
+std::uint32_t MachineStage::current() const noexcept {
+    const auto head = run_ ? run_->head() : std::nullopt;
+    return head ? head->state.index - 1u : machine_->initial;
+}
+
+float MachineStage::played() const noexcept {
+    const auto head = run_ ? run_->head() : std::nullopt;
+    return head ? static_cast<float>(mlibs::time::to_seconds(run_->instant() - run_->run().entered(head->state))) : 0.0f;
+}
+
+float MachineStage::faded() const noexcept {
+    const auto head = run_ ? run_->head() : std::nullopt;
+    return head ? static_cast<float>(head->progress) : 1.0f;
+}
+
+void MachineStage::write(std::uint32_t parameter, float value) {
+    values_[parameter] = value;
+    if (run_ && run_->run().value(compiled_->inputs[parameter]) != static_cast<double>(value)) static_cast<void>(run_->set(compiled_->inputs[parameter], static_cast<double>(value)));
+}
+
+void MachineStage::took(std::uint64_t step) {
+    // A trigger's condition cleared when its transition was taken: that write may take more, which clear theirs.
+    for (int round = 0; round < 64; ++round) {
+        std::array<std::uint32_t, 32> cleared{};
+        std::size_t count = 0;
+        const sc::Chart& chart = compiled_->description->chart;
+        for (const sc::Taken& taken : run_->run().taken()) {
+            const std::uint32_t which = compiled_->of_chart[taken.transition];
+            if (which == not_a_machine_transition) continue;
+            const sc::Transition& moved = chart.transitions()[taken.transition];
+            last_ = {.transition = which, .from = moved.from.index - 1u, .to = moved.to.index - 1u, .step = step};
+            for (const std::uint32_t parameter : compiled_->triggers[which])
+                if (count < cleared.size()) cleared[count++] = parameter;
+        }
+        if (count == 0) return;
+        for (std::size_t index = 0; index < count; ++index) write(cleared[index], 0.0f);
+    }
+}
+
+std::expected<void, Error> MachineStage::set(std::string_view parameter, float value) {
     const auto index = machine_->parameter(parameter);
     if (!index) return std::unexpected(Error{std::format("no parameter {}", parameter)});
     if (!std::isfinite(value)) return std::unexpected(Error{"a parameter's value is a number"});
-    values_[*index] = value;
+    write(*index, value);
+    if (run_) took(steps_ + 1);
     return {};
 }
 
-std::expected<void, Error> StateMachine::go(std::string_view state, float fade) {
+std::expected<void, Error> MachineStage::go(std::string_view state, float fade) {
     const auto index = machine_->state(state);
     if (!index) return std::unexpected(Error{std::format("no state {}", state)});
     if (!(fade >= 0) || !std::isfinite(fade)) return std::unexpected(Error{"a fade is 0 seconds or more"});
+    if (!run_) return {};
     last_ = {.transition = any_state, .from = current(), .to = *index, .step = steps_};
-    start(*index, fade, ease::smoothstep);
+    if (run_->run().value(compiled_->fade) != static_cast<double>(fade)) static_cast<void>(run_->set(compiled_->fade, static_cast<double>(fade)));
+    static_cast<void>(run_->send(compiled_->go[*index]));
+    took(steps_);
     return {};
 }
 
-void StateMachine::start(std::uint32_t state, float fade, Ease ease) {
-    // Each source keeps its share of what is not the incoming state's: a fade interrupted carries on without a jump.
-    const float target_weight = count_ > 1 ? static_cast<float>(ease_(faded())) : 1.0f;
-    float sum = 0;
-    for (std::uint32_t index = 0; index < count_; ++index) {
-        Source& source = sources_[index];
-        source.share = index == target_ ? target_weight : source.share * (1.0f - target_weight);
-        sum += source.share;
-    }
-    for (std::uint32_t index = 0; index < count_; ++index) sources_[index].share = sum > 0 ? sources_[index].share / sum : 1.0f / static_cast<float>(count_);
-    // Full: the source with the least share goes, its share to the others.
-    if (count_ == Choice::most) {
-        std::uint32_t least = 0;
-        for (std::uint32_t index = 1; index < count_; ++index)
-            if (sources_[index].share < sources_[least].share) least = index;
-        const float gone = sources_[least].share;
-        for (std::uint32_t index = least; index + 1 < count_; ++index) sources_[index] = sources_[index + 1];
-        --count_;
-        for (std::uint32_t index = 0; index < count_; ++index) sources_[index].share /= (1.0f - gone > 0 ? 1.0f - gone : 1.0f);
-    }
-    sources_[count_] = {.state = state};
-    target_ = count_++;
-    fade_ = fade, elapsed_ = 0, ease_ = ease;
-    if (fade <= 0) {
-        sources_[0] = sources_[target_];
-        count_ = 1, target_ = 0;
-    }
-}
-
-void StateMachine::advance(const Rig& rig, float seconds, Choice& choice) {
+void MachineStage::advance(const Rig& rig, float step, Choice& choice) {
+    if (!run_) return;
     ++steps_;
-    const Machine& machine = *machine_;
-    // A transition first (on what the target state has played so far), then time moves on.
-    const Source& now = sources_[target_];
-    for (std::size_t index = 0; index < machine.transitions.size(); ++index) {
-        const Transition& transition = machine.transitions[index];
-        if (transition.from == any_state ? transition.to == now.state : transition.from != now.state) continue;
-        bool holds = true;
-        for (const Condition& condition : transition.when) {
-            switch (condition.kind) {
-                case Condition::Kind::above: holds = values_[condition.parameter] > condition.value; break;
-                case Condition::Kind::below: holds = values_[condition.parameter] < condition.value; break;
-                case Condition::Kind::trigger: holds = values_[condition.parameter] != 0; break;
-                case Condition::Kind::ended: holds = now.played >= rig.clips[machine.states[now.state].clip].duration / std::max(1e-6f, std::abs(machine.states[now.state].speed)); break;
-            }
-            if (!holds) break;
+    run_->advance(hanim::seconds{step});
+    took(steps_);
+    std::array<Seen, Choice::most> now{};
+    std::uint32_t count = 0;
+    for (const hm::Source& source : run_->sources()) {
+        if (count == Choice::most) break;
+        const State& state = machine_->states[source.source];
+        const float duration = rig.clips[state.clip].duration;
+        const double elapsed = source.elapsed.count();
+        const Seen* before = nullptr;
+        for (std::uint32_t index = 0; index < seen_count_; ++index)
+            if (seen_[index].state == source.source && seen_[index].entered == source.entered) before = &seen_[index];
+        const float time = duration > 0 ? static_cast<float>(source.time.count()) : 0.0f;
+        std::uint32_t laps = 0;
+        if (duration > 0 && state.loop) {
+            const double lap_now = std::floor(elapsed / duration), lap_before = before ? std::floor(before->elapsed / duration) : 0.0;
+            laps = lap_now > lap_before ? static_cast<std::uint32_t>(lap_now - lap_before) : 0u;
         }
-        if (!holds) continue;
-        for (const Condition& condition : transition.when)
-            if (condition.kind == Condition::Kind::trigger) values_[condition.parameter] = 0;  // taken
-        last_ = {.transition = static_cast<std::uint32_t>(index), .from = now.state, .to = transition.to, .step = steps_};
-        start(transition.to, transition.fade, transition.ease);
-        break;
+        choice.push({.clip = state.clip, .time = time, .before = before ? before->time : 0.0f, .laps = laps, .weight = static_cast<float>(source.weight)});
+        now[count++] = {.state = source.source, .entered = source.entered, .elapsed = elapsed, .time = time};
     }
-    elapsed_ += seconds;
-    const float target_weight = static_cast<float>(ease_(faded()));
-    if (faded() >= 1.0f && count_ > 1) {
-        sources_[0] = sources_[target_];
-        count_ = 1, target_ = 0;
-    }
-    for (std::uint32_t index = 0; index < count_; ++index) {
-        Source& source = sources_[index];
-        const State& state = machine.states[source.state];
-        const Clip& clip = rig.clips[state.clip];
-        const Advanced next = advanced(source.time, seconds * state.speed, clip.duration, state.loop);
-        source.before = source.time, source.time = next.time, source.laps = next.laps;
-        source.played += seconds;
-        const float weight = count_ == 1 ? 1.0f : index == target_ ? target_weight : source.share * (1.0f - target_weight);
-        choice.push({.clip = state.clip, .time = source.time, .before = source.before, .laps = source.laps, .weight = weight});
-    }
+    seen_ = now;
+    seen_count_ = count;
 }
 
-void StateMachine::save(Image& image) const {
+void MachineStage::save(Image& image) const {
     image.put(static_cast<std::uint32_t>(values_.size()));
     for (const float value : values_) image.put(value);
-    // Field by field: no padding in what is fingerprinted.
-    image.put(count_), image.put(target_), image.put(fade_), image.put(elapsed_), image.put(ease_.kind), image.put(ease_.p), image.put(steps_);
+    image.put(steps_);
     image.put(last_.transition), image.put(last_.from), image.put(last_.to), image.put(last_.step);
-    for (std::uint32_t index = 0; index < count_; ++index) image.put(sources_[index]);
+    image.put(seen_count_);
+    // Field by field: no padding in what is fingerprinted.
+    for (std::uint32_t index = 0; index < seen_count_; ++index) image.put(seen_[index].state), image.put(seen_[index].entered), image.put(seen_[index].elapsed), image.put(seen_[index].time);
+    image.put(static_cast<std::uint8_t>(run_.has_value()));
+    if (!run_) return;
+    const hm::Image taken = run_->image();
+    image.put(taken.now);
+    image.put(static_cast<std::uint32_t>(taken.run.active.size()));
+    for (std::size_t index = 0; index < taken.run.active.size(); ++index) image.put(taken.run.active[index]), image.put(taken.run.entered[index]);
+    image.put(static_cast<std::uint32_t>(taken.run.values.size()));
+    for (const double value : taken.run.values) image.put(value);
+    const auto& entries = taken.layers.front();
+    image.put(static_cast<std::uint32_t>(entries.size()));
+    for (const hm::Fade& entry : entries) image.put(entry.state.index), image.put(entry.at), image.put(entry.fade), image.put(entry.ease.kind), image.put(entry.ease.p);
 }
 
-bool StateMachine::restore(Reading& reading) {
+bool MachineStage::restore(Reading& reading) {
     std::uint32_t parameters = 0;
     if (!reading.take(parameters) || parameters != machine_->parameters.size()) return false;
     for (float& value : values_)
         if (!reading.take(value)) return false;
-    if (!reading.take(count_) || !reading.take(target_) || !reading.take(fade_) || !reading.take(elapsed_) || !reading.take(ease_.kind) || !reading.take(ease_.p) ||
-        !reading.take(steps_) || !reading.take(last_.transition) || !reading.take(last_.from) || !reading.take(last_.to) || !reading.take(last_.step))
-        return false;
-    if (count_ == 0 || count_ > Choice::most || target_ >= count_) return false;
-    for (std::uint32_t index = 0; index < count_; ++index)
-        if (!reading.take(sources_[index]) || sources_[index].state >= machine_->states.size()) return false;
+    if (!reading.take(steps_) || !reading.take(last_.transition) || !reading.take(last_.from) || !reading.take(last_.to) || !reading.take(last_.step)) return false;
+    if (!reading.take(seen_count_) || seen_count_ > Choice::most) return false;
+    for (std::uint32_t index = 0; index < seen_count_; ++index)
+        if (!reading.take(seen_[index].state) || !reading.take(seen_[index].entered) || !reading.take(seen_[index].elapsed) || !reading.take(seen_[index].time) ||
+            seen_[index].state >= machine_->states.size())
+            return false;
+    std::uint8_t has = 0;
+    if (!reading.take(has) || has != static_cast<std::uint8_t>(run_.has_value())) return false;
+    if (!run_) return true;
+    const sc::Chart& chart = compiled_->description->chart;
+    hm::Image image;
+    std::uint32_t states = 0, inputs = 0, entries = 0;
+    if (!reading.take(image.now) || !reading.take(states) || states != chart.states()) return false;
+    image.run.now = image.now;
+    image.run.active.resize(states), image.run.entered.resize(states);
+    for (std::uint32_t index = 0; index < states; ++index)
+        if (!reading.take(image.run.active[index]) || !reading.take(image.run.entered[index])) return false;
+    if (!reading.take(inputs) || inputs != chart.inputs()) return false;
+    image.run.values.resize(inputs);
+    for (double& value : image.run.values)
+        if (!reading.take(value)) return false;
+    if (!reading.take(entries) || entries == 0 || entries > hm::Machine::most) return false;
+    auto& layer = image.layers.emplace_back();
+    for (std::uint32_t index = 0; index < entries; ++index) {
+        hm::Fade entry;
+        if (!reading.take(entry.state.index) || !reading.take(entry.at) || !reading.take(entry.fade) || !reading.take(entry.ease.kind) || !reading.take(entry.ease.p)) return false;
+        if (entry.state.index == 0 || entry.state.index > machine_->states.size()) return false;
+        layer.push_back(entry);
+    }
+    auto resumed = hm::Machine::resume(compiled_->description, image, retention(), false);
+    if (!resumed) return false;
+    run_.emplace(std::move(*resumed));
+    run_->reserve(64);
     return true;
 }
 
 // ── a crowd ──────────────────────────────────────────────────────────────
 
 Crowd::Crowd(std::shared_ptr<const Rig> rig, std::shared_ptr<const Machine> machine, float step, unsigned workers)
-    : rig_(std::move(rig)), machine_(std::move(machine)), step_(step), workers_(workers) {}
+    : rig_(std::move(rig)), machine_(std::move(machine)), step_(step), workers_(workers) {
+    if (auto made = compile(*machine_, *rig_)) compiled_ = std::move(*made);
+    else refused_ = std::move(made.error());
+}
 
 std::uint32_t Crowd::add(const Motion& at) {
-    characters_.emplace_back(rig_, StateMachine(machine_));
+    characters_.emplace_back(rig_, MachineStage(machine_, compiled_));
     characters_.back().player.place(at);
     return static_cast<std::uint32_t>(characters_.size() - 1);
 }
 
 void Crowd::step() {
-    step_all<StateMachine>(characters_, step_, workers_);
+    step_all<MachineStage>(characters_, step_, workers_);
     ++steps_;
 }
 
@@ -350,7 +489,7 @@ std::expected<void, Error> Crowd::restore(std::span<const std::uint8_t> bytes) {
     std::vector<Character> characters;
     characters.reserve(count);
     for (std::uint32_t index = 0; index < count; ++index) {
-        characters.emplace_back(rig_, StateMachine(machine_));
+        characters.emplace_back(rig_, MachineStage(machine_, compiled_));
         if (!characters.back().restore(reading)) return std::unexpected(Error{std::format("character {}: not a character's image of this rig and machine", index)});
     }
     if (reading.at != bytes.size()) return std::unexpected(Error{"bytes past the crowd's image"});

@@ -41,6 +41,11 @@ class Recording {
 public:
     // The chart from `start`; the chart outlives the recording.
     explicit Recording(const Chart& chart, Retention retention = {}, Flicks start = 0, RunOptions options = {});
+    // The chart from a run's state (a run resumed: what was kept outside, or by another recording): that instant is
+    // the earliest kept, and nothing before it can be sought.
+    Recording(const Chart& chart, Retention retention, const Run& from);
+    // Room for `changes` more changes (and the checkpoints they make) now, so that writes within it do not allocate.
+    void reserve(std::size_t changes);
 
     // A change at `at`: at or after the latest it is appended; before it, the changes after `at` are forgotten first
     // (a new branch). Refused before `earliest()`.

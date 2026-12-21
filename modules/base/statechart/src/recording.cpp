@@ -11,6 +11,18 @@ Recording::Recording(const Chart& chart, Retention retention, Flicks start, RunO
     checkpoints_.push_back({start, 0, head_});
 }
 
+Recording::Recording(const Chart& chart, Retention retention, const Run& from) : chart_(&chart), retention_(retention), head_(from), cursor_(head_) {
+    retention_.every = std::max<std::uint32_t>(1, retention_.every);
+    head_.clear_taken();
+    cursor_.clear_taken();
+    checkpoints_.push_back({head_.now(), 0, head_});
+}
+
+void Recording::reserve(std::size_t changes) {
+    changes_.reserve(changes_.size() + changes);
+    checkpoints_.reserve(checkpoints_.size() + changes / retention_.every + 2);
+}
+
 void Recording::apply(Run& run, const Change& change) noexcept {
     run.advance(change.at);
     switch (change.kind) {

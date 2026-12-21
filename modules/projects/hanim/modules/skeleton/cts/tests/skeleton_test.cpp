@@ -53,7 +53,8 @@ UTest cases{"hanim.skeleton", [] {
         }
         std::println("crowd of 16, 240 steps: {:016x}", hashes[0]);
         expect(hashes[0] == hashes[1] && hashes[1] == hashes[2]) << "0, 1 and 4 workers";
-        expect(eq(hashes[0], 0x995eb6bd571fddd9ull)) << std::format("pinned: {:016x}", hashes[0]);
+        // Pinned again with HA1 (2): the machine is hanim's, whose transitions are taken as the writes make them hold.
+        expect(eq(hashes[0], 0x81b4f776c2a1c903ull)) << std::format("pinned: {:016x}", hashes[0]);
     };
 
     "a clip is a pure function of time: its keys where they are, the same pose for the same time"_test = [] {
@@ -136,6 +137,7 @@ UTest cases{"hanim.skeleton", [] {
     "the machine: walk, then run by speed; a fade with no jump, interrupted with none either; a halt taken once"_test = [] {
         const auto rig = skeleton::cts::rig(23, true);
         skeleton::Crowd crowd(rig, skeleton::cts::machine(*rig));
+        expect(!crowd.refused().has_value()) << (crowd.refused() ? crowd.refused()->text : std::string());
         crowd.add();
         skeleton::Character& hero = crowd.characters()[0];
         const std::uint32_t hand = *rig->skeleton.find("hand_r");
@@ -144,7 +146,7 @@ UTest cases{"hanim.skeleton", [] {
         skeleton::Mat4 before = hero.player.model()[hand];
         std::vector<std::string> states;
         for (int step = 0; step < 90; ++step) {
-            if (step == 20) (void)hero.stage.set("speed", 1.0f);  // back to walk while it is still fading toward run
+            if (step == 8) (void)hero.stage.set("speed", 1.0f);  // back to walk while it is still fading toward run (0.25 s: 15 steps)
             crowd.step();
             float total = 0;
             for (std::uint32_t item = 0; item < hero.player.chosen().count; ++item) total += hero.player.chosen().playing[item].weight;
@@ -154,8 +156,12 @@ UTest cases{"hanim.skeleton", [] {
             const std::string state = hero.stage.machine().states[hero.stage.current()].name;
             if (states.empty() || states.back() != state) states.push_back(state);
         }
-        expect(states == std::vector<std::string>{"walk", "run", "walk"}) << "idle → walk at once (speed 3 > 0.5), → run, → walk";
+        // A write that enables a transition takes it at once, and the ones it then enables in the same instant: idle → walk → run at the first write, run → walk at the second.
+        expect(states == std::vector<std::string>{"run", "walk"}) << "idle → walk → run at once (speed 3), → walk";
         expect(largest < 0.08f) << std::format("the hand moves at most {:.4f} m in a step, through fades and an interruption", largest);
+        // At a speed neither above 0.5 nor below it, nothing takes the character from idle back: the halt is seen.
+        (void)hero.stage.set("speed", 0.5f);
+        expect(hero.stage.machine().states[hero.stage.current()].name == std::string("walk")) << "held where it is";
         (void)hero.stage.set("halt", 1);
         crowd.step();
         expect(hero.stage.machine().states[hero.stage.current()].name == std::string("idle") && hero.stage.parameters()[1] == 0.0f) << "the trigger taken";

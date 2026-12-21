@@ -114,6 +114,8 @@ namespace mlibs::statechart {
   };
   class Recording {
     explicit Recording(const Chart& chart, Retention retention = {…}, Flicks start = 0, RunOptions options = {…});
+    Recording(const Chart& chart, Retention retention, const Run& from);
+    void reserve(std::size_t changes);
     std::expected<void, Error> set(Flicks at, InputId input, double value);
     std::expected<void, Error> fire(Flicks at, InputId trigger);
     std::expected<void, Error> send(Flicks at, EventId event);
@@ -157,5 +159,13 @@ namespace mlibs::statechart {
     [[nodiscard]] bool stalled() const noexcept;
     [[nodiscard]] std::uint64_t digest() const noexcept;
     [[nodiscard]] bool same(const Run& other) const noexcept;
+    struct Image {
+      Flicks now = 0;
+      std::vector<std::uint8_t> active;
+      std::vector<Flicks> entered;
+      std::vector<double> values;
+    };
+    [[nodiscard]] Image image() const;
+    bool restore(const Image& image) noexcept;
   };
 }

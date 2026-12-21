@@ -76,6 +76,8 @@ UTest cases{"hanim.skeleton.agent", [] {
         expect(ran["characters"][0]["state"].text() == "run" && ran["characters"][0]["last"]["by"].text() == "transition");
         expect(ran["characters"][0]["at"][2].number().value_or(0) > 1.0) << "carried forward by root motion";
 
+        // A speed neither above 0.5 nor below it: nothing takes the character back to idle the instant it is sent to walk.
+        (void)ask(session, R"({"op":"skeleton.set","character":3,"parameter":"speed","value":0.5})");
         const auto sent = ask(session, R"({"op":"skeleton.play","character":3,"state":"walk","fade":0.5})");
         expect(sent["state"].text() == "walk" && sent["last"]["by"].text() == "play");
         const auto before = ask(session, R"({"op":"skeleton.joint","character":1,"joint":"hand_r"})");

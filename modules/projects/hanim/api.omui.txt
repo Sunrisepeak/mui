@@ -1320,6 +1320,7 @@ namespace hanim::machine {
   struct Blend {
     seconds fade{…};
     Ease ease = ease::smoothstep;
+    std::optional<sc::InputId> fade_input;
   };
   struct Map {
     enum class Kind : std::uint8_t { identity, range, curve };
@@ -1369,18 +1370,42 @@ namespace hanim::machine {
     std::uint32_t source = 0;
     seconds time{…};
     double weight = 0;
+    seconds elapsed{…};
+    sc::Flicks entered = 0;
+  };
+  struct Head {
+    sc::StateId state{…};
+    sc::Flicks at = 0;
+    double progress = 1;
+    double eased = 1;
+  };
+  struct Fade {
+    sc::StateId state{…};
+    sc::Flicks at = 0, fade = 0;
+    Ease ease{…};
+  };
+  struct Image {
+    sc::Run::Image run;
+    std::vector<std::vector<Fade>> layers;
+    sc::Flicks now = 0;
   };
   class Machine {
     static constexpr std::size_t most = 8;
-    [[nodiscard]] static std::expected<Machine, Error> start(std::shared_ptr<const Description> description, sc::Retention retention = {…});
+    [[nodiscard]] static std::expected<Machine, Error> start(std::shared_ptr<const Description> description, sc::Retention retention = {…}, bool seekable = true);
+    [[nodiscard]] static std::expected<Machine, Error> resume(std::shared_ptr<const Description> description, const Image& image, sc::Retention retention = {…}, bool seekable = true);
+    void reserve(std::size_t changes);
     std::expected<void, sc::Error> set(sc::InputId input, double value);
     std::expected<void, sc::Error> fire(sc::InputId trigger);
     std::expected<void, sc::Error> send(sc::EventId event);
     void advance(seconds by);
+    void advance_to(sc::Flicks to);
     std::expected<void, sc::Error> seek(seconds at);
     void bound(std::span<double> out) const noexcept;
     std::expected<void, Error> property_changed(std::size_t binding, double value);
     [[nodiscard]] seconds now() const noexcept;
+    [[nodiscard]] sc::Flicks instant() const noexcept;
+    [[nodiscard]] std::optional<Head> head(std::size_t layer = 0) const noexcept;
+    [[nodiscard]] Image image() const;
     [[nodiscard]] std::span<const Source> sources() const noexcept;
     [[nodiscard]] const sc::Run& run() const noexcept;
     [[nodiscard]] const Description& description() const noexcept;

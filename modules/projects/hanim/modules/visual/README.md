@@ -35,3 +35,7 @@ The default stays linear. Invalid controls or unrepresentable float geometry
 are reported through `path_morphs()` and the existing unsupported-path fallback.
 Headless CPU tests check changed middle pixels, endpoint equality, actual-pose
 retarget, seek repeatability and warm allocation-free geometry recording.
+
+## Drawn paths, repeats, masks and letter ranges (HA5, `hanim.visual:ink`)
+
+hanim.core's trim, repeater and range selector, recorded into the display list: `stroke_trimmed` (a path drawing itself on), `repeated` (a drawing under each copy's transform and, where it is not opaque, a layer), `masked` (content through a track matte — mrender's MR5: the matte's alpha or luminance, or their opposites; either side animates by what it draws), `style_glyph_range` (the letters of a `DrawGlyphs` run styled by a range's weights: `mixed(rest, target, weight)`). Every one is a function of its numbers, so any time is the same drawing. `tests/visual/ink_test.cpp` samples each over its whole course on the CPU renderer — a path's ink up to its progress at nine times with an interruption (turned back at 0.6), a count growing from one copy to four with each copy's opacity, a matte circle growing then closing in (centre, corner and edge pixels in alpha, inverted and luminance modes), a range sweeping ten letters and turning back — and holds the pictures' pixels, not two endpoints.

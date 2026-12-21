@@ -236,7 +236,18 @@ int browser_checks(const fs::path& root) {
         const fs::path where = fs::absolute(root / directory).lexically_normal();
         read.emplace_back(where, mcpplibs::os::fs::utf8(where));
     }
-    if (const auto program = program_of(*scripts, "js"); !program || !in_page(*program, {}, std::chrono::seconds(300), {}, std::move(read)))
+    // V8's baseline tier alone (`--js-flags=--liftoff-only`): on Chrome for Testing 159 (159.0.8154.6, the pin; also
+    // 159.0.8154.112, the stable channel's) this suite ends the page's renderer with a silent SIGTRAP (CDP
+    // Target.targetCrashed, errorCode 133) some seconds in, once enough of the wasm has run hot for V8's optimising
+    // tier (TurboFan) to take it: the step then waited its 300 s out. With the baseline tier alone the suite passes
+    // whole (34 cases, about 5 s). Tried without it, and not the way out: --no-wasm-inlining, --no-turboshaft-wasm,
+    // --no-wasm-dynamic-tiering, a raised wasm code-space limit, JSPI; a hundred and more reloads, pauses, imports,
+    // the Asyncify stack and the page's memory were each varied without effect (omui.lang.js's README, Known
+    // limitation). 161.0.8219.4 (beta) and 162.0.8229.0 (dev) did not crash it, in six runs; neither is in xlings'
+    // index, which carries 159.0.8154.6 only. Restart condition: the pinned Chrome is one without the crash (161 or
+    // newer in the index, three whole runs of this step green without the flag): the flag comes out.
+    if (const auto program = program_of(*scripts, "js");
+        !program || !in_page(*program, {}, std::chrono::seconds(300), {"--js-flags=--liftoff-only"}, std::move(read)))
         return failed("omui.lang.js failed on the page's own engine");
 
     // 2. host.web drawing on the page's WebGPU, then its WebGL2 (a canvas keeps the first kind of context it gives: one

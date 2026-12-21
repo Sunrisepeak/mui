@@ -15,6 +15,9 @@
 //   :timeline  clips placed in time, nested, with markers
 //   :set       the batch of a running UI, evaluated in one pass
 //   :presence  entrances and exits defined once: a pose at the far end, a pace, a fade
+//   :trim      a path drawn on: its part between two fractions of its length, as exact curves
+//   :repeater  copies of a drawing, each a step further along
+//   :range     which of many elements (a text's letters) an effect reaches, and how much
 //   :camera    a camera's pose and its courses: orbit, dolly (and dolly zoom), follow, look at
 export module hanim.core;
 
@@ -30,6 +33,9 @@ export import :set;
 export import :choreography;
 export import :presence;
 export import :camera;
+export import :trim;
+export import :repeater;
+export import :range;
 
 export namespace hanim {
 

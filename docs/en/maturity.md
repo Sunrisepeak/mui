@@ -16,7 +16,7 @@ A capability below its package's label is marked in its project's feature table 
 |---|---|---|---|
 | omui | 31 | 6 | 1 |
 | hanim | 3 | 4 | 2 |
-| mrender | 12 | 9 | 0 |
+| mrender | 12 | 10 | 0 |
 | meng | 2 | 21 | 4 |
 | gongfu | 0 | 0 | 6 |
 | mlibs | 32 | 9 | 0 |
@@ -101,6 +101,7 @@ A capability below its package's label is marked in its project's feature table 
 | `mrender.frame` | [modules/projects/mrender/frame](../../modules/projects/mrender/frame) | stable |
 | `mrender.scene` | [modules/projects/mrender/scene](../../modules/projects/mrender/scene) | preview |
 | `mrender.mesh` | [modules/projects/mrender/mesh](../../modules/projects/mrender/mesh) | preview |
+| `mrender.overlay` | [modules/projects/mrender/overlay](../../modules/projects/mrender/overlay) | preview |
 | `mrender.particle` | [modules/projects/mrender/particle](../../modules/projects/mrender/particle) | preview |
 | `mrender.particle.gpu` | [modules/projects/mrender/particle/gpu](../../modules/projects/mrender/particle/gpu) | preview |
 | `mrender.mesh.gpu` | [modules/projects/mrender/mesh/gpu](../../modules/projects/mrender/mesh/gpu) | preview |

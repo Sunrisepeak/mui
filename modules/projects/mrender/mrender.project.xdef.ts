@@ -31,6 +31,8 @@ export default defineProject({
             // list or shader compiler
             { package: "mrender.scene", only: ["mrender.scene", "mlibs.geom", "mlibs.math", "mlibs.utils"] },
             { package: "mrender.mesh", only: ["mrender.mesh", "mrender.scene", "mlibs.geom", "mlibs.math", "mlibs.utils"] },
+            // the viewport's overlays: the scene's types and the display list's commands, and no renderer or device
+            { package: "mrender.overlay", only: ["mrender.overlay", "mrender.scene", "mrender.display", "mlibs.geom", "mlibs.math", "mlibs.memory", "mlibs.utils"] },
             {
                 package: "mrender.mesh.gpu",
                 only: ["mrender.mesh.gpu", "mrender.mesh", "mrender.scene", "mlibs.geom", "mlibs.math", "mlibs.utils", "mlibs.rhi", "mlibs.memory"],

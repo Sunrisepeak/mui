@@ -16,7 +16,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 |---|---|---|---|
 | omui | 31 | 6 | 1 |
 | hanim | 3 | 4 | 2 |
-| mrender | 12 | 9 | 0 |
+| mrender | 12 | 10 | 0 |
 | meng | 2 | 21 | 4 |
 | gongfu | 0 | 0 | 6 |
 | mlibs | 32 | 9 | 0 |
@@ -101,6 +101,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | `mrender.frame` | [modules/projects/mrender/frame](../../modules/projects/mrender/frame) | 稳定 |
 | `mrender.scene` | [modules/projects/mrender/scene](../../modules/projects/mrender/scene) | 预览 |
 | `mrender.mesh` | [modules/projects/mrender/mesh](../../modules/projects/mrender/mesh) | 预览 |
+| `mrender.overlay` | [modules/projects/mrender/overlay](../../modules/projects/mrender/overlay) | 预览 |
 | `mrender.particle` | [modules/projects/mrender/particle](../../modules/projects/mrender/particle) | 预览 |
 | `mrender.particle.gpu` | [modules/projects/mrender/particle/gpu](../../modules/projects/mrender/particle/gpu) | 预览 |
 | `mrender.mesh.gpu` | [modules/projects/mrender/mesh/gpu](../../modules/projects/mrender/mesh/gpu) | 预览 |

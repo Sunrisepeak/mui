@@ -26,7 +26,7 @@ mrender.vector = { git = "https://github.com/meng-engine/mrender", rev = "…" }
 |---|---|
 | 2D | [display](display), [raster](raster), [vector](vector), [text](text), [effect](effect) |
 | The frame | [graph](graph), [frame](frame) |
-| Terminal, 3D | [cells](cells); [scene](scene), [mesh](mesh), [particle](particle), [asset](asset) (glTF 2.0) |
+| Terminal, 3D | [cells](cells); [scene](scene), [mesh](mesh), [overlay](overlay) (the viewport's grid, handles and outlines), [particle](particle), [asset](asset) (glTF 2.0) |
 | Devices | [rhi](rhi) (SDL_GPU, WebGPU, WebGL2), [cts](cts) (the render contract's suite) |
 | Programs, tools | [tool](tool) (the command `mrender`), [tools](tools) (`mrender-devtools`) |
 

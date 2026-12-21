@@ -52,6 +52,15 @@ public:
 
     static constexpr float handle_size = 8, hit_slack = 3;
 
+    // How the boxes' units lie in the node (`fit`): a node point is a unit point × scale + the offset.
+    struct Mapping {
+        double scale = 1, x = 0, y = 0;
+    };
+    [[nodiscard]] Mapping mapping() const noexcept;
+    // A box where it is drawn in the node, and a node point in the boxes' units.
+    [[nodiscard]] Rect drawn_rect(const manipulate::Box& box) const noexcept;
+    [[nodiscard]] manipulate::Vec units_of(Point point) const noexcept;
+
 private:
     void read();
     void changed();

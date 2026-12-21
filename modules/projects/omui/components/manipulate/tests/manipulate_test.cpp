@@ -48,14 +48,14 @@ struct Editor {
     Headless                 h;
     std::vector<std::string> events;  // what happened, in order: "grab move", "changing", "edited move", "released move"
     std::vector<std::string> grabbed;
-    explicit Editor(Value given = boxes(), double grid = 0) : h([] {
+    explicit Editor(Value given = boxes(), double grid = 0, Value fit = {}) : h([] {
         HeadlessOptions options;
         options.size = {600, 360};
         options.fonts = &fonts();
         return options;
     }()) {
         // Its own history (S-12): undo and redo are its actions, Ctrl+Z inside it undoes its edits.
-        Element e = manipulator({.id = "stage", .frame = page(), .grid_x = grid, .grid_y = grid, .items = std::move(given)}).prop("undo_scope", Source{Value(true), {}, {}});
+        Element e = manipulator({.id = "stage", .fit = std::move(fit), .frame = page(), .grid_x = grid, .grid_y = grid, .items = std::move(given)}).prop("undo_scope", Source{Value(true), {}, {}});
         e.on("grab", [this](const Value& args) {
             events.push_back(std::format("grab {}", args.get("what")->as_string()));
             grabbed.clear();
@@ -344,6 +344,20 @@ UTest cases{"ui.manipulate", [] {
         const std::string kept = e.text();
         drag(e, {430, 230}, {470, 260});
         expect(eq(e.text(), kept) && e.chosen() == std::vector<std::string>{"lock"}) << "a locked box is chosen, not moved";
+    };
+
+    "fitted: boxes in a picture's units, drawn where the picture is fitted and centred; a drag moves them by the pointer's travel in those units"_test = [] {
+        // A picture of 300 by 120 in the 600 by 360 node: twice its size, 60 down.
+        Editor e(boxes(), 0, Value{}.set("width", 300).set("height", 120));
+        const auto item = e.node("main/a");
+        expect(item && item->bounds && within(item->bounds->x, 80) && within(item->bounds->y, 140) && within(item->bounds->width, 240) && within(item->bounds->height, 160))
+            << "a (40, 40, 120 by 80) drawn at (80, 140), 240 by 160";
+        drag(e, {200, 220}, {220, 230}, Modifier::ctrl);
+        expect(same(e.at("a"), {50, 45, 120, 80})) << "20 and 10 pixels along: 10 and 5 of its units";
+        const auto corner = e.editor().handle_at(mp::Handle::bottom_right);
+        expect(corner && within(corner->x, (50 + 120) * 2) && within(corner->y, (45 + 80) * 2 + 60)) << "the handles where the box is drawn";
+        e.undo();
+        expect(same(e.at("a"), {40, 40, 120, 80}));
     };
 
     "a person's resize by a handle: the corner meets the lines, Shift keeps the proportions, Alt the centre, Escape puts it back"_test = [] {

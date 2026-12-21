@@ -119,7 +119,7 @@ static UTest cases{"studio.math", [] {
         expect(refused.front().contains("/objects/0/shape/graph/functions/0/y") && refused.front().contains("character 5")) << refused.front();
         const auto ranged = asked(session, R"({"op":"document.set","node":"graph-wave/objects/plot/axes","property":"x","value":[-3,3,0.5]})");
         expect(ranged.back().contains("\"exitCode\":0")) << ranged.front();
-        expect(read_text(directory / "graph-wave.animation.xdef.json").contains(R"("x": [-3,3,0.5])")) << read_text(directory / "graph-wave.animation.xdef.json");
+        expect(read_text(directory / "graph-wave.animation.xdef.json").contains(R"("x": [-3, 3, 0.5])")) << read_text(directory / "graph-wave.animation.xdef.json");
     };
 
     "a formula morphs into a formula only, and with one other"_test = [] {

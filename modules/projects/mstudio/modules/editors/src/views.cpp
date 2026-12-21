@@ -6,6 +6,7 @@ import std;
 import meng.agent;
 import mlibs.json;
 import omui.ui.base;
+import omui.ui.manipulate;
 import mrender.raster;
 import mlibs.rhi;
 import openas;
@@ -93,6 +94,189 @@ omui::Element outline(Studio& studio, const Area& area) {
                              return out;
                          })})});
 }
+
+// ── Direct manipulation over the preview (the plan 2026-12-21's ED3) ──
+
+namespace {
+
+// A box the preview's manipulator shows: the node it is, where it was drawn, and the properties a move and a resize write.
+struct BoxPlace {
+    std::string address;
+    double x = 0, y = 0, width = 0, height = 0;
+    std::array<std::string, 2> moves, sizes;
+};
+
+// Seconds and units as they are written: to a millionth, so a box moved on whole units reads as it was meant.
+double rounded(double value) { return std::round(value * 1e6) / 1e6; }
+
+// The writes a gesture's changes make: each node's properties its box names, each by the amount the box moved or grew
+// (a number, or one component of a vector), filled into the request the property's facet gives.
+std::expected<std::vector<std::string>, std::string> box_writes(Studio& studio, std::string_view subject, const std::map<std::string, BoxPlace, std::less<>>& placed,
+                                                                const omui::Value& changes) {
+    std::vector<std::string> out;
+    const omui::Value::List* list = changes.list();
+    if (!list) return out;
+    for (const omui::Value& change : *list) {
+        const omui::Value* id = change.get("id");
+        const auto found = id ? placed.find(id->as_string()) : placed.end();
+        if (found == placed.end()) continue;
+        const BoxPlace& was = found->second;
+        const auto number = [&](std::string_view key) { return change.get(key) && change.get(key)->is_number() ? change.get(key)->as_double() : 0.0; };
+        const std::array<std::pair<std::string, double>, 4> moved{{{was.moves[0], number("x") - was.x},
+                                                                   {was.moves[1], number("y") - was.y},
+                                                                   {was.sizes[0], number("width") - was.width},
+                                                                   {was.sizes[1], number("height") - was.height}}};
+        // Each property once: its current value, the amounts added to it (a component each for a vector).
+        std::map<std::string, std::map<int, double>, std::less<>> amounts;
+        for (const auto& [name, amount] : moved) {
+            if (name.empty() || std::abs(amount) < 1e-9) continue;
+            const auto slash = name.find('/');
+            const int component = slash == std::string::npos ? -1 : std::stoi(name.substr(slash + 1));
+            amounts[name.substr(0, slash)][component] += amount;
+        }
+        if (amounts.empty()) continue;
+        const auto props = studio.ask(std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::json::quote(subject), mlibs::json::quote(was.address)));
+        auto parsed = mlibs::json::Document::parse(props.data.empty() ? std::string_view("{}") : std::string_view(props.data), "props");
+        if (!props.done || !parsed) return std::unexpected(props.text.empty() ? std::format("`{}`'s properties could not be read", was.address) : props.text);
+        for (const auto& [base, by] : amounts) {
+            std::optional<mlibs::json::Node> property;
+            for (const auto& one : parsed->root()["properties"].items())
+                if (one["name"].text() == base) property = one;
+            if (!property || !(*property)["write"].is_object()) return std::unexpected(std::format("`{}` of `{}` is not written by a request here", base, was.address));
+            std::string value;
+            if (by.contains(-1)) {
+                value = std::format("{}", rounded((*property)["value"].number().value_or(0) + by.at(-1)));
+            } else {
+                // A vector: its components as they are (none given: zeros), the moved ones added to.
+                std::vector<double> parts;
+                for (const auto& part : (*property)["value"].items()) parts.push_back(part.number().value_or(0));
+                for (const auto& [component, amount] : by) {
+                    if (component < 0) continue;
+                    if (parts.size() <= static_cast<std::size_t>(component)) parts.resize(static_cast<std::size_t>(component) + 1, 0.0);
+                    parts[static_cast<std::size_t>(component)] += amount;
+                }
+                value = "[";
+                for (std::size_t index = 0; index < parts.size(); ++index) value += std::format("{}{}", index ? "," : "", rounded(parts[index]));
+                value += "]";
+            }
+            const auto filled = meng::agent::fill((*property)["write"].dump(), {.value = value, .parent = {}, .address = {}, .index = {}});
+            if (!filled) return std::unexpected(std::format("`{}`'s write has no place for its value", base));
+            out.push_back(*filled);
+        }
+    }
+    return out;
+}
+
+}  // namespace
+
+namespace {
+
+// Over the picture: the boxes the domain draws at the area's moment (its `space`), chosen and moved by hand as the
+// person's gesture — snapped to each other's edges and centres and to the picture's — each node's move and resize
+// written by the properties its box names, together in one transaction; the moved properties held from agents while
+// the hand is down. A box pressed selects its node, as a pixel pressed did. None where the domain has no `space`.
+omui::Element manipulation(Studio& studio, const std::string& area_id, const std::string& of) {
+    auto chosen = omui::signal<std::vector<std::string>>({});
+    return omui::dynamic([&studio, area_id, of, chosen] {
+        (void)studio.state.get();
+        (void)studio.states.get();
+        std::vector<omui::Element> out;
+        const std::string domain = studio.domain();
+        double time = 0;
+        if (const auto held = studio.states.peek().find(area_id); held != studio.states.peek().end() && !held->second.empty())
+            if (auto state = mlibs::json::Document::parse(held->second, "state")) time = state->root()["time"].number().value_or(0);
+        const auto natural = studio.picture(of, time, 1);
+        if (domain.empty() || !natural) return out;
+        const auto reply = studio.ask(std::format(R"({{"op":"space","subject":{},"of":{},"time":{}}})", mlibs::json::quote(domain), mlibs::json::quote(of), time));
+        auto parsed = mlibs::json::Document::parse(reply.data.empty() ? std::string_view("{}") : std::string_view(reply.data), "space");
+        if (!reply.done || !parsed) return out;
+        // Each box by an id of its own (an address has `/`, which names a box's item), and its place.
+        auto placed = std::make_shared<std::map<std::string, BoxPlace, std::less<>>>();
+        omui::Value::List items;
+        std::vector<std::string> selected;
+        const std::vector<std::string>& held = studio.selection.peek();
+        std::size_t index = 0;
+        for (const auto& box : parsed->root()["boxes"].items()) {
+            const auto at = box["box"].items();
+            if (at.size() != 4) continue;
+            BoxPlace place{.address = std::string(box["address"].text().value_or("")),
+                           .x = at[0].number().value_or(0), .y = at[1].number().value_or(0), .width = at[2].number().value_or(0), .height = at[3].number().value_or(0),
+                           .moves = {}, .sizes = {}};
+            for (std::size_t axis = 0; axis < 2; ++axis) {
+                place.moves[axis] = std::string(box["moves"][axis].text().value_or(""));
+                place.sizes[axis] = std::string(box["sizes"][axis].text().value_or(""));
+            }
+            const std::string id = std::format("n{}", index++);
+            omui::Value item;
+            item.set("id", id).set("name", std::string(box["label"].text().value_or(place.address))).set("x", place.x).set("y", place.y).set("width", place.width).set("height", place.height);
+            if (place.moves[0].empty() && place.sizes[0].empty()) item.set("locked", true);
+            if (std::ranges::contains(held, place.address)) selected.push_back(id);
+            items.push_back(std::move(item));
+            (*placed)[id] = std::move(place);
+        }
+        if (items.empty()) return out;
+        chosen.set(selected);
+        const double width = (*natural)->width(), height = (*natural)->height();
+        // Resized by hand only where the one node chosen says how.
+        const bool sizable = selected.size() == 1 && !placed->at(selected.front()).sizes[0].empty();
+        const auto addresses = [placed](const std::vector<std::string>& ids) {
+            std::string list;
+            for (const std::string& id : ids)
+                if (const auto found = placed->find(id); found != placed->end()) list += std::format("{}{}", list.empty() ? "" : ",", mlibs::json::quote(found->second.address));
+            return list;
+        };
+        const auto properties_of = [placed](const std::string& id) {
+            std::vector<std::string> out;
+            const auto found = placed->find(id);
+            if (found == placed->end()) return out;
+            for (const auto* names : {&found->second.moves, &found->second.sizes})
+                for (const std::string& name : *names)
+                    if (const std::string base = name.substr(0, name.find('/')); !base.empty() && !std::ranges::contains(out, base)) out.push_back(base);
+            return out;
+        };
+        auto grabbed = std::make_shared<std::vector<std::string>>();
+        out.push_back(omui::manipulator(
+            {.id = "preview." + id_of(area_id) + ".boxes",
+             .fit = omui::Value{}.set("width", width).set("height", height),
+             .frame = omui::Value{}.set("x", 0.0).set("y", 0.0).set("width", width).set("height", height),
+             .handles = sizable,
+             .items = omui::Value(std::move(items)),
+             .label = std::format("the boxes of {}", of),
+             .selected = chosen,
+             // An edit made: each node's properties written, together; a marquee's choice made the person's selection.
+             .on_edited =
+                 [&studio, domain, placed](omui::Value changes, omui::Value, std::string) {
+                     auto writes = box_writes(studio, domain, *placed, changes);
+                     if (!writes || writes->empty()) return;
+                     const bool together = writes->size() > 1;
+                     if (together) (void)studio.ask(R"({"op":"begin"})");
+                     bool done = true;
+                     for (const std::string& write : *writes) done = studio.ask(write).done && done;
+                     if (together) (void)studio.ask(done ? std::string_view(R"({"op":"commit"})") : std::string_view(R"({"op":"discard"})"));
+                 },
+             // A gesture began: what it takes is the person's selection, and its properties are held meanwhile.
+             .on_grab =
+                 [&studio, domain, placed, addresses, properties_of, grabbed](std::vector<std::string> ids, std::string what) {
+                     (void)studio.ask(std::format(R"({{"op":"workbench.selection.set","addresses":[{}]}})", addresses(ids)));
+                     *grabbed = what == "marquee" ? std::vector<std::string>{} : ids;
+                     for (const std::string& id : *grabbed)
+                         for (const std::string& property : properties_of(id))
+                             (void)studio.ask(std::format(R"({{"op":"claim","subject":{},"at":{},"property":{},"intent":"editing","seconds":{}}})", mlibs::json::quote(domain),
+                                                          mlibs::json::quote(placed->at(id).address), mlibs::json::quote(property), meng::agent::Claims::gesture_seconds));
+                 },
+             .on_released =
+                 [&studio, domain, placed, addresses, properties_of, grabbed, chosen](bool, std::string what) {
+                     for (const std::string& id : std::exchange(*grabbed, {}))
+                         for (const std::string& property : properties_of(id))
+                             (void)studio.ask(std::format(R"({{"op":"release","subject":{},"at":{},"property":{}}})", mlibs::json::quote(domain),
+                                                          mlibs::json::quote(placed->at(id).address), mlibs::json::quote(property)));
+                     if (what == "marquee") (void)studio.ask(std::format(R"({{"op":"workbench.selection.set","addresses":[{}]}})", addresses(chosen.peek())));
+                 }}));
+        return out;
+    });
+}
+
+}  // namespace
 
 omui::Element preview(Studio& studio, const Area& area) {
     const std::string area_id = area.id, of = area.of;
@@ -241,7 +425,9 @@ omui::Element preview(Studio& studio, const Area& area) {
                  context.stop();
                  return true;
              }});
-    return omui::column({.gap = 4, .align = "stretch", .grow = 1}, {std::move(marks), std::move(picture)});
+    // The picture, and over it the boxes a person moves by hand.
+    return omui::column({.gap = 4, .align = "stretch", .grow = 1},
+                        {std::move(marks), omui::stack({.grow = 1}, {std::move(picture), manipulation(studio, area_id, of)})});
 }
 
 void add_editors(Workbench& workbench) {

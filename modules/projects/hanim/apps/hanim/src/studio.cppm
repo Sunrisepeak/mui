@@ -328,6 +328,8 @@ public:
     };
     [[nodiscard]] std::expected<Drawn, std::string> drawn(std::string_view of, double time);
     [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
+    // Each object the document draws at the moment: the box of the pixels it drew, moved by its `at`.
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignBox>, std::string> boxes(std::string_view of, double time) override;
     // The place a document.* request writes: its `node` and `property` (a file and a pointer: none).
     [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override;
     // Its documents written off the caller's thread (a window's: an edit's frame does not wait for the disk), each

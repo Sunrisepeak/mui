@@ -4,7 +4,8 @@
 // holds refused to an agent with when to try again, each undo one's own, an undo refused where another changed the
 // place since (item 3); the same requests replayed give the same text and pixels (item 4); a property set in the
 // panel and the same request sent as a command give the same text, the same fact and the same inverse (item 11).
-// And the curve editor (plan 2026-12-21 ED1): a step's easing dragged by its handle, one write, held while dragged.
+// And the curve editor (plan 2026-12-21 ED1): a step's easing dragged by its handle, one write, held while dragged;
+// direct manipulation over the preview (ED3): an object's box dragged, snapped, one write, held while dragged.
 // Items 1, 12, 13 and 16 are the suites' (workbench_test, meng.agent's levels and governance tests, the editors'
 // governed and interface cases); items 5 and 14 are measured on the real window (the acceptance's ledger rows).
 import std;
@@ -461,5 +462,50 @@ static UTest cases{"mstudio.acceptance", [] {
         expect(text_of(desk.project) == fitted) << "the drag taken back to the byte";
         expect(desk.studio->ask(R"({"op":"undo"})").done);
         expect(text_of(desk.project) == original) << "and the conversion";
+    };
+
+    test("ED3: the ball moved by hand over the preview — snapped to the page's middle, one write, held from agents while the hand is down, undone to the byte") = [] {
+        Desk desk;
+        auto other = desk.agent_session("other");
+        const std::string original = text_of(desk.project);
+        // Where the ball is drawn at the preview's moment (0 s), as the domain's `space` says.
+        auto agent = desk.agent_session("reader");
+        const Said space = say(agent, R"({"op":"space","subject":"document","of":"bounce","time":0})");
+        auto parsed = mlibs::json::Document::parse(space.data.empty() ? std::string_view("{}") : std::string_view(space.data), "space");
+        expect(fatal(space.done && parsed.has_value())) << space.records;
+        std::array<double, 4> ball{};
+        for (const auto& box : parsed->root()["boxes"].items())
+            if (box["address"].text() == "bounce/objects/ball")
+                for (std::size_t index = 0; index < 4; ++index) ball[index] = box["box"][index].number().value_or(0);
+        expect(fatal(ball[2] > 0)) << "the ball has a box: " << space.data;
+        expect(parsed->root()["boxes"][0]["moves"].dump() == R"(["at/0","at/1"])") << "moved by its `at`";
+        // The person drags it from its middle to two pixels off the page's middle: it meets the middle.
+        const omui::Point from = desk.shown(ball[0] + ball[2] / 2, ball[1] + ball[3] / 2), middle = desk.shown(240, 160);
+        desk.headless.step({omui::PointerEvent{.kind = omui::PointerKind::down, .position = from, .button = omui::MouseButton::left, .buttons = 1}});
+        desk.drag_to({(from.x + middle.x) / 2, (from.y + middle.y) / 2});
+        desk.drag_to({middle.x + 2, middle.y + 1});
+        const Said held = say(other, R"({"op":"document.set","node":"bounce/objects/ball","property":"at","value":[100,100]})");
+        expect(!held.done && held.code == "refused" && held.data.contains("retry_after")) << held.records;
+        expect(text_of(desk.project) == original) << "nothing written while the hand is down";
+        desk.release({middle.x + 2, middle.y + 1});
+        expect(desk.workbench->selection(desk.studio->person()) == std::vector<std::string>{"bounce/objects/ball"}) << "the box pressed: its node selected";
+        // Its `at` moved by what put the box's middle on the page's: (120, 70) + (240, 160) − the box's middle.
+        const Said props = say(agent, R"({"op":"props","subject":"document","at":"bounce/objects/ball"})");
+        auto at = mlibs::json::Document::parse(props.data.empty() ? std::string_view("{}") : std::string_view(props.data), "props");
+        expect(fatal(at.has_value()));
+        std::optional<mlibs::json::Node> found;
+        for (const auto& property : at->root()["properties"].items())
+            if (property["name"].text() == "at") found = property["value"];
+        expect(fatal(found.has_value()));
+        const auto value = *found;
+        const double x = value[0].number().value_or(-1), y = value[1].number().value_or(-1);
+        expect(std::abs(x - (120 + 240 - (ball[0] + ball[2] / 2))) < 1e-6 && std::abs(y - (70 + 160 - (ball[1] + ball[3] / 2))) < 1e-6) << value.dump();
+        std::set<std::int64_t> batches;
+        for (const auto& change : desk.rule.changes->read({.since = 0, .subject = "document", .at = {}, .limit = 64})) batches.insert(static_cast<std::int64_t>(change.batch));
+        expect(eq(batches.size(), std::size_t{1})) << "one gesture, one change";
+        expect(say(other, R"({"op":"document.set","node":"bounce/objects/ball","property":"rotation","value":15})").done) << "the hand let go: an agent writes again";
+        expect(say(other, R"({"op":"undo"})").done);
+        expect(desk.studio->ask(R"({"op":"undo"})").done);
+        expect(text_of(desk.project) == original) << "the move taken back to the byte: " << text_of(desk.project);
     };
 }};

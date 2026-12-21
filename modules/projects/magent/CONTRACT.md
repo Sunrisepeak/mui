@@ -45,6 +45,7 @@ A designed subject (`DesignSubject`) answers the facets of `meng.agent.design@1`
 | `{"op":"time"}` | its length (`ends`), rate, markers, and when each timed node runs, with the request that sets its length |
 | `{"op":"preview","time":…}` | a moment as a picture: its format (`image/x-rgba8`, `image/svg+xml`, …), size, hash and bytes (`"bytes":false`: the hash alone) |
 | `{"op":"at","x":…,"y":…,"time":…}` | the node that drew the pixel, and those bearing on it there |
+| `{"op":"space","of":…,"time":…}` | where a document draws each node at a moment: its box in the picture's units at scale 1, and the properties a move (`moves`: x, y) and a resize (`sizes`: width, height) write, each a number property or a component of a vector one (`at/0`), by the amount the box moves or grows; `null` where the node is not moved or resized by hand |
 
 The facets only read: a change is always an operation of the subject's catalog, so an editor's edit and an agent's request are decided, recorded and undone alike. A facet the subject lacks is `not-found`, naming those it has.
 

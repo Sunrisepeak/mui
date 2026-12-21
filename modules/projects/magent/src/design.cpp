@@ -18,6 +18,7 @@ std::vector<std::string_view> facet_names(const Facets& facets) {
     if (facets.properties) names.push_back("properties");
     if (facets.preview) names.push_back("preview");
     if (facets.time) names.push_back("time");
+    if (facets.space) names.push_back("space");
     return names;
 }
 
@@ -54,6 +55,7 @@ std::expected<std::vector<DesignProperty>, std::string> Design::properties(std::
 std::expected<DesignTime, std::string> Design::time(std::string_view) { return std::unexpected(lacks("time")); }
 std::expected<Picture, std::string> Design::preview(const PreviewAsk&) { return std::unexpected(lacks("preview")); }
 std::expected<std::vector<std::string>, std::string> Design::at(std::string_view, double, double, double) { return std::unexpected(lacks("preview")); }
+std::expected<std::vector<DesignBox>, std::string> Design::boxes(std::string_view, double) { return std::unexpected(lacks("space")); }
 
 namespace {
 
@@ -156,7 +158,7 @@ std::string ways_out(std::string_view subject, const Facets& facets) {
 
 }  // namespace
 
-bool design_request(std::string_view op) noexcept { return op == "tree" || op == "props" || op == "time" || op == "preview" || op == "at"; }
+bool design_request(std::string_view op) noexcept { return op == "tree" || op == "props" || op == "time" || op == "preview" || op == "at" || op == "space"; }
 
 void answer_design(std::string_view subject, Design& design, const Request& request, Answer& answer) {
     const Facets facets = design.facets();
@@ -291,6 +293,24 @@ void answer_design(std::string_view subject, Design& design, const Request& requ
                                    mlibs::base64::encode(std::span(reinterpret_cast<const std::uint8_t*>(picture->bytes.data()), picture->bytes.size())));
         }
         answer.data(out + "}");
+        return answer.result();
+    }
+    if (op == "space") {
+        if (!facets.space) return missing_facet("space");
+        const std::string of = request["of"].text().value_or("");
+        const double time = request["time"].number().value_or(0);
+        auto boxes = design.boxes(of, time);
+        if (!boxes) return refuse(openas::error_code::not_found, std::format("`{}`: {}", subject, boxes.error()));
+        const auto pair = [](const std::array<std::string, 2>& names) {
+            return names[0].empty() || names[1].empty() ? std::string("null") : std::format("[{},{}]", json_text(names[0]), json_text(names[1]));
+        };
+        std::string out = std::format("{{\"subject\":{},\"of\":{},\"time\":{},\"boxes\":[", json_text(subject), json_text(of), number_text(time));
+        for (std::size_t index = 0; index < boxes->size(); ++index) {
+            const DesignBox& box = (*boxes)[index];
+            out += std::format("{}{{\"address\":{},\"label\":{},\"box\":[{},{},{},{}],\"moves\":{},\"sizes\":{}}}", index ? "," : "", json_text(box.address),
+                               json_text(box.label), number_text(box.x), number_text(box.y), number_text(box.width), number_text(box.height), pair(box.moves), pair(box.sizes));
+        }
+        answer.data(out + "]}");
         return answer.result();
     }
     // `at`

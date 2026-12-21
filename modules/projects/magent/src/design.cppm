@@ -35,6 +35,7 @@ struct Facets {
     bool properties = false;  // each node's typed values, and the requests that write them
     bool preview = false;     // a moment as a picture, and what drew a pixel of it
     bool time = false;        // its length, markers, and when each timed node runs
+    bool space = false;       // where each node is drawn at a moment, and the properties that place and size it
 };
 // Its facets' names, in the order above ("sources", "operations", …).
 [[nodiscard]] std::vector<std::string_view> facet_names(const Facets& facets);
@@ -112,6 +113,16 @@ struct DesignTime {
 // Raw pixels: 8 bits a channel, red green blue alpha, rows top to bottom, none between.
 inline constexpr std::string_view rgba8 = "image/x-rgba8";
 
+// A node where a document draws it at a moment (the `space` facet): its box in the picture's units at scale 1, and the
+// properties a move and a resize write, each by the amount the box moves or grows — a number property (`x`) or a
+// component of a vector one (`at/0`); empty: not moved (resized) by hand.
+struct DesignBox {
+    std::string address, label;
+    double x = 0, y = 0, width = 0, height = 0;
+    std::array<std::string, 2> moves;  // its x and its y
+    std::array<std::string, 2> sizes;  // its width and its height
+};
+
 struct PreviewAsk {
     std::string at;      // the node drawn (a document of several); empty: the subject's own picture
     double time = 0;     // seconds
@@ -159,6 +170,8 @@ public:
     // in pixels at scale 1: the node's address, then the addresses of those bearing on it there (a step moving it);
     // empty when nothing did.
     [[nodiscard]] virtual std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time);
+    // `space`: the nodes a document (`of`) draws at a moment, each with its box and how a move and a resize are written.
+    [[nodiscard]] virtual std::expected<std::vector<DesignBox>, std::string> boxes(std::string_view of, double time);
 };
 
 // A request with a value put in its place: each `{"$value":{}}` in `request` replaced by `value` (JSON text), each

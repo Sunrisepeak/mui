@@ -14,7 +14,6 @@ namespace {
 
 [[nodiscard]] Rect rect_of(const mp::Box& box) { return {static_cast<float>(box.x), static_cast<float>(box.y), static_cast<float>(box.width), static_cast<float>(box.height)}; }
 [[nodiscard]] spec::Rect in_window(const Rect& node, const Rect& part) { return {node.x + part.x, node.y + part.y, part.width, part.height}; }
-[[nodiscard]] mp::Vec vec_of(Point point) { return {point.x, point.y}; }
 
 [[nodiscard]] std::optional<double> number_of(const Value* value) {
     if (!value || !value->is_number() || !std::isfinite(value->as_double())) return std::nullopt;
@@ -66,6 +65,23 @@ Size Manipulator::measure(MeasureContext&, std::optional<float> width, std::opti
     return drawn_;
 }
 
+Manipulator::Mapping Manipulator::mapping() const noexcept {
+    const auto width = number_of(props.fit.get("width")), height = number_of(props.fit.get("height"));
+    if (!width || !height || *width <= 0 || *height <= 0 || drawn_.width <= 0 || drawn_.height <= 0) return {};
+    const double scale = std::min(drawn_.width / *width, drawn_.height / *height);
+    return {scale, (drawn_.width - *width * scale) / 2, (drawn_.height - *height * scale) / 2};
+}
+
+Rect Manipulator::drawn_rect(const mp::Box& box) const noexcept {
+    const Mapping m = mapping();
+    return rect_of({box.x * m.scale + m.x, box.y * m.scale + m.y, box.width * m.scale, box.height * m.scale});
+}
+
+mp::Vec Manipulator::units_of(Point point) const noexcept {
+    const Mapping m = mapping();
+    return {(point.x - m.x) / m.scale, (point.y - m.y) / m.scale};
+}
+
 const mp::Item* Manipulator::find(std::string_view id) const noexcept {
     const auto at = std::ranges::find(items_, id, &mp::Item::id);
     return at == items_.end() ? nullptr : &*at;
@@ -108,7 +124,8 @@ std::optional<Point> Manipulator::handle_at(mp::Handle handle) const {
     if (picked.empty()) return std::nullopt;
     if (handle != mp::Handle::move && (picked.size() != 1 || picked.front().locked || !props.handles)) return std::nullopt;
     const mp::Vec at = mp::handle_point(mp::union_of(picked), handle);
-    return Point{static_cast<float>(at.x), static_cast<float>(at.y)};
+    const Mapping m = mapping();
+    return Point{static_cast<float>(at.x * m.scale + m.x), static_cast<float>(at.y * m.scale + m.y)};
 }
 
 void Manipulator::choose(std::vector<std::string> ids) {
@@ -141,10 +158,11 @@ void Manipulator::paint(PaintContext& ctx) const {
     const Rect whole{0, 0, ctx.size.width, ctx.size.height};
     const auto& boxes = shown();
     const bool unlocked = !props.disabled;
+    const Mapping m = mapping();
     if (const auto box = frame())
-        ctx.part({.role = "frame", .allocation = rect_of(*box)}, [&] {
+        ctx.part({.role = "frame", .allocation = drawn_rect(*box)}, [&] {
             mrender::Path path;
-            const Rect r = rect_of(*box);
+            const Rect r = drawn_rect(*box);
             path.move_to({r.x, r.y}).line_to({r.right(), r.y}).line_to({r.right(), r.bottom()}).line_to({r.x, r.bottom()}).close();
             out.stroke_path(path, dashed, mrender::Paint::solid(muted.with_alpha(0.8f)));
         });
@@ -152,7 +170,7 @@ void Manipulator::paint(PaintContext& ctx) const {
     for (const mp::Item& item : boxes) {
         const bool picked = std::ranges::contains(props.selected, item.id), pointed = hovered_ && *hovered_ == item.id;
         if (!props.outlines && !picked && !pointed) continue;
-        const Rect r = rect_of(item.box);
+        const Rect r = drawn_rect(item.box);
         ctx.part({.role = "outline", .id = item.id, .allocation = r}, [&] {
             mrender::Path path;
             path.move_to({r.x, r.y}).line_to({r.right(), r.y}).line_to({r.right(), r.bottom()}).line_to({r.x, r.bottom()}).close();
@@ -165,7 +183,7 @@ void Manipulator::paint(PaintContext& ctx) const {
     // The choice: its union when several, the handles when one.
     const auto picked = chosen_items();
     if (!picked.empty() && !(gesture_.active && gesture_.what == What::marquee)) {
-        const Rect r = rect_of(mp::union_of(picked));
+        const Rect r = drawn_rect(mp::union_of(picked));
         if (picked.size() > 1)
             ctx.part({.role = "selection", .allocation = r}, [&] {
                 mrender::Path path;
@@ -175,7 +193,7 @@ void Manipulator::paint(PaintContext& ctx) const {
         if (unlocked && props.handles && picked.size() == 1 && !picked.front().locked)
             for (const mp::Handle handle : mp::edge_handles) {
                 const mp::Vec at = mp::handle_point(picked.front().box, handle);
-                const Rect square{static_cast<float>(at.x) - handle_size / 2, static_cast<float>(at.y) - handle_size / 2, handle_size, handle_size};
+                const Rect square{static_cast<float>(at.x * m.scale + m.x) - handle_size / 2, static_cast<float>(at.y * m.scale + m.y) - handle_size / 2, handle_size, handle_size};
                 ctx.part({.role = "handle", .id = std::string(mp::name(handle)), .allocation = square}, [&] {
                     out.fill_rect(square, theme.color("surface"));
                     out.stroke_round_rect(square, CornerRadii::all(1), 1.5f, mrender::Paint::solid(accent));
@@ -185,23 +203,25 @@ void Manipulator::paint(PaintContext& ctx) const {
     // Guides: the ones given, across the node; the ones a snap meets, between the boxes.
     for (const mp::Line& line : user_guides())
         ctx.part({.role = "guide", .allocation = whole}, [&] {
-            const float at = static_cast<float>(line.at);
+            const float at = static_cast<float>(line.at * m.scale + (line.axis == mp::Axis::x ? m.x : m.y));
             out.fill_rect(line.axis == mp::Axis::x ? Rect{at, 0, 1, whole.height} : Rect{0, at, whole.width, 1}, guide_ink.with_alpha(0.5f));
         });
     for (const mp::Guide& guide : gesture_.guides)
         ctx.part({.role = "guide", .allocation = whole}, [&] {
             const auto clamp = [](double value, double low, double high) { return static_cast<float>(std::clamp(value, low, high)); };
-            const float at = static_cast<float>(guide.at);
-            if (guide.axis == mp::Axis::x) {
-                const float from = clamp(guide.from, 0, whole.height), to = clamp(guide.to, 0, whole.height);
+            const bool across = guide.axis == mp::Axis::x;
+            const float at = static_cast<float>(guide.at * m.scale + (across ? m.x : m.y));
+            const double along = across ? m.y : m.x;
+            if (across) {
+                const float from = clamp(guide.from * m.scale + along, 0, whole.height), to = clamp(guide.to * m.scale + along, 0, whole.height);
                 out.fill_rect({at, from, 1, to - from}, guide_ink);
             } else {
-                const float from = clamp(guide.from, 0, whole.width), to = clamp(guide.to, 0, whole.width);
+                const float from = clamp(guide.from * m.scale + along, 0, whole.width), to = clamp(guide.to * m.scale + along, 0, whole.width);
                 out.fill_rect({from, at, to - from, 1}, guide_ink);
             }
         });
     if (gesture_.active && gesture_.what == What::marquee) {
-        const Rect r = rect_of(gesture_.marquee);
+        const Rect r = drawn_rect(gesture_.marquee);
         ctx.part({.role = "marquee", .allocation = r}, [&] {
             out.fill_rect(r, accent.with_alpha(0.12f));
             out.stroke_round_rect(r, CornerRadii::all(0), 1, mrender::Paint::solid(accent));
@@ -225,7 +245,7 @@ std::optional<mp::Handle> Manipulator::handle_hit(Point at) const {
 
 const mp::Item* Manipulator::body_hit(Point at) const {
     for (auto item = items_.rbegin(); item != items_.rend(); ++item) {  // the last is on top
-        const Rect r = rect_of(item->box);
+        const Rect r = drawn_rect(item->box);
         if (at.x >= r.x - hit_slack && at.x <= r.right() + hit_slack && at.y >= r.y - hit_slack && at.y <= r.bottom() + hit_slack) return &*item;
     }
     return nullptr;
@@ -251,11 +271,13 @@ void Manipulator::begin(mp::Handle handle, Point at, std::vector<std::string> id
 }
 
 void Manipulator::drag_to(Point at, Modifiers mods) {
-    const mp::Vec delta{at.x - gesture_.from.x, at.y - gesture_.from.y};
-    gesture_.moved = gesture_.moved || std::hypot(delta.x, delta.y) >= 1;
+    gesture_.moved = gesture_.moved || std::hypot(at.x - gesture_.from.x, at.y - gesture_.from.y) >= 1;
+    // In the boxes' units: the pointer's travel, and how near a line comes before a box meets it.
+    const double scale = mapping().scale, near = props.snap_distance / scale;
+    const mp::Vec delta{(at.x - gesture_.from.x) / scale, (at.y - gesture_.from.y) / scale};
     const bool free = !props.snap || mods.has(primary_modifier());
     if (gesture_.what == What::marquee) {
-        gesture_.marquee = mp::between(vec_of(gesture_.from), vec_of(at));
+        gesture_.marquee = mp::between(units_of(gesture_.from), units_of(at));
         std::vector<mp::Item> pickable;
         for (const mp::Item& item : items_)
             if (!item.locked) pickable.push_back(item);
@@ -272,7 +294,7 @@ void Manipulator::drag_to(Point at, Modifiers mods) {
         mp::Vec moved = delta;
         if (mods.has(Modifier::shift)) (std::abs(moved.x) >= std::abs(moved.y) ? moved.y : moved.x) = 0;  // along one axis
         const mp::Box proposed{gesture_.start.x + moved.x, gesture_.start.y + moved.y, gesture_.start.width, gesture_.start.height};
-        snapped = free ? mp::Snapped{proposed, {}, false, false} : mp::snap_move(proposed, gesture_.targets, props.snap_distance);
+        snapped = free ? mp::Snapped{proposed, {}, false, false} : mp::snap_move(proposed, gesture_.targets, near);
         const mp::Vec by{snapped.box.x - gesture_.start.x, snapped.box.y - gesture_.start.y};
         for (mp::Item& item : gesture_.preview)
             if (std::ranges::contains(gesture_.moving, item.id))
@@ -280,7 +302,7 @@ void Manipulator::drag_to(Point at, Modifiers mods) {
     } else {
         const mp::ResizeOptions options{.keep_ratio = mods.has(Modifier::shift), .from_centre = mods.has(Modifier::alt), .min_width = props.min_size, .min_height = props.min_size};
         const mp::Box raw = mp::resize(gesture_.start, gesture_.handle, delta, options);
-        snapped = free || options.keep_ratio || options.from_centre ? mp::Snapped{raw, {}, false, false} : mp::snap_resize(raw, gesture_.handle, gesture_.targets, props.snap_distance);
+        snapped = free || options.keep_ratio || options.from_centre ? mp::Snapped{raw, {}, false, false} : mp::snap_resize(raw, gesture_.handle, gesture_.targets, near);
         for (mp::Item& item : gesture_.preview)
             if (std::ranges::contains(gesture_.moving, item.id)) item.box = snapped.box;
     }
@@ -368,7 +390,7 @@ bool Manipulator::on_event(EventContext& ctx, const InputEvent& e) {
             if (!add) choose({});
             begin(mp::Handle::move, at, {}, "marquee");
             gesture_.kept = std::move(kept);
-            gesture_.marquee = mp::between(vec_of(at), vec_of(at));
+            gesture_.marquee = mp::between(units_of(at), units_of(at));
         }
         changed();
         ctx.handled = true;
@@ -414,7 +436,7 @@ std::optional<spec::SemanticNode> Manipulator::virtual_item(std::string_view pat
     node.value = Value{}.set("x", item->box.x).set("y", item->box.y).set("width", item->box.width).set("height", item->box.height);
     node.states.set(State::selected, std::ranges::contains(props.selected, item->id));
     if (item->locked || props.disabled) node.states.set(State::disabled, true);
-    if (attached()) node.bounds = in_window(services().bounds(this->node()), rect_of(item->box));
+    if (attached()) node.bounds = in_window(services().bounds(this->node()), drawn_rect(item->box));
     node.actions.push_back({"select", Effect::reversible, {}, {}, {}});
     if (!item->locked && !props.disabled) {
         node.actions.push_back({"nudge", Effect::reversible, {}, {}, {{"dx", "f64"}, {"dy", "f64"}}});

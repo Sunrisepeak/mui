@@ -20,6 +20,11 @@ export default defineContract({
       selected: { type: "list<string>", default: [], bindable: true, doc: "The ids of the boxes that are chosen." },
       frame: { type: "any", default: null, doc: "{ x, y, width, height }: a box the others snap to and `align` can align to (a page, an artboard); null: none." },
       guides: { type: "any", default: [], doc: "[{ axis: \"x\" | \"y\", at }]: lines the boxes snap to, drawn across the whole node." },
+      fit: {
+        type: "any",
+        default: null,
+        doc: "{ width, height }: the boxes' own space, a picture of this size fitted and centred in the node as a preview shows it — the boxes, the frame, the guides, the grid and the arrows' steps in its units, the snapping distance still in the node's; null: the node's own units.",
+      },
       grid_x: { type: "f64", default: 0, doc: "A box's left meets multiples of this; 0: none." },
       grid_y: { type: "f64", default: 0, doc: "A box's top meets multiples of this; 0: none." },
       snap: { type: "bool", default: true, doc: "Boxes meet each other's edges and centres, the frame, the guides and the grid. Ctrl (Cmd on Apple platforms) held while dragging: free." },

@@ -265,7 +265,7 @@ std::uint64_t Poster::state_hash() const { return mlibs::hash::fnv1a(write(*stat
 std::string Poster::text() const { return write(*state_); }
 
 Facets Poster::facets() const noexcept {
-    return {.sources = true, .operations = true, .structure = true, .properties = true, .preview = true, .time = true};
+    return {.sources = true, .operations = true, .structure = true, .properties = true, .preview = true, .time = true, .space = true};
 }
 
 // Made once, holding the state by reference: the texts are the state's.
@@ -388,6 +388,19 @@ std::expected<std::vector<std::string>, std::string> Poster::at(std::string_view
     const auto top = on_top(*state_, std::floor(x) + 0.5, std::floor(y) + 0.5, time);
     if (!top) return std::vector<std::string>{};
     return std::vector<std::string>{std::format("{}/{}", top->first->id, top->second->id), top->first->id};
+}
+
+// Each shape shown at the moment, bottom first: its box, moved by `x` and `y`, resized by `w` and `h`.
+std::expected<std::vector<DesignBox>, std::string> Poster::boxes(std::string_view, double time) {
+    std::vector<DesignBox> out;
+    for (const Layer& layer : state_->layers) {
+        if (!layer.visible) continue;
+        for (const Shape& shape : layer.shapes)
+            if (shown(shape, time))
+                out.push_back({.address = std::format("{}/{}", layer.id, shape.id), .label = shape.id, .x = shape.x, .y = shape.y, .width = shape.w, .height = shape.h,
+                               .moves = {"x", "y"}, .sizes = {"w", "h"}});
+    }
+    return out;
 }
 
 void Poster::operate(std::string_view operation, const Request& request, Answer& answer) {

@@ -44,6 +44,7 @@ public:
     std::vector<std::string> formats() const override { return poster_.formats(); }
     std::expected<agent::Picture, std::string> preview(const agent::PreviewAsk& ask) override { return poster_.preview(ask); }
     std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override { return poster_.at(of, x, y, time); }
+    std::expected<std::vector<agent::DesignBox>, std::string> boxes(std::string_view of, double time) override { return poster_.boxes(of, time); }
 
 private:
     contract::Poster poster_;

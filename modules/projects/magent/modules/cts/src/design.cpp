@@ -410,6 +410,43 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
                                      check.equal(data->root()["address"].text().value_or(""), probe.drawn, "the node that drew the pixel");
                                  }},
                                 at);
+            // Where each node is drawn: a node of the structure, a box of some size, the pixel's node's box around the
+            // pixel, and every property a move or a resize names the node's own and written by a request it owns.
+            mlibs::cts::declare({.id = "design.space.boxes", .contract = of, .level = Level::semantic, .needs = {"space", "structure", "properties"}, .body = [&probe](Check& check) {
+                                     auto subject = probe.make();
+                                     SubjectSession session({subject.get()});
+                                     const Walked walked = walk(session, subject->name());
+                                     auto data = parse(ask(session, std::format(R"({{"op":"space","subject":{},"of":{},"time":{}}})", json_text(subject->name()),
+                                                                                json_text(probe.picture), probe.time))
+                                                           .data);
+                                     if (!check.that(data.has_value(), "`space` answers")) return;
+                                     bool drawn = probe.drawn.empty();
+                                     for (const auto& box : data->root()["boxes"].items()) {
+                                         const std::string address = box["address"].text().value_or("");
+                                         const auto at = box["box"].items();
+                                         check.that(std::ranges::contains(walked.addresses, address), std::format("the box's `{}` is a node", address));
+                                         if (!check.that(at.size() == 4 && std::ranges::all_of(at, [](const mlibs::json::Node& n) { return n.number() && std::isfinite(*n.number()); }),
+                                                         std::format("`{}`'s box is four numbers", address)))
+                                             continue;
+                                         const double x = *at[0].number(), y = *at[1].number(), width = *at[2].number(), height = *at[3].number();
+                                         check.that(width >= 0 && height >= 0, std::format("`{}`'s box has a size", address));
+                                         if (address == probe.drawn && probe.x >= x && probe.x <= x + width && probe.y >= y && probe.y <= y + height) drawn = true;
+                                         auto props = parse(ask(session, std::format(R"({{"op":"props","subject":{},"at":{}}})", json_text(subject->name()), json_text(address))).data);
+                                         for (const std::string_view member : {"moves", "sizes"})
+                                             for (const auto& name : box[member].items()) {
+                                                 const std::string property = name.text().value_or("");
+                                                 const std::string base = property.substr(0, property.find('/'));
+                                                 std::string write;
+                                                 if (props)
+                                                     for (const auto& one : props->root()["properties"].items())
+                                                         if (one["name"].text() == base && one["write"].is_object()) write = one["write"].dump();
+                                                 if (check.that(!write.empty(), std::format("`{}` of `{}` ({}) is written by a request", property, address, member)))
+                                                     owns(check, *subject, write, std::format("`{}`'s {}", address, base));
+                                             }
+                                     }
+                                     check.that(drawn, std::format("the box of `{}`, which drew ({}, {}), holds that pixel", probe.drawn, probe.x, probe.y));
+                                 }},
+                                at);
             mlibs::cts::declare({.id = "design.read.decided", .contract = of, .level = Level::semantic, .needs = {"structure"}, .body = [&probe](Check& check) {
                                      auto subject = probe.make();
                                      const auto session_with = [&](openas::Cap cap) {

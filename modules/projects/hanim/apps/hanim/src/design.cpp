@@ -19,6 +19,30 @@ namespace hanim::studio {
 
 namespace {
 
+// A value as a document writes it inline: `[120, 70]`, `{ "rect": { "size": [64, 64] } }` — so a value set and the
+// value set back give the text its very bytes again, whatever the request's JSON looked like.
+std::string document_text(const mlibs::json::Node& value) {
+    if (value.is_array()) {
+        std::string out = "[";
+        bool first = true;
+        for (const auto& item : value.items()) out += std::format("{}{}", std::exchange(first, false) ? "" : ", ", document_text(item));
+        return out + "]";
+    }
+    if (value.is_object()) {
+        const auto members = value.members();
+        if (members.empty()) return "{}";
+        std::string out = "{ ";
+        bool first = true;
+        for (const auto& [key, member] : members) out += std::format("{}{}: {}", std::exchange(first, false) ? "" : ", ", meng::agent::json_text(key), document_text(member));
+        return out + " }";
+    }
+    return value.dump();
+}
+
+}  // namespace
+
+namespace {
+
 namespace agent = meng::agent;
 using agent::DesignNode;
 using agent::DesignProperty;
@@ -329,7 +353,7 @@ std::uint64_t Documents::state_hash() const {
 agent::Design* Documents::design() noexcept { return held_->directory.empty() ? nullptr : this; }
 agent::Facets Documents::facets() const noexcept {
     if (held_->directory.empty()) return {};
-    return {.sources = true, .operations = true, .structure = true, .properties = true, .preview = true, .time = true};
+    return {.sources = true, .operations = true, .structure = true, .properties = true, .preview = true, .time = true, .space = true};
 }
 agent::Sources* Documents::sources() noexcept { return held_->sources ? &*held_->sources : nullptr; }
 
@@ -659,6 +683,43 @@ std::expected<std::vector<std::string>, std::string> Documents::at(std::string_v
     return out;
 }
 
+// Each object drawn at the moment, by the pixels it drew (the same drawing `at` reads): its box, moved by its `at`.
+std::expected<std::vector<agent::DesignBox>, std::string> Documents::boxes(std::string_view of, double time) {
+    if (of.empty()) return std::unexpected(std::string("a directory draws a document at a time: `of` names one (ask `tree`)"));
+    const Address split_address = split(of);
+    auto studio = held_->studio_of(split_address.document);
+    if (!studio) return std::unexpected(studio.error());
+    const Document& document = (*studio)->document();
+    const int width = std::max(1, static_cast<int>(std::ceil(document.width))), height = std::max(1, static_cast<int>(std::ceil(document.height)));
+    mrender::raster::Surface surface(width, height);
+    if (auto drawn = (*studio)->render(seconds(time), surface, {.scale = 1, .objects = true}); !drawn) return std::unexpected(to_text(drawn.error()));
+    struct Extent {
+        int left = std::numeric_limits<int>::max(), top = std::numeric_limits<int>::max(), right = -1, bottom = -1;
+    };
+    std::vector<Extent> extents(document.objects.size());
+    for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x)
+            if (const auto object = (*studio)->object_at(x, y, width); object && *object < extents.size()) {
+                Extent& extent = extents[*object];
+                extent.left = std::min(extent.left, x), extent.top = std::min(extent.top, y), extent.right = std::max(extent.right, x), extent.bottom = std::max(extent.bottom, y);
+            }
+    std::vector<agent::DesignBox> out;
+    for (std::size_t index = 0; index < extents.size(); ++index) {
+        const Extent& extent = extents[index];
+        if (extent.right < 0) continue;  // nothing of it drawn now
+        const std::string& id = document.objects[index].id;
+        out.push_back({.address = std::format("{}/objects/{}", split_address.document, id),
+                       .label = id,
+                       .x = static_cast<double>(extent.left),
+                       .y = static_cast<double>(extent.top),
+                       .width = static_cast<double>(extent.right - extent.left + 1),
+                       .height = static_cast<double>(extent.bottom - extent.top + 1),
+                       .moves = {"at/0", "at/1"},
+                       .sizes = {}});
+    }
+    return out;
+}
+
 namespace {
 // The pointer an insert's answer names (`said`'s "pointer").
 std::string edit_pointer_of(std::string_view said) {
@@ -727,13 +788,13 @@ void Documents::change(std::string_view operation, const agent::Request& request
     if (operation == "document.set") {
         const auto value = request["value"];
         if (!value) return refuse("`document.set` needs `value` (null: an optional member taken out)");
-        const std::string written = term_source ? agent::json_text(*term_source) : value.dump();
+        const std::string written = term_source ? agent::json_text(*term_source) : document_text(value);
         changed = edit::set(*text, pointer, written);
         said = std::format(R"({{"file":{},"pointer":{},"before":{},"value":{}}})", agent::json_text(file), agent::json_text(pointer), before, written);
     } else if (operation == "document.insert") {
         const auto value = request["value"];
         if (!value) return refuse("`document.insert` needs `value`: the object or step");
-        std::string inserted = value.dump();
+        std::string inserted = document_text(value);
         // An object's id is its own in the document: a taken one gets a number.
         if (pointer == "/objects" && value["id"].text()) {
             auto document = mlibs::json::Document::parse(*text, file);

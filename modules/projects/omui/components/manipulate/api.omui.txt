@@ -121,5 +121,11 @@ namespace omui {
     [[nodiscard]] std::optional<Point> handle_at(manipulate::Handle handle) const;
     [[nodiscard]] const std::vector<manipulate::Guide>& guides() const noexcept;
     static constexpr float handle_size = 8, hit_slack = 3;
+    struct Mapping {
+      double scale = 1, x = 0, y = 0;
+    };
+    [[nodiscard]] Mapping mapping() const noexcept;
+    [[nodiscard]] Rect drawn_rect(const manipulate::Box& box) const noexcept;
+    [[nodiscard]] manipulate::Vec units_of(Point point) const noexcept;
   };
 }

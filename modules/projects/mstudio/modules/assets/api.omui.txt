@@ -63,6 +63,7 @@ namespace mstudio::assets {
     [[nodiscard]] std::vector<std::string> formats() const override;
     [[nodiscard]] std::expected<meng::agent::Picture, std::string> preview(const meng::agent::PreviewAsk& ask) override;
     [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignAsset>, std::string> assets() override;
     [[nodiscard]] std::map<std::string, std::string> texts() override;
     std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
     [[nodiscard]] std::string state() override;

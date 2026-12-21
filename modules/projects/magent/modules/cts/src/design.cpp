@@ -536,8 +536,8 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
                                                  "and another's claim on the same stretch and area waits");
                                  }},
                                 at);
-            // The assets it holds or uses: each named once; each use a node of its structure; `at` and `id` pick
-            // among them; an asset's picture where it draws pictures.
+            // The assets it holds or uses (none is an answer too): each named once; each use a node of its structure;
+            // `at` and `id` pick among them; an asset's picture where it draws pictures.
             mlibs::cts::declare({.id = "design.assets.references", .contract = of, .level = Level::semantic, .needs = {"assets", "structure"}, .body = [&probe](Check& check) {
                                      auto subject = probe.make();
                                      SubjectSession session({subject.get()});
@@ -558,12 +558,13 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
                                              if (used.empty()) used = id, user = address.text().value_or("");
                                          }
                                      }
-                                     if (!check.that(!ids.empty(), "it holds or uses some asset")) return;
+                                     // None held or used (a design without any yet): the answer's shape alone is checked.
+                                     check.equal(ask(session, std::format(R"({{"op":"assets","subject":{},"id":"no such asset"}})", name)).code, std::string(openas::error_code::not_found),
+                                                 "an id it has not is not found");
+                                     if (ids.empty()) return;
                                      const std::string first = *ids.begin();
                                      auto one = parse(ask(session, std::format(R"({{"op":"assets","subject":{},"id":{}}})", name, json_text(first))).data);
                                      check.that(one && one->root()["assets"].size() == 1, "`id` names one");
-                                     check.equal(ask(session, std::format(R"({{"op":"assets","subject":{},"id":"no such asset"}})", name)).code, std::string(openas::error_code::not_found),
-                                                 "an id it has not is not found");
                                      if (!user.empty()) {
                                          auto under = parse(ask(session, std::format(R"({{"op":"assets","subject":{},"at":{}}})", name, json_text(user))).data);
                                          bool listed = false;

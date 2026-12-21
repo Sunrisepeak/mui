@@ -336,6 +336,9 @@ public:
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignBox>, std::string> boxes(std::string_view of, double time) override;
     // The place a document.* request writes: its `node` and `property` (a file and a pointer: none).
     [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override;
+    // `assets`: the files its documents name beside them (a world node's glTF), each by its name, its content's hash
+    // and the nodes that name it.
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignAsset>, std::string> assets() override;
     // `diff`: the documents as other texts make them (by file name; one not given as it is now), read only.
     [[nodiscard]] std::expected<std::unique_ptr<meng::agent::Design>, std::string> version(const std::map<std::string, std::string>& texts) override;
     // Its documents written off the caller's thread (a window's: an edit's frame does not wait for the disk), each

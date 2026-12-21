@@ -1,9 +1,11 @@
 // mstudio.editors: the asset browser (editors.cppm; the design 2026-12-20 §15.6, the plan's R3). It reads the subject
-// `asset` as an agent does — `asset.list`, `asset.references`, the design service's `preview` for a thumbnail — and
-// changes nothing but by its requests: a person marks an asset reviewed with `asset.review`.
+// `asset` as an agent does — `asset.list`, the design service's `preview` for a thumbnail, and every designed subject's
+// `assets` facet for where each is used (the plan 2026-12-21's AS3: the browser says what the facets say) — and changes
+// nothing but by its requests: a person marks an asset reviewed with `asset.review`.
 module mstudio.editors;
 
 import std;
+import meng.agent;
 import mlibs.json;
 import omui.ui.base;
 
@@ -49,6 +51,25 @@ omui::Element thumbnail(Studio& studio, std::string id, std::string kind, std::s
                           }});
 }
 
+// Where assets are used, as every designed subject with the facet `assets` answers it (a domain naming a file, an
+// asset made from another): each entry's id, hash and how many of its nodes use it.
+struct Use {
+    std::string id, hash;
+    std::size_t count = 0;
+};
+std::vector<Use> uses(Studio& studio) {
+    std::vector<Use> out;
+    for (meng::agent::Subject* subject : studio.subjects()) {
+        meng::agent::Design* design = subject->design();
+        if (!design || !design->facets().assets) continue;
+        const auto answered = answer_of(studio.ask(std::format(R"({{"op":"assets","subject":{},"limit":2000}})", mlibs::json::quote(subject->name()))));
+        if (!answered) continue;
+        for (const auto& one : answered->root()["assets"].items())
+            out.push_back({.id = one["id"].text().value_or(""), .hash = one["hash"].text().value_or(""), .count = one["used_by"].size()});
+    }
+    return out;
+}
+
 }  // namespace
 
 omui::Element assets(Studio& studio, const Area& area) {
@@ -68,20 +89,23 @@ omui::Element assets(Studio& studio, const Area& area) {
                                            .style = "caption", .color = "text_muted"}));
                  return out;
              }
+             const std::vector<Use> used_where = uses(studio);
              for (const auto& one : listed->root()["assets"].items()) {
                  const std::string id = one["id"].text().value_or(""), kind = one["kind"].text().value_or(""), license = one["license"].text().value_or("");
                  const std::string label = one["label"].text().value_or("").empty() ? id : one["label"].text().value_or("");
                  if (!query.empty() && !contains_folded(id, query) && !contains_folded(label, query) && !contains_folded(kind, query) && !contains_folded(license, query))
                      continue;
                  const std::string row = std::format("{}.{}", base, id_of(id));
-                 // Where it is named: the project's texts that refer to it.
+                 // Where it is used, as the facets say: by its id, or by its content (its working form, or the file it came from).
+                 const std::string hash = one["hash"].text().value_or(""), source = one["source_hash"].text().value_or("");
                  std::size_t used = 0;
-                 if (const auto found = answer_of(studio.ask(std::format(R"({{"op":"asset.references","id":{}}})", mlibs::json::quote(id)))))
-                     used = found->root()["references"].size();
+                 for (const Use& use : used_where)
+                     if (use.id == id || (!use.hash.empty() && (use.hash == hash || use.hash == source))) used += use.count;
                  std::vector<omui::Element> line{thumbnail(studio, id, kind, row + ".thumbnail"),
                                                  omui::column({.gap = 2, .grow = 1},
                                                               {omui::text({.text = label, .style = "label"}),
-                                                               omui::text({.text = words("assets.line", omui::Value{}.set("kind", kind).set("license", license).set("used", static_cast<std::int64_t>(used))),
+                                                               omui::text({.id = row + ".line",
+                                                                           .text = words("assets.line", omui::Value{}.set("kind", kind).set("license", license).set("used", static_cast<std::int64_t>(used))),
                                                                            .style = "caption", .color = "text_muted"})})};
                  if (!one["reviewed"].boolean().value_or(false))
                      line.push_back(omui::button({.id = row + ".review", .text = words("common.review"), .variant = omui::ButtonVariant::secondary, .on_activated = [&studio, id] {

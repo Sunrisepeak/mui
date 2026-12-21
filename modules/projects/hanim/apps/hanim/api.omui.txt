@@ -258,6 +258,7 @@ namespace hanim::studio {
     [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignBox>, std::string> boxes(std::string_view of, double time) override;
     [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignAsset>, std::string> assets() override;
     [[nodiscard]] std::expected<std::unique_ptr<meng::agent::Design>, std::string> version(const std::map<std::string, std::string>& texts) override;
     void write_behind(bool on);
     void flush();

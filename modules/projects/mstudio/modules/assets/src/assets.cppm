@@ -119,7 +119,7 @@ public:
 
     // The design's facets.
     [[nodiscard]] meng::agent::Facets facets() const noexcept override {
-        return {.sources = true, .operations = true, .structure = true, .properties = true, .preview = true};
+        return {.sources = true, .operations = true, .structure = true, .properties = true, .preview = true, .assets = true};
     }
     [[nodiscard]] meng::agent::Sources* sources() noexcept override { return this; }
     [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override;
@@ -131,6 +131,9 @@ public:
     [[nodiscard]] std::expected<meng::agent::Picture, std::string> preview(const meng::agent::PreviewAsk& ask) override;
     // What drew a pixel of an image asset's picture: the asset itself, inside it.
     [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
+    // The `assets` facet (the plan 2026-12-21's AS3): every asset with its hash, where it came from and its licence; what
+    // it is made from (`uses`, its `derived_from`) and the assets made from it (`used_by`, their addresses).
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignAsset>, std::string> assets() override;
 
     // Its sources: the descriptions, by their paths under the project ("assets/logo.asset.xdef.json").
     [[nodiscard]] std::map<std::string, std::string> texts() override;

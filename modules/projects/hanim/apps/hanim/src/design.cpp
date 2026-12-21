@@ -363,9 +363,34 @@ std::uint64_t Documents::state_hash() const {
 agent::Design* Documents::design() noexcept { return held_->directory.empty() ? nullptr : this; }
 agent::Facets Documents::facets() const noexcept {
     if (held_->directory.empty()) return {};
-    return {.sources = true, .operations = true, .structure = true, .properties = true, .preview = true, .time = true, .space = true, .diff = true};
+    return {.sources = true, .operations = true, .structure = true, .properties = true, .preview = true, .time = true, .space = true, .diff = true, .assets = true};
 }
 agent::Sources* Documents::sources() noexcept { return held_->sources ? &*held_->sources : nullptr; }
+
+// What the documents name beside them: each world node's glTF file, once by its name, with its content's hash (where it
+// reads) and every node naming it.
+std::expected<std::vector<agent::DesignAsset>, std::string> Documents::assets() {
+    std::vector<agent::DesignAsset> out;
+    for (const auto& [file, text] : held_->texts()) {
+        auto parsed = held_->parsed_of(file, text);
+        if (!parsed) continue;
+        const std::string stem = file.substr(0, file.size() - suffix.size());
+        for (const auto& node : (*parsed)->root()["world"]["nodes"].items()) {
+            const auto named = node["mesh"]["gltf"].text();
+            if (!named) continue;
+            auto asset = std::ranges::find(out, *named, &agent::DesignAsset::id);
+            if (asset == out.end()) {
+                agent::DesignAsset made{.id = *named, .kind = "scene", .label = *named, .hash = {}, .origin = "a file beside the documents", .license = {}, .uses = {}, .used_by = {}};
+                if (!named->contains("..") && !held_->directory.empty())
+                    if (auto bytes = mcpplibs::os::fs::read(held_->directory / mcpplibs::os::fs::from_utf8(*named))) made.hash = "sha256:" + mlibs::hash::sha256_hex(*bytes);
+                out.push_back(std::move(made));
+                asset = out.end() - 1;
+            }
+            asset->used_by.push_back(std::format("{}/world/{}", stem, node["id"].text().value_or("")));
+        }
+    }
+    return out;
+}
 
 // The documents as other texts make them: each given read and opened first (a problem refused with its file), the
 // others as they are now; the directory's files beside them (a glTF) the same.
@@ -650,6 +675,8 @@ std::optional<agent::Design::Place> Documents::place_of(const agent::Request& re
 }
 
 std::expected<agent::Picture, std::string> Documents::preview(const agent::PreviewAsk& ask) {
+    if (!ask.asset.empty())
+        return std::unexpected(std::format("the documents draw a document, not `{}`: a scene's picture is the project's assets' (`preview` of the subject `asset`)", ask.asset));
     if (ask.at.empty()) return std::unexpected(std::string("a directory draws a document at a time: `at` names one (ask `tree`)"));
     const Address split_address = split(ask.at);
     auto studio = held_->studio_of(split_address.document);

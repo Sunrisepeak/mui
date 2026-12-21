@@ -7,6 +7,8 @@ import mstudio.editors;
 import omui.host.headless;
 import meng.agent;
 import meng.agent.cts;
+import meng.agent.control;
+import mlibs.hash;
 import mlibs.json;
 import mlibs.testing;
 import mlibs.image;
@@ -392,6 +394,25 @@ static UTest cases{"mstudio.editors", [] {
     };
 
     test("the asset browser: each asset with its thumbnail, licence and uses; a search; a review is the person's request") = [] {
+        // A domain naming the badge's file by its content, at two of its nodes (as hanim's documents name a glTF file).
+        struct Wall final : agent::DesignSubject {
+            std::string file_hash;
+            std::string_view name() const noexcept override { return "wall"; }
+            std::string_view interface_name() const noexcept override { return "wall@1"; }
+            agent::Capabilities capabilities() const noexcept override { return {.observation = true}; }
+            std::span<const agent::control::CatalogEntry> operations() const noexcept override { return {}; }
+            std::uint64_t state_hash() const override { return 1; }
+            void operate(std::string_view, const agent::Request&, agent::Answer& answer) override { answer.result(); }
+            agent::Facets facets() const noexcept override { return {.structure = true, .assets = true}; }
+            std::expected<std::vector<agent::DesignNode>, std::string> children(std::string_view at) override {
+                if (!at.empty()) return std::vector<agent::DesignNode>{};
+                return std::vector<agent::DesignNode>{{.address = "tile-a", .kind = "tile", .label = "a", .children = 0}, {.address = "tile-b", .kind = "tile", .label = "b", .children = 0}};
+            }
+            std::expected<std::vector<agent::DesignAsset>, std::string> assets() override {
+                return std::vector<agent::DesignAsset>{{.id = "badge.png", .kind = "image", .label = "badge.png", .hash = file_hash, .origin = {}, .license = {}, .uses = {},
+                                                        .used_by = {"tile-a", "tile-b"}}};
+            }
+        };
         const auto project = std::filesystem::temp_directory_path() / "mstudio-editors-assets";
         std::error_code ignored;
         std::filesystem::remove_all(project, ignored);
@@ -405,7 +426,9 @@ static UTest cases{"mstudio.editors", [] {
         mstudio::Workbench workbench{editors::first_layout(""), plugins};
         editors::add_editors(workbench);
         agent::cts::Poster poster;
-        editors::Studio studio(workbench, {&poster, &kept});
+        Wall wall;
+        wall.file_hash = "sha256:" + mlibs::hash::sha256_hex(std::string_view(reinterpret_cast<const char*>(png->data()), png->size()));
+        editors::Studio studio(workbench, {&poster, &kept, &wall});
         agent::SubjectSession helper({&kept}, {.actor = {openas::Kind::agent, "helper", {}}});
         std::string said;
         helper.request(R"({"op":"asset.import","file":"art/badge.png","license":"CC0-1.0"})", [&](std::string_view record) { said += record; });
@@ -431,6 +454,12 @@ static UTest cases{"mstudio.editors", [] {
             review = review || path.ends_with("assets.outline.badge.review");
         });
         expect(thumbnail && review) << "its picture, and a review not yet given";
+        omui::NodeId line{};
+        headless.runtime().walk([&](omui::NodeId node, int) {
+            if (headless.runtime().path(node).ends_with("assets.outline.badge.line")) line = node;
+        });
+        const std::string uses = headless.runtime().valid(line) ? headless.runtime().semantic_node(line).name : std::string();
+        expect(uses.contains("used in 2 places")) << "the wall's two tiles name its file, as the facet says: " << uses;
         omui::NodeId button{};
         headless.runtime().walk([&](omui::NodeId node, int) {
             if (headless.runtime().path(node).ends_with("assets.outline.badge.review")) button = node;

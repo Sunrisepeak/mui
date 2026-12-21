@@ -61,6 +61,10 @@ public:
     virtual void committed(std::string_view what, const Value& args) = 0;
     // Another behaviour of this canvas, by name (snap, for drag).
     [[nodiscard]] virtual class Behavior* behavior(std::string_view name) = 0;
+    // What a behaviour did with the input (`behavior` in the interaction recorder, under the input's cause:
+    // ui.timeline, ui.explain); `changed`: its state did (`Behavior::state`), so the canvas's node is stated again and
+    // the record is kept with the actions — else with the pointer's moves.
+    virtual void restated(std::string text, bool changed) { (void)text, (void)changed; }
 };
 
 class Behavior {
@@ -90,6 +94,10 @@ public:
     // The canvas lets it go (it goes, or its `behaviors` change): what it put
     // in the runtime — an image, a timer — goes too.
     virtual void unmounted(Host&) {}
+    // What it is doing, as the canvas's node states it (the vendor property
+    // `omui.behaviors`, by the behaviour's name): a statechart's active
+    // states; null for one with no states to tell.
+    [[nodiscard]] virtual Value state() const { return {}; }
 };
 
 // Makes a behaviour from what follows its name in `behaviors`

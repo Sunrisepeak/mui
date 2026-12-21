@@ -308,6 +308,8 @@ namespace omui {
     virtual void invalidate_paint(NodeId node) = 0;
     virtual void invalidate_layout(NodeId node) = 0;
     virtual void invalidate_semantics(NodeId node) = 0;
+    virtual void note_interaction(NodeId node, RecordLevel least, std::string_view kind, std::string text);
+    [[nodiscard]] virtual bool records(RecordLevel least) const;
     virtual void scrolled(NodeId node, Point to);
     virtual void request_frame() = 0;
     virtual void moving(NodeId);
@@ -1329,6 +1331,8 @@ namespace omui {
     void invalidate_paint(NodeId node) override;
     void invalidate_layout(NodeId node) override;
     void invalidate_semantics(NodeId node) override;
+    void note_interaction(NodeId node, RecordLevel least, std::string_view kind, std::string text) override;
+    [[nodiscard]] bool records(RecordLevel least) const override;
     void scrolled(NodeId node, Point to) override;
     void restyle(NodeId node) override;
     void recompose(NodeId node) override;

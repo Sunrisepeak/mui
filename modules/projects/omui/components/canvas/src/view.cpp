@@ -988,6 +988,12 @@ void Canvas::semantics(SemanticsContext&, spec::SemanticNode& n) const {
     // The camera flying or gliding, or nodes waiting for it to rest to go
     // live: not settled yet (an agent's wait for a still waits for this too).
     if (motion_ || glide_ || promote_timer_) n.states.set(State::animating);
+    // What its behaviours are doing (CV1.6): a statechart's active states, by the behaviour's name — read by an agent
+    // without the pixels, as a person sees a drag going on.
+    Value doing;
+    for (const auto& beh : behaviors_)
+        if (Value state = beh->state(); !state.is_null()) doing.set(beh->name(), std::move(state));
+    if (!doing.is_null()) n.properties.set("omui.behaviors", std::move(doing));
 }
 
 spec::SemanticNode Canvas::item(const world::Scene& s, NodeRef n, std::string_view path, Size vp, Rect b) const {

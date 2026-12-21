@@ -838,6 +838,8 @@ public:
     void invalidate_paint(NodeId node) override;
     void invalidate_layout(NodeId node) override;
     void invalidate_semantics(NodeId node) override;
+    void note_interaction(NodeId node, RecordLevel least, std::string_view kind, std::string text) override;
+    [[nodiscard]] bool records(RecordLevel least) const override;
     void scrolled(NodeId node, Point to) override;
     void restyle(NodeId node) override;
     void recompose(NodeId node) override;

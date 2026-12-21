@@ -8,6 +8,7 @@ import std;
 import omui.ui.canvas.kit;
 import omui.host.headless;
 import mrender.vector;
+import mlibs.hash;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
@@ -626,6 +627,63 @@ UTest cases{"ui.canvas.kit", [] {
         }();
     };
 
+    "declarative, the agent's face (CV1.6): its state read from the tree, what it did on the record, a drag replayed to the same scene"_test = [] {
+        expect(fatal(world::load_behaviors(group_drag, "group-drag.behavior.xdef.json").has_value()));
+        // One run: the gesture given as a person does, the recorder keeping everything (development).
+        const auto run = [](const std::optional<Value>& scenario, std::vector<std::string>& states, std::vector<std::string>& said) {
+            auto& sc = board("agent-face");
+            sc.add({.kind = "label", .x = -300, .y = -200, .width = 120, .height = 30, .key = "g1", .fill = Color::hex(0xfacc15)});
+            std::vector<std::string> chosen;
+            Headless h({.size = {800, 600}});
+            h.runtime().set_record_level(RecordLevel::full);
+            h.mount("main", column({.width = 800, .height = 600},
+                                   {canvas({.id = "board",
+                                            .behaviors = std::vector<std::string>{"select", "group-drag"},
+                                            .scene = "agent-face",
+                                            .on_selection_changed = [&](std::vector<std::string> keys) { chosen = std::move(keys); },
+                                            .width = 800,
+                                            .height = 600})}));
+            h.settle();
+            const auto doing = [&] {
+                const auto node = h.tree().node("main/board");
+                const Value* all = node ? node->properties.get("omui.behaviors") : nullptr;
+                const Value* mine = all ? all->get("group-drag") : nullptr;
+                return mine && mine->list() && !mine->list()->empty() ? std::string(mine->list()->front().as_string()) : std::string("?");
+            };
+            states.push_back(doing());
+            if (!scenario) {
+                h.step({press(screen(-250, -190))});
+                for (int i = 1; i <= 4; ++i) h.step({drag_to(screen(-250 + 10 * i, -190 + 7.5 * i))});
+                states.push_back(doing());  // mid-gesture: read without the pixels
+                h.step({release(screen(-210, -160))});
+            } else {
+                for (const Value& frame : *scenario->get("frames")->list()) {
+                    std::vector<InputEvent> events;
+                    if (const Value* list = frame.get("events"))
+                        for (const Value& one : *list->list())
+                            if (auto event = event_from_value(one)) events.push_back(*event);
+                    (void)h.step(std::move(events), seconds{frame.get("t")->as_double()});
+                }
+            }
+            h.settle();
+            states.push_back(doing());
+            for (const InteractionRecord& record : h.runtime().interactions())
+                if (record.kind == "behavior") said.push_back(record.text);
+            return std::pair{state_of(sc, chosen), h.runtime().input_scenario()};
+        };
+        std::vector<std::string> states, said, replayed_states, replayed_said;
+        const auto [scene, scenario] = run(std::nullopt, states, said);
+        expect(eq(states, std::vector<std::string>{"idle", "dragging", "idle"})) << "the state on the canvas's node, as it goes";
+        expect(fatal(said.size() >= 3u));
+        expect(said.front().starts_with("group-drag on pointer_down: idle → dragging (when hit != null && hit.kind == 'label')")) << said.front();
+        expect(said.front().contains("capture();") && said.front().contains("raise(hit.node);")) << "the operations it ran, entry included";
+        expect(said.back().contains("on pointer_up: dragging → idle") && said.back().contains("commit('group.left'")) << said.back();
+        // The same input timeline replayed in a fresh instance: the same scene to the byte, the same steps said.
+        const auto [again, unused] = run(scenario, replayed_states, replayed_said);
+        expect(eq(again, scene)) << "replayed, the scene is the same";
+        expect(eq(replayed_said, said)) << "and the behaviour did the same";
+    };
+
     "declarative: a condition the chart cannot read is refused at its line, with what to write instead (D-399)"_test = [] {
         const auto wrong = world::load_behaviors(R"json({"$format": "behavior@1", "behavior": {"wrong": {
   "on": "canvas", "initial": "idle",
@@ -649,6 +707,69 @@ UTest cases{"ui.canvas.kit", [] {
         expect(mentions(ps, 9, "not a field a condition reads")) << "the selection as a value";
         expect(mentions(ps, 10, "parallel without children")) << "a parallel state without regions";
         expect(!has(world::behaviors(), "wrong")) << "nothing registered";
+    };
+
+    "the built-ins' gestures drawn (CV1.7): every frame along select, drag, snap, resize, connect, a marquee and the minimap, pinned"_test = [] {
+        auto& sc = board("drawn");
+        Headless h({.size = {800, 600}});
+        h.mount("main", column({.width = 800, .height = 600},
+                               {canvas({.id = "board",
+                                        .behaviors = std::vector<std::string>{"select", "drag", "snap", "resize", "connect", "grid", "minimap"},
+                                        .scene = "drawn",
+                                        .width = 800,
+                                        .height = 600})}));
+        h.settle();
+        std::vector<std::uint64_t> frames;
+        const auto seen = [&] { frames.push_back(mlibs::hash::Fnv1a().bytes(h.pixels().bytes()).value()); };
+        const auto step = [&](PointerEvent event) {
+            h.step({event});
+            seen();
+        };
+        // A click chooses a; a drag moves it (snapping on the way), Esc on another drag puts b back.
+        step(press(screen(50, 40)));
+        step(release(screen(50, 40)));
+        step(press(screen(50, 40)));
+        for (int i = 1; i <= 4; ++i) step(drag_to(screen(50 + 14.25 * i, 40 + 8.25 * i)));
+        step(release(screen(107, 73)));
+        expect(sc.rect(*sc.find("a")).x == 57.0 && sc.rect(*sc.find("a")).y == 33.0) << "a dragged";
+        step(press(screen(250, 40)));
+        step(drag_to(screen(270, 60)));
+        h.key(Key::escape);
+        h.step();
+        seen();
+        step(release(screen(270, 60)));
+        expect(sc.rect(*sc.find("b")).x == 200.0) << "b put back by Esc";
+        // a again, resized by its bottom-right handle with ⇧ (proportions kept).
+        step(press(screen(107, 73)));
+        step(release(screen(107, 73)));
+        step(press(screen(157, 113), Modifier::shift));
+        step(drag_to(screen(190, 125), Modifier::shift));
+        step(drag_to(screen(210, 140), Modifier::shift));
+        step(release(screen(210, 140), Modifier::shift));
+        expect(sc.rect(*sc.find("a")).width > 140.0) << std::format("a resized: {}", sc.rect(*sc.find("a")).width);
+        // ⌥-drag from b to c: the preview over c, then the edge.
+        step(press(screen(250, 40), Modifier::alt));
+        step(drag_to(screen(-100, 120), Modifier::alt));
+        step(drag_to(screen(-220, 180), Modifier::alt));
+        step(release(screen(-220, 180), Modifier::alt));
+        expect(!sc.edges_of("b").empty()) << "b connected to c";
+        // A ⇧-marquee from the background over a and b.
+        step(press(screen(-120, -120), Modifier::shift));
+        step(drag_to(screen(60, -20), Modifier::shift));
+        step(drag_to(screen(220, 30), Modifier::shift));
+        step(release(screen(220, 30), Modifier::shift));
+        // The minimap: a press in it and a drag move the view.
+        step(press({684, 516}));
+        step(drag_to({700, 520}));
+        step(release({700, 520}));
+        h.settle();
+        seen();
+        mlibs::hash::Fnv1a digest;
+        for (const std::uint64_t one : frames) digest.u64(one);
+        const std::uint64_t all = digest.value();
+        std::println("    {} frames, digest {:016x}", frames.size(), all);
+        // Pinned before the built-ins became behaviour files: their rewrite draws every frame the same.
+        expect(eq(all, 0x250c3880b735b16full)) << std::format("pinned: {:016x}", all);
     };
 
     "conformance: every behaviour registered — canvas-kit's and a declarative one — passes the behaviour CTS"_test = [] {

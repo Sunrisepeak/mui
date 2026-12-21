@@ -721,6 +721,15 @@ public:
     std::string_view name() const override { return chart_->name; }
     int priority() const override { return chart_->priority; }
 
+    // Its active states, the innermost of each region, in document order (`omui.behaviors` on the canvas's node).
+    Value state() const override {
+        const sc::Chart& chart = chart_->chart;
+        Value::List active;
+        for (const sc::StateId at : chart.order())
+            if (at != sc::root && run_.active(at) && chart.kind(at) == sc::StateKind::atomic) active.emplace_back(chart.name(at));
+        return Value(std::move(active));
+    }
+
     Claim pointer(Host& h, const PointerInput& in) override {
         Env env{h};
         env.in = &in;
@@ -914,20 +923,42 @@ private:
         writes_.clear();
         for (const Read& read : chart_->reads) writes_.push_back({read.input, field(read, env)});
         const bool taken = run_.apply(writes_, chart_->events[static_cast<std::size_t>(e)]);
-        perform(env);
-        return taken;
+        if (!taken) return false;
+        // What it did, for the canvas's node and the interaction recorder: the transitions, then what they ran.
+        const bool changed = std::ranges::any_of(run_.effects(), [](const sc::Effect& effect) { return effect.kind != sc::Effect::Kind::transition; });
+        const bool said_kept = env.h.services().records(changed ? RecordLevel::actions : RecordLevel::full);
+        std::string said;
+        if (said_kept) {
+            // The transitions taken, then (as `perform` runs them) the operations, in the order they ran.
+            const sc::Chart& chart = chart_->chart;
+            said = std::format("{} on {}:", chart_->name, event_names[static_cast<std::size_t>(e)]);
+            for (const sc::Effect& effect : run_.effects()) {
+                if (effect.kind != sc::Effect::Kind::transition) continue;
+                const sc::Transition& transition = chart.transitions()[effect.index];
+                said += transition.internal ? std::format(" in {}", chart.name(transition.from)) : std::format(" {} → {}", chart.name(transition.from), chart.name(transition.to));
+                if (!transition.when.source().empty()) said += std::format(" (when {})", transition.when.source());
+            }
+            said += ";";
+        }
+        perform(env, said_kept ? &said : nullptr);
+        if (changed || said_kept) env.h.restated(std::move(said), changed);
+        return true;
     }
 
-    // The run's effects, each running its operations; a declared variable an operation set is written to the run
-    // after them (its eventless steps then taken), at most a few rounds.
-    void perform(Env& env) {
+    // The run's effects, each running its operations (each transition and operation said); a declared variable an
+    // operation set is written to the run after them (its eventless steps then taken), at most a few rounds.
+    void perform(Env& env, std::string* said) {
         for (int round = 0; round < 8; ++round) {
             for (const sc::Effect& effect : run_.effects()) {
+                const std::vector<Step>* steps = nullptr;
                 switch (effect.kind) {
-                    case sc::Effect::Kind::exit: run_all(env, chart_->exit[effect.index]); break;
-                    case sc::Effect::Kind::transition: run_all(env, chart_->steps[effect.index]); break;
-                    case sc::Effect::Kind::enter: run_all(env, chart_->entry[effect.index]); break;
+                    case sc::Effect::Kind::exit: steps = &chart_->exit[effect.index]; break;
+                    case sc::Effect::Kind::transition: steps = &chart_->steps[effect.index]; break;
+                    case sc::Effect::Kind::enter: steps = &chart_->entry[effect.index]; break;
                 }
+                if (said)
+                    for (const Step& step : *steps) *said += std::format(" {};", step.text);
+                run_all(env, *steps);
             }
             run_.clear_effects();
             if (var_writes_.empty()) return;

@@ -62,6 +62,10 @@ Value Runtime::input_scenario() const {
         .set("frames", Value(std::move(frames)));
 }
 
+void Runtime::note_interaction(NodeId node, RecordLevel least, std::string_view kind, std::string text) { impl_->record(least, kind, node, std::move(text)); }
+
+bool Runtime::records(RecordLevel least) const { return impl_->record_level >= least && impl_->record_level != RecordLevel::off && impl_->previews == 0; }
+
 std::vector<InteractionRecord> Runtime::interactions(std::uint64_t since) const {
     std::vector<InteractionRecord> out;
     for (const auto& r : impl_->recorded)

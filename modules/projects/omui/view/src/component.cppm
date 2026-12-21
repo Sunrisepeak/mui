@@ -370,6 +370,12 @@ public:
     virtual void invalidate_paint(NodeId node) = 0;
     virtual void invalidate_layout(NodeId node) = 0;
     virtual void invalidate_semantics(NodeId node) = 0;
+    // What the input being dispatched did inside a node, for the interaction recorder (D-148; ui.timeline,
+    // ui.explain): a record of `kind` under the event's cause, kept at `least` and above (a canvas behaviour's
+    // transition: `behavior`, at `actions`).
+    virtual void note_interaction(NodeId node, RecordLevel least, std::string_view kind, std::string text) { (void)node, (void)least, (void)kind, (void)text; }
+    // Whether a record at `least` is kept now (its text need not be made otherwise).
+    [[nodiscard]] virtual bool records(RecordLevel least) const { (void)least; return false; }
     // A view that scrolls moved to `to`: its `x` and `y` written back (their sources learn them) and its node is
     // new to readers — and nothing else is (what its offset moves is where things are: Runtime's
     // semantic_content_revision does not move for it).

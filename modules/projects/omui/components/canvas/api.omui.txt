@@ -58,6 +58,7 @@ namespace omui::world {
     virtual void select(std::vector<std::string> keys) = 0;
     virtual void committed(std::string_view what, const Value& args) = 0;
     [[nodiscard]] virtual class Behavior* behavior(std::string_view name) = 0;
+    virtual void restated(std::string text, bool changed);
   };
   class Behavior {
     virtual ~Behavior() = default;
@@ -71,6 +72,7 @@ namespace omui::world {
     virtual void describe(Host&, NodeRef, spec::SemanticNode&);
     [[nodiscard]] virtual std::optional<ActResult> act(Host&, NodeRef, std::string_view action, const Value& args);
     virtual void unmounted(Host&);
+    [[nodiscard]] virtual Value state() const;
   };
   using BehaviorFactory = std::function<std::unique_ptr<Behavior>(std::string_view args)>;
   void register_behavior(std::string name, BehaviorFactory make);

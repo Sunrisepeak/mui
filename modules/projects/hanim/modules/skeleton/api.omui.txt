@@ -491,6 +491,14 @@ namespace hanim::skeleton::flat {
   [[nodiscard]] std::vector<Draw> drawn(const Rig& rig, const Pose& pose, std::size_t skin = 0);
   [[nodiscard]] std::vector<Vec2> bent(const Rig& rig, const Pose& pose, const Mesh& mesh, std::span<const Vec2> deform = {…});
   [[nodiscard]] std::vector<Vec2> bent(const Pose& pose, std::span<const Vertex> vertices, std::span<const Vec2> deform = {…});
+  struct Brush {
+    std::uint32_t bone = 0;
+    Vec2 centre;
+    float radius = 10;
+    float strength = 0.5f;
+    bool erase = false;
+  };
+  [[nodiscard]] std::expected<std::vector<Vertex>, Error> painted(const Pose& pose, std::span<const Vertex> vertices, const Brush& brush);
   enum class Channel : std::uint8_t { translate, scale, shear, rotate };
   struct Key {
     float time = 0;

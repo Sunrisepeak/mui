@@ -448,6 +448,49 @@ std::vector<Vec2> bent(const Pose& pose, std::span<const Vertex> vertices, std::
     return out;
 }
 
+std::expected<std::vector<Vertex>, Error> painted(const Pose& pose, std::span<const Vertex> vertices, const Brush& brush) {
+    if (brush.bone >= pose.worlds().size()) return std::unexpected(Error{.text = std::format("the brush's bone {} is not one of the rig's {}", brush.bone, pose.worlds().size())});
+    if (!(brush.radius > 0)) return std::unexpected(Error{.text = "a brush's radius is above 0"});
+    if (!(brush.strength >= 0 && brush.strength <= 1)) return std::unexpected(Error{.text = "a brush's strength is within 0 … 1"});
+    // The bone's world inverted: where a world place is in its own space.
+    const Affine& world = pose.worlds()[brush.bone];
+    const double determinant = static_cast<double>(world.a) * world.d - static_cast<double>(world.b) * world.c;
+    if (std::abs(determinant) < 1e-12) return std::unexpected(Error{.text = "the brush's bone has no inverse in this pose (a scale of 0)"});
+    const auto local = [&](Vec2 point) {
+        const double x = point.x - world.x, y = point.y - world.y;
+        return Vec2{static_cast<float>((world.d * x - world.b * y) / determinant), static_cast<float>((-world.c * x + world.a * y) / determinant)};
+    };
+    const std::vector<Vec2> places = bent(pose, vertices);
+    std::vector<Vertex> out(vertices.begin(), vertices.end());
+    for (std::size_t index = 0; index < out.size(); ++index) {
+        const double dx = places[index].x - brush.centre.x, dy = places[index].y - brush.centre.y;
+        const double distance = std::sqrt(dx * dx + dy * dy);
+        if (distance >= brush.radius) continue;
+        const double amount = static_cast<double>(brush.strength) * (1 - distance / brush.radius);
+        std::vector<Influence>& influences = out[index].influences;
+        auto own = std::ranges::find(influences, brush.bone, &Influence::bone);
+        const double now = own == influences.end() ? 0 : own->weight;
+        const double others = 1 - now;
+        // The bone's new weight; the others share what is left in the proportions they had.
+        const double wanted = brush.erase ? now * (1 - amount) : now + (1 - now) * amount;
+        if (brush.erase && others <= 1e-9) continue;  // nothing else to take its weight: left as it is
+        const double scale = others > 1e-9 ? (1 - wanted) / others : 0;
+        for (Influence& influence : influences)
+            if (influence.bone != brush.bone) influence.weight = static_cast<float>(influence.weight * scale);
+        if (own == influences.end()) {
+            influences.push_back({.bone = brush.bone, .at = local(places[index]), .weight = static_cast<float>(wanted)});
+        } else {
+            own->weight = static_cast<float>(wanted);
+        }
+        std::erase_if(influences, [](const Influence& influence) { return influence.weight < 1e-4f; });
+        double sum = 0;
+        for (const Influence& influence : influences) sum += influence.weight;
+        if (sum > 0)
+            for (Influence& influence : influences) influence.weight = static_cast<float>(influence.weight / sum);
+    }
+    return out;
+}
+
 std::vector<Draw> drawn(const Rig& rig, const Pose& pose, std::size_t skin) {
     const Definition& definition = rig.definition();
     std::vector<Draw> out;

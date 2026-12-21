@@ -43,6 +43,14 @@ inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_rig_m
     {"node", "string", "its address (with `into`)", true},
     {"into", "string", "the node it goes into (with `node`)", true},
 }};
+inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_rig_paint{{
+    {"node", "string", "the mesh attachment's address, as `tree` gives it: <rig>/skins/<skin>/<index>", false},
+    {"bone", "string", "the bone painted", false},
+    {"at", "json", "the brush's middle, [x, y] in the world of the bind pose", false},
+    {"radius", "number", "the brush's radius (none: 10)", true},
+    {"strength", "number", "0 … 1 at the middle, falling to 0 at the edge (none: 0.5)", true},
+    {"erase", "boolean", "take the bone's weight away instead", true},
+}};
 inline constexpr std::array<std::string_view, 1> examples_rig_check{{
     "{\"op\":\"rig.check\",\"file\":\"arm.rig.xdef.json\"}",
 }};
@@ -62,15 +70,19 @@ inline constexpr std::array<std::string_view, 1> examples_rig_remove{{
 inline constexpr std::array<std::string_view, 1> examples_rig_move{{
     "{\"op\":\"rig.move\",\"node\":\"arm/slots/hand\",\"into\":\"arm/slots\",\"index\":2}",
 }};
+inline constexpr std::array<std::string_view, 1> examples_rig_paint{{
+    "{\"op\":\"rig.paint\",\"node\":\"arm/skins/default/3\",\"bone\":\"upper\",\"at\":[40,0],\"radius\":12,\"strength\":0.6}",
+}};
 
 // Check two-dimensional rigs, pose one at a moment of a clip (each bone's place and turn in the world, each slot's attachment and colour, how far each IK is from its target, what is drawn and what each mask cuts), draw it, and change one by a JSON pointer or a designed node's property: bones, slots, skins and their regions, meshes and masks, constraints, clips and their keys. Each operation is `hanim` by its name (`hanim rig.check --file F`), or a tool of `hanim mcp`: a line of record each, exit 0 done, 1 refused or failed with why and the ways out, 2 arguments that make no request. A pose is a function of the rig, the clip and the time: the same moment answers the same, asked in any order.
-inline constexpr std::array<meng::agent::control::CatalogEntry, 6> catalog{{
+inline constexpr std::array<meng::agent::control::CatalogEntry, 7> catalog{{
     {{"rig.check", openas::Effect::read, false}, "The rig (its bones as a tree, slots in draw order, skins and their attachments, constraints, clips and their durations, the pictures it names), or its problem at its JSON pointer, line and column", parameters_rig_check, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_rig_check},
     {{"rig.at", openas::Effect::read, false}, "The rig posed at a moment of a clip (or at setup): each bone's world place, turn and scale, each slot's attachment and colour, each IK's distance from its target, the items drawn in order with the masks that cut them", parameters_rig_at, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_rig_at},
     {{"rig.set", openas::Effect::reversible, false}, "Set one value of a rig — by `file` and a JSON `pointer`, or by a designed subject's `node` and its `property` — the text changed there alone, the whole rig read before it is written; null takes an optional member out", parameters_rig_set, "json", meng::agent::control::Cost::bounded, "rig.set with the answer's `before`", false, false, false, examples_rig_set},
     {{"rig.insert", openas::Effect::reversible, false}, "Insert a bone, a slot, a skin, an attachment, a constraint, a clip, a track or a key: a value into an array — by `file` and the array's `pointer`, or into a designed subject's `node` (a section such as `<r>/bones`, a skin, a clip or a track) — at `index` or at its end", parameters_rig_insert, "json", meng::agent::control::Cost::bounded, "rig.remove of the answer's `pointer`", false, false, false, examples_rig_insert},
     {{"rig.remove", openas::Effect::reversible, false}, "Take out a bone, a slot, a skin, an attachment, a constraint, a clip, a track, a key or an optional member — by `file` and `pointer`, or by a designed subject's `node`; refused when what is left does not read (a slot still on the bone)", parameters_rig_remove, "json", meng::agent::control::Cost::bounded, "rig.insert of the answer's `before` at its `pointer`", false, false, false, examples_rig_remove},
     {{"rig.move", openas::Effect::reversible, false}, "Move a slot (its place is its draw order), a bone (after its parent), an attachment, a constraint (its order among equals), a clip, a track or a key: by `node` into the node `into` at `index`, or by `file` and `pointer` into the array `to` at `index`", parameters_rig_move, "json", meng::agent::control::Cost::bounded, "rig.move back to where it was", false, false, false, examples_rig_move},
+    {{"rig.paint", openas::Effect::reversible, false}, "Paint a bone's weight on a mesh attachment's vertices, a brush at the bind pose (the setup without its IK): within `radius` of `at`, `strength` × the falloff more of `bone` (`erase`: less), the other bones keeping the sum 1; one write of the mesh's vertices", parameters_rig_paint, "json", meng::agent::control::Cost::bounded, "rig.set of the vertices before (the answer's `before`)", false, false, false, examples_rig_paint},
 }};
 
 inline constexpr std::array<std::string_view, 3> steps_pose_a_rig{{
@@ -97,7 +109,7 @@ inline constexpr meng::agent::control::Guide guide{"Check two-dimensional rigs, 
 // The listing (rig.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace hanim::rig::tool::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8919\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "10203\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "rig",
@@ -120,7 +132,10 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8919\0" "" R"lis
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path: a <name>.rig.xdef.json (with `pointer`)"}, "pointer": {"type": "string", "description": "its JSON pointer (with `file`)"}, "node": {"type": "string", "description": "its address, as `tree` gives it"}}, "required": []}},
     {"name": "rig.move", "description": "Move a slot (its place is its draw order), a bone (after its parent), an attachment, a constraint (its order among equals), a clip, a track or a key: by `node` into the node `into` at `index`, or by `file` and `pointer` into the array `to` at `index`", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "rig.move back to where it was", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"rig.move","node":"arm/slots/hand","into":"arm/slots","index":2}],
-     "inputSchema": {"type": "object", "properties": {"index": {"type": "integer", "description": "before which element of where it goes (as that array is before the move)"}, "file": {"type": "string", "description": "a file or directory path: a <name>.rig.xdef.json (with `pointer` and `to`)"}, "pointer": {"type": "string", "description": "its JSON pointer (with `file`)"}, "to": {"type": "string", "description": "the array's JSON pointer (with `file`)"}, "node": {"type": "string", "description": "its address (with `into`)"}, "into": {"type": "string", "description": "the node it goes into (with `node`)"}}, "required": ["index"]}}
+     "inputSchema": {"type": "object", "properties": {"index": {"type": "integer", "description": "before which element of where it goes (as that array is before the move)"}, "file": {"type": "string", "description": "a file or directory path: a <name>.rig.xdef.json (with `pointer` and `to`)"}, "pointer": {"type": "string", "description": "its JSON pointer (with `file`)"}, "to": {"type": "string", "description": "the array's JSON pointer (with `file`)"}, "node": {"type": "string", "description": "its address (with `into`)"}, "into": {"type": "string", "description": "the node it goes into (with `node`)"}}, "required": ["index"]}},
+    {"name": "rig.paint", "description": "Paint a bone's weight on a mesh attachment's vertices, a brush at the bind pose (the setup without its IK): within `radius` of `at`, `strength` × the falloff more of `bone` (`erase`: less), the other bones keeping the sum 1; one write of the mesh's vertices", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "rig.set of the vertices before (the answer's `before`)", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"rig.paint","node":"arm/skins/default/3","bone":"upper","at":[40,0],"radius":12,"strength":0.6}],
+     "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "the mesh attachment's address, as `tree` gives it: <rig>/skins/<skin>/<index>"}, "bone": {"type": "string", "description": "the bone painted"}, "at": {"description": "the brush's middle, [x, y] in the world of the bind pose"}, "radius": {"type": "number", "description": "the brush's radius (none: 10)"}, "strength": {"type": "number", "description": "0 … 1 at the middle, falling to 0 at the edge (none: 0.5)"}, "erase": {"type": "string", "description": "a boolean (its id): take the bone's weight away instead"}}, "required": ["node", "bone", "at"]}}
   ],
   "tiers": [],
   "tasks": [
@@ -143,5 +158,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8919\0" "" R"lis
 }  // namespace hanim::rig::tool::carried
 
 export namespace hanim::rig::tool {
-inline constexpr std::string_view listing{carried::listing + 22, 8919};
+inline constexpr std::string_view listing{carried::listing + 23, 10203};
 }  // namespace hanim::rig::tool

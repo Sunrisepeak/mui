@@ -259,6 +259,22 @@ struct Draw {
 // The same for weighted vertices alone (a mask's outline).
 [[nodiscard]] std::vector<Vec2> bent(const Pose& pose, std::span<const Vertex> vertices, std::span<const Vec2> deform = {});
 
+// A brush of one bone's weight on weighted vertices (the plan's DS5): each vertex within `radius` of `centre` (in the
+// world of the pose given, the setup pose for painting) takes `strength` × (1 − distance / radius) more of `bone`, its
+// other influences scaled down to keep the sum 1 — or, `erase`, that much less of `bone`, the others scaled up. A new
+// influence's place is the vertex's world place in the bone's own space, so the vertex stays where it is in that pose;
+// an influence left below 1/10000 is taken out. Vertices outside the brush are unchanged.
+struct Brush {
+    std::uint32_t bone = 0;
+    Vec2          centre;
+    float         radius = 10;
+    float         strength = 0.5f;
+    bool          erase = false;
+};
+// The vertices painted. Error: the bone is not one of the pose's, its world does not invert, the radius is not above
+// 0, or the strength is not within 0 … 1.
+[[nodiscard]] std::expected<std::vector<Vertex>, Error> painted(const Pose& pose, std::span<const Vertex> vertices, const Brush& brush);
+
 // ---- Clips ----
 
 enum class Channel : std::uint8_t { translate, scale, shear, rotate };

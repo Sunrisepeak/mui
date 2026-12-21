@@ -9,6 +9,17 @@ namespace hanim::studio::edit {
 
 namespace {
 
+// What a set replaced or a remove took out, by file and pointer, as its text was: the bytes an equal value is written
+// back with there, so an undo restores the text (its line breaks and spacing), not a value written anew.
+std::map<std::string, std::string>& replaced() {
+    static std::map<std::string, std::string> kept;
+    return kept;
+}
+std::mutex& replaced_mutex() {
+    static std::mutex guard;
+    return guard;
+}
+
 namespace os = mcpplibs::os;
 namespace agent = meng::agent;
 
@@ -87,7 +98,18 @@ void change(const JsonSubject& subject, std::string_view operation, const agent:
     if (verb == "set") {
         const auto value = request["value"];
         if (!value) return refuse(std::format("`{}` needs `value` (null: an optional member taken out)", operation));
-        changed = edit::set(current, pointer, value.dump());
+        // A value equal to one this place had before is written as its text was (its line breaks and spacing): an
+        // undo gives the file back its bytes, not a re-written value.
+        const std::string key = std::format("{}#{}", mcpplibs::os::fs::generic_utf8(path), pointer);
+        std::string written = value.dump();
+        {
+            std::scoped_lock lock(replaced_mutex());
+            if (const auto kept = replaced().find(key); kept != replaced().end())
+                if (auto old = mlibs::json::Document::parse(kept->second, "kept"); old && old->root().dump() == written) written = kept->second;
+            if (replaced().size() > 4096) replaced().clear();
+            replaced()[key] = before;
+        }
+        changed = edit::set(current, pointer, written);
         said = std::format(R"({{"file":{},"pointer":{},"before":{},"value":{}}})", agent::json_text(file), agent::json_text(pointer), before, value.dump());
     } else if (verb == "insert") {
         const auto value = request["value"];
@@ -96,9 +118,22 @@ void change(const JsonSubject& subject, std::string_view operation, const agent:
         const std::size_t length =
             array ? mlibs::json::Document::parse(*array, "array").transform([](const mlibs::json::Document& one) { return one.root().size(); }).value_or(0) : 0;
         const auto index = static_cast<std::size_t>(std::clamp<std::int64_t>(request["index"].integer().value_or(static_cast<std::int64_t>(length)), 0, static_cast<std::int64_t>(length)));
-        changed = edit::insert(current, pointer, index, value.dump());
+        // An element equal to the one taken out of this place is put back as its text was (an undo's insert).
+        std::string written = value.dump();
+        {
+            std::scoped_lock lock(replaced_mutex());
+            const auto kept = replaced().find(std::format("{}#{}/{}", mcpplibs::os::fs::generic_utf8(path), pointer, index));
+            if (kept != replaced().end())
+                if (auto old = mlibs::json::Document::parse(kept->second, "kept"); old && old->root().dump() == written) written = kept->second;
+        }
+        changed = edit::insert(current, pointer, index, written);
         said = std::format(R"({{"file":{},"pointer":{},"value":{}}})", agent::json_text(file), agent::json_text(std::format("{}/{}", pointer, index)), value.dump());
     } else if (verb == "remove") {
+        {
+            std::scoped_lock lock(replaced_mutex());
+            if (replaced().size() > 4096) replaced().clear();
+            replaced()[std::format("{}#{}", mcpplibs::os::fs::generic_utf8(path), pointer)] = before;
+        }
         changed = edit::remove(current, pointer);
         said = std::format(R"({{"file":{},"pointer":{},"before":{}}})", agent::json_text(file), agent::json_text(pointer), before);
     } else if (verb == "move") {

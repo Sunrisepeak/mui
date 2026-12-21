@@ -6,6 +6,7 @@
 import std;
 import mcpplibs.mtest;
 import mlibs.json;
+import mcpplibs.os;
 import openas;
 import hanim.rig.tool;
 import meng.agent.cts;
@@ -146,5 +147,33 @@ UTest cases{"hanim.rig.tool", [] {
         const Answered picture = ask(person, R"({"op":"preview","subject":"rig","at":"arm/clips/wave","time":0.5,"scale":2})");
         expect(fatal(picture.data.has_value())) << picture.error;
         expect(picture["width"].integer().value_or(0) > 200 && picture["height"].integer().value_or(0) > 150) << picture.data->root().dump().substr(0, 200);
+    };
+
+    // The plan's DS5 (2): a bone's weight painted on the hand's mesh at setup, one write, the vertices left where they
+    // were in that pose; erased; each undone to the bytes.
+    "a bone's weight painted on a mesh at setup: one write, the vertex still where it was; erased; undone to the bytes"_test = [] {
+        const auto directory = fresh("paint");
+        const auto file = directory / "arm.rig.xdef.json";
+        hanim::rig::tool::Rigs rigs(directory);
+        auto book = std::make_shared<agent::Changes>();
+        agent::SubjectSession person({&rigs}, {.actor = {openas::Kind::person, "you", {}}, .changes = book});
+        const std::string before = read(file);
+        // The hand's far end (76, ±6) takes 0.4 of the upper arm at the brush's 6 from its middle.
+        const Answered painted = ask(person, R"({"op":"rig.paint","node":"arm/skins/default/3","bone":"upper","at":[76,0],"radius":10,"strength":1})");
+        expect(painted.error.empty()) << painted.error;
+        const std::string now = read(file);
+        expect(now.contains(R"({"bone":"upper","at":[76,6],"weight":0.4})") && now.contains(R"({"bone":"lower","at":[36,6],"weight":0.6})")) << now;
+        expect(now.contains(R"({"bone":"lower","at":[0,6],"weight":0.5})")) << "outside the brush: as it was";
+        const Answered posed = ask(person, std::format(R"({{"op":"rig.at","file":{}}})", agent::json_text(mcpplibs::os::fs::utf8(file))));
+        expect(fatal(posed.data.has_value())) << posed.error;
+        expect(ask(person, R"({"op":"undo"})").error.empty());
+        expect(read(file) == before) << "undone to the very bytes";
+        // Erased: the upper arm's half at (40, 6) loses a quarter of it.
+        expect(ask(person, R"({"op":"rig.paint","node":"arm/skins/default/3","bone":"upper","at":[40,0],"radius":8,"strength":1,"erase":true})").error.empty());
+        expect(read(file).contains(R"({"bone":"upper","at":[40,6],"weight":0.375})")) << read(file);
+        expect(ask(person, R"({"op":"undo"})").error.empty() && read(file) == before);
+        // A region is not painted; a bone that is not there is said so.
+        expect(ask(person, R"({"op":"rig.paint","node":"arm/skins/default/2","bone":"upper","at":[40,0]})").error.contains("no mesh"));
+        expect(ask(person, R"({"op":"rig.paint","node":"arm/skins/default/3","bone":"thumb","at":[40,0]})").error.contains("no bone `thumb`"));
     };
 }};

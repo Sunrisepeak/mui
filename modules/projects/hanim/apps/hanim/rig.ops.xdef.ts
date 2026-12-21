@@ -103,6 +103,24 @@ export default defineOps({
       examples: [{ op: "rig.move", node: "arm/slots/hand", into: "arm/slots", index: 2 }],
       keywords: "reorder draw order",
     },
+    {
+      name: "rig.paint",
+      effect: "reversible",
+      summary: "Paint a bone's weight on a mesh attachment's vertices, a brush at the bind pose (the setup without its IK): within `radius` of `at`, `strength` × the falloff more of `bone` (`erase`: less), the other bones keeping the sum 1; one write of the mesh's vertices",
+      params: [
+        { name: "node", type: "string", doc: "the mesh attachment's address, as `tree` gives it: <rig>/skins/<skin>/<index>" },
+        { name: "bone", type: "string", doc: "the bone painted" },
+        { name: "at", type: "json", doc: "the brush's middle, [x, y] in the world of the bind pose" },
+        { name: "radius", type: "number", doc: "the brush's radius (none: 10)", optional: true },
+        { name: "strength", type: "number", doc: "0 … 1 at the middle, falling to 0 at the edge (none: 0.5)", optional: true },
+        { name: "erase", type: "boolean", doc: "take the bone's weight away instead", optional: true },
+      ],
+      result: "json",
+      cost: "bounded",
+      undo: "rig.set of the vertices before (the answer's `before`)",
+      examples: [{ op: "rig.paint", node: "arm/skins/default/3", bone: "upper", at: [40, 0], radius: 12, strength: 0.6 }],
+      keywords: "weights skinning brush influence bind",
+    },
   ],
   tasks: [
     {

@@ -337,6 +337,78 @@ void grow(Frame& frame, bool& any, std::span<const flat::Draw> items, const flat
 
 // ── the subject ──
 
+// `rig.paint`: a bone's weight brushed on a mesh attachment's vertices at the setup pose (flat::painted), written as one
+// `rig.set` of the mesh's vertices, so it is one change of the rig's history and its undo the vertices before.
+namespace {
+void paint(const std::filesystem::path& directory_, const edit::JsonSubject& rigs, const Request& request, Answer& answer) {
+    const auto node = request["node"].text();
+    const auto bone_name = request["bone"].text();
+    const auto at = request["at"].items();
+    if (!node || !bone_name || at.size() != 2 || !at[0].number() || !at[1].number())
+        return wrong(answer, "`rig.paint` names the mesh attachment (`node`, as `tree` gives it), the `bone` and where the brush is (`at`: [x, y] in the world at setup)");
+    if (directory_.empty()) return wrong(answer, "`rig.paint` paints a designed subject's attachment: serve a directory of rigs");
+    const Address split_address = split(*node);
+    const std::string file = split_address.stem + std::string(suffix);
+    auto text = os::fs::read(directory_ / os::fs::from_utf8(file));
+    if (!text) return answer.fail(openas::error_code::not_found, std::format("no rig `{}` here (ask `tree`)", split_address.stem));
+    auto parsed = mlibs::json::Document::parse(*text, file);
+    if (!parsed) return answer.fail(openas::error_code::failed, parsed.error().text());
+    const auto located = locate(parsed->root(), split_address.stem, split_address.inside);
+    if (!located) return answer.fail(openas::error_code::not_found, located.error());
+    if (located->kind != "attachment") return wrong(answer, std::format("`{}` is no attachment: paint a skin's mesh (`<rig>/skins/<skin>/<index>`)", *node));
+    // Which skin and attachment the pointer names: /rig/skins/S/attachments/A.
+    std::size_t skin = 0, entry = 0;
+    if (std::sscanf(located->pointer.c_str(), "/rig/skins/%zu/attachments/%zu", &skin, &entry) != 2) return wrong(answer, "the attachment's place could not be read");
+    auto document = skeleton::rig::read(*text, file);
+    if (!document) return answer.fail(openas::error_code::failed, document.error().text());
+    const flat::Definition& definition = document->rig.definition();
+    if (skin >= definition.skins.size() || entry >= definition.skins[skin].entries.size()) return answer.fail(openas::error_code::not_found, "the attachment is not in the rig as read");
+    const auto* mesh = std::get_if<flat::Mesh>(&definition.skins[skin].entries[entry].attachment);
+    if (!mesh) return wrong(answer, std::format("`{}` is no mesh: weights are a mesh's", *node));
+    const auto bone = document->rig.bone(*bone_name);
+    if (!bone) return wrong(answer, std::format("the rig has no bone `{}`", *bone_name));
+    // The bind pose: the setup without its IK, where a mesh's vertices are bound.
+    flat::Pose pose(document->rig);
+    for (float& mix : pose.ik_mix()) mix = 0;
+    pose.update(document->rig);
+    const flat::Brush brush{.bone = *bone,
+                            .centre = {static_cast<float>(*at[0].number()), static_cast<float>(*at[1].number())},
+                            .radius = static_cast<float>(request["radius"].number().value_or(10)),
+                            .strength = static_cast<float>(request["strength"].number().value_or(0.5)),
+                            .erase = request["erase"].boolean().value_or(false)};
+    auto vertices = flat::painted(pose, mesh->vertices, brush);
+    if (!vertices) return wrong(answer, vertices.error().text);
+    // The vertices as the rig writes them: one bone, its place; several, each with its weight.
+    const auto number = [](float value) {
+        const std::string out = std::format("{}", value);
+        return out == "-0" ? std::string("0") : out;
+    };
+    const auto influence = [&](const flat::Influence& one, bool weighted) {
+        return std::format(R"({{"bone":{},"at":[{},{}]{}}})", agent::json_text(definition.bones[one.bone].name), number(one.at.x), number(one.at.y),
+                           weighted ? std::format(R"(,"weight":{})", number(one.weight)) : std::string());
+    };
+    std::string value = "[";
+    for (std::size_t index = 0; index < vertices->size(); ++index) {
+        const auto& influences = (*vertices)[index].influences;
+        std::string one;
+        if (influences.size() == 1) {
+            one = influence(influences.front(), false);
+        } else {
+            one = "[";
+            for (std::size_t inner = 0; inner < influences.size(); ++inner) one += (inner ? "," : "") + influence(influences[inner], true);
+            one += "]";
+        }
+        value += (index ? "," : "") + one;
+    }
+    value += "]";
+    auto written = agent::parse_request(std::format(R"({{"op":"rig.set","file":{},"pointer":{},"value":{}}})", agent::json_text(file),
+                                                    agent::json_text(located->pointer + "/mesh/vertices"), value));
+    if (!written) return answer.fail(openas::error_code::failed, written.error());
+    written->actor = request.actor;
+    edit::change(rigs, "rig.set", *written, answer);
+}
+}  // namespace
+
 std::filesystem::path Rigs::file_of(std::string_view given) const {
     std::filesystem::path file = os::fs::from_utf8(given);
     if (!directory_.empty() && file.is_relative()) file = directory_ / file;
@@ -344,7 +416,7 @@ std::filesystem::path Rigs::file_of(std::string_view given) const {
 }
 
 void Rigs::operate(std::string_view operation, const Request& request, Answer& answer) {
-    if (operation == "rig.set" || operation == "rig.insert" || operation == "rig.remove" || operation == "rig.move") {
+    if (operation == "rig.set" || operation == "rig.insert" || operation == "rig.remove" || operation == "rig.move" || operation == "rig.paint") {
         const edit::JsonSubject rigs{
             .name = "rig",
             .suffix = suffix,
@@ -358,6 +430,7 @@ void Rigs::operate(std::string_view operation, const Request& request, Answer& a
                 if (auto checked = skeleton::rig::read(text, file); !checked) return checked.error().text();
                 return std::nullopt;
             }};
+        if (operation == "rig.paint") return paint(directory_, rigs, request, answer);
         return edit::change(rigs, operation, request, answer);
     }
     const auto file = request["file"].text();

@@ -50,9 +50,8 @@ gif = { sources = ["src/gif/*.cppm", "src/gif/*.cpp", "src/gif/native/*.cpp"] }
 [feature-deps.ktx2]
 mcpplibs.mwrap.basis_universal = "2.50.1"
 
-# The collection at its pull request's head until the wrap is released (mcpplibs/mwrap#58).
 [feature-deps.gif]
-mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap.git", rev = "8c220107d8e18b44422c8854e3308b01e9b9c249", features = ["giflib"] }
+mcpplibs.mwrap = { version = "2026.12.21.2", features = ["giflib"] }
 
 [test]
 features = ["ktx2", "gif"]

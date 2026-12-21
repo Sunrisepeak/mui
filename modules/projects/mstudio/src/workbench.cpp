@@ -8,6 +8,7 @@ import meng.agent.control;
 import mlibs.json;
 import mlibs.hash;
 import mlibs.log;
+import mcpplibs.os;
 
 namespace mstudio {
 
@@ -545,6 +546,48 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         answer.data(std::format(R"({{"x":{},"y":{},"zoom":{},"undo":{}}})", canvas.x, canvas.y, canvas.zoom, undo));
         answer.result();
         return impl.changed(operation);
+    }
+    // The book of facts (the plan 2026-12-21's CO3): verified as its chain says, a copy checked against a head kept.
+    if (operation == "workbench.facts.verify" || operation == "workbench.facts.export") {
+        const auto& book = impl.governance.facts;
+        const auto head_json = [](const mlibs::hash::Head& head) { return std::format(R"({{"count":{},"hash":"{}"}})", head.count, mlibs::hash::hex(head.hash)); };
+        if (operation == "workbench.facts.export") {
+            if (!book) return answer.fail(openas::error_code::not_found, "this workbench keeps no book of facts (its host gave it none)", openas::exit_code::failed);
+            std::filesystem::path file = mcpplibs::os::fs::from_utf8(request["file"].text().value_or(""));
+            if (file.empty()) {
+                if (book->file().empty()) return wrong("this book is kept for the run: name the `file` it goes to");
+                file = book->file().parent_path() / std::format("facts.{}.jsonl", book->head().count);
+            }
+            const auto copied = book->copy_to(file);
+            if (!copied) return answer.fail(openas::error_code::failed, copied.error(), openas::exit_code::failed);
+            answer.data(std::format(R"({{"file":{},"head":{}}})", json_text(mcpplibs::os::fs::utf8(file)), head_json(*copied)));
+            return answer.result();
+        }
+        std::optional<mlibs::hash::Head> kept;
+        if (const auto head = request["head"]; head && !head.is_null()) {
+            const auto count = head["count"].integer();
+            const auto hash = mlibs::hash::digest_of_hex(head["hash"].text().value_or(""));
+            if (!count || *count < 0 || !hash) return wrong(R"(`head` is a head as export answers it: {"count": 12, "hash": "<64 hex>"})");
+            kept = mlibs::hash::Head{.count = static_cast<std::uint64_t>(*count), .hash = *hash};
+        }
+        const std::string named = request["file"].text().value_or("");
+        std::expected<meng::agent::Facts::Verified, mlibs::hash::Break> verified;
+        if (!named.empty()) {
+            const std::filesystem::path file = mcpplibs::os::fs::from_utf8(named);
+            if (!std::filesystem::is_regular_file(file)) return answer.fail(openas::error_code::not_found, std::format("no book at {}", named), openas::exit_code::failed);
+            verified = meng::agent::verify_book(file, kept);
+        } else {
+            if (!book) return answer.fail(openas::error_code::not_found, "this workbench keeps no book of facts (its host gave it none)", openas::exit_code::failed);
+            if (kept && book->file().empty()) return wrong("a head is checked against a book in a file: export this one and name it");
+            verified = kept ? meng::agent::verify_book(book->file(), kept) : book->verify();
+        }
+        if (!verified) {
+            answer.data(std::format(R"({{"verified":false,"fault":"{}","index":{},"text":{}}})", mlibs::hash::fault_name(verified.error().fault), verified.error().index,
+                                    json_text(verified.error().text())));
+            return answer.result(openas::exit_code::failed);
+        }
+        answer.data(std::format(R"({{"verified":true,"head":{},"unlinked":{}}})", head_json(verified->head), verified->unlinked));
+        return answer.result();
     }
     if (operation == "workbench.roles" || operation == "workbench.role.define" || operation == "workbench.role.remove" || operation == "workbench.role.set") {
         const Governance& rule = impl.governance;

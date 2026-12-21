@@ -414,6 +414,44 @@ UTest cases{"agent.subject", [] {
         expect(read_back.has_value() && read_back->unlinked == 4u && upgraded->head() == book->head()) << "the same entries, the same chain";
     };
 
+    "a book copied is checked without its writer: in a file or for the run, the copy against the head kept (CO3)"_test = [] {
+        const auto dir = std::filesystem::temp_directory_path() / std::format("meng-agent-copy-{}", std::random_device{}());
+        std::filesystem::remove_all(dir);
+        Counter counter;
+        // A book kept for the run: each kept fact at its link, in the order recorded — a number taken first and
+        // recorded later comes where it was recorded.
+        auto run = std::make_shared<agent::Facts>(8);
+        const std::uint64_t early = run->reserve();
+        (void)run->record({.subject = "counter", .operation = "counter.add", .outcome = "done"});
+        (void)run->record({.id = early, .subject = "counter", .operation = "counter.set", .outcome = "done"});
+        const auto copied = run->copy_to(dir / "run.jsonl");
+        expect(copied.has_value() && *copied == run->head()) << (copied ? std::string() : copied.error());
+        expect(agent::verify_book(dir / "run.jsonl", run->head()).has_value()) << "the copy is the chain the book holds";
+        // Past its capacity it holds its latest alone: said, not copied in part.
+        for (int count = 0; count < 8; ++count) (void)run->record({.subject = "counter", .operation = "counter.add", .outcome = "done"});
+        const auto partial = run->copy_to(dir / "partial.jsonl");
+        expect(!partial.has_value() && partial.error().contains("latest 8 of 10")) << (partial ? std::string() : partial.error());
+        // A book in a file: the file as it is; a line of the copy changed is found against the head its reader kept.
+        const auto file = dir / "facts.jsonl";
+        auto kept = agent::Facts::kept_in(file);
+        agent::SubjectSession session({&counter}, {.facts = kept});
+        (void)ask(session, R"({"op":"counter.add","by":2})");
+        (void)ask(session, R"({"op":"counter.add","by":3})");
+        const mlibs::hash::Head held = kept->head();
+        expect(kept->copy_to(dir / "copy.jsonl").has_value() && agent::verify_book(dir / "copy.jsonl", held).has_value());
+        expect(!kept->copy_to(file).has_value()) << "the book itself is no copy";
+        std::string text;
+        {
+            std::ifstream in(dir / "copy.jsonl", std::ios::binary);
+            text.assign(std::istreambuf_iterator<char>(in), {});
+        }
+        text.replace(text.find("\"by\":3"), 6, "\"by\":7");
+        std::ofstream(dir / "copy.jsonl", std::ios::binary | std::ios::trunc) << text;
+        const auto changed = agent::verify_book(dir / "copy.jsonl", held);
+        expect(!changed.has_value() && changed.error().index == 1u);
+        std::filesystem::remove_all(dir);
+    };
+
     "a request takes a value from the answer before it: {\"$last\": pointer}, put in before it is decided (D-186)"_test = [] {
         Counter counter;
         agent::SubjectSession session({&counter});

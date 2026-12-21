@@ -568,6 +568,14 @@ void Studio::refresh(std::string_view operation) {
             if (const std::size_t waiting = rule.approvals->list({}, true).size(); waiting > 0) said += std::format(" · {} waiting for you", waiting);
         policy.set(said);
         remarks.set(rule.annotations ? rule.annotations->revision() : 0);
+        {
+            std::string given;
+            if (rule.access)
+                for (const auto& one : rule.access->given()) given += std::format("{}:{};", one.number, one.ran);
+            if (rule.approvals)
+                for (const auto& one : rule.approvals->list({}, false)) given += std::format("a{}:{};", one.id, static_cast<int>(one.state));
+            grants.set(given.empty() ? 0 : mlibs::hash::fnv1a(given));
+        }
         // Who else is where: the others' selections, then the claims held (each with what for).
         const mlibs::trace::Span others("studio.refresh.presence", "mstudio.editors");
         const std::string me = openas::short_form(impl_->person);

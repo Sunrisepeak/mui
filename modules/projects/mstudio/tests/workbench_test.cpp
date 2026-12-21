@@ -313,6 +313,52 @@ static UTest cases{"mstudio.workbench", [] {
         expect(bench.ask(R"({"op":"workbench.role.set","participant":"agent:helper","role":""})").done && !roles->of({openas::Kind::agent, "helper", {}}));
         expect(bench.ask(R"({"op":"workbench.role.remove","name":"reviewer"})").done && roles->defined.empty());
     };
+    test("the book of facts (CO3): verified as its chain says, exported with its head, a copy changed or cut found against the head kept") = [] {
+        const auto dir = std::filesystem::temp_directory_path() / std::format("mstudio-facts-{}", std::random_device{}());
+        std::filesystem::remove_all(dir);
+        Desk bench;
+        expect(!bench.ask(R"({"op":"workbench.facts.verify"})").done) << "no book until the host gives one";
+        mstudio::Governance rule{.access = std::make_shared<meng::agent::control::Access>(meng::agent::control::policy_of(meng::agent::control::Level::edit, {})),
+                                 .levels = std::make_shared<meng::agent::control::Levels>(),
+                                 .facts = agent::Facts::kept_in(dir / "facts.jsonl")};
+        bench.workbench->govern(rule);
+        agent::SubjectSession helper({bench.workbench.get()}, {.actor = {openas::Kind::agent, "helper", {}}, .facts = rule.facts});
+        for (const std::string_view line : {R"({"op":"workbench.view.set","area":"outline"})", R"({"op":"workbench.selection.set","addresses":["doc/a"]})",
+                                            R"({"op":"workbench.view.set","area":"preview"})"})
+            helper.request(line, [](std::string_view) {});
+        const auto intact = bench.ask(R"({"op":"workbench.facts.verify"})");
+        expect(intact.done && intact.data.contains(R"("verified":true,"head":{"count":3,)")) << intact.data << intact.error;
+        // Exported beside the book under its count, with the head a reader keeps; the copy checked against it.
+        const auto exported = bench.ask(R"({"op":"workbench.facts.export"})");
+        expect(fatal(exported.done)) << exported.error;
+        const auto answer = *mlibs::json::Document::parse(exported.data, "answer");
+        const std::string file(answer.root()["file"].text().value_or("")), head = answer.root()["head"].dump();
+        expect(file.ends_with("facts.3.jsonl") && std::filesystem::exists(file)) << file;
+        const std::string check = std::format(R"({{"op":"workbench.facts.verify","file":{},"head":{}}})", mlibs::json::quote(file), head);
+        expect(bench.ask(check).done);
+        // A line of the copy changed: found at its place; the copy cut short: found against the head kept.
+        std::vector<std::string> lines;
+        {
+            std::ifstream in(file, std::ios::binary);
+            for (std::string line; std::getline(in, line);) lines.push_back(line);
+        }
+        const auto write = [&](std::vector<std::string> some) {
+            std::ofstream out(file, std::ios::binary | std::ios::trunc);
+            for (const std::string& line : some) out << line << '\n';
+        };
+        auto altered = lines;
+        altered[1].replace(altered[1].find("doc/a"), 5, "doc/b");
+        write(altered);
+        const auto found = bench.ask(check);
+        expect(!found.done && found.data.contains(R"("verified":false,"fault":"altered","index":1)")) << found.data;
+        write({lines[0], lines[1]});
+        expect(bench.ask(check).data.contains(R"("fault":"truncated")"));
+        expect(bench.ask(std::format(R"({{"op":"workbench.facts.verify","file":{}}})", mlibs::json::quote(file))).done) << "without the head, two lines linked right are a book";
+        // A head as export answers it, or refused; the book itself is no copy.
+        expect(!bench.ask(R"({"op":"workbench.facts.verify","head":{"count":1,"hash":"00"}})").done);
+        expect(!bench.ask(std::format(R"({{"op":"workbench.facts.export","file":{}}})", mlibs::json::quote((dir / "facts.jsonl").string()))).done);
+        std::filesystem::remove_all(dir);
+    };
     test("grants given by a person, with places, a budget and approvers; listed with their use; taken back by number") = [] {
         Desk bench;
         mstudio::Governance rule{.access = std::make_shared<meng::agent::control::Access>(meng::agent::control::policy_of(meng::agent::control::Level::edit, {})),

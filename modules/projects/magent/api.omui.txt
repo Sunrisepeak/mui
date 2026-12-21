@@ -625,6 +625,8 @@ namespace meng::agent {
       std::uint64_t unlinked = 0;
     };
     [[nodiscard]] std::expected<Verified, mlibs::hash::Break> verify() const;
+    [[nodiscard]] const std::filesystem::path& file() const noexcept;
+    [[nodiscard]] std::expected<mlibs::hash::Head, std::string> copy_to(const std::filesystem::path& file) const;
   };
   [[nodiscard]] std::expected<Facts::Verified, mlibs::hash::Break> verify_book(const std::filesystem::path& file, std::optional<mlibs::hash::Head> head = std::nullopt);
 }

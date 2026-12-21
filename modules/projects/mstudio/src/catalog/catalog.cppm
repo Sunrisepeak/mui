@@ -116,6 +116,13 @@ inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workb
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_revoke{{
     {"grant", "integer", "its number, as workbench.grants lists it", false},
 }};
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workbench_facts_verify{{
+    {"file", "path", "a book in a file, as workbench.facts.export writes one (none: this workbench's)", true},
+    {"head", "json", "the head kept: {\"count\": 12, \"hash\": \"<64 hex>\"}, as export answers it", true},
+}};
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_facts_export{{
+    {"file", "path", "where it goes (none: beside the book, facts.<count>.jsonl)", true},
+}};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_plugin_describe{{
     {"name", "string", "", false},
 }};
@@ -214,6 +221,13 @@ inline constexpr std::array<std::string_view, 2> examples_workbench_grant{{
 inline constexpr std::array<std::string_view, 1> examples_workbench_revoke{{
     "{\"op\":\"workbench.revoke\",\"grant\":1}",
 }};
+inline constexpr std::array<std::string_view, 2> examples_workbench_facts_verify{{
+    "{\"op\":\"workbench.facts.verify\"}",
+    "{\"op\":\"workbench.facts.verify\",\"file\":\"facts.copy.jsonl\",\"head\":{\"count\":12,\"hash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"}}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_workbench_facts_export{{
+    "{\"op\":\"workbench.facts.export\",\"file\":\"facts.copy.jsonl\"}",
+}};
 inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_describe{{
     "{\"op\":\"workbench.plugin.describe\",\"name\":\"notes\"}",
 }};
@@ -231,7 +245,7 @@ inline constexpr std::array<std::string_view, 1> examples_workbench_settings_set
 }};
 
 // Meng Studio's workbench: its layout (windows of areas, each an editor of a type, and the canvas with its cards), each participant's selection and view, the plugins and the settings. Every editor is a plugin; every change of the workbench is one of these operations, made by a person's gesture or an agent's request alike, and answers with `undo`: the request that takes it back.
-inline constexpr std::array<meng::agent::control::CatalogEntry, 40> catalog{{
+inline constexpr std::array<meng::agent::control::CatalogEntry, 42> catalog{{
     {{"workbench.layout.get", openas::Effect::read, false}, "The layout as it is: windows of splits, tab groups and areas (each an editor of a type, what it shows and its state), the home, the canvas's cards and view", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_workbench_layout_get},
     {{"workbench.layout.set", openas::Effect::reversible, false}, "Put a whole layout in place (its snapshot, `workbench@1`), each editor a type known here", parameters_workbench_layout_set, "json", meng::agent::control::Cost::frame, "the answer's `undo`: workbench.layout.set with the layout before", false, false, false, examples_workbench_layout_set},
     {{"workbench.layout.reset", openas::Effect::reversible, false}, "The project's layout again, without what was laid over it", {}, "json", meng::agent::control::Cost::frame, "the answer's `undo`", false, false, false, {}},
@@ -265,6 +279,8 @@ inline constexpr std::array<meng::agent::control::CatalogEntry, 40> catalog{{
     {{"workbench.grant", openas::Effect::reversible, false}, "Give an agent a grant (openas §5.5): operations it runs unasked, at its places, until its end, within its budget; or an approval, answering another's questions in the person's stead. A person gives one", parameters_workbench_grant, "json", meng::agent::control::Cost::instant, "the answer's `undo`: the grant taken back", false, false, false, examples_workbench_grant},
     {{"workbench.grants", openas::Effect::read, false}, "The grants given here: each one's number, its text, how many requests it let run (an approval: answers it gave)", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
     {{"workbench.revoke", openas::Effect::reversible, false}, "Take a grant back by its number: a person takes back any, an agent those given to it", parameters_workbench_revoke, "json", meng::agent::control::Cost::instant, "the answer's `undo`: the same grant given again (under a new number)", false, false, false, examples_workbench_revoke},
+    {{"workbench.facts.verify", openas::Effect::read, false}, "Whether a book of facts is as its hash chain says: this workbench's (each line against its link, the whole against the head it holds), or a copy in a file against the head a participant kept — a line altered, moved, removed or added is found with its place", parameters_workbench_facts_verify, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_workbench_facts_verify},
+    {{"workbench.facts.export", openas::Effect::reversible, false}, "This workbench's book of facts as a file a reader checks without it (each fact a line with its link), and the head to keep and check it against", parameters_workbench_facts_export, "json", meng::agent::control::Cost::bounded, "delete the file it names", false, false, false, examples_workbench_facts_export},
     {{"workbench.plugin.list", openas::Effect::read, false}, "The plugins here: each one's name, version, role, tier, state, why it is refused or failed, its code's hash", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
     {{"workbench.plugin.describe", openas::Effect::read, false}, "One plugin whole: its manifest, its contributions and effects, its state", parameters_workbench_plugin_describe, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_workbench_plugin_describe},
     {{"workbench.plugin.enable", openas::Effect::reversible, false}, "Enable a plugin: checked against this host and its requirements, activated by what names it", parameters_workbench_plugin_enable, "json", meng::agent::control::Cost::bounded, "workbench.plugin.disable", false, false, false, examples_workbench_plugin_enable},
@@ -288,7 +304,7 @@ inline constexpr meng::agent::control::Guide guide{"Meng Studio's workbench: its
 // The listing (workbench.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::catalog::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "23206\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "24860\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "workbench",
@@ -386,6 +402,12 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "23206\0" "" R"li
     {"name": "workbench.revoke", "description": "Take a grant back by its number: a person takes back any, an agent those given to it", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`: the same grant given again (under a new number)", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"workbench.revoke","grant":1}],
      "inputSchema": {"type": "object", "properties": {"grant": {"type": "integer", "description": "its number, as workbench.grants lists it"}}, "required": ["grant"]}},
+    {"name": "workbench.facts.verify", "description": "Whether a book of facts is as its hash chain says: this workbench's (each line against its link, the whole against the head it holds), or a copy in a file against the head a participant kept — a line altered, moved, removed or added is found with its place", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"workbench.facts.verify"}, {"op":"workbench.facts.verify","file":"facts.copy.jsonl","head":{"count":12,"hash":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}}],
+     "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path: a book in a file, as workbench.facts.export writes one (none: this workbench's)"}, "head": {"description": "the head kept: {\"count\": 12, \"hash\": \"<64 hex>\"}, as export answers it"}}, "required": []}},
+    {"name": "workbench.facts.export", "description": "This workbench's book of facts as a file a reader checks without it (each fact a line with its link), and the head to keep and check it against", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "delete the file it names", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"workbench.facts.export","file":"facts.copy.jsonl"}],
+     "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path: where it goes (none: beside the book, facts.<count>.jsonl)"}}, "required": []}},
     {"name": "workbench.plugin.list", "description": "The plugins here: each one's name, version, role, tier, state, why it is refused or failed, its code's hash", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "workbench.plugin.describe", "description": "One plugin whole: its manifest, its contributions and effects, its state", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
@@ -419,5 +441,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "23206\0" "" R"li
 }  // namespace mstudio::catalog::carried
 
 export namespace mstudio::catalog {
-inline constexpr std::string_view listing{carried::listing + 23, 23206};
+inline constexpr std::string_view listing{carried::listing + 23, 24860};
 }  // namespace mstudio::catalog

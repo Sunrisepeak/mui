@@ -276,6 +276,21 @@ static UTest cases{"mstudio.editors", [] {
         expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"history","beside":"preview","side":"right","id":"hist"})").done);
         desk.headless.settle();
         expect(desk.bounds("participants.outline.agent_helper").width > 0) << "the helper is here";
+        // A grant composed in the panel (CO2): who, the effect, operations, places and a budget; listed with what it let
+        // run, and taken back by its number — the requests an agent would send.
+        auto& runtime = desk.headless.runtime();
+        for (const auto& [name, text] : {std::pair{"who", "agent:helper"}, std::pair{"operations", "poster.*"}, std::pair{"places", "sky/sun"}, std::pair{"runs", "5"}})
+            expect(runtime.perform(desk.node(std::format("participants.outline.grant.{}", name)), "set_value", omui::Value{}.set("value", std::string(text)))) << name;
+        expect(runtime.perform(desk.node("participants.outline.grant.give"), "activate", {}));
+        desk.studio->refresh();
+        desk.headless.settle();
+        expect(fatal(rule.access->given().size() == 1u));
+        expect(openas::format(rule.access->given()[0].grant) == "agent:helper=reversible@poster.*#sky/sun|runs=5") << openas::format(rule.access->given()[0].grant);
+        const std::string listed = std::format("participants.outline.grants.{}", rule.access->given()[0].number);
+        expect(runtime.valid(desk.node(listed))) << "listed with its use";
+        expect(runtime.perform(desk.node(listed + ".revoke"), "activate", {}));
+        desk.headless.settle();
+        expect(rule.access->given().empty()) << "taken back";
         expect(desk.press("history.hist.1.review"));
         std::string changes;
         desk.studio->session().request(R"({"op":"changes","since":0})", [&](std::string_view record) { changes += record; });
@@ -285,6 +300,11 @@ static UTest cases{"mstudio.editors", [] {
         expect(activity.done) << activity.code << ": " << activity.text;
         desk.headless.settle();
         expect(desk.bounds("activity.hist.1").width > 0) << "the helper's change on record";
+        // Its hash chain (CO3): the head shown, verified from the panel and the outcome said beneath it.
+        expect(desk.bounds("activity.hist.chain").width > 0 && desk.bounds("activity.hist.checked").width == 0);
+        expect(desk.press("activity.hist.verify"));
+        desk.headless.settle();
+        expect(desk.bounds("activity.hist.checked").width > 0) << "the verification said";
         // The stop for all, from the status bar.
         rule.access->give({{openas::Kind::agent, "helper", {}}, openas::Effect::external, {"*"}});
         expect(desk.press("workbench.stop"));

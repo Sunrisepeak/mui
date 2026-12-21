@@ -6,6 +6,7 @@ import std;
 import openas;
 import mcpplibs.os;
 import mlibs.json;
+import meng.agent;
 import mstudio.editors;
 import omui;
 import hanim.studio;
@@ -342,6 +343,9 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
     spec.size = {1280, 800};
     spec.view = [&studio] { return editors::window(studio); };
     spec.setup = [&studio, dir](omui::Runtime& runtime) {
+        // The book of facts kept with the project (.mstudio/facts.jsonl): what was asked here stays on record across
+        // runs, its hash chain verified and exported from the activity panel (workbench.facts.*).
+        runtime.kernel_books().facts = meng::agent::Facts::kept_in(dir / ".mstudio" / "facts.jsonl");
         editors::attach(studio, runtime);
         // The project's roles (`roles/<name>.role.xdef.json`, role@1), defined as its person would define them.
         std::error_code ignored;

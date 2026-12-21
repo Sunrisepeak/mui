@@ -100,11 +100,61 @@ omui::Element history(Studio& studio, const Area& area) {
     })})});
 }
 
+// A grant a person composes (openas §5.5; the plan 2026-12-21's CO2): who, what effect, which operations at which
+// places, until when, how many runs, and — an approval — whose questions it answers; and what giving it said.
+struct Granting {
+    omui::Signal<std::string> who = omui::signal<std::string>(""), effect = omui::signal<std::string>("reversible"), operations = omui::signal<std::string>(""),
+                              places = omui::signal<std::string>(""), until = omui::signal<std::string>(""), runs = omui::signal<std::string>(""),
+                              answers = omui::signal<std::string>(""), said = omui::signal<std::string>("");
+    // As openas writes it: actor=effect[@operations][#places][|until=…][|runs=…][|answers=…].
+    [[nodiscard]] std::string text() const {
+        std::string out = std::format("{}={}", who.peek(), effect.peek());
+        if (!operations.peek().empty()) out += "@" + operations.peek();
+        if (!places.peek().empty()) out += "#" + places.peek();
+        if (!until.peek().empty()) out += "|until=" + until.peek();
+        if (!runs.peek().empty()) out += "|runs=" + runs.peek();
+        if (!answers.peek().empty()) out += "|answers=" + answers.peek();
+        return out;
+    }
+};
+
+omui::Element granting_form(Studio& studio, const std::string& base) {
+    auto form = std::make_shared<Granting>();
+    const auto box = [&base](std::string_view name, omui::Signal<std::string> into) {
+        return omui::text_box({.id = std::format("{}.grant.{}", base, name), .label = words(std::format("grants.{}", name)), .placeholder = words(std::format("grants.{}_example", name)),
+                               .on_changed = [into](std::string text) { into.set(std::move(text)); }, .grow = 1});
+    };
+    return omui::column(
+        {.id = base + ".grant", .padding = omui::Edges(6), .gap = 4, .background = "surface", .radius = 6},
+        {omui::text({.text = words("grants.give_label"), .style = "label"}),
+         omui::row({.gap = 6, .align = "center"},
+                   {box("who", form->who),
+                    omui::field({.id = base + ".grant.effect", .type = "choice", .value = "\"reversible\"", .values = {"read", "reversible", "irreversible", "external"},
+                                 .label = words("grants.effect"), .on_changed = [form](std::string chosen) { form->effect.set(chosen.size() > 1 ? chosen.substr(1, chosen.size() - 2) : chosen); }})}),
+         omui::row({.gap = 6}, {box("operations", form->operations), box("places", form->places)}),
+         omui::row({.gap = 6}, {box("until", form->until), box("runs", form->runs), box("answers", form->answers)}),
+         omui::row({.gap = 6, .align = "center"},
+                   {omui::button({.id = base + ".grant.give", .text = words("grants.give"), .variant = omui::ButtonVariant::primary,
+                                  .on_activated =
+                                      [&studio, form] {
+                                          const std::string text = form->text();
+                                          const Studio::Reply reply = studio.ask(std::format(R"({{"op":"workbench.grant","grant":{}}})", mlibs::json::quote(text)));
+                                          form->said.set(reply.done ? words("grants.given", omui::Value{}.set("grant", text)) : reply.text);
+                                      }}),
+                    omui::dynamic([form, base] {
+                        std::vector<omui::Element> out;
+                        if (const std::string said_last = form->said.get(); !said_last.empty())
+                            out.push_back(omui::text({.id = base + ".grant.said", .text = said_last, .style = "caption", .color = "text_muted", .grow = 1}));
+                        return out;
+                    })})});
+}
+
 omui::Element participants(Studio& studio, const Area& area) {
     const std::string base = "participants." + id_of(area.id);
     return omui::scroll({.id = base, .grow = 1, .padding = omui::Edges(8), .label = words("participants.label")}, {omui::column({.gap = 8}, {omui::dynamic([&studio, base] {
         (void)studio.policy.get();
         (void)studio.state.get();
+        (void)studio.grants.get();
         std::vector<omui::Element> out;
         out.push_back(omui::button({.id = base + ".stop", .text = words("participants.stop"), .variant = omui::ButtonVariant::danger, .on_activated = [&studio] {
                                        (void)studio.ask(R"({"op":"workbench.stop"})");
@@ -168,13 +218,45 @@ omui::Element participants(Studio& studio, const Area& area) {
                                             omui::button({.id = id + ".always", .text = words("approvals.always"), .variant = omui::ButtonVariant::secondary, .on_activated = answer("yes", "always")}),
                                             omui::button({.id = id + ".no", .text = words("approvals.refuse"), .variant = omui::ButtonVariant::ghost, .on_activated = answer("no", "once")})})}));
             }
+        // What an approver answered in the person's stead (openas §5.9): in the same queue, with who answered and through
+        // which approval, its chain of delegation written out.
+        if (const auto all = data_of(studio.ask(R"({"op":"approvals"})")))
+            for (const auto& approval : all->root()["approvals"].items()) {
+                if (approval["through"].is_null() || approval["state"].text() == "waiting") continue;
+                out.push_back(omui::text({.id = std::format("{}.approval.{}", base, approval["approval"].integer().value_or(0)),
+                                          .text = words("approvals.answered", omui::Value{}
+                                                                                  .set("who", std::string(approval["answered_by"].text().value_or("")))
+                                                                                  .set("state", std::string(approval["state"].text().value_or("")))
+                                                                                  .set("by", std::string(approval["by"].text().value_or("")))
+                                                                                  .set("operation", std::string(approval["operation"].text().value_or("")))
+                                                                                  .set("through", std::string(approval["through"].text().value_or("")))),
+                                          .style = "caption",
+                                          .color = "text_muted"}));
+            }
+        // The grants given here: each with how much it let run, taken back by its number.
+        if (const auto given = data_of(studio.ask(R"({"op":"workbench.grants"})")); given && given->root()["grants"].size() > 0) {
+            out.push_back(omui::text({.text = words("grants.label"), .style = "label"}));
+            for (const auto& grant : given->root()["grants"].items()) {
+                const auto number = grant["grant"].integer().value_or(0);
+                const std::string id = std::format("{}.grants.{}", base, number);
+                out.push_back(omui::row({.id = id, .gap = 6, .align = "center"},
+                                        {omui::text({.text = words("grants.line", omui::Value{}.set("grant", std::string(grant["text"].text().value_or(""))).set("ran", grant["ran"].integer().value_or(0))),
+                                                     .style = "caption", .grow = 1}),
+                                         omui::button({.id = id + ".revoke", .text = words("grants.revoke"), .variant = omui::ButtonVariant::ghost, .on_activated = [&studio, number] {
+                                                           (void)studio.ask(std::format(R"({{"op":"workbench.revoke","grant":{}}})", number));
+                                                           studio.refresh();
+                                                       }})}));
+            }
+        }
         return out;
-    })})});
+    }), granting_form(studio, base)})});
 }
 
 omui::Element activity(Studio& studio, const Area& area) {
     const std::string base = "activity." + id_of(area.id);
-    return omui::scroll({.id = base, .grow = 1, .padding = omui::Edges(8), .label = words("activity.label")}, {omui::column({.gap = 4}, {omui::dynamic([&studio, base] {
+    // What the last check of the chain or export said (the plan 2026-12-21's CO3): the answer of workbench.facts.*.
+    auto checked = omui::signal<std::string>(std::string());
+    return omui::scroll({.id = base, .grow = 1, .padding = omui::Edges(8), .label = words("activity.label")}, {omui::column({.gap = 4}, {omui::dynamic([&studio, base, checked] {
         (void)studio.state.get();
         (void)studio.layout.get();
         (void)studio.policy.get();
@@ -183,6 +265,43 @@ omui::Element activity(Studio& studio, const Area& area) {
         if (!read || read->root()["facts"].size() == 0) {
             out.push_back(said(words("activity.empty"), base + ".empty"));
             return out;
+        }
+        // The book as a hash chain: its head, verified here (each fact against its link) or exported with the head a
+        // reader checks the copy against — the same workbench.facts.* an agent asks.
+        if (const auto chain = data_of(studio.ask(R"({"op":"chain"})"))) {
+            const auto head = chain->root()["head"];
+            const std::string hash(head["hash"].text().value_or(""));
+            const auto check = [&studio, checked](std::string request) {
+                return [&studio, checked, request = std::move(request)] {
+                    const Studio::Reply reply = studio.ask(request);
+                    checked.set(reply.data.empty() ? reply.text : reply.data);
+                };
+            };
+            out.push_back(omui::row({.id = base + ".chain", .gap = 6, .align = "center"},
+                                    {omui::text({.text = words("activity.head", omui::Value{}.set("count", head["count"].integer().value_or(0)).set("hash", hash.substr(0, 12))),
+                                                 .style = "caption", .color = "text_muted", .grow = 1}),
+                                     omui::button({.id = base + ".verify", .text = words("activity.verify"), .variant = omui::ButtonVariant::secondary,
+                                                   .on_activated = check(R"({"op":"workbench.facts.verify"})")}),
+                                     omui::button({.id = base + ".export", .text = words("activity.export"), .variant = omui::ButtonVariant::ghost,
+                                                   .on_activated = check(R"({"op":"workbench.facts.export"})")})}));
+            if (const std::string said_last = checked.get(); !said_last.empty()) {
+                const auto answer = mlibs::json::Document::parse(said_last, "answer");
+                const auto root = answer ? answer->root() : mlibs::json::Node{};
+                std::string line;
+                bool well = true;
+                if (answer && root["verified"].boolean() == true)
+                    line = words("activity.verified", omui::Value{}.set("count", root["head"]["count"].integer().value_or(0)));
+                else if (answer && root["verified"].boolean() == false) {
+                    well = false;
+                    line = words("activity.broken", omui::Value{}.set("fault", std::string(root["fault"].text().value_or(""))).set("line", root["index"].integer().value_or(0) + 1));
+                } else if (answer && root["file"])
+                    line = words("activity.exported", omui::Value{}.set("file", std::string(root["file"].text().value_or(""))).set("hash", std::string(root["head"]["hash"].text().value_or(""))));
+                else {
+                    well = false;
+                    line = said_last;
+                }
+                out.push_back(omui::text({.id = base + ".checked", .text = std::move(line), .style = "caption", .color = well ? "success" : "danger"}));
+            }
         }
         // The book of facts, the latest first: who asked what, how it ended, and on what basis it was decided.
         const auto facts = read->root()["facts"].items();

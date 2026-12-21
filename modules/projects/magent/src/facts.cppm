@@ -79,6 +79,12 @@ public:
     // Whether the book is as its chain says: one in a file, each line against its link and the whole against the
     // head held here, so a line altered, moved, removed or added is found; one kept for the run, its links.
     [[nodiscard]] std::expected<Verified, mlibs::hash::Break> verify() const;
+    // Where it is kept (empty: for the run alone).
+    [[nodiscard]] const std::filesystem::path& file() const noexcept { return file_; }
+    // The book as a file a reader checks without its writer (verify_book): one kept in a file, that file as it is; one
+    // kept for the run, each fact a line with its link, in the order recorded — while it still holds every fact it
+    // recorded. The head the copy is checked against. Error: the file cannot be written, or the book holds only its latest.
+    [[nodiscard]] std::expected<mlibs::hash::Head, std::string> copy_to(const std::filesystem::path& file) const;
 
 private:
     std::size_t      capacity_;

@@ -121,6 +121,9 @@ public:
     omui::Signal<std::vector<omui::PresenceMark>> presence = omui::signal<std::vector<omui::PresenceMark>>({});
     // The book of annotations' revision (0 the workbench governs none): the annotations follow it, whoever wrote.
     omui::Signal<std::uint64_t> remarks = omui::signal<std::uint64_t>(0);
+    // The grants given and the approvals answered, as one hash (0 none): the participants panel follows it, whoever
+    // gave, used or took one back.
+    omui::Signal<std::uint64_t> grants = omui::signal<std::uint64_t>(0);
     // The marks of an address: at it, or holding a part around it (a claim of the part and everything inside).
     [[nodiscard]] std::vector<omui::PresenceMark> presence_at(std::string_view address) const;
     // The marks within what an area or card shows (`of`; "" all): at it or anywhere inside it.

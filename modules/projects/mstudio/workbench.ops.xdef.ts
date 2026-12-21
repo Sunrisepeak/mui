@@ -160,6 +160,21 @@ export default defineOps({
       result: "json", cost: "instant", params: [{ name: "grant", type: "integer", doc: "its number, as workbench.grants lists it" }],
       undo: "the answer's `undo`: the same grant given again (under a new number)", examples: [{ op: "workbench.revoke", grant: 1 }],
     },
+    {
+      name: "workbench.facts.verify", effect: "read", summary: "Whether a book of facts is as its hash chain says: this workbench's (each line against its link, the whole against the head it holds), or a copy in a file against the head a participant kept — a line altered, moved, removed or added is found with its place",
+      result: "json", cost: "bounded", keywords: "audit tamper chain integrity head",
+      params: [
+        { name: "file", type: "path", doc: "a book in a file, as workbench.facts.export writes one (none: this workbench's)", optional: true },
+        { name: "head", type: "json", doc: "the head kept: {\"count\": 12, \"hash\": \"<64 hex>\"}, as export answers it", optional: true },
+      ],
+      examples: [{ op: "workbench.facts.verify" }, { op: "workbench.facts.verify", file: "facts.copy.jsonl", head: { count: 12, hash: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" } }],
+    },
+    {
+      name: "workbench.facts.export", effect: "reversible", summary: "This workbench's book of facts as a file a reader checks without it (each fact a line with its link), and the head to keep and check it against",
+      result: "json", cost: "bounded", keywords: "audit save book chain",
+      params: [{ name: "file", type: "path", doc: "where it goes (none: beside the book, facts.<count>.jsonl)", optional: true }],
+      undo: "delete the file it names", examples: [{ op: "workbench.facts.export", file: "facts.copy.jsonl" }],
+    },
     { name: "workbench.plugin.list", effect: "read", summary: "The plugins here: each one's name, version, role, tier, state, why it is refused or failed, its code's hash", result: "json" },
     {
       name: "workbench.plugin.describe", effect: "read", summary: "One plugin whole: its manifest, its contributions and effects, its state", result: "json",

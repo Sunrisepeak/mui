@@ -6,6 +6,7 @@ import mlibs.hash;
 import mlibs.json;
 import mlibs.log.api;
 import mlibs.trace.api;
+import mcpplibs.os;
 
 namespace meng::agent {
 
@@ -128,6 +129,40 @@ std::expected<Facts::Verified, mlibs::hash::Break> Facts::verify() const {
     auto verified = mlibs::hash::verify(chain_.links(), head());
     if (!verified) return std::unexpected(verified.error());
     return Verified{.head = *verified, .unlinked = 0};
+}
+
+std::expected<mlibs::hash::Head, std::string> Facts::copy_to(const std::filesystem::path& file) const {
+    std::error_code ignored;
+    if (file.has_parent_path()) std::filesystem::create_directories(file.parent_path(), ignored);
+    if (!file_.empty()) {
+        if (std::filesystem::equivalent(file_, file, ignored)) return std::unexpected("the copy is the book itself: name another file");
+        std::error_code failed;
+        std::filesystem::copy_file(file_, file, std::filesystem::copy_options::overwrite_existing, failed);
+        if (failed) return std::unexpected(std::format("cannot copy the book to {}: {}", mcpplibs::os::fs::utf8(file), failed.message()));
+        return head();
+    }
+    // A book kept for the run holds its facts by number and its chain in the order recorded: the copy is each kept
+    // fact at its link, so it is whole only while every fact recorded is still kept and each is its link's entry.
+    const auto all = chain_.links();
+    if (kept_.size() != all.size())
+        return std::unexpected(std::format("this book keeps its latest {} of {} facts: one kept in a file (Facts::kept_in) is copied whole", kept_.size(), all.size()));
+    std::vector<const Fact*> ordered(kept_.size(), nullptr);
+    std::vector<std::string> entries(kept_.size());
+    std::size_t placed = 0;
+    for (const Fact& fact : kept_) {
+        std::string entry = json_of(fact);
+        const mlibs::hash::Digest hash = mlibs::hash::sha256(entry);
+        const auto at = std::ranges::find_if(all, [&](const mlibs::hash::Link& link) { return link.entry == hash && !ordered[static_cast<std::size_t>(link.index)]; });
+        if (at == all.end()) return std::unexpected(std::format("fact {} is not its link's entry: the book was changed in place", fact.id));
+        ordered[static_cast<std::size_t>(at->index)] = &fact;
+        entries[static_cast<std::size_t>(at->index)] = std::move(entry);
+        ++placed;
+    }
+    std::ofstream out(file, std::ios::binary | std::ios::trunc);
+    if (!out) return std::unexpected(std::format("cannot write {}", mcpplibs::os::fs::utf8(file)));
+    for (std::size_t index = 0; index < placed; ++index) out << linked(entries[index], all[index].hash) << '\n';
+    if (!out.flush()) return std::unexpected(std::format("cannot write {}", mcpplibs::os::fs::utf8(file)));
+    return head();
 }
 
 std::expected<Facts::Verified, mlibs::hash::Break> verify_book(const std::filesystem::path& file, std::optional<mlibs::hash::Head> head) {

@@ -463,7 +463,7 @@ rhi::Result<void> Pass::bend(rhi::CommandList& list, std::uint32_t which, const 
     if (which >= meshes_.size() || !meshes_[which].corners) return rhi::fail(rhi::Errc::invalid, mlibs::message::format("mesh {} is not loaded", which));
     Loaded& loaded = meshes_[which];
     if (mesh.mesh.indices.size() != loaded.count)
-        return rhi::fail(rhi::Errc::invalid, mlibs::message::format("mesh {} was loaded with {} corners and is given {}: a bent mesh has its rest's triangles", which, loaded.count, mesh.mesh.indices.size()));
+        return rhi::fail(rhi::Errc::invalid, mlibs::message::format("mesh {} was loaded with {} corners and is given {}: a moved mesh has its rest's triangles", which, loaded.count, mesh.mesh.indices.size()));
     corners_of(mesh.mesh, bent_);
     // Two buffers in turn: the last frame's corners stay as they were, for the velocity, and the other is written.
     if (!loaded.before) {
@@ -1505,7 +1505,7 @@ void Pass::velocity_pass(rhi::CommandList& list, const scene::Scene& scene, cons
             const auto found = std::ranges::lower_bound(before_ids_, instance.id);
             before = before_clip_ * (found != before_ids_.end() && *found == instance.id ? before_world_[static_cast<std::size_t>(found - before_ids_.begin())] : instance.world);
         }
-        // A mesh bent since the last velocity: each corner from where it was bent then.
+        // A mesh given new corners since the last velocity: each corner from where it was then.
         const Loaded& loaded = meshes_[draw.mesh];
         const bool bent = remembered_ && loaded.bent && loaded.before;
         const std::optional<Mat4> back = math::inverse(instance.world);
@@ -1525,7 +1525,7 @@ void Pass::velocity_pass(rhi::CommandList& list, const scene::Scene& scene, cons
         list.push_uniforms(rhi::Stage::fragment, 0,
                            Moved{of(eye, cut_of(reversed_)),
                                  {static_cast<float>(width), static_cast<float>(height), options.jitter.x, options.jitter.y},
-                                 {before.values == to_clip.values && !bent ? 1.0f : 0.0f, static_cast<float>(static_cast<std::uint32_t>(instance.id & 0xffffffu) + 1), 0, 0},
+                                 {before.values == to_clip.values ? 1.0f : 0.0f, static_cast<float>(static_cast<std::uint32_t>(instance.id & 0xffffffu) + 1), 0, 0},
                                  whole});
         list.bind_vertex_buffer(0, loaded.corners);
         list.bind_vertex_buffer(1, bent ? loaded.before : loaded.corners);

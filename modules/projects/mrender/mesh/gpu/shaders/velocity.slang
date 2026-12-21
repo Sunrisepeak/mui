@@ -17,6 +17,7 @@ struct VOut {
     float4 before : TEXCOORD2;  // where the corner was a frame ago, in that frame's clip space
     float4 uv : TEXCOORD3;  // by the mesh's first set of texture coordinates, and by its second
     float  hides : TEXCOORD4;  // the mesh's own colour's fourth
+    float  shifted : TEXCOORD5;  // 1: the corner was elsewhere in the mesh a frame ago (0 over a triangle none of whose was)
 };
 struct Draw {
     float4 to_clip[4];
@@ -36,6 +37,7 @@ VOut velocity_vs(VIn corner) {
     const float4 was = float4(corner.was, 1);
     made.before = float4(dot(draw.before[0], was), dot(draw.before[1], was), dot(draw.before[2], was), dot(draw.before[3], was));
     made.uv = float4(corner.uv, corner.second), made.hides = corner.colour.a;
+    made.shifted = any(corner.was != corner.position) ? 1.0 : 0.0;
     return made;
 }
 
@@ -71,7 +73,7 @@ float cover_over(Sampler2D map, float4 picture, float2 uv, float2 right, float2 
 struct Moved {
     float4 eye;          // w: 1 or −1 — a pixel whose depth is past the half that way is beyond the view's far cut
     float4 size_jitter;  // xy: the picture's width and height; zw: this frame's jitter, in pixels
-    float4 still;        // x: over 0.5 — this thing and the view are where they were: exactly 0
+    float4 still;        // x: over 0.5 — this thing and the view are where they were: exactly 0 where the mesh's corners are too
     Whole  whole;
 };
 [[vk::binding(0, 2)]] Sampler2D picture_map : register(t0, space2) : register(s0, space2);
@@ -96,11 +98,16 @@ bool left_out(VOut point, float2 right, float2 down) {
     return false;
 }
 
+// The pixel's point stood still: its thing, the view and its triangle's corners are where they were — said, not
+// worked out, which a device's snapping of corners would leave a part of its subpixel step from 0. Or it has no
+// place in the last frame's view.
+bool stood(VOut point) { return (moved.still.x > 0.5 && point.shifted == 0) || !(point.before.w > 0); }
+
 [shader("fragment")]
 float4 velocity_fs(VOut point) : SV_Target {
     const float2 right = ddx(placed(point.uv)), down = ddy(placed(point.uv));
     if (left_out(point, right, down)) discard;
-    if (moved.still.x > 0.5 || !(point.before.w > 0)) return float4(0, 0, 0, 1);
+    if (stood(point)) return float4(0, 0, 0, 1);
     const float2 was = float2(point.before.x / point.before.w * 0.5 + 0.5, 0.5 - point.before.y / point.before.w * 0.5) * moved.size_jitter.xy;
     return float4(point.clip.xy - moved.size_jitter.zw - was, 0, 1);
 }
@@ -119,7 +126,7 @@ MovedAndWho velocity_who_fs(VOut point) {
     MovedAndWho made;
     made.who = float4(moved.still.y, 0, 0, 1);
     made.velocity = float4(0, 0, 0, 1);
-    if (!(moved.still.x > 0.5 || !(point.before.w > 0))) {
+    if (!stood(point)) {
         const float2 was = float2(point.before.x / point.before.w * 0.5 + 0.5, 0.5 - point.before.y / point.before.w * 0.5) * moved.size_jitter.xy;
         made.velocity = float4(point.clip.xy - moved.size_jitter.zw - was, 0, 1);
     }

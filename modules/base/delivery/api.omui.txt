@@ -41,6 +41,24 @@ namespace mlibs::delivery {
   [[nodiscard]] constexpr std::string_view name(Measure measure) noexcept;
   [[nodiscard]] constexpr std::string_view name(Over over) noexcept;
 }
+== mlibs.delivery.bundle
+namespace mlibs::delivery {
+  struct BundledFile {
+    std::string path;
+    std::string bytes;
+    std::string hash;
+  };
+  struct Bundle {
+    std::string kind;
+    std::string name, version;
+    std::vector<BundledFile> files;
+    std::string publisher;
+  };
+  [[nodiscard]] std::expected<std::vector<BundledFile>, std::string> files_of(const std::filesystem::path& directory);
+  [[nodiscard]] std::string write_bundle(const Bundle& bundle, const mlibs::crypto::SigningKey& key);
+  [[nodiscard]] std::expected<Bundle, std::string> read_bundle(std::string_view file, std::optional<std::string_view> publisher = std::nullopt);
+  [[nodiscard]] std::expected<void, std::string> unpack(const Bundle& bundle, const std::filesystem::path& directory);
+}
 == mlibs.delivery.cts
 export import mlibs.delivery;
 namespace mlibs::delivery::cts {

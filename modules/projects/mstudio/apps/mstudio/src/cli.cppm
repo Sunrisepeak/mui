@@ -60,4 +60,9 @@ int plugin_check(const meng::agent::Arguments& arguments, std::ostream& out, std
 int plugin_dev(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
 // mstudio connect (connect.cpp): an agent client's configuration given `mstudio mcp` as a server, beside its others.
 int connect(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
+// mstudio pack | install (bundle.cpp): a plugin or a project's assets as a signed bundle; a bundle checked, a plugin held
+// to the suite before it is placed and enabled. The plugins a project installed and enabled, which `open` enables.
+int pack(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
+int install(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
+std::vector<std::string> installed_plugins(const std::filesystem::path& project);
 }  // namespace mstudio::cli

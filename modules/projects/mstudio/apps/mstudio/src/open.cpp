@@ -282,6 +282,13 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
             if (!entry->builtin)
                 if (auto enabled = plugins.enable(entry->manifest.name); !enabled) err << std::format("mstudio open: {}\n", enabled.error());
     }
+    // The plugins installed in the project (`mstudio install`: .mstudio/plugins, held to the suite as they were installed),
+    // those its record says are enabled enabled.
+    if (const auto installed = dir / ".mstudio" / "plugins"; std::filesystem::is_directory(installed)) {
+        for (const Problem& problem : plugins.discover(installed)) err << std::format("mstudio open: {}\n", problem.text);
+        for (const std::string& name : installed_plugins(dir))
+            if (auto enabled = plugins.enable(name); !enabled) err << std::format("mstudio open: {}\n", enabled.error());
+    }
     // The domains the project declares (its mcpp.toml's `[package.metadata.openmui] domains`): each activates the
     // plugins that serve it.
     if (std::filesystem::exists(dir / "mcpp.toml"))

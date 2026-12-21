@@ -34,11 +34,20 @@ mcpplibs.os         = "0.4.21"
 [features]
 cts = { sources = ["src/cts/*.cppm", "src/cts/*.cpp"] }
 
+# Files distributed as one signed file (src/bundle/, module mlibs.delivery.bundle; the plan 2026-12-21's WB4): a
+# manifest signed by its publisher's Ed25519 key, then the files. A feature: what only measures links no signatures.
+bundle = { sources = ["src/bundle/*.cppm", "src/bundle/*.cpp"] }
+
 [feature-deps.cts]
 mlibs.cts = { path = "../cts" }
 
+[feature-deps.bundle]
+mlibs.crypto = { path = "../crypto" }
+mlibs.json   = { path = "../json" }
+
 [test]
-features = ["cts"]  # tests/assets_test.cpp runs it on a pack
+features = ["cts", "bundle"]  # tests/assets_test.cpp runs the suite on a pack; tests/bundle_test.cpp signs and reads bundles
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"
+mlibs.crypto   = { path = "../crypto" }  # tests/bundle_test.cpp: a publisher's key

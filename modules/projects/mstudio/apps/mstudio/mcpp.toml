@@ -58,6 +58,9 @@ meng.runtime     = { path = "../../../meng/game/runtime", features = ["world"] }
 # A project's material lab (`matter/`, the world plan's WO12): designed in the same workspace as its worlds.
 meng.matter.lab  = { path = "../../../meng/kernel/matter/lab" }
 mlibs.json       = { path = "../../../../base/json" }
+# mstudio pack | install (the plan 2026-12-21's WB4): bundles signed by their publisher's key.
+mlibs.delivery   = { path = "../../../../base/delivery", features = ["bundle"] }
+mlibs.crypto     = { path = "../../../../base/crypto" }
 
 [test]
 programs = "directory"  # tests/cli/: one program, each file run and filtered as before

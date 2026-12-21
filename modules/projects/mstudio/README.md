@@ -72,7 +72,7 @@ Preview. The designer passes omui's designer slot suite on TypeScript (an edit o
 
 ### Known limitations
 
-- **Not yet here** (specialised): the external service tier; the Web edition; collaboration across machines in the workbench; packaging and distribution.
+- **Not yet here** (specialised): the external service tier; the Web edition; collaboration across machines in the workbench.
 
 ## In the system
 

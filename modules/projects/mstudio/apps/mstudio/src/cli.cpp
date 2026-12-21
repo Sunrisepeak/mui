@@ -108,6 +108,8 @@ int operation(std::string_view op, const meng::agent::Arguments& a, const openas
     if (name == "plugin.dev") return plugin_dev(a, out, err);
     if (name == "mcp") return omui::cli::serve_mcp(a, err, carried);
     if (name == "connect") return connect(a, out, err);
+    if (name == "pack") return pack(a, out, err);
+    if (name == "install") return install(a, out, err);
     err << std::format("`{}` is no operation of mstudio's\n", op);
     return 2;
 }

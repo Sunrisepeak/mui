@@ -10,6 +10,7 @@ export import :facts;
 export import :history;
 export import :pace;
 export import :replay;
+export import :role;
 export import :host;
 export import :subject;
 == meng.agent.remote
@@ -810,6 +811,20 @@ namespace meng::agent {
   [[nodiscard]] std::expected<Replay, std::string> read_replay(std::string_view text, std::string_view file = "replay");
   [[nodiscard]] std::string write_replay(const Replay& replay);
 }
+== meng.agent:role
+namespace meng::agent {
+  struct Role {
+    std::string name, doc;
+    meng::agent::control::Level level = meng::agent::control::Level::edit;
+    std::vector<std::string> subjects;
+    std::vector<std::string> reviews;
+    [[nodiscard]] bool works_with(std::string_view subject) const;
+    [[nodiscard]] bool reviews_in(std::string_view subject) const;
+  };
+  [[nodiscard]] std::expected<Role, std::string> read_role(std::string_view snapshot);
+  [[nodiscard]] std::string write_role(const Role& role);
+  [[nodiscard]] std::string json_of(const Role& role);
+}
 == meng.agent:subject
 namespace meng::agent {
   struct Capabilities {
@@ -872,6 +887,7 @@ namespace meng::agent {
     std::function<std::vector<Subject*>(std::string_view operation)> wake;
     std::shared_ptr<Approvals> approvals;
     std::shared_ptr<meng::agent::control::Levels> levels;
+    std::shared_ptr<const Role> role;
     std::shared_ptr<std::string> last;
     bool command_line = false;
     std::function<std::string(const mlibs::hash::Head& head)> sign_head;

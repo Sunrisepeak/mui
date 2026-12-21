@@ -341,8 +341,15 @@ struct Narrowing {
     std::string said;  // for the decision's basis
 };
 std::optional<Narrowing> level_here(const meng::agent::control::Levels* levels, const Changes* changes, const Approvals* approvals, const openas::Actor& actor,
-                                    std::string_view subject) {
+                                    std::string_view subject, const Role* role = nullptr) {
     namespace control = meng::agent::control;
+    // A role's level caps whatever else says (a role of `open` caps nothing).
+    if (role && role->level != control::Level::open) {
+        auto other = level_here(levels, changes, approvals, actor, subject);
+        if (!other || role->level < other->level)
+            return Narrowing{role->level, std::format("the role `{}`'s level {}", role->name, control::level_name(role->level))};
+        return other;
+    }
     if (!levels) return std::nullopt;
     const std::string actor_short = openas::short_form(actor);
     const auto own = levels->agents.find(actor_short);
@@ -499,6 +506,10 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     }
     // `chain`: the book of facts as a hash chain — its head (signed where the host signs it), its links from a place,
     // or whether the book is as its chain says. Hashes alone: no fact's content leaves with them.
+    if (request.op == "role") {
+        answer.data(std::format(R"({{"role":{}}})", options_.role ? json_of(*options_.role) : std::string("null")));
+        return answer.result();
+    }
     if (request.op == "chain") {
         const mlibs::hash::Head head = options_.facts->head();
         const std::string head_json = std::format(R"({{"count":{},"hash":{}}})", head.count, json_text(mlibs::hash::hex(head.hash)));
@@ -728,6 +739,15 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
              openas::exit_code::failed, nearest(reachable(), request.op));
         return;
     }
+    // A role works with its subjects alone.
+    if (options_.role && !options_.role->works_with(subject->name())) {
+        std::string listed;
+        for (const std::string& one : options_.role->subjects) listed += (listed.empty() ? "" : ", ") + one;
+        fail(found->operation.effect, openas::error_code::refused,
+             std::format("`{}` is not the role `{}`'s to ask: it works with {}", subject->name(), options_.role->name, listed), openas::exit_code::failed,
+             ways({way_out("the role and its subjects", R"({"op":"role"})")}));
+        return;
+    }
     // What holds a terminal is a person's command line's to run.
     if (found->terminal && !options_.command_line) {
         fail(found->operation.effect, openas::error_code::refused,
@@ -738,16 +758,18 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     // Authority first: nothing reaches a subject undecided — at the place it reaches, where its subject tells it.
     const std::optional<std::string> place = place_in(subject, request);
     meng::agent::control::Access::Decided let;  // what let it through: spent once it reaches the subject
-    if (options_.access) {
+    // Decided by the host's access, narrowed by levels and a role; a role with no host access is decided by its level.
+    if (options_.access || options_.role) {
         // An operation whose effect is what it runs (an action of a node, a verb: `delegated`) declares the most
         // it can do; what it does this time is decided where it runs, by the same access. Here it is decided as
         // an operation that may be asked at all.
         const openas::Effect effect = found->delegated ? openas::Effect::read : found->operation.effect;
-        auto decided = options_.access->decide_with_basis(request.op, effect, found->operation.person, options_.actor, options_.session.get(), request.op, place);
+        auto decided = options_.access ? options_.access->decide_with_basis(request.op, effect, found->operation.person, options_.actor, options_.session.get(), request.op, place)
+                                       : meng::agent::control::Access::Decided{.decision = openas::Decision::run, .basis = "no host policy here", .grant = 0};
         // The agent's own level, where one is set — or the one its record earns, trust on — narrows what the access
         // allows (never widens it).
-        if (const auto narrowing = level_here(options_.levels.get(), options_.changes.get(), options_.approvals.get(), options_.actor, subject->name())) {
-            const meng::agent::control::Access narrowed(meng::agent::control::policy_of(narrowing->level, options_.levels->merges));
+        if (const auto narrowing = level_here(options_.levels.get(), options_.changes.get(), options_.approvals.get(), options_.actor, subject->name(), options_.role.get())) {
+            const meng::agent::control::Access narrowed(meng::agent::control::policy_of(narrowing->level, options_.levels ? options_.levels->merges : std::vector<std::string>{std::string(meng::agent::control::default_merges)}));
             const auto second = narrowed.decide_with_basis(request.op, effect, found->operation.person, options_.actor, nullptr, request.op, place);
             const auto rank = [](openas::Decision one) { return one == openas::Decision::refuse ? 2 : one == openas::Decision::ask ? 1 : 0; };
             if (rank(second.decision) > rank(decided.decision))
@@ -777,7 +799,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         if (decision == openas::Decision::refuse) {
             // What is declared is described whatever is allowed: an agent sees what else there is (a reading, a preview).
             fail(found->operation.effect, openas::error_code::refused, std::format("`{}` is not allowed here: {}", request.op, basis), openas::exit_code::failed,
-                 options_.access->effective(options_.session.get()).bounded()
+                 options_.access && options_.access->effective(options_.session.get()).bounded()
                      ? ways_to_places(subject->name())
                      : ways({way_out(std::format("what else `{}` can do: a reading or a preview may be allowed", subject->name()), describing_subject(subject->name()))}));
             return;
@@ -854,14 +876,14 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         std::optional<std::uint64_t> queued;  // the approval it waits for, asked once
     };
     if (found->delegated && options_.access)
-        decided.may_run = [access = options_.access, levels = options_.levels, changes = options_.changes, session = options_.session, actor = options_.actor,
+        decided.may_run = [access = options_.access, levels = options_.levels, changes = options_.changes, role = options_.role, session = options_.session, actor = options_.actor,
                            approvals = options_.approvals, served = std::string(subject->name()), text = std::string(line), again = answered(request),
                            approval = request["approval"].integer(), agreed = request.answer == "yes", asked = std::make_shared<Asked>(),
                            op = request.op, place](openas::Effect effect, std::string_view what, Answer& answer) -> bool {
             auto decided = access->decide_with_basis(op, effect, false, actor, session.get(), op, place);
             if (decided.decision != openas::Decision::refuse)
-                if (const auto narrowing = level_here(levels.get(), changes.get(), approvals.get(), actor, served)) {
-                    const meng::agent::control::Access narrowed(meng::agent::control::policy_of(narrowing->level, levels->merges));
+                if (const auto narrowing = level_here(levels.get(), changes.get(), approvals.get(), actor, served, role.get())) {
+                    const meng::agent::control::Access narrowed(meng::agent::control::policy_of(narrowing->level, levels ? levels->merges : std::vector<std::string>{std::string(meng::agent::control::default_merges)}));
                     const auto second = narrowed.decide_with_basis(op, effect, false, actor, nullptr, op, place);
                     const auto rank = [](openas::Decision one) { return one == openas::Decision::refuse ? 2 : one == openas::Decision::ask ? 1 : 0; };
                     if (rank(second.decision) > rank(decided.decision)) decided = {.decision = second.decision, .basis = std::format("{}: {}", narrowing->said, second.basis), .grant = 0};
@@ -1240,10 +1262,16 @@ void SubjectSession::changes_request(const Request& request, Answer& answer) {
     const auto policy = options_.access ? std::optional(options_.access->effective(options_.session.get())) : std::nullopt;
     const bool bounded = policy && policy->bounded();
     const std::string self = openas::short_form(options_.session ? options_.session->attribute(options_.actor) : options_.actor);
+    // `duties`: a role's review duties alone — others' changes in the subjects it reviews that no person has looked at.
+    const bool duties = request["duties"].boolean().value_or(false);
+    if (duties && !options_.role)
+        return answer.fail(openas::error_code::invalid_argument, "`duties` are a role's review duties: this session has no role", openas::exit_code::failed,
+                           ways({way_out("the session's role", R"({"op":"role"})")}));
     std::string out = "{\"changes\":[";
     std::size_t withheld = 0;
     bool comma = false;
     for (const Delta& delta : found) {
+        if (duties && (delta.reviewed || openas::short_form(delta.actor) == self || !options_.role->reviews_in(delta.subject))) continue;
         if (bounded && openas::short_form(delta.actor) != self &&
             !policy->reaches(delta.address.empty() ? delta.subject : std::format("{}/{}", delta.subject, delta.address))) {
             ++withheld;

@@ -64,6 +64,7 @@ import :approvals;
 import :changes;
 import :claims;
 import :design;
+import :role;
 import :endpoint;
 import :envelope;
 import :facts;
@@ -195,6 +196,9 @@ struct SessionOptions {
     // Each agent's own level (policy@1's `agents`), narrowing what the access allows it: shared with whoever sets
     // them (Meng Studio's workbench.policy.set). None: the access alone decides.
     std::shared_ptr<meng::agent::control::Levels> levels;
+    // The role the participant has here (role@1): the subjects it asks, the most it works at, its review duties
+    // (`changes` with `duties`); `role` answers it. None: no role, every subject.
+    std::shared_ptr<const Role> role;
     // The conversation's latest data record, as it was sent: what `{"$last": pointer}` reads. None: the
     // session's own. A host that makes a session for each request of one connection gives them the same
     // one, so a request there takes a value from the answer before it as anywhere else.

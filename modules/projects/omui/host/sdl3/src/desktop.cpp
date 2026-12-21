@@ -760,7 +760,13 @@ DesktopWindow* Desktop::Impl::make_window(DesktopOptions given, std::string name
         d.device_options.made = [] { platform::wake(); };  // a loop asleep with the CPU's frame on screen takes the device (UI9)
         platform::hold();  // no other host's end, and no last window closing, quits SDL under this making
         d.holds_sdl = true;
-        d.cpu_first = d.options.renderer == DesktopOptions::Renderer::automatic && d.options.effects.empty() && d.options.render_driver.empty() &&
+        // Only the first window draws its first frames with the CPU while its device is made on a thread of its own (UI9):
+        // a second device begun so, with the first one made or in the making, was refused on this machine's NVIDIA
+        // driver on X11 ("No supported SDL_GPU backend found!", three runs in three), while one made as an insisted
+        // window's is — before its window opens, waited for — is not (README: Known limitations). A later window of a
+        // GPU-drawn program waits for its device, as the GPU insisted on does: one hitch of the device's making when
+        // it is opened, its first frame the GPU's.
+        d.cpu_first = windows.empty() && d.options.renderer == DesktopOptions::Renderer::automatic && d.options.effects.empty() && d.options.render_driver.empty() &&
                       platform::own_framebuffer();
         if (!d.cpu_first) d.making = service->begin(d.device_options);
     }

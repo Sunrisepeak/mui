@@ -1,0 +1,91 @@
+%%% default.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>Default value</title>
+
+    <circle id="circle1" cx="100" cy="100" r="70" fill="none"
+            stroke="green" stroke-width="10" stroke-dasharray="10 20" stroke-dashoffset="0"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% default.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="circle1" fill="none" stroke="#008000" stroke-width="10" stroke-dasharray="10 20" d="M 170 100 C 170 138.65993 138.65993 170 100 170 C 61.34007 170 30 138.65993 30 100 C 30 61.34007 61.34007 30 100 30 C 138.65993 30 170 61.34007 170 100 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% em-units.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>`em` units</title>
+
+    <circle id="circle1" cx="100" cy="100" r="70" fill="none"
+            font-family="Noto Sans" font-size="20"
+            stroke="green" stroke-width="10" stroke-dasharray="10 20" stroke-dashoffset="1.5em"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% em-units.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="circle1" fill="none" stroke="#008000" stroke-dashoffset="30" stroke-width="10" stroke-dasharray="10 20" d="M 170 100 C 170 138.65993 138.65993 170 100 170 C 61.34007 170 30 138.65993 30 100 C 30 61.34007 61.34007 30 100 30 C 138.65993 30 170 61.34007 170 100 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% mm-units.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>`mm` units</title>
+
+    <circle id="circle1" cx="100" cy="100" r="70" fill="none"
+            stroke="green" stroke-width="10" stroke-dasharray="10 20" stroke-dashoffset="1.5mm"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% mm-units.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="circle1" fill="none" stroke="#008000" stroke-dashoffset="5.6692915" stroke-width="10" stroke-dasharray="10 20" d="M 170 100 C 170 138.65993 138.65993 170 100 170 C 61.34007 170 30 138.65993 30 100 C 30 61.34007 61.34007 30 100 30 C 138.65993 30 170 61.34007 170 100 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% negative-value.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>Negative value</title>
+
+    <circle id="circle1" cx="100" cy="100" r="70" fill="none"
+            stroke="green" stroke-width="10" stroke-dasharray="10 20" stroke-dashoffset="-15"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% negative-value.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="circle1" fill="none" stroke="#008000" stroke-dashoffset="-15" stroke-width="10" stroke-dasharray="10 20" d="M 170 100 C 170 138.65993 138.65993 170 100 170 C 61.34007 170 30 138.65993 30 100 C 30 61.34007 61.34007 30 100 30 C 138.65993 30 170 61.34007 170 100 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% percent-units.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>`%` units</title>
+
+    <circle id="circle1" cx="100" cy="100" r="70" fill="none"
+            stroke="green" stroke-width="10" stroke-dasharray="10 20" stroke-dashoffset="20%"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% percent-units.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="circle1" fill="none" stroke="#008000" stroke-dashoffset="40" stroke-width="10" stroke-dasharray="10 20" d="M 170 100 C 170 138.65993 138.65993 170 100 170 C 61.34007 170 30 138.65993 30 100 C 30 61.34007 61.34007 30 100 30 C 138.65993 30 170 61.34007 170 100 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% px-units.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>`px` units</title>
+
+    <circle id="circle1" cx="100" cy="100" r="70" fill="none"
+            stroke="green" stroke-width="10" stroke-dasharray="10 20" stroke-dashoffset="15px"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% px-units.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="circle1" fill="none" stroke="#008000" stroke-dashoffset="15" stroke-width="10" stroke-dasharray="10 20" d="M 170 100 C 170 138.65993 138.65993 170 100 170 C 61.34007 170 30 138.65993 30 100 C 30 61.34007 61.34007 30 100 30 C 138.65993 30 170 61.34007 170 100 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>

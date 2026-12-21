@@ -278,13 +278,13 @@ geom::AffineD fit(const ViewBox& box, double width, double height, const AspectR
 }
 
 std::optional<std::string_view> Element::attribute(std::string_view wanted) const {
-    for (const auto& [name, value] : attributes) {
-        std::string_view local = name;
-        if (local.starts_with("xlink:"))
-            local.remove_prefix(6);
-        if (name == wanted || local == wanted)
+    // The name as asked first: SVG 2's `href` wins over `xlink:href` when both are written.
+    for (const auto& [name, value] : attributes)
+        if (name == wanted)
             return value;
-    }
+    for (const auto& [name, value] : attributes)
+        if (name.starts_with("xlink:") && std::string_view(name).substr(6) == wanted)
+            return value;
     return std::nullopt;
 }
 
@@ -297,6 +297,28 @@ namespace {
 
 // The nearest viewport of element `at`: an ancestor <svg>'s (or its own when it is one and is
 // asked for its children), as width and height in that element's user units.
+std::pair<double, double> size_of(const Document& document, std::size_t at);
+
+// A nested <svg>'s viewBox, when it has one that is whole.
+std::optional<ViewBox> view_box_of(const Element& element) {
+    const auto box = element.attribute("viewBox");
+    if (!box)
+        return std::nullopt;
+    std::string_view text = *box;
+    std::array<double, 4> values{};
+    for (double& value : values) {
+        skip_separator(text);
+        const auto read = take_number(text);
+        if (!read)
+            return std::nullopt;
+        value = *read;
+    }
+    if (values[2] <= 0 || values[3] <= 0)
+        return std::nullopt;
+    return ViewBox{values[0], values[1], values[2], values[3]};
+}
+
+// The width and height of the viewport `at` is in: its nearest <svg>'s viewBox, or its size.
 std::pair<double, double> viewport_of(const Document& document, std::size_t at) {
     for (std::size_t up = document.elements[at].parent; up != none;
          up = document.elements[up].parent) {
@@ -307,23 +329,19 @@ std::pair<double, double> viewport_of(const Document& document, std::size_t at) 
             return document.view_box
                        ? std::pair{document.view_box->width, document.view_box->height}
                        : std::pair{document.width, document.height};
-        if (const auto box = element.attribute("viewBox")) {
-            std::string_view text = *box;
-            std::array<double, 4> values{};
-            bool whole = true;
-            for (double& value : values) {
-                skip_separator(text);
-                const auto read = take_number(text);
-                whole = whole && read.has_value();
-                value = read.value_or(0);
-            }
-            if (whole && values[2] > 0 && values[3] > 0)
-                return {values[2], values[3]};
-        }
-        return {document.length_of(up, "width", 'x', 0), document.length_of(up, "height", 'y', 0)};
+        if (const auto box = view_box_of(element))
+            return {box->width, box->height};
+        return size_of(document, up);
     }
     return document.view_box ? std::pair{document.view_box->width, document.view_box->height}
                              : std::pair{document.width, document.height};
+}
+
+// A nested <svg>'s size: as written, or all of the viewport it is in.
+std::pair<double, double> size_of(const Document& document, std::size_t at) {
+    const auto [view_width, view_height] = viewport_of(document, at);
+    return {document.length_of(at, "width", 'x', view_width),
+            document.length_of(at, "height", 'y', view_height)};
 }
 
 }  // namespace
@@ -378,29 +396,27 @@ geom::AffineD Document::to_root(std::size_t at) const {
     std::vector<std::size_t> chain;
     for (std::size_t up = at; up != none; up = elements[up].parent)
         chain.push_back(up);
-    geom::AffineD out;
+    // The root's transform is its viewport's (outside its viewBox).
+    geom::AffineD out = elements.front().transform;
     if (view_box)
-        out = fit(*view_box, width, height, aspect_ratio);
+        out = out * fit(*view_box, width, height, aspect_ratio);
     for (auto step = chain.rbegin(); step != chain.rend(); ++step) {
         const std::size_t index = *step;
         const Element& element = elements[index];
-        if (element.kind == Kind::svg && index != 0) {
-            // A nested viewport: its position, then its viewBox in its size.
+        if (index == 0)
+            continue;
+        out = out * element.transform;
+        if (element.kind == Kind::svg) {
+            // A nested viewport: its position, then its viewBox fitted into its size.
             const double x = length_of(index, "x", 'x'), y = length_of(index, "y", 'y');
             out = out * geom::AffineD{1, 0, 0, 1, x, y};
-            if (const auto box = element.attribute("viewBox")) {
-                std::string_view text = *box;
-                std::array<double, 4> values{};
-                for (double& value : values) {
-                    skip_separator(text);
-                    value = take_number(text).value_or(0);
-                }
-                out = out * fit({values[0], values[1], values[2], values[3]},
-                                length_of(index, "width", 'x', 0),
-                                length_of(index, "height", 'y', 0));
+            if (const auto box = view_box_of(element)) {
+                const auto [view_width, view_height] = size_of(*this, index);
+                const auto ratio = parse_aspect_ratio(
+                    element.attribute("preserveAspectRatio").value_or("xMidYMid meet"));
+                out = out * fit(*box, view_width, view_height, ratio.value_or(AspectRatio{}));
             }
         }
-        out = out * element.transform;
     }
     return out;
 }
@@ -482,7 +498,10 @@ std::optional<geom::PathData> Document::outline(std::size_t at) const {
                 }
                 if (!path)
                     return std::nullopt;
-                if (path->verbs.empty())
+                // Only moves: no segment to draw.
+                if (std::ranges::all_of(path->verbs, [](geom::PathVerb verb) {
+                        return verb == geom::PathVerb::move;
+                    }))
                     return std::nullopt;
                 return std::move(*path);
             }
@@ -565,6 +584,98 @@ std::optional<geom::PathData> Document::outline(std::size_t at) const {
         default:
             return std::nullopt;
     }
+}
+
+namespace {
+
+// The length of an outline: lines exactly, curves by 1024 chords each (within a millionth of
+// their length).
+struct Along {
+    double x = 0, y = 0;
+};
+
+double outline_length(const geom::PathData& path) {
+    double total = 0;
+    std::size_t point = 0;
+    geom::Point current, start;
+    for (const auto verb : path.verbs) {
+        switch (verb) {
+            case geom::PathVerb::move:
+                current = start = path.points[point++];
+                break;
+            case geom::PathVerb::line:
+                total += geom::distance_between(current, path.points[point]);
+                current = path.points[point++];
+                break;
+            case geom::PathVerb::quad:
+                {
+                    const auto from = current, control = path.points[point],
+                               to = path.points[point + 1];
+                    total += geom::ArcTable::measure(1024, [&](double when) {
+                                 const double rest = 1 - when;
+                                 return Along{rest * rest * from.x + 2 * rest * when * control.x +
+                                                  when * when * to.x,
+                                              rest * rest * from.y + 2 * rest * when * control.y +
+                                                  when * when * to.y};
+                             }).length();
+                    current = to;
+                    point += 2;
+                    break;
+                }
+            case geom::PathVerb::cubic:
+                {
+                    const auto from = current, first = path.points[point],
+                               second = path.points[point + 1], to = path.points[point + 2];
+                    total +=
+                        geom::ArcTable::measure(1024, [&](double when) {
+                            const double rest = 1 - when;
+                            const double w0 = rest * rest * rest, w1 = 3 * rest * rest * when,
+                                         w2 = 3 * rest * when * when, w3 = when * when * when;
+                            return Along{w0 * from.x + w1 * first.x + w2 * second.x + w3 * to.x,
+                                         w0 * from.y + w1 * first.y + w2 * second.y + w3 * to.y};
+                        }).length();
+                    current = to;
+                    point += 3;
+                    break;
+                }
+            case geom::PathVerb::close:
+                total += geom::distance_between(current, start);
+                current = start;
+                break;
+        }
+    }
+    return total;
+}
+
+}  // namespace
+
+Dashes Document::dashes(std::size_t at) const {
+    const Style& drawn = styles[at];
+    Dashes out{drawn.stroke_dasharray, drawn.stroke_dashoffset};
+    if (out.lengths.empty())
+        return {};
+    std::string_view written = elements[at].attribute("pathLength").value_or("");
+    const auto author = take_number(written);
+    if (!author || !written.empty() || *author < 0)
+        return out;  // none, or not a length not below zero: the dashes as they are
+    const auto path = outline(at);
+    if (!path)
+        return out;
+    if (*author == 0) {
+        // A scale of infinity: 0 stays 0, everything else endless.
+        constexpr double endless = std::numeric_limits<double>::infinity();
+        for (double& length : out.lengths)
+            length = length == 0 ? 0 : endless;
+        out.offset = out.offset == 0 ? 0 : endless;
+        if (out.lengths.front() == endless)
+            return {};
+        return out;
+    }
+    const double scale = outline_length(*path) / *author;
+    for (double& length : out.lengths)
+        length *= scale;
+    out.offset *= scale;
+    return out;
 }
 
 }  // namespace mlibs::svg

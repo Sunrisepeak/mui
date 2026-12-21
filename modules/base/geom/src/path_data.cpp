@@ -100,6 +100,12 @@ std::expected<PathData, PathDataError> parse_path_data(std::string_view text, Pa
             // Read again each time: a moveto's further pairs are linetos.
             const bool relative = std::islower(static_cast<unsigned char>(command));
             upper = static_cast<char>(std::toupper(static_cast<unsigned char>(command)));
+            // A segment straight after a closepath begins a new subpath at the closed one's start
+            // (SVG 9.3.4): the move is made explicit.
+            if (previous == 'Z' && upper != 'M' && upper != 'Z') {
+                out.verbs.push_back(PathVerb::move);
+                point(sx, sy);
+            }
             switch (upper) {
             case 'M': {
                 const auto x = reader.number(), y = reader.number();

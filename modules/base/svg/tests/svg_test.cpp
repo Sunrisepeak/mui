@@ -240,4 +240,59 @@ static UTest reading{
                 expect(!document->view_box) << "a viewBox with a negative width is left out";
                 expect(document->find("a") == 4) << "the first keeps the id";
             };
+
+        "a DOCTYPE's internal entities expanded, problems still where they are written; namespaces"_test =
+            [] {
+                constexpr std::string_view text = R"svg(<!DOCTYPE svg [
+  <!ENTITY Box "<rect id='box' width='one' height='5'/>">
+  <!ENTITY Wide "10">
+]>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:other="urn:x">
+  <g transform="translate(&Wide; 0)">&Box;</g>
+  <rect id="after" x="bad"/>
+  <other:rect id="foreign" width="5" height="5"/>
+</svg>)svg";
+                const auto document = svg::read(text, "entities.svg");
+                expect(document.has_value());
+                if (!document)
+                    return;
+                const std::size_t box = document->find("box");
+                expect(box != svg::none && document->elements[box].kind == svg::Kind::rect &&
+                       document->length_of(box, "height", 'y') == 5)
+                    << "the entity's element read as the document's own";
+                expect(document->elements[document->elements[box].parent].transform.e == 10);
+                std::vector<std::string> said;
+                for (const auto& problem : document->problems)
+                    said.push_back(problem.text());
+                for (const auto& line : said)
+                    std::println("  {}", line);
+                expect(
+                    std::ranges::
+                        contains(said,
+                                 std::string(
+                                     "entities.svg:6:38: <rect>: width=\"one\" is not a length")))
+                    << "at the reference to the entity";
+                expect(
+                    std::ranges::
+                        contains(said, std::string(
+                                           "entities.svg:7:3: <rect>: x=\"bad\" is not a length")))
+                    << "after it, where it is written";
+                const std::size_t foreign = document->find("foreign");
+                expect(foreign != svg::none &&
+                       document->elements[foreign].kind == svg::Kind::other &&
+                       !document->outline(foreign))
+                    << "an element of another namespace is no SVG shape";
+                const auto loud = svg::read(R"svg(<!DOCTYPE svg [
+  <!ENTITY a "&b;&b;&b;&b;&b;&b;&b;&b;&b;&b;">
+  <!ENTITY b "&c;&c;&c;&c;&c;&c;&c;&c;&c;&c;">
+  <!ENTITY c "&d;&d;&d;&d;&d;&d;&d;&d;&d;&d;">
+  <!ENTITY d "&e;&e;&e;&e;&e;&e;&e;&e;&e;&e;">
+  <!ENTITY e "&f;&f;&f;&f;&f;&f;&f;&f;&f;&f;">
+  <!ENTITY f "&g;&g;&g;&g;&g;&g;&g;&g;&g;&g;">
+  <!ENTITY g "&h;&h;&h;&h;&h;&h;&h;&h;&h;&h;">
+  <!ENTITY h "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx">
+]><svg xmlns="http://www.w3.org/2000/svg">&a;</svg>)svg");
+                expect(!loud && loud.error().front().message.contains("expand past"))
+                    << "entities that multiply are refused";
+            };
     }};

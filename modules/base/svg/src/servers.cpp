@@ -123,10 +123,15 @@ void roots_in_unit(double square, double linear, double constant, std::vector<do
 
 }  // namespace
 
-std::optional<geom::Rect> Document::bounding_box(std::size_t at) const {
+std::optional<geom::Rect> Document::bounding_box(std::size_t at, const geom::AffineD& space) const {
     const auto path = outline(at);
     if (!path || path->points.empty())
         return std::nullopt;
+    // An affine map keeps a Bézier a Bézier: the extrema are found on the mapped control points.
+    std::vector<std::array<double, 2>> points;
+    points.reserve(path->points.size());
+    for (const auto& point : path->points)
+        points.push_back(space.apply(point.x, point.y));
     double left = std::numeric_limits<double>::infinity(), top = left, right = -left,
            bottom = -left;
     const auto take = [&](double x, double y) {
@@ -134,62 +139,56 @@ std::optional<geom::Rect> Document::bounding_box(std::size_t at) const {
         top = std::min(top, y), bottom = std::max(bottom, y);
     };
     std::size_t point = 0;
-    double current_x = 0, current_y = 0;
+    std::array<double, 2> current{};
+    std::vector<double> times;
     for (const auto verb : path->verbs) {
         switch (verb) {
             case geom::PathVerb::move:
             case geom::PathVerb::line:
-                {
-                    const auto& to = path->points[point++];
-                    current_x = to.x, current_y = to.y;
-                    take(current_x, current_y);
-                    break;
-                }
+                current = points[point++];
+                take(current[0], current[1]);
+                break;
             case geom::PathVerb::quad:
                 {
-                    const auto& control = path->points[point];
-                    const auto& to = path->points[point + 1];
+                    const auto control = points[point], to = points[point + 1];
                     point += 2;
-                    std::vector<double> times;
+                    times.clear();
                     // d/dt of (1−t)²·P0 + 2t(1−t)·P1 + t²·P2: linear in t.
-                    roots_in_unit(0, 2 * (to.x - 2 * control.x + current_x),
-                                  2 * (control.x - current_x), times);
-                    roots_in_unit(0, 2 * (to.y - 2 * control.y + current_y),
-                                  2 * (control.y - current_y), times);
+                    for (const int axis : {0, 1})
+                        roots_in_unit(0, 2 * (to[axis] - 2 * control[axis] + current[axis]),
+                                      2 * (control[axis] - current[axis]), times);
                     for (const double when : times) {
                         const double rest = 1 - when;
-                        take(rest * rest * current_x + 2 * when * rest * control.x +
-                                 when * when * to.x,
-                             rest * rest * current_y + 2 * when * rest * control.y +
-                                 when * when * to.y);
+                        const double w0 = rest * rest, w1 = 2 * when * rest, w2 = when * when;
+                        take(w0 * current[0] + w1 * control[0] + w2 * to[0],
+                             w0 * current[1] + w1 * control[1] + w2 * to[1]);
                     }
-                    current_x = to.x, current_y = to.y;
-                    take(current_x, current_y);
+                    current = to;
+                    take(current[0], current[1]);
                     break;
                 }
             case geom::PathVerb::cubic:
                 {
-                    const auto& first = path->points[point];
-                    const auto& second = path->points[point + 1];
-                    const auto& to = path->points[point + 2];
+                    const auto first = points[point], second = points[point + 1],
+                               to = points[point + 2];
                     point += 3;
-                    std::vector<double> times;
-                    const auto axis = [&](double p0, double p1, double p2, double p3) {
+                    times.clear();
+                    for (const int axis : {0, 1}) {
+                        const double p0 = current[axis], p1 = first[axis], p2 = second[axis],
+                                     p3 = to[axis];
                         // The derivative's coefficients over 3: a·t² + b·t + c.
                         roots_in_unit(-p0 + 3 * p1 - 3 * p2 + p3, 2 * (p0 - 2 * p1 + p2), p1 - p0,
                                       times);
-                    };
-                    axis(current_x, first.x, second.x, to.x);
-                    axis(current_y, first.y, second.y, to.y);
+                    }
                     for (const double when : times) {
                         const double rest = 1 - when;
                         const double w0 = rest * rest * rest, w1 = 3 * rest * rest * when,
                                      w2 = 3 * rest * when * when, w3 = when * when * when;
-                        take(w0 * current_x + w1 * first.x + w2 * second.x + w3 * to.x,
-                             w0 * current_y + w1 * first.y + w2 * second.y + w3 * to.y);
+                        take(w0 * current[0] + w1 * first[0] + w2 * second[0] + w3 * to[0],
+                             w0 * current[1] + w1 * first[1] + w2 * second[1] + w3 * to[1]);
                     }
-                    current_x = to.x, current_y = to.y;
-                    take(current_x, current_y);
+                    current = to;
+                    take(current[0], current[1]);
                     break;
                 }
             case geom::PathVerb::close:
@@ -247,8 +246,11 @@ std::optional<Gradient> Document::gradient(std::string_view id) const {
                 continue;
             any = true;
             double offset = 0;
+            // A number or a percentage; anything else (a length with a unit) is 0.
             if (const auto written = elements[child].attribute("offset"))
-                if (const auto length = parse_length(*written))
+                if (const auto length = parse_length(*written);
+                    length &&
+                    (length->unit == Length::Unit::percent || length->unit == Length::Unit::none))
                     offset =
                         length->unit == Length::Unit::percent ? length->value / 100 : length->value;
             offset = std::max(std::clamp(offset, 0.0, 1.0), last);
@@ -365,10 +367,10 @@ std::optional<Use> Document::use(std::size_t at) const {
             return user_units({100, Length::Unit::percent}, at, axis);
         };
         const double width = size("width", 'x'), height = size("height", 'y');
-        if (drawn.kind == Kind::symbol)
-            out.transform =
-                out.transform *
-                geom::AffineD{1, 0, 0, 1, length_of(target, "x", 'x'), length_of(target, "y", 'y')};
+        // SVG 2: a symbol's x and y place it, as a nested <svg>'s do.
+        out.transform =
+            out.transform *
+            geom::AffineD{1, 0, 0, 1, length_of(target, "x", 'x'), length_of(target, "y", 'y')};
         if (const auto box = drawn.attribute("viewBox"))
             if (const auto parsed = view_box_of(*box)) {
                 AspectRatio ratio;

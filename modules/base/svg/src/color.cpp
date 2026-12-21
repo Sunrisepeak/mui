@@ -234,6 +234,10 @@ std::optional<geom::Color> parse_color(std::string_view text) {
     const float alpha =
         given.size() == 4 ? clamped(given[3].second ? given[3].first / 100 : given[3].first) : 1.0f;
     if (function == "rgb" || function == "rgba") {
+        // CSS Color 4's legacy syntax (commas): the three channels all numbers or all percentages.
+        if (lower.contains(',') &&
+            (given[0].second != given[1].second || given[1].second != given[2].second))
+            return std::nullopt;
         const auto channel = [](const std::pair<double, bool>& value) {
             return clamped(value.second ? value.first / 100 : value.first / 255);
         };

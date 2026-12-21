@@ -34,6 +34,7 @@ namespace mlibs::svg {
     geom::Color color = geom::Color::black();
     std::string server;
     bool fallback = false;
+    bool current_color = false;
   };
   enum class LineCap : std::uint8_t { butt, round, square };
   enum class LineJoin : std::uint8_t { miter, miter_clip, round, bevel, arcs };
@@ -63,8 +64,13 @@ namespace mlibs::svg {
     geom::Color stop_color = geom::Color::black();
     float stop_opacity = 1;
     enum class Overflow : std::uint8_t { visible, hidden } overflow = Overflow::visible;
+    geom::Color background = geom::Color::transparent();
   };
   inline constexpr std::size_t none = std::numeric_limits<std::size_t>::max();
+  struct Dashes {
+    std::vector<double> lengths;
+    double offset = 0;
+  };
   enum class Units : std::uint8_t { object_bounding_box, user_space_on_use };
   struct Stop {
     double offset = 0;
@@ -112,12 +118,32 @@ namespace mlibs::svg {
     double x = 0, y = 0, width = 0, height = 0;
     AspectRatio aspect_ratio;
   };
+  struct TextSpan {
+    std::size_t element = none;
+    std::size_t first = 0, count = 0;
+    std::size_t path = none;
+    Length start_offset;
+  };
+  struct Text {
+    std::size_t element = none;
+    std::u32string characters;
+    std::vector<TextSpan> spans;
+    std::vector<std::optional<double>> x, y;
+    std::vector<double> dx, dy, rotate;
+    std::optional<double> text_length;
+    bool spacing_and_glyphs = false;
+  };
   struct Element {
     Kind kind = Kind::other;
     std::string name;
     std::string id;
     std::vector<std::pair<std::string, std::string>> attributes;
     std::string text;
+    struct Content {
+      std::size_t child = std::numeric_limits<std::size_t>::max();
+      std::string characters;
+    };
+    std::vector<Content> content;
     geom::AffineD transform;
     std::size_t parent = none;
     std::vector<std::size_t> children;
@@ -132,20 +158,24 @@ namespace mlibs::svg {
     AspectRatio aspect_ratio;
     std::map<std::string, std::size_t, std::less<>> ids;
     std::vector<Style> styles;
+    std::vector<std::vector<std::pair<std::string, std::string>>> declarations;
     std::vector<Problem> problems;
     [[nodiscard]] std::size_t find(std::string_view id) const;
     [[nodiscard]] const Style& style(std::size_t at) const;
+    [[nodiscard]] Style style_in(std::size_t at, const Style& parent) const;
     [[nodiscard]] double user_units(const Length& length, std::size_t at, char axis) const;
     [[nodiscard]] double length_of(std::size_t at, std::string_view attribute, char axis, double otherwise = 0) const;
     [[nodiscard]] geom::AffineD to_root(std::size_t at) const;
     [[nodiscard]] std::optional<geom::PathData> outline(std::size_t at) const;
-    [[nodiscard]] std::optional<geom::Rect> bounding_box(std::size_t at) const;
+    [[nodiscard]] Dashes dashes(std::size_t at) const;
+    [[nodiscard]] std::optional<geom::Rect> bounding_box(std::size_t at, const geom::AffineD& space = {…}) const;
     [[nodiscard]] std::optional<Gradient> gradient(std::string_view id) const;
     [[nodiscard]] std::optional<Pattern> pattern(std::string_view id) const;
     [[nodiscard]] std::optional<Clip> clip(std::string_view id) const;
     [[nodiscard]] std::optional<Mask> mask(std::string_view id) const;
     [[nodiscard]] std::optional<Use> use(std::size_t at) const;
     [[nodiscard]] std::optional<Image> image(std::size_t at) const;
+    [[nodiscard]] std::optional<Text> text(std::size_t at) const;
   };
   struct Limits {
     std::size_t elements = 1 << 20;

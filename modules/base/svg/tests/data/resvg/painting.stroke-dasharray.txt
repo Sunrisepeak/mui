@@ -1,0 +1,345 @@
+%%% 0-n-with-butt-caps.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>0 N with round caps</title>
+
+    <rect id="rect1" x="40" y="40" width="120" height="120" fill="none" stroke="green"
+          stroke-width="20" stroke-dasharray="0 40" stroke-linecap="butt"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% 0-n-with-butt-caps.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="rect1" fill="none" stroke="#008000" stroke-width="20" stroke-dasharray="0 40" d="M 40 40 L 160 40 L 160 160 L 40 160 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% 0-n-with-round-caps.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>0 N with round caps</title>
+
+    <rect id="rect1" x="40" y="40" width="120" height="120" fill="none" stroke="green"
+          stroke-width="20" stroke-dasharray="0 40" stroke-linecap="round"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% 0-n-with-round-caps.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="rect1" fill="none" stroke="#008000" stroke-width="20" stroke-linecap="round" stroke-dasharray="0 40" d="M 40 40 L 160 40 L 160 160 L 40 160 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% 0-n-with-square-caps.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>0 N with square caps</title>
+
+    <rect id="rect1" x="40" y="40" width="120" height="120" fill="none" stroke="green"
+          stroke-width="20" stroke-dasharray="0 40" stroke-linecap="square"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% 0-n-with-square-caps.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="rect1" fill="none" stroke="#008000" stroke-width="20" stroke-linecap="square" stroke-dasharray="0 40" d="M 40 40 L 160 40 L 160 160 L 40 160 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% comma-ws-separator.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>comma-ws separator</title>
+
+    <circle id="circle1" cx="100" cy="100" r="70" fill="none"
+            stroke="green" stroke-width="10" stroke-dasharray="30, 20, 10, 30, 20, 10"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% comma-ws-separator.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="circle1" fill="none" stroke="#008000" stroke-width="10" stroke-dasharray="30 20 10 30 20 10" d="M 170 100 C 170 138.65993 138.65993 170 100 170 C 61.34007 170 30 138.65993 30 100 C 30 61.34007 61.34007 30 100 30 C 138.65993 30 170 61.34007 170 100 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% em-units.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>`em` units</title>
+
+    <g id="g1" font-family="Noto Sans" font-size="20">
+        <circle id="circle1" cx="100" cy="100" r="70" fill="none"
+                stroke="green" stroke-width="10" stroke-dasharray="2em 1em"/>
+    </g>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% em-units.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <g id="g1">
+        <path id="circle1" fill="none" stroke="#008000" stroke-width="10" stroke-dasharray="40 20" d="M 170 100 C 170 138.65993 138.65993 170 100 170 C 61.34007 170 30 138.65993 30 100 C 30 61.34007 61.34007 30 100 30 C 138.65993 30 170 61.34007 170 100 Z"/>
+    </g>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% even-count.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>Even count</title>
+
+    <circle id="circle1" cx="100" cy="100" r="70" fill="none"
+            stroke="green" stroke-width="10" stroke-dasharray="10 20 30 40"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% even-count.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="circle1" fill="none" stroke="#008000" stroke-width="10" stroke-dasharray="10 20 30 40" d="M 170 100 C 170 138.65993 138.65993 170 100 170 C 61.34007 170 30 138.65993 30 100 C 30 61.34007 61.34007 30 100 30 C 138.65993 30 170 61.34007 170 100 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% mm-units.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>`mm` units</title>
+
+    <circle id="circle1" cx="100" cy="100" r="70" fill="none"
+            stroke="green" stroke-width="10" stroke-dasharray="5mm 2.5mm"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% mm-units.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="circle1" fill="none" stroke="#008000" stroke-width="10" stroke-dasharray="18.897638 9.448819" d="M 170 100 C 170 138.65993 138.65993 170 100 170 C 61.34007 170 30 138.65993 30 100 C 30 61.34007 61.34007 30 100 30 C 138.65993 30 170 61.34007 170 100 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% multiple-subpaths.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>Multiple subpaths</title>
+    <desc>Dasharray offset should reset on a new subpath.</desc>
+
+    <rect id="rect1" x="20" y="65" width="160" height="10"
+          fill="none" stroke="black" stroke-width="0.5" />
+    <rect id="rect2" x="95" y="90" width="10" height="70"
+          fill="none" stroke="black" stroke-width="0.5"/>
+
+    <path id="path1" d="M 20 70 H 160 M 100 90 V 160" fill="none"
+          stroke="green" stroke-width="10" stroke-dasharray="15"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% multiple-subpaths.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="rect1" fill="none" stroke="#000000" stroke-width="0.5" d="M 20 65 L 180 65 L 180 75 L 20 75 Z"/>
+    <path id="rect2" fill="none" stroke="#000000" stroke-width="0.5" d="M 95 90 L 105 90 L 105 160 L 95 160 Z"/>
+    <path id="path1" fill="none" stroke="#008000" stroke-width="10" stroke-dasharray="15 15" d="M 20 70 L 160 70 M 100 90 L 100 160"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% n-0.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>N 0</title>
+
+    <rect id="rect1" x="40" y="40" width="120" height="120" fill="none"
+          stroke="green" stroke-width="20" stroke-dasharray="40 0"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% n-0.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="rect1" fill="none" stroke="#008000" stroke-width="20" stroke-dasharray="40 0" d="M 40 40 L 160 40 L 160 160 L 40 160 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% negative-sum.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>Negative sum</title>
+    <desc>Technically undefined</desc>
+
+    <rect id="rect1" x="40" y="40" width="120" height="120" fill="none"
+          stroke="green" stroke-width="10" stroke-dasharray="20 40 -80"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% negative-sum.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="rect1" fill="none" stroke="#008000" stroke-width="10" d="M 40 40 L 160 40 L 160 160 L 40 160 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% negative-values.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>Negative values</title>
+    <desc>Technically undefined</desc>
+
+    <rect id="rect1" x="40" y="40" width="120" height="120" fill="none"
+          stroke="green" stroke-width="10" stroke-dasharray="20 40 -20"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% negative-values.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="rect1" fill="none" stroke="#008000" stroke-width="10" d="M 40 40 L 160 40 L 160 160 L 40 160 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% none.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>None</title>
+
+    <rect id="rect1" x="40" y="40" width="120" height="120" fill="none"
+          stroke="green" stroke-width="10" stroke-dasharray="none"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% none.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="rect1" fill="none" stroke="#008000" stroke-width="10" d="M 40 40 L 160 40 L 160 160 L 40 160 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% odd-count.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>Odd count</title>
+
+    <circle id="circle1" cx="100" cy="100" r="70" fill="none"
+            stroke="green" stroke-width="10" stroke-dasharray="10 20 30"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% odd-count.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="circle1" fill="none" stroke="#008000" stroke-width="10" stroke-dasharray="10 20 30 10 20 30" d="M 170 100 C 170 138.65993 138.65993 170 100 170 C 61.34007 170 30 138.65993 30 100 C 30 61.34007 61.34007 30 100 30 C 138.65993 30 170 61.34007 170 100 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% on-a-circle.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>On a circle</title>
+    <desc>Circle segments should be directed clockwise</desc>
+
+    <circle id="circle1" cx="100" cy="100" r="60" fill="none"
+            stroke="green" stroke-width="10" stroke-dasharray="10 20"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% on-a-circle.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="circle1" fill="none" stroke="#008000" stroke-width="10" stroke-dasharray="10 20" d="M 160 100 C 160 133.13708 133.13708 160 100 160 C 66.862915 160 40 133.13708 40 100 C 40 66.862915 66.862915 40 100 40 C 133.13708 40 160 66.862915 160 100 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% path-length-negative.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>With negative `pathLength`</title>
+
+    <path id="path1" d="M 20 100 H 180" fill="none" stroke="green" stroke-width="10"
+          stroke-dasharray="10 5" pathLength="-16"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% path-length-negative.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="path1" fill="none" stroke="#008000" stroke-width="10" stroke-dasharray="10 5" d="M 20 100 L 180 100"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% path-length-on-rect.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>With `pathLength` on `rect`</title>
+
+    <rect id="rect1" x="40" y="60" width="120" height="80" fill="none" stroke="green"
+          stroke-width="10" stroke-dasharray="3 2" stroke-dashoffset="1" pathLength="40"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% path-length-on-rect.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="rect1" fill="none" stroke="#008000" stroke-dashoffset="10" stroke-width="10" stroke-dasharray="30 20" d="M 40 60 L 160 60 L 160 140 L 40 140 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% path-length.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>With `pathLength`</title>
+
+    <path id="path1" d="M 20 100 H 180" fill="none" stroke="green" stroke-width="10"
+          stroke-dasharray="3 2" stroke-dashoffset="1" pathLength="16"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% path-length.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="path1" fill="none" stroke="#008000" stroke-dashoffset="10" stroke-width="10" stroke-dasharray="30 20" d="M 20 100 L 180 100"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% path-length-zero.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>With zero `pathLength`</title>
+
+    <path id="path1" d="M 20 100 H 180" fill="none" stroke="green" stroke-width="10"
+          stroke-dasharray="10 10" pathLength="0"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% path-length-zero.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="path1" fill="none" stroke="#008000" stroke-width="10" d="M 20 100 L 180 100"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% path-length-zero-with-leading-zero-dash.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>With zero `pathLength` and a leading zero dash</title>
+
+    <path id="path1" d="M 20 100 H 180" fill="none" stroke="green" stroke-width="20"
+          stroke-linecap="round" stroke-dasharray="0 10" pathLength="0"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% path-length-zero-with-leading-zero-dash.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="path1" fill="none" stroke="#008000" stroke-width="20" stroke-linecap="round" stroke-dasharray="0 161" d="M 20 100 L 180 100"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% percent-units.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>% units</title>
+
+    <circle id="circle1" cx="100" cy="100" r="70" fill="none"
+            stroke="green" stroke-width="10" stroke-dasharray="15% 30%"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% percent-units.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="circle1" fill="none" stroke="#008000" stroke-width="10" stroke-dasharray="30 60" d="M 170 100 C 170 138.65993 138.65993 170 100 170 C 61.34007 170 30 138.65993 30 100 C 30 61.34007 61.34007 30 100 30 C 138.65993 30 170 61.34007 170 100 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% ws-separator.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>ws separator</title>
+
+    <circle id="circle1" cx="100" cy="100" r="70" fill="none"
+            stroke="green" stroke-width="10" stroke-dasharray="10 20"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% ws-separator.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="circle1" fill="none" stroke="#008000" stroke-width="10" stroke-dasharray="10 20" d="M 170 100 C 170 138.65993 138.65993 170 100 170 C 61.34007 170 30 138.65993 30 100 C 30 61.34007 61.34007 30 100 30 C 138.65993 30 170 61.34007 170 100 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% zero-sum.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>Zero sum</title>
+
+    <rect id="rect1" x="40" y="40" width="120" height="120" fill="none"
+          stroke="green" stroke-width="10" stroke-dasharray="20 40 -60"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% zero-sum.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="rect1" fill="none" stroke="#008000" stroke-width="10" d="M 40 40 L 160 40 L 160 160 L 40 160 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>

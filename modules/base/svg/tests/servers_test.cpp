@@ -156,7 +156,8 @@ static UTest references{
                 expect(curve && close_to(curve->x, 0) && close_to(curve->width, 30, 1e-4) &&
                        close_to(curve->y, -2.8867513, 1e-4) &&
                        close_to(curve->height, 2 * 2.8867513, 1e-4))
-                    << (curve ? std::format("{} {} {} {}", curve->x, curve->y, curve->width, curve->height)
+                    << (curve ? std::format("{} {} {} {}", curve->x, curve->y, curve->width,
+                                            curve->height)
                               : std::string("none"));
                 const auto ring = document->bounding_box(document->find("ring"));
                 expect(ring && close_to(ring->x, 5, 1e-5) && close_to(ring->width, 10, 1e-5))

@@ -118,6 +118,7 @@ struct Paint {
     geom::Color color = geom::Color::black();  // the colour, or a server's fallback
     std::string server;                        // url(#id)'s id: a gradient or a pattern
     bool fallback = false;                     // a server's fallback colour was given
+    bool current_color = false;  // currentColor: inherited as itself, each element's own colour
 };
 
 enum class LineCap : std::uint8_t { butt, round, square };
@@ -152,9 +153,18 @@ struct Style {
     geom::Color stop_color = geom::Color::black();
     float stop_opacity = 1;
     enum class Overflow : std::uint8_t { visible, hidden } overflow = Overflow::visible;
+    // CSS's background-color: on the outermost <svg>, painted under its viewport (as browsers do
+    // for an SVG document); kept on others, not drawn.
+    geom::Color background = geom::Color::transparent();
 };
 
 inline constexpr std::size_t none = std::numeric_limits<std::size_t>::max();
+
+// The dashes a stroke is drawn with, in user units along the outline.
+struct Dashes {
+    std::vector<double> lengths;  // dash, gap, dash…; empty: a solid stroke
+    double offset = 0;
+};
 
 // Coordinates of a paint server, clip path or mask: fractions of the element's bounding box, or
 // the user space of the element that refers to it.
@@ -203,8 +213,9 @@ struct Mask {
     bool luminance = true;                                 // mask-type: luminance (or alpha)
 };
 
-// What a <use> draws: the element it refers to, placed at (x, y), a <symbol> or <svg> fitted into
-// the width and height asked for.
+// What a <use> draws: the element it refers to, placed at (x, y); a <symbol> or <svg> placed at its
+// own x and y too and its viewBox fitted into the width and height asked for (the transform is
+// then its children's: a nested <svg>'s own viewport is replaced by this one).
 struct Use {
     std::size_t target = none;
     geom::AffineD transform;  // after the <use>'s own transform: the translation and the fit
@@ -218,18 +229,48 @@ struct Image {
     AspectRatio aspect_ratio;
 };
 
+// A run of a text's characters that one element holds: its style is that element's.
+struct TextSpan {
+    std::size_t element = none;        // the <text>, <tspan>, <textPath> or <a>
+    std::size_t first = 0, count = 0;  // in Text::characters
+    std::size_t path = none;           // inside a <textPath>: the path it follows
+    Length start_offset;               // that textPath's startOffset (a percentage of its length)
+};
+
+// A <text> as data: its characters after SVG's white-space handling (xml:space), the spans of
+// them each element holds, and each character's position attributes as SVG assigns them (an
+// element's lists to its own characters, a descendant's over its ancestor's; rotate's last value
+// for the characters after it). Shaping them is the caller's (D-377).
+struct Text {
+    std::size_t element = none;
+    std::u32string characters;
+    std::vector<TextSpan> spans;
+    std::vector<std::optional<double>> x, y;  // absolute positions, where one is given
+    std::vector<double> dx, dy, rotate;       // relative shifts and rotations (degrees)
+    std::optional<double> text_length;        // textLength
+    bool spacing_and_glyphs = false;          // lengthAdjust="spacingAndGlyphs"
+};
+
 struct Element {
     Kind kind = Kind::other;
     std::string name;  // as written, without a namespace prefix
     std::string id;
     std::vector<std::pair<std::string, std::string>> attributes;  // as written, in order
-    std::string text;           // character data directly inside (a text's, a style sheet's)
+    std::string text;  // character data directly inside (a text's, a style sheet's)
+    // Children and character data in document order, for an element that has character data (a
+    // text's mixed content): each a child's index, or characters with `child` none.
+    struct Content {
+        std::size_t child = std::numeric_limits<std::size_t>::max();
+        std::string characters;
+    };
+    std::vector<Content> content;
     geom::AffineD transform;    // its own `transform` (identity when it has none)
     std::size_t parent = none;  // the root has none
     std::vector<std::size_t> children;
     Where where;
 
-    // The value of attribute `name` as written (`xlink:href` and `href` alike), or nothing.
+    // The value of attribute `name` as written, or nothing; `href` is `xlink:href` too when the
+    // element has no `href` of its own (SVG 2's wins).
     [[nodiscard]] std::optional<std::string_view> attribute(std::string_view name) const;
 };
 
@@ -240,13 +281,20 @@ struct Document {
     std::optional<ViewBox> view_box;
     AspectRatio aspect_ratio;
     std::map<std::string, std::size_t, std::less<>> ids;
-    std::vector<Style> styles;      // each element's computed style, by its index
+    std::vector<Style> styles;  // each element's computed style, by its index
+    // Each element's cascaded values as written: per property, the declaration that won (from a
+    // presentation attribute, a style sheet or the style attribute), before inheritance.
+    std::vector<std::vector<std::pair<std::string, std::string>>> declarations;
     std::vector<Problem> problems;  // what was kept despite them
 
     // The element with that id, or `none`.
     [[nodiscard]] std::size_t find(std::string_view id) const;
     // Element `at`'s computed style.
     [[nodiscard]] const Style& style(std::size_t at) const;
+    // Element `at`'s style where a <use> draws it: its own declarations, inheriting from `parent`
+    // (the <use>'s style for the element it refers to, then each instance's parent's) instead of
+    // from its parent in the document; style sheets still match it where it is written.
+    [[nodiscard]] Style style_in(std::size_t at, const Style& parent) const;
     // A length of element `at` in user units: percentages of the nearest viewport's width,
     // height or their normalised diagonal (`axis` 'x', 'y' or 'd'), em and ex of its font size.
     [[nodiscard]] double user_units(const Length& length, std::size_t at, char axis) const;
@@ -260,11 +308,17 @@ struct Document {
     // The outline of a shape (path, rect, circle, ellipse, line, polyline, polygon) in its own user
     // space, before its transform: rectangles' rounded corners and ellipses as cubics, as SVG
     // defines them. Nothing for another element, or a shape SVG does not draw (a rectangle with a
-    // zero width, a circle with no radius).
+    // zero width, a circle with no radius, a path of moves alone).
     [[nodiscard]] std::optional<geom::PathData> outline(std::size_t at) const;
-    // The outline's bounding box in its own user space: exact, from the curves' extrema (what
-    // objectBoundingBox units are fractions of); nothing for an element with no outline.
-    [[nodiscard]] std::optional<geom::Rect> bounding_box(std::size_t at) const;
+    // Element `at`'s dashes: its stroke-dasharray and stroke-dashoffset, scaled by its pathLength
+    // (the outline's length over the author's; with a pathLength of 0 every length but 0 is
+    // endless, and an endless first dash is a solid stroke).
+    [[nodiscard]] Dashes dashes(std::size_t at) const;
+    // The outline's bounding box, exact from the curves' extrema: in its own user space by default
+    // (what objectBoundingBox units are fractions of), or mapped by `space` first (to_root(at)
+    // for the root viewport's); nothing for an element with no outline.
+    [[nodiscard]] std::optional<geom::Rect> bounding_box(std::size_t at,
+                                                         const geom::AffineD& space = {}) const;
     // The paint servers, clip paths and masks by id; nothing for an id that is not one of them.
     [[nodiscard]] std::optional<Gradient> gradient(std::string_view id) const;
     [[nodiscard]] std::optional<Pattern> pattern(std::string_view id) const;
@@ -275,6 +329,8 @@ struct Document {
     [[nodiscard]] std::optional<Use> use(std::size_t at) const;
     // An <image>'s source and box; a data URL decoded.
     [[nodiscard]] std::optional<Image> image(std::size_t at) const;
+    // A <text> as data.
+    [[nodiscard]] std::optional<Text> text(std::size_t at) const;
 };
 
 struct Limits {

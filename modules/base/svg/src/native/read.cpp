@@ -11,37 +11,171 @@ namespace mlibs::svg {
 
 namespace {
 
-// Byte offsets to lines and columns.
+// Where text an internal entity put in came from: runs of the text pugixml reads, each copied from
+// the document as written or put in for a reference (`&name;`, whose place the run takes).
+struct Run {
+    std::size_t read = 0, written = 0;  // offsets in the text read and in the document as written
+    bool replaced = false;
+};
+
+// Byte offsets to lines and columns, in the document as written.
 class Lines {
 public:
-    explicit Lines(std::string_view text) {
+    explicit Lines(std::string_view text, std::vector<Run> runs = {}) : runs_(std::move(runs)) {
         starts_.push_back(0);
         for (std::size_t at = 0; at < text.size(); ++at)
             if (text[at] == '\n')
                 starts_.push_back(at + 1);
     }
-    // An element's place: pugixml gives its name's offset; the column is its `<`'s.
-    [[nodiscard]] Where element(std::string_view text, std::ptrdiff_t offset) const {
-        if (offset > 0 && static_cast<std::size_t>(offset) <= text.size() &&
-            text[offset - 1] == '<')
+    // An element's place: pugixml gives its name's offset in `read` (the text it read); the column
+    // is its `<`'s.
+    [[nodiscard]] Where element(std::string_view read, std::ptrdiff_t offset) const {
+        if (offset > 0 && static_cast<std::size_t>(offset) <= read.size() &&
+            read[offset - 1] == '<')
             --offset;
         return at(offset);
     }
     [[nodiscard]] Where at(std::ptrdiff_t offset) const {
-        const auto position = static_cast<std::size_t>(std::max<std::ptrdiff_t>(offset, 0));
+        auto position = static_cast<std::size_t>(std::max<std::ptrdiff_t>(offset, 0));
+        if (!runs_.empty()) {
+            const auto run = std::upper_bound(runs_.begin(), runs_.end(), position,
+                                              [](std::size_t wanted, const Run& each) {
+                                                  return wanted < each.read;
+                                              }) -
+                             1;
+            position = run->replaced ? run->written : run->written + (position - run->read);
+        }
         const auto line = std::upper_bound(starts_.begin(), starts_.end(), position) - 1;
         return {static_cast<std::size_t>(line - starts_.begin()) + 1, position - *line + 1};
     }
 private:
     std::vector<std::size_t> starts_;
+    std::vector<Run> runs_;
 };
 
-std::string_view local_name(std::string_view name) {
+// The internal entities a DOCTYPE declares (`<!ENTITY name "value">`), each reference after it
+// replaced by its value (references inside values too, to a depth of 8): pugixml keeps only XML's
+// five. Nothing when there are none; an error past `most` bytes (entities that multiply).
+struct Expanded {
+    std::string text;
+    std::vector<Run> runs;
+};
+
+std::expected<std::optional<Expanded>, std::string> expand_entities(std::string_view text,
+                                                                    std::size_t most) {
+    const std::size_t doctype = text.find("<!DOCTYPE");
+    if (doctype == std::string_view::npos)
+        return std::nullopt;
+    const std::size_t open = text.find_first_of("[>", doctype);
+    if (open == std::string_view::npos || text[open] != '[')
+        return std::nullopt;
+    const std::size_t close = text.find(']', open);
+    if (close == std::string_view::npos)
+        return std::nullopt;
+    const std::size_t after = text.find('>', close);
+    if (after == std::string_view::npos)
+        return std::nullopt;
+    std::map<std::string, std::string, std::less<>> entities;
+    const auto blank = [](char each) {
+        return each == ' ' || each == '\t' || each == '\n' || each == '\r';
+    };
+    std::string_view subset = text.substr(open + 1, close - open - 1);
+    for (std::size_t at = subset.find("<!ENTITY"); at != std::string_view::npos;
+         at = subset.find("<!ENTITY", at + 1)) {
+        std::string_view rest = subset.substr(at + 8);
+        while (!rest.empty() && blank(rest.front()))
+            rest.remove_prefix(1);
+        if (rest.starts_with('%'))
+            continue;  // a parameter entity: the DTD's own
+        std::size_t end = 0;
+        while (end < rest.size() && !blank(rest[end]) && rest[end] != '"' && rest[end] != '\'')
+            ++end;
+        const std::string name(rest.substr(0, end));
+        rest.remove_prefix(end);
+        while (!rest.empty() && blank(rest.front()))
+            rest.remove_prefix(1);
+        if (rest.empty() || (rest.front() != '"' && rest.front() != '\''))
+            continue;  // SYSTEM or PUBLIC: an external entity, not read
+        const std::size_t quote_end = rest.find(rest.front(), 1);
+        if (quote_end == std::string_view::npos || name.empty())
+            continue;
+        entities.try_emplace(name, rest.substr(1, quote_end - 1));
+    }
+    if (entities.empty())
+        return std::nullopt;
+    Expanded out;
+    out.text.assign(text.substr(0, after + 1));
+    out.runs.push_back({0, 0, false});
+    const auto append = [&](this const auto& self, std::string_view piece,
+                            int depth) -> std::expected<void, std::string> {
+        for (std::size_t at = 0; at < piece.size();) {
+            const std::size_t amp = piece.find('&', at);
+            const std::size_t semicolon =
+                amp == std::string_view::npos ? amp : piece.find(';', amp);
+            const auto found = semicolon == std::string_view::npos
+                                   ? entities.end()
+                                   : entities.find(piece.substr(amp + 1, semicolon - amp - 1));
+            if (found == entities.end() || depth >= 8) {
+                const std::size_t end = amp == std::string_view::npos ? piece.size() : amp + 1;
+                out.text.append(piece.substr(at, end - at));
+                at = end;
+                continue;
+            }
+            out.text.append(piece.substr(at, amp - at));
+            if (const auto inner = self(found->second, depth + 1); !inner)
+                return inner;
+            if (out.text.size() > most)
+                return std::unexpected(std::format("its entities expand past {} bytes", most));
+            at = semicolon + 1;
+        }
+        return {};
+    };
+    // The body run by run: text as written, and each reference's replacement in its place.
+    std::size_t at = after + 1;
+    while (at < text.size()) {
+        const std::size_t amp = text.find('&', at);
+        const std::size_t semicolon = amp == std::string_view::npos ? amp : text.find(';', amp);
+        const auto found = semicolon == std::string_view::npos
+                               ? entities.end()
+                               : entities.find(text.substr(amp + 1, semicolon - amp - 1));
+        const std::size_t plain_end =
+            found == entities.end() ? (amp == std::string_view::npos ? text.size() : amp + 1) : amp;
+        out.text.append(text.substr(at, plain_end - at));
+        at = plain_end;
+        if (found == entities.end())
+            continue;
+        out.runs.push_back({out.text.size(), amp, true});
+        if (const auto added = append(found->second, 1); !added)
+            return std::unexpected(added.error());
+        at = semicolon + 1;
+        out.runs.push_back({out.text.size(), at, false});
+    }
+    return out;
+}
+
+constexpr std::string_view svg_namespace = "http://www.w3.org/2000/svg";
+
+// The namespace an element's prefix (or none) is bound to, from it and its ancestors; nothing
+// when no declaration binds it.
+std::optional<std::string_view> namespace_of(pugi::xml_node node) {
+    const std::string_view name = node.name();
     const std::size_t colon = name.find(':');
-    // `svg:rect` in a document that binds the prefix to SVG; xml:space and xlink:href stay whole.
-    if (colon != std::string_view::npos && name.substr(0, colon) == "svg")
-        return name.substr(colon + 1);
-    return name;
+    const std::string wanted =
+        colon == std::string_view::npos ? "xmlns" : "xmlns:" + std::string(name.substr(0, colon));
+    for (pugi::xml_node up = node; up && up.type() == pugi::node_element; up = up.parent())
+        if (const pugi::xml_attribute bound = up.attribute(wanted.c_str()))
+            return std::string_view(bound.value());
+    return std::nullopt;
+}
+
+// An SVG element's name without its prefix; one in another namespace keeps its name as written
+// (and is of no SVG kind). A document with no namespace declared at all is taken as SVG.
+std::string_view local_name(pugi::xml_node node, bool& in_svg) {
+    const std::string_view name = node.name();
+    const auto bound = namespace_of(node);
+    const std::size_t colon = name.find(':');
+    in_svg = bound ? *bound == svg_namespace : colon == std::string_view::npos;
+    return in_svg && colon != std::string_view::npos ? name.substr(colon + 1) : name;
 }
 
 struct Reader {
@@ -50,6 +184,22 @@ struct Reader {
     const Limits& limits;
     Document& document;
     std::vector<Problem> fatal;
+    // Elements with character data, their content in order before the children have indices.
+    std::vector<std::pair<std::size_t, std::vector<std::pair<bool, std::string>>>> content_order;
+
+    void fill_content() {
+        for (auto& [at, order] : content_order) {
+            std::size_t next_child = 0;
+            for (auto& [is_child, characters] : order) {
+                Element::Content piece;
+                if (is_child)
+                    piece.child = document.elements[at].children[next_child++];
+                else
+                    piece.characters = std::move(characters);
+                document.elements[at].content.push_back(std::move(piece));
+            }
+        }
+    }
 
     void problem(Where where, std::string message) {
         document.problems.push_back({document.file, where, std::move(message)});
@@ -79,8 +229,9 @@ struct Reader {
             const std::size_t index = document.elements.size();
             document.elements.emplace_back();
             Element& element = document.elements.back();
-            element.name = std::string(local_name(pending.node.name()));
-            element.kind = kind_of(element.name);
+            bool in_svg = true;
+            element.name = std::string(local_name(pending.node, in_svg));
+            element.kind = in_svg ? kind_of(element.name) : Kind::other;
             element.parent = pending.parent;
             element.where = lines.element(text, pending.node.offset_debug());
             for (const pugi::xml_attribute attribute : pending.node.attributes())
@@ -107,12 +258,20 @@ struct Reader {
             // Character data directly inside, in order; children pushed last first, so that popping
             // them gives document order (each parent before its children).
             std::vector<pugi::xml_node> children;
+            // The mixed content in order; a child's index is known only once the walk takes it,
+            // so the pieces are kept here and joined to the indices at the end.
+            std::vector<std::pair<bool, std::string>> order;  // (is a child, characters)
             for (const pugi::xml_node child : pending.node.children()) {
-                if (child.type() == pugi::node_element)
+                if (child.type() == pugi::node_element) {
                     children.push_back(child);
-                else if (child.type() == pugi::node_pcdata || child.type() == pugi::node_cdata)
+                    order.emplace_back(true, std::string());
+                } else if (child.type() == pugi::node_pcdata || child.type() == pugi::node_cdata) {
                     document.elements[index].text += child.value();
+                    order.emplace_back(false, child.value());
+                }
             }
+            if (std::ranges::any_of(order, [](const auto& piece) { return !piece.first; }))
+                content_order.emplace_back(index, std::move(order));
             for (auto child = children.rbegin(); child != children.rend(); ++child)
                 stack.push_back({*child, index, pending.depth + 1});
         }
@@ -245,22 +404,34 @@ std::expected<Document, std::vector<Problem>> read(std::string_view text, std::s
                                                    const Limits& limits) {
     Document document;
     document.file = std::string(file);
-    Reader reader{text, Lines(text), limits, document, {}};
+    auto expanded = expand_entities(text, std::max<std::size_t>(text.size() * 16, 1u << 24));
+    if (!expanded)
+        return std::unexpected(std::vector<Problem>{{document.file, {1, 1}, expanded.error()}});
+    const std::string_view read_text = *expanded ? std::string_view((*expanded)->text) : text;
+    Reader reader{read_text,
+                  Lines(text, *expanded ? std::move((*expanded)->runs) : std::vector<Run>{}),
+                  limits,
+                  document,
+                  {},
+                  {}};
     pugi::xml_document xml;
     const pugi::xml_parse_result parsed =
-        xml.load_buffer(text.data(), text.size(), pugi::parse_default | pugi::parse_ws_pcdata);
+        xml.load_buffer(read_text.data(), read_text.size(),
+                        pugi::parse_default | pugi::parse_ws_pcdata);
     if (parsed.status != pugi::status_ok)
         return std::unexpected(
             std::vector<Problem>{{document.file, reader.lines.at(parsed.offset),
                                   std::format("not XML: {}", parsed.description())}});
     const pugi::xml_node root = xml.document_element();
-    if (!root || local_name(root.name()) != "svg")
+    bool in_svg = false;
+    if (!root || local_name(root, in_svg) != "svg" || !in_svg)
         return std::unexpected(std::vector<Problem>{
-            {document.file, reader.lines.element(text, root ? root.offset_debug() : 0),
+            {document.file, reader.lines.element(read_text, root ? root.offset_debug() : 0),
              std::format("the root is <{}>, not <svg>", root ? root.name() : "")}});
     reader.walk(root);
     if (!reader.fatal.empty())
         return std::unexpected(std::move(reader.fatal));
+    reader.fill_content();
     reader.root_viewport();
     cascade(document);
     check_references(document);

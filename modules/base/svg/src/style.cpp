@@ -400,7 +400,7 @@ struct Property {
     bool inherited;
 };
 
-constexpr std::array<Property, 33> properties{{
+constexpr std::array<Property, 36> properties{{
     {"fill", true},
     {"fill-opacity", true},
     {"fill-rule", true},
@@ -434,6 +434,9 @@ constexpr std::array<Property, 33> properties{{
     {"clip-rule", true},
     {"paint-order", true},
     {"font", true},
+    {"transform", false},  // the element's own (Element::transform), set here from CSS
+    {"transform-origin", false},
+    {"background-color", false},
 }};
 
 const Property* property_of(std::string_view name) {
@@ -469,7 +472,10 @@ std::optional<std::string> url_id(std::string_view text) {
 
 class Computer {
 public:
-    explicit Computer(Document& document) : document_(document) {}
+    // Reading: the styles of every element, problems said, CSS transforms set.
+    explicit Computer(Document& document) : document_(document), writable_(&document) {}
+    // Afterwards: a style computed again from the declarations kept, nothing said.
+    explicit Computer(const Document& document) : document_(document) {}
 
     void run() {
         std::vector<std::string> said;
@@ -479,7 +485,7 @@ public:
             if (element.kind != Kind::style)
                 continue;
             if (const auto type = element.attribute("type");
-                type && !type->empty() && *type != "text/css")
+                type && !type->empty() && lowered(trimmed(*type)) != "text/css")
                 continue;
             said.clear();
             for (auto& rule : parse_sheet(element.text, said))
@@ -487,13 +493,23 @@ public:
             for (const auto& line : said)
                 problem(at, line);
         }
-        document_.styles.assign(document_.elements.size(), Style{});
+        writable_->styles.assign(document_.elements.size(), Style{});
+        writable_->declarations.assign(document_.elements.size(), {});
         for (std::size_t at = 0; at < document_.elements.size(); ++at)
             compute(at, rules);
     }
+
+    // Element `at`'s style from its declarations kept, inheriting from `parent`.
+    Style computed(std::size_t at, const Style& parent) {
+        Style style;
+        from_declarations(at, document_.declarations[at], parent, style);
+        return style;
+    }
 private:
     void problem(std::size_t at, std::string message) {
-        document_.problems.push_back(
+        if (!writable_)
+            return;
+        writable_->problems.push_back(
             {document_.file, document_.elements[at].where,
              std::format("<{}>: {}", document_.elements[at].name, std::move(message))});
     }
@@ -531,13 +547,24 @@ private:
                                 {declaration.important, 1, selector.specificity, order});
             }
         if (const auto inline_style = element.attribute("style"))
-            for (const auto& declaration : parse_declarations(*inline_style))
+            for (const auto& declaration : parse_declarations(without_comments(*inline_style)))
                 if (property_of(declaration.name))
                     declare(declared, declaration.name, declaration.value,
                             {declaration.important, 2, {}, ++order});
 
+        // The winning values kept, in the order the computation takes them.
+        auto& kept = writable_->declarations[at];
+        for (const auto& [name, value] : declared)
+            kept.emplace_back(name, value.value);
         const Style parent = element.parent == none ? Style{} : document_.styles[element.parent];
-        Style& style = document_.styles[at];
+        from_declarations(at, kept, parent, writable_->styles[at]);
+        transform_of(at, declared);
+    }
+
+    // The computed values from the declared ones: inherited properties from `parent`.
+    void from_declarations(std::size_t at,
+                           const std::vector<std::pair<std::string, std::string>>& declared,
+                           const Style& parent, Style& style) {
         // Inherited properties start from the parent's; the others from their initial values.
         style = Style{};
         style.fill = parent.fill;
@@ -564,11 +591,11 @@ private:
         // A display: none hides the subtree.
         style.display = parent.display;
 
-        const auto value_of = [&](std::string_view name) -> std::optional<std::string> {
-            const auto found = declared.find(std::string(name));
-            if (found == declared.end())
-                return std::nullopt;
-            return found->second.value;
+        const auto value_of = [&](std::string_view name) -> std::optional<std::string_view> {
+            for (const auto& [property, value] : declared)
+                if (property == name)
+                    return std::string_view(value);
+            return std::nullopt;
         };
         // Font size and colour first: lengths in em and currentColor depend on them.
         if (auto size = value_of("font-size"))
@@ -576,8 +603,92 @@ private:
         if (auto colour = value_of("color"))
             apply(at, "color", *colour, parent, style);
         for (const auto& [name, value] : declared)
-            if (name != "font-size" && name != "color")
-                apply(at, name, value.value, parent, style);
+            if (name != "font-size" && name != "color" && name != "transform" &&
+                name != "transform-origin")
+                apply(at, name, value, parent, style);
+        // currentColor is inherited as itself: each element's own colour.
+        for (Paint* paint : {&style.fill, &style.stroke})
+            if (paint->current_color)
+                paint->color = style.color;
+    }
+
+    // The element's transform: CSS's (a style sheet's or the style attribute's) over the
+    // attribute, about its transform-origin (the root's by default its viewport's centre, as CSS
+    // has it for the outermost <svg>; every other element's its user space's origin).
+    void transform_of(std::size_t at, const std::map<std::string, Declared>& declared) {
+        Element& element = writable_->elements[at];
+        if (const auto found = declared.find("transform");
+            found != declared.end() && std::get<1>(found->second.rank) > 0) {
+            // CSS writes units SVG's syntax leaves out: px and deg are SVG's own.
+            std::string plain;
+            const std::string& written = found->second.value;
+            for (std::size_t index = 0; index < written.size(); ++index) {
+                const bool after_number =
+                    index > 0 && (std::isdigit(static_cast<unsigned char>(written[index - 1])) ||
+                                  written[index - 1] == '.');
+                if (after_number && (written.substr(index, 2) == "px"))
+                    ++index;
+                else if (after_number && written.substr(index, 3) == "deg")
+                    index += 2;
+                else
+                    plain += written[index];
+            }
+            if (const auto parsed = parse_transform(plain))
+                element.transform = *parsed;
+            else
+                problem(at,
+                        std::format("transform: \"{}\" is not a transform list: none is applied",
+                                    written));
+        }
+        const auto origin = declared.find("transform-origin");
+        if (origin == declared.end() && at != 0)
+            return;
+        // A coordinate of the origin: a keyword, a length, or a percentage of the viewport's
+        // (the root's: its own size).
+        const auto coordinate = [&](std::string_view text, char axis) -> std::optional<double> {
+            if (text == "left" || text == "top")
+                text = "0%";
+            else if (text == "center")
+                text = "50%";
+            else if (text == "right" || text == "bottom")
+                text = "100%";
+            const auto length = parse_length(text);
+            if (!length)
+                return std::nullopt;
+            if (at == 0 && length->unit == Length::Unit::percent)
+                return length->value / 100 * (axis == 'x' ? document_.width : document_.height);
+            return document_.user_units(*length, at, axis);
+        };
+        std::array<std::string_view, 2> parts{"50%", "50%"};
+        if (origin != declared.end()) {
+            std::string_view rest = trimmed(origin->second.value);
+            std::vector<std::string_view> words;
+            while (!rest.empty()) {
+                std::size_t end = 0;
+                while (end < rest.size() && !space(rest[end]))
+                    ++end;
+                words.push_back(rest.substr(0, end));
+                rest = trimmed(rest.substr(end));
+            }
+            if (words.empty() || words.size() > 3) {
+                problem(at, std::format("transform-origin: \"{}\" is not an origin: 0 0 is used",
+                                        origin->second.value));
+                return;
+            }
+            // One value: the other is the centre; a vertical keyword first swaps them.
+            parts = {words[0], words.size() > 1 ? words[1] : std::string_view("center")};
+            if (parts[0] == "top" || parts[0] == "bottom" || parts[1] == "left" ||
+                parts[1] == "right")
+                std::swap(parts[0], parts[1]);
+        }
+        const auto x = coordinate(parts[0], 'x'), y = coordinate(parts[1], 'y');
+        if (!x || !y) {
+            problem(at, std::format("transform-origin: \"{}\" is not an origin: 0 0 is used",
+                                    origin->second.value));
+            return;
+        }
+        element.transform = geom::AffineD{1, 0, 0, 1, *x, *y} * element.transform *
+                            geom::AffineD{1, 0, 0, 1, -*x, -*y};
     }
 
     std::optional<Paint> paint(std::string_view text, const Style& style) {
@@ -585,7 +696,7 @@ private:
         if (text == "none")
             return Paint{};
         if (text == "currentColor" || text == "currentcolor")
-            return Paint{Paint::Kind::color, style.color};
+            return Paint{.kind = Paint::Kind::color, .color = style.color, .current_color = true};
         if (text == "context-fill")
             return Paint{Paint::Kind::context_fill};
         if (text == "context-stroke")
@@ -600,12 +711,13 @@ private:
                 out.fallback = true;
                 out.color = geom::Color::transparent();
             } else if (!rest.empty()) {
-                const auto colour =
-                    rest == "currentColor" ? std::optional(style.color) : parse_color(rest);
+                const bool current = rest == "currentColor" || rest == "currentcolor";
+                const auto colour = current ? std::optional(style.color) : parse_color(rest);
                 if (!colour)
                     return std::nullopt;
                 out.fallback = true;
                 out.color = *colour;
+                out.current_color = current;
             }
             return out;
         }
@@ -744,6 +856,13 @@ private:
                 style.color = *colour;
             else
                 wrong("a colour");
+        } else if (name == "background-color") {
+            if (text == "currentColor" || text == "currentcolor")
+                style.background = style.color;
+            else if (const auto colour = parse_color(text))
+                style.background = *colour;
+            else
+                wrong("a colour");
         } else if (name == "stop-color") {
             if (text == "currentColor" || text == "currentcolor")
                 style.stop_color = style.color;
@@ -860,6 +979,8 @@ private:
             style.filter = parent.filter;
         else if (name == "stop-color")
             style.stop_color = parent.stop_color;
+        else if (name == "background-color")
+            style.background = parent.background;
         else if (name == "stop-opacity")
             style.stop_opacity = parent.stop_opacity;
         else if (name == "overflow")
@@ -867,7 +988,8 @@ private:
         // An inherited property's value is the parent's already.
     }
 
-    Document& document_;
+    const Document& document_;
+    Document* writable_ = nullptr;
 };
 
 }  // namespace
@@ -878,6 +1000,10 @@ void cascade(Document& document) {
 
 const Style& Document::style(std::size_t at) const {
     return styles[at];
+}
+
+Style Document::style_in(std::size_t at, const Style& parent) const {
+    return Computer(*this).computed(at, parent);
 }
 
 }  // namespace mlibs::svg

@@ -746,6 +746,38 @@ const std::vector<Case>& cases() {
              dl.draw_mesh(img, at, uv, tri);
          },
          {2, 60}},
+        // Weighted bones (hanim.skeleton's linear blend skinning): a strip of 7 × 10 vertices hanging from its top, the
+        // lower bone turned about the elbow by 0, 0.6 and 1.2 radians, each vertex's place the mix of the two bones'
+        // by its weight — many small triangles that share edges, at three poses: no crack, the CPU's bytes.
+        {"weighted mesh, three poses",
+         [](render::DisplayList& dl, Rig& r) {
+             std::vector<raster::Rgba8> px(24 * 36);
+             for (int y = 0; y < 36; ++y)
+                 for (int x = 0; x < 24; ++x) px[static_cast<std::size_t>(y * 24 + x)] = {static_cast<std::uint8_t>(40 + x * 8), static_cast<std::uint8_t>(30 + y * 6), static_cast<std::uint8_t>(((x / 4 + y / 4) & 1) ? 220 : 120), 255};
+             const render::ImageRef img = r.images.add(24, 36, std::move(px));
+             for (int pose = 0; pose < 3; ++pose) {
+                 const float turn = 0.6f * static_cast<float>(pose);
+                 const geom::Point elbow{12, 16};
+                 std::vector<geom::Point> uv, at;
+                 std::vector<std::uint16_t> tri;
+                 for (int row = 0; row < 10; ++row)
+                     for (int column = 0; column < 7; ++column) {
+                         const geom::Point rest{static_cast<float>(column) * 4, static_cast<float>(row) * 4};
+                         const float weight = std::clamp((static_cast<float>(row) - 3) / 2, 0.0f, 1.0f);
+                         const float c = std::cos(turn), s = std::sin(turn);
+                         const geom::Point turned{elbow.x + (rest.x - elbow.x) * c - (rest.y - elbow.y) * s, elbow.y + (rest.x - elbow.x) * s + (rest.y - elbow.y) * c};
+                         uv.push_back(rest);
+                         at.push_back({6 + static_cast<float>(pose) * 52 + (rest.x * (1 - weight) + turned.x * weight) * 1.5f, 8 + (rest.y * (1 - weight) + turned.y * weight) * 1.5f});
+                     }
+                 for (int row = 0; row < 9; ++row)
+                     for (int column = 0; column < 6; ++column) {
+                         const auto v = [&](int rr, int cc) { return static_cast<std::uint16_t>(rr * 7 + cc); };
+                         tri.insert(tri.end(), {v(row, column), v(row, column + 1), v(row + 1, column + 1), v(row, column), v(row + 1, column + 1), v(row + 1, column)});
+                     }
+                 dl.draw_mesh(img, at, uv, tri);
+             }
+         },
+         {1, 0}},
         // Lit meshes (Material): the shading's float arithmetic is the CPU's, step
         // for step, but a GPU's division and square root need not round as
         // IEEE does, so a channel may land a level apart.

@@ -13,6 +13,7 @@ export import :stored;
 export import :model;
 export import :bvh;
 export import :walk;
+export import :handle;
 == mlibs.geom.api:arc
 namespace mlibs::geom {
   template <class Point> concept PlanePoint = requires(const Point& point) {…};
@@ -66,6 +67,27 @@ namespace mlibs::geom {
   };
   template <class Meet> requires std::invocable<Meet&, std::uint32_t> [[nodiscard]] std::optional<RayHit> nearest(const Bvh& tree, const Ray& ray, Meet&& meet_item, float farthest = std::numeric_limits<float>::max());
   [[nodiscard]] std::optional<RayHit> meet(const Ray& ray, const Mesh& mesh, const Bvh& tree, float farthest = std::numeric_limits<float>::max());
+}
+== mlibs.geom.api:handle
+namespace mlibs::geom {
+  enum class DragRefusal : std::uint8_t { parallel, behind, degenerate };
+  [[nodiscard]] constexpr std::string_view text(DragRefusal why) noexcept;
+  inline constexpr double least_sine = 1e-3;
+  struct AxisDrag {
+    double along = 0;
+    mlibs::math::Vec3 point;
+    double gap = 0;
+    double ray = 0;
+    double sine = 0;
+  };
+  struct PlaneDrag {
+    double first = 0, second = 0;
+    mlibs::math::Vec3 point;
+    double ray = 0;
+    double sine = 0;
+  };
+  [[nodiscard]] inline std::expected<AxisDrag, DragRefusal> on_axis(const Ray& pointer, mlibs::math::Vec3 origin, mlibs::math::Vec3 axis, double least = least_sine) noexcept;
+  [[nodiscard]] inline std::expected<PlaneDrag, DragRefusal> on_plane(const Ray& pointer, mlibs::math::Vec3 origin, mlibs::math::Vec3 first, mlibs::math::Vec3 second, double least = least_sine) noexcept;
 }
 == mlibs.geom.api:measure
 namespace mlibs::geom {

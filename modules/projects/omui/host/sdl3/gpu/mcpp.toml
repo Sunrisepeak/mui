@@ -41,4 +41,5 @@ mlibs.utils     = { path = "../../../../../base/utils" }     # mlibs.trace: the 
 mcpplibs.mtest = "0.11.6"
 mcpplibs.os    = "0.4.19"
 omui.ui.base   = { path = "../../../components/base" }  # a button in the first frame
+omui.ui.viewport = { path = "../../../components/viewport" }  # the 3D viewport's frame rate on a real display (OM4)
 mlibs.text     = { path = "../../../../../content/text" }   # the hosts' fonts

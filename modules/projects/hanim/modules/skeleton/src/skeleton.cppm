@@ -21,6 +21,7 @@ export module hanim.skeleton;
 import std;
 export import mlibs.math;
 export import hanim.core;
+export import :flat;
 import mcpplibs.os;
 
 export namespace hanim::skeleton {

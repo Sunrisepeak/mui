@@ -25,6 +25,8 @@ omui::canvas({.id = "board",
 
 Presses are offered from the highest priority: minimap 100, resize 60, connect 50, drag 40, select 30; a declarative behaviour states its own.
 
+**The built-ins are behaviour files** (D-401): select, drag, resize, connect and minimap are [`behaviors/*.behavior.xdef.ts`](behaviors) — their gestures as statecharts (drag's press, travel, click, Esc and commit; select's taps, keys and marquee) — carried in the program as their JSON (`world::drag_behavior` …) and compiled with a **native part**: what is not a gesture stays C++ and is reached from the file as operations (`grab`, `drag_held`, `put_back`, `commit_held`; `marquee_from`, `marquee_to`; `hold_handle`, `resize_to`; `connect_from`, `connect_over`; `hold_map`, `view_at`) and fields (`handle`, `panel`), with the drawing reading the behaviour's state (the marquee while in `marquee`, the preview while in `connecting`, the held map while in `held`) and the nodes' actions. So an agent reads a built-in's gesture as it reads any behaviour's — its states on the canvas's node, its steps on the record. snap, grid and delete have no gesture of their own and stay C++. Their drawing is pinned (kit_test): every frame of a click, a drag with snapping, an Esc, a resize, a connection, a marquee and the minimap is the C++ one's, but for the minimap after its release, now drawn again at once.
+
 ## Declarative behaviours
 
 A statechart as a TypeScript data module (view-data-files §5, D-139). The kit reads the JSON it evaluates to, loaded with `world::load_behaviors(json, file)` (the build embeds it: `omui::build::behaviors`) or `world::load_behavior_file(path)` (a `.behavior.xdef.json`), and then named like any other:

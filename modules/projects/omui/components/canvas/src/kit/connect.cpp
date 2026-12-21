@@ -1,4 +1,6 @@
-// connect: edges between nodes, drawn by ⌥-dragging from one to another.
+// connect: edges between nodes, drawn by ⌥-dragging from one to another — a
+// behaviour file (behaviors/connect.behavior.xdef.ts) with its native part
+// here (D-401).
 module omui.ui.canvas.kit;
 
 import std;
@@ -6,7 +8,9 @@ import omui.core;
 import omui.view;
 import mrender.vector;
 import omui.ui.canvas;
+import mlibs.statechart;
 import :parts;
+import :chart;
 
 namespace omui {  // names this file uses unqualified, from their owner
 using mlibs::log::warn;
@@ -16,48 +20,55 @@ namespace omui::kit {
 
 namespace {
 
-class Connect final : public Behavior {
+// connect's native part (connect.behavior.xdef.ts is its gesture): the node
+// it connects from, the one under the pointer, the preview drawn while the
+// behaviour is in `connecting`, the edge told as `connected`; and the nodes'
+// `connect` and `disconnect`.
+class ConnectNative final : public Native {
 public:
-    explicit Connect(std::string_view args) {
+    static constexpr std::array<NativeOperation, 4> operations{{
+        {{"connect_from", "connect_from(node, pointer)", "Begin an edge at a node, the pointer at a screen point."}, 2, 2},
+        {{"connect_over", "connect_over(over, pointer)", "The pointer at a screen point, over what it is over (`over`; null: nothing): the edge would end at that node."}, 2, 2},
+        {{"connect_made", "connect_made()", "Connect the two, when it is over another node, and let go."}, 0, 0},
+        {{"connect_drop", "connect_drop()", "Let go without connecting."}, 0, 0},
+    }};
+
+    explicit ConnectNative(std::string_view args) {
         if (!args.empty()) warn("canvas-kit: connect takes no arguments, not `{}`", args);
     }
-    std::string_view name() const override { return "connect"; }
-    int priority() const override { return 50; }
 
-    Claim pointer(Host& h, const PointerInput& in) override {
+    std::optional<std::string> run(Host& h, std::size_t operation, std::span<const Value> args) override {
         Scene& s = h.scene();
-        switch (in.kind) {
-            case PointerKind::down:
-                if (!in.hit || in.button != MouseButton::left || !in.mods.has(Modifier::alt)) return Claim::pass;
-                from_ = std::string(s.key(in.hit->node));
+        const auto at = [&](const Value& v) {
+            const Value *x = v.get("x"), *y = v.get("y");
+            if (x && y) at_ = {static_cast<float>(x->as_double()), static_cast<float>(y->as_double())};
+        };
+        switch (operation) {
+            case 0:  // connect_from
+                from_ = std::string(args[0].as_string());
                 to_.clear();
-                at_ = in.screen;
+                at(args[1]);
                 h.redraw();
-                return Claim::take;
-            case PointerKind::move:
-                if (from_.empty()) return Claim::take;
-                at_ = in.screen;
-                to_ = in.hit && s.key(in.hit->node) != from_ ? std::string(s.key(in.hit->node)) : std::string{};
+                return std::nullopt;
+            case 1: {  // connect_over
+                at(args[1]);
+                const Value* over = args[0].is_null() ? nullptr : args[0].get("node");
+                to_ = over && over->as_string() != from_ ? std::string(over->as_string()) : std::string{};
                 h.redraw();
-                return Claim::take;
-            default:
-                if (in.kind == PointerKind::up && !from_.empty() && !to_.empty() && s.find(from_) && s.find(to_)) connect(h, from_, to_);
+                return std::nullopt;
+            }
+            case 2:  // connect_made
+                if (!from_.empty() && !to_.empty() && s.find(from_) && s.find(to_)) connect(h, from_, to_);
+                [[fallthrough]];
+            default:  // connect_drop
                 from_.clear();
                 to_.clear();
                 h.redraw();
-                return Claim::take;
+                return std::nullopt;
         }
     }
 
-    bool key(Host& h, const KeyEvent& e) override {
-        if (e.key != Key::escape || from_.empty()) return false;
-        from_.clear();
-        to_.clear();
-        h.redraw();
-        return true;
-    }
-
-    void paint_over(Host& h, mrender::DisplayList& list) override {
+    void paint_over(Host& h, mrender::DisplayList& list, const Gesture&) override {
         if (from_.empty()) return;
         Scene& s = h.scene();
         const auto a = s.find(from_);
@@ -117,6 +128,9 @@ private:
 
 }  // namespace
 
-std::unique_ptr<Behavior> make_connect(std::string_view args) { return std::make_unique<Connect>(args); }
+const NativeKind& connect_native() {
+    static const NativeKind kind{ConnectNative::operations, {}, [](std::string_view args) -> std::unique_ptr<Native> { return std::make_unique<ConnectNative>(args); }};
+    return kind;
+}
 
 }  // namespace omui::kit

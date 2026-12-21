@@ -768,8 +768,10 @@ UTest cases{"ui.canvas.kit", [] {
         for (const std::uint64_t one : frames) digest.u64(one);
         const std::uint64_t all = digest.value();
         std::println("    {} frames, digest {:016x}", frames.size(), all);
-        // Pinned before the built-ins became behaviour files: their rewrite draws every frame the same.
-        expect(eq(all, 0x250c3880b735b16full)) << std::format("pinned: {:016x}", all);
+        // Pinned before the built-ins became behaviour files (0x250c3880b735b16f), and again after: every frame the
+        // same but the minimap's after its release (frames 28–29), which the C++ minimap did not draw again — it
+        // kept the map held during the drag; a change of state now repaints, so the map is fitted to the new view.
+        expect(eq(all, 0xbf77ffa3708b6effull)) << std::format("pinned: {:016x}", all);
     };
 
     "conformance: every behaviour registered — canvas-kit's and a declarative one — passes the behaviour CTS"_test = [] {

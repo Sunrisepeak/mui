@@ -24,10 +24,20 @@
 //             (irreversible: its answer is "yes")
 //
 // Declarative behaviours (:declarative) come from *.behavior.xdef.ts (their JSON).
+// select, drag, resize, connect and minimap are such files themselves
+// (behaviors/, D-401): their gestures as data, their texts here
+// (world::select_behavior …), what is not a gesture — snapping, geometry,
+// drawing, the nodes' actions — in C++ beside them. snap, grid and delete
+// stay C++.
 export module omui.ui.canvas.kit;
 
 export import omui.ui.canvas;
 export import :declarative;
+export import :select_behavior;
+export import :drag_behavior;
+export import :resize_behavior;
+export import :connect_behavior;
+export import :minimap_behavior;
 
 import std;
 

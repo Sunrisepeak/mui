@@ -147,6 +147,7 @@ std::string_view type_name(Tree::Type t) {
 struct Compiler {
     std::string              file;
     world::BehaviorProblems& out;
+    const NativeKind*        native = nullptr;  // a built-in's native part: its operations and fields
 
     void error(const Tree* n, std::string message, std::string hint = {}) {
         out.push_back({file, n ? n->line : 0, n ? n->column : 0, std::move(message), std::move(hint)});
@@ -181,7 +182,8 @@ struct Compiler {
             error(at, std::format("{}: `{}` is not a function of expressions", where, node.name), did_you_mean(node.name, expr::functions(), "functions"));
             ok = false;
         }
-        if (node.op == mlibs::expr::Op::ref && std::ranges::find(names, node.name) == names.end()) {
+        const bool own_field = native && std::ranges::any_of(native->fields, [&](const FieldInfo& field) { return field.name == node.name; });
+        if (node.op == mlibs::expr::Op::ref && std::ranges::find(names, node.name) == names.end() && !own_field) {
             error(at, std::format("{}: there is no `{}` here", where, node.name), did_you_mean(node.name, names, "names here"));
             ok = false;
         }
@@ -233,8 +235,31 @@ struct Compiler {
             }
             const auto found = std::ranges::find(op_specs, std::string_view(call.name), [](const OpSpec& o) { return o.info.name; });
             if (found == op_specs.end()) {
+                // One of its native part's (a built-in's computations).
+                if (native) {
+                    const auto own = std::ranges::find(native->operations, std::string_view(call.name), [](const NativeOperation& o) { return o.info.name; });
+                    if (own != native->operations.end()) {
+                        if (call.args.size() < own->least || call.args.size() > own->most) {
+                            error(item, std::format("{}: `{}` takes {} argument{}, not {}", where, call.name,
+                                                    own->least == own->most ? std::format("{}", own->least) : std::format("{} to {}", own->least, own->most),
+                                                    own->most == 1 ? "" : "s", call.args.size()),
+                                  std::string(own->info.signature));
+                            continue;
+                        }
+                        Step st{Op::capture, static_cast<std::uint16_t>(own - native->operations.begin()), {}, item->text, item->line};
+                        bool ok = true;
+                        for (const auto& a : call.args) {
+                            ok = check(*a, item, names, where) && ok;
+                            st.args.emplace_back(a);
+                        }
+                        if (ok) out_steps.push_back(std::move(st));
+                        continue;
+                    }
+                }
                 std::vector<std::string_view> all;
                 for (const OpSpec& o : op_specs) all.push_back(o.info.name);
+                if (native)
+                    for (const NativeOperation& o : native->operations) all.push_back(o.info.name);
                 error(item, std::format("{}: `{}` is not an operation of a canvas behaviour", where, call.name), did_you_mean(call.name, all, "operations"));
                 continue;
             }
@@ -250,7 +275,7 @@ struct Compiler {
                 error(item, std::format("{}: `capture()` is for a pointer_down transition", where), "a press is taken when it begins");
                 continue;
             }
-            Step st{op, {}, item->text, item->line};
+            Step st{op, std::nullopt, {}, item->text, item->line};
             bool ok = true;
             for (const auto& a : call.args) {
                 ok = check(*a, item, names, where) && ok;
@@ -266,8 +291,8 @@ struct Compiler {
     // What the conditions read: the record's fields (a text field with the names it is compared with) and the
     // declared variables.
     struct Usage {
-        std::array<bool, fields.size()>                     used{};
-        std::array<std::vector<std::string>, fields.size()> names;
+        std::vector<bool>                     used;   // by field: the record's, then the native part's
+        std::vector<std::vector<std::string>> names;
     };
     Usage                                            usage;
     std::vector<std::pair<std::string, sc::InputId>> vars;  // declared, as `vars.<name>`
@@ -279,15 +304,20 @@ struct Compiler {
             if (auto base = dotted(*node.args[0])) return *base + "." + node.name;
         return std::nullopt;
     }
-    static std::optional<Field> field_named(std::string_view name) {
+    // A field by name — the record's, then the native part's past them — and what it is.
+    std::optional<std::size_t> field_named(std::string_view name) const {
         for (std::size_t i = 0; i < fields.size(); ++i)
-            if (fields[i].name == name) return static_cast<Field>(i);
+            if (fields[i].name == name) return i;
+        if (native)
+            for (std::size_t i = 0; i < native->fields.size(); ++i)
+                if (native->fields[i].name == name) return fields.size() + i;
         return std::nullopt;
     }
-    void use(Field field, std::string_view name = {}, bool named = false) {
-        const auto i = static_cast<std::size_t>(field);
-        usage.used[i] = true;
-        if (named && !std::ranges::contains(usage.names[i], name)) usage.names[i].emplace_back(name);
+    const FieldInfo& info(std::size_t field) const { return field < fields.size() ? fields[field] : native->fields[field - fields.size()]; }
+    std::size_t field_count() const { return fields.size() + (native ? native->fields.size() : 0); }
+    void use(std::size_t field, std::string_view name = {}, bool named = false) {
+        usage.used[field] = true;
+        if (named && !std::ranges::contains(usage.names[field], name)) usage.names[field].emplace_back(name);
     }
     static bool text_literal(const mlibs::expr::Node& node) { return node.op == mlibs::expr::Op::literal && node.value.type() == mlibs::expr::Scalar::Type::text; }
     static bool null_literal(const mlibs::expr::Node& node) { return node.op == mlibs::expr::Op::literal && node.value.type() == mlibs::expr::Scalar::Type::null; }
@@ -303,10 +333,15 @@ struct Compiler {
             return std::nullopt;
         };
         if (const auto name = dotted(node)) {
+            // A field of the native part's (a built-in's own: `handle`, `panel`).
+            if (const auto field = field_named(*name); field && *field >= fields.size()) {
+                use(*field);
+                return mlibs::expr::ref(*name);
+            }
             const std::string_view root = std::string_view(*name).substr(0, name->find('.'));
             if (!std::ranges::contains(names, root)) return refuse(std::format("there is no `{}` here", root), did_you_mean(root, names, "names here"));
             if (root == "state") return refuse("a condition does not read `state`", "put the transition in the state it is for: a state's `on` holds in its children too");
-            if (root == "vars") {
+            if (root == "vars" && *name != "vars.args") {
                 const auto declared = std::ranges::find(vars, *name, [](const auto& one) { return "vars." + one.first; });
                 if (declared == vars.end()) return refuse(std::format("`{}` is not declared", *name), std::format("a condition reads the variables `vars` declares: vars: {{ {}: \"number\" }}", name->size() > 5 ? name->substr(5) : "x"));
                 if (truth && builder->kind(declared->second) == sc::InputKind::choice) return mlibs::expr::make(Op::ne, {mlibs::expr::ref(*name), Expr(std::int64_t{0})});
@@ -315,11 +350,11 @@ struct Compiler {
             const auto field = field_named(*name);
             if (!field) {
                 std::vector<std::string_view> all;
-                for (const FieldInfo& one : fields) all.push_back(one.name);
+                for (std::size_t i = 0; i < field_count(); ++i) all.push_back(info(i).name);
                 return refuse(std::format("`{}` is not a field a condition reads", *name), did_you_mean(*name, all, "fields"));
             }
             use(*field);
-            if (truth && fields[static_cast<std::size_t>(*field)].kind == sc::InputKind::choice) {
+            if (truth && info(*field).kind == sc::InputKind::choice) {
                 use(*field, "", true);
                 return mlibs::expr::make(Op::ne, {mlibs::expr::ref(*name), Expr(std::string())});
             }
@@ -336,7 +371,7 @@ struct Compiler {
                     if (!null_literal(*node.args[1 - side])) continue;
                     const auto name = dotted(*node.args[side]);
                     const auto field = name ? field_named(*name) : std::nullopt;
-                    if (field && fields[static_cast<std::size_t>(*field)].kind == sc::InputKind::number)
+                    if (field && info(*field).kind == sc::InputKind::number)
                         return refuse("only `hit`, `over` and a text field are compared with `null`", "hit != null");
                     auto inner = record(*node.args[side], true, names, at, where);  // a name that is no field: said there
                     if (!inner) return std::nullopt;
@@ -347,9 +382,9 @@ struct Compiler {
                     if (!text_literal(*node.args[1 - side])) continue;
                     const auto name = dotted(*node.args[side]);
                     const auto field = name ? field_named(*name) : std::nullopt;
-                    if (!field || fields[static_cast<std::size_t>(*field)].kind != sc::InputKind::choice) continue;  // a variable's names are its own
+                    if (!field || info(*field).kind != sc::InputKind::choice) continue;  // a variable's names are its own
                     std::string text(node.args[1 - side]->value.as_string());
-                    if (*field == Field::key && !text.empty()) {
+                    if (*field == static_cast<std::size_t>(Field::key) && !text.empty()) {
                         // A key by its name as omui writes it (an alias the parser takes, `Esc`, is the same key).
                         const auto key = parse_key(text);
                         if (!key) return refuse(std::format("`{}` is not a key", text), "a key's name as omui writes it: `Escape`, `A`, `F5`, `PageUp`");
@@ -365,7 +400,7 @@ struct Compiler {
             case Op::call: {
                 if (node.name == "size" && node.args.size() == 1 && dotted(*node.args[0]) == "selection") {
                     if (!std::ranges::contains(names, std::string_view("selection"))) return refuse("there is no `selection` here");
-                    use(Field::selection_count);
+                    use(static_cast<std::size_t>(Field::selection_count));
                     return mlibs::expr::ref("selection.count");
                 }
                 constexpr std::array<std::string_view, 9> computed{"min", "max", "clamp", "abs", "floor", "ceil", "round", "sqrt", "int"};
@@ -465,7 +500,7 @@ struct Compiler {
         }
         sc::Builder chart;
         builder = &chart;
-        usage = {};
+        usage = {std::vector<bool>(field_count()), std::vector<std::vector<std::string>>(field_count())};
         vars.clear();
         for (std::size_t e = 0; e < event_names.size(); ++e) c.events[e] = chart.event(event_names[e]);
         // Variables a condition reads: `vars: { mode: "choice(pan, draw)", step: "number", on: "boolean" }`.
@@ -606,13 +641,13 @@ struct Compiler {
         if (states.empty() && c.actions.empty()) error(&t, std::format("{} has neither states nor actions", where));
         if (out.size() != before) return std::nullopt;
         // The record's fields the conditions read, as inputs: a text field a choice among its names.
-        for (std::size_t i = 0; i < fields.size(); ++i) {
+        for (std::size_t i = 0; i < field_count(); ++i) {
             if (!usage.used[i]) continue;
-            const FieldInfo& info = fields[i];
-            const sc::InputId input = info.kind == sc::InputKind::boolean ? chart.boolean(info.name)
-                                    : info.kind == sc::InputKind::choice  ? chart.choice(info.name, usage.names[i])
-                                                                          : chart.number(info.name);
-            c.reads.push_back({static_cast<Field>(i), input});
+            const FieldInfo& one = info(i);
+            const sc::InputId input = one.kind == sc::InputKind::boolean ? chart.boolean(one.name)
+                                    : one.kind == sc::InputKind::choice  ? chart.choice(one.name, usage.names[i])
+                                                                         : chart.number(one.name);
+            c.reads.push_back({static_cast<std::uint16_t>(i), input});
         }
         // The transitions, in the file's order (each state's, the first that holds is taken), their conditions
         // lowered to comparisons where they are only that and compiled otherwise.
@@ -643,6 +678,7 @@ struct Compiler {
         }
         c.chart = std::move(*built);
         c.vars = std::move(vars);
+        if (native) c.native_fields = native->fields;
         return c;
     }
 };
@@ -711,7 +747,8 @@ Value node_value(const Scene& s, NodeRef n) {
 class Declarative final : public Behavior {
 public:
     // The run keeps no taken list (its effects say what happened) and room for a gesture's effects.
-    Declarative(std::shared_ptr<const Chart> chart, std::string_view args) : chart_(std::move(chart)), run_(chart_->chart, 0, {.taken = 0, .effects = 256}) {
+    Declarative(std::shared_ptr<const Chart> chart, std::string_view args, std::unique_ptr<Native> native = nullptr)
+        : chart_(std::move(chart)), native_(std::move(native)), run_(chart_->chart, 0, {.taken = 0, .effects = 256}) {
         vars_.set("args", Value(args));
         writes_.reserve(chart_->reads.size() + chart_->vars.size());
         // The initial configuration is where it begins: no canvas is there yet to act on.
@@ -776,7 +813,18 @@ public:
         return dispatch(env, Event::key);
     }
 
+    void paint_under(Host& h, mrender::DisplayList& list) override {
+        if (native_) native_->paint_under(h, list, Gesture{chart_->chart, run_});
+    }
+    void paint_over(Host& h, mrender::DisplayList& list) override {
+        if (native_) native_->paint_over(h, list, Gesture{chart_->chart, run_});
+    }
+    void unmounted(Host& h) override {
+        if (native_) native_->unmounted(h);
+    }
+
     void describe(Host& h, NodeRef n, spec::SemanticNode& node) override {
+        if (native_) native_->describe(h, n, node);
         for (const ActionDef& a : chart_->actions) {
             if (a.when) {
                 Env env{h};
@@ -789,6 +837,8 @@ public:
     }
 
     std::optional<ActResult> act(Host& h, NodeRef n, std::string_view action, const Value& args) override {
+        if (native_)
+            if (auto done = native_->act(h, n, action, args)) return done;
         const auto a = std::ranges::find(chart_->actions, action, &ActionDef::name);
         if (a == chart_->actions.end()) return std::nullopt;
         Env env{h};
@@ -834,6 +884,13 @@ private:
         if (name == "state") return Value(state_name());
         if (name == "node") return env.node && s.valid(*env.node) ? node_value(s, *env.node) : Value{};
         if (name == "args") return env.args ? *env.args : Value{};
+        // A field of the native part's (`handle`).
+        if (native_)
+            for (std::size_t i = 0; i < chart_->native_fields.size(); ++i)
+                if (chart_->native_fields[i].name == name) {
+                    const double value = native_->field(env.h, i, env.in);
+                    return chart_->native_fields[i].kind == sc::InputKind::boolean ? Value(value != 0) : Value(value);
+                }
         return {};
     }
 
@@ -875,8 +932,16 @@ private:
             if (v && !inner.empty()) v = v->get(inner);
             return v ? v->as_double() : 0.0;
         };
-        switch (read.field) {
+        if (read.field >= fields.size()) return native_ ? native_->field(env.h, read.field - fields.size(), env.in) : 0;
+        const auto hit_node = [&]() -> std::optional<NodeRef> {
+            const Value* key = from_value(env.hit, "node");
+            return key ? s.find(key->as_string()) : std::nullopt;
+        };
+        switch (static_cast<Field>(read.field)) {
             case Field::hit: return env.hit && !env.hit->is_null() ? 1 : 0;
+            case Field::hit_chosen: return from_value(env.hit, "node") && selected(env.h, from_value(env.hit, "node")->as_string()) ? 1 : 0;
+            case Field::hit_bar: return hit_node() && s.kind_of(*hit_node()).title_bar > 0 ? 1 : 0;
+            case Field::args: return place(read.input, vars_.get("args") ? vars_.get("args")->as_string() : std::string_view{});
             case Field::hit_title: return from_value(env.hit, "title") && from_value(env.hit, "title")->as_bool() ? 1 : 0;
             case Field::hit_kind: return place(read.input, from_value(env.hit, "kind") ? from_value(env.hit, "kind")->as_string() : std::string_view{});
             case Field::hit_node: return place(read.input, from_value(env.hit, "node") ? from_value(env.hit, "node")->as_string() : std::string_view{});
@@ -1007,6 +1072,7 @@ private:
             if (!r.ok()) return r.errors.front().message;
             a.push_back(std::move(r.value));
         }
+        if (st.native) return native_ ? native_->run(env.h, *st.native, a) : std::optional<std::string>("the behaviour has no native part");
         Host& h = env.h;
         Scene& s = h.scene();
         std::string problem;
@@ -1158,6 +1224,7 @@ private:
     }
 
     std::shared_ptr<const Chart> chart_;
+    std::unique_ptr<Native>      native_;
     sc::Run                      run_;
     std::vector<sc::Write>       writes_, var_writes_;
     Value                        vars_;
@@ -1169,44 +1236,66 @@ private:
 
 }  // namespace
 
-}  // namespace omui::kit
-
-namespace omui::world {
-
-std::expected<std::vector<std::string>, BehaviorProblems> load_behaviors(std::string_view text, std::string_view file) {
-    BehaviorProblems problems;
-    auto root = kit::parse_tree(text, file);
+std::expected<std::vector<Chart>, world::BehaviorProblems> compile_behaviors(std::string_view text, std::string_view file, const NativeKind* native) {
+    world::BehaviorProblems problems;
+    auto root = parse_tree(text, file);
     if (!root) {
         problems.push_back(std::move(root.error()));
         return std::unexpected(std::move(problems));
     }
-    kit::Compiler c{std::string(file), problems};
+    Compiler c{std::string(file), problems, native};
     // A reader's first check (D-209): the snapshot names its format.
-    const kit::Tree* format = root->get(mlibs::xdef::format_key);
-    const std::optional<std::string_view> named = format && format->type == kit::Tree::Type::text ? std::optional<std::string_view>(format->text) : std::nullopt;
+    const Tree* format = root->get(mlibs::xdef::format_key);
+    const std::optional<std::string_view> named = format && format->type == Tree::Type::text ? std::optional<std::string_view>(format->text) : std::nullopt;
     if (const auto wrong = mlibs::xdef::format_problem(named, "behavior", 1)) {
         c.error(format ? format : &*root, *wrong, R"({"$format": "behavior@1", "behavior": { <name>: { on: "canvas", … } } }, as defineBehavior({ … }) evaluates)");
         return std::unexpected(std::move(problems));
     }
     constexpr std::array<std::string_view, 2> top{mlibs::xdef::format_key, "behavior"};
     c.only(*root, top, "a behaviour file");
-    const kit::Tree* behaviors = c.table(root->get("behavior"), "`behavior`");
+    const Tree* behaviors = c.table(root->get("behavior"), "`behavior`");
     if (!behaviors && !root->get("behavior")) c.error(&*root, "the file declares no behaviour", "defineBehavior({ <name>: { on: \"canvas\", … } })");
-    std::vector<kit::Chart> charts;
+    std::vector<Chart> charts;
     if (behaviors)
         for (std::size_t i = 0; i < behaviors->keys.size(); ++i) {
-            const kit::Tree* t = c.table(&behaviors->items[i], std::format("behaviour `{}`", behaviors->keys[i]));
+            const Tree* t = c.table(&behaviors->items[i], std::format("behaviour `{}`", behaviors->keys[i]));
             if (!t) continue;
             if (auto chart = c.behavior(behaviors->keys[i], *t)) charts.push_back(std::move(*chart));
         }
     if (!problems.empty()) {
         // In the file's order (the tree hands objects over sorted by key).
-        std::ranges::stable_sort(problems, {}, [](const BehaviorProblem& p) { return std::pair{p.line, p.column}; });
+        std::ranges::stable_sort(problems, {}, [](const world::BehaviorProblem& p) { return std::pair{p.line, p.column}; });
         return std::unexpected(std::move(problems));
     }
+    return charts;
+}
+
+void register_builtin(std::string_view text, std::string_view file, const NativeKind& native) {
+    auto charts = compile_behaviors(text, file, &native);
+    if (!charts) {
+        // A shipped file that does not compile is the kit's own mistake: said, and the behaviour left out.
+        for (const world::BehaviorProblem& problem : charts.error()) warn("canvas-kit: {}", problem.text());
+        return;
+    }
+    for (Chart& chart : *charts) {
+        auto shared = std::make_shared<const Chart>(std::move(chart));
+        const NativeKind* kind = &native;
+        world::register_behavior(shared->name, [shared, kind](std::string_view args) -> std::unique_ptr<Behavior> {
+            return std::make_unique<Declarative>(shared, args, kind->make ? kind->make(args) : nullptr);
+        });
+    }
+}
+
+}  // namespace omui::kit
+
+namespace omui::world {
+
+std::expected<std::vector<std::string>, BehaviorProblems> load_behaviors(std::string_view text, std::string_view file) {
+    auto charts = kit::compile_behaviors(text, file, nullptr);
+    if (!charts) return std::unexpected(std::move(charts.error()));
     // All or nothing: a file with a problem registers none of its behaviours.
     std::vector<std::string> names;
-    for (kit::Chart& chart : charts) {
+    for (kit::Chart& chart : *charts) {
         names.push_back(chart.name);
         auto shared = std::make_shared<const kit::Chart>(std::move(chart));
         register_behavior(names.back(), [shared](std::string_view args) -> std::unique_ptr<Behavior> { return std::make_unique<kit::Declarative>(shared, args); });

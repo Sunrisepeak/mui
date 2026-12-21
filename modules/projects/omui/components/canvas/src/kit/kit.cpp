@@ -6,6 +6,7 @@ import omui.view;
 import mrender.vector;
 import omui.ui.canvas;
 import :parts;
+import :chart;
 
 namespace omui {
 
@@ -48,13 +49,14 @@ double grid_step(double base, double zoom) noexcept {
 }  // namespace kit
 
 void register_canvas_kit() {
-    world::register_behavior("select", kit::make_select);
-    world::register_behavior("drag", kit::make_drag);
-    world::register_behavior("resize", kit::make_resize);
+    // The gestures are their files (D-401), compiled once here with their native parts.
+    kit::register_builtin(world::select_behavior, "select.behavior.xdef.json", kit::select_native());
+    kit::register_builtin(world::drag_behavior, "drag.behavior.xdef.json", kit::drag_native());
+    kit::register_builtin(world::resize_behavior, "resize.behavior.xdef.json", kit::resize_native());
     world::register_behavior("snap", kit::make_snap);
-    world::register_behavior("connect", kit::make_connect);
+    kit::register_builtin(world::connect_behavior, "connect.behavior.xdef.json", kit::connect_native());
     world::register_behavior("grid", kit::make_grid);
-    world::register_behavior("minimap", kit::make_minimap);
+    kit::register_builtin(world::minimap_behavior, "minimap.behavior.xdef.json", kit::minimap_native());
     world::register_behavior("delete", kit::make_delete);
 }
 

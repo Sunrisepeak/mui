@@ -135,7 +135,10 @@ private:
         void committed(std::string_view what, const Value& args) override;
         world::Behavior* behavior(std::string_view name) override { return c->behavior(name); }
         void restated(std::string text, bool changed) override {
-            if (changed) c->services().invalidate_semantics(c->node());
+            if (changed) {
+                c->services().invalidate_semantics(c->node());
+                c->services().invalidate_paint(c->node());  // what it draws may read its state
+            }
             c->services().note_interaction(c->node(), changed ? RecordLevel::actions : RecordLevel::full, "behavior", std::move(text));
         }
     };

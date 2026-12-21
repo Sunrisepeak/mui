@@ -79,14 +79,9 @@ private:
     std::vector<NodeRef> near_;
 };
 
-// The kit's behaviours.
-std::unique_ptr<Behavior> make_select(std::string_view args);
-std::unique_ptr<Behavior> make_drag(std::string_view args);
-std::unique_ptr<Behavior> make_resize(std::string_view args);
+// The kit's behaviours in C++ (the others are behaviour files with native parts: :chart).
 std::unique_ptr<Behavior> make_snap(std::string_view args);
-std::unique_ptr<Behavior> make_connect(std::string_view args);
 std::unique_ptr<Behavior> make_grid(std::string_view args);
-std::unique_ptr<Behavior> make_minimap(std::string_view args);
 std::unique_ptr<Behavior> make_delete(std::string_view args);
 
 // The grid behaviour's base spacing, when the canvas holds it.

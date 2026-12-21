@@ -8,7 +8,10 @@ import mrender.vector;
 import hanim.core;
 import mrender.raster;
 import omui.ui.canvas;
+import omui.expr;
+import mlibs.statechart;
 import :parts;
+import :chart;
 
 namespace omui {  // names this file uses unqualified, from their owner
 using mlibs::log::warn;
@@ -83,10 +86,20 @@ private:
 // when the scene changes: at most ten times a second (a drag changes it
 // every frame, the image barely), in passes of 12,000 nodes a frame, and once
 // more when the changes stop.
-class Minimap final : public Behavior {
+// minimap's native part (minimap.behavior.xdef.ts is its gesture): the panel
+// — where it is (the field `panel`), drawn with the scene's image, the map
+// held still while the behaviour is in `held` — and where a point of it is
+// in the world.
+class MinimapNative final : public Native {
 public:
+    static constexpr std::array<NativeOperation, 2> operations{{
+        {{"hold_map", "hold_map()", "Hold the map still while it is dragged in."}, 0, 0},
+        {{"view_at", "view_at(pointer)", "Move the view to the world point under a screen point of the map."}, 1, 1},
+    }};
+    static constexpr std::array<FieldInfo, 1> fields{{{"panel", sc::InputKind::boolean}}};
+
     // "corner", or "corner across down": its margins from the viewport's edges (12 px each, unless said).
-    explicit Minimap(std::string_view args) {
+    explicit MinimapNative(std::string_view args) {
         const std::size_t space = args.find(' ');
         const std::string_view corner = args.substr(0, space);
         if (corner.empty() || corner == "bottom-right") corner_ = 3;
@@ -110,28 +123,24 @@ public:
             rest.remove_prefix(static_cast<std::size_t>(r.ptr - rest.data()));
         }
     }
-    std::string_view name() const override { return "minimap"; }
-    int priority() const override { return 100; }
+    // Whether a press is on the panel (and there is a scene to show).
+    double field(Host& h, std::size_t, const PointerInput* in) const override { return in && panel(h).contains(in->screen) && h.scene().size() != 0 ? 1 : 0; }
 
-    Claim pointer(Host& h, const PointerInput& in) override {
-        switch (in.kind) {
-            case PointerKind::down:
-                if (in.button != MouseButton::left || !panel(h).contains(in.screen) || h.scene().size() == 0) return Claim::pass;
-                // The map holds still while it is dragged in.
-                held_ = map(h);
-                active_ = true;
-                go(h, in.screen);
-                return Claim::take;
-            case PointerKind::move:
-                if (active_) go(h, in.screen);
-                return Claim::take;
-            default: active_ = false; return Claim::take;
+    std::optional<std::string> run(Host& h, std::size_t operation, std::span<const Value> args) override {
+        if (operation == 0) {  // hold_map
+            held_ = map(h);
+            return std::nullopt;
         }
+        const Value *x = args[0].get("x"), *y = args[0].get("y");  // view_at
+        if (!x || !y) return std::format("a point is {{x, y}}, not {}", expr::text_of(args[0]));
+        go(h, {static_cast<float>(x->as_double()), static_cast<float>(y->as_double())});
+        return std::nullopt;
     }
 
-    void paint_over(Host& h, mrender::DisplayList& list) override {
+    void paint_over(Host& h, mrender::DisplayList& list, const Gesture& gesture) override {
         Scene& s = h.scene();
         if (s.size() == 0) return;
+        const bool active_ = gesture.in("held");
         const Theme& theme = h.services().theme();
         const Rect p = panel(h);
         list.box_shadow(p, CornerRadii::all(8), {0, 2}, 8, 0, Color::hex(0x0f172a, 0.18f));
@@ -302,7 +311,6 @@ private:
 
     int              corner_ = 3;  // top-left, top-right, bottom-left, bottom-right
     float            margin_x_ = 12, margin_y_ = 12;
-    bool             active_ = false;
     Map              held_;
     mrender::ImageRef image_;
     int              image_w_ = 0, image_h_ = 0;
@@ -328,6 +336,9 @@ std::optional<double> grid_base(Host& h) {
 }
 
 std::unique_ptr<Behavior> make_grid(std::string_view args) { return std::make_unique<Grid>(args); }
-std::unique_ptr<Behavior> make_minimap(std::string_view args) { return std::make_unique<Minimap>(args); }
+const NativeKind& minimap_native() {
+    static const NativeKind kind{MinimapNative::operations, MinimapNative::fields, [](std::string_view args) -> std::unique_ptr<Native> { return std::make_unique<MinimapNative>(args); }};
+    return kind;
+}
 
 }  // namespace omui::kit

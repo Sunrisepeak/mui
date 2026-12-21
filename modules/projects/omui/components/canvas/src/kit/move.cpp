@@ -1,5 +1,7 @@
 // drag, resize and snap: moving nodes and changing their size, meeting
-// their neighbours' lines on the way.
+// their neighbours' lines on the way. drag and resize are behaviour files
+// (behaviors/, their gestures) with native parts here (D-401); snap has no
+// gesture of its own and stays a C++ behaviour the others ask.
 module omui.ui.canvas.kit;
 
 import std;
@@ -7,7 +9,10 @@ import omui.core;
 import omui.view;
 import mrender.vector;
 import omui.ui.canvas;
+import omui.expr;
+import mlibs.statechart;
 import :parts;
+import :chart;
 
 namespace omui {  // names this file uses unqualified, from their owner
 using mlibs::log::warn;
@@ -24,9 +29,6 @@ std::vector<const Snap*>& snaps() {
     return all;
 }
 
-// A press has to travel this far on screen before it moves anything.
-constexpr float slop = 3;
-
 WorldRect union_of(const Scene& s, std::span<const NodeRef> nodes) {
     WorldRect u;
     bool first = true;
@@ -37,94 +39,85 @@ WorldRect union_of(const Scene& s, std::span<const NodeRef> nodes) {
     return u;
 }
 
-// Dragging a node moves it, and the rest of the selection with it; a kind
-// with a title bar is dragged by the bar (its body is the live component's).
-// A press on a node chooses it first (⇧ adds); one that does not travel is
-// a click: it chooses that node alone, or with ⇧ takes it out. Esc while
-// dragging puts everything back.
-class Drag final : public Behavior {
+// A point an operation was given (`pointer.world`, `pointer`): its x and y.
+std::optional<std::array<double, 2>> point_of(const Value& v) {
+    const Value *x = v.get("x"), *y = v.get("y");
+    if (!x || !y || !x->is_number() || !y->is_number()) return std::nullopt;
+    return std::array<double, 2>{x->as_double(), y->as_double()};
+}
+
+// drag's native part (drag.behavior.xdef.ts is its gesture): what a press
+// holds — the chosen nodes and where each was — placed by a travel, snapped;
+// put back; told as `moved`; and the nodes' `move_to`.
+class DragNative final : public Native {
 public:
-    explicit Drag(std::string_view args) {
+    static constexpr std::array<NativeOperation, 6> operations{{
+        {{"grab", "grab(keys, point)", "Hold the nodes (the selection) where they are, pressed at a world point."}, 2, 2},
+        {{"raise_held", "raise_held(pressed)", "Raise what is held above the rest, the pressed node on top."}, 1, 1},
+        {{"drag_held", "drag_held(travel)", "Place what is held by a world {x, y} from where it was, snapped to what is near."}, 1, 1},
+        {{"put_back", "put_back()", "Put what is held back where it was."}, 0, 0},
+        {{"commit_held", "commit_held(event)", "Tell the canvas's listeners the event with the keys and how far they went, if they moved."}, 1, 1},
+        {{"let_go", "let_go()", "The press ends: snapping's guides go."}, 0, 0},
+    }};
+
+    explicit DragNative(std::string_view args) {
         if (!args.empty()) warn("canvas-kit: drag takes no arguments, not `{}`", args);
     }
-    std::string_view name() const override { return "drag"; }
-    int priority() const override { return 40; }
 
-    Claim pointer(Host& h, const PointerInput& in) override {
+    std::optional<std::string> run(Host& h, std::size_t operation, std::span<const Value> args) override {
         Scene& s = h.scene();
-        switch (in.kind) {
-            case PointerKind::down: {
-                if (!in.hit || in.button != MouseButton::left || in.clicks >= 2 || in.mods.has(Modifier::alt)) return Claim::pass;
-                const world::Kind& k = s.kind_of(in.hit->node);
-                if (k.title_bar > 0 && !in.hit->title) return Claim::pass;
-                pressed_ = std::string(s.key(in.hit->node));
-                was_selected_ = selected(h, pressed_);
-                shift_ = in.mods.has(Modifier::shift);
-                if (!was_selected_) {
-                    std::vector<std::string> keys = shift_ ? h.selection() : std::vector<std::string>{};
-                    keys.push_back(pressed_);
-                    h.select(std::move(keys));
-                }
-                // What moves: the selection, where each one was.
+        switch (operation) {
+            case 0: {  // grab
+                const auto at = point_of(args[1]);
+                if (!at) return std::format("a point is {{x, y}}, not {}", expr::text_of(args[1]));
                 moving_.clear();
                 keys_.clear();
-                for (const std::string& key : h.selection())
-                    if (auto n = s.find(key)) {
-                        const WorldRect r = s.rect(*n);
-                        moving_.push_back({*n, r.x, r.y});
-                        keys_.push_back(key);
-                    }
+                if (const Value::List* keys = args[0].list())
+                    for (const Value& key : *keys)
+                        if (auto n = s.find(key.as_string())) {
+                            const WorldRect r = s.rect(*n);
+                            moving_.push_back({*n, r.x, r.y});
+                            keys_.emplace_back(key.as_string());
+                        }
                 std::vector<NodeRef> nodes;
                 for (const Moving& m : moving_) nodes.push_back(m.node);
                 from_ = union_of(s, nodes);
-                start_ = in.world;
-                at_ = in.screen;
-                travelled_ = cancelled_ = false;
                 dx_ = dy_ = 0;
-                return Claim::take;
+                return std::nullopt;
             }
-            case PointerKind::move: {
-                if (cancelled_ || moving_.empty()) return Claim::take;
-                if (!travelled_ && std::hypot(in.screen.x - at_.x, in.screen.y - at_.y) <= slop) return Claim::take;
-                if (!travelled_) {
-                    travelled_ = true;
-                    // Raised above the rest, the pressed one on top.
-                    for (const Moving& m : moving_)
-                        if (s.valid(m.node) && s.key(m.node) != pressed_) s.raise(m.node);
-                    if (auto p = s.find(pressed_)) s.raise(*p);
-                }
-                double dx = in.world[0] - start_[0], dy = in.world[1] - start_[1];
+            case 1: {  // raise_held: above the rest, the pressed one on top
+                const std::string_view pressed = args[0].as_string();
+                for (const Moving& m : moving_)
+                    if (s.valid(m.node) && s.key(m.node) != pressed) s.raise(m.node);
+                if (auto p = s.find(pressed)) s.raise(*p);
+                return std::nullopt;
+            }
+            case 2: {  // drag_held
+                const auto travel = point_of(args[0]);
+                if (!travel) return std::format("a travel is {{x, y}}, not {}", expr::text_of(args[0]));
+                if (moving_.empty()) return std::nullopt;
+                double dx = (*travel)[0], dy = (*travel)[1];
                 if (Snap* snap = Snap::of(h)) {
                     const auto r = snap->snap(h, keys_, {from_.x + dx, from_.y + dy, from_.width, from_.height});
                     dx += r.dx, dy += r.dy;
                 }
                 place(s, dx, dy);
-                return Claim::take;
+                return std::nullopt;
             }
-            default: {
+            case 3: {  // put_back
+                place(s, 0, 0);
                 if (Snap* snap = Snap::of(h)) snap->done(h);
-                if (in.kind == PointerKind::cancel && !cancelled_) place(s, 0, 0);
-                else if (in.kind == PointerKind::up && travelled_ && !cancelled_ && (dx_ != 0 || dy_ != 0))
-                    h.committed("moved", Value{}.set("keys", keys_value(keys_)).set("dx", Value(dx_)).set("dy", Value(dy_)));
-                else if (in.kind == PointerKind::up && !travelled_) {
-                    // A click on a node.
-                    std::vector<std::string> keys = h.selection();
-                    if (shift_ && was_selected_) std::erase(keys, pressed_);
-                    else if (!shift_) keys = {pressed_};
-                    h.select(std::move(keys));
-                }
-                moving_.clear();
-                return Claim::take;
+                return std::nullopt;
+            }
+            case 4: {  // commit_held
+                if (dx_ != 0 || dy_ != 0) h.committed(args[0].as_string(), Value{}.set("keys", keys_value(keys_)).set("dx", Value(dx_)).set("dy", Value(dy_)));
+                return std::nullopt;
+            }
+            default: {  // let_go
+                if (Snap* snap = Snap::of(h)) snap->done(h);
+                return std::nullopt;
             }
         }
-    }
-
-    bool key(Host& h, const KeyEvent& e) override {
-        if (e.key != Key::escape || moving_.empty() || cancelled_) return false;
-        place(h.scene(), 0, 0);
-        cancelled_ = true;
-        if (Snap* snap = Snap::of(h)) snap->done(h);
-        return true;
     }
 
     void describe(Host&, NodeRef, spec::SemanticNode& node) override {
@@ -165,46 +158,58 @@ private:
     };
     std::vector<Moving>      moving_;
     std::vector<std::string> keys_;
-    std::string              pressed_;
     WorldRect                from_;
-    std::array<double, 2>    start_{};
-    Point                    at_{};
     double                   dx_ = 0, dy_ = 0;
-    bool                     travelled_ = false, cancelled_ = false, was_selected_ = false, shift_ = false;
 };
 
-// Handles on the one chosen node: its corners and sides. ⇧ on a corner
-// keeps its proportions; no side passes the one across (a minimum of 8
-// pixels on screen); Esc puts it back.
-class Resize final : public Behavior {
+// resize's native part (resize.behavior.xdef.ts is its gesture): the handles
+// on the one chosen node — where they are (the field `handle`), drawn — the
+// rectangle a travel makes (snapped, ⇧ keeping proportions, never below 8 px
+// on screen), put back, told as `resized`; and the nodes' `resize`.
+class ResizeNative final : public Native {
 public:
-    explicit Resize(std::string_view args) {
+    static constexpr std::array<NativeOperation, 5> operations{{
+        {{"hold_handle", "hold_handle(handle, point)", "Hold the chosen node by a handle (clockwise from the top-left), pressed at a world point."}, 2, 2},
+        {{"resize_to", "resize_to(point, keep)", "Move the held handle to a world point, snapped; `keep`: a corner keeps the proportions."}, 2, 2},
+        {{"commit_resized", "commit_resized()", "Tell the canvas's listeners `resized`, if the node changed."}, 0, 0},
+        {{"put_back", "put_back()", "Put the node back as it was."}, 0, 0},
+        {{"let_go", "let_go()", "The press ends: snapping's guides go."}, 0, 0},
+    }};
+    static constexpr std::array<FieldInfo, 1> fields{{{"handle", sc::InputKind::number}}};
+
+    explicit ResizeNative(std::string_view args) {
         if (!args.empty()) warn("canvas-kit: resize takes no arguments, not `{}`", args);
     }
-    std::string_view name() const override { return "resize"; }
-    int priority() const override { return 60; }
 
-    Claim pointer(Host& h, const PointerInput& in) override {
+    // The handle under a press (clockwise from the top-left), -1 for none.
+    double field(Host& h, std::size_t, const PointerInput* in) const override {
+        if (!in) return -1;
+        const auto n = target(h);
+        if (!n) return -1;
+        const auto handle = handle_at(screen_of(h, h.scene().rect(*n)), in->screen);
+        return handle ? *handle : -1;
+    }
+
+    std::optional<std::string> run(Host& h, std::size_t operation, std::span<const Value> args) override {
         Scene& s = h.scene();
-        switch (in.kind) {
-            case PointerKind::down: {
-                if (in.button != MouseButton::left) return Claim::pass;
+        switch (operation) {
+            case 0: {  // hold_handle
                 const auto n = target(h);
-                if (!n) return Claim::pass;
-                const auto handle = handle_at(screen_of(h, s.rect(*n)), in.screen);
-                if (!handle) return Claim::pass;
+                const auto at = point_of(args[1]);
+                if (!n || !at || !args[0].is_number()) return std::string("hold_handle takes a handle of the one chosen node and a point");
                 node_ = *n;
-                handle_ = *handle;
+                handle_ = static_cast<int>(args[0].as_int());
                 from_ = s.rect(*n);
-                start_ = in.world;
-                active_ = true;
+                start_ = *at;
                 changed_ = false;
-                return Claim::take;
+                return std::nullopt;
             }
-            case PointerKind::move: {
-                if (!active_ || !s.valid(node_)) return Claim::take;
+            case 1: {  // resize_to
+                const auto at = point_of(args[0]);
+                if (!at) return std::format("a point is {{x, y}}, not {}", expr::text_of(args[0]));
+                if (!s.valid(node_)) return std::nullopt;
                 const auto [ex, ey] = edges(handle_);
-                const double dx = in.world[0] - start_[0], dy = in.world[1] - start_[1];
+                const double dx = (*at)[0] - start_[0], dy = (*at)[1] - start_[1];
                 double l = from_.x, t = from_.y, r = from_.right(), b = from_.bottom();
                 if (ex < 0) l += dx;
                 if (ex > 0) r += dx;
@@ -219,7 +224,7 @@ public:
                     if (ey > 0) b += c.dy;
                 }
                 // ⇧ on a corner: the proportions it had.
-                if (in.mods.has(Modifier::shift) && ex != 0 && ey != 0 && from_.height > 0) {
+                if (args[1].as_bool() && ex != 0 && ey != 0 && from_.height > 0) {
                     const double aspect = from_.width / from_.height;
                     const double w = r - l, hgt = b - t;
                     if (std::abs(w) / aspect > std::abs(hgt)) {
@@ -244,29 +249,24 @@ public:
                 s.move(node_, l, t);
                 s.resize(node_, static_cast<float>(r - l), static_cast<float>(b - t));
                 changed_ = true;
-                return Claim::take;
+                return std::nullopt;
             }
-            default: {
-                if (Snap* snap = Snap::of(h)) snap->done(h);
-                if (active_ && s.valid(node_)) {
-                    if (in.kind == PointerKind::cancel) put_back(s);
-                    else if (changed_) commit(h, node_);
+            case 2:  // commit_resized
+                if (changed_ && s.valid(node_)) commit(h, node_);
+                return std::nullopt;
+            case 3:  // put_back
+                if (s.valid(node_)) {
+                    s.move(node_, from_.x, from_.y);
+                    s.resize(node_, static_cast<float>(from_.width), static_cast<float>(from_.height));
                 }
-                active_ = false;
-                return Claim::take;
-            }
+                return std::nullopt;
+            default:  // let_go
+                if (Snap* snap = Snap::of(h)) snap->done(h);
+                return std::nullopt;
         }
     }
 
-    bool key(Host& h, const KeyEvent& e) override {
-        if (e.key != Key::escape || !active_) return false;
-        if (h.scene().valid(node_)) put_back(h.scene());
-        active_ = false;
-        if (Snap* snap = Snap::of(h)) snap->done(h);
-        return true;
-    }
-
-    void paint_over(Host& h, mrender::DisplayList& list) override {
+    void paint_over(Host& h, mrender::DisplayList& list, const Gesture&) override {
         const auto n = target(h);
         if (!n) return;
         const Rect r = screen_of(h, h.scene().rect(*n));
@@ -305,7 +305,7 @@ private:
     // top, 1: right / bottom).
     static std::pair<int, int> edges(int handle) {
         constexpr std::array<std::pair<int, int>, 8> e{{{-1, -1}, {0, -1}, {1, -1}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}}};
-        return e[static_cast<std::size_t>(handle)];
+        return e[static_cast<std::size_t>(std::clamp(handle, 0, 7))];
     }
     static Point handle_point(Rect r, int handle) {
         const auto [ex, ey] = edges(handle);
@@ -319,11 +319,6 @@ private:
             if (std::abs(p.x - c.x) <= 6 && std::abs(p.y - c.y) <= 6) return i;
         }
         return std::nullopt;
-    }
-
-    void put_back(Scene& s) {
-        s.move(node_, from_.x, from_.y);
-        s.resize(node_, static_cast<float>(from_.width), static_cast<float>(from_.height));
     }
 
     static void commit(Host& h, NodeRef n) {
@@ -340,7 +335,7 @@ private:
     int                   handle_ = 0;
     WorldRect             from_;
     std::array<double, 2> start_{};
-    bool                  active_ = false, changed_ = false;
+    bool                  changed_ = false;
 };
 
 }  // namespace
@@ -446,8 +441,14 @@ void Snap::paint_over(Host& h, mrender::DisplayList& list) {
     }
 }
 
-std::unique_ptr<Behavior> make_drag(std::string_view args) { return std::make_unique<Drag>(args); }
-std::unique_ptr<Behavior> make_resize(std::string_view args) { return std::make_unique<Resize>(args); }
+const NativeKind& drag_native() {
+    static const NativeKind kind{DragNative::operations, {}, [](std::string_view args) -> std::unique_ptr<Native> { return std::make_unique<DragNative>(args); }};
+    return kind;
+}
+const NativeKind& resize_native() {
+    static const NativeKind kind{ResizeNative::operations, ResizeNative::fields, [](std::string_view args) -> std::unique_ptr<Native> { return std::make_unique<ResizeNative>(args); }};
+    return kind;
+}
 std::unique_ptr<Behavior> make_snap(std::string_view args) { return std::make_unique<Snap>(args); }
 
 }  // namespace omui::kit

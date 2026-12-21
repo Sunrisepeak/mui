@@ -1,4 +1,6 @@
-// select and delete: what is chosen, and removing it.
+// select and delete: what is chosen, and removing it. select is a behaviour
+// file (behaviors/select.behavior.xdef.ts) with its native part here (D-401);
+// delete, one key and an action, stays a C++ behaviour.
 module omui.ui.canvas.kit;
 
 import std;
@@ -6,7 +8,10 @@ import omui.core;
 import omui.view;
 import mrender.vector;
 import omui.ui.canvas;
+import omui.expr;
+import mlibs.statechart;
 import :parts;
+import :chart;
 
 namespace omui {  // names this file uses unqualified, from their owner
 using mlibs::log::warn;
@@ -16,74 +21,58 @@ namespace omui::kit {
 
 namespace {
 
-// A click chooses a node (⇧ adds or takes it out), a click on the background
-// clears; a drag on the background with ⇧ (or always, with
-// "select:marquee") draws a marquee that chooses what it touches.
-class Select final : public Behavior {
+// select's native part (select.behavior.xdef.ts is its gesture): the
+// marquee — where it began, what it touches chosen, drawn while the behaviour
+// is in `marquee` — what is in view chosen whole, the selection's outlines,
+// and the nodes' `select` and `deselect`.
+class SelectNative final : public Native {
 public:
-    explicit Select(std::string_view args) : marquee_always_(args == "marquee") {
+    static constexpr std::array<NativeOperation, 3> operations{{
+        {{"marquee_from", "marquee_from(point, add)", "Begin a marquee at a world point; `add`: what is chosen stays, else nothing is."}, 2, 2},
+        {{"marquee_to", "marquee_to(point)", "Draw the marquee to a world point, choosing what it touches."}, 1, 1},
+        {{"select_in_view", "select_in_view()", "Choose what is in view (a scene of a million nodes is not chosen whole by accident)."}, 0, 0},
+    }};
+
+    explicit SelectNative(std::string_view args) {
         if (!args.empty() && args != "marquee") warn("canvas-kit: select takes `marquee` or nothing, not `{}`", args);
     }
-    std::string_view name() const override { return "select"; }
-    int priority() const override { return 30; }
 
-    Claim pointer(Host& h, const PointerInput& in) override {
-        switch (in.kind) {
-            case PointerKind::down:
-                if (in.hit || in.button != MouseButton::left || in.clicks >= 2) return Claim::pass;
-                if (!marquee_always_ && !in.mods.has(Modifier::shift)) return Claim::pass;
-                active_ = true;
-                from_ = to_ = in.world;
-                base_ = in.mods.has(Modifier::shift) ? h.selection() : std::vector<std::string>{};
+    std::optional<std::string> run(Host& h, std::size_t operation, std::span<const Value> args) override {
+        const auto point = [](const Value& v) -> std::optional<std::array<double, 2>> {
+            const Value *x = v.get("x"), *y = v.get("y");
+            if (!x || !y || !x->is_number() || !y->is_number()) return std::nullopt;
+            return std::array<double, 2>{x->as_double(), y->as_double()};
+        };
+        switch (operation) {
+            case 0: {  // marquee_from
+                const auto at = point(args[0]);
+                if (!at) return std::format("a point is {{x, y}}, not {}", expr::text_of(args[0]));
+                from_ = to_ = *at;
+                base_ = args[1].as_bool() ? h.selection() : std::vector<std::string>{};
                 h.select(base_);
-                return Claim::take;
-            case PointerKind::move:
-                if (!active_) return Claim::pass;
-                to_ = in.world;
+                return std::nullopt;
+            }
+            case 1: {  // marquee_to
+                const auto at = point(args[0]);
+                if (!at) return std::format("a point is {{x, y}}, not {}", expr::text_of(args[0]));
+                to_ = *at;
                 choose(h);
                 h.redraw();
-                return Claim::take;
-            default:
-                active_ = false;
-                h.redraw();
-                return Claim::take;
+                return std::nullopt;
+            }
+            default: {  // select_in_view
+                std::vector<NodeRef> seen;
+                h.scene().query(h.camera().visible(h.viewport()), seen);
+                std::vector<std::string> keys;
+                keys.reserve(seen.size());
+                for (NodeRef n : seen) keys.emplace_back(h.scene().key(n));
+                h.select(std::move(keys));
+                return std::nullopt;
+            }
         }
     }
 
-    bool tap(Host& h, const PointerInput& in) override {
-        if (in.button != MouseButton::left && in.button != MouseButton::none) return false;
-        const bool shift = in.mods.has(Modifier::shift);
-        if (!in.hit) {
-            if (!shift) h.select({});
-            return true;
-        }
-        const std::string key(h.scene().key(in.hit->node));
-        std::vector<std::string> keys = shift ? h.selection() : std::vector<std::string>{};
-        if (auto it = std::ranges::find(keys, key); it != keys.end()) keys.erase(it);
-        else keys.push_back(key);
-        h.select(std::move(keys));
-        return true;
-    }
-
-    bool key(Host& h, const KeyEvent& e) override {
-        if (e.key == Key::escape && !h.selection().empty()) {
-            h.select({});
-            return true;
-        }
-        if (e.key == Key::a && (e.mods.has(Modifier::ctrl) || e.mods.has(Modifier::meta))) {
-            // What is in view: a scene of a million nodes is not chosen whole by accident.
-            std::vector<NodeRef> seen;
-            h.scene().query(h.camera().visible(h.viewport()), seen);
-            std::vector<std::string> keys;
-            keys.reserve(seen.size());
-            for (NodeRef n : seen) keys.emplace_back(h.scene().key(n));
-            h.select(std::move(keys));
-            return true;
-        }
-        return false;
-    }
-
-    void paint_over(Host& h, mrender::DisplayList& list) override {
+    void paint_over(Host& h, mrender::DisplayList& list, const Gesture& gesture) override {
         const Color c = accent(h);
         Scene& s = h.scene();
         const WorldRect view = h.camera().visible(h.viewport());
@@ -95,7 +84,8 @@ public:
             const float radius = static_cast<float>(s.radius(*n) * zoom) + 2;
             list.stroke_round_rect(r, CornerRadii::all(radius), 2, mrender::Paint::solid(c));
         }
-        if (active_) {
+        // The marquee, once it has a size (a press alone draws nothing).
+        if (gesture.in("marquee") && (from_[0] != to_[0] || from_[1] != to_[1])) {
             const Rect m = marquee(h);
             list.fill_rect(m, c.with_alpha(0.12f));
             list.stroke_round_rect(m, {}, 1, mrender::Paint::solid(c.with_alpha(0.8f)));
@@ -143,8 +133,6 @@ private:
         h.select(std::move(keys));
     }
 
-    bool                     marquee_always_ = false;
-    bool                     active_ = false;
     std::array<double, 2>    from_{}, to_{};
     std::vector<std::string> base_;  // chosen before the marquee (⇧ adds to it)
     std::vector<NodeRef>     hits_;
@@ -193,7 +181,10 @@ private:
 
 }  // namespace
 
-std::unique_ptr<Behavior> make_select(std::string_view args) { return std::make_unique<Select>(args); }
+const NativeKind& select_native() {
+    static const NativeKind kind{SelectNative::operations, {}, [](std::string_view args) -> std::unique_ptr<Native> { return std::make_unique<SelectNative>(args); }};
+    return kind;
+}
 std::unique_ptr<Behavior> make_delete(std::string_view args) { return std::make_unique<Delete>(args); }
 
 }  // namespace omui::kit

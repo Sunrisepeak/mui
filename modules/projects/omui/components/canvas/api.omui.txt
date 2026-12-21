@@ -10,6 +10,11 @@ export import :view;
 == omui.ui.canvas.kit
 export import omui.ui.canvas;
 export import :declarative;
+export import :select_behavior;
+export import :drag_behavior;
+export import :resize_behavior;
+export import :connect_behavior;
+export import :minimap_behavior;
 namespace omui {
   void register_canvas_kit();
 }

@@ -389,6 +389,67 @@ UTest cases{"statechart", [] {
         expect(recording.seek(flicks(0.6)).has_value() && recording.run().same(back)) << "sought back to the batch, from a checkpoint";
     };
 
+    "a run carried over to a changed chart (CV1.9): what kept its name goes on, what is new is entered"_test = [] {
+        sc::Builder first;
+        const auto held = first.boolean("held");
+        const auto speed = first.number("speed", 1);
+        const auto tool = first.choice("tool", {"pen", "brush"});
+        const auto level = first.number("level", 5);
+        const auto idle = first.state("idle"), drag = first.state("drag");
+        const auto near = first.state("near", drag), far = first.state("far", drag);
+        first.transition({.from = idle, .to = drag, .when = Condition::is(held)});
+        first.transition({.from = near, .to = far, .when = Condition::compare(speed, sc::Compare::greater, 2)});
+        const auto before = first.build();
+        expect(fatal(before.has_value())) << (before ? "" : before.error().text());
+        sc::Run run(*before);
+        run.advance(flicks(0.5));
+        run.set(held, 1);
+        run.set(tool, 2);
+        run.set(level, 9);
+        run.advance(flicks(0.75));
+        run.set(speed, 3);
+        run.advance(flicks(1));
+        expect(fatal(run.active(far) && run.entered(drag) == flicks(0.5) && run.entered(far) == flicks(0.75)));
+
+        // The same states in another order, one more beside them; `tool`'s names in another order; `level` now a truth.
+        const auto changed = [&](bool with_far, auto&& check) {
+            sc::Builder next;
+            const auto names = next.choice("tool", {"brush", "eraser", "pen"});
+            const auto truth = next.boolean("level");
+            const auto fast = next.number("speed", 1);
+            const auto added = next.number("added", 7);
+            const auto root_drag = next.state("drag");
+            const auto rest = next.state("idle");
+            const auto start = next.state("near", root_drag);
+            const auto away = with_far ? next.state("far", root_drag) : next.state("gone", root_drag);
+            next.transition({.from = root_drag, .to = rest, .on = next.event("up")});
+            const auto after = next.build();
+            expect(fatal(after.has_value())) << (after ? "" : after.error().text());
+            sc::Run carried(*after, run, {.effects = 16});
+            expect(eq(carried.now(), run.now()) && eq(carried.value(fast), 3.0) && eq(carried.value(added), 7.0));
+            expect(eq(carried.value(names), 1.0)) << "`brush`, by its name";
+            expect(eq(carried.value(truth), 0.0)) << "another kind: its initial value";
+            expect(carried.active(root_drag) && !carried.active(rest) && carried.entered(root_drag) == flicks(0.5));
+            check(carried, start, away);
+        };
+        changed(true, [](const sc::Run& carried, sc::StateId start, sc::StateId away) {
+            expect(carried.active(away) && !carried.active(start) && carried.entered(away) == flicks(0.75));
+            expect(carried.effects().empty()) << "nothing entered: nothing to do again";
+        });
+        changed(false, [](const sc::Run& carried, sc::StateId start, sc::StateId away) {
+            expect(carried.active(start) && !carried.active(away) && carried.entered(start) == flicks(1)) << "its state is gone: the initial one, entered now";
+            expect(eq(carried.effects().size(), std::size_t{1}) && carried.effects()[0].kind == sc::Effect::Kind::enter && carried.effects()[0].index == start.index);
+        });
+        // What the new chart enables at once is taken: a state `drag` leaves while `speed` is above 2.
+        sc::Builder leaving;
+        const auto pace = leaving.number("speed", 0);
+        const auto still = leaving.state("idle"), dragging = leaving.state("drag");
+        leaving.transition({.from = dragging, .to = still, .when = Condition::compare(pace, sc::Compare::greater, 2)});
+        const auto left = leaving.build();
+        expect(fatal(left.has_value()));
+        expect(sc::Run(*left, run).active(still));
+    };
+
     "a condition from a tree (CV1.4): dotted names, choices by name, truths beside arithmetic, refusals with the nearest"_test = [] {
         sc::Builder b;
         const auto alt = b.boolean("mods.alt");

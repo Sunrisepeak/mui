@@ -21,6 +21,39 @@ Run::Run(const Chart& chart, Flicks start, RunOptions options)
     settle();  // what the initial configuration enables at once
 }
 
+Run::Run(const Chart& chart, const Run& before, RunOptions options)
+    : chart_(&chart),
+      options_(options),
+      now_(before.now_),
+      active_(chart.states(), 0),
+      entered_(chart.states(), before.now_),
+      values_(chart.inputs(), 0),
+      record_(chart.inputs() + 1, 0),
+      exiting_(chart.states(), 0) {
+    const Chart& was = *before.chart_;
+    for (std::size_t index = 0; index < chart.inputs(); ++index) {
+        const InputId input{static_cast<std::uint16_t>(index)};
+        values_[index] = chart.initial(input);
+        const auto old = was.input(chart.name(input));
+        if (!old || was.kind(*old) != chart.kind(input)) continue;
+        switch (chart.kind(input)) {
+            case InputKind::trigger: break;
+            case InputKind::choice: {
+                // By the name it holds: 0 (none of the names) stays 0.
+                const auto names = was.choices(*old);
+                const auto held = static_cast<std::size_t>(before.values_[old->index]);
+                if (held >= 1 && held <= names.size()) values_[index] = chart.choice(input, names[held - 1]);
+                else values_[index] = 0;
+                break;
+            }
+            default: values_[index] = before.values_[old->index]; break;
+        }
+    }
+    reserve();
+    carry(before);
+    settle();
+}
+
 Run::Run(const Run& other)
     : chart_(other.chart_),
       options_(other.options_),
@@ -144,6 +177,44 @@ void Run::enter_default(StateId state) noexcept {
         switch (chart_->kind(next)) {
             case StateKind::atomic: break;
             case StateKind::compound: pending_.push_back(chart_->initial(next)); break;
+            case StateKind::parallel: {
+                const auto children = chart_->children(next);
+                for (auto child = children.rbegin(); child != children.rend(); ++child) pending_.push_back(*child);
+                break;
+            }
+        }
+    }
+}
+
+void Run::carry(const Run& before) noexcept {
+    // From the root down: a state kept where `before` had its name active, else entered; a compound state's child the
+    // one kept, else its initial; a parallel state's every region.
+    const Chart& was = *before.chart_;
+    const auto kept = [&](StateId state) -> std::optional<StateId> {
+        if (state == root) return root;
+        const auto old = was.state(chart_->name(state));
+        if (old && before.active(*old)) return old;
+        return std::nullopt;
+    };
+    pending_.clear();
+    pending_.push_back(root);
+    while (!pending_.empty()) {
+        const StateId next = pending_.back();
+        pending_.pop_back();
+        if (const auto old = kept(next)) {
+            active_[next.index] = 1;
+            entered_[next.index] = before.entered(*old);
+        } else {
+            enter(next);
+        }
+        switch (chart_->kind(next)) {
+            case StateKind::atomic: break;
+            case StateKind::compound: {
+                const auto children = chart_->children(next);
+                const auto held = std::ranges::find_if(children, [&](StateId child) { return kept(child).has_value(); });
+                pending_.push_back(held != children.end() ? *held : chart_->initial(next));
+                break;
+            }
             case StateKind::parallel: {
                 const auto children = chart_->children(next);
                 for (auto child = children.rbegin(); child != children.rend(); ++child) pending_.push_back(*child);

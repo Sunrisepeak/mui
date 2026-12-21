@@ -166,6 +166,7 @@ namespace mlibs::statechart {
   };
   class Run {
     explicit Run(const Chart& chart, Flicks start = 0, RunOptions options = {…});
+    Run(const Chart& chart, const Run& before, RunOptions options = {…});
     Run(const Run& other);
     Run& operator=(const Run& other);
     Run(Run&&) noexcept = default;

@@ -59,6 +59,13 @@ public:
     // The chart entered at `start`: its initial configuration, every input at its initial value. The chart outlives
     // the run.
     explicit Run(const Chart& chart, Flicks start = 0, RunOptions options = {});
+    // The chart carried on from `before`, a run of another chart (the file it was read from changed under it), at its
+    // present: each state `before` has active by a name this chart has stays active, entered when it was; a compound
+    // state none of whose children was active enters its initial one, a parallel state all of its regions (these
+    // entries are effects). An input takes the value of `before`'s by the same name and kind (a choice by the name it
+    // holds; a trigger 0); any other its initial value. Then the steps the configuration enables at once. `before`'s
+    // chart is read only while this is made.
+    Run(const Chart& chart, const Run& before, RunOptions options = {});
     // A copy keeps the capacities a run reserves, so a copy (a checkpoint restored) steps without allocating.
     Run(const Run& other);
     Run& operator=(const Run& other);
@@ -133,6 +140,7 @@ private:
     void settle() noexcept;
     void enter(StateId state) noexcept;
     void enter_default(StateId state) noexcept;
+    void carry(const Run& before) noexcept;
     void effect(Effect::Kind kind, std::uint16_t index) noexcept;
 
     const Chart*                chart_;

@@ -22,6 +22,15 @@ std::string sdl_error(std::string_view what) {
     return std::format("{}: {}", what, e && *e ? e : "SDL gave no reason");
 }
 
+// SDL loads its Vulkan loader library by a handle and a count with no lock of its own (SDL_Vulkan_LoadLibrary and
+// _UnloadLibrary, which a device's making and its end each call): two devices made at once on two threads race there,
+// and the one that loses is told "No supported SDL_GPU backend found!" (or the process crashes). A host with several
+// windows begins one device on a thread for each, at about the same time, so a device is made and ended one at a time.
+std::mutex& loader_mutex() {
+    static std::mutex mutex;
+    return mutex;
+}
+
 // ── vocabulary ───────────────────────────────────────────────────────────
 
 // The formats SDL_GPU takes (WGSL and ESSL are the page's backends').
@@ -258,7 +267,10 @@ public:
         compute_.for_each([&](ComputePipeline, ComputeSlot& p) { SDL_ReleaseGPUComputePipeline(device_, p.pipeline); });
         if (upload_) SDL_ReleaseGPUTransferBuffer(device_, upload_);
         if (download_) SDL_ReleaseGPUTransferBuffer(device_, download_);
-        SDL_DestroyGPUDevice(device_);
+        {
+            const std::scoped_lock loading(loader_mutex());
+            SDL_DestroyGPUDevice(device_);
+        }
         video_release();
         std::scoped_lock lock(made_mutex);
         std::erase(made_devices, static_cast<const Device*>(this));
@@ -867,7 +879,11 @@ Result<std::unique_ptr<SdlDevice>> make(const Options& options, bool release_vid
     SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, options.debug);
     SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_PREFERLOWPOWER_BOOLEAN, options.prefer_low_power);
     if (options.backend) SDL_SetStringProperty(props, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, driver_of(*options.backend));
-    SDL_GPUDevice* device = SDL_CreateGPUDeviceWithProperties(props);
+    SDL_GPUDevice* device = nullptr;
+    {
+        const std::scoped_lock loading(loader_mutex());
+        device = SDL_CreateGPUDeviceWithProperties(props);
+    }
     SDL_DestroyProperties(props);
     if (!device) {
         std::string why = sdl_error("no GPU device");
@@ -877,7 +893,10 @@ Result<std::unique_ptr<SdlDevice>> make(const Options& options, bool release_vid
     const char* driver = SDL_GetGPUDeviceDriver(device);
     const auto backend = backend_of(driver ? driver : "");
     if (!backend) {
-        SDL_DestroyGPUDevice(device);
+        {
+            const std::scoped_lock loading(loader_mutex());
+            SDL_DestroyGPUDevice(device);
+        }
         if (release_video) video_release();
         return fail(Errc::unsupported, std::format("SDL chose the GPU driver `{}`, which rhi does not map", driver ? driver : "?"));
     }

@@ -103,6 +103,26 @@ UTest cases{"rhi.sdl", [] {
         expect(again.has_value()) << "SDL's video still right for the next device";
     };
 
+    "devices made at once on several threads (a host's windows each begin one): every one is made, none refused by SDL's unlocked Vulkan loader count"_test = [] {
+        sdl::Options o;
+        o.formats = cts::shader_formats();
+        o = environment_options(std::move(o));
+        for (int round = 0; round < 4; ++round) {
+            std::vector<sdl::Making> making;
+            for (int i = 0; i < 3; ++i) making.push_back(sdl::create_async(o));
+            std::vector<std::unique_ptr<Device>> devices;
+            int refused = 0;
+            std::string why;
+            for (auto& one : making) {
+                auto made = one.get();
+                if (made) devices.push_back(std::move(*made));
+                else ++refused, why = made.error().message;
+            }
+            if (devices.empty() && !required()) return;  // no device here at all
+            expect(refused == 0) << std::format("round {}: {} of 3 refused: {}", round, refused, why);
+        }
+    };
+
     "upload, clear, copy, read back: the bytes, exactly"_test = [] {
         auto d = open_device();
         if (!d) return;

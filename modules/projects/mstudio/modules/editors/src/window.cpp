@@ -54,7 +54,11 @@ omui::Element node_view(Studio& studio, const LayoutNode& node) {
         omui::BoxOptions child{.min_width = 0, .min_height = 0, .align = "stretch", .grow = static_cast<float>(share), .shrink = 1};
         if (node.row) child.width = 0;
         else child.height = 0;
-        children.push_back(omui::box(std::move(child), {node_view(studio, node.children[index])}));
+        omui::Element held = omui::box(std::move(child), {node_view(studio, node.children[index])});
+        // Sized by the split alone (openmui's `contain: size`): what an area holds never measures the window's layout
+        // again — a neighbour's text growing lays out nothing on this side.
+        held.prop("contain", omui::Source(omui::Value(std::string("size"))));
+        children.push_back(std::move(held));
     }
     omui::BoxOptions options{.min_width = 0, .min_height = 0, .gap = 1, .align = "stretch", .grow = 1, .background = "border"};
     return node.row ? omui::row(std::move(options), std::move(children)) : omui::column(std::move(options), std::move(children));

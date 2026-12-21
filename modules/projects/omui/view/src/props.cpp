@@ -16,13 +16,13 @@ namespace omui {
 
 namespace {
 
-constexpr std::array<std::string_view, 44> layout_props{
+constexpr std::array<std::string_view, 45> layout_props{
     "width", "height", "min_width", "min_height", "max_width", "max_height", "padding", "padding_top",
     "padding_right", "padding_bottom", "padding_left", "padding_x", "padding_y", "margin", "gap", "row_gap",
     "column_gap", "direction", "wrap", "justify", "align", "align_items", "align_content", "align_self",
     "justify_self", "grow", "shrink", "basis", "position", "left", "top", "right", "bottom", "aspect_ratio",
     "display", "overflow", "columns", "rows", "auto_rows", "auto_columns", "column", "row", "grid_flow",
-    "border_width",
+    "border_width", "contain",
 };
 
 constexpr std::array<std::string_view, 15> visual_props{
@@ -143,6 +143,9 @@ constexpr std::array<std::pair<std::string_view, mlibs::layout::Position>, 2> po
 constexpr std::array<std::pair<std::string_view, mlibs::layout::Display>, 4> displays{{{"flex", mlibs::layout::Display::flex}, {"grid", mlibs::layout::Display::grid}, {"stack", mlibs::layout::Display::stack}, {"none", mlibs::layout::Display::none}}};
 constexpr std::array<std::pair<std::string_view, mlibs::layout::Overflow>, 3> overflows{{{"visible", mlibs::layout::Overflow::visible}, {"clip", mlibs::layout::Overflow::clip}, {"scroll", mlibs::layout::Overflow::scroll}}};
 constexpr std::array<std::pair<std::string_view, mlibs::layout::GridFlow>, 2> grid_flows{{{"row", mlibs::layout::GridFlow::row}, {"column", mlibs::layout::GridFlow::column}}};
+// `contain` (openmui V-6, 0.5.4): sized as if it had no children (`size`), or along the row axis only (`inline_size`).
+constexpr std::array<std::pair<std::string_view, mlibs::layout::Contain>, 3> contains{
+    {{"none", mlibs::layout::Contain::none}, {"size", mlibs::layout::Contain::size}, {"inline_size", mlibs::layout::Contain::inline_size}}};
 // `pointer_events`: whether it and its children are hit (`auto`), neither (`none`), or only its children.
 constexpr std::array<std::string_view, 3> pointer_words{"auto", "none", "children"};
 
@@ -160,6 +163,7 @@ constexpr auto position_words = words_of(positions);
 constexpr auto display_words = words_of(displays);
 constexpr auto overflow_words = words_of(overflows);
 constexpr auto grid_flow_words = words_of(grid_flows);
+constexpr auto contain_words = words_of(contains);
 
 mlibs::layout::GridLine to_grid_line(const Value& v, mlibs::layout::GridLine current) {
     if (v.is_number()) return mlibs::layout::GridLine::at(static_cast<std::int16_t>(v.as_int()), current.span);
@@ -255,6 +259,7 @@ void apply_layout(mlibs::layout::Style& s, std::string_view k, const Value& v, c
     else if (k == "row") s.row_start = to_grid_line(v, s.row_start);
     else if (k == "grid_flow") s.grid_flow = chosen(k, v, grid_flows, GridFlow::row);
     else if (k == "border_width") s.border = Insets::all(static_cast<float>(v.as_double()));
+    else if (k == "contain") s.contain = chosen(k, v, contains, Contain::none);
 }
 
 std::optional<Field> scalar_field(std::string_view k) {
@@ -274,11 +279,11 @@ float scalar_default(Field f) { return f == Field::opacity || f == Field::scale 
 bool is_layout_prop(std::string_view name) noexcept { return in(layout_props, name); }
 
 std::span<const ClosedSet> runtime_closed_sets() noexcept {
-    static constexpr std::array<ClosedSet, 13> sets{{
+    static constexpr std::array<ClosedSet, 14> sets{{
         {"align", align_words},         {"align_items", align_words},   {"align_content", align_words}, {"align_self", align_words},
         {"justify_self", align_words},  {"direction", direction_words}, {"wrap", wrap_words},           {"justify", justify_words},
         {"display", display_words},     {"overflow", overflow_words},   {"position", position_words},   {"grid_flow", grid_flow_words},
-        {"pointer_events", pointer_words},
+        {"pointer_events", pointer_words}, {"contain", contain_words},
     }};
     return sets;
 }

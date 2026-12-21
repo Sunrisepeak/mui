@@ -19,9 +19,9 @@ export namespace omui::lang::ts {
 inline constexpr std::array<std::string_view, 3> spec_kinds{"contract", "native", "view"};
 inline constexpr std::array<std::string_view, 15> omui_kinds{"config", "theme",    "style",    "motion", "sound",      "music", "subtitles",
                                                              "video",  "effect",   "behavior", "messages", "matter", "appearance", "world", "keymap"};
-// The foundation's, from "mlibs/define" (their owners mlibs.ops and mlibs.project; D-209): a framework's tool
-// reads them too.
-inline constexpr std::array<std::string_view, 3> foundation_kinds{"ops", "profile", "project"};
+// The foundation's, from "mlibs/define" (their owners mlibs.ops, mlibs.project and mlibs.schema; D-209): a
+// framework's tool reads them too.
+inline constexpr std::array<std::string_view, 4> foundation_kinds{"ops", "profile", "project", "schema"};
 inline constexpr std::array<std::string_view, 22> data_kinds{"contract", "native",    "view",  "config", "ops",      "theme",    "style",  "motion",     "sound",
                                                              "music",    "timeline",  "subtitles", "video", "effect", "behavior", "messages", "matter", "appearance", "world",
                                                              "keymap",   "project",   "machine"};

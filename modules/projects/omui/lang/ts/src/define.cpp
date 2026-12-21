@@ -768,6 +768,38 @@ export interface Project {
 }
 /** `export default defineProject({ name: "mrender", display: "mrender", summary: "…", packages: "mrender", tier: "foundation", dependsOn: ["mlibs"] })`. */
 export declare function defineProject(project: Project): Defined<"project">;
+
+// ── a structure declared once (mlibs.schema, schema@1; D-388) ─────────────
+
+/** A field's type: scalars, float vectors, an entity's id, a choice among words. */
+export type SchemaType = "bool" | "u8" | "i8" | "u16" | "i16" | "u32" | "i32" | "u64" | "i64" | "f32" | "f64" | "vec2" | "vec3" | "vec4" | "quat" | "id" | "choice";
+export interface SchemaField {
+    type: SchemaType;
+    /** Its unit, as a person reads it (`"hp"`, `"m/s"`). */
+    unit?: string;
+    doc?: string;
+    /** Its least and most, each lane's. */
+    min?: number;
+    max?: number;
+    /** Its default: a number, a boolean, a vector's numbers, a choice's word. */
+    default?: number | boolean | string | number[];
+    /** A choice's words. */
+    values?: string[];
+}
+export interface SchemaComponent {
+    doc?: string;
+    fields: { [name: string]: SchemaType | SchemaField };
+}
+export interface Schema {
+    /** The C++ module the generated partition `<module>:schema` belongs to, and its namespace. */
+    module: string;
+    namespace: string;
+    /** Where schema-gen writes the partition, beside the declaration (default `src`). */
+    generated?: string;
+    components: { [name: string]: SchemaComponent };
+}
+/** `export default defineSchema({ module: "game.parts", namespace: "game", components: { Health: { fields: { current: { type: "u16", unit: "hp", max: 999 } } } } })`. */
+export declare function defineSchema(schema: Schema): Defined<"schema">;
 )ts";
 }
 

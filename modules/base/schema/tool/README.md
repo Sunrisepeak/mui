@@ -1,0 +1,3 @@
+# mlibs.schema.tool
+
+`schema-gen <name>.schema.xdef.ts` evaluates a schema's declaration with its workspace's define modules (outside a workspace, with `"mlibs/define"`'s `defineSchema` alone; mlibs.xdef.tool) and writes what its readers compile: the C++ partition `<module>:schema` in the directory the declaration names (`generated`, `src` by default), each component a plain struct with its table, and the TypeScript declarations `<name>.schema.d.ts` beside it. `--check` writes nothing and exits 1 when an output differs from what is on disk. Its own package: the evaluator (mlibs.ts, QuickJS) stays out of every reader of [mlibs.schema](..).

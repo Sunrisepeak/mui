@@ -1,0 +1,6 @@
+== mlibs.schema.tool
+export import mlibs.schema;
+namespace mlibs::schema::tool {
+  [[nodiscard]] std::expected<Schema, std::vector<std::string>> read_file(const std::filesystem::path& file);
+  [[nodiscard]] std::vector<std::pair<std::filesystem::path, std::string>> outputs(const Schema& schema, const std::filesystem::path& file);
+}

@@ -41,6 +41,8 @@ members = [
     "modules/base/lottie",
     "modules/base/project",
     "modules/base/ts",
+    "modules/base/schema",
+    "modules/base/schema/tool",
     "modules/base/xdef",
     "modules/base/xdef/tool",
     "modules/base/math",

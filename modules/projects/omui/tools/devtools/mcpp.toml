@@ -40,7 +40,7 @@ mlibs.http       = { path = "../../../../base/http" }  # the test page servers a
 mlibs.image      = { path = "../../../../base/image" }  # atspi's and the window's pictures
 mlibs.delivery   = { path = "../../../../base/delivery" }  # gzip and the kinds a host compresses: the site served as Pages serves it
 mcpplibs.cmdline = "0.7.0"
-mcpplibs.os      = "0.4.14"
+mcpplibs.os      = "0.4.19"
 mcpplibs.mpal    = { path = "../../../../base/mpal" }  # its D-Bus: atspi speaks AT-SPI with it
 
 [test]

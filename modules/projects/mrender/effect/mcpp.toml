@@ -44,4 +44,4 @@ mcpplibs.mtest = "0.11.6"
 mrender.raster  = { path = "../raster" }
 mlibs.geom    = { path = "../../../base/geom" }
 mrender.rhi.sdl = { path = "../rhi/sdl" }
-mcpplibs.os     = "0.4.14"
+mcpplibs.os     = "0.4.19"

@@ -30,7 +30,7 @@ sources = ["src/*.cppm", "src/*.cpp", "src/native/*.cpp"]
 [dependencies]
 # The collection at its pull request's head until the wrap is released (mcpplibs/mwrap#58).
 mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap.git", rev = "3fb4999e0aba4275cc8756c6361f04f93199b74e", features = ["llhttp", "wslay"] }
-mcpplibs.os = "0.4.14"  # the connection a message is received from
+mcpplibs.os = "0.4.19"  # the connection a message is received from
 mlibs.utils = { path = "../utils" }  # WebSocket's handshake: SHA-1 and base64
 
 [dev-dependencies]

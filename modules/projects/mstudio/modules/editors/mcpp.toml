@@ -38,7 +38,7 @@ mrender.raster = { path = "../../../mrender/raster" }
 mlibs.rhi      = { path = "../../../../gfx/rhi" }  # a world drawn on the window's device (Drawing::world)
 omui.viewdoc   = { path = "../../../omui/viewdoc" }  # a script plugin's view document, as the window's elements
 omui.lang.ts   = { path = "../../../omui/lang/ts" }  # … its declaration (`defineView`) evaluated
-mcpplibs.os    = "0.4.14"
+mcpplibs.os    = "0.4.19"
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"
@@ -49,4 +49,4 @@ omui.agent = { path = "../../../omui/agent" }
 # editors_test: the asset browser over a project's assets.
 mstudio.assets = { path = "../assets" }
 mlibs.image = { path = "../../../../base/image" }
-mcpplibs.os = "0.4.14"
+mcpplibs.os = "0.4.19"

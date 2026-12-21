@@ -32,7 +32,7 @@ openlifa.openas = "0.2.1"
 mlibs.json      = { path = "../../../../base/json" }
 mlibs.utils     = { path = "../../../../base/utils" }  # mlibs.hash: sha256 names a block
 mlibs.image     = { path = "../../../../base/image" }  # images read and written as PNG
-mcpplibs.os     = "0.4.14"
+mcpplibs.os     = "0.4.19"
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"

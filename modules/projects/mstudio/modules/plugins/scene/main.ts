@@ -1,5 +1,5 @@
 // The 3D designer's code: a world is what a designed subject places in three dimensions (meng.agent.design@1's facet
-// `world`, asked as `space` with `dimensions: 3`). The designer shows it as a viewport's scene, writes a viewport's edit by
+// `world`, asked as `space` with `dimensions: 3`) — hanim's documents, meng's worlds, any subject that answers it. The designer shows it as a viewport's scene, writes a viewport's edit by
 // the kernel's `place` (the requests the node's placement names, in one transaction), adds a node by the world's own
 // kind's insert (from `tree` with its kinds), and paints a node or aims the camera by the properties' own writes. Each
 // answer's `undo` is the requests that take the change back. It keeps no state.
@@ -39,7 +39,13 @@ function filled(template: Asked | string, with_: { value?: unknown; address?: st
   return walk(parsed) as Asked;
 }
 
-const where = (asked_: { subject?: string; of?: string }) => ({ subject: text(asked_.subject) || "document", of: text(asked_.of) });
+// The designed subject a world is in: the one asked, or the one whose tree has it (hanim's documents, meng's worlds).
+function subject_of(of: string): string {
+  const listed = (request({ op: "subjects" }).data as { subjects?: { name: string; design?: unknown }[] } | undefined)?.subjects ?? [];
+  for (const one of listed) if (one.design && of !== "" && request({ op: "tree", subject: one.name, at: of }).data) return one.name;
+  return "document";
+}
+const where = (asked_: { subject?: string; of?: string }) => ({ subject: text(asked_.subject) || subject_of(text(asked_.of)), of: text(asked_.of) });
 
 // The world's placements at a moment.
 function placements(subject: string, of: string, time = 0): Placement[] {
@@ -53,6 +59,9 @@ const object_id = (address: string) => address.replace(/[^A-Za-z0-9_-]/g, "_");
 const shown_size = (size: number[]) => size.map((one) => (one > 1e-9 ? one : 1));
 const hex = (colour: number[] | null) =>
   colour ? `#${colour.map((one) => Math.round(Math.min(Math.max(one, 0), 1) * 255).toString(16).padStart(2, "0")).join("")}` : "";
+// The viewport's meshes are a box, a sphere, a cylinder and a plane: another shape is drawn as the nearest of them (a
+// capsule, a character's, as a cylinder), and stays what it is in the domain.
+const drawable = (shape: string) => (["box", "sphere", "cylinder", "plane"].includes(shape) ? shape : shape === "capsule" ? "cylinder" : "box");
 const differ = (one: number[], other: number[]) => one.some((value, index) => Math.abs(value - other[index]) > 1e-6 * Math.max(1, Math.abs(value)));
 const numbers = (value: unknown, count: number) => (Array.isArray(value) && value.length === count && value.every((one) => typeof one === "number") ? (value as number[]) : undefined);
 
@@ -62,7 +71,7 @@ operation("scene.designer.world", (asked_: { subject?: string; of?: string; time
   const objects = placements(subject, of, asked_.time ?? 0).map((placed) => ({
     id: object_id(placed.address),
     name: placed.label,
-    mesh: placed.shape,
+    mesh: drawable(placed.shape),
     position: placed.position,
     rotation: placed.rotation,
     scale: shown_size(placed.size),

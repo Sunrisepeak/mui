@@ -212,7 +212,8 @@ struct World::Impl {
         // The seats' words first, where they stay while the runtime plays; then the runtime with views of them.
         stop();
         seat_words = std::move(words);
-        Options options{.stepping = Stepping::agent, .seat = Seat::agent, .pace = *pace};
+        // Ten seconds of history to seek within: a snapshot is a copy of the whole world (rigid3's branch).
+        Options options{.stepping = Stepping::agent, .seat = Seat::agent, .keep = 10 * static_cast<std::int64_t>(hz), .pace = *pace};
         std::size_t index = 0;
         for (const design::Entity& entity : spec->entities) {
             if (!entity.seat || index >= seat_words.size()) continue;

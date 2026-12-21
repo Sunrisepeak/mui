@@ -15,6 +15,7 @@ import hanim.rig.tool;
 import mstudio.assets;
 import mstudio.vector;
 import mstudio.plugin.cts;
+import meng.runtime.world;
 
 namespace mstudio::cli {
 
@@ -41,6 +42,25 @@ editors::Drawer animation_drawer(hanim::studio::Documents* const& documents) {
         if (!drawn) return std::unexpected(drawn.error());
         return editors::Drawing{.list = drawn->list, .width = drawn->width, .height = drawn->height, .background = drawn->background, .world = std::move(drawn->world)};
     };
+}
+
+// meng's worlds as a built-in domain plugin: the subject `world` — its documents designed (outline, properties, the
+// 3D designer, the timeline with its consequences) and played from them (seats, pace).
+struct WorldDomain final : Plugin {
+    meng::runtime::World world;
+    explicit WorldDomain(const std::filesystem::path& directory) : world(directory) {}
+    std::vector<meng::agent::Subject*> subjects() override { return {&world}; }
+};
+
+Manifest world_manifest() {
+    Manifest manifest;
+    manifest.name = "meng.world";
+    manifest.version = {0, 1, 0};
+    manifest.role = Role::domain;
+    manifest.tier = Tier::builtin;
+    manifest.design = std::string(meng::agent::design_protocol);
+    manifest.effects = {"read", "reversible"};
+    return manifest;
 }
 
 // The project's assets as a built-in plugin: the subject `asset` and its browser.
@@ -129,6 +149,7 @@ Manifest animation_manifest() {
 
 std::vector<plugin::cts::Provided> project_plugins() {
     return {{.manifest = animation_manifest(), .make = [](const std::filesystem::path& project) -> std::unique_ptr<Plugin> { return std::make_unique<AnimationDomain>(project); }},
+            {.manifest = world_manifest(), .make = [](const std::filesystem::path& project) -> std::unique_ptr<Plugin> { return std::make_unique<WorldDomain>(project); }},
             {.manifest = assets_manifest(), .make = [](const std::filesystem::path& project) -> std::unique_ptr<Plugin> { return std::make_unique<AssetsPlugin>(project); }},
             {.manifest = vector_manifest(), .make = [](const std::filesystem::path&) -> std::unique_ptr<Plugin> { return std::make_unique<VectorPlugin>(); }}};
 }
@@ -180,6 +201,12 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
         return made;
     });
     if (auto enabled = plugins.enable("hanim.documents"); !enabled) {
+        err << std::format("mstudio open: {}\n", enabled.error());
+        return 1;
+    }
+    // And meng's worlds of the project (`*.world.xdef.{json,ts}`): designed and played.
+    plugins.add_builtin(world_manifest(), [dir](const Manifest&) { return std::make_unique<WorldDomain>(dir); });
+    if (auto enabled = plugins.enable("meng.world"); !enabled) {
         err << std::format("mstudio open: {}\n", enabled.error());
         return 1;
     }

@@ -268,7 +268,7 @@ void Studio::unserve() {
     if (impl_->services) {
         for (meng::agent::Subject* subject : impl_->served) impl_->services->remove_subject(*subject);
         // What was registered on that runtime answers through this studio: taken back with it.
-        for (const char* name : {"studio.write", "studio.keys", "studio.hold"}) (void)impl_->services->verbs().remove(name);
+        for (const char* name : {"studio.write", "studio.keys", "studio.hold", "studio.sit", "studio.leave"}) (void)impl_->services->verbs().remove(name);
         for (const std::string& name : impl_->verbs) (void)impl_->services->verbs().remove(name);
     }
     impl_->served.clear();
@@ -361,6 +361,26 @@ void Studio::serve(omui::Services& services) {
                                        if (const omui::Value* places = args.get("places")) hold_keys(text_arg(args, "subject"), *places);
                                        return omui::Value{};
                                    });
+    // `studio.sit` and `studio.leave`: the person takes a seat of a running subject, or stands up from it (the kernel's
+    // `sit` and `leave`, through the person's own session): a plugin view's seats panel seats the person, not itself.
+    for (const std::string_view verb : {std::string_view("sit"), std::string_view("leave")}) {
+        const std::string name = std::format("studio.{}", verb);
+        if (services.verbs().find(name)) continue;
+        (void)services.verbs().add({.name = name,
+                                    .summary = verb == "sit" ? "Sit the person in a seat of a running subject" : "The person leaves a seat",
+                                    .effect = omui::Effect::reversible,
+                                    .answer = {},
+                                    .args = {{"subject", "string"}, {"at", "string"}},
+                                    .person = true,
+                                    .undoable = false},
+                                   [this, text_arg, verb](const omui::Value& args) -> omui::VerbResult {
+                                       const Reply done = ask(std::format(R"({{"op":{},"subject":{},"at":{}}})", mlibs::json::quote(verb), mlibs::json::quote(text_arg(args, "subject")),
+                                                                          mlibs::json::quote(text_arg(args, "at"))));
+                                       if (!done.done) return std::unexpected(omui::Failure(done.text.empty() ? done.code : done.text));
+                                       auto data = omui::parse_json(done.data.empty() ? std::string_view("null") : std::string_view(done.data));
+                                       return data ? std::move(*data) : omui::Value{};
+                                   });
+    }
 }
 
 // The window's model a plugin view's model is in an area: the area's own.

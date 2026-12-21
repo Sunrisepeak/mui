@@ -1,0 +1,62 @@
+== mlibs.svg
+namespace mlibs::svg {
+  enum class Kind : std::uint8_t { svg, g, defs, symbol, use, path, rect, circle, ellipse, line, polyline, polygon, text, tspan, text_path, image, linear_gradient, radial_gradient, stop, pattern, clip_path, mask, marker, filter, style, title, desc, metadata, a, switch_, other, };
+  [[nodiscard]] std::string_view name_of(Kind kind) noexcept;
+  struct Where {
+    std::size_t line = 0, column = 0;
+  };
+  struct Problem {
+    std::string file;
+    Where where;
+    std::string message;
+    [[nodiscard]] std::string text() const;
+  };
+  struct Length {
+    enum class Unit : std::uint8_t { none, px, pt, pc, mm, cm, in, em, ex, percent };
+    double value = 0;
+    Unit unit = Unit::none;
+  };
+  [[nodiscard]] std::optional<Length> parse_length(std::string_view text);
+  [[nodiscard]] std::optional<geom::AffineD> parse_transform(std::string_view text);
+  struct ViewBox {
+    double x = 0, y = 0, width = 0, height = 0;
+  };
+  struct AspectRatio {
+    enum class Align : std::uint8_t { none, x_min_y_min, x_mid_y_min, x_max_y_min, x_min_y_mid, x_mid_y_mid, x_max_y_mid, x_min_y_max, x_mid_y_max, x_max_y_max, };
+    Align align = Align::x_mid_y_mid;
+    bool slice = false;
+  };
+  [[nodiscard]] geom::AffineD fit(const ViewBox& box, double width, double height, const AspectRatio& ratio = {…});
+  inline constexpr std::size_t none = std::numeric_limits<std::size_t>::max();
+  struct Element {
+    Kind kind = Kind::other;
+    std::string name;
+    std::string id;
+    std::vector<std::pair<std::string, std::string>> attributes;
+    std::string text;
+    geom::AffineD transform;
+    std::size_t parent = none;
+    std::vector<std::size_t> children;
+    Where where;
+    [[nodiscard]] std::optional<std::string_view> attribute(std::string_view name) const;
+  };
+  struct Document {
+    std::string file;
+    std::vector<Element> elements;
+    double width = 0, height = 0;
+    std::optional<ViewBox> view_box;
+    AspectRatio aspect_ratio;
+    std::map<std::string, std::size_t, std::less<>> ids;
+    std::vector<Problem> problems;
+    [[nodiscard]] std::size_t find(std::string_view id) const;
+    [[nodiscard]] double user_units(const Length& length, std::size_t at, char axis) const;
+    [[nodiscard]] double length_of(std::size_t at, std::string_view attribute, char axis, double otherwise = 0) const;
+    [[nodiscard]] geom::AffineD to_root(std::size_t at) const;
+    [[nodiscard]] std::optional<geom::PathData> outline(std::size_t at) const;
+  };
+  struct Limits {
+    std::size_t elements = 1 << 20;
+    std::size_t depth = 1024;
+  };
+  [[nodiscard]] std::expected<Document, std::vector<Problem>> read(std::string_view text, std::string_view file = "image.svg", const Limits& limits = {…});
+}

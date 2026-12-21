@@ -25,6 +25,7 @@
 "compat.accesskit" = ["MIT", "Apache-2.0"]
 "compat.mbedtls" = ["Apache-2.0"]
 "compat.md4c" = ["MIT"]
+"compat.pugixml" = ["MIT"]
 "compat.nanoflann" = ["BSD-2-Clause"]
 "compat.miniaudio" = ["MIT-0", "Unlicense"]
 "compat.ogg" = ["BSD-3-Clause"]

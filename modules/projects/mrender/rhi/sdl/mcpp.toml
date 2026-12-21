@@ -32,7 +32,12 @@ mcpplibs.mtest = "0.11.6"
 mlibs.utils = { path = "../../../../base/utils" }
 mlibs.rhi.cts = { path = "../../../../gfx/rhi/cts" }
 mrender.cts = { path = "../../cts" }
-mrender.mesh.gpu.cts = { path = "../../mesh/gpu/cts" }
+"mrender.mesh.gpu.cts" = { path = "../../mesh/gpu/cts" }
+# What a morphed mesh's frame costs on a device (morph_cost_test): the pass, a sample read, its meshes.
+mrender.mesh.gpu = { path = "../../mesh/gpu" }
+mrender.asset    = { path = "../../asset" }
+mlibs.geom       = { path = "../../../../base/geom" }
+mlibs.math       = { path = "../../../../base/math" }
 mrender.particle.gpu = { path = "../../particle/gpu", features = ["cts"] }  # its suite (feature cts)
 mrender.graph = { path = "../../graph" }
 mlibs.image = { path = "../../../../base/image" }

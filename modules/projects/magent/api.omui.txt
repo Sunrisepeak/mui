@@ -10,6 +10,51 @@ export import :history;
 export import :replay;
 export import :host;
 export import :subject;
+== meng.agent.remote
+export import meng.agent;
+export import meng.agent.control;
+export import mlibs.crypto.noise;
+namespace meng::agent::remote {
+  struct Participant {
+    openas::Actor actor{…};
+    control::Restrictions restrictions;
+  };
+  struct AuthorityOptions {
+    mlibs::crypto::noise::StaticKey key = mlibs::crypto::noise::StaticKey::generate();
+    mcpplibs::os::net::endpoint at{…};
+    std::string target = "/agent";
+    std::function<std::expected<Participant, std::string>(const mlibs::crypto::noise::Key& peer)> admit;
+    std::shared_ptr<control::Access> access;
+    std::shared_ptr<Facts> facts;
+    std::shared_ptr<Changes> changes;
+    std::shared_ptr<Claims> claims;
+    std::shared_ptr<Approvals> approvals;
+    std::shared_ptr<control::Levels> levels;
+    std::function<double()> clock;
+    std::chrono::milliseconds wait{…};
+  };
+  class Authority {
+    [[nodiscard]] static std::expected<std::unique_ptr<Authority>, std::string> start(std::vector<Subject*> subjects, AuthorityOptions options);
+    ~Authority();
+    Authority(const Authority&) = delete;
+    Authority& operator=(const Authority&) = delete;
+    [[nodiscard]] mcpplibs::os::net::endpoint local() const;
+    [[nodiscard]] const mlibs::crypto::noise::Key& public_key() const noexcept;
+    std::size_t poll();
+    [[nodiscard]] std::size_t connected() const;
+    void close();
+    struct State;
+    explicit Authority(std::unique_ptr<State> state);
+  };
+  class RemoteSession final : public Session {
+    [[nodiscard]] static std::expected<std::unique_ptr<RemoteSession>, std::string> connect(mcpplibs::os::net::endpoint at, std::string_view target, const mlibs::crypto::noise::StaticKey& key, const mlibs::crypto::noise::Key& authority, std::chrono::milliseconds patience = std::chrono::milliseconds(5000));
+    ~RemoteSession() override;
+    void request(std::string_view line, const Reply& reply) override;
+    [[nodiscard]] const std::vector<std::uint8_t>& binding() const noexcept;
+    struct State;
+    explicit RemoteSession(std::unique_ptr<State> state);
+  };
+}
 == meng.agent.session
 export import meng.agent.session.api;
 == meng.agent.session.api

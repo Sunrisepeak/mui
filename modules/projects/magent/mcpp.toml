@@ -33,9 +33,16 @@ sources = ["src/*.cppm", "src/*.cpp"]
 # one consumer is omui.semantic's recorder and player).
 [features]
 session = { sources = ["src/session/*.cppm", "src/session/*.cpp"] }
+remote = { sources = ["src/remote/*.cppm", "src/remote/*.cpp"] }
 
 [feature-deps.session]
 nlohmann.json = "3.12.0"
+
+# A session with a workspace's authority over the network (meng.agent.remote): a WebSocket whose
+# messages are a Noise XX channel (the plan's MK3).
+[feature-deps.remote]
+mlibs.http = { path = "../../base/http" }
+mlibs.crypto = { path = "../../base/crypto", features = ["noise"] }
 
 [dependencies]
 mlibs.utils   = { path = "../../base/utils" }
@@ -48,7 +55,7 @@ mcpplibs.os   = "0.4.19"
 mcpplibs.cmdline = { version = "0.7.0", features = ["agent-skills"] }
 
 [test]
-features = ["session"]  # tests/session_test.cpp
+features = ["session", "remote"]  # tests/session_test.cpp, tests/remote_test.cpp
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"

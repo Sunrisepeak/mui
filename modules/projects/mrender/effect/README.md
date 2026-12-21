@@ -43,7 +43,23 @@ for (const auto& r : fx.poll()) if (!r.ok()) for (const auto& d : r.problems) lo
 
 Trace category `effect`: a span per load (`effect.load`), a mark per reload (`effect.reload`), the load's milliseconds as a counter (`effect.load_ms`).
 
-## Independent boundary and compatibility
+## Sub-frame accumulation (motion blur)
+
+`mrender.effect.accumulate` adds the frames drawn at a shutter's sub-instants into one (D-360). Pure animation is a function of time, so the producer (hanim) draws each sub-instant exactly, and this weights and sums them. It is not a velocity buffer: where things turn or change shape, a velocity's straight line is wrong and the sub-frames are not. The arithmetic is integers. A `Shutter`'s weights are whole shares of 2^16 (`box(n)`, or `from(shape)` by largest remainders). Each sub-frame's premultiplied bytes times its weight are summed, and the result is (sum + 2^15) >> 16, so the same frames give the same bytes every run. `Accumulator` is the CPU reference; `GpuAccumulator` records two compute passes over the same sums in a storage buffer (WebGL2 has no compute: `unsupported`, and the CPU serves).
+
+```cpp
+mrender::effect::Accumulator blur(width, height, mrender::effect::Shutter::box(8));
+for (int i = 0; i < 8; ++i) { draw(sub_instant(i), frame); blur.add(frame); }
+blur.resolve(out);
+
+auto device_blur = mrender::effect::GpuAccumulator::create(device, width, height);
+device_blur->add(list, sub_frame_texture, shutter.weights[i], i == 0);   // after the pass that drew it
+device_blur->resolve(list, target);
+```
+
+Evidence (`tests/accumulate_test.cpp`): the same frame N times comes back unchanged; a square moving a pixel a sub-frame gives each column exactly the share of sub-frames that covered it; two runs give the same bytes; the device's result equals the reference byte for byte, twice, on lavapipe (CI's device) and on this machine's RTX 4080.
+
+
 
 The optional loader brings filesystem polling, TOML parsing and runtime Slang
 compilation. Ordinary vector rendering, text and animation use built-in effects

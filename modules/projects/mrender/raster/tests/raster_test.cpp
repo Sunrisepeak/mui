@@ -90,6 +90,78 @@ UTest cases{"raster", [] {
         std::println("blend path here: {}", raster::blend_path());
     };
 
+    "a row's cells to coverage at once: the widest path's bytes, winding and cleared cells are the reference's"_test = [] {
+        std::mt19937 random(11);
+        for (const bool even_odd : {false, true})
+            for (std::int32_t count = 0; count <= 40; ++count) {
+                // Covers of a few windings, areas within what they allow; the eight pairs past the last zero.
+                std::vector<std::int32_t> cells(2 * static_cast<std::size_t>(count + 8), 0);
+                for (std::int32_t index = 0; index < count; ++index) {
+                    const auto cover = static_cast<std::int32_t>(random() % 1025) - 512;
+                    cells[2 * static_cast<std::size_t>(index)] = cover;
+                    cells[2 * static_cast<std::size_t>(index) + 1] = cover * static_cast<std::int32_t>(random() % 512);
+                }
+                auto reference_cells = cells;
+                std::vector<std::uint8_t> wide(static_cast<std::size_t>(count + 8)), reference(wide.size());
+                const std::int32_t winding = raster::dense_coverage(cells.data(), count, even_odd, wide.data());
+                const std::int32_t reference_winding = raster::dense_coverage_reference(reference_cells.data(), count, even_odd, reference.data());
+                wide.resize(static_cast<std::size_t>(count)), reference.resize(static_cast<std::size_t>(count));
+                expect(wide == reference && eq(winding, reference_winding) && std::ranges::all_of(cells, [](std::int32_t value) { return value == 0; }))
+                    << std::format("{} cells, {} on the {} path", count, even_odd ? "even-odd" : "non-zero", raster::blend_path());
+            }
+        // A stretch whose eights are covered whole (a shape's inside given with its edges) takes the plain
+        // source-over there: the reference's bytes still.
+        for (std::int32_t length = 0; length <= 40; ++length) {
+            std::vector<std::uint8_t> coverage(static_cast<std::size_t>(length) + raster::coverage_slack, 255);
+            if (length > 2) coverage[1] = 90, coverage[static_cast<std::size_t>(length) - 1] = 17;
+            std::vector<raster::Rgba8> row(static_cast<std::size_t>(length));
+            for (auto& pixel : row) pixel = {static_cast<std::uint8_t>(random()), static_cast<std::uint8_t>(random()), static_cast<std::uint8_t>(random()), 255};
+            auto expected_row = row;
+            raster::over_coverage_padded(row.data(), length, raster::Rgba8{40, 20, 90, 120}, coverage.data());
+            raster::over_coverage_reference(expected_row.data(), length, raster::Rgba8{40, 20, 90, 120}, coverage.data());
+            expect(row == expected_row) << std::format("a stretch of {} covered whole", length);
+        }
+    };
+
+    "rows given at once (a narrow shape's, every column) or found cell by cell: the same coverage as the whole box's"_test = [] {
+        // Stars and rings of random points, narrow (the dense sweep) and wide (past dense_width: the cells one
+        // by one), some running out of the clip; both rules.
+        std::mt19937 random(5);
+        const auto unit = [&] { return static_cast<float>(random() % 100000) / 100000.0f; };
+        std::size_t compared = 0, differing = 0;
+        for (int shape = 0; shape < 60; ++shape) {
+            const float width = shape % 2 ? 40.0f : 600.0f, height = 50.0f;
+            raster::PathBuilder pb;
+            const int corners = 3 + shape % 9;
+            for (int contour = 0; contour < 1 + shape % 3; ++contour) {
+                pb.move_to({unit() * width - 10, unit() * height});
+                for (int corner = 1; corner < corners; ++corner) pb.line_to({unit() * width - 10, unit() * height});
+                pb.close();
+            }
+            for (const auto rule : {raster::FillRule::nonzero, raster::FillRule::even_odd}) {
+                const mlibs::geom::PixelRect clip{0, 0, 700, 64};
+                raster::Polygons polygons;
+                raster::flatten(pb.data(), {}, polygons);
+                raster::Coverage whole;
+                raster::Rasterizer rasterizer;
+                rasterizer.rasterize(polygons, rule, clip, whole);
+                std::vector<std::uint8_t> given(static_cast<std::size_t>(clip.width) * static_cast<std::size_t>(clip.height), 0);
+                rasterizer.rasterize_rows(polygons, rule, clip,
+                                          [&](std::int32_t y, std::int32_t x, std::int32_t count, std::uint8_t value, const std::uint8_t* values) {
+                                              for (std::int32_t at = 0; at < count; ++at)
+                                                  given[static_cast<std::size_t>(y) * static_cast<std::size_t>(clip.width) + static_cast<std::size_t>(x + at)] =
+                                                      values ? values[at] : value;
+                                          });
+                for (std::int32_t y = 0; y < clip.height; ++y)
+                    for (std::int32_t x = 0; x < clip.width; ++x) {
+                        ++compared;
+                        differing += at(whole, x, y) != given[static_cast<std::size_t>(y) * static_cast<std::size_t>(clip.width) + static_cast<std::size_t>(x)];
+                    }
+            }
+        }
+        expect(eq(differing, std::size_t{0})) << std::format("{} of {} pixels differ", differing, compared);
+    };
+
     "an integer square covers exactly its pixels"_test = [] {
         raster::PathBuilder pb;
         pb.rect({4, 4, 10, 10});

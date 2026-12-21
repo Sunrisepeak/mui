@@ -80,7 +80,7 @@ void Rasterizer::scanline(std::int32_t ey, std::int32_t x1, std::int32_t fy1, st
     // The row's cells and marks found once a row, not a cell at a time (the rasteriser's sizes are not read again
     // after each cell's write, which the compiler cannot tell does not change them).
     const std::int32_t width = width_;
-    Cell* const row = cells_.data() + static_cast<std::size_t>(ey) * static_cast<std::size_t>(width);
+    Cell* const row = cells_.data() + static_cast<std::size_t>(ey) * stride_;
     std::uint64_t* const marks = marked_.data() + static_cast<std::size_t>(ey) * static_cast<std::size_t>(words_);
     const auto put = [row, marks, width](std::int32_t ex, std::int32_t cover, std::int32_t area) {
         if (ex >= width) return;
@@ -121,6 +121,23 @@ void Rasterizer::scanline(std::int32_t ey, std::int32_t x1, std::int32_t fy1, st
     }
 }
 
+std::int32_t dense_coverage_reference(std::int32_t* cells, std::int32_t count, bool even_odd, std::uint8_t* coverage) noexcept {
+    std::int32_t winding = 0;
+    for (std::int32_t index = 0; index < count; ++index) {
+        winding += cells[2 * index];
+        std::int32_t v = (winding << 9) - cells[2 * index + 1];
+        cells[2 * index] = cells[2 * index + 1] = 0;
+        if (v < 0) v = -v;
+        std::int32_t c = v >> 9;
+        if (even_odd) {
+            c &= 511;
+            if (c > 256) c = 512 - c;
+        }
+        coverage[index] = static_cast<std::uint8_t>(c > 255 ? 255 : c);
+    }
+    return winding;
+}
+
 void Rasterizer::line(std::int32_t x1, std::int32_t y1, std::int32_t x2, std::int32_t y2) {
     if (y1 == y2) return;
     if (std::max(y1, y2) <= 0 || std::min(y1, y2) >= height_ * one) return;
@@ -130,27 +147,53 @@ void Rasterizer::line(std::int32_t x1, std::int32_t y1, std::int32_t x2, std::in
     // rasterised. So a band of rows renders exactly as it does in a whole
     // surface (damage-region rendering relies on it).
     const std::int64_t dx = static_cast<std::int64_t>(x2) - x1, dy = static_cast<std::int64_t>(y2) - y1;
-    auto x_on = [&](std::int64_t y) { return static_cast<std::int32_t>(x1 + floor_div((y - y1) * dx, dy)); };
     const std::int32_t ey1 = y1 >> 8, ey2 = y2 >> 8;
     const std::int32_t fy1 = y1 & (one - 1), fy2 = y2 & (one - 1);
     if (ey1 == ey2) {
         if (ey1 >= 0 && ey1 < height_) scanline(ey1, x1, fy1, x2, fy2);
         return;
     }
+    // The x where the edge crosses boundary y: x1 + ⌊(y − y1)·dx / dy⌋. The
+    // boundaries are a row apart, so after the first the quotient is carried
+    // on with its remainder (⌊(n + step)/d⌋ from ⌊n/d⌋ and n mod d) — the
+    // same integers as dividing again, without a division a row. Either way
+    // round the divisor is |dy| and the numerator grows by one·dx a row.
+    const std::int64_t divisor = dy > 0 ? dy : -dy;
+    const std::int64_t step = static_cast<std::int64_t>(one) * dx;
+    std::int64_t quotient = 0, rest = 0, step_quotient = 0, step_rest = 0;
+    // The step's own quotient, found once an edge crosses two boundaries or more (with one, it would
+    // be a division more than it saves).
+    const auto steps = [&] {
+        step_quotient = floor_div(step, divisor);
+        step_rest = step - step_quotient * divisor;
+    };
+    const auto start = [&](std::int64_t boundary) {
+        const std::int64_t numerator = (dy > 0 ? 1 : -1) * (boundary - y1) * dx;
+        quotient = floor_div(numerator, divisor);
+        rest = numerator - quotient * divisor;
+        return static_cast<std::int32_t>(x1 + quotient);
+    };
+    const auto next = [&] {
+        quotient += step_quotient;
+        rest += step_rest;
+        if (rest >= divisor) rest -= divisor, ++quotient;
+        return static_cast<std::int32_t>(x1 + quotient);
+    };
     if (dy > 0) {
         // Rows ey1 (from y1) … ey2 (to y2), downwards.
         std::int32_t ey = std::max(ey1, 0);
         std::int32_t xb;
         if (ey == ey1) {
-            xb = x_on(static_cast<std::int64_t>(ey1 + 1) * one);
+            xb = start(static_cast<std::int64_t>(ey1 + 1) * one);
             scanline(ey1, x1, fy1, xb, one);
             ++ey;
         } else {
-            xb = x_on(static_cast<std::int64_t>(ey) * one);
+            xb = start(static_cast<std::int64_t>(ey) * one);
         }
         const std::int32_t last = std::min(ey2 - 1, height_ - 1);
+        if (ey <= last) steps();
         for (; ey <= last; ++ey) {
-            const std::int32_t xn = x_on(static_cast<std::int64_t>(ey + 1) * one);
+            const std::int32_t xn = next();
             scanline(ey, xb, 0, xn, one);
             xb = xn;
         }
@@ -160,15 +203,16 @@ void Rasterizer::line(std::int32_t x1, std::int32_t y1, std::int32_t x2, std::in
         std::int32_t ey = std::min(ey1, height_ - 1);
         std::int32_t xb;
         if (ey == ey1) {
-            xb = x_on(static_cast<std::int64_t>(ey1) * one);
+            xb = start(static_cast<std::int64_t>(ey1) * one);
             scanline(ey1, x1, fy1, xb, 0);
             --ey;
         } else {
-            xb = x_on(static_cast<std::int64_t>(ey + 1) * one);
+            xb = start(static_cast<std::int64_t>(ey + 1) * one);
         }
         const std::int32_t last = std::max(ey2 + 1, 0);
+        if (ey >= last) steps();
         for (; ey >= last; --ey) {
-            const std::int32_t xn = x_on(static_cast<std::int64_t>(ey) * one);
+            const std::int32_t xn = next();
             scanline(ey, xb, one, xn, 0);
             xb = xn;
         }
@@ -185,6 +229,14 @@ bool Rasterizer::prepare(const Polygons& polygons, PixelRect clip) {
         r = std::max(r, p.x);
         b = std::max(b, p.y);
     }
+    // Each point to subpixels once, before any edge (it ends one edge and starts the next; and the
+    // conversions, apart from the edges' work, go at the processor's pace rather than the edges').
+    subpixels_.resize(2 * polygons.points.size());
+    std::int32_t* const subpixels = subpixels_.data();
+    for (std::size_t at = 0; at < polygons.points.size(); ++at) {
+        subpixels[2 * at] = to_sub(polygons.points[at].x);
+        subpixels[2 * at + 1] = to_sub(polygons.points[at].y);
+    }
     auto floori = [](float v) { return static_cast<std::int32_t>(std::floor(std::clamp(v, -1e6f, 1e6f))); };
     auto ceili = [](float v) { return static_cast<std::int32_t>(std::ceil(std::clamp(v, -1e6f, 1e6f))); };
     std::int32_t x0 = std::max(floori(l), clip.x), y0 = std::max(floori(t), clip.y);
@@ -195,6 +247,7 @@ bool Rasterizer::prepare(const Polygons& polygons, PixelRect clip) {
     width_ = x1 - x0;
     box_height_ = height_ = y1 - y0;
     words_ = (width_ + 63) / 64;
+    stride_ = static_cast<std::size_t>(width_) + cell_slack;
     return true;
 }
 
@@ -207,7 +260,7 @@ void Rasterizer::band(const Polygons& polygons, std::int32_t first_row, std::int
     min_y_ = box_y_ + first_row;
     height_ = rows;
     // Every cell and mark is zero between bands (the sweep leaves them so): only grown.
-    const std::size_t area = static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_);
+    const std::size_t area = stride_ * static_cast<std::size_t>(height_);
     if (cells_.size() < area) cells_.resize(area);
     if (marked_.size() < static_cast<std::size_t>(words_) * static_cast<std::size_t>(height_))
         marked_.resize(static_cast<std::size_t>(words_) * static_cast<std::size_t>(height_));
@@ -218,8 +271,11 @@ void Rasterizer::band(const Polygons& polygons, std::int32_t first_row, std::int
     // between is the edge itself — not a line to its clamped end, which
     // would tilt it.
     const std::int64_t max_sub = static_cast<std::int64_t>(width_) * one;
-    auto sx = [&](float v) { return static_cast<std::int64_t>(to_sub(v)) - static_cast<std::int64_t>(min_x_) * one; };
-    auto sy = [&](float v) { return static_cast<std::int64_t>(to_sub(v)) - static_cast<std::int64_t>(min_y_) * one; };
+    // The points in subpixels (prepare's), from the band's corner.
+    const std::int64_t left = static_cast<std::int64_t>(min_x_) * one, top = static_cast<std::int64_t>(min_y_) * one;
+    const std::int32_t* const subpixels = subpixels_.data();
+    auto sx = [&](std::size_t at) { return static_cast<std::int64_t>(subpixels[2 * at]) - left; };
+    auto sy = [&](std::size_t at) { return static_cast<std::int64_t>(subpixels[2 * at + 1]) - top; };
     auto piece = [&](std::int64_t x1, std::int64_t y1, std::int64_t x2, std::int64_t y2) {
         line(static_cast<std::int32_t>(std::clamp<std::int64_t>(x1, 0, max_sub)), static_cast<std::int32_t>(y1),
              static_cast<std::int32_t>(std::clamp<std::int64_t>(x2, 0, max_sub)), static_cast<std::int32_t>(y2));
@@ -236,14 +292,13 @@ void Rasterizer::band(const Polygons& polygons, std::int32_t first_row, std::int
             }
         piece(px, py, cx, cy);
     };
-    // Each point to subpixels once (it ends one edge and starts the next).
     for (std::size_t pg = 0; pg < polygons.count(); ++pg) {
-        auto poly = polygons.polygon(pg);
-        if (poly.size() < 2) continue;
-        const std::int64_t first_x = sx(poly[0].x), first_y = sy(poly[0].y);
+        const std::size_t begin = polygons.starts[pg], end = pg + 1 < polygons.count() ? polygons.starts[pg + 1] : polygons.points.size();
+        if (end - begin < 2) continue;
+        const std::int64_t first_x = sx(begin), first_y = sy(begin);
         std::int64_t from_x = first_x, from_y = first_y;
-        for (std::size_t i = 1; i < poly.size(); ++i) {
-            const std::int64_t to_x = sx(poly[i].x), to_y = sy(poly[i].y);
+        for (std::size_t at = begin + 1; at < end; ++at) {
+            const std::int64_t to_x = sx(at), to_y = sy(at);
             edge(from_x, from_y, to_x, to_y);
             from_x = to_x, from_y = to_y;
         }

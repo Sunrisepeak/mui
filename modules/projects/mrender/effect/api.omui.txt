@@ -1,5 +1,38 @@
 == mrender.effect
 export import mrender.effect.api;
+export import mrender.effect.accumulate;
+== mrender.effect.accumulate
+export import :accumulate_add_shaders;
+export import :accumulate_resolve_shaders;
+namespace mrender::effect {
+  inline constexpr std::uint32_t weight_total = 1u << 16;
+  struct Shutter {
+    std::vector<std::uint32_t> weights;
+    [[nodiscard]] static Shutter box(std::size_t count);
+    [[nodiscard]] static std::optional<Shutter> from(std::span<const double> shape);
+    [[nodiscard]] std::size_t count() const noexcept;
+  };
+  class Accumulator {
+    Accumulator(int width, int height, Shutter shutter);
+    bool add(const raster::Surface& frame);
+    [[nodiscard]] std::size_t added() const noexcept;
+    [[nodiscard]] const Shutter& shutter() const noexcept;
+    bool resolve(raster::Surface& out) const;
+    void restart() noexcept;
+  };
+  class GpuAccumulator {
+    [[nodiscard]] static mlibs::rhi::Result<GpuAccumulator> create(mlibs::rhi::Device& device, std::uint32_t width, std::uint32_t height);
+    GpuAccumulator(GpuAccumulator&& other) noexcept;
+    GpuAccumulator& operator=(GpuAccumulator&& other) noexcept;
+    GpuAccumulator(const GpuAccumulator&) = delete;
+    GpuAccumulator& operator=(const GpuAccumulator&) = delete;
+    ~GpuAccumulator();
+    void add(mlibs::rhi::CommandList& list, mlibs::rhi::Texture frame, std::uint32_t weight, bool first) const;
+    void resolve(mlibs::rhi::CommandList& list, mlibs::rhi::Texture target) const;
+    [[nodiscard]] std::uint32_t width() const noexcept;
+    [[nodiscard]] std::uint32_t height() const noexcept;
+  };
+}
 == mrender.effect.api
 namespace mrender::effect {
   struct Diagnostic {

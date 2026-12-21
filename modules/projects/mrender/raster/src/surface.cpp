@@ -13,7 +13,15 @@ void Surface::resize(int width, int height) {
     pixels_.assign(static_cast<std::size_t>(width_) * height_, Rgba8{});
 }
 
-void Surface::clear(Rgba8 value) { std::ranges::fill(pixels_, value); }
+void Surface::clear(Rgba8 value) {
+    // A pixel's four bytes alike (white, transparent black): every byte one value, set by the
+    // library's widest stores rather than a pixel at a time.
+    if (value.r == value.g && value.g == value.b && value.b == value.a) {
+        std::memset(pixels_.data(), value.r, pixels_.size() * sizeof(Rgba8));
+        return;
+    }
+    std::ranges::fill(pixels_, value);
+}
 
 std::uint64_t Surface::hash() const noexcept {
     mlibs::hash::Fnv1a h;

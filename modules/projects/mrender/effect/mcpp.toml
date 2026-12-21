@@ -24,9 +24,15 @@ kind = "lib"
 
 [build]
 sources = ["src/*.cppm", "src/*.cpp"]
+# the accumulation's shares are the same bits everywhere (lint `determinism`).
+cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
+
+[build-dependencies]
+mlibs.shader.rules = { path = "../../../gfx/shader/rules", host-module = true }  # shaders/*.slang → :<name>_shaders
 
 [dependencies]
 mrender.vector = { path = "../vector" }
+mrender.raster = { path = "../raster" }  # the sub-frame accumulation's surfaces
 mlibs.rhi    = { path = "../../../gfx/rhi" }
 mlibs.shader = { path = "../../../gfx/shader" }
 mlibs.utils  = { path = "../../../base/utils" }
@@ -41,7 +47,6 @@ modules = { "omui/define" = ["effect"] }
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"
-mrender.raster  = { path = "../raster" }
 mlibs.geom    = { path = "../../../base/geom" }
 mrender.rhi.sdl = { path = "../rhi/sdl" }
 mcpplibs.os     = "0.4.19"

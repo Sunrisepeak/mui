@@ -33,14 +33,14 @@ sources = ["src/*.cppm", "src/*.cpp", "src/native/*.cpp"]
 tls = { sources = ["src/tls/*.cppm", "src/tls/native/*.cpp"] }
 
 [feature-deps.tls]
-mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap.git", rev = "c142652a260de1f5467c8949c97048f39138f31c", features = ["mbedtls"] }
+mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap.git", rev = "8c220107d8e18b44422c8854e3308b01e9b9c249", features = ["mbedtls"] }
 
 [test]
 features = ["tls"]
 
 [dependencies]
 # The collection at its pull request's head until the wrap is released (mcpplibs/mwrap#58).
-mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap.git", rev = "c142652a260de1f5467c8949c97048f39138f31c", features = ["llhttp", "wslay"] }
+mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap.git", rev = "8c220107d8e18b44422c8854e3308b01e9b9c249", features = ["llhttp", "wslay"] }
 mcpplibs.os = "0.4.19"  # the connection a message is received from; listening at any address
 mlibs.utils = { path = "../utils" }  # WebSocket's handshake: SHA-1 and base64
 

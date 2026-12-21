@@ -24,6 +24,10 @@ void over_coverage_padded(Rgba8* out, std::int32_t count, Rgba8 source, const st
     over_coverage_reference(out, count, source, coverage);
 }
 
+std::int32_t dense_coverage(std::int32_t* cells, std::int32_t count, bool even_odd, std::uint8_t* coverage) noexcept {
+    return dense_coverage_reference(cells, count, even_odd, coverage);
+}
+
 std::string_view blend_path() noexcept { return "scalar"; }
 
 }  // namespace mrender::raster

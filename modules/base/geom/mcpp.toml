@@ -43,11 +43,11 @@ mcpplibs.mwrap.manifold = "3.5.5.1"
 
 # The collection at its pull request's head until the wrap is released (mcpplibs/mwrap#58).
 [feature-deps.nearest]
-mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap.git", rev = "c142652a260de1f5467c8949c97048f39138f31c", features = ["nanoflann"] }
+mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap.git", rev = "8c220107d8e18b44422c8854e3308b01e9b9c249", features = ["nanoflann"] }
 
 # The collection at its pull request's head until the wrap is released (mcpplibs/mwrap#58).
 [feature-deps.outline]
-mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap.git", rev = "c142652a260de1f5467c8949c97048f39138f31c", features = ["clipper2", "clipper2-usingz"] }
+mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap.git", rev = "8c220107d8e18b44422c8854e3308b01e9b9c249", features = ["clipper2", "clipper2-usingz"] }
 
 [test]
 features = ["boolean", "nearest", "outline"]

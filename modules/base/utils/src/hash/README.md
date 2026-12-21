@@ -17,6 +17,8 @@ const auto id = mlibs::hash::fnv1a32("file.cpp:12");  // a short generated id
 - **FNV-1a 32** (`Fnv1a32`, `fnv1a32`) for short generated ids.
 - **SHA-256 and SHA-1** (`sha256`, `sha256_hex`, `sha1`) for digests other tools compare with: a file's `sha256sum`, a picture's digest in a report, a WebSocket handshake's accept key (RFC 6455 names SHA-1). Identity and integrity only, never secrets; FIPS 180's examples and RFC 6455's are checked in the test.
 
+- **An append-only chain** (`Chain`, `verify`, `Head`): each entry's link holds the SHA-256 of the previous link's hash, its index (eight little-endian bytes) and the entry's SHA-256 (`link_hash`). Bytes in, links out, no domain: a fact book, an asset manifest or a train's record keeps its entries as it likes, and the head (count and last hash) is what a reader keeps, signed by the writer. `verify` finds, at the first place it went wrong, an entry changed (`altered`), entries or links in another's place (`reordered`), a link that does not follow from the one before (`forged`), the end cut off or the whole rewritten after the head was taken (`truncated`), more than the head counts (`extended`) and entries and links of different numbers (`unmatched`), each with a sentence that says what to do; `Chain::resume` carries on from links kept elsewhere only if they verify (`tests/hash/chain_test.cpp`).
+
 FNV's own reference vectors are checked at compile time (`static_assert`) and in `tests/hash_test.cpp`, with each way a value goes in written out by hand. `mlibs.testing` hashes with this package, so those tests use plain checks.
 
 A package does not write its own FNV-1a: the lint rule `hash` points it here.

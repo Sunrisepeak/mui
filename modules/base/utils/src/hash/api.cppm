@@ -132,4 +132,76 @@ private:
 // Lower-case hex, as sha256sum prints it.
 [[nodiscard]] std::string sha256_hex(std::string_view bytes);
 
+// An append-only chain: each entry's link holds the SHA-256 of the link before it, its own place
+// and the entry's digest, so a record that only grows can show it only grew. Domain-free: bytes in,
+// links out (a fact book, an asset manifest, a train's record keep their entries as they like).
+//
+//     mlibs::hash::Chain chain;
+//     chain.append(first), chain.append(second);
+//     const auto head = chain.head();                     // count and hash: what a party keeps, signed
+//     auto checked = mlibs::hash::verify(entries, chain.links(), head);
+//     if (!checked) report(checked.error().text());       // "entry 1 is not the one its link was made for …"
+//
+// A link's hash is SHA-256 over the previous link's hash (32 zero bytes before the first), the
+// index as eight little-endian bytes and the entry's SHA-256: link_hash.
+using Digest = std::array<std::uint8_t, 32>;
+
+struct Link {
+    std::uint64_t index = 0;
+    Digest entry{};     // the entry's SHA-256
+    Digest previous{};  // the link before's hash (zero before the first)
+    Digest hash{};      // link_hash(previous, index, entry)
+    // Written out (GCC 16's modules fail on a defaulted friend comparison here).
+    friend bool operator==(const Link& left, const Link& right) noexcept {
+        return left.index == right.index && left.entry == right.entry && left.previous == right.previous && left.hash == right.hash;
+    }
+};
+
+// What a chain has come to: its length and its last link's hash (zero for none). What a reader
+// keeps (signed by whoever wrote it) to find later that nothing was taken off the end.
+struct Head {
+    std::uint64_t count = 0;
+    Digest hash{};
+    friend bool operator==(const Head& left, const Head& right) noexcept {
+        return left.count == right.count && left.hash == right.hash;
+    }
+};
+
+[[nodiscard]] Digest link_hash(const Digest& previous, std::uint64_t index, const Digest& entry) noexcept;
+
+// What verification found, at the first place it went wrong.
+struct Break {
+    enum class Fault : std::uint8_t {
+        altered,    // an entry is not the one its link was made for
+        reordered,  // an entry or a link is in another's place
+        forged,     // a link does not follow from the one before it (its previous or hash is wrong)
+        truncated,  // fewer links than the head counts, or the last one not the head's
+        extended,   // more links than the head counts
+        unmatched,  // the entries and the links differ in number
+    };
+    Fault fault = Fault::altered;
+    std::uint64_t index = 0;
+    [[nodiscard]] std::string text() const;
+};
+
+class Chain {
+public:
+    // Adds an entry: its link, made from the last one's hash.
+    const Link& append(std::string_view entry);
+    const Link& append(std::span<const std::uint8_t> entry);
+    [[nodiscard]] Head head() const noexcept;
+    [[nodiscard]] std::span<const Link> links() const noexcept { return links_; }
+    // A chain carried on from links kept elsewhere: refused unless they follow one from another.
+    [[nodiscard]] static std::expected<Chain, Break> resume(std::span<const Link> links);
+
+private:
+    std::vector<Link> links_;
+};
+
+// The links alone: each follows from the one before, in order; and, with `head`, they come to it.
+[[nodiscard]] std::expected<Head, Break> verify(std::span<const Link> links, std::optional<Head> head = std::nullopt);
+// The entries against their links as well: each entry the one its link was made for.
+[[nodiscard]] std::expected<Head, Break> verify(std::span<const std::string_view> entries, std::span<const Link> links,
+                                                std::optional<Head> head = std::nullopt);
+
 }  // namespace mlibs::hash

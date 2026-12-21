@@ -165,6 +165,22 @@ float world_length(const View& view, Viewport viewport, Vec3 world, float pixels
     return span > 0 ? pixels / span : 0;
 }
 
+std::optional<mlibs::geom::Ray> pointer_ray(const View& view, Viewport viewport, Point pixel) noexcept {
+    if (!(viewport.width > 0) || !(viewport.height > 0)) return std::nullopt;
+    const auto back = mlibs::math::inverse(view.projection * view.view);
+    const auto eye_back = mlibs::math::inverse(view.view);
+    if (!back || !eye_back) return std::nullopt;
+    const float x = pixel.x / viewport.width * 2.0f - 1.0f, y = 1.0f - pixel.y / viewport.height * 2.0f;
+    // Two places of the pixel's line, at depths a quarter and three quarters of the way (either convention of depth has
+    // them between near and far); the way from the first to the second, turned to point away from the eye.
+    const Vec3 first = mlibs::math::point(*back, {x, y, 0.25f}), second = mlibs::math::point(*back, {x, y, 0.75f});
+    const Vec3 eye = mlibs::math::point(*eye_back, {0, 0, 0});
+    Vec3 along = mlibs::math::normalized(second - first);
+    if (mlibs::math::dot(along, first - eye) < 0) along = -along;
+    if (along == Vec3{} || !std::isfinite(along.x) || !std::isfinite(along.y) || !std::isfinite(along.z)) return std::nullopt;
+    return mlibs::geom::Ray{eye, along};
+}
+
 bool Depth::hides(Point pixel, float z) const noexcept {
     if (values.empty() || width <= 0 || height <= 0) return false;
     const int x = static_cast<int>(std::floor(pixel.x)), y = static_cast<int>(std::floor(pixel.y));

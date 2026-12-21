@@ -1,0 +1,689 @@
+module omui.ui.viewport;
+
+import std;
+import omui.core;
+import omui.view;
+import mlibs.geom;
+import mlibs.math;
+import mrender.mesh;
+import mrender.overlay;
+import mrender.raster;
+import omui.ui.base;
+
+namespace omui {
+
+namespace {
+
+namespace ov = mrender::overlay;
+namespace geom = mlibs::geom;
+namespace math = mlibs::math;
+using viewport::Object;
+using Handle = ov::Handle;
+
+constexpr float hit_reach = 7;
+constexpr double pi = 3.14159265358979323846;
+
+[[nodiscard]] double radians(double degrees) noexcept { return degrees * pi / 180.0; }
+[[nodiscard]] double degrees(double radians_) noexcept { return radians_ * 180.0 / pi; }
+[[nodiscard]] float distance_between(Point a, Point b) { return std::hypot(a.x - b.x, a.y - b.y); }
+
+// The four unit meshes every scene may name, made once: their sizes are 1 across (a sphere's diameter, a cylinder's
+// height and diameter, a plane's side).
+struct Library {
+    std::vector<mlibs::geom::ClusteredMesh> made;
+    std::vector<geom::Box3>                 bounds;
+    Library() {
+        made.push_back(*geom::clustered(geom::box({1, 1, 1})));
+        made.push_back(*geom::clustered(geom::sphere(0.5f, 16, 32), 32));
+        made.push_back(*geom::clustered(geom::cylinder(0.5f, 1, 32), 32));
+        made.push_back(*geom::clustered(geom::sheet(1, 1, 1, 1)));
+        for (const auto& one : made) bounds.push_back(geom::bounds(one.mesh));
+    }
+};
+const Library& library() {
+    static const Library once;
+    return once;
+}
+
+[[nodiscard]] std::size_t axis_index(Handle handle) noexcept {
+    switch (handle) {
+        case Handle::x: case Handle::yz: return 0;
+        case Handle::y: case Handle::zx: return 1;
+        default: return 2;
+    }
+}
+
+[[nodiscard]] math::Vec3 unit_axis(std::size_t index) noexcept { return {index == 0 ? 1.0f : 0.0f, index == 1 ? 1.0f : 0.0f, index == 2 ? 1.0f : 0.0f}; }
+
+}  // namespace
+
+SceneViewport::~SceneViewport() {
+    if (attached() && number_ != 0) services().remove_picture(number_);
+}
+
+void SceneViewport::use(const SceneViewportSource* source) {
+    source_ = source;
+    rebuild_world();
+    changed_picture();
+}
+
+void SceneViewport::mounted() {
+    if (number_ == 0)
+        number_ = services().add_picture([this]() -> std::optional<mrender::raster::ImageView> {
+            const int width = static_cast<int>(rendered_.width), height = static_cast<int>(rendered_.height);
+            if (pixels_.empty() || width <= 0 || height <= 0) return std::nullopt;
+            return mrender::raster::ImageView{pixels_.data(), width, height, width};
+        });
+    read();
+}
+
+void SceneViewport::prop_changed(SceneViewportProp p) {
+    switch (p) {
+        case SceneViewportProp::scene: read(); return;
+        case SceneViewportProp::yaw: case SceneViewportProp::pitch: case SceneViewportProp::distance: case SceneViewportProp::x:
+        case SceneViewportProp::y: case SceneViewportProp::z: case SceneViewportProp::fov:
+            changed_picture();
+            return;
+        default: changed(); return;
+    }
+}
+
+void SceneViewport::changed() {
+    if (!attached()) return;
+    services().invalidate_paint(node());
+    services().invalidate_semantics(node());
+}
+
+void SceneViewport::changed_picture() {
+    ++revision_;
+    number_ = Services::picture_changed(number_);
+    changed();
+}
+
+void SceneViewport::read() {
+    problem_.clear();
+    drag_ = {};
+    preview_ = {};
+    auto scene = viewport::read(props.scene);
+    if (!scene) {
+        model_ = {};
+        problem_ = std::move(scene.error());
+    } else {
+        model_ = std::move(*scene);
+    }
+    rebuild_world();
+    changed_picture();
+}
+
+Size SceneViewport::measure(MeasureContext&, std::optional<float> width, std::optional<float> height, mlibs::layout::Available, mlibs::layout::Available) {
+    drawn_ = {width.value_or(640), height.value_or(400)};
+    return drawn_;
+}
+
+// ── The camera ──
+
+mrender::scene::View SceneViewport::camera_view(Size size) const {
+    const double yaw = radians(props.yaw), pitch = radians(std::clamp(props.pitch, -89.0, 89.0));
+    const double away = std::max(props.distance, 0.05);
+    const math::Vec3 at = target();
+    const math::Vec3 eye = at + math::Vec3{static_cast<float>(math::det::cos(pitch) * math::det::sin(yaw) * away), static_cast<float>(math::det::sin(pitch) * away),
+                                           static_cast<float>(math::det::cos(pitch) * math::det::cos(yaw) * away)};
+    const float aspect = size.height > 0 ? size.width / size.height : 1.0f;
+    return {.view = math::look_at(eye, at, {0, 1, 0}), .projection = math::perspective(static_cast<float>(radians(std::clamp(props.fov, 5.0, 150.0))), aspect, 0.05f, 1000.0f)};
+}
+
+SceneViewport::Camera3 SceneViewport::camera_axes() const {
+    const auto view = camera_view(drawn_.width > 0 ? drawn_ : Size{640, 400});
+    return {{view.view.at(0, 0), view.view.at(1, 0), view.view.at(2, 0)}, {view.view.at(0, 1), view.view.at(1, 1), view.view.at(2, 1)}};
+}
+
+std::optional<Point> SceneViewport::screen_of(math::Vec3 world) const {
+    const auto at = ov::project(camera_view(drawn_), viewport_px(), world);
+    if (!at.ahead) return std::nullopt;
+    return Point{at.at.x / scale_, at.at.y / scale_};
+}
+
+void SceneViewport::write_camera(double yaw, double pitch, double distance, math::Vec3 at) {
+    write_yaw(yaw), write_pitch(std::clamp(pitch, -89.0, 89.0)), write_distance(std::max(distance, 0.05));
+    write_x(at.x), write_y(at.y), write_z(at.z);
+    changed_picture();
+}
+
+// ── The world, and the picture of it ──
+
+void SceneViewport::rebuild_world() {
+    const viewport::Scene& shown = drag_.kind == Drag::Kind::handle ? preview_ : model_;
+    world_ = {};
+    ids_.clear();
+    meshes_.clear();
+    materials_.clear();
+    const auto& unit = library();
+    for (const auto& one : unit.made) meshes_.push_back(&one);
+    std::size_t owner_meshes = 0;
+    if (source_) {
+        for (const auto* one : source_->assets.meshes) meshes_.push_back(one);
+        owner_meshes = source_->assets.meshes.size();
+        materials_.assign(source_->assets.materials.begin(), source_->assets.materials.end());
+    }
+    const std::uint32_t owner_materials = static_cast<std::uint32_t>(materials_.size());
+    for (const Object& object : shown.objects) {
+        mrender::scene::Instance instance;
+        instance.id = viewport::instance_number(object.id);
+        instance.hidden = object.hidden;
+        if (object.builtin) {
+            instance.mesh = static_cast<std::uint32_t>(*object.builtin);
+            instance.bounds = unit.bounds[instance.mesh];
+        } else {
+            if (object.mesh >= owner_meshes) continue;  // a mesh the owner did not give: nothing to draw
+            instance.mesh = static_cast<std::uint32_t>(unit.made.size()) + object.mesh;
+            instance.bounds = geom::bounds(source_->assets.meshes[object.mesh]->mesh);
+        }
+        if (object.material && source_ && *object.material < owner_materials) {
+            instance.material = *object.material;
+        } else {
+            instance.material = static_cast<std::uint32_t>(materials_.size());
+            materials_.push_back({object.colour, {}, 0.85f, 0});
+        }
+        instance.world = viewport::matrix_of(object);
+        (void)world_.add(instance);
+        ids_[instance.id] = object.id;
+    }
+    std::uint64_t light = 1;
+    const std::vector<viewport::Light> defaults{viewport::Light{}};
+    for (const viewport::Light& given : shown.lights.empty() ? defaults : shown.lights) {
+        mrender::scene::Light one;
+        one.id = light++;
+        one.kind = given.kind == "point" ? mrender::scene::LightKind::point : mrender::scene::LightKind::sun;
+        one.colour = given.colour;
+        one.intensity = given.intensity;
+        one.toward = given.toward;
+        one.at = given.at;
+        one.range = given.range;
+        (void)world_.add(one);
+    }
+}
+
+void SceneViewport::ensure_picture() const {
+    const int width = std::clamp(static_cast<int>(std::lround(drawn_.width * scale_)), 1, 4096);
+    const int height = std::clamp(static_cast<int>(std::lround(drawn_.height * scale_)), 1, 4096);
+    const bool same_size = static_cast<int>(rendered_.width) == width && static_cast<int>(rendered_.height) == height;
+    if (drawn_revision_ == revision_ && same_size && !pixels_.empty()) return;
+    targets_.resize(width, height);
+    rendered_ = {static_cast<float>(width), static_cast<float>(height)};
+    const mrender::scene::View view = camera_view({static_cast<float>(width), static_cast<float>(height)});
+    mrender::scene::extract(world_, view, seen_);
+    mrender::mesh::Assets assets;
+    assets.meshes = meshes_;
+    assets.materials = materials_;
+    if (source_) assets.textures = source_->assets.textures;
+    mrender::mesh::Options options;
+    options.background = {0.10f, 0.11f, 0.14f};
+    options.ambient = {0.30f, 0.30f, 0.34f};
+    options.shadows = false;
+    if (source_) options = source_->options;
+    pass_.draw(world_, seen_, view, assets, targets_, options);
+    pixels_.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
+    for (std::size_t index = 0; index < pixels_.size(); ++index)
+        pixels_[index] = {targets_.colour[index * 4], targets_.colour[index * 4 + 1], targets_.colour[index * 4 + 2], 255};
+    drawn_revision_ = revision_;
+    ++drawn_count_;
+}
+
+const Object* SceneViewport::chosen() const {
+    const auto id = viewport::parse_address(props.selected);
+    return id ? (drag_.kind == Drag::Kind::handle ? preview_ : model_).find(*id) : nullptr;
+}
+
+ov::Manipulator SceneViewport::manipulator_for(const Object& object) const {
+    ov::Manipulator out;
+    out.at = math::translation(object.position);
+    if (props.space == "local" || props.tool == "scale") out.at = math::translation(object.position) * math::rotation(object.rotation);
+    out.tool = props.tool == "rotate" ? ov::Tool::rotate : props.tool == "scale" ? ov::Tool::scale : ov::Tool::translate;
+    out.local = props.space == "local" || props.tool == "scale";
+    out.size = 96 * scale_;
+    out.hovered = hovered_;
+    out.active = drag_.kind == Drag::Kind::handle ? drag_.handle : Handle::none;
+    return out;
+}
+
+std::optional<std::string> SceneViewport::object_at(Point local) const {
+    if (targets_.ids.empty() || rendered_.width <= 0) return std::nullopt;
+    const int x = static_cast<int>(std::floor(local.x * scale_)), y = static_cast<int>(std::floor(local.y * scale_));
+    if (x < 0 || y < 0 || x >= static_cast<int>(rendered_.width) || y >= static_cast<int>(rendered_.height)) return std::nullopt;
+    const auto pixel = targets_.ids[static_cast<std::size_t>(y) * static_cast<std::size_t>(rendered_.width) + static_cast<std::size_t>(x)];
+    if (pixel.draw == mrender::mesh::none || pixel.draw >= targets_.draws.size()) return std::nullopt;
+    const auto found = ids_.find(targets_.draws[pixel.draw].id);
+    if (found == ids_.end()) return std::nullopt;
+    return found->second;
+}
+
+Handle SceneViewport::handle_at(Point local) const {
+    if (!props.handles || props.disabled) return Handle::none;
+    const Object* object = chosen();
+    if (!object || object->hidden) return Handle::none;
+    const ov::Manipulator manipulator = manipulator_for(*object);
+    ov::Gizmo gizmo;
+    ov::layout(gizmo, manipulator, camera_view(drawn_), viewport_px());
+    return ov::pick(gizmo, {local.x * scale_, local.y * scale_}, hit_reach * scale_);
+}
+
+std::optional<Point> SceneViewport::position_of(std::string_view address) const {
+    if (const auto id = viewport::parse_address(address)) {
+        const Object* object = model_.find(*id);
+        return object ? screen_of(object->position) : std::nullopt;
+    }
+    if (address.starts_with("handle.")) {
+        const Object* object = chosen();
+        if (!object) return std::nullopt;
+        ov::Gizmo gizmo;
+        ov::layout(gizmo, manipulator_for(*object), camera_view(drawn_), viewport_px());
+        for (const ov::Part& part : gizmo.parts)
+            if (std::string(ov::text(part.handle)) == address.substr(7) && !part.points.empty()) {
+                // A ring: a point on it; the rest: the middle of the points.
+                if (part.closed && !part.filled && part.points.size() >= 8) {
+                    // An eighth of the way round: on no other ring (the rings cross at the quarters).
+                    const Point on = part.points[part.points.size() / 8];
+                    return Point{on.x / scale_, on.y / scale_};
+                }
+                Point sum{0, 0};
+                for (const Point& one : part.points) sum = {sum.x + one.x, sum.y + one.y};
+                return Point{sum.x / static_cast<float>(part.points.size()) / scale_, sum.y / static_cast<float>(part.points.size()) / scale_};
+            }
+    }
+    return std::nullopt;
+}
+
+Value SceneViewport::shown_at(Point local, Size) const {
+    if (const Handle handle = handle_at(local); handle != Handle::none) {
+        Value said;
+        said.set("handle", std::string(ov::text(handle)));
+        if (const Object* object = chosen()) said.set("object", object->id);
+        return said;
+    }
+    if (const auto id = object_at(local)) {
+        Value said;
+        said.set("object", *id).set("instance", static_cast<double>(viewport::instance_number(*id)));
+        const int x = static_cast<int>(std::floor(local.x * scale_)), y = static_cast<int>(std::floor(local.y * scale_));
+        const std::size_t at = static_cast<std::size_t>(y) * static_cast<std::size_t>(rendered_.width) + static_cast<std::size_t>(x);
+        said.set("triangle", static_cast<double>(targets_.ids[at].triangle)).set("depth", static_cast<double>(targets_.depth[at]));
+        return said;
+    }
+    return {};
+}
+
+// ── The picture ──
+
+void SceneViewport::paint(PaintContext& ctx) const {
+    drawn_ = ctx.size;
+    scale_ = std::max(1.0f, ctx.services.pixel_scale());
+    ensure_picture();
+    const Theme& theme = ctx.theme;
+    auto& out = ctx.list;
+    const Rect whole{0, 0, ctx.size.width, ctx.size.height};
+    out.fill_rect(whole, mrender::Paint::solid(theme.color("surface_variant")));
+    if (number_ != 0) out.external_texture(number_, whole, 1, mrender::Sampling::linear);
+    out.push_clip(whole);
+    out.push_transform(mlibs::geom::Affine::scale(1.0f / scale_, 1.0f / scale_));
+    const mrender::scene::View view = camera_view({rendered_.width, rendered_.height});
+    const ov::Viewport px{rendered_.width, rendered_.height};
+    const ov::Depth depth{.width = static_cast<int>(rendered_.width), .height = static_cast<int>(rendered_.height), .values = targets_.depth};
+    if (props.grid) {
+        ctx.part({.role = "grid", .reference = "grid", .allocation = whole}, [&] {
+            ov::Grid grid;
+            grid.origin = {0, 0, 0};
+            grid.half_cells = 20;
+            grid.width = scale_;
+            ov::grid(out, view, px, grid, depth);
+        });
+    }
+    const Object* object = chosen();
+    if (object && !object->hidden) {
+        // The silhouette of what was drawn there, in the accent; the box round it, fainter, and dimmer behind a surface.
+        const Color accent = theme.color("accent");
+        ctx.part({.role = "outline", .id = props.selected, .reference = object->id, .allocation = whole}, [&] {
+            const std::uint64_t number = viewport::instance_number(object->id);
+            const std::size_t count = static_cast<std::size_t>(rendered_.width) * static_cast<std::size_t>(rendered_.height);
+            std::vector<std::uint8_t> mask(count, 0);
+            for (std::size_t index = 0; index < count; ++index) {
+                const auto id = targets_.ids[index];
+                if (id.draw != mrender::mesh::none && id.draw < targets_.draws.size() && targets_.draws[id.draw].id == number) mask[index] = 1;
+            }
+            ov::outline_mask(out, static_cast<int>(rendered_.width), static_cast<int>(rendered_.height), mask, accent, 2 * scale_, ov::outline_node(number));
+            if (const mrender::scene::Instance* instance = world_.find(number))
+                ov::outline_box(out, view, px, instance->world, instance->bounds, {.colour = accent.with_alpha(0.7f), .width = scale_, .behind = 0.25f}, depth);
+        });
+        if (props.handles && !props.disabled) {
+            ctx.part({.role = "handle", .id = props.selected, .reference = object->id, .allocation = whole}, [&] {
+                manipulator_ = manipulator_for(*object);
+                ov::layout(gizmo_, manipulator_, view, px);
+                ov::draw(out, gizmo_, manipulator_);
+            });
+        }
+    }
+    out.pop_transform();
+    out.pop_clip();
+    if (ctx.state.focus_visible) parts::focus_ring(ctx, whole, CornerRadii::all(6));
+}
+
+// ── Pointer and keys ──
+
+namespace {
+
+[[nodiscard]] bool primary(const Modifiers& mods) { return mods.has(primary_modifier()); }
+
+}  // namespace
+
+std::optional<SceneViewport::Reading> SceneViewport::read_handle(Handle handle, const ov::Gizmo& gizmo, const geom::Ray& ray) const {
+    const Camera3 camera = camera_axes();
+    const auto plane = [&](math::Vec3 first, math::Vec3 second) -> std::optional<Reading> {
+        const auto hit = geom::on_plane(ray, gizmo.origin, first, second);
+        if (!hit) return std::nullopt;
+        return Reading{hit->first, hit->second};
+    };
+    if (handle == Handle::free) {
+        const auto hit = plane(camera.right, camera.up);
+        if (!hit) return std::nullopt;
+        if (props.tool == "scale") return Reading{std::hypot(hit->first, hit->second), 0};
+        return hit;
+    }
+    const std::size_t index = axis_index(handle);
+    if (props.tool == "rotate") {
+        const auto hit = plane(gizmo.axes[(index + 1) % 3], gizmo.axes[(index + 2) % 3]);
+        if (!hit) return std::nullopt;
+        return Reading{std::atan2(hit->second, hit->first), 0};
+    }
+    if (handle == Handle::xy) return plane(gizmo.axes[0], gizmo.axes[1]);
+    if (handle == Handle::yz) return plane(gizmo.axes[1], gizmo.axes[2]);
+    if (handle == Handle::zx) return plane(gizmo.axes[2], gizmo.axes[0]);
+    const auto hit = geom::on_axis(ray, gizmo.origin, gizmo.axes[index]);
+    if (!hit) return std::nullopt;
+    return Reading{hit->along, 0};
+}
+
+Object SceneViewport::handled(const Object& start, Handle handle, double by, double then, bool snapped) const {
+    Object out = start;
+    const Camera3 camera = camera_axes();
+    const bool local = props.space == "local" || props.tool == "scale";
+    std::array<math::Vec3, 3> axes;
+    for (std::size_t index = 0; index < 3; ++index) axes[index] = local ? math::rotate(start.rotation, unit_axis(index)) : unit_axis(index);
+    const auto along = [&](double value, double step) { return snapped ? viewport::snapped(value, step) : value; };
+    if (props.tool == "rotate") {
+        if (handle == Handle::x || handle == Handle::y || handle == Handle::z) {
+            const double turn = along(by, props.snap_angle);
+            out.rotation = math::normalized(math::Quat::about(axes[axis_index(handle)], static_cast<float>(radians(turn))) * start.rotation);
+        }
+        return out;
+    }
+    if (props.tool == "scale") {
+        const double factor = std::max(along(by, props.snap_scale), 0.01);
+        if (handle == Handle::free) out.scale = start.scale * static_cast<float>(factor);
+        else if (handle == Handle::x || handle == Handle::y || handle == Handle::z) {
+            const std::size_t index = axis_index(handle);
+            (index == 0 ? out.scale.x : index == 1 ? out.scale.y : out.scale.z) *= static_cast<float>(factor);
+        }
+        return out;
+    }
+    const float first = static_cast<float>(along(by, props.snap)), second = static_cast<float>(along(then, props.snap));
+    switch (handle) {
+        case Handle::x: case Handle::y: case Handle::z: out.position = start.position + axes[axis_index(handle)] * first; break;
+        case Handle::xy: out.position = start.position + axes[0] * first + axes[1] * second; break;
+        case Handle::yz: out.position = start.position + axes[1] * first + axes[2] * second; break;
+        case Handle::zx: out.position = start.position + axes[2] * first + axes[0] * second; break;
+        case Handle::free: out.position = start.position + camera.right * first + camera.up * second; break;
+        case Handle::none: break;
+    }
+    return out;
+}
+
+bool SceneViewport::on_event(EventContext& ctx, const InputEvent& e) {
+    if (const auto* key = std::get_if<KeyEvent>(&e); key && key->kind == KeyKind::down) {
+        const bool plain = !key->mods.has(Modifier::ctrl) && !key->mods.has(Modifier::alt) && !key->mods.has(Modifier::meta);
+        if (key->key == omui::Key::tab && plain) {
+            if (!step(key->mods.has(Modifier::shift) ? -1 : 1).ok) return false;
+            ctx.handled = true;
+            return true;
+        }
+        if (!plain) return false;
+        const auto tool = [&](std::string_view name) {
+            if (props.tool != name) write_tool(std::string(name)), changed();
+            ctx.handled = true;
+            return true;
+        };
+        if (key->key == omui::Key::w) return tool("translate");
+        if (key->key == omui::Key::e) return tool("rotate");
+        if (key->key == omui::Key::r) return tool("scale");
+        double dx = 0, dy = 0, dz = 0;
+        const double amount = (props.snap > 0 ? props.snap : 0.25) * (key->mods.has(Modifier::shift) ? 4 : 1);
+        switch (key->key) {
+            case omui::Key::left: dx = -amount; break;
+            case omui::Key::right: dx = amount; break;
+            case omui::Key::up: dz = -amount; break;
+            case omui::Key::down: dz = amount; break;
+            case omui::Key::page_up: dy = amount; break;
+            case omui::Key::page_down: dy = -amount; break;
+            default: return false;
+        }
+        if (!chosen()) return false;
+        (void)services().perform(node(), "nudge", Value{}.set("dx", dx).set("dy", dy).set("dz", dz));  // as the person: into the history
+        ctx.handled = true;
+        return true;
+    }
+    if (const auto* wheel = std::get_if<WheelEvent>(&e)) {
+        write_camera(props.yaw, props.pitch, props.distance * std::pow(1.0015, -static_cast<double>(wheel->delta.y)), target());
+        ctx.handled = true;
+        return true;
+    }
+    const auto* pointer = std::get_if<PointerEvent>(&e);
+    if (!pointer) return false;
+    const Point at = ctx.local;
+    const bool editable = !props.disabled;
+    if (pointer->kind == PointerKind::down) {
+        services().focus(node());
+        drag_ = {};
+        drag_.from = drag_.at = at;
+        drag_.yaw = props.yaw, drag_.pitch = props.pitch, drag_.target = target();
+        const bool panning = pointer->button == MouseButton::right || pointer->button == MouseButton::middle || pointer->mods.has(Modifier::shift);
+        if (pointer->button == MouseButton::left && !panning) {
+            const Handle found = handle_at(at);
+            const Object* object = chosen();
+            if (found != Handle::none && object && editable && !object->locked) {
+                ov::Gizmo gizmo;
+                ov::layout(gizmo, manipulator_for(*object), camera_view(drawn_), viewport_px());
+                const auto ray = ov::pointer_ray(camera_view(drawn_), viewport_px(), {at.x * scale_, at.y * scale_});
+                const auto reading = ray ? read_handle(found, gizmo, *ray) : std::nullopt;
+                if (reading) {
+                    drag_.kind = Drag::Kind::handle;
+                    drag_.handle = found;
+                    drag_.object = object->id;
+                    drag_.start = *object;
+                    drag_.gizmo = std::move(gizmo);
+                    drag_.pressed = drag_.last = *reading;
+                    drag_.what = props.tool == "rotate" ? "rotate_object" : props.tool == "scale" ? "scale_object" : "move_object";
+                    preview_ = model_;
+                    services().capture_pointer(node());
+                    changed();
+                    ctx.handled = true;
+                    return true;
+                }
+            }
+            const auto picked = object_at(at);
+            choose(picked ? viewport::address_of(*picked) : std::string());
+            if (attached()) emit_picked(picked ? viewport::address_of(*picked) : std::string());
+            if (!picked) {
+                drag_.kind = Drag::Kind::orbit;
+                services().capture_pointer(node());
+            }
+        } else if (pointer->button == MouseButton::left || panning) {
+            drag_.kind = Drag::Kind::pan;
+            services().capture_pointer(node());
+        }
+        changed();
+        ctx.handled = true;
+        return true;
+    }
+    if (pointer->kind == PointerKind::move) {
+        if (drag_.kind == Drag::Kind::none) {
+            const Handle over = handle_at(at);
+            if (over != hovered_) {
+                hovered_ = over;
+                changed();
+            }
+            return false;
+        }
+        drag_.at = at;
+        const Point moved{at.x - drag_.from.x, at.y - drag_.from.y};
+        if (drag_.kind == Drag::Kind::orbit) {
+            write_camera(drag_.yaw - moved.x * 0.4, drag_.pitch + moved.y * 0.4, props.distance, target());
+        } else if (drag_.kind == Drag::Kind::pan) {
+            const Camera3 camera = camera_axes();
+            const double per_pixel = 2.0 * props.distance * std::tan(radians(props.fov) / 2) / std::max(1.0f, drawn_.height);
+            const math::Vec3 shifted = drag_.target - camera.right * static_cast<float>(moved.x * per_pixel) + camera.up * static_cast<float>(moved.y * per_pixel);
+            write_camera(props.yaw, props.pitch, props.distance, shifted);
+        } else {
+            const auto ray = ov::pointer_ray(camera_view(drawn_), viewport_px(), {at.x * scale_, at.y * scale_});
+            if (const auto reading = ray ? read_handle(drag_.handle, drag_.gizmo, *ray) : std::nullopt) drag_.last = *reading;  // a refusal keeps the last place
+            if (props.tool == "rotate") {
+                double turn = drag_.last.first - drag_.pressed.first;
+                while (turn > pi) turn -= 2 * pi;
+                while (turn < -pi) turn += 2 * pi;
+                drag_.by = degrees(turn), drag_.then = 0;
+            } else if (props.tool == "scale") {
+                drag_.by = std::abs(drag_.pressed.first) > 1e-4 ? drag_.last.first / drag_.pressed.first : 1.0, drag_.then = 0;
+            } else {
+                drag_.by = drag_.last.first - drag_.pressed.first, drag_.then = drag_.last.second - drag_.pressed.second;
+            }
+            const bool snapped = !primary(pointer->mods);
+            preview_ = model_;
+            if (Object* moving = preview_.find(drag_.object)) *moving = handled(drag_.start, drag_.handle, drag_.by, drag_.then, snapped);
+            drag_.moved = drag_.moved || distance_between(at, drag_.from) >= 3;
+            rebuild_world();
+            if (attached()) emit_changing(viewport::address_of(drag_.object), drag_.what);
+            changed_picture();
+        }
+        changed();
+        ctx.handled = true;
+        return true;
+    }
+    if ((pointer->kind == PointerKind::up || pointer->kind == PointerKind::cancel) && drag_.kind != Drag::Kind::none) {
+        const Drag done = std::exchange(drag_, {});
+        services().release_pointer();
+        if (done.kind == Drag::Kind::orbit && pointer->kind == PointerKind::up && distance_between(at, done.from) < 3 && chosen()) choose("");
+        if (done.kind == Drag::Kind::handle) {
+            const Object* moved = preview_.find(done.object);
+            // The gesture's edit made as the person's action: one entry of the history, as a key's or an agent's is.
+            if (pointer->kind == PointerKind::up && done.moved && moved) {
+                const Object edited = *moved;
+                preview_ = {};
+                rebuild_world();
+                (void)services().perform(node(), "set_transform",
+                                         Value{}.set("object", done.object).set("position", viewport::vec_value(edited.position)).set("rotation", viewport::quat_value(edited.rotation)).set("scale", viewport::vec_value(edited.scale)));
+            }
+            preview_ = {};
+            rebuild_world();
+            changed_picture();
+        }
+        changed();
+        ctx.handled = true;
+        return true;
+    }
+    return false;
+}
+
+// ── What a reader is told ──
+
+std::string SceneViewport::why_not(const Object* object) const {
+    if (props.disabled) return "the viewport is disabled: it shows the scene and takes no edit";
+    if (object && object->locked) return std::format("object `{}` is locked: unlock it (`locked`: false in `scene`) to edit it", object->id);
+    return {};
+}
+
+void SceneViewport::semantics(SemanticsContext&, spec::SemanticNode& node) const {
+    if (node.name.empty()) node.name = props.label;
+    node.description = !problem_.empty() ? problem_ : std::format("{} objects; {} chosen; tool {}; the camera {:.1f}, {:.1f} degrees, {:.2f} away", model_.objects.size(),
+                                                                  props.selected.empty() ? "none" : props.selected, props.tool, props.yaw, props.pitch, props.distance);
+    node.value = viewport::write(model_);
+    if (props.disabled) node.states.set(State::disabled, true);
+}
+
+std::vector<spec::SemanticNode> SceneViewport::virtual_items(std::string_view path) const {
+    std::vector<spec::SemanticNode> out;
+    for (const Object& object : model_.objects)
+        if (auto one = virtual_item(path, viewport::address_of(object.id))) out.push_back(std::move(*one));
+    if (const Object* object = chosen(); object && props.handles && !object->hidden)
+        for (const std::string_view name : {"x", "y", "z", "xy", "yz", "zx", "free"}) {
+            if (props.tool != "translate" && name.size() == 2) continue;
+            if (props.tool == "rotate" && name == "free") continue;
+            if (auto one = virtual_item(path, std::format("handle.{}", name))) out.push_back(std::move(*one));
+        }
+    return out;
+}
+
+std::optional<spec::SemanticNode> SceneViewport::virtual_item(std::string_view path, std::string_view key) const {
+    const Rect box = attached() ? services().bounds(this->node()) : Rect{};
+    spec::SemanticNode item;
+    item.id = std::format("{}/{}", path, key);
+    auto act = [&](std::string name, std::vector<std::pair<std::string, std::string>> args = {}) { item.actions.push_back({std::move(name), Effect::reversible, {}, {}, std::move(args)}); };
+    if (const auto id = viewport::parse_address(key)) {
+        const Object* object = model_.find(*id);
+        if (!object) return std::nullopt;
+        item.role = Role::group;
+        item.name = object->name.empty() ? object->id : object->name;
+        item.description = std::format("{}{}; at {:.3g}, {:.3g}, {:.3g}", object->builtin ? "a unit mesh" : "the owner's mesh", object->hidden ? ", hidden" : "", object->position.x, object->position.y, object->position.z);
+        item.states.set(State::selected, props.selected == key);
+        if (const auto at = position_of(key)) item.bounds = spec::Rect{box.x + at->x - 10, box.y + at->y - 10, 20, 20};
+        if (props.disabled) item.states.set(State::disabled, true);
+        act("select");
+        if (!props.disabled && !object->locked) {
+            act("move_to", {{"x", "f64"}, {"y", "f64"}, {"z", "f64"}});
+            act("nudge", {{"dx", "f64"}, {"dy", "f64"}, {"dz", "f64"}});
+            act("remove");
+        }
+        return item;
+    }
+    if (key.starts_with("handle.")) {
+        const Object* object = chosen();
+        if (!object || !props.handles) return std::nullopt;
+        const std::string name(key.substr(7));
+        item.role = Role::button;
+        const std::string what = props.tool == "rotate" ? "turn about" : props.tool == "scale" ? "scale along" : "move along";
+        item.name = name == "free" ? (props.tool == "scale" ? "scale evenly" : "move in the view") : std::format("{} {}", what, name);
+        item.description = std::format("a handle of `{}`: `drag` takes it by a {} ({})", object->id, props.tool == "rotate" ? "number of degrees" : props.tool == "scale" ? "factor" : "distance",
+                                       name.size() == 2 ? "and then along the second direction" : "one number");
+        item.states.set(State::selected, hovered_ != Handle::none && std::string(ov::text(hovered_)) == name);
+        if (const auto at = position_of(key)) item.bounds = spec::Rect{box.x + at->x - 8, box.y + at->y - 8, 16, 16};
+        if (props.disabled || object->locked) item.states.set(State::disabled, true);
+        else act("drag", name.size() == 2 ? std::vector<std::pair<std::string, std::string>>{{"by", "f64"}, {"then", "f64"}} : std::vector<std::pair<std::string, std::string>>{{"by", "f64"}});
+        return item;
+    }
+    return std::nullopt;
+}
+
+ActResult SceneViewport::act_item(ActContext& ctx, std::string_view key, std::string_view action) {
+    // What takes an item's action back is the node's own action (the history performs it on the item it was done to,
+    // which may be gone: an object taken out comes back by `set_scene`).
+    if (action == "set_transform" || action == "set_scene" || action == "set_camera" || (action == "select" && ctx.args.get("item"))) return act(ctx, action);
+    if (!virtual_item({}, key)) return ActResult::fail(std::format("there is no item `{}`", key));
+    const auto number = [&](std::string_view name) -> std::optional<double> {
+        const Value* value = ctx.args.get(name);
+        return value && value->is_number() ? std::optional<double>(value->as_double()) : std::nullopt;
+    };
+    if (const auto id = viewport::parse_address(key)) {
+        const Object& object = *model_.find(*id);
+        if (action == "select") return select(ctx, Value(std::string(key)));
+        if (action == "remove") return remove_object(ctx, Value(*id));
+        if (action == "move_to") return put_transform(*id, math::Vec3{static_cast<float>(number("x").value_or(object.position.x)), static_cast<float>(number("y").value_or(object.position.y)), static_cast<float>(number("z").value_or(object.position.z))}, std::nullopt, std::nullopt, "move_object");
+        if (action == "nudge")
+            return put_transform(*id, object.position + math::Vec3{static_cast<float>(number("dx").value_or(0)), static_cast<float>(number("dy").value_or(0)), static_cast<float>(number("dz").value_or(0))}, std::nullopt, std::nullopt, "move_object");
+        return ActResult::fail(std::format("`{}` is no action of an object (select, move_to, nudge, remove)", action));
+    }
+    if (action != "drag") return ActResult::fail(std::format("`{}` is no action of a handle (drag)", action));
+    DragHandleArgs args;
+    args.handle = Value(std::string(key.substr(7)));
+    args.by = Value(number("by").value_or(0));
+    args.then = Value(number("then").value_or(0));
+    return drag_handle(ctx, args);
+}
+
+void register_scene_viewport() { register_type(component_type<SceneViewport>()); }
+
+}  // namespace omui

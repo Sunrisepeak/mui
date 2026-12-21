@@ -14,7 +14,7 @@ A capability below its package's label is marked in its project's feature table 
 
 | Project | stable | preview | experimental |
 |---|---|---|---|
-| omui | 31 | 6 | 1 |
+| omui | 31 | 7 | 1 |
 | hanim | 3 | 4 | 2 |
 | mrender | 12 | 10 | 0 |
 | meng | 2 | 21 | 4 |
@@ -59,6 +59,7 @@ A capability below its package's label is marked in its project's feature table 
 | `omui.ui.canvas` | [modules/projects/omui/components/canvas](../../modules/projects/omui/components/canvas) | stable |
 | `omui.ui.curve` | [modules/projects/omui/components/curve](../../modules/projects/omui/components/curve) | preview |
 | `omui.ui.graph` | [modules/projects/omui/components/graph](../../modules/projects/omui/components/graph) | preview |
+| `omui.ui.viewport` | [modules/projects/omui/components/viewport](../../modules/projects/omui/components/viewport) | preview |
 | `omui.ui.manipulate` | [modules/projects/omui/components/manipulate](../../modules/projects/omui/components/manipulate) | preview |
 | `omui.ui.markdown` | [modules/projects/omui/components/markdown](../../modules/projects/omui/components/markdown) | stable |
 | `omui.ui.timeline` | [modules/projects/omui/components/timeline](../../modules/projects/omui/components/timeline) | stable |

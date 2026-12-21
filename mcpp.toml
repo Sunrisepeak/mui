@@ -165,6 +165,7 @@ members = [
     "modules/projects/omui/components/canvas",
     "modules/projects/omui/components/curve",
     "modules/projects/omui/components/graph",
+    "modules/projects/omui/components/viewport",
     "modules/projects/omui/components/manipulate",
     "modules/projects/omui/components/markdown",
     "modules/projects/omui/components/timeline",

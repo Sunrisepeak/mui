@@ -60,6 +60,11 @@ struct Screen {
 // handle one size on the screen whatever its distance. 0 behind the camera.
 [[nodiscard]] float world_length(const View& view, Viewport viewport, Vec3 world, float pixels) noexcept;
 
+// The ray of a pixel of the picture: from the eye, through the pixel's centre (`pixel` in the picture's pixels, y
+// down), a unit direction, away from the camera — what a pointer asks of the scene. None where the view's matrices
+// have no inverse. For `mlibs.geom`'s `on_axis` and `on_plane`, and a pick by the scene's tree.
+[[nodiscard]] std::optional<mlibs::geom::Ray> pointer_ray(const View& view, Viewport viewport, Point pixel) noexcept;
+
 // The pass's depth: what is nearest at each pixel. `reversed`: 1 is nearest (a reversed projection).
 struct Depth {
     int                      width = 0, height = 0;

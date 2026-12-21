@@ -121,6 +121,28 @@ ov::Manipulator at_ball(ov::Tool tool = ov::Tool::translate) {
 
 static UTest cases{"mrender.overlay", [] {
 
+    "a pixel's ray passes through every point that projects to it, from the eye, away from the camera"_test = [] {
+        const scene::Scene world = yard();
+        for (const bool reversed : {false, true}) {
+            scene::View view{.view = math::look_at({0.5f, 2.2f, 7.5f}, {0.2f, 0, 0}, {0, 1, 0}),
+                             .projection = reversed ? math::perspective_reversed(1.0f, static_cast<float>(W) / H, 0.5f) : math::perspective(1.0f, static_cast<float>(W) / H, 0.5f, 100.0f)};
+            const math::Vec3 eye{0.5f, 2.2f, 7.5f};
+            for (const math::Vec3 point : {math::Vec3{0, 0, 0}, math::Vec3{-2.2f, 0.5f, 1}, math::Vec3{3, -1, -4}, math::Vec3{0.9f, 0, 0.8f}}) {
+                const ov::Screen at = ov::project(view, viewport, point);
+                expect(fatal(at.ahead));
+                const auto ray = ov::pointer_ray(view, viewport, at.at);
+                expect(fatal(ray.has_value()));
+                // The point's distance from the ray, in a hundredth of its distance from the eye.
+                const math::Vec3 from_eye = point - ray->from;
+                const float along = math::dot(from_eye, ray->along);
+                const math::Vec3 off = from_eye - ray->along * along;
+                expect(along > 0 && math::length(off) < 1e-3f * math::length(from_eye)) << std::format("{} off by {}", reversed ? "reversed" : "plain", math::length(off));
+                expect(math::length(ray->from - eye) < 1e-3f && std::abs(math::length(ray->along) - 1) < 1e-5f);
+            }
+        }
+        expect(!ov::pointer_ray({}, ov::Viewport{0, 0}, {0, 0}));
+    };
+
     "an overlay changes no pixel it does not cover: the scene's picture, byte for byte, outside it"_test = [] {
         const scene::Scene world = yard();
         const Picture shot = picture(world, {0.5f, 2.2f, 7.5f}, {0.2f, 0, 0});

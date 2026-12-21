@@ -21,7 +21,7 @@ kind = "lib"
 
 [build]
 sources  = ["src/*.cppm", "src/*.cpp"]
-cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
+cxxflags = ["-O2", "-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
 mrender.scene   = { path = "../scene" }

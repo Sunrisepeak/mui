@@ -71,10 +71,18 @@ bool Window::framework_drawn() const { return is_framework.peek(); }
 bool Window::transparent() const { return is_transparent.peek(); }
 bool Window::shown() const { return is_shown.peek(); }
 
+namespace {
+thread_local Window* scoped = nullptr;
+}
+
 Window& window() {
+    if (scoped) return *scoped;
     thread_local Window w;
     return w;
 }
+
+WindowScope::WindowScope(Window& window) noexcept : before_(std::exchange(scoped, &window)) {}
+WindowScope::~WindowScope() { scoped = before_; }
 
 WindowArea window_area_at(const Runtime& rt, Point p, Size size, float margin) {
     // From the deepest node out: whether something under the point can be

@@ -226,8 +226,17 @@ namespace omui::agent {
   [[nodiscard]] std::expected<VectorCapture, ViewFailure> vector_capture(const Runtime& runtime, const mrender::Resources& resources, Rect region, float scale, std::optional<Color> background);
   [[nodiscard]] std::string tree_hash(semantic::Tree& tree);
   [[nodiscard]] std::expected<std::string, AgentFailure> pixels_hash(std::span<const std::uint8_t> png);
+  struct WindowInfo {
+    std::string name;
+    std::string endpoint;
+    std::string title;
+    std::string parent;
+    bool focused = false;
+  };
   struct ProtocolOptions {
     std::string app;
+    std::string window;
+    std::function<std::vector<WindowInfo>()> windows;
     std::string default_actor = "agent:anonymous";
     double default_timeout = 5.0;
     CaptureFn capture;

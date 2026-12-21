@@ -359,6 +359,11 @@ std::expected<WindowPtr, std::string> open(const WindowOptions& o) {
     w->window = SDL_CreateWindowWithProperties(props);
     SDL_DestroyProperties(props);
     if (!w->window) return std::unexpected(std::format("SDL_CreateWindow: {}", SDL_GetError()));
+    // A child, and modal: the system keeps it with its parent (SDL's window parents), and the parent takes no input.
+    if (o.parent && o.parent->window) {
+        if (!SDL_SetWindowParent(w->window, o.parent->window)) mlibs::log::warn("the window's parent: {}", SDL_GetError());
+        else if (o.modal && !SDL_SetWindowModal(w->window, true)) mlibs::log::warn("a modal window: {}", SDL_GetError());
+    }
     // The pointer's movement elsewhere on the desktop not sent to this program (red 158).
     if (!root_quieted) root_quieted = select_root_motion(w->window, false);
     // A software renderer draws into the window's framebuffer, which SDL by
@@ -534,6 +539,8 @@ double refresh_hz(Window& w) {
 
 bool held_to_refresh(Window& w) { return !w.framebuffer; }
 
+bool has_keyboard_focus(Window& w) { return SDL_GetKeyboardFocus() == w.window; }
+
 std::uint32_t window_id(Window& w) { return static_cast<std::uint32_t>(SDL_GetWindowID(w.window)); }
 
 Size logical_size(Window& w) {
@@ -568,8 +575,190 @@ float pixel_scale(Window& w) {
 std::vector<std::string> dropping;
 Point                    dropped_at;
 
-Polled poll(Window& w, bool wait, std::optional<std::chrono::milliseconds> timeout) {
-    Polled out;
+namespace {
+
+// One of SDL's events as openmui's, for the window it is for (`out` is that window's).
+void translate(Window& w, Polled& out, const SDL_Event& e) {
+    const float k = w.to_logical();
+    auto point = [&](float x, float y) { return Point{x * k, y * k}; };
+    switch (e.type) {
+        case SDL_EVENT_QUIT:
+        case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+            out.events.push_back(CloseRequestEvent{});
+            out.quit = true;
+            break;
+        case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+        case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
+        case SDL_EVENT_WINDOW_RESIZED:
+            out.events.push_back(ResizeEvent{logical_size(w), pixel_scale(w)});
+            break;
+        case SDL_EVENT_WINDOW_MAXIMIZED:
+        case SDL_EVENT_WINDOW_MINIMIZED:
+        case SDL_EVENT_WINDOW_RESTORED:
+        case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
+        case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
+            out.state = state(w);
+            out.shown = *out.state != WindowState::minimized;
+            break;
+        // Seen or not: hidden or covered whole, and shown again (a minimized window is said above).
+        case SDL_EVENT_WINDOW_HIDDEN:
+        case SDL_EVENT_WINDOW_OCCLUDED: out.shown = false; break;
+        case SDL_EVENT_WINDOW_SHOWN: out.shown = true; break;
+        case SDL_EVENT_SYSTEM_THEME_CHANGED: out.appearance = true; break;
+        case SDL_EVENT_WINDOW_EXPOSED:
+            // What the server lost of the window (no compositor keeps it): the frame shown, sent again whole.
+            if (w.framebuffer && w.shown) (void)SDL_UpdateWindowSurface(w.window);
+            out.shown = true;  // part of it can be seen again (after being covered whole)
+            break;
+        case SDL_EVENT_WINDOW_FOCUS_GAINED: out.events.push_back(FocusEvent{true}); break;
+        case SDL_EVENT_WINDOW_FOCUS_LOST: out.events.push_back(FocusEvent{false}); break;
+        case SDL_EVENT_WINDOW_MOUSE_LEAVE: {
+            PointerEvent p;
+            p.kind = PointerKind::leave;
+            out.events.push_back(p);
+            break;
+        }
+        case SDL_EVENT_MOUSE_MOTION: {
+            if (e.motion.which == SDL_TOUCH_MOUSEID) break;  // touches arrive as fingers
+            PointerEvent p;
+            p.kind = PointerKind::move;
+            p.position = point(e.motion.x, e.motion.y);
+            p.movement = point(e.motion.xrel, e.motion.yrel);  // what the hand did: all there is under a pointer lock
+            p.buttons = buttons_of(e.motion.state);
+            p.mods = mods_of(SDL_GetModState());
+            out.events.push_back(p);
+            break;
+        }
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP: {
+            if (e.button.which == SDL_TOUCH_MOUSEID) break;
+            PointerEvent p;
+            p.kind = e.button.down ? PointerKind::down : PointerKind::up;
+            p.position = point(e.button.x, e.button.y);
+            p.button = button_of(e.button.button);
+            p.buttons = buttons_of(SDL_GetMouseState(nullptr, nullptr));
+            p.clicks = e.button.clicks;
+            p.mods = mods_of(SDL_GetModState());
+            out.events.push_back(p);
+            break;
+        }
+        case SDL_EVENT_MOUSE_WHEEL: {
+            WheelEvent wv;
+            const float flip = e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1.0f : 1.0f;
+            wv.position = point(e.wheel.mouse_x, e.wheel.mouse_y);
+            // A notch is a line; a trackpad's fractions are pixels already.
+            wv.precise = e.wheel.x != static_cast<float>(e.wheel.integer_x) || e.wheel.y != static_cast<float>(e.wheel.integer_y);
+            const float unit = wv.precise ? 1.0f : wheel_line;
+            wv.delta = {e.wheel.x * flip * unit, -e.wheel.y * flip * unit};
+            wv.mods = mods_of(SDL_GetModState());
+            out.events.push_back(wv);
+            break;
+        }
+        case SDL_EVENT_FINGER_DOWN:
+        case SDL_EVENT_FINGER_UP:
+        case SDL_EVENT_FINGER_MOTION:
+        case SDL_EVENT_FINGER_CANCELED: {
+            PointerEvent p;
+            p.type = PointerType::touch;
+            p.kind = e.type == SDL_EVENT_FINGER_DOWN ? PointerKind::down
+                   : e.type == SDL_EVENT_FINGER_UP ? PointerKind::up
+                   : e.type == SDL_EVENT_FINGER_CANCELED ? PointerKind::cancel
+                                                         : PointerKind::move;
+            const Size s = logical_size(w);
+            p.position = {e.tfinger.x * s.width, e.tfinger.y * s.height};
+            p.pointer = static_cast<std::uint32_t>(e.tfinger.fingerID);
+            p.pressure = e.tfinger.pressure;
+            p.button = MouseButton::left;
+            out.events.push_back(p);
+            break;
+        }
+        case SDL_EVENT_KEY_DOWN:
+        case SDL_EVENT_KEY_UP: {
+            KeyEvent k;
+            k.kind = e.key.down ? KeyKind::down : KeyKind::up;
+            k.key = key_of(e.key.key);
+            k.mods = mods_of(e.key.mod);
+            k.repeat = e.key.repeat;
+            if (k.key != Key::unknown) out.events.push_back(k);
+            break;
+        }
+        case SDL_EVENT_TEXT_INPUT:
+            if (e.text.text && *e.text.text) out.events.push_back(TextEvent{e.text.text});
+            break;
+        // Files dragged from the system: where they are while dragged, then all of them at once when let go.
+        case SDL_EVENT_DROP_BEGIN: dropping.clear(); break;
+        case SDL_EVENT_DROP_POSITION: {
+            FileDropEvent f;
+            f.kind = FileDropEvent::Kind::over;
+            f.position = point(e.drop.x, e.drop.y);
+            out.events.push_back(std::move(f));
+            break;
+        }
+        case SDL_EVENT_DROP_FILE:
+            if (e.drop.data) dropping.emplace_back(e.drop.data);
+            dropped_at = point(e.drop.x, e.drop.y);
+            break;
+        case SDL_EVENT_DROP_COMPLETE: {
+            FileDropEvent f;
+            f.kind = dropping.empty() ? FileDropEvent::Kind::leave : FileDropEvent::Kind::drop;
+            f.position = dropping.empty() ? point(e.drop.x, e.drop.y) : dropped_at;
+            f.files = std::exchange(dropping, {});
+            out.events.push_back(std::move(f));
+            break;
+        }
+        case SDL_EVENT_TEXT_EDITING: {
+            PreeditEvent pe;
+            pe.text = e.edit.text ? e.edit.text : "";
+            if (e.edit.start >= 0) {
+                // SDL counts characters; openmui counts bytes.
+                auto byte_at = [&](std::int32_t chars) {
+                    std::size_t i = 0;
+                    for (std::int32_t c = 0; c < chars && i < pe.text.size(); ++c) {
+                        ++i;
+                        while (i < pe.text.size() && (static_cast<unsigned char>(pe.text[i]) & 0xc0) == 0x80) ++i;
+                    }
+                    return static_cast<std::int32_t>(i);
+                };
+                pe.cursor_begin = byte_at(e.edit.start);
+                pe.cursor_end = byte_at(e.edit.start + std::max(0, e.edit.length));
+            }
+            out.events.push_back(pe);
+            break;
+        }
+        case SDL_EVENT_GAMEPAD_ADDED:
+            if (SDL_Gamepad* pad = SDL_OpenGamepad(e.gdevice.which)) {
+                pads.open.emplace_back(e.gdevice.which, pad);
+                const char* n = SDL_GetGamepadName(pad);
+                pads.reader.connect(e.gdevice.which, n ? n : "", out.events);
+            }
+            break;
+        case SDL_EVENT_GAMEPAD_REMOVED:
+            pads.reader.disconnect(e.gdevice.which, out.events);
+            for (auto it = pads.open.begin(); it != pads.open.end(); ++it)
+                if (it->first == e.gdevice.which) {
+                    SDL_CloseGamepad(it->second);
+                    pads.open.erase(it);
+                    break;
+                }
+            break;
+        case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        case SDL_EVENT_GAMEPAD_BUTTON_UP:
+            if (const auto b = pad_button_of(e.gbutton.button)) pads.reader.button(e.gbutton.which, *b, e.gbutton.down, out.events);
+            break;
+        case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+            // Sticks −32768 … 32767 (y down, as the spec's), triggers 0 … 32767.
+            if (const auto a = pad_axis_of(e.gaxis.axis))
+                pads.reader.axis(e.gaxis.which, *a, std::max(-1.0f, static_cast<float>(e.gaxis.value) / 32767.0f), out.events);
+            break;
+        default:
+            break;  // the wake event, and what openmui does not use
+    }
+}
+
+}  // namespace
+
+std::vector<Polled> poll(std::span<Window* const> windows, bool wait, std::optional<std::chrono::milliseconds> timeout) {
+    std::vector<Polled> out(windows.size());
     SDL_Event e;
     bool have = false;
     if (wait) {
@@ -578,187 +767,31 @@ Polled poll(Window& w, bool wait, std::optional<std::chrono::milliseconds> timeo
     } else {
         have = SDL_PollEvent(&e);
     }
-    const float k = w.to_logical();
-    auto point = [&](float x, float y) { return Point{x * k, y * k}; };
+    // Each event goes to the window it is for (SDL says: the one the pointer is over, the keyboard's focus, the one the
+    // event names); what names none — the system's appearance, a gamepad — to the window that has the keyboard focus, else
+    // the first, and the program's quit to all of them.
+    const auto index_of = [&](const SDL_Window* sdl) -> std::optional<std::size_t> {
+        for (std::size_t i = 0; i < windows.size(); ++i)
+            if (windows[i]->window == sdl) return i;
+        return std::nullopt;
+    };
     while (have) {
-        switch (e.type) {
-            case SDL_EVENT_QUIT:
-            case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-                out.events.push_back(CloseRequestEvent{});
-                out.quit = true;
-                break;
-            case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-            case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
-            case SDL_EVENT_WINDOW_RESIZED:
-                out.events.push_back(ResizeEvent{logical_size(w), pixel_scale(w)});
-                break;
-            case SDL_EVENT_WINDOW_MAXIMIZED:
-            case SDL_EVENT_WINDOW_MINIMIZED:
-            case SDL_EVENT_WINDOW_RESTORED:
-            case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
-            case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
-                out.state = state(w);
-                out.shown = *out.state != WindowState::minimized;
-                break;
-            // Seen or not: hidden or covered whole, and shown again (a minimized window is said above).
-            case SDL_EVENT_WINDOW_HIDDEN:
-            case SDL_EVENT_WINDOW_OCCLUDED: out.shown = false; break;
-            case SDL_EVENT_WINDOW_SHOWN: out.shown = true; break;
-            case SDL_EVENT_SYSTEM_THEME_CHANGED: out.appearance = true; break;
-            case SDL_EVENT_WINDOW_EXPOSED:
-                // What the server lost of the window (no compositor keeps it): the frame shown, sent again whole.
-                if (w.framebuffer && w.shown) (void)SDL_UpdateWindowSurface(w.window);
-                out.shown = true;  // part of it can be seen again (after being covered whole)
-                break;
-            case SDL_EVENT_WINDOW_FOCUS_GAINED: out.events.push_back(FocusEvent{true}); break;
-            case SDL_EVENT_WINDOW_FOCUS_LOST: out.events.push_back(FocusEvent{false}); break;
-            case SDL_EVENT_WINDOW_MOUSE_LEAVE: {
-                PointerEvent p;
-                p.kind = PointerKind::leave;
-                out.events.push_back(p);
-                break;
-            }
-            case SDL_EVENT_MOUSE_MOTION: {
-                if (e.motion.which == SDL_TOUCH_MOUSEID) break;  // touches arrive as fingers
-                PointerEvent p;
-                p.kind = PointerKind::move;
-                p.position = point(e.motion.x, e.motion.y);
-                p.movement = point(e.motion.xrel, e.motion.yrel);  // what the hand did: all there is under a pointer lock
-                p.buttons = buttons_of(e.motion.state);
-                p.mods = mods_of(SDL_GetModState());
-                out.events.push_back(p);
-                break;
-            }
-            case SDL_EVENT_MOUSE_BUTTON_DOWN:
-            case SDL_EVENT_MOUSE_BUTTON_UP: {
-                if (e.button.which == SDL_TOUCH_MOUSEID) break;
-                PointerEvent p;
-                p.kind = e.button.down ? PointerKind::down : PointerKind::up;
-                p.position = point(e.button.x, e.button.y);
-                p.button = button_of(e.button.button);
-                p.buttons = buttons_of(SDL_GetMouseState(nullptr, nullptr));
-                p.clicks = e.button.clicks;
-                p.mods = mods_of(SDL_GetModState());
-                out.events.push_back(p);
-                break;
-            }
-            case SDL_EVENT_MOUSE_WHEEL: {
-                WheelEvent wv;
-                const float flip = e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1.0f : 1.0f;
-                wv.position = point(e.wheel.mouse_x, e.wheel.mouse_y);
-                // A notch is a line; a trackpad's fractions are pixels already.
-                wv.precise = e.wheel.x != static_cast<float>(e.wheel.integer_x) || e.wheel.y != static_cast<float>(e.wheel.integer_y);
-                const float unit = wv.precise ? 1.0f : wheel_line;
-                wv.delta = {e.wheel.x * flip * unit, -e.wheel.y * flip * unit};
-                wv.mods = mods_of(SDL_GetModState());
-                out.events.push_back(wv);
-                break;
-            }
-            case SDL_EVENT_FINGER_DOWN:
-            case SDL_EVENT_FINGER_UP:
-            case SDL_EVENT_FINGER_MOTION:
-            case SDL_EVENT_FINGER_CANCELED: {
-                PointerEvent p;
-                p.type = PointerType::touch;
-                p.kind = e.type == SDL_EVENT_FINGER_DOWN ? PointerKind::down
-                       : e.type == SDL_EVENT_FINGER_UP ? PointerKind::up
-                       : e.type == SDL_EVENT_FINGER_CANCELED ? PointerKind::cancel
-                                                             : PointerKind::move;
-                const Size s = logical_size(w);
-                p.position = {e.tfinger.x * s.width, e.tfinger.y * s.height};
-                p.pointer = static_cast<std::uint32_t>(e.tfinger.fingerID);
-                p.pressure = e.tfinger.pressure;
-                p.button = MouseButton::left;
-                out.events.push_back(p);
-                break;
-            }
-            case SDL_EVENT_KEY_DOWN:
-            case SDL_EVENT_KEY_UP: {
-                KeyEvent k;
-                k.kind = e.key.down ? KeyKind::down : KeyKind::up;
-                k.key = key_of(e.key.key);
-                k.mods = mods_of(e.key.mod);
-                k.repeat = e.key.repeat;
-                if (k.key != Key::unknown) out.events.push_back(k);
-                break;
-            }
-            case SDL_EVENT_TEXT_INPUT:
-                if (e.text.text && *e.text.text) out.events.push_back(TextEvent{e.text.text});
-                break;
-            // Files dragged from the system: where they are while dragged, then all of them at once when let go.
-            case SDL_EVENT_DROP_BEGIN: dropping.clear(); break;
-            case SDL_EVENT_DROP_POSITION: {
-                FileDropEvent f;
-                f.kind = FileDropEvent::Kind::over;
-                f.position = point(e.drop.x, e.drop.y);
-                out.events.push_back(std::move(f));
-                break;
-            }
-            case SDL_EVENT_DROP_FILE:
-                if (e.drop.data) dropping.emplace_back(e.drop.data);
-                dropped_at = point(e.drop.x, e.drop.y);
-                break;
-            case SDL_EVENT_DROP_COMPLETE: {
-                FileDropEvent f;
-                f.kind = dropping.empty() ? FileDropEvent::Kind::leave : FileDropEvent::Kind::drop;
-                f.position = dropping.empty() ? point(e.drop.x, e.drop.y) : dropped_at;
-                f.files = std::exchange(dropping, {});
-                out.events.push_back(std::move(f));
-                break;
-            }
-            case SDL_EVENT_TEXT_EDITING: {
-                PreeditEvent pe;
-                pe.text = e.edit.text ? e.edit.text : "";
-                if (e.edit.start >= 0) {
-                    // SDL counts characters; openmui counts bytes.
-                    auto byte_at = [&](std::int32_t chars) {
-                        std::size_t i = 0;
-                        for (std::int32_t c = 0; c < chars && i < pe.text.size(); ++c) {
-                            ++i;
-                            while (i < pe.text.size() && (static_cast<unsigned char>(pe.text[i]) & 0xc0) == 0x80) ++i;
-                        }
-                        return static_cast<std::int32_t>(i);
-                    };
-                    pe.cursor_begin = byte_at(e.edit.start);
-                    pe.cursor_end = byte_at(e.edit.start + std::max(0, e.edit.length));
-                }
-                out.events.push_back(pe);
-                break;
-            }
-            case SDL_EVENT_GAMEPAD_ADDED:
-                if (SDL_Gamepad* pad = SDL_OpenGamepad(e.gdevice.which)) {
-                    pads.open.emplace_back(e.gdevice.which, pad);
-                    const char* n = SDL_GetGamepadName(pad);
-                    pads.reader.connect(e.gdevice.which, n ? n : "", out.events);
-                }
-                break;
-            case SDL_EVENT_GAMEPAD_REMOVED:
-                pads.reader.disconnect(e.gdevice.which, out.events);
-                for (auto it = pads.open.begin(); it != pads.open.end(); ++it)
-                    if (it->first == e.gdevice.which) {
-                        SDL_CloseGamepad(it->second);
-                        pads.open.erase(it);
-                        break;
-                    }
-                break;
-            case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-            case SDL_EVENT_GAMEPAD_BUTTON_UP:
-                if (const auto b = pad_button_of(e.gbutton.button)) pads.reader.button(e.gbutton.which, *b, e.gbutton.down, out.events);
-                break;
-            case SDL_EVENT_GAMEPAD_AXIS_MOTION:
-                // Sticks −32768 … 32767 (y down, as the spec's), triggers 0 … 32767.
-                if (const auto a = pad_axis_of(e.gaxis.axis))
-                    pads.reader.axis(e.gaxis.which, *a, std::max(-1.0f, static_cast<float>(e.gaxis.value) / 32767.0f), out.events);
-                break;
-            default:
-                break;  // the wake event, and what openmui does not use
+        if (e.type == SDL_EVENT_QUIT) {
+            for (std::size_t i = 0; i < windows.size(); ++i) translate(*windows[i], out[i], e);
+        } else if (!windows.empty()) {
+            std::optional<std::size_t> target = index_of(SDL_GetWindowFromEvent(&e));
+            if (!target) target = index_of(SDL_GetKeyboardFocus());
+            translate(*windows[target.value_or(0)], out[target.value_or(0)], e);
         }
         have = SDL_PollEvent(&e);
     }
-    w.synthesized_text.clear();
-    if (!w.synthesized_pads.empty()) {
-        out.events.insert(out.events.end(), w.synthesized_pads.begin(), w.synthesized_pads.end());
-        w.synthesized_pads.clear();
+    for (std::size_t i = 0; i < windows.size(); ++i) {
+        Window& w = *windows[i];
+        w.synthesized_text.clear();
+        if (!w.synthesized_pads.empty()) {
+            out[i].events.insert(out[i].events.end(), w.synthesized_pads.begin(), w.synthesized_pads.end());
+            w.synthesized_pads.clear();
+        }
     }
     return out;
 }

@@ -329,6 +329,11 @@ public:
     // pointer last (a window's own frame, under the application).
     NodeId mount_beneath(std::string_view slot, View view);
     void unmount(std::string_view slot);
+    // The view mounted at a slot, as it was mounted (none: nothing is): a host that moves a region to another window
+    // mounts it there from this and unmounts it here.
+    [[nodiscard]] std::optional<View> mounted_view(std::string_view slot) const;
+    // The slots that have a view mounted, by name.
+    [[nodiscard]] std::vector<std::string> mounted_slots() const;
     // A region shows the slot (a view document's `slot`, a script's slot()):
     // what is mounted under the name goes there rather than the top level.
     [[nodiscard]] bool claimed(std::string_view slot) const;

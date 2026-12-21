@@ -61,6 +61,8 @@ The interface is the model the other engines' subjects are written after, and is
 
 The interface is a designed subject as well (`meng.agent.design@1`; the plan's U1): the semantic tree is already a tree of addressed nodes, so its facets are the structure (each node by the path `ui.act` takes, its component's name as its kind), the properties (each as its component's contract declares it, typed: a colour is text, since an interface's colours are theme tokens as often as `#rrggbb`) and the operations (its catalog). What `set_value` sets — a node's `value`, or its `text` where it has none — is written by `ui.act`, so an edit from a generic editor's property panel is the request an agent sends; the other properties are the application's to set and read only here. It passes `meng.agent.cts`'s design suite on the settings page of `contract_test`; it has no sources, time or preview facet, and those cases are unsupported. A delegated operation (`ui.act`, `ui.invoke`) runs under the runtime's access and first under the session's that holds the subject (`Request::may_run`): a session that only reads refuses a write, and one that asks first about an effect waits for its person, whatever the runtime's own policy allows.
 
+A process that shows several windows serves one endpoint for each (`omui.host.sdl3`'s `DesktopWindow`): its `describe` says which window it is of (`window`, empty for the first) and where each window's endpoint is (`windows`: name, endpoint, title, parent endpoint, focused — `ProtocolOptions::window`, `windows`); a window's tree is asked of its own endpoint, and what an agent gives through it is that window's input.
+
 Its operations are [omui.ops.xdef.ts](omui.ops.xdef.ts); how to use them, [omui.ops.md](src/catalog/omui.ops.md).
 
 | | |

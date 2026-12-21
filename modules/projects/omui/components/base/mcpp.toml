@@ -69,6 +69,7 @@ openlifa.openas     = "0.2.1"
 # the palette's `palette::Keymap`.
 [package.metadata.openmui.xdef]
 kinds = { keymap = 1 }
+modules = { "omui/define" = ["keymap"] }  # `defineKeymap` (omui.lang.ts:define declares it)
 
 [dev-dependencies]
 mlibs.text.harfbuzz = { path = "../../../../content/text/harfbuzz" }  # the shaper its tests draw text with (mlibs.text's slot)

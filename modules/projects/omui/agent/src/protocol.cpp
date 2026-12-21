@@ -496,6 +496,14 @@ Envelope Protocol::handle(const Value& req, const Value& re, const Reply& reply,
         for (const auto& entry : catalog) ops.emplace_back(wire_name(entry));
         Value d;
         d.set("interface", interface_name).set("spec", spec::version).set("app", options_.app).set("operations", Value(std::move(ops)));
+        // Where the process shows several windows: which this endpoint is of, and where each one's is.
+        if (options_.windows) {
+            d.set("window", options_.window);
+            Value::List shown;
+            for (const WindowInfo& w : options_.windows())
+                shown.push_back(Value{}.set("name", w.name).set("endpoint", w.endpoint).set("title", w.title).set("parent", w.parent).set("focused", w.focused));
+            d.set("windows", Value(std::move(shown)));
+        }
         // What the endpoint is and the tasks to begin with (D-186), as the tool kernel's `describe` gives a catalog's
         // guide: an agent that knows nothing of it reads where to start here, not only the operations' names.
         d.set("about", std::string(guide.about));

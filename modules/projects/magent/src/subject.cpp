@@ -3,6 +3,7 @@ module meng.agent;
 import std;
 import openas;
 import meng.agent.control;
+import mlibs.hash;
 import mlibs.json;
 import mlibs.apart;
 import mlibs.trace.api;
@@ -431,6 +432,38 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                                     .text = std::format("read {} facts of others{}", others, whose.empty() ? std::string() : std::format(" ({})", whose)),
                                     .request = std::string(line), .at = {}, .basis = {}, .seal = seal_});
         return;
+    }
+    // `chain`: the book of facts as a hash chain — its head (signed where the host signs it), its links from a place,
+    // or whether the book is as its chain says. Hashes alone: no fact's content leaves with them.
+    if (request.op == "chain") {
+        const mlibs::hash::Head head = options_.facts->head();
+        const std::string head_json = std::format(R"({{"count":{},"hash":{}}})", head.count, json_text(mlibs::hash::hex(head.hash)));
+        const std::string signed_head = options_.sign_head ? std::format(R"(,"signed":{})", options_.sign_head(head)) : std::string();
+        if (request["verify"].boolean().value_or(false)) {
+            const auto verified = options_.facts->verify();
+            if (!verified) {
+                answer.data(std::format(R"({{"verified":false,"fault":{},"index":{},"text":{},"head":{}}})", json_text(mlibs::hash::fault_name(verified.error().fault)),
+                                        verified.error().index, json_text(verified.error().text()), head_json));
+                return answer.result(openas::exit_code::failed);
+            }
+            answer.data(std::format(R"({{"verified":true,"head":{},"unlinked":{}{}}})", head_json, verified->unlinked, signed_head));
+            return answer.result();
+        }
+        std::string out = std::format(R"({{"head":{}{})", head_json, signed_head);
+        if (const auto from = request["from"].integer()) {
+            if (*from < 0) return answer.fail(openas::error_code::invalid_argument, "`from` is a link's place: 0 or more");
+            out += ",\"links\":[";
+            const auto limit = static_cast<std::size_t>(std::clamp<std::int64_t>(request["limit"].integer().value_or(1024), 1, 4096));
+            bool comma = false;
+            for (const mlibs::hash::Link& link : options_.facts->links(static_cast<std::uint64_t>(*from), limit)) {
+                out += std::format(R"({}{{"index":{},"entry":{},"previous":{},"hash":{}}})", comma ? "," : "", link.index, json_text(mlibs::hash::hex(link.entry)),
+                                   json_text(mlibs::hash::hex(link.previous)), json_text(mlibs::hash::hex(link.hash)));
+                comma = true;
+            }
+            out += "]";
+        }
+        answer.data(out + "}");
+        return answer.result();
     }
     // `changes`, `undo`: the book of changes, by address; a participant's own last change taken back.
     if (request.op == "changes") return changes_request(request, answer);

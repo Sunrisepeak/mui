@@ -5,6 +5,7 @@ import std;
 import openas;
 import meng.agent;
 import meng.agent.control;
+import mlibs.hash;
 import mlibs.json;
 import mlibs.log.api;
 import mlibs.trace.api;
@@ -353,6 +354,64 @@ UTest cases{"agent.subject", [] {
         const auto kept = across.records[0].root()["data"]["facts"];
         expect(eq(kept.size(), std::size_t{3}) && kept[0]["by"]["name"].text() == "ada" && kept[0]["request"]["by"].integer() == 7 && kept[0]["at"]["change"].integer().has_value() &&
                kept[1]["outcome"].text() == "invalid-argument" && kept[1]["text"].text().value_or("").contains("needs `to`") && kept[2]["by"]["name"].text() == "ben");
+    };
+
+    "the book of facts is a hash chain: `chain` answers its head and links, and finds a line altered, removed or added"_test = [] {
+        Counter counter;
+        const auto file = std::filesystem::temp_directory_path() / "openmui-tests" / "agent-facts" / "chain.jsonl";
+        std::filesystem::remove(file);
+        const auto read_lines = [&] {
+            std::vector<std::string> lines;
+            std::ifstream in(file, std::ios::binary);
+            for (std::string line; std::getline(in, line);) lines.push_back(line);
+            return lines;
+        };
+        const auto write_lines = [&](const std::vector<std::string>& lines) {
+            std::ofstream out(file, std::ios::binary | std::ios::trunc);
+            for (const std::string& line : lines) out << line << '\n';
+        };
+        auto book = agent::Facts::kept_in(file);
+        agent::SubjectSession session({&counter}, {.actor = {openas::Kind::agent, "ada", {}}, .facts = book});
+        for (const int by : {1, 2, 3}) (void)ask(session, std::format(R"({{"op":"counter.add","by":{}}})", by));
+        const auto chained = ask(session, R"({"op":"chain","from":1})");
+        const auto data = chained.records[0].root()["data"];
+        expect(data["head"]["count"].integer() == 3 && data["links"].size() == 2u && data["links"][0]["index"].integer() == 1) << chained.records[0].root().dump();
+        expect(data["links"][1]["hash"].text() == data["head"]["hash"].text() && data["links"][1]["previous"].text() == data["links"][0]["hash"].text());
+        const auto intact = ask(session, R"({"op":"chain","verify":true})");
+        expect(eq(intact.exit_code(), std::int64_t{0}) && intact.records[0].root()["data"]["verified"].boolean() == true);
+        expect(read_lines()[0].contains(",\"link\":\"")) << "each line carries its link";
+        const auto lines = read_lines();
+        // One line altered: found at its place.
+        auto altered = lines;
+        altered[1].replace(altered[1].find("\"by\":2"), 6, "\"by\":9");
+        write_lines(altered);
+        const auto found = ask(session, R"({"op":"chain","verify":true})");
+        expect(eq(found.exit_code(), std::int64_t{1}) && found.records[0].root()["data"]["fault"].text() == "altered" && found.records[0].root()["data"]["index"].integer() == 1)
+            << found.records[0].root().dump();
+        // One removed, or the last cut off: found against the links and against the head the book holds.
+        write_lines({lines[0], lines[2]});
+        const auto removed = book->verify();
+        expect(!removed.has_value() && removed.error().index == 1u);
+        write_lines({lines[0], lines[1]});
+        const auto cut = book->verify();
+        expect(!cut.has_value() && cut.error().fault == mlibs::hash::Break::Fault::truncated);
+        // A line added by another hand, with its link made right, is more than the head the book holds.
+        write_lines(lines);
+        (void)ask(session, R"({"op":"counter.add","by":4})");
+        const auto four = read_lines();
+        write_lines({four[0], four[1], four[2]});
+        auto shorter = agent::Facts::kept_in(file);
+        write_lines(four);
+        const auto added = shorter->verify();
+        expect(!added.has_value() && added.error().fault == mlibs::hash::Break::Fault::extended);
+        expect(agent::verify_book(file, book->head()).has_value());
+        // A book written before chains: its lines linked as they are read, said as `unlinked`.
+        std::vector<std::string> old;
+        for (const std::string& line : four) old.push_back(line.substr(0, line.find(",\"link\":\"")) + "}");
+        write_lines(old);
+        auto upgraded = agent::Facts::kept_in(file);
+        const auto read_back = upgraded->verify();
+        expect(read_back.has_value() && read_back->unlinked == 4u && upgraded->head() == book->head()) << "the same entries, the same chain";
     };
 
     "a request takes a value from the answer before it: {\"$last\": pointer}, put in before it is decided (D-186)"_test = [] {

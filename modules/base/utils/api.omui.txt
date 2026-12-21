@@ -104,12 +104,15 @@ namespace mlibs::hash {
     friend bool operator==(const Head& left, const Head& right) noexcept;
   };
   [[nodiscard]] Digest link_hash(const Digest& previous, std::uint64_t index, const Digest& entry) noexcept;
+  [[nodiscard]] std::string hex(const Digest& digest);
+  [[nodiscard]] std::optional<Digest> digest_of_hex(std::string_view text) noexcept;
   struct Break {
     enum class Fault : std::uint8_t { altered, reordered, forged, truncated, extended, unmatched, };
     Fault fault = Fault::altered;
     std::uint64_t index = 0;
     [[nodiscard]] std::string text() const;
   };
+  [[nodiscard]] std::string_view fault_name(Break::Fault fault) noexcept;
   class Chain {
     const Link& append(std::string_view entry);
     const Link& append(std::span<const std::uint8_t> entry);

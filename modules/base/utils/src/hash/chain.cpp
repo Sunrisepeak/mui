@@ -27,6 +27,46 @@ Digest link_hash(const Digest& previous, std::uint64_t index, const Digest& entr
     return sha.digest();
 }
 
+std::string hex(const Digest& digest) {
+    constexpr std::string_view digits = "0123456789abcdef";
+    std::string out;
+    out.reserve(digest.size() * 2);
+    for (const std::uint8_t byte : digest) {
+        out += digits[byte >> 4];
+        out += digits[byte & 0x0fu];
+    }
+    return out;
+}
+
+std::optional<Digest> digest_of_hex(std::string_view text) noexcept {
+    if (text.size() != 64) return std::nullopt;
+    const auto value = [](char digit) -> int {
+        if (digit >= '0' && digit <= '9') return digit - '0';
+        if (digit >= 'a' && digit <= 'f') return digit - 'a' + 10;
+        if (digit >= 'A' && digit <= 'F') return digit - 'A' + 10;
+        return -1;
+    };
+    Digest out{};
+    for (std::size_t at = 0; at < out.size(); ++at) {
+        const int high = value(text[2 * at]), low = value(text[2 * at + 1]);
+        if (high < 0 || low < 0) return std::nullopt;
+        out[at] = static_cast<std::uint8_t>(high << 4 | low);
+    }
+    return out;
+}
+
+std::string_view fault_name(Break::Fault fault) noexcept {
+    switch (fault) {
+        case Break::Fault::altered: return "altered";
+        case Break::Fault::reordered: return "reordered";
+        case Break::Fault::forged: return "forged";
+        case Break::Fault::truncated: return "truncated";
+        case Break::Fault::extended: return "extended";
+        case Break::Fault::unmatched: return "unmatched";
+    }
+    return "altered";
+}
+
 std::string Break::text() const {
     switch (fault) {
         case Fault::altered:

@@ -2,6 +2,7 @@ module meng.agent;
 
 import std;
 import openas;
+import mlibs.hash;
 import mlibs.json;
 import mlibs.log.api;
 import mlibs.trace.api;
@@ -11,6 +12,31 @@ namespace meng::agent {
 namespace {
 std::string actor_text(const openas::Actor& actor) { return actor.name.empty() ? std::string(openas::name(actor.kind)) : std::format("{}:{}", openas::name(actor.kind), actor.name); }
 bool ended_well(const Fact& fact) { return fact.outcome == "done"; }
+
+// A line of a book in a file: the fact's JSON (the chain's entry), its link's hash written last inside it.
+constexpr std::string_view link_key = ",\"link\":\"";
+constexpr std::size_t link_size = link_key.size() + 64 + 2;  // the key, the hash, `"}`
+
+std::string linked(std::string_view entry, const mlibs::hash::Digest& hash) {
+    return std::format("{}{}{}\"}}", entry.substr(0, entry.size() - 1), link_key, mlibs::hash::hex(hash));
+}
+
+struct Line {
+    std::string entry;
+    std::optional<mlibs::hash::Digest> link;  // none: a line written before books had chains
+};
+Line split(std::string_view line) {
+    if (line.size() > link_size && line.ends_with("\"}") && line.substr(line.size() - link_size, link_key.size()) == link_key)
+        if (const auto hash = mlibs::hash::digest_of_hex(line.substr(line.size() - 66, 64)))
+            return {std::format("{}}}", line.substr(0, line.size() - link_size)), hash};
+    return {std::string(line), std::nullopt};
+}
+
+// Whether an entry is a fact a book keeps.
+bool fact_entry(const mlibs::json::Node& root) {
+    const auto number = root.is_object() ? root["fact"].integer() : std::nullopt;
+    return number && *number > 0;
+}
 }  // namespace
 
 std::string line_of(const Fact& fact) {
@@ -33,11 +59,13 @@ std::shared_ptr<Facts> Facts::kept_in(std::filesystem::path file, std::size_t ca
     book->file_ = std::move(file);
     std::ifstream in(book->file_, std::ios::binary);
     for (std::string line; std::getline(in, line);) {
-        auto parsed = mlibs::json::Document::parse(line, "fact");
-        if (!parsed || !parsed->root().is_object()) continue;
+        // The chain goes on over what the file holds: a line changed since it was written changes the head.
+        const Line read = split(line);
+        auto parsed = mlibs::json::Document::parse(read.entry, "fact");
+        if (!parsed || !fact_entry(parsed->root())) continue;
+        book->chain_.append(read.entry);
         const auto root = parsed->root();
         const auto number = root["fact"].integer();
-        if (!number || *number <= 0) continue;
         Fact fact{.id = static_cast<std::uint64_t>(*number),
                   .subject = root["subject"].text().value_or(""),
                   .operation = root["operation"].text().value_or(""),
@@ -66,10 +94,12 @@ std::uint64_t Facts::record(Fact fact) {
     mlibs::log::log(mlibs::log::Level::info, category, line_of(fact), std::source_location::current(), fact.id);
     // … and, while a trace is being taken, an instant in it with the same number.
     if (mlibs::trace::enabled()) mlibs::trace::fact(mlibs::trace::intern(fact.operation), id, "agent");
+    const std::string entry = json_of(fact);
+    const mlibs::hash::Link& link = chain_.append(entry);
     if (!file_.empty()) {
         std::error_code ignored;
         std::filesystem::create_directories(file_.parent_path(), ignored);
-        if (std::ofstream out(file_, std::ios::binary | std::ios::app); out) out << json_of(fact) << '\n';
+        if (std::ofstream out(file_, std::ios::binary | std::ios::app); out) out << linked(entry, link.hash) << '\n';
     }
     if (capacity_ == 0) return id;
     if (kept_.size() >= capacity_) kept_.pop_front();
@@ -78,6 +108,46 @@ std::uint64_t Facts::record(Fact fact) {
     while (at != kept_.begin() && std::prev(at)->id > id) --at;
     kept_.insert(at, std::move(fact));
     return id;
+}
+
+std::vector<mlibs::hash::Link> Facts::links(std::uint64_t from, std::size_t limit) const {
+    const auto all = chain_.links();
+    if (from >= all.size()) return {};
+    const auto some = all.subspan(static_cast<std::size_t>(from), std::min<std::size_t>(limit, all.size() - static_cast<std::size_t>(from)));
+    return {some.begin(), some.end()};
+}
+
+std::expected<Facts::Verified, mlibs::hash::Break> Facts::verify() const {
+    if (!file_.empty()) return verify_book(file_, head());
+    auto verified = mlibs::hash::verify(chain_.links(), head());
+    if (!verified) return std::unexpected(verified.error());
+    return Verified{.head = *verified, .unlinked = 0};
+}
+
+std::expected<Facts::Verified, mlibs::hash::Break> verify_book(const std::filesystem::path& file, std::optional<mlibs::hash::Head> head) {
+    using Fault = mlibs::hash::Break::Fault;
+    std::ifstream in(file, std::ios::binary);
+    Facts::Verified out;
+    std::vector<mlibs::hash::Digest> hashes;
+    for (std::string text; std::getline(in, text);) {
+        const Line line = split(text);
+        auto parsed = mlibs::json::Document::parse(line.entry, "fact");
+        if (!parsed || !fact_entry(parsed->root())) continue;
+        const std::uint64_t index = hashes.size();
+        const mlibs::hash::Digest made = mlibs::hash::link_hash(index ? hashes.back() : mlibs::hash::Digest{}, index, mlibs::hash::sha256(line.entry));
+        // A line not the one its link was made for: changed, moved, or one before it removed.
+        if (line.link && *line.link != made) return std::unexpected(mlibs::hash::Break{.fault = Fault::altered, .index = index});
+        if (!line.link) ++out.unlinked;
+        hashes.push_back(line.link.value_or(made));
+    }
+    out.head = {.count = hashes.size(), .hash = hashes.empty() ? mlibs::hash::Digest{} : hashes.back()};
+    if (head) {
+        // Against a head kept elsewhere: fewer, a chain rewritten up to it, or more.
+        if (out.head.count < head->count) return std::unexpected(mlibs::hash::Break{.fault = Fault::truncated, .index = out.head.count});
+        if (head->count > 0 && hashes[head->count - 1] != head->hash) return std::unexpected(mlibs::hash::Break{.fault = Fault::forged, .index = head->count - 1});
+        if (out.head.count > head->count) return std::unexpected(mlibs::hash::Break{.fault = Fault::extended, .index = head->count});
+    }
+    return out;
 }
 
 std::vector<Fact> Facts::read(const Asked& asked) const {

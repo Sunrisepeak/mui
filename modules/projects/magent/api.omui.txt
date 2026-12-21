@@ -14,6 +14,7 @@ export import :subject;
 export import meng.agent;
 export import meng.agent.control;
 export import mlibs.crypto;
+export import mlibs.hash;
 export import :catalog;
 namespace meng::agent::remote {
   struct Participant {
@@ -41,6 +42,14 @@ namespace meng::agent::remote {
   };
   [[nodiscard]] std::expected<Trust, std::string> read_trust(std::string_view json);
   [[nodiscard]] std::expected<mlibs::crypto::PublicKey, std::string> verify(const Fact& fact);
+  struct SignedHead {
+    mlibs::hash::Head head;
+    mlibs::crypto::PublicKey authority;
+    mlibs::crypto::Signature signature;
+    [[nodiscard]] std::string signed_text() const;
+    [[nodiscard]] std::string json() const;
+  };
+  [[nodiscard]] std::expected<SignedHead, std::string> read_head(std::string_view json);
   struct AuthorityOptions {
     mlibs::crypto::SigningKey identity = mlibs::crypto::SigningKey::generate();
     std::optional<mlibs::crypto::PublicKey> owner;
@@ -72,6 +81,7 @@ namespace meng::agent::remote {
     [[nodiscard]] Subject& subject() noexcept;
     [[nodiscard]] std::expected<Invited, std::string> invite(openas::Grant grant, std::optional<mlibs::crypto::PublicKey> to = std::nullopt);
     [[nodiscard]] Trust trust() const;
+    [[nodiscard]] SignedHead head() const;
     std::size_t poll();
     [[nodiscard]] std::size_t connected() const;
     void close();
@@ -92,6 +102,8 @@ namespace meng::agent::remote {
     void send(const Sealed& sealed, const Reply& reply);
     [[nodiscard]] const std::vector<std::uint8_t>& binding() const noexcept;
     [[nodiscard]] const openas::Actor& actor() const noexcept;
+    [[nodiscard]] std::expected<SignedHead, std::string> check(const std::optional<SignedHead>& kept = std::nullopt);
+    [[nodiscard]] const std::optional<SignedHead>& head() const noexcept;
     struct State;
     explicit RemoteSession(std::unique_ptr<State> state);
   };
@@ -535,7 +547,15 @@ namespace meng::agent {
     };
     [[nodiscard]] std::vector<Fact> read(const Asked& asked) const;
     [[nodiscard]] std::uint64_t last() const noexcept;
+    [[nodiscard]] mlibs::hash::Head head() const noexcept;
+    [[nodiscard]] std::vector<mlibs::hash::Link> links(std::uint64_t from, std::size_t limit = 1024) const;
+    struct Verified {
+      mlibs::hash::Head head;
+      std::uint64_t unlinked = 0;
+    };
+    [[nodiscard]] std::expected<Verified, mlibs::hash::Break> verify() const;
   };
+  [[nodiscard]] std::expected<Facts::Verified, mlibs::hash::Break> verify_book(const std::filesystem::path& file, std::optional<mlibs::hash::Head> head = std::nullopt);
 }
 == meng.agent:history
 namespace meng::agent {
@@ -734,6 +754,7 @@ namespace meng::agent {
     std::shared_ptr<meng::agent::control::Levels> levels;
     std::shared_ptr<std::string> last;
     bool command_line = false;
+    std::function<std::string(const mlibs::hash::Head& head)> sign_head;
   };
   struct Found {
     std::string kind, subject, name, text;

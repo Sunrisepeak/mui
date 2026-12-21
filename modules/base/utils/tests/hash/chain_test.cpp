@@ -129,4 +129,16 @@ static UTest chains{
                     std::println("  {}", found->text());
             expect(!hash::Chain::resume(shuffled).has_value()) << "a chain is not resumed from links out of order";
         };
+
+        "a digest as hex and back: 64 lower-case digits; another length or character is none"_test = [] {
+            const hash::Digest digest = hash::sha256("abc");
+            const std::string text = hash::hex(digest);
+            expect(text == hash::sha256_hex("abc")) << text;
+            expect(hash::digest_of_hex(text) == std::optional(digest));
+            std::string upper = text;
+            std::ranges::transform(upper, upper.begin(), [](char digit) { return static_cast<char>(std::toupper(static_cast<unsigned char>(digit))); });
+            expect(hash::digest_of_hex(upper) == std::optional(digest)) << "upper case reads too";
+            expect(!hash::digest_of_hex(text.substr(1)).has_value() && !hash::digest_of_hex(text.substr(0, 63) + "g").has_value());
+            expect(hash::fault_name(Fault::forged) == "forged" && hash::fault_name(Fault::unmatched) == "unmatched");
+        };
     }};

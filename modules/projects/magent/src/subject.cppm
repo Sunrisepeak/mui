@@ -58,6 +58,7 @@ export module meng.agent:subject;
 import std;
 import openas;
 import meng.agent.control;
+import mlibs.hash;
 import :approvals;
 import :changes;
 import :claims;
@@ -191,6 +192,9 @@ struct SessionOptions {
     // A person's command line: it runs what holds the terminal (a catalog's `terminal` operations); any other
     // session refuses those, saying the command to type.
     bool command_line = false;
+    // How the book's head is signed for this session (a remote authority's identity): a JSON object `chain` answers
+    // with the head. None: unsigned.
+    std::function<std::string(const mlibs::hash::Head& head)> sign_head;
 };
 
 // What `find` found: an operation (its example, or its `describe`), a task (its steps), or a term of a subject's

@@ -46,6 +46,8 @@ constexpr std::string_view session_tools[][3] = {
      R"({"type":"object","properties":{"q":{"type":"string"},"limit":{"type":"integer"}},"required":["q"]})"},
     {"log", "What was asked here, as facts: every change, and every request that failed and why",
      R"({"type":"object","properties":{"since":{"type":"integer"},"subject":{"type":"string"},"actor":{"type":"string"},"failed":{"type":"boolean"},"limit":{"type":"integer"}}})"},
+    {"chain", "The book of facts as a hash chain: its head (signed where an authority signs it), its links from a place, or whether the book is as its chain says",
+     R"({"type":"object","properties":{"verify":{"type":"boolean"},"from":{"type":"integer"},"limit":{"type":"integer"}}})"},
     {"changes", "What changed, by address, after a cursor: the same sequence for every reader, resumed from its cursor",
      R"({"type":"object","properties":{"since":{"type":"integer"},"subject":{"type":"string"},"at":{"type":"string"},"limit":{"type":"integer"}}})"},
     {"undo", "Take back your own last change, unless another changed the same place since", R"({"type":"object","properties":{}})"},
@@ -193,7 +195,7 @@ Answered answer_to(Session& session, std::string_view request, std::chrono::mill
 std::vector<std::string> named_in_order(Session& session, std::span<const std::string_view> arguments) {
     std::vector<std::string> out(arguments.begin(), arguments.end());
     const std::string_view op = arguments.front();
-    constexpr std::array own{"subjects", "help", "describe", "find", "log", "--request", "--help", "-h"};
+    constexpr std::array own{"subjects", "help", "describe", "find", "log", "chain", "--request", "--help", "-h"};
     if (arguments.size() == 1 || std::ranges::contains(own, op)) return out;
     const auto described = data_of(answer_to(session, std::format(R"({{"op":"describe","operation":{}}})", json_text(op))));
     if (!described || !described->root()["parameters"].is_array()) return {std::string(op)};
@@ -254,7 +256,7 @@ std::vector<std::string> named_in_order(Session& session, std::span<const std::s
 namespace {
 
 namespace cmd = mcpplibs::cmdline;
-constexpr std::array own_words{"subjects", "help", "describe", "find", "log"};
+constexpr std::array own_words{"subjects", "help", "describe", "find", "log", "chain"};
 // What any request may carry beside its operation's parameters: who asks, and a person's answer.
 constexpr std::array<std::string_view, 2> request_words{"actor", "answer"};
 

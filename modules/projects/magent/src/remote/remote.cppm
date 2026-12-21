@@ -16,6 +16,9 @@
 // it at its owner's safe point (`Authority::poll`) through the participant's session, and the facts it makes keep the
 // signature (`Fact::seal`), which `verify` checks from the book alone.
 //
+// The book of facts. It is a hash chain (`chain`); the authority signs its head, and a participant keeps the head it
+// last checked and checks the next against it (`RemoteSession::check`): a history the authority rewrote is found.
+//
 // The workspace's owner. The policy's owner is a key (the one that made the workspace; the authority's own by
 // default). The authority's own operations — `authority.invite`, `authority.revoke`, `authority.policy.set` — run for
 // the owner, for the authority's host, and for a participant whose grant names them; a revocation closes the revoked
@@ -31,6 +34,7 @@ import std;
 export import meng.agent;
 export import meng.agent.control;
 export import mlibs.crypto;
+export import mlibs.hash;
 export import :catalog;
 import mcpplibs.os;
 
@@ -76,6 +80,19 @@ struct Trust {
 // The key a fact's seal names, when its signature is that key's over the request the fact keeps; why not otherwise
 // (no seal, a request rewritten after it was signed, a signature that does not verify).
 [[nodiscard]] std::expected<mlibs::crypto::PublicKey, std::string> verify(const Fact& fact);
+
+// A head of the authority's book of facts (its hash chain: how many, the last link's hash), signed by the authority:
+// what a participant keeps, and checks when it comes back, so a history rewritten since is found.
+struct SignedHead {
+    mlibs::hash::Head head;
+    mlibs::crypto::PublicKey authority;
+    mlibs::crypto::Signature signature;
+    // What is signed: `facts-head@1`, the count and the hash, a line each.
+    [[nodiscard]] std::string signed_text() const;
+    // `{"count","hash","authority","signature"}`: what `chain` answers as `signed`, and what a participant keeps.
+    [[nodiscard]] std::string json() const;
+};
+[[nodiscard]] std::expected<SignedHead, std::string> read_head(std::string_view json);
 
 struct AuthorityOptions {
     // The authority's identity: what invitations are signed with and what a participant checks it is talking to.
@@ -129,6 +146,8 @@ public:
     [[nodiscard]] std::expected<Invited, std::string> invite(openas::Grant grant, std::optional<mlibs::crypto::PublicKey> to = std::nullopt);
     // What it has decided about keys now: what its host keeps.
     [[nodiscard]] Trust trust() const;
+    // Its book's head now, signed (on the owner's thread).
+    [[nodiscard]] SignedHead head() const;
     // What the participants asked, served at the owner's safe point through each one's session; the requests served.
     std::size_t poll();
     // Participants connected now.
@@ -176,6 +195,11 @@ public:
     [[nodiscard]] const std::vector<std::uint8_t>& binding() const noexcept;
     // The actor the authority admitted this identity as.
     [[nodiscard]] const openas::Actor& actor() const noexcept;
+    // The authority's head now, checked: signed by the authority, and — given one this participant kept — no shorter
+    // and following from it link by link. The head (kept as `head()`), or how the history differs from the one kept.
+    [[nodiscard]] std::expected<SignedHead, std::string> check(const std::optional<SignedHead>& kept = std::nullopt);
+    // The head last checked.
+    [[nodiscard]] const std::optional<SignedHead>& head() const noexcept;
 
     struct State;
     explicit RemoteSession(std::unique_ptr<State> state);

@@ -15,4 +15,4 @@ TypeScript is the one upper-level language of omui: code, config and data at onc
 
 ## Edits of builder calls (`:edit`)
 
-`builder_call_at`, `set_property`, `remove_property`, `insert_child` and `remove_call` find and edit the builder call at a line and column of a view's source, the rest of the text as it was (Live Design). A failure is an `EditError` on the error contract (`omui.ts.no-call`, `omui.ts.no-place` …).
+`builder_call_at`, `set_property`, `remove_property`, `insert_child` and `remove_call` find and edit the builder call at a line and column of a view's source, the rest of the text as it was (Live Design). The text is lexed, and its object of properties and list of children spliced, by mlibs.ts:source (D-389); what is omui's is the builder call found among its tokens. A failure is an `EditError` on the error contract (`omui.ts.no-call`, `omui.ts.no-place` …).

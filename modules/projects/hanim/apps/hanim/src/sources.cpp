@@ -5,6 +5,7 @@ import std;
 import mcpplibs.os;
 import mlibs.hash;
 import mlibs.json;
+import mlibs.ts;
 
 namespace hanim::studio {
 
@@ -295,9 +296,9 @@ std::optional<std::expected<meng::agent::Merged, std::string>> DocumentSources::
         const mlibs::json::ThreeWay merged = mlibs::json::merge(first->root(), second->root(), third->root());
         std::string text = mine->second;
         for (const mlibs::json::Edit& change : merged.edits) {
-            const auto edited = change.kind == mlibs::json::Edit::Kind::set      ? edit::set(text, change.pointer, change.value)
-                                : change.kind == mlibs::json::Edit::Kind::insert ? edit::insert(text, change.pointer, change.index, change.value)
-                                                                                 : edit::remove(text, change.pointer);
+            const auto edited = change.kind == mlibs::json::Edit::Kind::set      ? edit::assign(text, change.pointer, change.value)
+                                : change.kind == mlibs::json::Edit::Kind::insert ? mlibs::ts::source::insert(text, change.pointer, change.index, change.value)
+                                                                                 : mlibs::ts::source::remove(text, change.pointer);
             if (!edited) return std::unexpected(std::format("{}: {} at {}", file, edited.error(), change.pointer));
             text = std::move(*edited);
         }

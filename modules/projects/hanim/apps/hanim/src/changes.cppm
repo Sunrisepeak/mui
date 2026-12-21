@@ -30,6 +30,10 @@ struct JsonSubject {
     std::function<std::optional<std::string>(std::string_view text, std::string_view file)> refused;
 };
 
+// `value` (JSON text) at `pointer` in a document that has no null values, spliced by mlibs.ts:source: `null` takes a
+// member out (an absent one stays absent) and is refused for an element.
+[[nodiscard]] std::expected<std::string, std::string> assign(std::string_view text, std::string_view pointer, std::string_view value);
+
 // One of `<name>.set`, `.insert`, `.remove`, `.move` (the catalogs' shared form; see machine.ops.xdef.ts).
 void change(const JsonSubject& subject, std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer);
 

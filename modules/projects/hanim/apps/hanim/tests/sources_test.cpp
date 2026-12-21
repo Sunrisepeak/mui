@@ -103,12 +103,12 @@ static UTest cases{"hanim.studio.sources", [] {
         auto& sources = *made_sources;
         const std::string file = "bounce.animation.xdef.json";
         // Theirs changes the third object's fill wherever it is written: found by its pointer and spliced.
-        auto theirs_text = hanim::studio::edit::set(base, "/objects/2/fill", R"("#ff00ff")");
+        auto theirs_text = hanim::studio::edit::assign(base, "/objects/2/fill", R"("#ff00ff")");
         expect(fatal(theirs_text.has_value()));
         const auto merged = sources.merge({{file, base}}, {{file, ours}}, {{file, *theirs_text}});
         expect(fatal(merged.has_value() && merged->has_value()));
         expect((*merged)->conflicts.empty());
-        const auto expected = hanim::studio::edit::set(ours, "/objects/2/fill", R"("#ff00ff")");
+        const auto expected = hanim::studio::edit::assign(ours, "/objects/2/fill", R"("#ff00ff")");
         expect(fatal(expected.has_value()));
         expect(eq((*merged)->texts.at(file), *expected)) << "ours' text with theirs' change spliced in: byte for byte";
         // The ground's colour changed two ways: a conflict at its node, `document.set` to take theirs.

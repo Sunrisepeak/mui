@@ -10,6 +10,7 @@ import mlibs.rhi;
 import openas;
 import meng.agent;
 import mlibs.json;
+import mlibs.ts;
 import mlibs.hash;
 import mlibs.trace;
 import mcpplibs.os;
@@ -945,14 +946,14 @@ void Documents::change(std::string_view operation, const agent::Request& request
         std::expected<std::string, std::string> read_text = text_now ? std::expected<std::string, std::string>(*text_now) : read_file(*path);
         if (!read_text) return missing(std::format("cannot read {}: {}", file, read_text.error()));
         const std::string& text = *read_text;
-        const std::string before = std::string(edit::value_at(text, pointer).value_or("null"));
+        const std::string before = std::string(mlibs::ts::source::value_at(text, pointer).value_or("null"));
         std::expected<std::string, std::string> changed = std::unexpected(std::string());
         std::string said;
         if (op == "document.set") {
             const auto value = asked["value"];
             if (!value) return wrong("`document.set` needs `value` (null: an optional member taken out)");
             const std::string written = term_source ? agent::json_text(*term_source) : document_text(value);
-            changed = edit::set(text, pointer, written);
+            changed = edit::assign(text, pointer, written);
             said = std::format(R"({{"file":{},"pointer":{},"before":{},"value":{}}})", agent::json_text(file), agent::json_text(pointer), before, written);
         } else if (op == "document.insert") {
             const auto value = asked["value"];
@@ -970,15 +971,15 @@ void Documents::change(std::string_view operation, const agent::Request& request
                     return false;
                 };
                 for (int counter = 2; taken(id); ++counter) id = std::format("{}-{}", wanted, counter);
-                if (id != wanted) inserted = edit::set(inserted, "/id", agent::json_text(id)).value_or(inserted);
+                if (id != wanted) inserted = mlibs::ts::source::set(inserted, "/id", agent::json_text(id)).value_or(inserted);
             }
-            const auto array = edit::value_at(text, pointer);
+            const auto array = mlibs::ts::source::value_at(text, pointer);
             const std::size_t length = array ? mlibs::json::Document::parse(*array, "array").transform([](const mlibs::json::Document& one) { return one.root().size(); }).value_or(0) : 0;
             const auto index = static_cast<std::size_t>(std::clamp<std::int64_t>(asked["index"].integer().value_or(static_cast<std::int64_t>(length)), 0, static_cast<std::int64_t>(length)));
-            changed = edit::insert(text, pointer, index, inserted);
+            changed = mlibs::ts::source::insert(text, pointer, index, inserted);
             said = std::format(R"({{"file":{},"pointer":{},"value":{}}})", agent::json_text(file), agent::json_text(std::format("{}/{}", pointer, index)), inserted);
         } else if (op == "document.remove") {
-            changed = edit::remove(text, pointer);
+            changed = mlibs::ts::source::remove(text, pointer);
             said = std::format(R"({{"file":{},"pointer":{},"before":{}}})", agent::json_text(file), agent::json_text(pointer), before);
         } else if (op == "document.move") {
             std::string to = asked["to"].text().value_or("");
@@ -994,7 +995,7 @@ void Documents::change(std::string_view operation, const agent::Request& request
             if (to.empty()) return wrong("`document.move` names where it goes: `into` (a node) or `to` (an array's pointer)");
             const auto index = asked["index"].integer();
             if (!index || *index < 0) return wrong("`document.move` needs `index`, 0 or more");
-            changed = edit::move(text, pointer, to, static_cast<std::size_t>(*index));
+            changed = mlibs::ts::source::move(text, pointer, to, static_cast<std::size_t>(*index));
             said = std::format(R"({{"file":{},"from":{},"to":{},"index":{}}})", agent::json_text(file), agent::json_text(pointer), agent::json_text(to), *index);
         }
         if (!changed) return wrong(changed.error());

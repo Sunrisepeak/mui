@@ -28,7 +28,6 @@ export import mrender.raster;
 export import meng.agent.control;
 export import meng.agent;
 export import :catalog;
-export import :edit;
 export import :changes;
 export import :sources;
 import mlibs.rhi;

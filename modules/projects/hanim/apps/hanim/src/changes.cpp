@@ -4,6 +4,7 @@ module hanim.studio;
 import std;
 import openas;
 import mcpplibs.os;
+import mlibs.ts;
 
 namespace hanim::studio::edit {
 
@@ -41,6 +42,16 @@ Address split(std::string_view address) {
 }
 
 }  // namespace
+
+std::expected<std::string, std::string> assign(std::string_view text, std::string_view pointer, std::string_view value) {
+    namespace source = mlibs::ts::source;
+    if (value != "null" || pointer.empty()) return source::set(text, pointer, value);
+    const auto parent = source::value_at(text, pointer.substr(0, pointer.rfind('/')));
+    if (!parent || (!parent->starts_with('{') && !parent->starts_with('['))) return std::unexpected(std::format("`{}` leads nowhere", pointer));
+    if (parent->starts_with('[')) return std::unexpected(std::format("`{}` is an element: take it out with remove, not null", pointer));
+    if (!source::value_at(text, pointer)) return std::string(text);  // absent, and to be absent
+    return source::remove(text, pointer);
+}
 
 void change(const JsonSubject& subject, std::string_view operation, const agent::Request& request, agent::Answer& answer) {
     const auto refuse = [&](std::string_view text) { answer.fail(openas::error_code::invalid_argument, text); };
@@ -87,12 +98,12 @@ void change(const JsonSubject& subject, std::string_view operation, const agent:
     const std::string text(std::move(*read_text));
     // A list made when the first item goes in.
     std::string current = text;
-    if (verb == "insert" && !edit::value_at(current, pointer)) {
-        auto made = edit::set(current, pointer, "[]");
+    if (verb == "insert" && !mlibs::ts::source::value_at(current, pointer)) {
+        auto made = assign(current, pointer, "[]");
         if (!made) return refuse(made.error());
         current = std::move(*made);
     }
-    const std::string before = std::string(value_at(current, pointer).value_or("null"));
+    const std::string before = std::string(mlibs::ts::source::value_at(current, pointer).value_or("null"));
     std::expected<std::string, std::string> changed = std::unexpected(std::string());
     std::string said;
     if (verb == "set") {
@@ -109,12 +120,12 @@ void change(const JsonSubject& subject, std::string_view operation, const agent:
             if (replaced().size() > 4096) replaced().clear();
             replaced()[key] = before;
         }
-        changed = edit::set(current, pointer, written);
+        changed = assign(current, pointer, written);
         said = std::format(R"({{"file":{},"pointer":{},"before":{},"value":{}}})", agent::json_text(file), agent::json_text(pointer), before, value.dump());
     } else if (verb == "insert") {
         const auto value = request["value"];
         if (!value) return refuse(std::format("`{}` needs `value`", operation));
-        const auto array = edit::value_at(current, pointer);
+        const auto array = mlibs::ts::source::value_at(current, pointer);
         const std::size_t length =
             array ? mlibs::json::Document::parse(*array, "array").transform([](const mlibs::json::Document& one) { return one.root().size(); }).value_or(0) : 0;
         const auto index = static_cast<std::size_t>(std::clamp<std::int64_t>(request["index"].integer().value_or(static_cast<std::int64_t>(length)), 0, static_cast<std::int64_t>(length)));
@@ -126,7 +137,7 @@ void change(const JsonSubject& subject, std::string_view operation, const agent:
             if (kept != replaced().end())
                 if (auto old = mlibs::json::Document::parse(kept->second, "kept"); old && old->root().dump() == written) written = kept->second;
         }
-        changed = edit::insert(current, pointer, index, written);
+        changed = mlibs::ts::source::insert(current, pointer, index, written);
         said = std::format(R"({{"file":{},"pointer":{},"value":{}}})", agent::json_text(file), agent::json_text(std::format("{}/{}", pointer, index)), value.dump());
     } else if (verb == "remove") {
         {
@@ -134,7 +145,7 @@ void change(const JsonSubject& subject, std::string_view operation, const agent:
             if (replaced().size() > 4096) replaced().clear();
             replaced()[std::format("{}#{}", mcpplibs::os::fs::generic_utf8(path), pointer)] = before;
         }
-        changed = edit::remove(current, pointer);
+        changed = mlibs::ts::source::remove(current, pointer);
         said = std::format(R"({{"file":{},"pointer":{},"before":{}}})", agent::json_text(file), agent::json_text(pointer), before);
     } else if (verb == "move") {
         std::string to = request["to"].text().value_or("");
@@ -149,7 +160,7 @@ void change(const JsonSubject& subject, std::string_view operation, const agent:
         if (to.empty()) return refuse(std::format("`{}` names where it goes: `into` (a node) or `to` (an array's pointer)", operation));
         const auto index = request["index"].integer();
         if (!index || *index < 0) return refuse(std::format("`{}` needs `index`, 0 or more", operation));
-        changed = edit::move(current, pointer, to, static_cast<std::size_t>(*index));
+        changed = mlibs::ts::source::move(current, pointer, to, static_cast<std::size_t>(*index));
         said = std::format(R"({{"file":{},"from":{},"to":{},"index":{}}})", agent::json_text(file), agent::json_text(pointer), agent::json_text(to), *index);
     } else {
         return answer.fail(openas::error_code::not_found, std::format("`{}` is not one of the {}'s changes (set, insert, remove, move)", operation, subject.name));

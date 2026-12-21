@@ -163,23 +163,14 @@ static UTest cases{"studio.design", [] {
         expect(read_text(file) == "{}");
     };
 
-    "an edit is spliced where it is, and its inverse gives the text back byte for byte"_test = [] {
-        const auto replaced = edit::set(document, "/objects/1/fill", R"("#3366ff")");
-        expect(replaced.has_value() && replaced->contains(R"("fill": "#3366ff")")) << (replaced ? *replaced : replaced.error());
-        expect(edit::set(*replaced, "/objects/1/fill", R"("#ffffff")") == std::string(document)) << "set back";
-        const auto added = edit::set(document, "/objects/0/fill", R"("#000000")");
+    "a document has no null values: null takes a member out, keeps an absent one absent, and is refused for an element"_test = [] {
+        // The splicing itself is mlibs.ts:source's (source_test); this is hanim's rule over it.
+        const auto added = edit::assign(document, "/objects/0/fill", R"("#000000")");
         expect(added.has_value() && added->contains(R"({ "id": "a", "at": [1, 2], "fill": "#000000" })")) << (added ? *added : added.error());
-        expect(edit::set(*added, "/objects/0/fill", "null") == std::string(document)) << "a member added, then taken out";
-        expect(edit::set(document, "/objects/0/ease", "null") == std::string(document)) << "absent, and to be absent";
-        const auto inserted = edit::insert(document, "/objects", 1, R"({ "id": "c" })");
-        expect(inserted.has_value() && inserted->find(R"("id": "c")") < inserted->find(R"("id": "b")")) << (inserted ? *inserted : inserted.error());
-        expect(edit::remove(*inserted, "/objects/1") == std::string(document)) << "inserted, then removed";
-        const auto first = edit::insert(document, "/program/items", 0, R"({ "do": "wait" })");
-        expect(first.has_value() && first->contains(R"("items": [{ "do": "wait" }])")) << (first ? *first : first.error());
-        const auto moved = edit::move(document, "/objects/1", "/objects", 0);
-        expect(moved.has_value() && moved->find(R"("id": "b")") < moved->find(R"("id": "a")")) << (moved ? *moved : moved.error());
-        expect(edit::move(*moved, "/objects/1", "/objects", 0) == std::string(document)) << "moved back";
-        expect(!edit::set(document, "/objects/5/fill", "1").has_value() && !edit::remove(document, "/nowhere").has_value());
+        expect(edit::assign(*added, "/objects/0/fill", "null") == std::string(document)) << "a member added, then taken out";
+        expect(edit::assign(document, "/objects/0/ease", "null") == std::string(document)) << "absent, and to be absent";
+        expect(!edit::assign(document, "/objects/1", "null").has_value()) << "an element is taken out with remove";
+        expect(!edit::assign(document, "/objects/5/fill", "1").has_value() && !edit::assign(document, "/nowhere/x", "null").has_value());
     };
 
     "the same write by a node and by a file and its pointer: the same text, the rest byte for byte"_test = [] {

@@ -82,7 +82,7 @@ Every layer and the four first-tier platforms together, each project under its o
 
 | Task | State | Evidence and result |
 |---|---|---|
-| WO1 sources and write-back (`mlibs.ts:source`) | step 1 of 2 | `mlibs.ts:source`: where each value of a JSON text or a data module is written (through the define call and a `const` named once), literal or computed (a call, a name, a spread); set, insert, remove, move spliced, the rest byte for byte, layout as the neighbours'; a computed value refused with its place and the two ways out (source_test 5, mlibs.ts 21). Step 2: hanim.studio:edit and omui.lang.ts:edit converge on it |
+| WO1 sources and write-back (`mlibs.ts:source`) | done | `mlibs.ts:source` (f5af59b41): where each value of a JSON text or a data module is written (through the define call and a `const` named once), literal or computed; set, insert, remove, move spliced, the rest byte for byte, the neighbours' layout kept; a computed value refused with its place and the two ways out (source_test 5). Converged: hanim.studio:edit is gone (hanim keeps its no-null rule, `edit::assign`); omui.lang.ts:edit finds builder calls over its tokens and splices through it; owner row `source-write-back`. hanim.studio 167, omui.lang.ts 15 |
 | WO2–WO16 | not started | the plan's §12.1 table and §12.3 slices: WO2, WO6, WO7 in slice 7; WO3–WO5, WO8 in slice 8; WO9–WO16 in slice 9 (new); H's slice 9 becomes 10 |
 
 ## Node records

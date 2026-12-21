@@ -239,6 +239,22 @@
         "path": "modules/ui/core/src/sign.cpp",
         "text": "auto signature = ed25519_sign(message, key);"
       }
+    },
+    {
+      "name": "source-write-back",
+      "owner": "mlibs.ts",
+      "use": "mlibs::ts::source::place, set, insert, remove, move; with_member, with_item, without_item by a container's token",
+      "paths": [
+        "mlibs:modules/base/ts/src/source.cppm",
+        "mlibs:modules/base/ts/src/source.cpp",
+        "mlibs:modules/base/ts/tests/source_test.cpp"
+      ],
+      "pattern": "std::expected<std::string,\\s*std::string>\\s+(set|insert|remove|move)\\s*\\(\\s*std::string_view\\s+\\w+,\\s*std::string_view\\s+\\w*pointer",
+      "sample": {
+        "path": "modules/ui/core/src/e.cpp",
+        "text": "std::expected<std::string, std::string> set(std::string_view text, std::string_view pointer, std::string_view value) {"
+      },
+      "pattern_doc": "A function that changes a document's text at a JSON pointer: where a value is written and how it changes are mlibs.ts:source's (D-389); a rule over it (hanim's documents have no null values) calls it."
     }
   ]
 }

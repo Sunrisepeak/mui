@@ -525,6 +525,7 @@ std::expected<std::optional<Message>, std::string>
 Socket::receive(std::chrono::milliseconds patience) {
     auto& shared = *shared_;
     const auto deadline = Clock::now() + patience;
+    bool read_once = false;  // what has arrived is read even at no patience left
     for (;;) {
         {
             const std::scoped_lock hold(shared.lock);
@@ -537,10 +538,11 @@ Socket::receive(std::chrono::milliseconds patience) {
                 return std::unexpected(watched.error());
             }
         }
-        const auto left =
-            std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now());
-        if (left.count() <= 0)
+        const auto left = std::max(std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now()),
+                                   std::chrono::milliseconds(0));
+        if (left.count() <= 0 && read_once)
             return std::optional<Message>{};
+        read_once = true;
         auto chunk = shared.stream->read_for(shared.step(left));
         if (!chunk) {
             const std::scoped_lock hold(shared.lock);

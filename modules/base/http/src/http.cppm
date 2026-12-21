@@ -269,7 +269,8 @@ public:
 
     // The next message within `patience`; nothing when none came in time or the WebSocket closed
     // (`closed()` then); an error when the connection failed, the peer broke the protocol, went
-    // silent or stopped reading (SocketLimits).
+    // silent or stopped reading (SocketLimits). A patience of 0 reads what has already arrived
+    // without waiting.
     [[nodiscard]] std::expected<std::optional<Message>, std::string>
     receive(std::chrono::milliseconds patience);
     // Queued for the socket's writer, which writes in order; refused when it would put more than

@@ -241,6 +241,8 @@ struct Connection {
     std::vector<std::uint8_t> binding;
     std::mutex mutex;
     std::deque<std::string> asked, answered;
+    std::size_t pushing = 0;               // changes pushed and not yet acknowledged by the participant
+    std::optional<double> round_trip;      // milliseconds, as the last ping measured it
     bool closed = false;
     std::string revoked;                   // why it was revoked: its thread closes it, saying so
     // On the owner's thread: the last request number taken, the session and its layer.
@@ -249,6 +251,10 @@ struct Connection {
     std::shared_ptr<const control::Session> layer;
     // The owner's own operations, answered as the host's are: by ownership, not by the policy they set.
     std::unique_ptr<SubjectSession> owned;
+    // What it subscribed to: the changes after `cursor`, of a subject and under an address if it said.
+    bool subscribed = false;
+    std::uint64_t cursor = 0;
+    std::string of, under;
 };
 
 class AuthoritySubject final : public Subject {
@@ -416,8 +422,23 @@ struct Authority::State {
             connections.push_back(connection);
         }
         remote_log.info("{} joined", actor);
+        // A ping a second: the link's round trip, measured here and told to the participant with the next ping.
+        std::uint64_t pings = 0;
+        auto pinged = std::chrono::steady_clock::now() - 1s;
         while (true) {
-            // What the owner answered, sealed and sent in order; a revocation said and the connection closed.
+            if (const auto now = std::chrono::steady_clock::now(); now - pinged >= 1s) {
+                std::optional<double> trip;
+                {
+                    std::scoped_lock lock(connection->mutex);
+                    trip = connection->round_trip;
+                }
+                const std::string ping = std::format(R"({{"kind":"ping","n":{},"rtt":{}}})", ++pings, trip ? std::format("{:.3f}", *trip) : std::string("null"));
+                auto sealed_ping = transport->seal(bytes_of(ping));
+                if (!sealed_ping || !socket.send(text_of(*sealed_ping), true)) break;
+                pinged = now;
+            }
+            // What the owner answered and the changes pushed, sealed and sent in order; a revocation said and the
+            // connection closed.
             {
                 std::unique_lock lock(connection->mutex);
                 while (!connection->answered.empty()) {
@@ -425,12 +446,12 @@ struct Authority::State {
                     connection->answered.pop_front();
                     lock.unlock();
                     auto answer = transport->seal(bytes_of(record));
-                    if (!answer || !socket.send(text_of(*answer), true)) {
-                        lock.lock();
+                    const bool sent = answer && socket.send(text_of(*answer), true);
+                    lock.lock();
+                    if (!sent) {
                         connection->closed = true;
                         break;
                     }
-                    lock.lock();
                 }
                 if (!connection->revoked.empty()) {
                     const std::string why = connection->revoked;
@@ -453,8 +474,20 @@ struct Authority::State {
                 (void)socket.close(1008, "a message was not authentic");
                 break;
             }
+            const std::string_view message = text_of(*opened);
             std::scoped_lock lock(connection->mutex);
-            connection->asked.emplace_back(text_of(*opened));
+            // A push taken: the next may go (one in flight a link: a slow one gets fewer, later pushes).
+            if (message.starts_with(R"({"ack":)")) {
+                connection->pushing = 0;
+                continue;
+            }
+            // The answer to the last ping: its round trip, here and now.
+            if (message.starts_with(R"({"pong":)")) {
+                if (auto pong = mlibs::json::Document::parse(message, "pong"); pong && pong->root()["pong"].integer() == static_cast<std::int64_t>(pings))
+                    connection->round_trip = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - pinged).count();
+                continue;
+            }
+            connection->asked.emplace_back(message);
         }
         {
             std::scoped_lock lock(connection->mutex);
@@ -498,7 +531,22 @@ struct Authority::State {
         const std::string seal = std::format(R"({{"by":{},"seq":{},"binding":{},"digest":{},"signature":{}}})", json_text(connection.identity.hex()), *seq,
                                              json_text(crypto::to_hex(connection.binding)), json_text(crypto::to_hex(digest)), json_text(signature->hex()));
         const auto op = mlibs::json::Document::parse(line, "request").transform([](const mlibs::json::Document& asked) { return asked.root()["op"].text().value_or(""); });
-        SubjectSession* through = connection.session.get();
+        // `subscribe`: the changes after a cursor pushed as they are published (none: from now on), of a subject and
+        // under an address if it says; `unsubscribe` ends that. Answered here: the authority's, not a subject's.
+        if (op && (*op == "subscribe" || *op == "unsubscribe")) {
+            const auto asked = mlibs::json::Document::parse(line, "request");
+            Answer answer(reply, asked->root()["re"].dump());
+            connection.subscribed = *op == "subscribe";
+            if (connection.subscribed) {
+                const auto since = asked->root()["since"].integer();
+                connection.cursor = since && *since >= 0 ? static_cast<std::uint64_t>(*since) : options.changes->last();
+                connection.of = asked->root()["subject"].text().value_or("");
+                connection.under = asked->root()["at"].text().value_or("");
+            }
+            answer.data(std::format(R"({{"subscribed":{},"cursor":{},"last":{}}})", connection.subscribed, connection.cursor, options.changes->last()));
+            return answer.result();
+        }
+        SubjectSession* through = &session_of(connection);
         if (connection.identity == owner && op && std::ranges::contains(owners_operations, *op)) {
             if (!connection.owned)
                 connection.owned = std::make_unique<SubjectSession>(std::vector<Subject*>{subject.get()},
@@ -508,6 +556,81 @@ struct Authority::State {
         serving = &connection;
         through->request(line, seal, reply);
         serving = nullptr;
+    }
+
+    // A participant's session, made when it first asks.
+    SubjectSession& session_of(Connection& connection) {
+        if (!connection.session) {
+            connection.layer = options.access ? options.access->open_session(connection.participant.restrictions) : nullptr;
+            connection.session = std::make_unique<SubjectSession>(subjects, SessionOptions{.carried = {},
+                                                                                           .access = options.access,
+                                                                                           .session = connection.layer,
+                                                                                           .actor = connection.participant.actor,
+                                                                                           .facts = options.facts,
+                                                                                           .changes = options.changes,
+                                                                                           .claims = options.claims,
+                                                                                           .clock = options.clock,
+                                                                                           .wake = {},
+                                                                                           .approvals = options.approvals,
+                                                                                           .levels = options.levels,
+                                                                                           .last = {},
+                                                                                           .command_line = false,
+                                                                                           .sign_head = [this](const mlibs::hash::Head& head) { return signed_head(head).json(); }});
+        }
+        return *connection.session;
+    }
+
+    // The changes a subscribed participant has not had, read through its own session (so its places bound them as
+    // its `changes` would) and pushed. Only when the participant took the last push: a slow link, or a participant
+    // that does not read, gets fewer, later pushes, each property set more than once in one of them as its last value
+    // (`coalesced` says how many were folded). Answers are never held back or folded.
+    void push(Connection& connection) {
+        {
+            std::scoped_lock lock(connection.mutex);
+            if (connection.pushing > 0 || connection.closed || !connection.revoked.empty()) return;
+        }
+        if (options.changes->last() <= connection.cursor) return;
+        std::string line = std::format(R"({{"op":"changes","since":{},"limit":500)", connection.cursor);
+        if (!connection.of.empty()) line += std::format(R"(,"subject":{})", json_text(connection.of));
+        if (!connection.under.empty()) line += std::format(R"(,"at":{})", json_text(connection.under));
+        std::vector<std::string> records;
+        session_of(connection).request(line + "}", [&](std::string_view record) { records.emplace_back(record); });
+        std::optional<mlibs::json::Document> data;
+        for (const std::string& record : records)
+            if (auto parsed = mlibs::json::Document::parse(record, "record"); parsed && parsed->root()["kind"].text() == "data") {
+                data = mlibs::json::Document::parse(parsed->root()["data"].dump(), "changes").value_or(mlibs::json::Document::parse("{}", "changes").value());
+                break;
+            }
+        if (!data) return;
+        const auto root = data->root();
+        const bool lost = root["lost"].boolean().value_or(false);
+        const auto cursor = static_cast<std::uint64_t>(root["cursor"].integer().value_or(static_cast<std::int64_t>(connection.cursor)));
+        const auto changes = root["changes"].items();
+        connection.cursor = lost ? options.changes->last() : cursor;
+        if (changes.empty() && !lost) return;
+        // A property set again later in this push: its last value alone.
+        std::map<std::string, std::size_t, std::less<>> last_set;
+        for (std::size_t index = 0; index < changes.size(); ++index)
+            if (changes[index]["kind"].text() == "set")
+                last_set[std::format("{}\x1f{}\x1f{}", changes[index]["subject"].text().value_or(""), changes[index]["address"].text().value_or(""),
+                                     changes[index]["property"].text().value_or(""))] = index;
+        std::string out = R"({"kind":"changes","changes":[)";
+        std::size_t kept = 0, folded = 0;
+        for (std::size_t index = 0; index < changes.size(); ++index) {
+            if (changes[index]["kind"].text() == "set") {
+                const auto found = last_set.find(std::format("{}\x1f{}\x1f{}", changes[index]["subject"].text().value_or(""), changes[index]["address"].text().value_or(""),
+                                                             changes[index]["property"].text().value_or("")));
+                if (found->second != index) {
+                    ++folded;
+                    continue;
+                }
+            }
+            out += (kept++ ? "," : "") + changes[index].dump();
+        }
+        out += std::format(R"(],"cursor":{},"lost":{},"coalesced":{}}})", connection.cursor, lost, folded);
+        std::scoped_lock lock(connection.mutex);
+        connection.answered.push_back(std::move(out));
+        ++connection.pushing;
     }
 
     // The keys or the invitation revoked: refused from now on, the sessions they admitted closed, their grants taken back.
@@ -582,9 +705,10 @@ void AuthoritySubject::operate(std::string_view operation, const Request& reques
             for (const auto& connection : state_.connections) {
                 std::scoped_lock inner(connection->mutex);
                 if (connection->closed) continue;
-                participants += std::format(R"({}{{"actor":{},"key":{}{}}})", participants.size() > 1 ? "," : "", json_text(openas::format(connection->participant.actor)),
+                participants += std::format(R"({}{{"actor":{},"key":{}{},"rtt":{}}})", participants.size() > 1 ? "," : "", json_text(openas::format(connection->participant.actor)),
                                             json_text(connection->identity.hex()),
-                                            connection->invitation.empty() ? std::string() : std::format(R"(,"invitation":{})", json_text(connection->invitation)));
+                                            connection->invitation.empty() ? std::string() : std::format(R"(,"invitation":{})", json_text(connection->invitation)),
+                                            connection->round_trip ? std::format("{:.3f}", *connection->round_trip) : std::string("null"));
             }
         }
         participants += "]";
@@ -735,27 +859,6 @@ std::size_t Authority::poll() {
             if (!connection->revoked.empty()) continue;
             asked.swap(connection->asked);
         }
-        if (asked.empty()) continue;
-        if (!connection->session) {
-            const AuthorityOptions& options = state_->options;
-            connection->layer = options.access ? options.access->open_session(connection->participant.restrictions) : nullptr;
-            connection->session = std::make_unique<SubjectSession>(state_->subjects, SessionOptions{.carried = {},
-                                                                                                   .access = options.access,
-                                                                                                   .session = connection->layer,
-                                                                                                   .actor = connection->participant.actor,
-                                                                                                   .facts = options.facts,
-                                                                                                   .changes = options.changes,
-                                                                                                   .claims = options.claims,
-                                                                                                   .clock = options.clock,
-                                                                                                   .wake = {},
-                                                                                                   .approvals = options.approvals,
-                                                                                                   .levels = options.levels,
-                                                                                                   .last = {},
-                                                                                                   .command_line = false,
-                                                                                                   .sign_head = [state = state_.get()](const mlibs::hash::Head& head) {
-                                                                                                       return state->signed_head(head).json();
-                                                                                                   }});
-        }
         for (const std::string& message : asked) {
             std::vector<std::string> records;
             state_->serve_request(*connection, message, [&](std::string_view record) { records.emplace_back(record); });
@@ -764,6 +867,9 @@ std::size_t Authority::poll() {
             for (std::string& record : records) connection->answered.push_back(std::move(record));
         }
     }
+    // What the requests changed, pushed to those subscribed (after the answers, which go first).
+    for (const auto& connection : connections)
+        if (connection->subscribed) state_->push(*connection);
     for (Subject* subject : state_->subjects) subject->poll();
     return served;
 }
@@ -790,9 +896,52 @@ struct RemoteSession::State {
     openas::Actor actor{openas::Kind::agent, {}, {}};
     crypto::PublicKey authority;
     std::optional<SignedHead> head;  // the last checked
+    std::deque<Pushed> pushed;       // pushes read while a request waited, for the next `poll`
+    std::uint64_t cursor = 0;
+    std::optional<double> round_trip;
     std::uint64_t seq = 0;
     std::string ended;  // why the authority ended the session, once it has
     std::chrono::milliseconds wait{5000};
+
+    // A record the authority sent on its own: a ping answered, a push kept, an end said. False: an answer's record.
+    bool took(std::string_view record) {
+        if (record.starts_with(R"({"kind":"ping")")) {
+            auto ping = mlibs::json::Document::parse(record, "ping");
+            if (!ping) return true;
+            if (const auto trip = ping->root()["rtt"].number()) round_trip = *trip;
+            const std::string pong = std::format(R"({{"pong":{}}})", ping->root()["n"].integer().value_or(0));
+            if (auto sealed = transport->seal(bytes_of(pong))) (void)socket->send(text_of(*sealed), true);
+            return true;
+        }
+        if (record.starts_with(R"({"kind":"changes")")) {
+            auto parsed = mlibs::json::Document::parse(record, "changes");
+            if (!parsed) return true;
+            const auto root = parsed->root();
+            Pushed one{.changes = {}, .cursor = static_cast<std::uint64_t>(root["cursor"].integer().value_or(0)), .lost = root["lost"].boolean().value_or(false),
+                       .coalesced = static_cast<std::size_t>(root["coalesced"].integer().value_or(0))};
+            for (const auto& change : root["changes"].items()) one.changes.push_back(change.dump());
+            const std::string ack = std::format(R"({{"ack":{}}})", one.cursor);
+            if (auto sealed = transport->seal(bytes_of(ack))) (void)socket->send(text_of(*sealed), true);
+            pushed.push_back(std::move(one));
+            return true;
+        }
+        if (record.starts_with(R"({"kind":"closed")")) {
+            auto said = mlibs::json::Document::parse(record, "closed");
+            ended = said ? said->root()["text"].text().value_or("the authority ended the session") : std::string("the authority ended the session");
+            return true;
+        }
+        return false;
+    }
+    // What arrived and waits, read without waiting.
+    void drain() {
+        while (socket && transport && ended.empty()) {
+            auto got = socket->receive(std::chrono::milliseconds(0));
+            if (!got || !*got) break;
+            auto opened = transport->open(bytes_of((*got)->data));
+            if (!opened) break;
+            (void)took(text_of(*opened));
+        }
+    }
 };
 
 namespace {
@@ -898,17 +1047,9 @@ void RemoteSession::send(const Sealed& sealed, const Reply& reply) {
         reply(R"({"kind":"result","exitCode":1})");
     };
     if (!state_->socket || !state_->transport) return fail("unavailable", "the session with the authority is closed");
-    // What the authority said while nothing was asked: a session it ended (a revocation) is refused as it said.
-    while (state_->ended.empty()) {
-        auto got = state_->socket->receive(std::chrono::milliseconds(0));
-        if (!got || !*got) break;
-        auto opened = state_->transport->open(bytes_of((*got)->data));
-        if (!opened) break;
-        if (const std::string_view record = text_of(*opened); record.starts_with(R"({"kind":"closed")")) {
-            auto said = mlibs::json::Document::parse(record, "closed");
-            state_->ended = said ? said->root()["text"].text().value_or("the authority ended the session") : std::string("the authority ended the session");
-        }
-    }
+    // What the authority said while nothing was asked: pings answered, pushes kept, a session it ended (a
+    // revocation) refused as it said.
+    state_->drain();
     if (!state_->ended.empty()) return fail("refused", state_->ended);
     const std::string message = std::format(R"({{"seq":{},"line":{},"signature":{}}})", sealed.seq, json_text(sealed.line), json_text(sealed.signature.hex()));
     auto encrypted = state_->transport->seal(bytes_of(message));
@@ -925,11 +1066,10 @@ void RemoteSession::send(const Sealed& sealed, const Reply& reply) {
         auto opened = state_->transport->open(bytes_of((*got)->data));
         if (!opened) return fail("unavailable", "an answer was not authentic");
         const std::string_view record = text_of(*opened);
-        // The authority ended the session (a revocation): said once, and every request after it refused the same.
-        if (record.starts_with(R"({"kind":"closed")")) {
-            auto said = mlibs::json::Document::parse(record, "closed");
-            state_->ended = said ? said->root()["text"].text().value_or("the authority ended the session") : std::string("the authority ended the session");
-            return fail("refused", state_->ended);
+        // Pings, pushes and an end are the authority's own; an end refuses this request and every one after it.
+        if (state_->took(record)) {
+            if (!state_->ended.empty()) return fail("refused", state_->ended);
+            continue;
         }
         if (reply) reply(record);
         if (ends_answer(record)) return;
@@ -1010,6 +1150,36 @@ std::expected<SignedHead, std::string> RemoteSession::check(const std::optional<
 }
 
 const std::optional<SignedHead>& RemoteSession::head() const noexcept { return state_->head; }
+
+std::expected<std::uint64_t, std::string> RemoteSession::subscribe(std::optional<std::uint64_t> since, std::string_view subject, std::string_view at) {
+    std::string line = R"({"op":"subscribe")";
+    if (since) line += std::format(R"(,"since":{})", *since);
+    if (!subject.empty()) line += std::format(R"(,"subject":{})", json_text(subject));
+    if (!at.empty()) line += std::format(R"(,"at":{})", json_text(at));
+    std::vector<std::string> records;
+    request(line + "}", [&](std::string_view record) { records.emplace_back(record); });
+    auto data = data_of(records);
+    if (!data) return std::unexpected(data.error());
+    const auto cursor = static_cast<std::uint64_t>(data->root()["cursor"].integer().value_or(0));
+    state_->cursor = cursor;
+    return cursor;
+}
+
+std::size_t RemoteSession::poll(const std::function<void(const Pushed&)>& pushed) {
+    state_->drain();
+    std::size_t given = 0;
+    while (!state_->pushed.empty()) {
+        Pushed one = std::move(state_->pushed.front());
+        state_->pushed.pop_front();
+        state_->cursor = one.cursor;
+        if (pushed) pushed(one);
+        ++given;
+    }
+    return given;
+}
+
+std::uint64_t RemoteSession::cursor() const noexcept { return state_->cursor; }
+std::optional<double> RemoteSession::round_trip() const noexcept { return state_->round_trip; }
 
 const std::vector<std::uint8_t>& RemoteSession::binding() const noexcept { return state_->binding; }
 const openas::Actor& RemoteSession::actor() const noexcept { return state_->actor; }

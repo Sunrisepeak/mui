@@ -286,11 +286,23 @@ static UTest
                         if (answer && *answer)
                             answers.push_back((*answer)->data);
                     }
+                    // At no patience: nothing waited for, and what has arrived is read.
+                    const auto none = socket->receive(std::chrono::milliseconds(0));
+                    expect(none && !*none) << "nothing has arrived";
+                    expect(socket->send("two").has_value());
+                    std::optional<std::string> arrived;
+                    for (int attempt = 0; attempt < 500 && !arrived; ++attempt) {
+                        if (auto got = socket->receive(std::chrono::milliseconds(0)); got && *got)
+                            arrived = (*got)->data;
+                        else
+                            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                    }
+                    expect(arrived == std::optional<std::string>("echo two")) << "read at no patience";
                     expect(socket->close(1000, "bye").has_value());
                     auto after = socket->receive(std::chrono::seconds(10));
                     server.join();
                     expect(after && !*after && socket->closed() && socket->closed()->code == 1000);
-                    expect(eq(heard.size(), std::size_t{2}) && eq(answers.size(), std::size_t{2}));
+                    expect(eq(heard.size(), std::size_t{3}) && eq(answers.size(), std::size_t{2}));
                     expect(answers.size() == 2 && eq(answers[0], std::string("echo one")) &&
                            eq(answers[1].size(), std::size_t{70005}));
                     expect(server_saw && server_saw->code == 1000 &&

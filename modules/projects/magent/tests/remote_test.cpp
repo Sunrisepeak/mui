@@ -12,6 +12,7 @@ import meng.agent;
 import meng.agent.control;
 import meng.agent.remote;
 import mlibs.crypto;
+import mlibs.json;
 import mcpplibs.os;
 import mcpplibs.mtest;
 
@@ -40,10 +41,83 @@ public:
     control::Guide guide() const noexcept override { return {"A tally.", {}}; }
     std::uint64_t state_hash() const override { return static_cast<std::uint64_t>(count) + 1; }
     void operate(std::string_view operation, const agent::Request& request, agent::Answer& answer) override {
-        if (operation == "tally.add") count += request["by"].integer().value_or(1);
+        if (operation == "tally.add") {
+            count += request["by"].integer().value_or(1);
+            answer.changed("", "count", "set", std::to_string(count));
+        }
         answer.data(std::format(R"({{"count":{}}})", count));
     }
     std::int64_t count = 0;
+};
+
+// A network between two machines, emulated: what passes through waits `delay` each way, and `cut` drops every
+// connection through it at once (a cable pulled), after which new ones go through again.
+class Link {
+public:
+    Link(mcpplibs::os::net::endpoint to, std::chrono::milliseconds delay) : to_(to), delay_(delay) {
+        auto listening = mcpplibs::os::net::listen({mcpplibs::os::net::address::loopback_v4(), 0});
+        expect(fatal(listening.has_value()));
+        listener_ = std::move(*listening);
+        at_ = *mcpplibs::os::net::local(listener_);
+        accepting_ = std::jthread([this](std::stop_token stop) {
+            while (!stop.stop_requested()) {
+                auto accepted = listener_.accept_for(std::chrono::milliseconds(20));
+                if (!accepted || !*accepted) continue;
+                auto far = mcpplibs::os::net::connect(to_);
+                if (!far) continue;
+                auto pair = std::make_shared<Pair>();
+                pair->near = std::move(**accepted);
+                pair->far = std::move(*far);
+                pair->up = std::jthread([this, pair] { pump(pair->near, pair->far, pair->cut); });
+                pair->down = std::jthread([this, pair] { pump(pair->far, pair->near, pair->cut); });
+                std::scoped_lock lock(mutex_);
+                pairs_.push_back(pair);
+            }
+        });
+    }
+    ~Link() {
+        accepting_.request_stop();
+        accepting_.join();
+        cut();
+    }
+    [[nodiscard]] mcpplibs::os::net::endpoint at() const { return at_; }
+    void cut() {
+        std::vector<std::shared_ptr<Pair>> pairs;
+        {
+            std::scoped_lock lock(mutex_);
+            pairs.swap(pairs_);
+        }
+        for (const auto& pair : pairs) {
+            pair->cut = true;
+            pair->near.shutdown();
+            pair->far.shutdown();
+            if (pair->up.joinable()) pair->up.join();
+            if (pair->down.joinable()) pair->down.join();
+        }
+    }
+private:
+    struct Pair {
+        mcpplibs::os::ipc::connection near, far;
+        std::jthread up, down;
+        std::atomic<bool> cut{false};
+    };
+    void pump(mcpplibs::os::ipc::connection& from, mcpplibs::os::ipc::connection& to, const std::atomic<bool>& cut) const {
+        while (!cut) {
+            auto got = from.read_for(std::chrono::milliseconds(5));
+            if (!got) break;
+            if (!*got) continue;
+            if ((*got)->empty()) break;
+            std::this_thread::sleep_for(delay_);
+            if (cut || !to.write(**got)) break;
+        }
+        to.shutdown_write();
+    }
+    mcpplibs::os::net::endpoint to_, at_{};
+    std::chrono::milliseconds delay_;
+    mcpplibs::os::ipc::listener listener_;
+    std::jthread accepting_;
+    std::mutex mutex_;
+    std::vector<std::shared_ptr<Pair>> pairs_;
 };
 
 // What a request was answered with.
@@ -141,6 +215,7 @@ struct World {
     std::shared_ptr<control::Access> access = std::make_shared<control::Access>(control::policy_of(control::Level::edit, std::vector<std::string>{}));
     std::shared_ptr<agent::Facts> facts = std::make_shared<agent::Facts>();
     std::shared_ptr<control::Levels> levels = std::make_shared<control::Levels>();
+    std::shared_ptr<agent::Changes> changes = std::make_shared<agent::Changes>();
     crypto::SigningKey ada = crypto::SigningKey::generate();
     crypto::SigningKey owner = crypto::SigningKey::generate();
     std::unique_ptr<remote::Authority> authority;
@@ -157,7 +232,7 @@ struct World {
                                                            .trust = {},
                                                            .access = access,
                                                            .facts = facts,
-                                                           .changes = {},
+                                                           .changes = changes,
                                                            .claims = {},
                                                            .approvals = {},
                                                            .levels = levels,
@@ -171,8 +246,8 @@ struct World {
         return std::make_unique<agent::SubjectSession>(std::vector<agent::Subject*>{&tally, &authority->subject()},
                                                        agent::SessionOptions{.access = access, .actor = {openas::Kind::person, "host", {}}, .facts = facts, .levels = levels});
     }
-    [[nodiscard]] std::unique_ptr<remote::RemoteSession> connected(const crypto::SigningKey& identity) {
-        auto session = remote::RemoteSession::connect(authority->local(), "/agent", identity, authority->public_key());
+    [[nodiscard]] std::unique_ptr<remote::RemoteSession> connected(const crypto::SigningKey& identity, std::optional<mcpplibs::os::net::endpoint> through = std::nullopt) {
+        auto session = remote::RemoteSession::connect(through.value_or(authority->local()), "/agent", identity, authority->public_key());
         expect(fatal(session.has_value())) << (session ? "" : session.error());
         return std::move(*session);
     }
@@ -200,6 +275,125 @@ std::optional<agent::Fact> last_fact(const agent::Facts& facts, std::string_view
 }  // namespace
 
 static UTest cases{"agent.remote", [] {
+    "two participants over an emulated network edit at once; each has every change pushed in order, the last one included"_test = [] {
+        World world;
+        Link link(world.authority->local(), std::chrono::milliseconds(15));
+        auto ada = world.connected(world.ada, link.at());
+        auto owner = world.connected(world.owner, link.at());
+        std::atomic<int> subscribed{0}, finished{0};
+        std::atomic<std::uint64_t> target{0};
+        struct Seen {
+            std::vector<std::int64_t> values;
+            std::size_t coalesced = 0;
+            bool ok = true;
+        };
+        Seen seen_by_ada, seen_by_owner;
+        const auto participant = [&](remote::RemoteSession& session, Seen& seen) {
+            const auto keep = [&](const remote::Pushed& pushed) {
+                seen.coalesced += pushed.coalesced;
+                for (const std::string& change : pushed.changes)
+                    if (auto parsed = mlibs::json::Document::parse(change, "change")) seen.values.push_back(std::stoll(parsed->root()["value"].text().value_or(parsed->root()["value"].dump())));
+            };
+            seen.ok = session.subscribe().has_value();
+            ++subscribed;
+            while (subscribed < 2) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            for (int count = 0; count < 10; ++count) {
+                Said said;
+                session.request(R"({"op":"tally.add"})", [&](std::string_view record) { said.records.emplace_back(record); });
+                seen.ok = seen.ok && said.done();
+                session.poll(keep);
+            }
+            ++finished;
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+            while ((target == 0 || session.cursor() < target) && std::chrono::steady_clock::now() < deadline) {
+                session.poll(keep);
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+        };
+        {
+            std::jthread first([&] { participant(*ada, seen_by_ada); }), second([&] { participant(*owner, seen_by_owner); });
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+            while (std::chrono::steady_clock::now() < deadline && !(finished == 2 && ada->cursor() >= target && owner->cursor() >= target && target > 0)) {
+                world.authority->poll();
+                if (finished == 2 && target == 0) target = world.changes->last();
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+        }
+        expect(world.tally.count == 20);
+        for (const Seen* seen : {&seen_by_ada, &seen_by_owner}) {
+            expect(seen->ok) << "every request answered done";
+            expect(!seen->values.empty() && seen->values.back() == 20) << "the last value pushed";
+            expect(std::ranges::is_sorted(seen->values)) << "in the order published";
+            expect(seen->values.size() + seen->coalesced == 20u) << seen->values.size() << " pushed, " << seen->coalesced << " folded";
+        }
+        expect(ada->round_trip().has_value() || world.authority->connected() == 2u);
+    };
+
+    "a participant that does not read is pushed less: what changed meanwhile arrives folded to its last value"_test = [] {
+        World world;
+        auto ada = world.connected(world.ada);
+        auto owner = world.connected(world.owner);
+        auto subscribed = while_polled(*world.authority, [&] { return ada->subscribe(); });
+        expect(fatal(subscribed.has_value())) << (subscribed ? "" : subscribed.error());
+        for (int count = 0; count < 10; ++count) expect(asked(*world.authority, *owner, R"({"op":"tally.add"})").done());
+        std::vector<remote::Pushed> pushes;
+        while_polled(*world.authority, [&] {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+            while (ada->cursor() < world.changes->last() && std::chrono::steady_clock::now() < deadline) {
+                ada->poll([&](const remote::Pushed& pushed) { pushes.push_back(pushed); });
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+            return 0;
+        });
+        expect(fatal(eq(pushes.size(), std::size_t{2}))) << "one pushed at once, one when it was taken";
+        expect(pushes[0].changes.size() == 1u && pushes[1].changes.size() == 1u && pushes[1].coalesced == 8u);
+        expect(pushes[1].changes[0].contains(R"("value":"10")") || pushes[1].changes[0].contains(R"("value":10)")) << pushes[1].changes[0];
+        expect(ada->cursor() == world.changes->last());
+    };
+
+    "a lost connection is resumed from its cursor: what changed meanwhile arrives, and nothing from before it"_test = [] {
+        World world;
+        Link link(world.authority->local(), std::chrono::milliseconds(5));
+        auto owner = world.connected(world.owner);
+        auto first = world.connected(world.ada, link.at());
+        expect(while_polled(*world.authority, [&] { return first->subscribe(); }).has_value());
+        for (int count = 0; count < 3; ++count) expect(asked(*world.authority, *owner, R"({"op":"tally.add"})").done());
+        while_polled(*world.authority, [&] {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+            while (first->cursor() < world.changes->last() && std::chrono::steady_clock::now() < deadline) {
+                first->poll({});
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+            return 0;
+        });
+        const std::uint64_t kept = first->cursor();
+        expect(kept == world.changes->last());
+        link.cut();
+        const Said lost = asked(*world.authority, *first, R"({"op":"tally.read"})");
+        expect(!lost.done() && lost.all().contains("unavailable")) << lost.all();
+        for (int count = 0; count < 2; ++count) expect(asked(*world.authority, *owner, R"({"op":"tally.add","by":10})").done());
+        auto second = world.connected(world.ada, link.at());
+        auto resumed = while_polled(*world.authority, [&] { return second->subscribe(kept); });
+        expect(resumed.has_value() && *resumed == kept);
+        std::vector<remote::Pushed> pushes;
+        while_polled(*world.authority, [&] {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+            while (second->cursor() < world.changes->last() && std::chrono::steady_clock::now() < deadline) {
+                second->poll([&](const remote::Pushed& pushed) { pushes.push_back(pushed); });
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+            return 0;
+        });
+        std::size_t changes = 0, folded = 0;
+        for (const remote::Pushed& pushed : pushes) {
+            changes += pushed.changes.size();
+            folded += pushed.coalesced;
+            expect(!pushed.lost);
+        }
+        expect(changes + folded == 2u && second->cursor() == world.changes->last()) << changes << " + " << folded;
+        expect(world.tally.count == 23);
+    };
+
     "a participant keeps the head the authority signed: an honest restart follows from it; a history rewritten since is found"_test = [] {
         Tally tally;
         const auto directory = std::filesystem::temp_directory_path() / "openmui-tests" / "agent-remote";

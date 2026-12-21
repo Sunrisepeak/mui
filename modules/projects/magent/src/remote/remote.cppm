@@ -161,6 +161,15 @@ private:
     std::unique_ptr<State> state_;
 };
 
+// Changes the authority pushed to a participant that subscribed: a `changes` answer's (each change as JSON), the
+// cursor after them, whether some were no longer kept (read the tree again), and how many sets a later one folded.
+struct Pushed {
+    std::vector<std::string> changes;
+    std::uint64_t cursor = 0;
+    bool lost = false;
+    std::size_t coalesced = 0;
+};
+
 // A request as a participant signs it: its number in the session, its line (as JSON writes it), the signature over
 // the handshake's hash, the number and the line's SHA-256.
 struct Sealed {
@@ -200,6 +209,16 @@ public:
     [[nodiscard]] std::expected<SignedHead, std::string> check(const std::optional<SignedHead>& kept = std::nullopt);
     // The head last checked.
     [[nodiscard]] const std::optional<SignedHead>& head() const noexcept;
+    // The changes published from now on (or after `since`: a cursor kept from a session before, to resume from),
+    // of a subject and under an address if given, pushed as the authority's owner publishes them. Error: not taken.
+    std::expected<std::uint64_t, std::string> subscribe(std::optional<std::uint64_t> since = std::nullopt, std::string_view subject = {}, std::string_view at = {});
+    // What the authority sent while nothing was asked, without waiting: each push given to `pushed` in order, each
+    // ping answered. How many pushes.
+    std::size_t poll(const std::function<void(const Pushed&)>& pushed);
+    // The cursor of the last change given by `poll`: where a session after a lost connection resumes.
+    [[nodiscard]] std::uint64_t cursor() const noexcept;
+    // The link's round trip as the authority last measured it, in milliseconds; none before the second ping.
+    [[nodiscard]] std::optional<double> round_trip() const noexcept;
 
     struct State;
     explicit RemoteSession(std::unique_ptr<State> state);

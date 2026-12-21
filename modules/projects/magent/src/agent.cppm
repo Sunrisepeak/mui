@@ -15,6 +15,7 @@ export import :endpoint;
 export import :envelope;
 export import :facts;
 export import :history;
+export import :pace;
 export import :replay;
 export import :host;
 export import :subject;

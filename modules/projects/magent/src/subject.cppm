@@ -67,6 +67,7 @@ import :design;
 import :endpoint;
 import :envelope;
 import :facts;
+import :pace;
 
 export namespace meng::agent {
 
@@ -118,6 +119,11 @@ public:
     // Its design's facets (meng.agent.design@1), when it is designed: what `tree`, `props`, `time`, `preview` and `at`
     // answer. None: it is not.
     [[nodiscard]] virtual Design* design() noexcept { return nullptr; }
+    // The seats it offers while it runs (D-395): places a participant sits in through the kernel's `sit` and plays
+    // from. None: it offers none.
+    [[nodiscard]] virtual std::vector<SeatInfo> seats() const { return {}; }
+    // A seat taken (`sitting`) or left — by `sit` and `leave`, or a lease that ended — at the owner's safe point.
+    virtual void seated(std::string_view at, std::string_view actor, bool sitting) {}
 };
 
 // A subject that is designed (D-160, D-338): its catalog, and the facets of meng.agent.design@1 beside it.
@@ -246,6 +252,8 @@ private:
     // placement names, as this participant's, in one transaction.
     void place_request(const Request& request, Answer& answer);
     void claim_request(const Request& request, Answer& answer, bool release);
+    void seat_request(const Request& request, Answer& answer);
+    void tell_ended();
     [[nodiscard]] double now() const;
     [[nodiscard]] std::string who() const;
     // The place a request held here reaches (its subject by name, the request as sent): what bounds others' records.

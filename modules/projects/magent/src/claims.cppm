@@ -28,6 +28,12 @@ struct Reach {
 // The reach as JSON members after a comma (`,"span":[…],"region":[…]`), or nothing.
 [[nodiscard]] std::string reach_members(const Reach& reach);
 
+// What a claim holds (D-395): an edit's part while one works on it (the edit mode), or a seat — a place in a running
+// world (an entity, a player's slot) that one participant at a time plays from (the play mode). A seat is the whole
+// part, meets only another seat on it, and is kept as long as it is renewed: a player is not made to stand up
+// because another waits. Edits and seats never meet: a seat does not hold the design, an edit does not hold play.
+enum class ClaimKind : std::uint8_t { edit, seat };
+
 struct Claim {
     std::string part;             // the part's path
     std::string property;         // "": the part; a property's name: that alone
@@ -37,6 +43,7 @@ struct Claim {
     double      since = 0, until = 0;  // the lease, in seconds of the owner's clock
     double      first = 0;             // when it was first taken: renewals keep it
     Reach       reach;                 // a stretch of its time or an area alone; none: all of it
+    ClaimKind   kind = ClaimKind::edit;
 };
 
 // What a claim asks for: the part, what for, and how long (renewed by asking again).
@@ -47,6 +54,7 @@ struct ClaimRequest {
     std::string intent;
     double      seconds = 30;
     Reach       reach;
+    ClaimKind   kind = ClaimKind::edit;
 };
 
 // `inner` is `outer` or inside it, by path ("main/a" holds "main/a/b", not "main/ab").
@@ -68,16 +76,26 @@ public:
     // past `renew_limit` while another waits, the one waiting (its intent "waiting"), the claim let go.
     // Whoever is refused waits for the part for the seconds it asked.
     std::expected<Claim, Claim> claim(const ClaimRequest& request, std::string_view actor, double now);
-    // Lets go of the part as `actor` holds it, every reach of it — or as anyone does, when `anyones` (a person's
+    // Lets go of the part (an edit claim) as `actor` holds it, every reach of it — or as anyone does, when `anyones` (a person's
     // word). Whether one was held.
     bool release(std::string_view part, std::string_view property, std::string_view actor, bool anyones = false);
+    // Stands up from the seat at `part` as `actor` sits in it — or as anyone does, when `anyones` (a person's word,
+    // a game's rule). Whether one was held.
+    bool leave(std::string_view part, std::string_view actor, bool anyones = false);
     // Every claim let go: a person took over.
     void clear() noexcept { held_.clear(); }
     // The claims that hold at `now`, oldest first.
     [[nodiscard]] std::vector<Claim> held(double now) const;
-    // The claim another than `actor` holds over a part at `now` — on the part itself or a property of it, or a
+    // The edit claim another than `actor` holds over a part at `now` — on the part itself or a property of it, or a
     // subtree around it — where it overlaps `reach`, if one.
     [[nodiscard]] std::optional<Claim> over(std::string_view part, std::string_view actor, double now, const Reach& reach = {}) const;
+    // Who sits in the seat at `part` at `now`, if anyone.
+    [[nodiscard]] std::optional<Claim> seated(std::string_view part, double now) const;
+    // Every seat `actor` holds at `now` (a participant may hold several: a crowd of NPCs played by one program).
+    [[nodiscard]] std::vector<Claim> seats_of(std::string_view actor, double now) const;
+    // The seats whose lease ended (their sitters gone without `leave`) since this was last asked, each once: what a
+    // session tells its subjects at a safe point.
+    [[nodiscard]] std::vector<Claim> ended_seats(double now);
     [[nodiscard]] bool empty() const noexcept { return held_.empty(); }
 
     // Who waits for a part at `now` (refused, still within the seconds they asked), oldest first.
@@ -86,6 +104,7 @@ public:
 private:
     std::vector<Claim> held_;     // oldest first; those whose lease ended are dropped as claims are made
     std::vector<Claim> waiting_;  // refused, waiting for the part until their `until`
+    std::vector<Claim> ended_;    // seats whose lease ended, until `ended_seats` says so
 };
 
 }  // namespace meng::agent

@@ -8,6 +8,7 @@ export import :endpoint;
 export import :envelope;
 export import :facts;
 export import :history;
+export import :pace;
 export import :replay;
 export import :host;
 export import :subject;
@@ -310,6 +311,7 @@ namespace meng::agent {
   [[nodiscard]] bool overlap(const Reach& one, const Reach& other) noexcept;
   [[nodiscard]] std::expected<Reach, std::string> read_reach(std::optional<std::vector<double>> span, std::optional<std::vector<double>> region);
   [[nodiscard]] std::string reach_members(const Reach& reach);
+  enum class ClaimKind : std::uint8_t { edit, seat };
   struct Claim {
     std::string part;
     std::string property;
@@ -319,6 +321,7 @@ namespace meng::agent {
     double since = 0, until = 0;
     double first = 0;
     Reach reach;
+    ClaimKind kind = ClaimKind::edit;
   };
   struct ClaimRequest {
     std::string part;
@@ -327,6 +330,7 @@ namespace meng::agent {
     std::string intent;
     double seconds = 30;
     Reach reach;
+    ClaimKind kind = ClaimKind::edit;
   };
   [[nodiscard]] bool within(std::string_view inner, std::string_view outer) noexcept;
   class Claims {
@@ -334,9 +338,13 @@ namespace meng::agent {
     static constexpr double gesture_seconds = 2;
     std::expected<Claim, Claim> claim(const ClaimRequest& request, std::string_view actor, double now);
     bool release(std::string_view part, std::string_view property, std::string_view actor, bool anyones = false);
+    bool leave(std::string_view part, std::string_view actor, bool anyones = false);
     void clear() noexcept;
     [[nodiscard]] std::vector<Claim> held(double now) const;
     [[nodiscard]] std::optional<Claim> over(std::string_view part, std::string_view actor, double now, const Reach& reach = {…}) const;
+    [[nodiscard]] std::optional<Claim> seated(std::string_view part, double now) const;
+    [[nodiscard]] std::vector<Claim> seats_of(std::string_view actor, double now) const;
+    [[nodiscard]] std::vector<Claim> ended_seats(double now);
     [[nodiscard]] bool empty() const noexcept;
     [[nodiscard]] std::vector<Claim> waiting(double now) const;
   };
@@ -749,6 +757,40 @@ namespace meng::agent {
   [[nodiscard]] std::string mcp_reply(Session& session, std::string_view message, const McpServer& server = {…});
   int serve_mcp(Session& session, std::istream& in, std::ostream& out, const McpServer& server = {…});
 }
+== meng.agent:pace
+namespace meng::agent {
+  enum class Pace : std::uint8_t { live, lockstep, turns };
+  [[nodiscard]] std::string_view name_of(Pace pace) noexcept;
+  [[nodiscard]] std::optional<Pace> pace_named(std::string_view name) noexcept;
+  struct SeatInfo {
+    std::string at, view, tier;
+    std::vector<std::string> who{…};
+  };
+  [[nodiscard]] bool may_sit(const SeatInfo& seat, std::string_view actor) noexcept;
+  struct Input {
+    std::uint64_t step = 0;
+    std::string seat, actor;
+    std::string action;
+  };
+  class Gate {
+    explicit Gate(Pace pace = Pace::live) : pace_(pace);
+    [[nodiscard]] Pace pace() const noexcept;
+    void set_pace(Pace pace) noexcept;
+    void sat(std::string_view seat);
+    void stood(std::string_view seat);
+    [[nodiscard]] std::span<const std::string> occupied() const noexcept;
+    [[nodiscard]] std::expected<std::uint64_t, std::string> act(std::string_view seat, std::uint64_t asked, std::uint64_t next);
+    [[nodiscard]] bool ready(std::uint64_t next) const;
+    [[nodiscard]] std::optional<std::string> turn(std::uint64_t next) const;
+    void stepped(std::uint64_t next);
+  };
+  class Inputs {
+    void record(Input input);
+    [[nodiscard]] std::vector<Input> at(std::uint64_t step) const;
+    [[nodiscard]] std::span<const Input> all() const noexcept;
+    void cut_after(std::uint64_t step);
+  };
+}
 == meng.agent:replay
 namespace meng::agent {
   struct ReplayStep {
@@ -797,6 +839,8 @@ namespace meng::agent {
     virtual void operate(std::string_view operation, const Request& request, Answer& answer) = 0;
     virtual void poll();
     [[nodiscard]] virtual Design* design() noexcept;
+    [[nodiscard]] virtual std::vector<SeatInfo> seats() const;
+    virtual void seated(std::string_view at, std::string_view actor, bool sitting);
   };
   class DesignSubject : public Subject, public Design {
     [[nodiscard]] Design* design() noexcept override;

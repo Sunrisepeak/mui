@@ -22,6 +22,8 @@ bool shared(double start, double end, double other_start, double other_end) noex
 // Two claims meet: the same part (itself, or the same property), or one's subtree holding the other's part — where
 // their reaches overlap.
 bool meet(const Claim& one, const ClaimRequest& other) {
+    if (one.kind != other.kind) return false;
+    if (one.kind == ClaimKind::seat) return one.part == other.part;  // a seat is the whole part
     if (!overlap(one.reach, other.reach)) return false;
     if (one.part == other.part) return one.property.empty() || other.property.empty() || one.property == other.property || one.subtree || other.subtree;
     return (one.subtree && within(other.part, one.part)) || (other.subtree && within(one.part, other.part));
@@ -69,7 +71,11 @@ std::string reach_members(const Reach& reach) {
 }
 
 std::expected<Claim, Claim> Claims::claim(const ClaimRequest& request, std::string_view actor, double now) {
-    std::erase_if(held_, [&](const Claim& held) { return held.until <= now; });
+    std::erase_if(held_, [&](const Claim& held) {
+        if (held.until > now) return false;
+        if (held.kind == ClaimKind::seat) ended_.push_back(held);
+        return true;
+    });
     std::erase_if(waiting_, [&](const Claim& waiter) { return waiter.until <= now; });
     const double seconds = std::clamp(request.seconds, 1.0, 600.0);
     const auto wait = [&](const Claim& in_the_way) {
@@ -79,19 +85,20 @@ std::expected<Claim, Claim> Claims::claim(const ClaimRequest& request, std::stri
         if (same != waiting_.end()) same->until = now + seconds;
         else
             waiting_.push_back({.part = request.part, .property = request.property, .subtree = request.subtree, .actor = std::string(actor), .intent = "waiting", .since = now,
-                                .until = now + seconds, .first = now, .reach = request.reach});
+                                .until = now + seconds, .first = now, .reach = request.reach, .kind = request.kind});
         return std::unexpected(in_the_way);
     };
     for (const Claim& held : held_)
         if (held.actor != actor && meet(held, request)) return wait(held);
     for (auto held = held_.begin(); held != held_.end(); ++held)
-        if (held->actor == actor && held->part == request.part && held->property == request.property && held->subtree == request.subtree && held->reach == request.reach) {
+        if (held->actor == actor && held->kind == request.kind && held->part == request.part && held->property == request.property && held->subtree == request.subtree &&
+            held->reach == request.reach) {
             // Renewed — unless another has waited and it has been held long enough: then it is let go, the waiter named.
             const auto waiter = std::ranges::find_if(waiting_, [&](const Claim& one) {
-                return one.actor != actor &&
-                       meet(*held, ClaimRequest{.part = one.part, .property = one.property, .subtree = one.subtree, .intent = {}, .seconds = 1, .reach = one.reach});
+                return one.actor != actor && meet(*held, ClaimRequest{.part = one.part, .property = one.property, .subtree = one.subtree, .intent = {}, .seconds = 1,
+                                                                      .reach = one.reach, .kind = one.kind});
             });
-            if (waiter != waiting_.end() && now - held->first >= renew_limit) {
+            if (waiter != waiting_.end() && held->kind == ClaimKind::edit && now - held->first >= renew_limit) {
                 const Claim named = *waiter;
                 held_.erase(held);
                 return std::unexpected(named);
@@ -104,7 +111,7 @@ std::expected<Claim, Claim> Claims::claim(const ClaimRequest& request, std::stri
         return waiter.actor == actor && waiter.part == request.part && waiter.property == request.property && waiter.reach == request.reach;
     });
     held_.push_back({.part = request.part, .property = request.property, .subtree = request.subtree, .actor = std::string(actor), .intent = request.intent,
-                     .since = now, .until = now + seconds, .first = now, .reach = request.reach});
+                     .since = now, .until = now + seconds, .first = now, .reach = request.reach, .kind = request.kind});
     return held_.back();
 }
 
@@ -116,7 +123,13 @@ std::vector<Claim> Claims::waiting(double now) const {
 }
 
 bool Claims::release(std::string_view part, std::string_view property, std::string_view actor, bool anyones) {
-    return std::erase_if(held_, [&](const Claim& held) { return held.part == part && held.property == property && (anyones || held.actor == actor); }) != 0;
+    return std::erase_if(held_, [&](const Claim& held) {
+               return held.kind == ClaimKind::edit && held.part == part && held.property == property && (anyones || held.actor == actor);
+           }) != 0;
+}
+
+bool Claims::leave(std::string_view part, std::string_view actor, bool anyones) {
+    return std::erase_if(held_, [&](const Claim& held) { return held.kind == ClaimKind::seat && held.part == part && (anyones || held.actor == actor); }) != 0;
 }
 
 std::vector<Claim> Claims::held(double now) const {
@@ -128,8 +141,32 @@ std::vector<Claim> Claims::held(double now) const {
 
 std::optional<Claim> Claims::over(std::string_view part, std::string_view actor, double now, const Reach& reach) const {
     for (const Claim& held : held_)
-        if (held.until > now && held.actor != actor && (held.part == part || (held.subtree && within(part, held.part))) && overlap(held.reach, reach)) return held;
+        if (held.until > now && held.kind == ClaimKind::edit && held.actor != actor && (held.part == part || (held.subtree && within(part, held.part))) &&
+            overlap(held.reach, reach))
+            return held;
     return std::nullopt;
+}
+
+std::optional<Claim> Claims::seated(std::string_view part, double now) const {
+    for (const Claim& held : held_)
+        if (held.until > now && held.kind == ClaimKind::seat && held.part == part) return held;
+    return std::nullopt;
+}
+
+std::vector<Claim> Claims::ended_seats(double now) {
+    std::erase_if(held_, [&](const Claim& held) {
+        if (held.until > now || held.kind != ClaimKind::seat) return false;
+        ended_.push_back(held);
+        return true;
+    });
+    return std::exchange(ended_, {});
+}
+
+std::vector<Claim> Claims::seats_of(std::string_view actor, double now) const {
+    std::vector<Claim> out;
+    for (const Claim& held : held_)
+        if (held.until > now && held.kind == ClaimKind::seat && held.actor == actor) out.push_back(held);
+    return out;
 }
 
 }  // namespace meng::agent

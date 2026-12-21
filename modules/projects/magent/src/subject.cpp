@@ -240,7 +240,17 @@ SubjectSession::SubjectSession(std::vector<Subject*> subjects, SessionOptions op
 }
 
 void SubjectSession::poll() {
+    tell_ended();
     for (Subject* subject : subjects_) subject->poll();
+}
+
+void SubjectSession::tell_ended() {
+    // Seats whose sitters went without `leave`: their subjects told, before anyone sits again.
+    if (!options_.claims) return;
+    for (const Claim& gone : options_.claims->ended_seats(now()))
+        for (Subject* subject : subjects_)
+            if (gone.part.starts_with(subject->name()) && gone.part.size() > subject->name().size() && gone.part[subject->name().size()] == '/')
+                subject->seated(std::string_view(gone.part).substr(subject->name().size() + 1), gone.actor, false);
 }
 
 std::vector<Subject*> SubjectSession::reachable() const {
@@ -469,6 +479,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     // `changes`, `undo`: the book of changes, by address; a participant's own last change taken back.
     if (request.op == "changes") return changes_request(request, answer);
     if (request.op == "claim" || request.op == "release") return claim_request(request, answer, request.op == "release");
+    if (request.op == "sit" || request.op == "leave" || request.op == "seats") return seat_request(request, answer);
     if (request.op == "begin" || request.op == "commit" || request.op == "discard") return transaction_request(request, answer);
     if (request.op == "approvals" || request.op == "approve") return approvals_request(request, answer);
     if (request.op == "review") {
@@ -942,6 +953,71 @@ void SubjectSession::claim_request(const Request& request, Answer& answer, bool 
     }
     answer.data(std::format(R"({{"part":{},"property":{}{},"until":{:.3f}}})", json_text(taken->part), json_text(taken->property), reach_members(taken->reach),
                             taken->until - now()));
+    answer.result();
+}
+
+void SubjectSession::seat_request(const Request& request, Answer& answer) {
+    const std::string subject_name = request["subject"].text().value_or("");
+    Subject* subject = nullptr;
+    for (Subject* one : subjects_)
+        if (one->name() == subject_name) subject = one;
+    const auto with_seats = [&] {
+        std::string out;
+        for (Subject* one : subjects_)
+            if (!one->seats().empty()) out += std::format("{}`{}`", out.empty() ? "" : ", ", one->name());
+        return out.empty() ? std::string("none here") : out;
+    };
+    if (!subject)
+        return answer.fail(openas::error_code::not_found, std::format("`{}` names no subject here (subjects with seats: {})", subject_name, with_seats()),
+                           openas::exit_code::failed, ways({way_out("who is here", R"({"op":"subjects"})")}));
+    if (!options_.claims)
+        return answer.fail(openas::error_code::not_found, "seats are not kept here: this endpoint keeps no book of claims", openas::exit_code::failed,
+                           ways({way_out("who is here", R"({"op":"subjects"})")}));
+    Claims& claims = *options_.claims;
+    tell_ended();
+    const auto seats = subject->seats();
+    const auto part_of = [&](std::string_view at) { return std::format("{}/{}", subject->name(), at); };
+    if (request.op == "seats") {
+        std::string out = "{\"seats\":[";
+        for (std::size_t index = 0; index < seats.size(); ++index) {
+            const SeatInfo& seat = seats[index];
+            const auto sitter = claims.seated(part_of(seat.at), now());
+            std::string who;
+            for (const std::string& pattern : seat.who) who += std::format("{}{}", who.empty() ? "" : ",", json_text(pattern));
+            out += std::format(R"({}{{"at":{},"view":{},"tier":{},"who":[{}],"sitter":{}}})", index ? "," : "", json_text(seat.at), json_text(seat.view),
+                               json_text(seat.tier), who, sitter ? json_text(sitter->actor) : std::string("null"));
+        }
+        answer.data(out + "]}");
+        return answer.result();
+    }
+    const std::string at = request["at"].text().value_or("");
+    const auto seat = std::ranges::find(seats, at, &SeatInfo::at);
+    const std::string list = std::format(R"({{"op":"seats","subject":{}}})", json_text(subject->name()));
+    if (seat == seats.end())
+        return answer.fail(openas::error_code::not_found, std::format("`{}` offers no seat at `{}`", subject->name(), at), openas::exit_code::failed,
+                           ways({way_out("the seats it offers", list)}));
+    if (request.op == "leave") {
+        const bool left = claims.leave(part_of(at), who());
+        if (left) subject->seated(at, who(), false);
+        answer.data(std::format(R"({{"left":{}}})", left));
+        return answer.result();
+    }
+    if (!may_sit(*seat, who()))
+        return answer.fail(openas::error_code::refused, std::format("`{}` is not for {}: the game opens it to {} (AGENTS §2.4: the game's developer decides)", at, who(),
+                                                                    seat->who.empty() ? std::string("no one") : seat->who.front()),
+                           openas::exit_code::failed, ways({way_out("the seats it offers", list)}));
+    const bool was = claims.seated(part_of(at), now()).has_value();
+    const auto taken = claims.claim({.part = part_of(at), .intent = request["intent"].text().value_or("plays"), .seconds = request["seconds"].number().value_or(30),
+                                     .kind = ClaimKind::seat},
+                                    who(), now());
+    if (!taken) {
+        const double after = std::max(0.0, taken.error().until - now());
+        answer.data(std::format(R"({{"sitter":{},"retry_after":{:.3f}}})", json_text(taken.error().actor), after));
+        return answer.fail(openas::error_code::refused, std::format("`{}` is taken by {}", at, taken.error().actor), openas::exit_code::failed,
+                           ways({way_out("the seats it offers, and who sits in each", list)}));
+    }
+    if (!was) subject->seated(at, who(), true);
+    answer.data(std::format(R"({{"seat":{},"view":{},"tier":{},"until":{:.3f}}})", json_text(at), json_text(seat->view), json_text(seat->tier), taken->until - now()));
     answer.result();
 }
 

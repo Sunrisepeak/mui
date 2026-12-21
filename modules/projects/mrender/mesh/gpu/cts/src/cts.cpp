@@ -28,6 +28,17 @@ thread_local mlibs::cts::Check*            current = nullptr;
 constexpr std::uint8_t mip_file[] = {
 #embed "data/r8g8b8a8_srgb_mip_blze.ktx2"
 };
+// Khronos' morph samples (glTF-Sample-Assets), as mrender.asset's tests keep them: in the program for the same
+// reason.
+constexpr std::uint8_t morph_cube_file[] = {
+#embed "../../../../asset/tests/data/AnimatedMorphCube.glb"
+};
+constexpr std::uint8_t morph_primitives_file[] = {
+#embed "../../../../asset/tests/data/MorphPrimitivesTest.glb"
+};
+constexpr std::uint8_t morph_stress_file[] = {
+#embed "../../../../asset/tests/data/MorphStressTest.glb"
+};
 thread_local const std::filesystem::path* scratch = nullptr;
 // How finely the device keeps a corner (rhi::Caps::subpixel_bits): the reference rasterizes as it does (red 107).
 thread_local std::uint32_t device_subpixel_bits = 8;
@@ -198,6 +209,35 @@ Apart apart(std::span<const std::byte> first, std::span<const std::byte> second,
         all.off += most > near, all.worst = std::max(all.worst, most);
     }
     all.mean = all.compared ? sum / (static_cast<double>(all.compared) * 3) : 0;
+    return all;
+}
+// Where the pixels further than `near` from the reference are, by the reference's own picture about each (its
+// eight neighbours): beside another draw (or nothing), inside one draw beside another triangle of it, at a step of
+// its colour.
+struct Where {
+    std::size_t draws = 0, triangles = 0, steps = 0;
+};
+Where where_apart(const mesh::Targets& reference, std::span<const std::byte> device, int near) {
+    Where all;
+    const auto at = [](std::uint32_t x, std::uint32_t y) { return static_cast<std::size_t>(y) * width + x; };
+    for (std::uint32_t y = 0; y < height; ++y)
+        for (std::uint32_t x = 0; x < width; ++x) {
+            const std::size_t pixel = at(x, y);
+            int most = 0;
+            for (std::size_t channel = 0; channel < 3; ++channel)
+                most = std::max(most, std::abs(static_cast<int>(reference.colour[pixel * 4 + channel]) - std::to_integer<int>(device[pixel * 4 + channel])));
+            if (most <= near) continue;
+            bool draw = false, triangle = false, step = false;
+            for (std::uint32_t beside_y = y ? y - 1 : y; beside_y <= std::min(y + 1, height - 1); ++beside_y)
+                for (std::uint32_t beside_x = x ? x - 1 : x; beside_x <= std::min(x + 1, width - 1); ++beside_x) {
+                    const std::size_t beside = at(beside_x, beside_y);
+                    draw |= reference.ids[beside].draw != reference.ids[pixel].draw;
+                    triangle |= reference.ids[beside].cluster != reference.ids[pixel].cluster || reference.ids[beside].triangle != reference.ids[pixel].triangle;
+                    for (std::size_t channel = 0; channel < 3; ++channel)
+                        step |= std::abs(static_cast<int>(reference.colour[beside * 4 + channel]) - static_cast<int>(reference.colour[pixel * 4 + channel])) > 8;
+                }
+            all.draws += draw, all.triangles += !draw && triangle, all.steps += step;
+        }
     return all;
 }
 // A picture kept where the runner said (nowhere: not kept), for a person to look at.
@@ -525,6 +565,114 @@ Cases suite_of() {
         }
         static_cast<void>(device->wait_idle());
         device->destroy(*velocity), device->destroy(*depth);
+    });
+
+    // Khronos' morph samples on the device as the reference draws them: at the file's own weights, and at three moments of the weights' animation (the sample with none: at three weights of its one target), each frame morphed and given to one pass
+    add(suite, "mesh.morphed.samples", [](Rig& rig) {
+        rhi::Device* const device = &rig.device;
+        struct Sample {
+            std::string_view name;
+            std::span<const std::uint8_t> file;
+            std::string_view animation;        // whose weights the three moments are taken from; none: `weights`
+            std::array<float, 3> weights{};    // of the one target, where there is no animation
+            float theta = 0, phi = 1.3f;       // where it is looked at from (asset::Orbit's)
+        };
+        for (const Sample& sample : {Sample{"AnimatedMorphCube", morph_cube_file, "Square", {}, 0.6f, 1.1f}, Sample{"MorphPrimitivesTest", morph_primitives_file, "", {0, 1, 0.25f}, 0.3f, 0.9f},
+                                     Sample{"MorphStressTest", morph_stress_file, "TheWave", {}, 0.4f, 1.0f}}) {
+            auto model = asset::gltf(sample.file);
+            if (!(expect(model.has_value()) << (model ? "" : model.error()))) continue;
+            if (!expect(!model->morphed.empty())) continue;
+            scene::Scene world;
+            expect(asset::place(*model, world).has_value());
+            expect(world.add(scene::Light{.id = 1, .kind = scene::LightKind::sun, .colour = {1, 0.96f, 0.9f}, .intensity = 1.6f, .toward = {-0.4f, -0.8f, -0.55f}}).has_value());
+            // Each frame's weights, a set for every morphed instance: the file's own first, then the three moments.
+            std::array<std::vector<std::vector<float>>, 4> frames;
+            for (const asset::Morphing& morphing : model->morphed) {
+                const std::size_t targets = morphing.weights.size();
+                frames[0].push_back(morphing.weights);
+                const asset::Channel* channel = nullptr;
+                for (const asset::Animation& animation : model->animations)
+                    for (const asset::Channel& one : animation.channels)
+                        if (animation.name == sample.animation && one.path == asset::Path::weights && one.node == model->placed[morphing.instance].node) channel = &one;
+                if (!sample.animation.empty() &&
+                    !(expect(channel && channel->interpolation == asset::Interpolation::linear && channel->values.size() == channel->times.size() * targets) << sample.name << ": the weights' animation"))
+                    return;
+                for (std::size_t moment = 0; moment < 3; ++moment) {
+                    if (!channel) {
+                        frames[moment + 1].push_back(std::vector<float>(targets, sample.weights[moment]));
+                        continue;
+                    }
+                    // A key of the animation as the file has it, a quarter, half and three quarters of the way through.
+                    const std::size_t key = channel->times.size() * (moment + 1) / 4;
+                    frames[moment + 1].emplace_back(channel->values.begin() + static_cast<std::ptrdiff_t>(key * targets), channel->values.begin() + static_cast<std::ptrdiff_t>((key + 1) * targets));
+                }
+            }
+            // Looked at so that every frame is whole: the box of what each instance reaches in any of them.
+            std::vector<math::Vec3> room;
+            geom::Box3 reached = model->bounds();
+            for (const auto& frame : frames)
+                for (std::size_t at = 0; at < model->morphed.size(); ++at) {
+                    const asset::Morphing& morphing = model->morphed[at];
+                    const scene::Instance& instance = model->instances[morphing.instance];
+                    geom::ClusteredMesh morphed;
+                    mesh::morph(model->meshes[morphing.rest], frame[at], morphed, room);
+                    for (const math::Vec3& corner : morphed.mesh.positions) {
+                        const math::Vec3 placed = math::point(instance.world, corner);
+                        reached.low = {std::min(reached.low.x, placed.x), std::min(reached.low.y, placed.y), std::min(reached.low.z, placed.z)};
+                        reached.high = {std::max(reached.high.x, placed.x), std::max(reached.high.y, placed.y), std::max(reached.high.z, placed.z)};
+                    }
+                }
+            const math::Vec3 middle = (reached.low + reached.high) * 0.5f;
+            const scene::View view = asset::view_of({.theta = sample.theta, .phi = sample.phi, .radius = 1.35f * math::length(reached.high - reached.low), .target = middle}, reached,
+                                                    static_cast<float>(width) / static_cast<float>(height));
+            std::vector<const geom::ClusteredMesh*> meshes;
+            for (const geom::ClusteredMesh& one : model->meshes) meshes.push_back(&one);
+            std::vector<const mesh::Texture*> textures;
+            for (const mesh::Texture& one : model->textures) textures.push_back(&one);
+            auto pass = mesh::gpu::Pass::make(*device);
+            if (!(expect(pass.has_value()) << (pass ? "" : pass.error().message))) continue;
+            if (!expect(pass->load(meshes).has_value() && pass->load_textures(textures).has_value())) continue;
+            const mesh::Options options{.shadows = false};
+            std::vector<std::byte> first;
+            for (std::size_t frame = 0; frame < frames.size(); ++frame) {
+                rhi::CommandList list;
+                // The first frame is the file as brought in; from the second on, morphed here and given again.
+                if (frame > 0)
+                    for (std::size_t at = 0; at < model->morphed.size(); ++at) {
+                        const asset::Morphing& morphing = model->morphed[at];
+                        const std::uint32_t which = model->instances[morphing.instance].mesh;
+                        mesh::morph(model->meshes[morphing.rest], frames[frame][at], model->meshes[which], room);
+                        expect(pass->bend(list, which, model->meshes[which]).has_value());
+                    }
+                scene::Extracted seen;
+                scene::extract(world, view, seen);
+                mesh::Targets reference;
+                reference.resize(static_cast<int>(width), static_cast<int>(height));
+                mesh::Pass on_cpu;
+                on_cpu.draw(world, seen, view, {.meshes = meshes, .materials = model->materials, .textures = textures}, reference, as_device(options));
+                const auto drawn = finished(*device, *pass, list, world, seen, view, model->materials, options);
+                if (!drawn) return;
+                keep(*drawn, std::format("morph-{}-{}", sample.name, frame));
+                const Apart whole = apart(reference, *drawn, false, 1), covered = apart(reference, *drawn, true, 1);
+                const Where where = where_apart(reference, *drawn, 1);
+                std::size_t changed = 0;
+                for (std::size_t at = 0; at + 3 < drawn->size() && at + 3 < first.size(); at += 4) changed += std::memcmp(drawn->data() + at, first.data() + at, 4) != 0;
+                if (frame == 0) first = *drawn;
+                std::string weights;
+                for (const float weight : frames[frame][0]) weights += std::format("{}{:.2f}", weights.empty() ? "" : " ", weight);
+                std::println("{} at [{}]: {} pixels drawn; {} of {} further than 1 level from the reference ({:.3f}%; of those drawn {:.3f}%), mean {:.4f} (drawn {:.4f}), worst {}; of them {} where another draw is beside, {} another triangle, {} a step of over 8 levels in the reference; {} pixels differ from the first frame",
+                             sample.name, weights, covered.compared, whole.off, whole.compared, 100.0 * static_cast<double>(whole.off) / static_cast<double>(whole.compared),
+                             100.0 * static_cast<double>(covered.off) / static_cast<double>(std::max<std::size_t>(covered.compared, 1)), whole.mean, covered.mean, whole.worst, where.draws, where.triangles,
+                             where.steps, changed);
+                expect(gt(covered.compared, std::size_t{4000})) << sample.name << " fills enough of the frame to be judged: " << covered.compared;
+                // 99.9 % of the pixels drawn within a level of the reference's (a stricter count than of the whole frame,
+                // whose background is equal), and each of the others on an edge of the reference's picture: a device
+                // samples a pixel at its middle by its own rule.
+                expect(lt(static_cast<double>(whole.off), 0.001 * static_cast<double>(whole.compared))) << sample.name << " frame " << frame;
+                expect(lt(static_cast<double>(covered.off), 0.001 * static_cast<double>(covered.compared))) << sample.name << " frame " << frame;
+                expect(eq(where.steps, whole.off)) << sample.name << " frame " << frame << ": " << where.steps << " of " << whole.off << " on an edge";
+            }
+        }
     });
 
     // and in fog: what is drawn is the reference's, surface by surface, and the sky behind it clears upward as the reference's does

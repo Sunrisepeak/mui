@@ -34,7 +34,8 @@ mlibs.cts        = { path = "../../../../../base/cts" }
 mlibs.geom       = { path = "../../../../../base/geom" }
 mlibs.math       = { path = "../../../../../base/math" }
 mlibs.image      = { path = "../../../../../base/image", features = ["ktx2"] }
-# A picture packed for devices (KTX2), read as the importer reads it: the case mesh.blocks.
+# A picture packed for devices (KTX2) and Khronos' morph samples (asset's tests' files), read as the importer
+# reads them: the cases mesh.blocks and mesh.morphed.samples.
 mrender.asset    = { path = "../../../asset" }
 
 [dev-dependencies]

@@ -565,4 +565,6 @@ ActResult CurveEditor::act_item(ActContext& ctx, std::string_view key, std::stri
     return ActResult::fail(std::format("`{}` is no action of a {} (select, increment, decrement, nudge, set_value, move_to{})", action, is_key ? "key" : "control", is_key ? "" : ", set_ease"));
 }
 
+void register_curve_editor() { register_type(component_type<CurveEditor>()); }
+
 }  // namespace omui

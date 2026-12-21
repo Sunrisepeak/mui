@@ -36,8 +36,10 @@ constexpr std::string_view promo = R"({"$format": "timeline@1", "timeline": {
   "rate": 30,
   "tracks": [
     {"name": "picture", "kind": "video", "clips": [
-      {"name": "title", "source": "title.view.xdef.json", "at": "0f", "length": "2s"},
-      {"name": "fight", "source": "fight", "at": "2s", "length": "90f"}
+      {"name": "title", "source": "title.view.xdef.json", "at": "0f", "length": "2s", "properties": [
+        {"name": "opacity", "keys": [["0f", 0], ["15f", 1, "out_cubic"], ["45f", 1]]}
+      ]},
+      {"name": "fight", "source": "fight", "at": "2s", "length": "90f", "properties": [{"name": "opacity", "keys": [["0f", 0], ["9f", 1]]}]}
     ]}
   ]
 }})";
@@ -115,7 +117,7 @@ struct Window {
     std::shared_ptr<meng::agent::control::Levels> levels = std::make_shared<meng::agent::control::Levels>();
     omui::Headless headless{[] {
         omui::HeadlessOptions options;
-        options.size = {720, 360};
+        options.size = {960, 720};
         return options;
     }()};
 
@@ -167,6 +169,31 @@ struct Window {
             std::ranges::copy(runtime.children(at), std::back_inserter(stack));
         }
         return {};
+    }
+    // The middle of an item a component draws (a key): a node of the semantic tree, not of the runtime.
+    omui::Point item(std::string_view id) {
+        for (const auto& each : headless.tree().snapshot({}).nodes)
+            if (each.id.ends_with(std::format("/{}", id)) && each.bounds) return {each.bounds->x + each.bounds->width / 2, each.bounds->y + each.bounds->height / 2};
+        return {-1, -1};
+    }
+    // A click at a node's middle.
+    bool press(std::string_view tail) {
+        const omui::NodeId found = node(tail);
+        if (!headless.runtime().valid(found)) return false;
+        const omui::Rect box = headless.runtime().drawn_bounds(found);
+        headless.click({box.x + box.width / 2, box.y + box.height / 2});
+        headless.settle();
+        return true;
+    }
+    void step(omui::PointerKind kind, omui::Point at) {
+        headless.step({omui::PointerEvent{.kind = kind, .position = at, .button = omui::MouseButton::left, .buttons = kind == omui::PointerKind::up ? 0u : 1u}});
+    }
+    // A press at one point, moved to another in four steps, let go there.
+    void stroke(omui::Point from, omui::Point to) {
+        step(omui::PointerKind::down, from);
+        for (int part = 1; part <= 4; ++part) step(omui::PointerKind::move, {from.x + (to.x - from.x) * part / 4, from.y + (to.y - from.y) * part / 4});
+        step(omui::PointerKind::up, to);
+        headless.settle();
     }
     std::string text(std::string_view tail) {
         const omui::NodeId found = node(tail);
@@ -282,6 +309,37 @@ static UTest cases{"mstudio.timeline_designer", [] {
         expect(window.host.find("animation.timeline")->state == mstudio::PluginState::active);
         expect(served()) << "its subject is the window's agents' from now on";
         expect(books.wake("nothing.here.at.all").empty()) << "an operation no plugin declares brings nothing";
+    };
+
+    "DS1: every clip's keys on the dope sheet, a box across both clips and one drag one batch; the chosen clip's curve, a key's value dragged one write; each undone to the byte"_test = [] {
+        const Project project("keys");
+        Window window(project);
+        const std::string before = read(project.timeline);
+        // The title's keys at 0.5 s and 1.5 s, a second apart; the fight's first at 2 s.
+        const omui::Point half = window.item("keys/promo_0_0_opacity.k1"), late = window.item("keys/promo_0_0_opacity.k2"), fight = window.item("keys/promo_0_1_opacity.k0");
+        expect(fatal(half.x > 0 && late.x > half.x && fight.y > half.y)) << "the dope sheet's keys drawn";
+        const float second = late.x - half.x;
+        const auto x_at = [&](double seconds) { return half.x + static_cast<float>((seconds - 0.5) * second); };
+        // A box from 0.25 s to 2.15 s over both rows: three keys; then one drag of one of them a fifth of a second on.
+        window.stroke({x_at(0.25), half.y - 9}, {x_at(2.15), fight.y + 9});
+        window.stroke(half, {half.x + second * 0.2f, half.y});
+        expect(read(project.timeline) != before) << "the drag wrote the timeline";
+        const auto made = batches(*window.studio, "timeline");
+        expect(made.size() == 1) << "two clips' keys, one drag: one batch, not " << made.size();
+        expect(window.studio->ask(R"({"op":"undo"})").done);
+        expect(read(project.timeline) == before) << "its bytes back";
+        window.headless.settle();
+        // The title chosen: its opacity a curve of value over its time. Its second key's value dragged down is one write.
+        expect(fatal(window.press("clip0/label"))) << "the title's name pressed";
+        const std::size_t made_before = batches(*window.studio, "timeline").size();
+        const omui::Point key = window.item("curves/promo_0_0_opacity.k1");
+        expect(fatal(key.x > 0)) << "the curve's key drawn: " << window.text("curves.title");
+        window.stroke(key, {key.x, key.y + 40});
+        const std::string curved = read(project.timeline);
+        expect(curved != before) << "the drag wrote the title's keys";
+        expect(eq(batches(*window.studio, "timeline").size(), made_before + 1)) << "one more batch";
+        expect(window.studio->ask(R"({"op":"undo"})").done);
+        expect(read(project.timeline) == before) << "its bytes back";
     };
 
     "mstudio plugin check passes on the designer as it is in the repository"_test = [] {

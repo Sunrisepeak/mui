@@ -4,5 +4,5 @@ Plugins of the workbench written in the plugin framework (the design 2026-12-20 
 
 | Plugin | |
 |---|---|
-| [animation](animation) | `animation.timeline`: the timeline designer — a timeline's clips, each start and length dragged or typed, what plays at the area's moment; written live by an agent through the plugin's design |
+| [animation](animation) | `animation.timeline`: the animation designer — a timeline's clips, each start and length dragged or typed, what plays at the area's moment; every clip's keys on a dope sheet, the chosen clip's curves and properties; written live by an agent through the plugin's design |
 | [machine](machine) | `machine.designer`: the state machine designer — a machine's states and transitions as a graph, the active ones at the area's moment, its inputs tried live into the trial, each edit the machine's own request |

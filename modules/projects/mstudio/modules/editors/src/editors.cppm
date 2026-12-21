@@ -95,6 +95,15 @@ public:
     void mark();
     // What differs between the state marked and now, by address (the history's differences).
     [[nodiscard]] std::vector<Difference> since_mark();
+    // Keyed properties written back as the person (the editor `keys`, a plugin view's `studio.keys`): `rows` as a dope
+    // sheet or a curve editor hands them out ({ id, keys: [{ at, value, ease? }] } on the document's time), `places` the
+    // rows as they were read, each saying where it is written ({ id, at: the node, property, offset: where the node's
+    // time starts, keys }). Each row whose keys differ from its place's is written by its property's request, its keys
+    // on the node's own time ([[seconds, value], [seconds, value, ease], …]), in one transaction when more than one is
+    // (one batch, one undo); the places' holds then let go. Answers how many it wrote, or the first refusal.
+    std::expected<std::size_t, std::string> write_keys(std::string_view subject, const omui::Value& rows, const omui::Value& places);
+    // The places' properties held from others while a gesture is under way (each a claim of a gesture's length).
+    void hold_keys(std::string_view subject, const omui::Value& places);
     // The person, as openas writes an actor ("person:you").
     [[nodiscard]] std::string person() const;
     // A document's picture at a moment and scale, RGBA8: read in the process from the domain's design — the pixels

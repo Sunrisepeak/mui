@@ -42,6 +42,8 @@ namespace mstudio::editors {
     [[nodiscard]] std::expected<Snapshot, std::string> snapshot();
     void mark();
     [[nodiscard]] std::vector<Difference> since_mark();
+    std::expected<std::size_t, std::string> write_keys(std::string_view subject, const omui::Value& rows, const omui::Value& places);
+    void hold_keys(std::string_view subject, const omui::Value& places);
     [[nodiscard]] std::string person() const;
     [[nodiscard]] std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> picture(std::string_view of, double time, double scale, std::string_view subject = {…});
     [[nodiscard]] mrender::ImageRef image(std::string_view area, mrender::ImageStore& store, const std::shared_ptr<const mrender::raster::Surface>& picture);

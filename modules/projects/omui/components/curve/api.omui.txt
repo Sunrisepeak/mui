@@ -95,4 +95,5 @@ namespace omui {
     [[nodiscard]] Point point_of(curve::Vec units, Size size) const noexcept;
     static constexpr float margin_left = 46, margin_right = 12, margin_top = 12, margin_bottom = 24;
   };
+  void register_curve_editor();
 }

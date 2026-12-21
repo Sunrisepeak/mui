@@ -4,7 +4,8 @@
 // time), whatever the domain; a node with a span in its document's `time` shows its keys at the span's start. Keys
 // are chosen by a box across rows and nodes, moved together or their times scaled; a gesture is one edit — each row
 // it changed written by the request its facet gives, all of them in one transaction, so one entry of the history —
-// and the properties are held from agents while the hand is down.
+// and the properties are held from agents while the hand is down. The writing is the studio's (`write_keys`), which
+// a plugin's view reaches as `studio.keys` (the animation designer's dope sheet and curves).
 module mstudio.editors;
 
 import std;
@@ -17,14 +18,6 @@ namespace mstudio::editors {
 
 namespace {
 
-// A row shown: the node and property it is, the request that writes the property, where the node's time starts on the
-// document's, and its keys as they were read (what an edit is compared with).
-struct Keyed {
-    std::string node, property, write;
-    double      offset = 0;
-    std::string read;
-};
-
 // A row's id: a word of the node's address and the property's name (`promo/0/1` `keys.opacity` → `promo_0_1_keys_opacity`).
 std::string row_id(std::string_view node, std::string_view property) {
     std::string out;
@@ -35,15 +28,18 @@ std::string row_id(std::string_view node, std::string_view property) {
 // Seconds as they are written: to a microsecond, so a time moved on frames over a span's start reads as it was meant.
 double tidy(double seconds) { return std::round(seconds * 1e6) / 1e6; }
 
+std::string text_of(const omui::Value* value) { return value && value->type() == omui::Value::Type::text ? std::string(value->as_string()) : std::string(); }
+double number_of(const omui::Value* value) { return value && value->is_number() ? value->as_double() : 0.0; }
+
 // A row's keys as the property writes them: [[seconds, value], [seconds, value, ease], …] over the node's own time.
-std::string keys_text(const omui::Value& keys, double offset) {
+std::string keys_text(const omui::Value* keys, double offset) {
     std::string out = "[";
-    if (const omui::Value::List* list = keys.list())
+    if (const omui::Value::List* list = keys ? keys->list() : nullptr)
         for (std::size_t index = 0; index < list->size(); ++index) {
             const omui::Value& key = (*list)[index];
             const omui::Value* value = key.get("value");
             const omui::Value* ease = key.get("ease");
-            out += std::format("{}[{},{}", index ? "," : "", tidy(key.get("at")->as_double() - offset), value ? value->json() : std::string("0"));
+            out += std::format("{}[{},{}", index ? "," : "", tidy(number_of(key.get("at")) - offset), value ? value->json() : std::string("0"));
             if (ease && ease->type() == omui::Value::Type::text) out += "," + mlibs::json::quote(ease->as_string());
             out += "]";
         }
@@ -57,6 +53,64 @@ struct Clock {
 };
 
 }  // namespace
+
+std::expected<std::size_t, std::string> Studio::write_keys(std::string_view subject, const omui::Value& rows, const omui::Value& places) {
+    std::map<std::string, const omui::Value*, std::less<>> where;
+    if (const omui::Value::List* list = places.list())
+        for (const omui::Value& place : *list)
+            if (const std::string id = text_of(place.get("id")); !id.empty()) where[id] = &place;
+    // Each node's properties once: the requests that write them.
+    std::map<std::string, std::map<std::string, std::string, std::less<>>, std::less<>> writes_of;
+    const auto write_of = [&](const std::string& node, std::string_view property) -> std::string {
+        auto found = writes_of.find(node);
+        if (found == writes_of.end()) {
+            std::map<std::string, std::string, std::less<>> made;
+            const Reply reply = ask(std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::json::quote(subject), mlibs::json::quote(node)));
+            if (auto parsed = mlibs::json::Document::parse(reply.data.empty() ? std::string_view("{}") : std::string_view(reply.data), "props"); reply.done && parsed)
+                for (const auto& one : parsed->root()["properties"].items())
+                    if (one["write"].is_object()) made[std::string(one["name"].text().value_or(""))] = one["write"].dump();
+            found = writes_of.emplace(node, std::move(made)).first;
+        }
+        const auto write = found->second.find(property);
+        return write != found->second.end() ? write->second : std::string();
+    };
+    std::vector<std::string> requests;
+    if (const omui::Value::List* list = rows.list())
+        for (const omui::Value& row : *list) {
+            const auto place = where.find(text_of(row.get("id")));
+            if (place == where.end()) continue;
+            const double offset = number_of(place->second->get("offset"));
+            const std::string now = keys_text(row.get("keys"), offset);
+            if (now == keys_text(place->second->get("keys"), offset)) continue;
+            const std::string node = text_of(place->second->get("at")), property = text_of(place->second->get("property"));
+            const std::string write = write_of(node, property);
+            if (write.empty()) return std::unexpected(std::format("`{}` of `{}` ({}) is not written by a request here", property, node, subject));
+            const auto filled = meng::agent::fill(write, {.value = now, .parent = {}, .address = {}, .index = {}});
+            if (!filled) return std::unexpected(std::format("`{}`'s write has no place for its value", property));
+            requests.push_back(*filled);
+        }
+    // Together: one transaction, one batch of the book of changes, one undo.
+    const bool together = requests.size() > 1;
+    if (together) (void)ask(R"({"op":"begin"})");
+    std::string failed;
+    for (const std::string& request : requests)
+        if (const Reply reply = ask(request); !reply.done && failed.empty()) failed = reply.text.empty() ? reply.code : reply.text;
+    if (together) (void)ask(failed.empty() ? std::string_view(R"({"op":"commit"})") : std::string_view(R"({"op":"discard"})"));
+    // The gesture is over: what it held, let go.
+    for (const auto& [id, place] : where)
+        (void)ask(std::format(R"({{"op":"release","subject":{},"at":{},"property":{}}})", mlibs::json::quote(subject), mlibs::json::quote(text_of(place->get("at"))),
+                              mlibs::json::quote(text_of(place->get("property")))));
+    if (!failed.empty()) return std::unexpected(failed);
+    return requests.size();
+}
+
+void Studio::hold_keys(std::string_view subject, const omui::Value& places) {
+    if (const omui::Value::List* list = places.list())
+        for (const omui::Value& place : *list)
+            if (!place.get("locked") || !place.get("locked")->as_bool(false))
+                (void)ask(std::format(R"({{"op":"claim","subject":{},"at":{},"property":{},"intent":"editing","seconds":{}}})", mlibs::json::quote(subject),
+                                      mlibs::json::quote(text_of(place.get("at"))), mlibs::json::quote(text_of(place.get("property"))), meng::agent::Claims::gesture_seconds));
+}
 
 omui::Element keys(Studio& studio, const Area& area) {
     const std::string area_id = area.id, of = area.of;
@@ -96,8 +150,9 @@ omui::Element keys(Studio& studio, const Area& area) {
             }
             return clocks.emplace(document, std::move(made)).first->second;
         };
-        auto shown = std::make_shared<std::map<std::string, Keyed, std::less<>>>();
+        // Each keyed property a row, which is also its place: the node (`at`), the property, where the node's time starts.
         omui::Value::List rows;
+        std::set<std::string, std::less<>> ids;
         double rate = 0, end = 0;
         for (const std::string& node : nodes) {
             const auto reply = studio.ask(std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::json::quote(domain), mlibs::json::quote(node)));
@@ -112,7 +167,8 @@ omui::Element keys(Studio& studio, const Area& area) {
                 if (property["type"].text() != "keys") continue;
                 const std::string name = property["name"].text().value_or("");
                 std::string id = row_id(node, name);
-                while (shown->contains(id)) id += "_";
+                while (ids.contains(id)) id += "_";
+                ids.insert(id);
                 omui::Value::List keys;
                 for (const auto& key : property["value"].items()) {
                     const auto parts = key.items();
@@ -127,9 +183,7 @@ omui::Element keys(Studio& studio, const Area& area) {
                 omui::Value row;
                 row.set("id", id).set("name", std::format("{} · {}", node, name.starts_with("keys.") ? name.substr(5) : name));
                 if (property["write"].is_null()) row.set("locked", true);
-                row.set("keys", omui::Value(std::move(keys)));
-                (*shown)[id] = Keyed{.node = node, .property = name, .write = property["write"].is_null() ? std::string() : property["write"].dump(), .offset = offset, .read = {}};
-                (*shown)[id].read = keys_text(*row.get("keys"), offset);
+                row.set("keys", omui::Value(std::move(keys))).set("at", node).set("property", name).set("offset", offset);
                 rows.push_back(std::move(row));
             }
         }
@@ -140,15 +194,9 @@ omui::Element keys(Studio& studio, const Area& area) {
                 "no-keys");
             return out;
         }
-        // The properties held while a gesture is under way, so an agent's write there waits until the hand lets go.
+        // The rows as they were read are the places a gesture writes back to; held once a gesture is under way.
+        const auto places = std::make_shared<const omui::Value>(omui::Value(rows));
         auto held = std::make_shared<bool>(false);
-        const auto release = [&studio, domain, shown, held] {
-            if (!*held) return;
-            *held = false;
-            for (const auto& [id, keyed] : *shown)
-                (void)studio.ask(std::format(R"({{"op":"release","subject":{},"at":{},"property":{}}})", mlibs::json::quote(domain), mlibs::json::quote(keyed.node),
-                                             mlibs::json::quote(keyed.property)));
-        };
         out.push_back(omui::dope_sheet(
             {.id = base + ".sheet",
              .end = std::max(end, 1.0) * 1.05,
@@ -158,32 +206,14 @@ omui::Element keys(Studio& studio, const Area& area) {
              .selected = chosen,
              .start = 0.0,
              .on_changing =
-                 [&studio, domain, shown, held](std::string, std::string) {
-                     if (*held) return;
-                     *held = true;
-                     for (const auto& [id, keyed] : *shown)
-                         if (!keyed.write.empty())
-                             (void)studio.ask(std::format(R"({{"op":"claim","subject":{},"at":{},"property":{},"intent":"editing","seconds":{}}})", mlibs::json::quote(domain),
-                                                          mlibs::json::quote(keyed.node), mlibs::json::quote(keyed.property), meng::agent::Claims::gesture_seconds));
+                 [&studio, domain, places, held](std::string, std::string) {
+                     if (std::exchange(*held, true)) return;
+                     studio.hold_keys(domain, *places);
                  },
-             // An edit made: each row it changed written by its property's request, in one transaction, then the holds let go.
              .on_edited =
-                 [&studio, shown, release](omui::Value rows, std::string) {
-                     std::vector<std::string> writes;
-                     if (const omui::Value::List* list = rows.list())
-                         for (const omui::Value& row : *list) {
-                             const auto found = shown->find(row.get("id")->as_string());
-                             if (found == shown->end() || found->second.write.empty()) continue;
-                             const std::string now = keys_text(*row.get("keys"), found->second.offset);
-                             if (now == found->second.read) continue;
-                             if (const auto filled = meng::agent::fill(found->second.write, {.value = now, .parent = {}, .address = {}, .index = {}})) writes.push_back(*filled);
-                         }
-                     const bool together = writes.size() > 1;
-                     if (together) (void)studio.ask(R"({"op":"begin"})");
-                     bool done = true;
-                     for (const std::string& write : writes) done = studio.ask(write).done && done;
-                     if (together) (void)studio.ask(done ? std::string_view(R"({"op":"commit"})") : std::string_view(R"({"op":"discard"})"));
-                     release();
+                 [&studio, domain, places, held](omui::Value rows, std::string) {
+                     *held = false;
+                     (void)studio.write_keys(domain, rows, *places);
                  },
              .grow = 1}));
         return out;

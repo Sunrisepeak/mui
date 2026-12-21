@@ -111,4 +111,7 @@ private:
     mutable std::vector<parts::Label> labels_;
 };
 
+// Registers the curve editor with the runtime's registry, so view documents find it by its contract name, `curve_editor`.
+void register_curve_editor();
+
 }  // namespace omui

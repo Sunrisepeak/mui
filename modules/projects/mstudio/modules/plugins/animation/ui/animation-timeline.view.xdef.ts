@@ -1,17 +1,23 @@
-// The timeline designer's view: the clips of the timeline the area names, each with where it starts and how long it
+// The animation designer's view: the clips of the timeline the area names, each with where it starts and how long it
 // is — drag across a number to scrub it (one edit when the hand lets go) or type one — and what plays at the area's
-// moment. Every node has an explicit id; each edit is the timeline's own request, sent as the person's.
+// moment; every clip's keys on a dope sheet (a box chooses keys across clips, a drag moves them together, Alt scales
+// their times); the chosen clip's keyed properties as curves of value over time and its other properties. Every node
+// has an explicit id; each edit is sent as the person's request, held from agents while the hand is down.
 import { defineView } from "openmui/define";
+
+const hold = (places: string) => [{ verb: "studio.hold", args: { subject: "'timeline'", places } }];
+const write = (rows: string, places: string) => [{ verb: "studio.keys", args: { subject: "'timeline'", rows, places } }];
+const fitted = (member: string, fallback: number) => ({ expr: `lookup(lookup(view, 0), '${member}', ${fallback})` });
 
 export default defineView({
   omui: "0.1",
   view: {
-    name: "Timeline",
+    name: "Animation",
     signals: {
       of: { type: "string", provided: true },
       moment: { type: "double", provided: true },
     },
-    models: { clips: "clip" },
+    models: { clips: "clip", keyed: "row", curves: "row", properties: "property", view: "fit" },
     root: {
       type: "column",
       id: "timeline",
@@ -26,7 +32,12 @@ export default defineView({
               type: "row",
               props: { gap: 8 },
               children: [
-                { type: "text", id: "label", props: { text: { expr: "clip.label" } } },
+                {
+                  type: "button",
+                  id: "label",
+                  props: { text: { expr: "clip.label" }, variant: { expr: "clip.chosen ? 'primary' : 'secondary'" } },
+                  on: { activated: [{ verb: "animation.timeline.choose", args: { clip: "clip.address" } }] },
+                },
                 {
                   type: "number_input",
                   id: "at",
@@ -40,6 +51,46 @@ export default defineView({
                   on: { committed: [{ verb: "studio.write", args: { subject: "'timeline'", at: "clip.address", property: "'length'", value: "event.value" } }] },
                 },
                 { type: "text", id: "playing", props: { text: { expr: "clip.playing ? 'playing' : ''" }, style: "caption" } },
+              ],
+            },
+          ],
+        },
+        {
+          type: "dope_sheet",
+          id: "keys",
+          props: { rows: { expr: "keyed" }, end: fitted("end", 4), rate: fitted("rate", 30), label: "the keys of every clip", height: 120 },
+          on: { changing: hold("keyed"), edited: write("event.rows", "keyed") },
+        },
+        {
+          type: "text",
+          id: "curves.title",
+          props: { text: { expr: "size(curves) > 0 ? format('{}: its values over time', lookup(lookup(view, 0), 'clip', '')) : 'Choose a clip: its keyed values show here as curves.'" }, style: "caption" },
+        },
+        {
+          type: "curve_editor",
+          id: "curves",
+          props: {
+            curves: { expr: "curves" },
+            x_min: fitted("from", 0),
+            x_max: fitted("to", 1),
+            y_min: fitted("low", 0),
+            y_max: fitted("high", 1),
+            snap_x: { expr: "1 / lookup(lookup(view, 0), 'rate', 30)" },
+            label: "the chosen clip's values over time",
+            height: 180,
+          },
+          on: { changing: hold("curves"), edited: write("event.curves", "curves") },
+        },
+        {
+          for: "property",
+          in: "properties",
+          body: [
+            {
+              type: "row",
+              props: { gap: 8 },
+              children: [
+                { type: "text", id: "name", props: { text: { expr: "property.name" }, style: "caption", width: 120 } },
+                { type: "text", id: "value", props: { text: { expr: "format('{} {}', property.text, property.unit)" } } },
               ],
             },
           ],

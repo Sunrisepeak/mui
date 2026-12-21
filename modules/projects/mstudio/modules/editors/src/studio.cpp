@@ -13,6 +13,7 @@ import omui.viewdoc;
 import omui.lang.ts;
 import omui.ui.base;
 import omui.ui.graph;
+import omui.ui.curve;
 import omui.ui.timeline;
 import mcpplibs.os;
 
@@ -320,7 +321,7 @@ void Studio::unserve() {
     if (impl_->services) {
         for (meng::agent::Subject* subject : impl_->served) impl_->services->remove_subject(*subject);
         // What was registered on that runtime answers through this studio: taken back with it.
-        (void)impl_->services->verbs().remove("studio.write");
+        for (const char* name : {"studio.write", "studio.keys", "studio.hold"}) (void)impl_->services->verbs().remove(name);
         for (const std::string& name : impl_->verbs) (void)impl_->services->verbs().remove(name);
     }
     impl_->served.clear();
@@ -337,6 +338,7 @@ void Studio::serve(omui::Services& services) {
         omui::register_base_components();
         omui::register_graph_editor();
         omui::register_dope_sheet();
+        omui::register_curve_editor();
     });
     // `studio.write`: what a plugin's view writes — a property the design service gives for a node, with a new value,
     // sent as the person's request (the write the property names, nothing else: a view cannot send another request
@@ -373,6 +375,40 @@ void Studio::serve(omui::Services& services) {
                                        if (!done.done) return std::unexpected(omui::Failure(done.text.empty() ? done.code : done.text));
                                        auto data = omui::parse_json(done.data.empty() ? std::string_view("null") : std::string_view(done.data));
                                        return data ? std::move(*data) : omui::Value{};
+                                   });
+    // `studio.keys` and `studio.hold`: a plugin view's sheet of keys (a dope sheet, a curve editor) written back and
+    // held as the person's gesture, by the keyed properties' own requests (Studio::write_keys, Studio::hold_keys).
+    const auto text_arg = [](const omui::Value& args, std::string_view key) {
+        const omui::Value* given = args.get(key);
+        return given && given->type() == omui::Value::Type::text ? std::string(given->as_string()) : std::string();
+    };
+    if (!services.verbs().find("studio.keys"))
+        (void)services.verbs().add({.name = "studio.keys",
+                                    .summary = "Write keyed properties back from a sheet's rows: each changed one by its own request, together in one transaction",
+                                    .effect = omui::Effect::reversible,
+                                    .answer = {},
+                                    .args = {{"subject", "string"}, {"rows", "any"}, {"places", "any"}},
+                                    .person = true,
+                                    .undoable = false},
+                                   [this, text_arg](const omui::Value& args) -> omui::VerbResult {
+                                       const omui::Value* rows = args.get("rows");
+                                       const omui::Value* places = args.get("places");
+                                       if (!rows || !places) return std::unexpected(omui::Failure("`studio.keys` takes the rows as they are now and the places they were read from"));
+                                       auto written = write_keys(text_arg(args, "subject"), *rows, *places);
+                                       if (!written) return std::unexpected(omui::Failure(written.error()));
+                                       return omui::Value(static_cast<std::int64_t>(*written));
+                                   });
+    if (!services.verbs().find("studio.hold"))
+        (void)services.verbs().add({.name = "studio.hold",
+                                    .summary = "Hold keyed properties from others while a gesture is under way",
+                                    .effect = omui::Effect::reversible,
+                                    .answer = {},
+                                    .args = {{"subject", "string"}, {"places", "any"}},
+                                    .person = true,
+                                    .undoable = false},
+                                   [this, text_arg](const omui::Value& args) -> omui::VerbResult {
+                                       if (const omui::Value* places = args.get("places")) hold_keys(text_arg(args, "subject"), *places);
+                                       return omui::Value{};
                                    });
 }
 

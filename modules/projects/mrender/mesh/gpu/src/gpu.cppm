@@ -110,10 +110,11 @@ public:
     // what was loaded.
     [[nodiscard]] mlibs::rhi::Result<void> load(std::span<const mlibs::geom::ClusteredMesh* const> meshes);
     // A loaded mesh's corners written over with `mesh`'s — the same triangles moved: a skinned mesh bent for this
-    // frame by mrender.mesh's `bend` — recorded on `list` (before the frame's passes on it, so every pass of the
-    // frame, its shadows' too, draws the bent one), its clusters' bounds with them. The corners it had are kept
-    // for the next velocity (each corner from where it was: what joints moved moves on the screen), so a skinned
-    // mesh is bent once a frame. Nothing is waited for and, after the first, nothing allocated. Refused where the mesh was not loaded or its corners are not as
+    // frame by mrender.mesh's `bend`, a mesh morphed by its `morph`, or one morphed and then bent — recorded on
+    // `list` (before the frame's passes on it, so every pass of the frame, its shadows' too, draws the moved one),
+    // its clusters' bounds with them. The corners it had are kept for the next velocity (each corner from where it
+    // was: what joints or weights moved moves on the screen), so a mesh is given once a frame. Nothing is waited
+    // for and, after the first, nothing allocated. Refused where the mesh was not loaded or its corners are not as
     // many as those loaded.
     [[nodiscard]] mlibs::rhi::Result<void> bend(mlibs::rhi::CommandList& list, std::uint32_t which, const mlibs::geom::ClusteredMesh& mesh);
     // The pictures materials name (`Material::texture`), as the device takes them: each one's sizes laid on one
@@ -198,8 +199,8 @@ private:
         std::uint32_t      count = 0;
         std::array<bool, 2> placed{};      // it has texture coordinates: its first set, its second
         std::vector<mlibs::geom::Cluster> clusters;  // each a run of the corners: three a triangle from 3 × its first triangle
-        mlibs::rhi::Buffer before;        // a bent mesh's: its corners as the frame before had them (`bend` writes the two in turn)
-        bool               bent = false;  // bent since the last velocity
+        mlibs::rhi::Buffer before;        // a moved mesh's: its corners as the frame before had them (`bend` writes the two in turn)
+        bool               bent = false;  // given new corners since the last velocity
     };
     // The device, as the one that releases what was made on it: moved, the one moved from no longer holds it — so
     // a pass moves member by member (its handles are values) and only the one holding the device releases them.

@@ -86,7 +86,9 @@ UTest cases{"hanim.value", [] {
         auto r = hanim::Clock::render({60, 1});
         r.seek(120);
         expect(eq(std::bit_cast<std::uint64_t>(double(r.now().count())), std::bit_cast<std::uint64_t>(double(2.0))));
-        expect(near(r.subframe(0, 4, 0.5).count(), 2.0 + (1.0 / 60) * 0.5 / 4 * 0.5, 1e-15));
+        std::array<hanim::Exposure, 4> exposure{};
+        expect(eq(hanim::sample({.angle = 180, .samples = 4}, r.now(), r.frame_rate().frame_duration(), exposure), std::size_t{4}));
+        expect(near(exposure[0].at.count(), 2.0 + (1.0 / 60) * 0.5 / 4 * 0.5, 1e-15)) << "the exposure's first instant, from the clock's frame";
         auto i = hanim::Clock::interactive();
         auto t0 = std::chrono::steady_clock::time_point{};
         i.begin_frame(t0);

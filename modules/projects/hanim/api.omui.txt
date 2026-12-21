@@ -114,6 +114,7 @@ export import :camera;
 export import :trim;
 export import :repeater;
 export import :range;
+export import :shutter;
 namespace hanim {
   inline constexpr int version_major = 0;
   inline constexpr int version_minor = 1;
@@ -654,6 +655,24 @@ namespace hanim {
     [[nodiscard]] std::expected<ShapeCubic, ShapeMorphError> sample_segment(const Turn::Frame& turn, std::size_t segment) const noexcept;
   };
 }
+== hanim.core:shutter
+namespace hanim {
+  struct Shutter {
+    double angle = 180;
+    double phase = 0;
+    double softness = 0;
+    std::uint32_t samples = 8;
+    static constexpr std::uint32_t most = 4096;
+  };
+  struct Exposure {
+    seconds at{…};
+    double weight = 1;
+  };
+  [[nodiscard]] bool valid(const Shutter& shutter) noexcept;
+  [[nodiscard]] std::size_t sample(const Shutter& shutter, seconds frame_start, seconds frame, std::span<Exposure> out) noexcept;
+  [[nodiscard]] std::vector<Exposure> exposures(const Shutter& shutter, seconds frame_start, seconds frame);
+  [[nodiscard]] std::uint32_t affordable(const Shutter& shutter, seconds budget, seconds per_sample) noexcept;
+}
 == hanim.core:time
 export import mlibs.time;
 namespace hanim {
@@ -677,7 +696,6 @@ namespace hanim {
     void seek(std::int64_t frame) noexcept;
     [[nodiscard]] std::int64_t frame() const noexcept;
     [[nodiscard]] mlibs::time::Rate frame_rate() const noexcept;
-    [[nodiscard]] seconds subframe(int i, int n, double shutter = 0.5) const noexcept;
   };
 }
 == hanim.core:timeline

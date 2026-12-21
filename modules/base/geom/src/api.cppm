@@ -13,3 +13,4 @@ export import :model;
 export import :bvh;
 export import :walk;
 export import :handle;
+export import :edit;

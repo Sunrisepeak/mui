@@ -610,7 +610,9 @@ std::expected<std::vector<DesignProperty>, std::string> Documents::properties(st
             if (value.is_object()) {
                 for (const auto& [key, member] : value.members()) out.push_back(member_property(address, key, std::format("shape/{}/{}", kind, key), member));
             } else {
-                out.push_back(member_property(address, kind == "circle" ? "radius" : kind, std::format("shape/{}", kind), value));
+                DesignProperty one = member_property(address, kind == "circle" ? "radius" : kind, std::format("shape/{}", kind), value);
+                if (kind == "path") one.type = ValueType::path;  // SVG path data: what a vector editor edits (ED9)
+                out.push_back(std::move(one));
             }
         }
         for (const std::string_view key : {"fill", "stroke", "at", "rotation", "scale", "hidden"}) {

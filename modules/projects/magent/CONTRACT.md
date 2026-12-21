@@ -41,7 +41,7 @@ A designed subject (`DesignSubject`) answers the facets of `meng.agent.design@1`
 | request | answers |
 |---|---|
 | `{"op":"tree","subject":…}` | its nodes depth first — address, kind, label, children, parent, depth; `at`, `depth`, `kind`, `q`, `limit`, `cursor`; `"kinds":true` each kind's `insert`, `remove`, `move` requests |
-| `{"op":"props","at":…}` | a node's typed properties — `number`, `integer`, `boolean`, `text`, `vector`, `color`, `duration`, `ease`, `choice`, `reference`, `rotation`, `list`, `json`, `keys` (a property's keys over time, `[[seconds, value, ease?], …]` in order) — each value (`null` for an `optional` one absent), and `write`: the request of its catalog that sets it, `{"$value":{}}` where the value goes; `names`, `brief` |
+| `{"op":"props","at":…}` | a node's typed properties — `number`, `integer`, `boolean`, `text`, `vector`, `color`, `duration`, `ease`, `choice`, `reference`, `rotation`, `list`, `json`, `keys` (a property's keys over time, `[[seconds, value, ease?], …]` in order), `path` (a shape's outline as SVG path data, what a vector editor edits) — each value (`null` for an `optional` one absent), and `write`: the request of its catalog that sets it, `{"$value":{}}` where the value goes; `names`, `brief` |
 | `{"op":"time"}` | its length (`ends`), rate, markers, and when each timed node runs, with the request that sets its length |
 | `{"op":"preview","time":…}` | a moment as a picture: its format (`image/x-rgba8`, `image/svg+xml`, …), size, hash and bytes (`"bytes":false`: the hash alone) |
 | `{"op":"at","x":…,"y":…,"time":…}` | the node that drew the pixel, and those bearing on it there |

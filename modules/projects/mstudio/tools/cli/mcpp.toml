@@ -48,6 +48,7 @@ mcpplibs.os      = "0.4.19"
 # mstudio open: the workbench's window (its editors) over hanim's documents, the application omui runs.
 mstudio.editors  = { path = "../../modules/editors" }
 mstudio.assets   = { path = "../../modules/assets" }  # the project's assets, served beside the documents
+mstudio.vector   = { path = "../../modules/vector" }  # the vector operations the vector tools compute with (ED9)
 # mstudio plugin new | check | dev: the plugin suite, and through it the core's template and host.
 mstudio.plugin.cts = { path = "../../modules/plugin/cts" }
 omui.sdk         = { path = "../../../omui/sdk" }

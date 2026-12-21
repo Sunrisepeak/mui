@@ -23,7 +23,7 @@ A capability below its package's label is marked in its project's feature table 
 | examples | 11 | 0 | 0 |
 | magent | 4 | 0 | 0 |
 | build plugins (mcpp) | 1 | 0 | 0 |
-| mstudio | 2 | 8 | 1 |
+| mstudio | 2 | 9 | 1 |
 | oweb | 0 | 5 | 0 |
 | works (showcase) | 0 | 11 | 5 |
 | site | 0 | 2 | 0 |
@@ -245,6 +245,7 @@ A capability below its package's label is marked in its project's feature table 
 | `mstudio` | [modules/projects/mstudio](../../modules/projects/mstudio) | preview |
 | `mstudio.designer` | [modules/projects/mstudio/designer](../../modules/projects/mstudio/designer) | preview |
 | `mstudio.assets` | [modules/projects/mstudio/modules/assets](../../modules/projects/mstudio/modules/assets) | preview |
+| `mstudio.vector` | [modules/projects/mstudio/modules/vector](../../modules/projects/mstudio/modules/vector) | preview |
 | `mstudio.editors` | [modules/projects/mstudio/modules/editors](../../modules/projects/mstudio/modules/editors) | preview |
 | `mstudio.plugin.cts` | [modules/projects/mstudio/modules/plugin/cts](../../modules/projects/mstudio/modules/plugin/cts) | preview |
 | `mstudio.workspace` | [modules/projects/mstudio/workspace](../../modules/projects/mstudio/workspace) | experimental |

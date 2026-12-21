@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "size": [240, 140],
+  "background": "#101820",
+  "objects": [
+    { "id": "square", "shape": { "path": "M-30 -30 L30 -30 L30 30 L-30 30 Z" }, "fill": "#3db8ff", "at": [70, 70] },
+    { "id": "disc", "shape": { "path": "M0 -24 C13.255 -24 24 -13.255 24 0 C24 13.255 13.255 24 0 24 C-13.255 24 -24 13.255 -24 0 C-24 -13.255 -13.255 -24 0 -24 Z" }, "fill": "#ff6a3d", "at": [100, 70] },
+    { "id": "ball", "shape": { "circle": 20 }, "fill": "#ffd23d", "at": [190, 70] }
+  ],
+  "program": { "do": "wait", "duration": 1 }
+}

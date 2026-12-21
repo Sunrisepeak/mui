@@ -34,6 +34,16 @@ points gathered where it bends, broken where it is not finite or jumps (a pole,
 a gap, a step). Double precision in a fixed order: the same points everywhere
 (hanim.math's graphs).
 
+`:edit` edits a path as a drawing program does (Meng Studio's vector tools, ED9). `anchors` reads each anchor with its
+in and out handles and its kind (corner, smooth, symmetric); a quadratic is read as its cubic, and a closed contour's
+return to its start is counted once. `move_anchor` moves an anchor with its handles. `move_handle` moves a handle and
+turns the other opposite, or also gives it the same length. `insert_anchor` splits a segment at `t` by de Casteljau's
+construction, in double, so the curve is unchanged to the floats' precision. `remove_anchor` joins the two segments
+around an anchor from their outer handles. `set_anchor_kind` makes an anchor a corner or smooth. `pen` builds a path
+from clicks and drags. `rectangle_path`, `ellipse_path`, `polygon_path` and `star_path` make shapes, the turns through
+mlibs.math's deterministic sine and cosine. `top_left_starts` starts each closed contour at its top-left anchor.
+`format_path_data` writes SVG path data that reads back to the same points.
+
 Rendering, rasterization and text outlines consume this contract; Hanim's
 `import_path` adapter captures its actual controls without polygonizing them.
 Object identity/revision belongs to the source host. Source command indices do

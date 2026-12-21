@@ -97,6 +97,7 @@ bool of_type(ValueType type, mlibs::json::Node value, std::string_view values) {
         case ValueType::rotation: return numbers(4, 4);
         case ValueType::list: return value.is_array();
         case ValueType::json: return true;
+        case ValueType::path: return value.is_string();
         case ValueType::keys: {
             // Each key [seconds, value] or [seconds, value, ease], the times in order.
             if (!value.is_array()) return false;

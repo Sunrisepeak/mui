@@ -148,6 +148,7 @@ members = [
     "modules/projects/mstudio",
     "modules/projects/mstudio/designer",
     "modules/projects/mstudio/modules/assets",
+    "modules/projects/mstudio/modules/vector",
     "modules/projects/mstudio/modules/editors",
     "modules/projects/mstudio/modules/plugin/cts",
     "modules/projects/mstudio/workspace",

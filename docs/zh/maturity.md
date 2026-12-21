@@ -23,7 +23,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | 例子 | 11 | 0 | 0 |
 | magent | 4 | 0 | 0 |
 | 构建插件（mcpp） | 1 | 0 | 0 |
-| mstudio | 2 | 8 | 1 |
+| mstudio | 2 | 9 | 1 |
 | oweb | 0 | 5 | 0 |
 | 作品（showcase） | 0 | 11 | 5 |
 | 官网 | 0 | 2 | 0 |
@@ -245,6 +245,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | `mstudio` | [modules/projects/mstudio](../../modules/projects/mstudio) | 预览 |
 | `mstudio.designer` | [modules/projects/mstudio/designer](../../modules/projects/mstudio/designer) | 预览 |
 | `mstudio.assets` | [modules/projects/mstudio/modules/assets](../../modules/projects/mstudio/modules/assets) | 预览 |
+| `mstudio.vector` | [modules/projects/mstudio/modules/vector](../../modules/projects/mstudio/modules/vector) | 预览 |
 | `mstudio.editors` | [modules/projects/mstudio/modules/editors](../../modules/projects/mstudio/modules/editors) | 预览 |
 | `mstudio.plugin.cts` | [modules/projects/mstudio/modules/plugin/cts](../../modules/projects/mstudio/modules/plugin/cts) | 预览 |
 | `mstudio.workspace` | [modules/projects/mstudio/workspace](../../modules/projects/mstudio/workspace) | 实验 |

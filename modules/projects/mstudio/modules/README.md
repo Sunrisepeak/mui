@@ -5,6 +5,7 @@ Each is a package of its own for a stated reason (the design 2026-12-20 §17); t
 | Package | |
 |---|---|
 | [assets](assets) | `mstudio.assets`: a project's assets — `asset@1` descriptions, the content-addressed store, image and font importers; it reads and writes images, which the core does not |
-| [plugins](plugins) | the workbench's own script plugins (no packages): [animation](plugins/animation), the timeline designer |
+| [vector](vector) | `mstudio.vector`: the vector operations, the subject `vector` — shapes, pen paths, anchors, combinations and offsets as SVG path data; it takes Clipper2 (mlibs.geom's `outline`), which the core does not |
+| [plugins](plugins) | the workbench's own script plugins (no packages): [animation](plugins/animation), the timeline designer; [machine](plugins/machine), the state machine designer; [vector](plugins/vector), the vector tools |
 | [plugin](plugin) | `mstudio.plugin.cts` (in [plugin/cts](plugin/cts)): the plugin suite `mstudio plugin check` runs; it reads views with omui's view documents, which the core does not take |
 | [editors](editors) | `mstudio.editors`: the generic editors over the design service (the outline, the preview) and the workbench's window; it draws with omui, which the core does not use |

@@ -1,0 +1,38 @@
+# mstudio.vector — the vector operations of Meng Studio's workbench (the plan's ED9): the subject `vector`, shapes'
+# outlines computed as SVG path data over mlibs.geom (its path editing and its outlines combined and offset). It holds
+# nothing and writes nothing: the plugin `vector.tools` writes what it answers through a domain's property of type
+# `path`.
+[package]
+namespace   = "mstudio"
+name        = "vector"
+version     = "0.1.0"
+description = "Meng Studio's vector operations: shapes and pen paths made, anchors edited, paths combined and offset, as SVG path data"
+license     = "Apache-2.0"
+platforms   = ["linux", "macos", "windows"]
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
+reexports = ["meng.agent"]  # what its interface re-exports (lint module-closure): the subject it is
+separate = "dependency: Clipper2 (mlibs.geom's feature `outline`), which the core (`mstudio`) and the editors do not take"
+kind = "tool"
+agent = { library = "the subject `vector`: its catalog (vector.ops.xdef.ts)" }
+
+[targets.mstudio-vector]
+kind = "lib"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
+
+[dependencies]
+meng.agent      = { path = "../../../magent" }
+"meng.agent.control" = { path = "../../../magent/modules/control" }
+openlifa.openas = "0.2.1"
+mlibs.geom      = { path = "../../../../base/geom", features = ["outline"] }
+mlibs.math      = { path = "../../../../base/math" }  # the deterministic sine and cosine of a turn
+nlohmann.json   = "3.12.0"
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.6"
+meng.agent.cts = { path = "../../../magent/modules/cts" }
+mlibs.json     = { path = "../../../../base/json" }

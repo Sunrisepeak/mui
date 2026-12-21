@@ -13,6 +13,7 @@ import hanim.timeline.tool;
 import hanim.machine.tool;
 import hanim.rig.tool;
 import mstudio.assets;
+import mstudio.vector;
 import mstudio.plugin.cts;
 
 namespace mstudio::cli {
@@ -60,6 +61,23 @@ Manifest assets_manifest() {
     return manifest;
 }
 
+// The vector operations as a built-in service: the subject `vector`, which the vector tools (the plugin `vector.tools`)
+// compute shapes' outlines with.
+struct VectorPlugin final : Plugin {
+    mstudio::vector::Paths paths;
+    std::vector<meng::agent::Subject*> subjects() override { return {&paths}; }
+};
+
+Manifest vector_manifest() {
+    Manifest manifest;
+    manifest.name = "mstudio.vector";
+    manifest.version = {0, 1, 0};
+    manifest.role = Role::service;
+    manifest.tier = Tier::builtin;
+    manifest.effects = {"read"};
+    return manifest;
+}
+
 Manifest animation_manifest() {
     Manifest manifest;
     manifest.name = "hanim.documents";
@@ -75,7 +93,8 @@ Manifest animation_manifest() {
 
 std::vector<plugin::cts::Provided> project_plugins() {
     return {{.manifest = animation_manifest(), .make = [](const std::filesystem::path& project) -> std::unique_ptr<Plugin> { return std::make_unique<AnimationDomain>(project); }},
-            {.manifest = assets_manifest(), .make = [](const std::filesystem::path& project) -> std::unique_ptr<Plugin> { return std::make_unique<AssetsPlugin>(project); }}};
+            {.manifest = assets_manifest(), .make = [](const std::filesystem::path& project) -> std::unique_ptr<Plugin> { return std::make_unique<AssetsPlugin>(project); }},
+            {.manifest = vector_manifest(), .make = [](const std::filesystem::path&) -> std::unique_ptr<Plugin> { return std::make_unique<VectorPlugin>(); }}};
 }
 
 int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err) {
@@ -131,6 +150,12 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
     // And the project's assets (the browser's): after the documents, which the editors open first.
     plugins.add_builtin(assets_manifest(), [dir](const Manifest&) { return std::make_unique<AssetsPlugin>(dir); });
     if (auto enabled = plugins.enable("mstudio.assets"); !enabled) {
+        err << std::format("mstudio open: {}\n", enabled.error());
+        return 1;
+    }
+    // And the vector operations the vector tools compute with.
+    plugins.add_builtin(vector_manifest(), [](const Manifest&) { return std::make_unique<VectorPlugin>(); });
+    if (auto enabled = plugins.enable("mstudio.vector"); !enabled) {
         err << std::format("mstudio open: {}\n", enabled.error());
         return 1;
     }

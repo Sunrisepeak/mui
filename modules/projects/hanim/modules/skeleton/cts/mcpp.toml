@@ -27,7 +27,7 @@ cxxflags = ["-fno-fast-math", "-ffp-contract=off"]
 
 [dependencies]
 # With the characters as an agent's subject and glTF's clips: this package's tests hold both.
-sunrisepeak.hanim.skeleton = { path = "..", features = ["agent", "gltf"] }
+sunrisepeak.hanim.skeleton = { path = "..", features = ["agent", "gltf", "rig"] }
 mlibs.cts      = { path = "../../../../../base/cts" }
 mlibs.math     = { path = "../../../../../base/math" }
 

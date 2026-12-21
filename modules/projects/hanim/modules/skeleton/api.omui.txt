@@ -321,6 +321,17 @@ namespace hanim::skeleton::gltf {
     [[nodiscard]] std::uint64_t frames() const noexcept;
   };
 }
+== hanim.skeleton.rig
+export import hanim.skeleton;
+namespace hanim::skeleton::rig {
+  struct Document {
+    flat::Rig rig;
+    std::vector<flat::Clip> clips;
+    std::vector<std::string> pictures;
+    [[nodiscard]] const flat::Clip* clip(std::string_view name) const noexcept;
+  };
+  [[nodiscard]] std::expected<Document, mlibs::json::Problem> read(std::string_view text, std::string_view file = "rig.json");
+}
 == hanim.skeleton:flat
 namespace hanim::skeleton::flat {
   using mlibs::math::Vec2;
@@ -373,7 +384,12 @@ namespace hanim::skeleton::flat {
     float width = 0, height = 0;
     Colour colour;
   };
-  using Attachment = std::variant<Region, Mesh>;
+  struct Mask {
+    std::vector<Vertex> vertices;
+    std::string until;
+    bool inverted = false;
+  };
+  using Attachment = std::variant<Region, Mesh, Mask>;
   struct Skin {
     std::string name;
     struct Entry {
@@ -461,15 +477,20 @@ namespace hanim::skeleton::flat {
     void draw_order(std::vector<std::uint32_t> order);
   };
   struct Draw {
+    enum class Kind : std::uint8_t { picture, mask };
     std::uint32_t slot = 0;
+    Kind kind = Kind::picture;
     std::string path;
     std::vector<Vec2> positions, uvs;
     std::vector<std::uint16_t> triangles;
     Colour colour;
     Blend blend = Blend::normal;
+    bool inverted = false;
+    std::uint8_t closes = 0;
   };
   [[nodiscard]] std::vector<Draw> drawn(const Rig& rig, const Pose& pose, std::size_t skin = 0);
   [[nodiscard]] std::vector<Vec2> bent(const Rig& rig, const Pose& pose, const Mesh& mesh, std::span<const Vec2> deform = {…});
+  [[nodiscard]] std::vector<Vec2> bent(const Pose& pose, std::span<const Vertex> vertices, std::span<const Vec2> deform = {…});
   enum class Channel : std::uint8_t { translate, scale, shear, rotate };
   struct Key {
     float time = 0;

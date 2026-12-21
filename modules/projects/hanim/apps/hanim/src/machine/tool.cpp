@@ -514,129 +514,25 @@ std::expected<agent::DesignTime, std::string> Machines::time(std::string_view at
     return out;
 }
 
-namespace {
-std::string parent_of(std::string_view at) { return std::string(at.substr(0, at.rfind('/'))); }
-std::string index_of(std::string_view at) { return std::string(at.substr(at.rfind('/') + 1)); }
-}  // namespace
-
 void Machines::change(std::string_view operation, const Request& request, Answer& answer) {
-    const auto refuse = [&](std::string_view text) { answer.fail(openas::error_code::invalid_argument, text); };
-    // Where: `node` (a designed subject's address), or `file` and `pointer`.
-    std::string file, pointer;
-    const auto node = request["node"].text();
-    std::optional<mlibs::json::Document> parsed;
-    // Into a node: the array its items are in.
-    const auto array_of = [](const Located& located) -> std::optional<std::string> {
-        if (located.kind == "state") return located.pointer + "/states";
-        if (std::ranges::contains(sections, located.kind)) return located.pointer;
-        return std::nullopt;
-    };
-    if (node) {
-        if (directory_.empty()) return refuse("`node` names a node of a designed subject: give `file` and `pointer` here");
-        const Address split_address = split(*node);
-        file = split_address.stem + std::string(suffix);
-        auto text = os::fs::read(file_of(file));
-        if (!text) return answer.fail(openas::error_code::not_found, std::format("no machine `{}` here (ask `tree`)", split_address.stem));
-        auto document = mlibs::json::Document::parse(*text, file);
-        if (!document) return refuse(std::format("{} does not read: {}", file, document.error().text()));
-        const auto located = locate(document->root(), split_address);
-        if (!located) return answer.fail(openas::error_code::not_found, located.error());
-        pointer = located->pointer;
-        if (operation == "machine.insert") {
-            const auto array = array_of(*located);
-            if (!array) return refuse(std::format("`{}` takes nothing inside it: insert into a section (`<m>/transitions`) or a state", *node));
-            pointer = *array;
-        }
-        if (operation == "machine.set") {
-            const auto property = request["property"].text();
-            if (!property || property->empty()) return refuse("`node` is given with `property`, the name `props` gives");
-            pointer += "/" + *property;
-        }
-        parsed = std::move(*document);
-    } else {
-        file = request["file"].text().value_or("");
-        pointer = request["pointer"].text().value_or("");
-        if (file.empty() || pointer.empty()) return refuse(std::format("`{}` names where: `node`, or `file` and `pointer`", operation));
-    }
-    const auto path = file_of(file);
-    auto read_text = os::fs::read(path);
-    if (!read_text) return answer.fail(openas::error_code::not_found, std::format("cannot read {}: {}", file, read_text.error().message()));
-    const std::string text(std::move(*read_text));
-    // A state's child list made when the first child goes in.
-    std::string current = text;
-    if (operation == "machine.insert" && !edit::value_at(current, pointer)) {
-        auto made = edit::set(current, pointer, "[]");
-        if (!made) return refuse(made.error());
-        current = std::move(*made);
-    }
-    const std::string before = std::string(edit::value_at(current, pointer).value_or("null"));
-    std::expected<std::string, std::string> changed = std::unexpected(std::string());
-    std::string said;
-    if (operation == "machine.set") {
-        const auto value = request["value"];
-        if (!value) return refuse("`machine.set` needs `value` (null: an optional member taken out)");
-        changed = edit::set(current, pointer, value.dump());
-        said = std::format(R"({{"file":{},"pointer":{},"before":{},"value":{}}})", agent::json_text(file), agent::json_text(pointer), before, value.dump());
-    } else if (operation == "machine.insert") {
-        const auto value = request["value"];
-        if (!value) return refuse("`machine.insert` needs `value`");
-        const auto array = edit::value_at(current, pointer);
-        const std::size_t length =
-            array ? mlibs::json::Document::parse(*array, "array").transform([](const mlibs::json::Document& one) { return one.root().size(); }).value_or(0) : 0;
-        const auto index = static_cast<std::size_t>(std::clamp<std::int64_t>(request["index"].integer().value_or(static_cast<std::int64_t>(length)), 0, static_cast<std::int64_t>(length)));
-        changed = edit::insert(current, pointer, index, value.dump());
-        said = std::format(R"({{"file":{},"pointer":{},"value":{}}})", agent::json_text(file), agent::json_text(std::format("{}/{}", pointer, index)), value.dump());
-    } else if (operation == "machine.remove") {
-        changed = edit::remove(current, pointer);
-        said = std::format(R"({{"file":{},"pointer":{},"before":{}}})", agent::json_text(file), agent::json_text(pointer), before);
-    } else {
-        std::string to = request["to"].text().value_or("");
-        if (const auto into = request["into"].text()) {
-            if (!parsed) return refuse("`into` goes with `node`; with `file` and `pointer`, give the array `to`");
-            const auto located = locate(parsed->root(), split(*into));
-            if (!located) return answer.fail(openas::error_code::not_found, located.error());
-            const auto array = array_of(*located);
-            if (!array) return refuse(std::format("`{}` takes nothing inside it", *into));
-            to = *array;
-        }
-        if (to.empty()) return refuse("`machine.move` names where it goes: `into` (a node) or `to` (an array's pointer)");
-        const auto index = request["index"].integer();
-        if (!index || *index < 0) return refuse("`machine.move` needs `index`, 0 or more");
-        changed = edit::move(current, pointer, to, static_cast<std::size_t>(*index));
-        said = std::format(R"({{"file":{},"from":{},"to":{},"index":{}}})", agent::json_text(file), agent::json_text(pointer), agent::json_text(to), *index);
-    }
-    if (!changed) return refuse(changed.error());
-    // The whole machine is read before anything is written: what is kept always reads.
-    if (auto checked = read(*changed, file); !checked) return refuse(std::format("{} would not read: {}", file, checked.error().text()));
-    if (*changed != text)
-        if (auto written = os::fs::write_atomic(path, *changed); !written) return answer.fail(openas::error_code::failed, std::format("{}: {}", file, written.error().message()));
-    // What changed, by address, and the request that takes it back.
-    const std::string where = node ? *node : stem_of(file);
-    const auto in_file = [&](std::string_view at) { return std::format(R"("file":{},"pointer":{})", agent::json_text(file), agent::json_text(at)); };
-    if (*changed != text && current != text) {
-        // The child list made for the insert goes with it.
-        answer.changed(where, {}, "insert");
-        answer.undo(std::format(R"({{"op":"machine.set",{},"value":null}})", in_file(pointer)));
-    } else if (operation == "machine.set") {
-        answer.changed(where, node ? request["property"].text().value_or("") : pointer, "set", request["value"].dump());
-        answer.undo(std::format(R"({{"op":"machine.set",{},"value":{}}})", in_file(pointer), before));
-    } else if (operation == "machine.insert") {
-        auto said_document = mlibs::json::Document::parse(said, "said");
-        answer.changed(where, {}, "insert");
-        answer.undo(std::format(R"({{"op":"machine.remove",{}}})", in_file(said_document ? said_document->root()["pointer"].text().value_or("") : pointer)));
-    } else if (operation == "machine.remove") {
-        answer.changed(where, {}, "remove");
-        answer.undo(std::format(R"({{"op":"machine.insert","file":{},"pointer":{},"index":{},"value":{}}})", agent::json_text(file), agent::json_text(parent_of(pointer)),
-                                index_of(pointer), before));
-    } else {
-        auto moved = mlibs::json::Document::parse(said, "said");
-        const std::string to = moved ? moved->root()["to"].text().value_or("") : std::string();
-        const std::int64_t index = moved ? moved->root()["index"].integer().value_or(0) : 0;
-        answer.changed(where, {}, "move");
-        answer.undo(std::format(R"({{"op":"machine.move",{},"to":{},"index":{}}})", in_file(std::format("{}/{}", to, index)), agent::json_text(parent_of(pointer)), index_of(pointer)));
-    }
-    answer.data(said);
-    answer.result();
+    const edit::JsonSubject machines{
+        .name = "machine",
+        .suffix = suffix,
+        .directory = directory_,
+        .locate = [](const Node& root, const std::string& stem, std::span<const std::string> inside) -> std::expected<edit::Located, std::string> {
+            const auto located = locate(root, Address{.stem = stem, .inside = {inside.begin(), inside.end()}});
+            if (!located) return std::unexpected(located.error());
+            // Into a node: the array its items are in.
+            std::optional<std::string> into;
+            if (located->kind == "state") into = located->pointer + "/states";
+            else if (std::ranges::contains(sections, located->kind)) into = located->pointer;
+            return edit::Located{.pointer = located->pointer, .inside = std::move(into)};
+        },
+        .refused = [](std::string_view text, std::string_view file) -> std::optional<std::string> {
+            if (auto checked = read(text, file); !checked) return checked.error().text();
+            return std::nullopt;
+        }};
+    edit::change(machines, operation, request, answer);
 }
 
 }  // namespace hanim::machine::tool

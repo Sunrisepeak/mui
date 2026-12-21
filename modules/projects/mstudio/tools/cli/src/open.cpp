@@ -11,6 +11,7 @@ import omui;
 import hanim.studio;
 import hanim.timeline.tool;
 import hanim.machine.tool;
+import hanim.rig.tool;
 import mstudio.assets;
 import mstudio.plugin.cts;
 
@@ -23,10 +24,11 @@ struct AnimationDomain final : Plugin {
     hanim::studio::Documents documents;
     hanim::timeline::tool::Timelines timelines;  // the project's timelines, designed (`timeline`)
     hanim::machine::tool::Machines machines;     // the project's state machines, designed (`machine`)
-    explicit AnimationDomain(const std::filesystem::path& directory) : documents(directory), timelines(directory), machines(directory) {
+    hanim::rig::tool::Rigs rigs;                 // the project's two-dimensional rigs, designed (`rig`)
+    explicit AnimationDomain(const std::filesystem::path& directory) : documents(directory), timelines(directory), machines(directory), rigs(directory) {
         documents.write_behind(true);  // a window's frame does not wait for the disk
     }
-    std::vector<meng::agent::Subject*> subjects() override { return {&documents, &timelines, &machines}; }
+    std::vector<meng::agent::Subject*> subjects() override { return {&documents, &timelines, &machines, &rigs}; }
 };
 
 // hanim's moments in vectors: what the preview draws on the window's device (its display list, no picture read back).

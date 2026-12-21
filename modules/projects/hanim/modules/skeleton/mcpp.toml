@@ -42,12 +42,24 @@ mcpplibs.mwrap.acl = "2.1.0"
 gltf  = { sources = ["src/gltf/*.cppm", "src/gltf/*.cpp"] }
 # Characters as an agent's subject (src/agent/, module hanim.skeleton.agent; D-174).
 agent = { sources = ["src/agent/*.cppm", "src/agent/*.cpp"] }
+# Two-dimensional rigs as documents (kind rig@1, `<name>.rig.xdef.json`; module hanim.skeleton.rig, the plan's HX7):
+# bones, slots, skins with regions, meshes and masks, constraints and clips by name, read and checked.
+rig   = { sources = ["src/rig/*.cppm", "src/rig/*.cpp"] }
 
 [feature-deps.gltf]
 mrender.asset = { path = "../../../mrender/asset" }
+
+[feature-deps.rig]
+mlibs.json = { path = "../../../../base/json" }
+mlibs.xdef = { path = "../../../../base/xdef" }
 
 [feature-deps.agent]
 meng.agent     = { path = "../../../magent" }
 "meng.agent.control"   = { path = "../../../magent/modules/control" }
 mlibs.json      = { path = "../../../../base/json" }
 openlifa.openas = "0.2.1"
+
+# The declared data kinds this package owns (mlibs.xdef registry, D-209): a two-dimensional rig (hanim.skeleton.rig);
+# no define module: tools and Agents write it.
+[package.metadata.openmui.xdef]
+kinds = { rig = 1 }

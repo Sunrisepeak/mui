@@ -9,6 +9,10 @@
 //     for (const flat::Draw& item : flat::drawn(*rig, pose, 0))  // meshes bent by the bones' weights, in draw order
 //         list.draw_mesh(images[item.path], item.positions, item.uvs, item.triangles);     // mrender.display
 //
+// A mask (`Mask`, the plan's HX7) hides what the slots after its own draw outside its outline (inside, inverted), up to
+// and including the slot it names: `drawn` gives it in the draw order, and the item it ends on says so; a renderer
+// lays it as a track matte (mrender.display's `push_matte`, the outline, `matte_content`, the items, `pop_matte`).
+//
 // Conventions: x right, y up, an angle is degrees turning counter-clockwise; a bone's local place is relative to its
 // parent, its world matrix is [a b; c d] and a place (x, y), a point (px, py) of its own space is at
 // (a px + b py + x, c px + d py + y). A mesh vertex is a list of influences — each a bone, a place in that bone's
@@ -89,7 +93,15 @@ struct Region {
     float       width = 0, height = 0;  // in the picture's pixels
     Colour      colour;
 };
-using Attachment = std::variant<Region, Mesh>;
+// A mask: what the slots drawn after its own show is cut to its outline — weighted vertices in order, bent by the
+// bones as a mesh's are — or, `inverted`, to what is outside it; up to and including the slot `until` names (empty:
+// to the end of the draw order). A mask met while one is open ends the open one first: masks do not nest.
+struct Mask {
+    std::vector<Vertex> vertices;  // three at least
+    std::string         until;
+    bool                inverted = false;
+};
+using Attachment = std::variant<Region, Mesh, Mask>;
 
 struct Skin {
     std::string name;
@@ -151,7 +163,8 @@ struct Definition {
 };
 
 // A checked rig: bones' parents first, every index in range, weights adding to 1, triangles of vertices that exist,
-// a two-bone IK's second the first's child, a chain's each the child of the one before.
+// a two-bone IK's second the first's child, a chain's each the child of the one before, a mask's outline three
+// vertices at least and its `until` a slot.
 class Rig {
 public:
     [[nodiscard]] static std::expected<Rig, Error> make(Definition definition);
@@ -224,19 +237,27 @@ private:
 
 // One slot's attachment, bent: where each vertex is in the world, the picture's places and the triangles — what a
 // renderer's 2D mesh command takes (mrender.display's `draw_mesh`).
+// A mask's item: `positions` its outline (no uvs, no triangles), `inverted` which side shows; the items after it are
+// cut by it, through the one whose `closes` counts it.
 struct Draw {
+    enum class Kind : std::uint8_t { picture, mask };
     std::uint32_t              slot = 0;
+    Kind                       kind = Kind::picture;
     std::string                path;
     std::vector<Vec2>          positions, uvs;
     std::vector<std::uint16_t> triangles;
     Colour                     colour;   // the slot's × the attachment's
     Blend                      blend = Blend::normal;
+    bool                       inverted = false;  // a mask's
+    std::uint8_t               closes = 0;        // the masks that end after this item (0 or 1)
 };
 // Everything the pose shows, slot by slot in the pose's draw order, from skin `skin` (the default skin fills what
 // it has not).
 [[nodiscard]] std::vector<Draw> drawn(const Rig& rig, const Pose& pose, std::size_t skin = 0);
 // A mesh's vertices in the world under `pose`, with the slot's own bone for a region; `deform` adds to the places.
 [[nodiscard]] std::vector<Vec2> bent(const Rig& rig, const Pose& pose, const Mesh& mesh, std::span<const Vec2> deform = {});
+// The same for weighted vertices alone (a mask's outline).
+[[nodiscard]] std::vector<Vec2> bent(const Pose& pose, std::span<const Vertex> vertices, std::span<const Vec2> deform = {});
 
 // ---- Clips ----
 

@@ -29,13 +29,16 @@ main = "src/main.cpp"
 
 [build]
 sources  = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm", "src/timeline/*.cppm", "src/timeline/*.cpp", "src/timeline/catalog/*.cppm",
-            "src/machine/*.cppm", "src/machine/*.cpp", "src/machine/catalog/*.cppm"]
+            "src/machine/*.cppm", "src/machine/*.cpp", "src/machine/catalog/*.cppm",
+            "src/rig/*.cppm", "src/rig/*.cpp", "src/rig/catalog/*.cppm"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
 # `agent`: the stage as an agent's subject — this package's tests hold it to the agent contract (stage_test);
 # `timeline`: the subject `timeline` edits hanim.timeline's files; `machine`: the subject `machine` hanim.machine's.
 sunrisepeak.hanim = { path = "../..", features = ["agent", "timeline", "machine"] }
+# Two-dimensional rigs (the subject `rig`, HX7): hanim.skeleton's rig documents, posed and drawn.
+"sunrisepeak.hanim.skeleton" = { path = "../../modules/skeleton", features = ["rig"] }
 # hanim.render.vector, the bridge to mrender (modules/visual); `lottie`: documents exported as Lottie (document.export)
 "sunrisepeak.hanim.visual" = { path = "../../modules/visual", features = ["lottie"] }
 mlibs.lottie = { path = "../../../../base/lottie" }

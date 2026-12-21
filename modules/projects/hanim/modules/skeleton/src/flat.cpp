@@ -114,20 +114,29 @@ std::expected<Rig, Error> Rig::make(Definition definition) {
         for (const Skin::Entry& entry : definition.skins[which].entries) {
             const std::string where = std::format("skins[{}] `{}`, slot {}, `{}`", which, definition.skins[which].name, entry.slot, entry.name);
             if (entry.slot >= definition.slots.size()) return fail(std::format("{}: the slot is not there", where));
+            const auto weighted = [&](std::span<const Vertex> vertices) -> std::optional<Error> {
+                for (std::size_t vertex = 0; vertex < vertices.size(); ++vertex) {
+                    double total = 0;
+                    if (vertices[vertex].influences.empty()) return Error{std::format("{}: vertex {} has no influence", where, vertex)};
+                    for (const Influence& influence : vertices[vertex].influences) {
+                        if (influence.bone >= bones) return Error{std::format("{}: vertex {} names bone {}, of {}", where, vertex, influence.bone, bones)};
+                        total += influence.weight;
+                    }
+                    if (std::abs(total - 1.0) > 1e-3) return Error{std::format("{}: the weights of vertex {} add to {}, not 1", where, vertex, total)};
+                }
+                return std::nullopt;
+            };
             if (const Mesh* mesh = std::get_if<Mesh>(&entry.attachment)) {
                 if (mesh->uvs.size() != mesh->vertices.size()) return fail(std::format("{}: {} uvs for {} vertices", where, mesh->uvs.size(), mesh->vertices.size()));
                 if (mesh->triangles.size() % 3 != 0) return fail(std::format("{}: the triangles are three indices each", where));
                 for (const std::uint16_t index : mesh->triangles)
                     if (index >= mesh->vertices.size()) return fail(std::format("{}: a triangle names vertex {}, of {}", where, index, mesh->vertices.size()));
-                for (std::size_t vertex = 0; vertex < mesh->vertices.size(); ++vertex) {
-                    double total = 0;
-                    if (mesh->vertices[vertex].influences.empty()) return fail(std::format("{}: vertex {} has no influence", where, vertex));
-                    for (const Influence& influence : mesh->vertices[vertex].influences) {
-                        if (influence.bone >= bones) return fail(std::format("{}: vertex {} names bone {}, of {}", where, vertex, influence.bone, bones));
-                        total += influence.weight;
-                    }
-                    if (std::abs(total - 1.0) > 1e-3) return fail(std::format("{}: the weights of vertex {} add to {}, not 1", where, vertex, total));
-                }
+                if (auto problem = weighted(mesh->vertices)) return std::unexpected(*problem);
+            } else if (const Mask* mask = std::get_if<Mask>(&entry.attachment)) {
+                if (mask->vertices.size() < 3) return fail(std::format("{}: a mask's outline has three vertices at least, not {}", where, mask->vertices.size()));
+                if (auto problem = weighted(mask->vertices)) return std::unexpected(*problem);
+                if (!mask->until.empty() && std::ranges::none_of(definition.slots, [&](const Slot& slot) { return slot.name == mask->until; }))
+                    return fail(std::format("{}: the mask ends at `{}`, which is no slot", where, mask->until));
             }
         }
     const auto all_bones = [&](const std::vector<std::uint32_t>& list, std::string_view what, std::size_t index) -> std::optional<Error> {
@@ -417,10 +426,14 @@ void Pose::update(const Rig& rig) {
 
 std::vector<Vec2> bent(const Rig& rig, const Pose& pose, const Mesh& mesh, std::span<const Vec2> deform) {
     (void)rig;
+    return bent(pose, mesh.vertices, deform);
+}
+
+std::vector<Vec2> bent(const Pose& pose, std::span<const Vertex> vertices, std::span<const Vec2> deform) {
     std::vector<Vec2> out;
-    out.reserve(mesh.vertices.size());
+    out.reserve(vertices.size());
     std::size_t counter = 0;
-    for (const Vertex& vertex : mesh.vertices) {
+    for (const Vertex& vertex : vertices) {
         double x = 0, y = 0;
         for (const Influence& influence : vertex.influences) {
             Vec2 at = influence.at;
@@ -438,19 +451,42 @@ std::vector<Vec2> bent(const Rig& rig, const Pose& pose, const Mesh& mesh, std::
 std::vector<Draw> drawn(const Rig& rig, const Pose& pose, std::size_t skin) {
     const Definition& definition = rig.definition();
     std::vector<Draw> out;
+    // The open mask: the slot it ends at (none: the end of the draw order).
+    bool masking = false;
+    std::optional<std::uint32_t> until;
+    const auto close = [&] {
+        if (!masking) return;
+        ++out.back().closes;  // the mask's own item at least is there
+        masking = false;
+    };
     for (const std::uint32_t slot : pose.draw_order()) {
         const std::string& name = pose.attachment(slot);
-        if (name.empty()) continue;
         const Skin::Entry* entry = nullptr;
-        if (skin < definition.skins.size()) entry = definition.skins[skin].find(slot, name);
-        if (!entry && !definition.skins.empty()) entry = definition.skins.front().find(slot, name);
-        if (!entry) continue;
+        if (!name.empty() && skin < definition.skins.size()) entry = definition.skins[skin].find(slot, name);
+        if (!name.empty() && !entry && !definition.skins.empty()) entry = definition.skins.front().find(slot, name);
+        const bool ends_here = masking && until == slot;
+        if (!entry) {
+            if (ends_here) close();
+            continue;
+        }
         const Slot& owner = definition.slots[slot];
         Draw item;
         item.slot = slot;
         item.blend = owner.blend;
         const Colour slot_colour = pose.colour(slot);
         const auto mixed = [&](Colour one) { return Colour{slot_colour.r * one.r, slot_colour.g * one.g, slot_colour.b * one.b, slot_colour.a * one.a}; };
+        if (const Mask* mask = std::get_if<Mask>(&entry->attachment)) {
+            close();  // masks do not nest
+            item.kind = Draw::Kind::mask;
+            item.positions = bent(pose, mask->vertices, pose.deform(slot));
+            item.inverted = mask->inverted;
+            item.colour = slot_colour;
+            out.push_back(std::move(item));
+            masking = true;
+            until = mask->until.empty() ? std::nullopt : rig.slot(mask->until);
+            if (until == slot) close();
+            continue;
+        }
         if (const Mesh* mesh = std::get_if<Mesh>(&entry->attachment)) {
             item.path = mesh->path;
             item.positions = bent(rig, pose, *mesh, pose.deform(slot));
@@ -474,7 +510,9 @@ std::vector<Draw> drawn(const Rig& rig, const Pose& pose, std::size_t skin) {
             item.colour = mixed(region.colour);
         }
         out.push_back(std::move(item));
+        if (ends_here) close();
     }
+    close();
     return out;
 }
 

@@ -50,6 +50,61 @@ namespace hanim::machine::tool {
 namespace hanim::machine::tool {
   inline constexpr std::string_view listing{…};
 }
+== hanim.rig.tool
+export import meng.agent;
+export import :catalog;
+namespace hanim::rig::tool {
+  class Rigs final : public meng::agent::DesignSubject, public meng::agent::Sources {
+    Rigs() = default;
+    explicit Rigs(std::filesystem::path directory) : directory_(std::move(directory));
+    [[nodiscard]] std::string_view name() const noexcept override;
+    [[nodiscard]] std::string_view interface_name() const noexcept override;
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
+    [[nodiscard]] std::string_view listing() const noexcept override;
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+    [[nodiscard]] meng::agent::Design* design() noexcept override;
+    [[nodiscard]] meng::agent::Facets facets() const noexcept override;
+    [[nodiscard]] meng::agent::Sources* sources() noexcept override;
+    [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
+    [[nodiscard]] std::vector<meng::agent::NodeKind> kinds() const override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
+    [[nodiscard]] std::expected<meng::agent::DesignTime, std::string> time(std::string_view at) override;
+    [[nodiscard]] std::vector<std::string> formats() const override;
+    [[nodiscard]] std::expected<meng::agent::Picture, std::string> preview(const meng::agent::PreviewAsk& ask) override;
+    [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
+    [[nodiscard]] std::map<std::string, std::string> texts() override;
+    std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
+    [[nodiscard]] std::string state() override;
+  };
+}
+== hanim.rig.tool:catalog
+namespace hanim::rig::tool {
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_rig_check{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_rig_at{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_rig_set{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_rig_insert{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_rig_remove{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_rig_move{…};
+  inline constexpr std::array<std::string_view, 1> examples_rig_check{…};
+  inline constexpr std::array<std::string_view, 1> examples_rig_at{…};
+  inline constexpr std::array<std::string_view, 2> examples_rig_set{…};
+  inline constexpr std::array<std::string_view, 1> examples_rig_insert{…};
+  inline constexpr std::array<std::string_view, 1> examples_rig_remove{…};
+  inline constexpr std::array<std::string_view, 1> examples_rig_move{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 6> catalog{…};
+  inline constexpr std::array<std::string_view, 3> steps_pose_a_rig{…};
+  inline constexpr std::array<std::string_view, 2> steps_shorten_a_bone{…};
+  inline constexpr std::array<std::string_view, 2> steps_key_a_bone{…};
+  inline constexpr std::array<meng::agent::control::Task, 3> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace hanim::rig::tool {
+  inline constexpr std::string_view listing{…};
+}
 == hanim.studio
 export import hanim;
 export import hanim.control;
@@ -60,6 +115,7 @@ export import meng.agent.control;
 export import meng.agent;
 export import :catalog;
 export import :edit;
+export import :changes;
 export import :sources;
 namespace hanim::studio {
   struct Problem {
@@ -297,6 +353,21 @@ namespace hanim::studio {
 }
 namespace hanim::studio {
   inline constexpr std::string_view listing{…};
+}
+== hanim.studio:changes
+namespace hanim::studio::edit {
+  struct Located {
+    std::string pointer;
+    std::optional<std::string> inside;
+  };
+  struct JsonSubject {
+    std::string_view name;
+    std::string_view suffix;
+    std::filesystem::path directory;
+    std::function<std::expected<Located, std::string>(const mlibs::json::Node& root, const std::string& stem, std::span<const std::string> inside)> locate;
+    std::function<std::optional<std::string>(std::string_view text, std::string_view file)> refused;
+  };
+  void change(const JsonSubject& subject, std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer);
 }
 == hanim.studio:edit
 namespace hanim::studio::edit {

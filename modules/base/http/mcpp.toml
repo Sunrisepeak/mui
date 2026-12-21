@@ -2,14 +2,15 @@
 # messages read by llhttp (Node.js's parser, through mwrap's collection) from what has arrived —
 # heads, bodies by length or in chunks, several on one connection, an upgrade and what follows it,
 # every limit checked before the bytes are kept — and messages written; a whole message received
-# from a connection of mcpplibs.os. A package of its own rather than a tool of mlibs.utils: utils
+# from a connection of mcpplibs.os; WebSocket (RFC 6455): the handshake, wslay's framing, a socket.
+# A package of its own rather than a tool of mlibs.utils: utils
 # takes the standard library alone, and what reads untrusted network input here is a third-party
 # parser (D-377).
 [package]
 namespace   = "mlibs"
 name        = "http"
 version     = "0.1.0"
-description = "HTTP/1.1 messages read with llhttp (chunked bodies, pipelining, upgrades, limits) and written, received from a connection"
+description = "HTTP/1.1 messages read with llhttp (chunked bodies, pipelining, upgrades, limits) and written, received from a connection; WebSocket (RFC 6455) framing with wslay, a client and a server"
 license     = "Apache-2.0"
 platforms   = ["linux", "macos", "windows", "emscripten"]
 repo        = "https://github.com/Sunrisepeak/mui"
@@ -28,8 +29,9 @@ sources = ["src/*.cppm", "src/*.cpp", "src/native/*.cpp"]
 
 [dependencies]
 # The collection at its pull request's head until the wrap is released (mcpplibs/mwrap#58).
-mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap.git", rev = "3fb4999e0aba4275cc8756c6361f04f93199b74e", features = ["llhttp"] }
+mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap.git", rev = "3fb4999e0aba4275cc8756c6361f04f93199b74e", features = ["llhttp", "wslay"] }
 mcpplibs.os = "0.4.14"  # the connection a message is received from
+mlibs.utils = { path = "../utils" }  # WebSocket's handshake: SHA-1 and base64
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"

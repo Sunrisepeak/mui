@@ -19,6 +19,14 @@ http::ResponseReader answers;
 auto answer = http::receive(connection, answers, std::chrono::seconds(5));   // status, headers, body
 ```
 
+WebSocket (RFC 6455): `websocket_request`, `websocket_response` and `websocket_accepted` carry out the handshake over the HTTP above (tokens in lists, case aside; a key that is not 16 bytes, another version or another method refused: 400, or 426 with the version spoken). `Framing` is the protocol with no connection. Bytes go in, messages and the bytes to write come out, and wslay (through mwrap's collection) does the framing: pings are answered, fragments are joined, text is checked as UTF-8, and a violation closes with its code (1002 for the protocol, 1007 for text that is not UTF-8, 1009 for a message over the limit). `Socket` runs it over a connection of `mcpplibs.os`, a client's or a server's, and one thread may send while another receives. Backpressure: a send that would put more than `SocketLimits::queued` bytes in waiting is refused, so the sender writes what waits first.
+
+```cpp
+auto socket = http::Socket::connect(std::move(connection), "/devtools/page/1", "127.0.0.1:9222", std::chrono::seconds(30));
+socket->send(R"({"id":1,"method":"Page.navigate"})");
+auto message = socket->receive(std::chrono::seconds(10));   // a Message, nothing in time, or why not
+```
+
 It is a package of its own rather than a tool of `mlibs.utils` because utils takes the standard library alone, and the parser of untrusted network input here is a third-party one (D-377). It replaced the head-only framing that was in `mlibs.utils`; its users (omui's bridge `omui connect`, the page servers and DevTools client of omui's devtools) read whole messages with it.
 
 ## Agent surface
@@ -27,10 +35,10 @@ The transport under an agent's endpoints, with no catalog of its own: what it ca
 
 ## State
 
-Preview. Done: requests and responses read with llhttp (chunked bodies and trailers, pipelining, keep-alive, upgrades and the bytes after them, a response to the connection's end, a HEAD request's answer); malformed input refused for good, covering request smuggling's shapes (two lengths, a length with chunks, a chunked coding that is not last), lines without CR, a space before a colon, a NUL in a value, unknown versions, broken chunk sizes; limits on the head and the body; the writers; `receive` over a connection. Next: WebSocket (RFC 6455) client and server framing with wslay, listening beyond the loopback with backpressure, and the feature `tls` (mbedTLS).
+Preview. Done: requests and responses read with llhttp (chunked bodies and trailers, pipelining, keep-alive, upgrades and the bytes after them, a response to the connection's end, a HEAD request's answer); malformed input refused for good, covering request smuggling's shapes (two lengths, a length with chunks, a chunked coding that is not last), lines without CR, a space before a colon, a NUL in a value, unknown versions, broken chunk sizes; limits on the head and the body; the writers; `receive` over a connection. WebSocket: the handshake (RFC 6455's example key, refusals), framing with wslay both ways (every length's encoding to 3 MiB, masks, fragments with pings between, the protocol's violations closed with 1002, 1007 or 1009, including the frames wslay fails without a code), backpressure on what waits to be written, a client and a server over the loopback; the DevTools client of omui's devtools uses it. Next: listening beyond the loopback, with backpressure and disconnection over the connection itself; the feature `tls` (mbedTLS); a subset of the Autobahn suite's cases.
 
 ## Users
 
-omui's CLI (`omui connect`'s bridge), omui's devtools (the test page servers, the DevTools endpoint's client).
+omui's CLI (`omui connect`'s bridge), omui's devtools (the test page servers, the DevTools endpoint's client and its page's WebSocket).
 
 Run `mcpp test -p mlibs.http`.

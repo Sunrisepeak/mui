@@ -62,4 +62,50 @@ namespace mlibs::http {
   [[nodiscard]] std::string request(std::string_view method, std::string_view target, std::string_view host, const Headers& headers = {…}, std::string_view body = {…});
   [[nodiscard]] std::string_view reason(int status);
   [[nodiscard]] std::string_view media_type(std::string_view extension);
+  [[nodiscard]] std::string websocket_key();
+  [[nodiscard]] std::string websocket_accept(std::string_view key);
+  [[nodiscard]] std::string websocket_request(std::string_view target, std::string_view host, std::string_view key, const Headers& headers = {…});
+  [[nodiscard]] std::expected<std::string, std::string> websocket_response(const Request& request, const Headers& headers = {…});
+  [[nodiscard]] std::expected<void, std::string> websocket_accepted(const Response& response, std::string_view key);
+  enum class Role : std::uint8_t { client, server };
+  struct SocketLimits {
+    std::size_t message = 16 * 1024 * 1024;
+    std::size_t queued = 64 * 1024 * 1024;
+  };
+  struct Message {
+    bool binary = false;
+    std::string data;
+  };
+  struct Closing {
+    std::uint16_t code = 1005;
+    std::string reason;
+  };
+  class Framing {
+    explicit Framing(Role role, SocketLimits limits = {…});
+    Framing(Framing&&) noexcept;
+    Framing& operator=(Framing&&) noexcept;
+    ~Framing();
+    std::expected<void, std::string> feed(std::string_view arrived);
+    [[nodiscard]] std::optional<Message> next();
+    std::expected<void, std::string> send(std::string_view data, bool binary = false);
+    std::expected<void, std::string> ping(std::string_view data = {…});
+    std::expected<void, std::string> close(std::uint16_t code = 1000, std::string_view reason = {…});
+    [[nodiscard]] std::string outgoing();
+    [[nodiscard]] std::size_t queued() const;
+    [[nodiscard]] std::optional<Closing> closed() const;
+    [[nodiscard]] bool finished() const;
+  };
+  class Socket {
+    [[nodiscard]] static std::expected<Socket, std::string> connect(mcpplibs::os::ipc::connection connection, std::string_view target, std::string_view host, std::chrono::milliseconds patience, SocketLimits limits = {…}, const Headers& headers = {…});
+    [[nodiscard]] static std::expected<Socket, std::string> accept(mcpplibs::os::ipc::connection connection, const Request& request, std::string rest, SocketLimits limits = {…}, const Headers& headers = {…});
+    Socket(Socket&&) noexcept;
+    Socket& operator=(Socket&&) noexcept;
+    ~Socket();
+    [[nodiscard]] std::expected<std::optional<Message>, std::string> receive(std::chrono::milliseconds patience);
+    std::expected<void, std::string> send(std::string_view data, bool binary = false);
+    std::expected<void, std::string> ping(std::string_view data = {…});
+    std::expected<void, std::string> close(std::uint16_t code = 1000, std::string_view reason = {…});
+    [[nodiscard]] std::optional<Closing> closed() const;
+    void shutdown();
+  };
 }

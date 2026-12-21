@@ -47,21 +47,6 @@ namespace omui::devtools::cdp {
   [[nodiscard]] bool accepts_gzip(std::string_view accept_encoding);
   [[nodiscard]] std::string_view pages_type(std::string_view extension);
   [[nodiscard]] std::string resolved_path(std::string_view target);
-  namespace websocket {
-    enum class Opcode : std::uint8_t { continuation = 0, text = 1, binary = 2, close = 8, ping = 9, pong = 10 };
-    struct Frame {
-      bool fin = true;
-      Opcode opcode = Opcode::text;
-      std::string payload;
-      std::size_t size = 0;
-    };
-    [[nodiscard]] std::string frame(Opcode opcode, std::string_view payload, std::array<std::uint8_t, 4> mask, bool fin = true);
-    [[nodiscard]] std::expected<std::optional<Frame>, std::string> parse(std::string_view arrived, std::size_t most = std::size_t{…} << 20);
-    [[nodiscard]] std::string accept(std::string_view key);
-    class Assembler {
-      [[nodiscard]] std::expected<std::optional<std::pair<Opcode, std::string>>, std::string> add(Frame frame);
-    };
-  }
   [[nodiscard]] std::expected<std::string, std::string> get(std::uint16_t port, std::string_view target, std::chrono::milliseconds timeout = std::chrono::seconds(10));
   [[nodiscard]] std::expected<std::string, std::string> get(std::string_view url, std::chrono::milliseconds timeout = std::chrono::seconds(10));
   struct Reply {

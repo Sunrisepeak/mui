@@ -4,7 +4,8 @@
 // to the connection's end; several messages may follow one another on one connection; a message
 // that upgrades the connection ends the reading and leaves what follows it to the new protocol.
 // Every limit holds before a byte is kept. Writers frame a request or a response; `receive`
-// reads one whole message from a connection of mcpplibs.os.
+// reads one whole message from a connection of mcpplibs.os. WebSocket (RFC 6455) is below: the
+// handshake over these messages, the framing (wslay), and a socket over a connection.
 //
 //     mlibs::http::RequestReader reader;
 //     auto request = mlibs::http::receive(connection, reader, std::chrono::seconds(10));
@@ -15,8 +16,9 @@ import std;
 import mcpplibs.os;
 
 namespace mlibs::http {
-struct Parser;  // llhttp's state and what it has read (the implementation's)
-}
+struct Parser;       // llhttp's state and what it has read (the implementation's)
+struct SocketState;  // wslay's state and the bytes in and out
+}  // namespace mlibs::http
 
 export namespace mlibs::http {
 
@@ -141,5 +143,107 @@ struct Options {
 // A file's media type by its extension (".html", ".js", ".wasm", ".json", ".png", ".webp", ".ttf",
 // ".md", ".svg", ".css", ".data"…); application/octet-stream otherwise.
 [[nodiscard]] std::string_view media_type(std::string_view extension);
+
+// --- WebSocket (RFC 6455) ---------------------------------------------------------------------
+
+// The 16 random bytes of a client's Sec-WebSocket-Key, in base64.
+[[nodiscard]] std::string websocket_key();
+// The Sec-WebSocket-Accept a server answers `key` with.
+[[nodiscard]] std::string websocket_accept(std::string_view key);
+// A client's upgrade request for `target` on `host` (the key from websocket_key).
+[[nodiscard]] std::string websocket_request(std::string_view target, std::string_view host,
+                                            std::string_view key, const Headers& headers = {});
+// A server's 101 answer to a request that asks to upgrade, or why the request does not
+// (answer 400, or 426 with Sec-WebSocket-Version: 13 for another version).
+[[nodiscard]] std::expected<std::string, std::string>
+websocket_response(const Request& request, const Headers& headers = {});
+// Whether a server's answer accepts the upgrade asked with `key`.
+[[nodiscard]] std::expected<void, std::string> websocket_accepted(const Response& response,
+                                                                  std::string_view key);
+
+enum class Role : std::uint8_t { client, server };  // a client masks what it sends
+
+struct SocketLimits {
+    std::size_t message = 16 * 1024 * 1024;  // a message received (larger: closed with 1009)
+    std::size_t queued = 64 * 1024 * 1024;   // what waits to be written (more: the send refused)
+};
+
+struct Message {
+    bool binary = false;
+    std::string data;  // text: valid UTF-8 (a text message that is not closes with 1007)
+};
+
+struct Closing {
+    std::uint16_t code = 1005;  // 1005: none given
+    std::string reason;
+};
+
+// WebSocket's framing, no connection: frames read from what arrived (pings answered, fragments
+// joined, UTF-8 checked, every rule of RFC 6455 held: a violation closes with its code), messages
+// queued to be sent and the bytes to write taken. wslay does the framing.
+class Framing {
+public:
+    explicit Framing(Role role, SocketLimits limits = {});
+    Framing(Framing&&) noexcept;
+    Framing& operator=(Framing&&) noexcept;
+    ~Framing();
+
+    // What arrived next: whole messages wait in `next`; a close is answered.
+    std::expected<void, std::string> feed(std::string_view arrived);
+    [[nodiscard]] std::optional<Message> next();
+
+    // Queued, to go out with `outgoing`; refused when it would put more than the limit in waiting
+    // (backpressure: write what waits first), or after a close.
+    std::expected<void, std::string> send(std::string_view data, bool binary = false);
+    std::expected<void, std::string> ping(std::string_view data = {});
+    std::expected<void, std::string> close(std::uint16_t code = 1000, std::string_view reason = {});
+
+    // The bytes to write now, taken.
+    [[nodiscard]] std::string outgoing();
+    // Bytes waiting to be written: queued messages and outgoing bytes not yet taken.
+    [[nodiscard]] std::size_t queued() const;
+    // The peer's close, once it came.
+    [[nodiscard]] std::optional<Closing> closed() const;
+    // Closes sent and received (or the framing failed): the connection can be shut.
+    [[nodiscard]] bool finished() const;
+private:
+    std::unique_ptr<SocketState> state_;
+};
+
+// A WebSocket over a connection of mcpplibs.os: the handshake, then messages; pings answered and
+// closes completed as frames arrive. One thread may send while another receives.
+class Socket {
+public:
+    // A client's: the upgrade asked for `target` on `host` and its answer within `patience`.
+    [[nodiscard]] static std::expected<Socket, std::string>
+    connect(mcpplibs::os::ipc::connection connection, std::string_view target,
+            std::string_view host, std::chrono::milliseconds patience, SocketLimits limits = {},
+            const Headers& headers = {});
+    // A server's: `request` (an upgrade a RequestReader read) answered with 101; `rest` is what
+    // followed it (the reader's `rest()`). On a refusal the connection is answered 400 or 426.
+    [[nodiscard]] static std::expected<Socket, std::string>
+    accept(mcpplibs::os::ipc::connection connection, const Request& request, std::string rest,
+           SocketLimits limits = {}, const Headers& headers = {});
+
+    Socket(Socket&&) noexcept;
+    Socket& operator=(Socket&&) noexcept;
+    ~Socket();
+
+    // The next message within `patience`; nothing when none came in time or the WebSocket closed
+    // (`closed()` then); an error when the connection failed or the peer broke the protocol.
+    [[nodiscard]] std::expected<std::optional<Message>, std::string>
+    receive(std::chrono::milliseconds patience);
+    std::expected<void, std::string> send(std::string_view data, bool binary = false);
+    std::expected<void, std::string> ping(std::string_view data = {});
+    // The close sent; the peer's answer is read by `receive`.
+    std::expected<void, std::string> close(std::uint16_t code = 1000, std::string_view reason = {});
+    [[nodiscard]] std::optional<Closing> closed() const;
+    // Both directions ended at once (a thread in `receive` wakes with the end).
+    void shutdown();
+private:
+    struct Shared;
+    explicit Socket(std::unique_ptr<Shared> shared);
+    std::unique_ptr<Shared> shared_;
+};
 
 }  // namespace mlibs::http

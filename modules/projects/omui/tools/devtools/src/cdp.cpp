@@ -5,7 +5,6 @@ import mcpplibs.os;
 import nlohmann.json;
 import mlibs.base64;
 import mlibs.delivery;
-import mlibs.hash;
 import mlibs.http;
 
 namespace omui::devtools::cdp {
@@ -71,109 +70,6 @@ std::string resolved_path(std::string_view target) {
 
 // --- WebSocket ---
 
-namespace websocket {
-
-std::string frame(Opcode opcode, std::string_view payload, std::array<std::uint8_t, 4> mask,
-                  bool fin) {
-    std::string out;
-    out += static_cast<char>((fin ? 0x80 : 0x00) | static_cast<std::uint8_t>(opcode));
-    const std::uint64_t size = payload.size();
-    if (size < 126) {
-        out += static_cast<char>(0x80 | size);
-    } else if (size <= 0xffff) {
-        out += static_cast<char>(0x80 | 126);
-        out += static_cast<char>(size >> 8);
-        out += static_cast<char>(size & 0xff);
-    } else {
-        out += static_cast<char>(0x80 | 127);
-        for (int shift = 56; shift >= 0; shift -= 8)
-            out += static_cast<char>((size >> shift) & 0xff);
-    }
-    for (const std::uint8_t byte : mask)
-        out += static_cast<char>(byte);
-    const std::size_t start = out.size();
-    out += payload;
-    for (std::size_t index = 0; index < payload.size(); ++index)
-        out[start + index] = static_cast<char>(out[start + index] ^ mask[index % 4]);
-    return out;
-}
-
-std::expected<std::optional<Frame>, std::string> parse(std::string_view arrived, std::size_t most) {
-    if (arrived.size() < 2)
-        return std::optional<Frame>{};
-    const auto byte = [&](std::size_t index) { return static_cast<std::uint8_t>(arrived[index]); };
-    Frame out;
-    out.fin = (byte(0) & 0x80) != 0;
-    const std::uint8_t code = byte(0) & 0x0f;
-    if (!std::ranges::contains(std::array<std::uint8_t, 6>{0, 1, 2, 8, 9, 10}, code))
-        return std::unexpected(std::format("a reserved opcode {}", code));
-    out.opcode = static_cast<Opcode>(code);
-    const bool masked = (byte(1) & 0x80) != 0;
-    std::uint64_t size = byte(1) & 0x7f;
-    std::size_t at = 2;
-    if (size == 126) {
-        if (arrived.size() < 4)
-            return std::optional<Frame>{};
-        size = (std::uint64_t{byte(2)} << 8) | byte(3);
-        at = 4;
-    } else if (size == 127) {
-        if (arrived.size() < 10)
-            return std::optional<Frame>{};
-        size = 0;
-        for (std::size_t index = 2; index < 10; ++index)
-            size = (size << 8) | byte(index);
-        at = 10;
-    }
-    if (size > most)
-        return std::unexpected(std::format("a frame of {} bytes (at most {})", size, most));
-    std::array<std::uint8_t, 4> mask{};
-    if (masked) {
-        if (arrived.size() < at + 4)
-            return std::optional<Frame>{};
-        for (std::size_t index = 0; index < 4; ++index)
-            mask[index] = byte(at + index);
-        at += 4;
-    }
-    if (arrived.size() < at + size)
-        return std::optional<Frame>{};
-    out.payload = std::string(arrived.substr(at, size));
-    if (masked)
-        for (std::size_t index = 0; index < out.payload.size(); ++index)
-            out.payload[index] = static_cast<char>(out.payload[index] ^ mask[index % 4]);
-    out.size = at + size;
-    return std::optional<Frame>{std::move(out)};
-}
-
-std::string accept(std::string_view key) {
-    const auto digest =
-        mlibs::hash::sha1(std::string(key) + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11");
-    return mlibs::base64::encode(digest);
-}
-
-std::expected<std::optional<std::pair<Opcode, std::string>>, std::string>
-Assembler::add(Frame frame) {
-    if (static_cast<std::uint8_t>(frame.opcode) >= 8)
-        return std::optional<std::pair<Opcode, std::string>>{
-            std::pair{frame.opcode, std::move(frame.payload)}};
-    if (frame.opcode == Opcode::continuation) {
-        if (!started_)
-            return std::unexpected("a continuation with no message started");
-        pending_ += frame.payload;
-    } else {
-        if (started_)
-            return std::unexpected("a new message before the last one ended");
-        started_ = frame.opcode;
-        pending_ = std::move(frame.payload);
-    }
-    if (!frame.fin)
-        return std::optional<std::pair<Opcode, std::string>>{};
-    std::pair<Opcode, std::string> out{*started_, std::move(pending_)};
-    started_.reset();
-    pending_.clear();
-    return std::optional<std::pair<Opcode, std::string>>{std::move(out)};
-}
-
-}  // namespace websocket
 
 // --- HTTP over the loopback ---
 
@@ -412,7 +308,7 @@ struct Browser::State {
     os::process::process process;
     fs::path profile;
     bool own_profile = false;
-    os::ipc::connection socket;
+    std::optional<mlibs::http::Socket> socket;  // the page's WebSocket, after the handshake
     std::jthread reader;
     std::mutex lock;
     std::condition_variable arrived;
@@ -428,16 +324,11 @@ struct Browser::State {
     bool closed = false;
 
     void send(std::string_view text) {
-        const std::uint32_t word = random_word();
-        const std::array<std::uint8_t, 4> mask{static_cast<std::uint8_t>(word),
-                                               static_cast<std::uint8_t>(word >> 8),
-                                               static_cast<std::uint8_t>(word >> 16),
-                                               static_cast<std::uint8_t>(word >> 24)};
-        static_cast<void>(socket.write(websocket::frame(websocket::Opcode::text, text, mask)));
+        if (socket)
+            static_cast<void>(socket->send(text));
     }
 
-    void read_all(std::string arrived_bytes) {
-        websocket::Assembler messages;
+    void read_all() {
         const auto finish = [&](std::string reason) {
             const std::scoped_lock hold(lock);
             ended = true;
@@ -445,48 +336,22 @@ struct Browser::State {
             arrived.notify_all();
         };
         for (;;) {
-            for (;;) {
-                auto parsed = websocket::parse(arrived_bytes);
-                if (!parsed)
-                    return finish(parsed.error());
-                if (!*parsed)
-                    break;
-                const std::size_t used = (*parsed)->size;
-                auto message = messages.add(std::move(**parsed));
-                arrived_bytes.erase(0, used);
-                if (!message)
-                    return finish(message.error());
-                if (!*message)
-                    continue;
-                auto& [opcode, payload] = **message;
-                if (opcode == websocket::Opcode::ping) {
-                    const std::uint32_t word = random_word();
-                    static_cast<void>(
-                        socket.write(websocket::frame(websocket::Opcode::pong, payload,
-                                                      {static_cast<std::uint8_t>(word),
-                                                       static_cast<std::uint8_t>(word >> 8),
-                                                       static_cast<std::uint8_t>(word >> 16),
-                                                       static_cast<std::uint8_t>(word >> 24)})));
-                    continue;
-                }
-                if (opcode == websocket::Opcode::close)
+            auto message = socket->receive(std::chrono::hours(24));
+            if (!message)
+                return finish(std::format("the connection to the browser: {}", message.error()));
+            if (!*message) {
+                if (socket->closed())
                     return finish("the browser closed the connection");
-                if (opcode != websocket::Opcode::text)
-                    continue;
-                auto value = json::parse(payload, nullptr, false);
-                if (value.is_discarded())
-                    continue;
-                const std::scoped_lock hold(lock);
-                inbox.push_back(std::move(value));
-                arrived.notify_all();
+                continue;
             }
-            auto chunk = socket.read();
-            if (!chunk)
-                return finish(
-                    std::format("the connection to the browser: {}", chunk.error().message()));
-            if (chunk->empty())
-                return finish("the connection to the browser ended");
-            arrived_bytes += *chunk;
+            if ((*message)->binary)
+                continue;
+            auto value = json::parse((*message)->data, nullptr, false);
+            if (value.is_discarded())
+                continue;
+            const std::scoped_lock hold(lock);
+            inbox.push_back(std::move(value));
+            arrived.notify_all();
         }
     }
 
@@ -626,15 +491,16 @@ void Browser::close() {
         return;
     auto& state = *state_;
     state.closed = true;
-    static_cast<void>(
-        state.socket.write(websocket::frame(websocket::Opcode::close, "", {1, 2, 3, 4})));
+    if (state.socket)
+        static_cast<void>(state.socket->close(1000));
     state.process.terminate();
     const auto ended = state.process.wait_for(std::chrono::seconds(5));
     if (!ended || !*ended) {
         state.process.kill();
         static_cast<void>(state.process.wait());
     }
-    state.socket.shutdown();
+    if (state.socket)
+        state.socket->shutdown();
     if (state.reader.joinable())
         state.reader.join();
     if (state.own_profile) {
@@ -744,31 +610,15 @@ std::expected<std::unique_ptr<Browser>, std::string> Browser::launch(const fs::p
     if (!connection)
         return std::unexpected(
             std::format("the page's WebSocket: {}", connection.error().message()));
-    std::string key_bytes;
-    for (int index = 0; index < 4; ++index) {
-        const std::uint32_t word = random_word();
-        key_bytes.append(reinterpret_cast<const char*>(&word), 4);
-    }
-    const std::string key = mlibs::base64::encode(
-        std::span(reinterpret_cast<const std::uint8_t*>(key_bytes.data()), key_bytes.size()));
-    static_cast<void>(connection->write(mlibs::http::request("GET", socket_url.substr(path_at),
-                                                             std::format("127.0.0.1:{}", port),
-                                                             {{"Upgrade", "websocket"},
-                                                              {"Connection", "Upgrade"},
-                                                              {"Sec-WebSocket-Key", key},
-                                                              {"Sec-WebSocket-Version", "13"}})));
-    mlibs::http::ResponseReader reader;
-    auto head = mlibs::http::receive(*connection, reader, std::chrono::seconds(30));
-    if (!head)
-        return std::unexpected(std::format("the page's WebSocket handshake: {}", head.error()));
-    if (!*head)
-        return std::unexpected("the page's WebSocket did not answer its handshake");
-    if ((*head)->status != 101 || (*head)->header("sec-websocket-accept") != websocket::accept(key))
-        return std::unexpected(
-            std::format("the page's WebSocket refused the handshake ({})", (*head)->status));
-    state->socket = std::move(*connection);
+    // CDP's answers carry screenshots and traces: messages up to 512 MiB.
+    auto socket = mlibs::http::Socket::connect(
+        std::move(*connection), socket_url.substr(path_at), std::format("127.0.0.1:{}", port),
+        std::chrono::seconds(30), {.message = std::size_t{512} << 20});
+    if (!socket)
+        return std::unexpected(std::format("the page's WebSocket: {}", socket.error()));
+    state->socket = std::move(*socket);
     State* shared = state.get();
-    state->reader = std::jthread([shared, rest = reader.rest()] { shared->read_all(rest); });
+    state->reader = std::jthread([shared] { shared->read_all(); });
 
     auto browser = std::make_unique<Browser>(std::move(state));
     if (const auto version = get(port, "/json/version")) {

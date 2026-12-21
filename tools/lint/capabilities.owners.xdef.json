@@ -135,11 +135,6 @@
         {
           "path": "mlibs:modules/base/utils/tests/hash/",
           "why": "mlibs.hash's SHA-1 vector is RFC 6455's own example"
-        },
-        {
-          "path": "omui:tools/devtools/src/cdp.cpp",
-          "why": "the DevTools protocol client frames its own WebSocket",
-          "until": "the DevTools client takes its WebSocket from mlibs.http"
         }
       ],
       "pattern": "258EAFA5-E914-47DA-95CA-C5AB0DC85B11",

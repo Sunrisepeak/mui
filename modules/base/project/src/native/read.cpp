@@ -69,6 +69,38 @@ void keys_of(const toml::table& table, std::string prefix, const std::filesystem
     }
 }
 
+// What a package offers `frontend` (`[package.metadata.<frontend>.contributes]`), of `role` (every role when empty):
+// a role's value is the program that fills it, a table (`name`, `program`, `file`), or an array of tables, several
+// of one role. An entry of another shape is skipped.
+void offered_by(const toml::table& manifest, const std::filesystem::path& dir, std::string_view frontend, std::string_view role,
+                std::vector<Contribution>& found) {
+    const auto space = manifest["package"]["namespace"].value<std::string>();
+    const std::string name = manifest["package"]["name"].value<std::string>().value_or("");
+    const std::string package = space ? std::format("{}.{}", *space, name) : name;
+    const auto* offered = manifest.at_path(std::format("package.metadata.{}.contributes", frontend)).as_table();
+    if (!offered) return;
+    for (const auto& [key, value] : *offered) {
+        if (!role.empty() && key.str() != role) continue;
+        const auto one = [&](const toml::node& entry) {
+            Contribution contribution{.frontend = std::string(frontend), .role = std::string(key.str()), .package = package, .dir = dir};
+            if (const auto text = entry.value<std::string>()) {
+                contribution.name = contribution.program = *text;
+            } else if (const auto* table = entry.as_table()) {
+                contribution.program = (*table)["program"].value<std::string>().value_or("");
+                contribution.file = (*table)["file"].value<std::string>().value_or("");
+                contribution.name = (*table)["name"].value<std::string>().value_or(contribution.program);
+            } else {
+                return;
+            }
+            found.push_back(std::move(contribution));
+        };
+        if (const auto* several = value.as_array())
+            for (const auto& entry : *several) one(entry);
+        else
+            one(value);
+    }
+}
+
 Package package_of(const toml::table& manifest, const std::filesystem::path& dir, const std::filesystem::path& root) {
     Package package{.dir = dir, .relative = dir == root ? std::string() : generic(dir.lexically_relative(root)),
                     .other_repository = another_repository(dir, root)};
@@ -86,6 +118,14 @@ Package package_of(const toml::table& manifest, const std::filesystem::path& dir
                     if (const auto text = said.value<std::string>()) package.metadata[std::format("{}.{}", key.str(), inner.str())] = *text;
             }
         }
+    // The domains it holds (an array of names).
+    if (const auto* domains = manifest.at_path("package.metadata.openmui.domains").as_array())
+        for (const auto& domain : *domains)
+            if (const auto text = domain.value<std::string>()) package.domains.push_back(*text);
+    // What it offers each front end.
+    if (const auto* metadata = manifest.at_path("package.metadata").as_table())
+        for (const auto& [frontend, table] : *metadata)
+            if (table.as_table() && (*table.as_table())["contributes"]) offered_by(manifest, dir, frontend.str(), {}, package.contributes);
     // Its profile: what it says, or an application's kind (`kind = "app"`, as omui's templates write it).
     if (const auto found = package.metadata.find("profile"); found != package.metadata.end()) package.profile = found->second;
     else if (const auto kind = package.metadata.find("kind"); kind != package.metadata.end() && kind->second == "app") package.profile = "app";
@@ -240,25 +280,7 @@ std::expected<std::vector<Contribution>, std::string> contributions(const std::f
         if (!seen.insert(dir).second) continue;
         const auto manifest = parsed(dir / "mcpp.toml", problem);
         if (!manifest) continue;
-        if ((*manifest)["package"]) {
-            const auto space = (*manifest)["package"]["namespace"].value<std::string>();
-            const std::string name = (*manifest)["package"]["name"].value<std::string>().value_or("");
-            const std::string package = space ? std::format("{}.{}", *space, name) : name;
-            if (const auto* offered = manifest->at_path(std::format("package.metadata.{}.contributes", frontend)).as_table())
-                for (const auto& [key, value] : *offered) {
-                    if (!role.empty() && key.str() != role) continue;
-                    Contribution contribution{.frontend = std::string(frontend), .role = std::string(key.str()), .package = package, .dir = dir};
-                    if (const auto text = value.value<std::string>()) {
-                        contribution.name = contribution.program = *text;
-                    } else if (const auto* table = value.as_table()) {
-                        contribution.program = (*table)["program"].value<std::string>().value_or("");
-                        contribution.name = (*table)["name"].value<std::string>().value_or(contribution.program);
-                    } else {
-                        continue;
-                    }
-                    found.push_back(std::move(contribution));
-                }
-        }
+        if ((*manifest)["package"]) offered_by(*manifest, dir, frontend, role, found);
         std::vector<std::filesystem::path> next = members_of(*manifest, dir);
         path_dependencies(*manifest, dir, next);
         for (auto& one : next)

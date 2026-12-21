@@ -26,6 +26,23 @@ std::string module_form(std::string text) {
     return text;
 }
 
+// A domain's name: lower-case words of letters, digits and '-', each beginning with a letter, joined by '.'.
+bool is_domain_name(std::string_view name) {
+    if (name.empty()) return false;
+    bool word_start = true;
+    for (const char c : name) {
+        if (c == '.') {
+            if (word_start) return false;
+            word_start = true;
+            continue;
+        }
+        const bool letter = c >= 'a' && c <= 'z';
+        if (word_start ? !letter : !(letter || (c >= '0' && c <= '9') || c == '-')) return false;
+        word_start = false;
+    }
+    return !word_start;
+}
+
 bool is_source(std::string_view file) { return file.ends_with(".cpp") || file.ends_with(".cppm") || file.ends_with(".cc"); }
 
 }  // namespace
@@ -105,7 +122,37 @@ Profile general() {
                                "name it <name>.<kind>.xdef.ts (its kind is its define function's: defineTheme → theme)"});
         }
     }});
+    profile.rules.push_back({"general.domains", "a declared domain is a name: lower case, dotted, said once", [](const Project&, const Package& package, std::vector<Finding>& out) {
+        std::set<std::string_view> said;
+        for (const auto& domain : package.domains) {
+            if (!is_domain_name(domain))
+                out.push_back({"general.domains", where(package), std::format("the domain \"{}\" is not a name", domain),
+                               "name a domain as a plugin's activation names it: lower-case words of letters, digits and '-', joined by '.' (\"hanim\", \"meng.world\")"});
+            else if (!said.insert(domain).second)
+                out.push_back({"general.domains", where(package), std::format("the domain \"{}\" is said twice", domain), "say each domain once"});
+        }
+    }});
+    profile.rules.push_back({"general.contributions", "a contribution is filled: a program, or a file that is there", [](const Project&, const Package& package, std::vector<Finding>& out) {
+        for (const auto& offered : package.contributes) {
+            if (offered.program.empty() && offered.file.empty())
+                out.push_back({"general.contributions", where(package), std::format("the {} contribution to {} names neither a program nor a file", offered.role, offered.frontend),
+                               "say what fills it: `program = \"<program>\"`, or `file = \"<its file, from the package>\"`"});
+            std::error_code missing;
+            if (!offered.file.empty() && !std::filesystem::exists(package.dir / mcpplibs::os::fs::from_utf8(offered.file), missing))
+                out.push_back({"general.contributions", where(package, offered.file),
+                               std::format("the {} contribution to {} names {}, which is not there", offered.role, offered.frontend, offered.file),
+                               "name the file from the package's directory, or add it"});
+        }
+    }});
     return profile;
+}
+
+std::vector<std::string> domains_of(const Project& project) {
+    std::vector<std::string> out;
+    for (const auto& package : project.packages)
+        for (const auto& domain : package.domains)
+            if (!std::ranges::contains(out, domain)) out.push_back(domain);
+    return out;
 }
 
 Profile workspace() {

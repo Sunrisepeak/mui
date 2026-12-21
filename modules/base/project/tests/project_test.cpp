@@ -103,6 +103,46 @@ UTest cases{"mlibs.project", [] {
         expect(std::ranges::all_of(findings, [](const auto& finding) { return !finding.fix.empty(); })) << "every finding says what to do";
     };
 
+    "domains declared and plugins contributed: read, gathered, and held to their rules"_test = [] {
+        const auto root = temp_dir() / "domains";
+        write(root / "mcpp.toml", "[workspace]\nmembers = [\"film\", \"tools\", \"bad\"]\n");
+        write(root / "film" / "mcpp.toml", "[package]\nname = \"film\"\n[package.metadata.openmui]\nprofile = \"film\"\ndomains = [\"hanim\", \"ui\"]\n");
+        write(root / "tools" / "mcpp.toml",
+              "[package]\nnamespace = \"demo\"\nname = \"tools\"\n[package.metadata.openmui]\ndomains = [\"ui\", \"meng.world\"]\n"
+              "[package.metadata.mstudio.contributes]\nplugin = [{ name = \"vector\", file = \"ui/vector.plugin.xdef.json\" }, { name = \"notes\", file = \"notes/notes.plugin.xdef.json\" }]\n"
+              "[package.metadata.meng.contributes]\ntoolkit = { name = \"tools\", program = \"demo-tools\" }\n");
+        write(root / "tools" / "ui" / "vector.plugin.xdef.json", "{}\n");
+        write(root / "bad" / "mcpp.toml",
+              "[package]\nname = \"bad\"\n[package.metadata.openmui]\ndomains = [\"Hanim\", \"ui\", \"ui\", \"meng..world\", \"2d\"]\n"
+              "[package.metadata.mstudio.contributes]\nplugin = { name = \"empty\" }\n");
+        const auto read = project::read(root);
+        expect(fatal(read.has_value())) << (read ? "" : read.error());
+        const auto film = std::ranges::find(read->packages, std::string("film"), &project::Package::name);
+        expect(fatal(film != read->packages.end()));
+        expect(film->domains == std::vector<std::string>{"hanim", "ui"}) << "a package's domains, in the order said";
+        expect(film->profile == "film") << "beside its profile, in the same table";
+        const auto declared = project::domains_of(*read);
+        expect(eq(declared.size(), std::size_t{6})) << "each once: hanim ui meng.world Hanim meng..world 2d";
+        expect(declared.size() >= 3 && declared[0] == "hanim" && declared[1] == "ui" && declared[2] == "meng.world") << "in the order said, the first saying kept";
+        const auto tools = std::ranges::find(read->packages, std::string("demo.tools"), &project::Package::name);
+        expect(fatal(tools != read->packages.end()));
+        expect(eq(tools->contributes.size(), std::size_t{3})) << "two plugins and a toolkit";
+        const auto plugins = project::contributions(root / "tools", "mstudio", "plugin");
+        expect(plugins && plugins->size() == 3 && (*plugins)[0].name == "vector" && (*plugins)[0].file == "ui/vector.plugin.xdef.json"
+               && (*plugins)[0].program.empty() && (*plugins)[1].name == "notes" && (*plugins)[2].package == "bad")
+            << "several of one role, each naming its file; the package's own first, then its workspace's";
+        const auto findings = project::check(*read, std::array{project::general()});
+        expect(!has(findings, "general.domains", "film/mcpp.toml") && !has(findings, "general.domains", "tools/mcpp.toml"));
+        const auto said = [&](std::string_view text) {
+            return std::ranges::any_of(findings, [&](const auto& finding) { return finding.rule == "general.domains" && finding.text.contains(text); });
+        };
+        expect(said("\"Hanim\" is not a name") && said("\"meng..world\" is not a name") && said("\"2d\" is not a name")) << "a domain is a lower-case dotted name";
+        expect(said("\"ui\" is said twice"));
+        expect(has(findings, "general.contributions", "tools/notes/notes.plugin.xdef.json")) << "a file named that is not there";
+        expect(!has(findings, "general.contributions", "tools/ui/vector.plugin.xdef.json")) << "one that is there";
+        expect(has(findings, "general.contributions", "bad/mcpp.toml")) << "a contribution filled by nothing";
+    };
+
     "a profile's rules look only at the packages that say it"_test = [] {
         const auto root = temp_dir() / "profiled";
         write(root / "mcpp.toml", "[workspace]\nmembers = [\"a\", \"b\"]\n");

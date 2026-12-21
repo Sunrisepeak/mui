@@ -18,7 +18,20 @@ A **profile** is a set of rules over the same model. The **general** rules hold 
 | `general.module-name` | a library's primary module is its package's name, or the manifest says which it is (`primary-module = "omui"`) or that it is a collection (`"*"`) |
 | `general.tests` | tests are in `tests/` and written with mtest |
 | `general.data-names` | a declared data file is `<name>.<kind>.xdef.<ts|json|jsonl>`; the earlier suffix is `xdef migrate`'s |
+| `general.domains` | a declared domain is a name — lower-case words of letters, digits and `-`, joined by `.` — said once |
+| `general.contributions` | a contribution is filled: a program, or a file that is there |
 | `workspace.members` | every member listed has a manifest; every manifest under the root is listed |
+
+## Domains
+
+A project says the domains it holds beside its profile, and a workbench that opens it activates the plugins that name them (a plugin's `activation.domains`):
+
+```toml
+[package.metadata.openmui]
+domains = ["hanim", "ui"]
+```
+
+`Package::domains` is what a package says, `domains_of(project)` every domain of the root package and the members, each once, in the order said.
 
 The repository's examples and showcases are the corpus: its tests hold them to the general rules, and omui.cli's tests to omui's profiles (`omui doctor`).
 
@@ -31,6 +44,13 @@ A front end never depends on what sits above it (D-313). A package above offers 
 dev-player = "mstudio-player"                          # a role, and the program that fills it
 [package.metadata.meng.contributes]
 toolkit = { name = "studio", program = "mstudio" }      # … named as the front end calls it
+```
+
+A role may have several, each a table in an array, and an entry may name a file of its package instead of a program — a plugin is a package's contribution, its manifest the file:
+
+```toml
+[package.metadata.mstudio.contributes]
+plugin = [{ name = "vector", file = "ui/vector.plugin.xdef.json" }, { name = "notes", file = "notes/notes.plugin.xdef.json" }]
 ```
 
 `contributions(root, "omui", "dev-player")` lists them; `launch_of` says how one is started — the program on PATH (an installed toolkit), else `mcpp run -q <program> --` in its package's directory. `omui dev` finds Meng Studio's development player and host this way, `meng` the toolkits above it (gongfu's studio, Meng Studio); absent, each does without and says how to add it.

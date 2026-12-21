@@ -1,5 +1,14 @@
 == mlibs.project
 namespace mlibs::project {
+  struct Contribution {
+    std::string frontend;
+    std::string role;
+    std::string name;
+    std::string program;
+    std::string file;
+    std::string package;
+    std::filesystem::path dir;
+  };
   struct Package {
     std::filesystem::path dir;
     std::string relative;
@@ -12,6 +21,8 @@ namespace mlibs::project {
     std::vector<std::string> path_dependencies;
     std::vector<std::string> files;
     std::map<std::string, std::string> metadata;
+    std::vector<std::string> domains;
+    std::vector<Contribution> contributes;
   };
   struct Project {
     std::filesystem::path root;
@@ -21,6 +32,7 @@ namespace mlibs::project {
     std::vector<std::string> problems;
   };
   [[nodiscard]] std::expected<Project, std::string> read(const std::filesystem::path& root);
+  [[nodiscard]] std::vector<std::string> domains_of(const Project& project);
   struct Finding {
     std::string rule;
     std::string where;
@@ -42,14 +54,6 @@ namespace mlibs::project {
   [[nodiscard]] std::expected<std::vector<Profile>, std::string> profiles_from(std::string_view json, std::string_view file);
   [[nodiscard]] std::expected<std::vector<Profile>, std::string> profiles_in(const std::filesystem::path& root);
   [[nodiscard]] std::vector<Finding> check(const Project& project, std::span<const Profile> profiles);
-  struct Contribution {
-    std::string frontend;
-    std::string role;
-    std::string name;
-    std::string program;
-    std::string package;
-    std::filesystem::path dir;
-  };
   [[nodiscard]] std::expected<std::vector<Contribution>, std::string> contributions(const std::filesystem::path& root, std::string_view frontend, std::string_view role = {…});
   struct Launch {
     std::filesystem::path program;

@@ -12,6 +12,29 @@ import std;
 
 export namespace mlibs::project {
 
+// ── Contributions (D-313): what a package offers a front end that sits below it ──
+//
+// A front end (omui, meng) never depends on what sits above it; a package above offers itself in its manifest, and
+// the front end finds it at run time in the dependency graph of the project it was started in:
+//
+//     [package.metadata.omui.contributes]
+//     dev-player = "mstudio-player"                                      # a role and the program that fills it
+//     [package.metadata.meng.contributes]
+//     toolkit = { name = "studio", program = "mstudio" }                  # … named as the front end calls it
+//     [package.metadata.mstudio.contributes]
+//     plugin = [{ name = "vector", file = "ui/vector.plugin.xdef.json" }] # several of a role, each naming a file
+//
+// Absent, the front end does without it and says how to add it.
+struct Contribution {
+    std::string           frontend;  // "omui"
+    std::string           role;      // "dev-player", "toolkit", "designer"
+    std::string           name;      // what the front end calls it ("studio"; the program's name when none is said)
+    std::string           program;   // the program that fills the role ("mstudio-player"; empty for a library's role)
+    std::string           file;      // a file it names, from its package's directory (`file = "…"`: a plugin's manifest)
+    std::string           package;   // "mstudio.player"
+    std::filesystem::path dir;       // its manifest's directory, absolute
+};
+
 struct Package {
     std::filesystem::path dir;           // absolute
     std::string relative;                // from the project's root, `/`-separated ("" for the root package)
@@ -24,6 +47,11 @@ struct Package {
     std::vector<std::string> path_dependencies;  // relative to the root, `/`-separated
     std::vector<std::string> files;      // the package's own files, from its directory, `/`-separated (not nested packages')
     std::map<std::string, std::string> metadata;  // [package.metadata.openmui]'s plain values; a table's as "table.key" (the table: "")
+    // The domains it holds (`[package.metadata.openmui] domains = ["hanim", "ui"]`): what a workbench opening the
+    // project activates its plugins for (a plugin's `activation.domains`).
+    std::vector<std::string> domains;
+    // What it offers each front end (`[package.metadata.<frontend>.contributes]`), as `contributions` finds it.
+    std::vector<Contribution> contributes;
 };
 
 struct Project {
@@ -36,6 +64,9 @@ struct Project {
 
 // The project at `root`: its manifest, and its members' when it is a workspace.
 [[nodiscard]] std::expected<Project, std::string> read(const std::filesystem::path& root);
+
+// The domains a project declares: its root package's and every member's, each once, in the order said.
+[[nodiscard]] std::vector<std::string> domains_of(const Project& project);
 
 struct Finding {
     std::string rule;   // "general.manifest", "app.identity" …
@@ -57,7 +88,8 @@ struct Profile {
 };
 
 // The rules every project keeps (D-207): one project file (mcpp.toml), a package's directory is its name, its module
-// is its name, tests in tests/ with mtest, data files named <name>.<kind>.xdef.<ts|json|jsonl>.
+// is its name, tests in tests/ with mtest, data files named <name>.<kind>.xdef.<ts|json|jsonl>, domains named as
+// names (lower case, dotted), each contribution filled by a program or a file that is there.
 [[nodiscard]] Profile general();
 // A workspace's: every member listed has a manifest, and every manifest under the root is listed.
 [[nodiscard]] Profile workspace();
@@ -73,26 +105,6 @@ struct Profile {
 // Every rule of every profile over the project: the general ones and workspace's over all packages, another
 // profile's over the packages that say it.
 [[nodiscard]] std::vector<Finding> check(const Project& project, std::span<const Profile> profiles);
-
-// ── Contributions (D-313): what a package offers a front end that sits below it ──
-//
-// A front end (omui, meng) never depends on what sits above it; a package above offers itself in its manifest, and
-// the front end finds it at run time in the dependency graph of the project it was started in:
-//
-//     [package.metadata.omui.contributes]
-//     dev-player = "mstudio-player"                                      # a role and the program that fills it
-//     [package.metadata.meng.contributes]
-//     toolkit = { name = "studio", program = "mstudio" }                  # … named as the front end calls it
-//
-// Absent, the front end does without it and says how to add it.
-struct Contribution {
-    std::string           frontend;  // "omui"
-    std::string           role;      // "dev-player", "toolkit", "designer"
-    std::string           name;      // what the front end calls it ("studio"; the program's name when none is said)
-    std::string           program;   // the program that fills the role ("mstudio-player"; empty for a library's role)
-    std::string           package;   // "mstudio.player"
-    std::filesystem::path dir;       // its manifest's directory, absolute
-};
 
 // Every contribution to `frontend` (of `role`; every role when empty) in the dependency graph of the project at
 // `root`: its package or its workspace's members, the workspace `root` is a member of, and every package their

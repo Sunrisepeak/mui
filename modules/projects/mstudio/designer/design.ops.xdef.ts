@@ -299,6 +299,22 @@ export default defineOps({
       undo: "design.history.revert to HEAD~1",
     },
     {
+      name: "design.history.offer",
+      effect: "reversible",
+      summary: "Offline edits offered back: texts made elsewhere — a participant's edits while it was offline — as a branch of their own (`offline/<actor>/<name>`) at the commit they were made from; HEAD stays, and a merge from that branch takes them in",
+      params: [
+        { name: "base", type: "string", doc: "the commit the texts were made from (the head when the participant left)" },
+        { name: "texts", type: "json", doc: "each source's path to its text: the state made offline, whole" },
+        { name: "name", type: "string", doc: "the branch's last word (`edits` when absent)", optional: true },
+        { name: "message", type: "string", optional: true },
+      ],
+      result: "json",
+      cost: "bounded",
+      undo: "none: a branch of its own; design.history.merge takes it in",
+      examples: [{ op: "design.history.offer", base: "main~1", texts: { "ui/main.ts": "…" }, name: "train" }],
+      next: [{ why: "take the offline edits in", request: { op: "design.history.merge", from: "offline/agent-ada/edits" } }],
+    },
+    {
       name: "design.history.tag",
       effect: "reversible",
       summary: "A name for a commit (the last on the branch designed on when absent): a state to come back to or to show",

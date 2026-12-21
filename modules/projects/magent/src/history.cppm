@@ -185,6 +185,9 @@ private:
 //                                 address with the request that takes theirs (`refused_next`); `keep` [{address,
 //                                 property}] keeps ours at those
 //   tag      {name, at?}        → {tag, at}
+//   offer    {base, texts, name?, message?} → {branch, base, commit, next}: texts made elsewhere (a participant's
+//                                 edits while offline) committed as `offline/<actor>/<name>` at `base`; HEAD stays, and
+//                                 `merge` from that branch takes them in
 // What the subject calls the operations an answer advises (its catalog's names): "design.history.commit".
 struct HistoryNames {
     std::string list = "history", commit = "commit", edit = "edit", merge = "merge";

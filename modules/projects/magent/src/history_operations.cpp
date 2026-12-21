@@ -174,6 +174,30 @@ std::expected<std::string, std::string> HistoryOperations::run(std::string_view 
         }
         return out + "]}";
     }
+    // `offer`: texts made elsewhere — a participant's edits while it was offline — as a branch of their own, at the
+    // commit they were made from; HEAD stays. `merge` then takes them in, as the domain merges.
+    if (operation == "offer") {
+        const auto base_id = history_.resolve(text_of(parameters, "base"));
+        if (!base_id) return refuse(std::format("{} (`base`: the commit the texts were made from, as {} gives the head)", base_id.error(), names_.list), not_found);
+        const auto given = parameters["texts"];
+        if (!given.is_object()) return refuse("`texts` is an object, each source's path to its text: the state made offline, whole");
+        Texts texts;
+        for (const auto& [path, text] : given.members()) {
+            const auto value = text.text();
+            if (!value) return refuse(std::format("`texts` {}: a source's text is a string", path));
+            texts.emplace(path, *value);
+        }
+        std::string by(actor.empty() ? std::string_view("someone") : actor);
+        std::ranges::replace(by, ':', '-');
+        const std::string branch = std::format("offline/{}/{}", by, text_of(parameters, "name", "edits"));
+        if (!valid_ref_name(branch)) return refuse(std::format("`{}` is no branch's name: letters, digits, `-`, `_`, `.` between slashes", branch));
+        if (history_.resolve(branch)) return refuse(std::format("the branch {} is there already: offer under another `name`, or merge it first", branch), failed);
+        if (auto made = history_.branch(branch, *base_id); !made) return refuse(made.error(), failed);
+        auto committed = history_.commit_on(branch, texts, text_of(parameters, "message", "edits made offline"), std::string(actor), "");
+        if (!committed) return refuse(std::format("{} (nothing differs from the commit it was made from)", committed.error()), failed);
+        return std::format(R"({{"branch":{},"base":{},"commit":{},"next":[{{"why":"take the offline edits in","request":{{"op":{},"from":{}}}}}]}})", json_text(branch),
+                           json_text(*base_id), said(*committed), json_text(names_.merge), json_text(branch));
+    }
     if (operation == "merge") {
         const std::string from = text_of(parameters, "from");
         auto theirs_id = history_.resolve(from);

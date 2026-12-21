@@ -11,6 +11,7 @@ import mcpplibs.mtest;
 using namespace mcpplibs::mtest;
 namespace agent = meng::agent;
 namespace contract = meng::agent::cts;
+namespace control = meng::agent::control;
 using mlibs::cts::Status;
 
 namespace {
@@ -225,6 +226,21 @@ static UTest cases{"agent.design", [] {
         expect(listed.contains(R"("part":"poster/sky","property":"","span":[0,0.5])") && listed.contains(R"("region":[0,0,80,96])")) << listed;
         const std::string wrong = asked(holder, R"({"op":"claim","subject":"poster","at":"sky","span":[1]})").front();
         expect(wrong.contains("\"code\":\"invalid-argument\"") && wrong.contains("a span is [start, end]")) << wrong;
+    };
+
+    "sources: the texts whole and the state, what a participant keeps to go on offline; refused under places"_test = [] {
+        contract::Poster poster;
+        agent::SubjectSession session({&poster});
+        const std::string read = asked(session, R"({"op":"sources","subject":"poster"})").front();
+        const auto parsed = mlibs::json::Document::parse(read, "record");
+        expect(fatal(parsed.has_value()));
+        const auto data = parsed->root()["data"];
+        expect(data["texts"].is_object() && data["texts"].size() >= 1u && data["state"].is_string()) << read;
+        auto access = std::make_shared<control::Access>(control::policy_of(control::Level::edit, std::vector<std::string>{}));
+        control::Restrictions sky;
+        sky.places = std::vector<std::string>{"poster/sky"};
+        agent::SubjectSession bounded({&poster}, {.access = access, .session = access->open_session(sky), .actor = {openas::Kind::agent, "ada", {}}});
+        expect(asked(bounded, R"({"op":"sources","subject":"poster"})").back().contains("\"exitCode\":1")) << "the texts whole leave no place bounded";
     };
 
     "assets: the poster's patterns, the shapes filled with each, and each pattern's picture"_test = [] {

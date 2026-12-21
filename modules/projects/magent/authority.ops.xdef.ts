@@ -1,6 +1,6 @@
 // The authority's operations (meng.agent.remote, the plan's MK4; the design 2026-12-21 §4.8): the subject `authority`
-// of a workspace's authority — who is here, invitations, revocations and the workspace's policy. The three that change
-// who may do what (`authority.invite`, `authority.revoke`, `authority.policy.set`) run for the policy's owner, for the
+// of a workspace's authority — who is here, invitations, revocations and the workspace's policy. The four that change
+// who may do what (`authority.invite`, `authority.revoke`, `authority.policy.set`, `authority.handoff`) run for the policy's owner, for the
 // authority's host and for a participant whose grant names them; each is a fact, signed when a participant asked it.
 // ops-gen makes the table (src/remote/catalog.cppm) and the listings. Effects are openas's.
 import { defineOps } from "mlibs/define";
@@ -46,6 +46,17 @@ export default defineOps({
       undo: "the answer's `undo`: authority.policy.set with the policy before",
       examples: [{ op: "authority.policy.set", policy: { $format: "policy@1", policy: { level: "propose" } } }],
       next: [{ why: "the policy as it is now", request: { op: "authority.policy" } }],
+    },
+    {
+      name: "authority.handoff", effect: "irreversible", summary: "Hand the workspace to another authority: the owner's signature of the move, this authority's with the book's head; every participant's session closed saying where it went, every later join sent there",
+      params: [
+        { name: "to", type: "string", doc: "the new authority's identity (64 hex digits)" },
+        { name: "at", type: "string", doc: "where it listens, `host:port`" },
+        { name: "signature", type: "string", doc: "the owner's signature of Handoff::owner_text (128 hex digits); none: the owner is this authority's own identity", optional: true },
+      ],
+      result: "json",
+      undo: "none: the new authority hands it back the same way",
+      examples: [{ op: "authority.handoff", to: "9d1e…", at: "192.0.2.7:7300", signature: "4be0…" }],
     },
   ],
   tasks: [

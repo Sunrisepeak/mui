@@ -76,6 +76,12 @@ inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_lab_d
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_lab_merge{{
     {"from", "string", "a branch, a tag or a commit", false},
 }};
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_lab_offer{{
+    {"base", "string", "the commit the texts were made from (the head when the participant left)", false},
+    {"texts", "json", "each source's path to its text: the state made offline, whole", false},
+    {"name", "string", "the branch's last word (`edits` when absent)", true},
+    {"message", "string", "", true},
+}};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_lab_tag{{
     {"name", "string", "letters, digits, - _ . and / between words", false},
     {"at", "string", "a branch, a tag or a commit", true},
@@ -134,6 +140,9 @@ inline constexpr std::array<std::string_view, 1> examples_lab_diff{{
 inline constexpr std::array<std::string_view, 1> examples_lab_merge{{
     "{\"op\":\"lab.merge\",\"from\":\"resins\"}",
 }};
+inline constexpr std::array<std::string_view, 1> examples_lab_offer{{
+    "{\"op\":\"lab.offer\",\"base\":\"main~1\",\"texts\":{\"materials/wood.json\":\"…\"},\"name\":\"train\"}",
+}};
 inline constexpr std::array<std::string_view, 1> examples_lab_tag{{
     "{\"op\":\"lab.tag\",\"name\":\"v1\"}",
 }};
@@ -158,9 +167,12 @@ inline constexpr std::array<meng::agent::control::Way, 2> next_lab_law{{
     {"read what the change was, against the commit before", "{\"op\":\"lab.diff\",\"from\":\"HEAD~1\"}"},
     {"see the commit it made", "{\"op\":\"lab.history\",\"limit\":1}"},
 }};
+inline constexpr std::array<meng::agent::control::Way, 1> next_lab_offer{{
+    {"take the offline edits in", "{\"op\":\"lab.merge\",\"from\":\"offline/agent-ada/edits\"}"},
+}};
 
 // Design matter: change a material's row or a law and see the same scene under the new definition, try a change before making it, keep every step as a commit, and hold the part you are working on. The scene is its edits — what was placed and applied, each at its step: a change of the definition plays it again to its last edit, and steps run on after that are the running world's, not the scene's. A lab's session has four subjects: `lab` (the design, this catalog), `matter` (what is there, why, what would be), `field` (time) and `frame` (the picture); each, asked to describe itself, lists its operations.
-inline constexpr std::array<meng::agent::control::CatalogEntry, 20> catalog{{
+inline constexpr std::array<meng::agent::control::CatalogEntry, 21> catalog{{
     {{"lab.describe", openas::Effect::read, false}, "What is being designed: each source with its lines and hash — a material a file (materials/wood.json), the laws (laws.json), the look (look.json), the scene (scene.json) — the world's shape and steps, the commit shown, whether there are changes not committed, and the claims held", parameters_lab_describe, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_lab_describe},
     {{"lab.read", openas::Effect::read, false}, "One source's text as it is now", parameters_lab_read, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_lab_read},
     {{"lab.edit", openas::Effect::reversible, false}, "One source's text replaced, made or removed: the definition is prepared, the look checked and the scene played again under them, to the same step, before anything is replaced — a text with a problem changes nothing and says where. Answers what changed in the world (cells that differ, materials then and now) and its commit", parameters_lab_edit, "json", meng::agent::control::Cost::bounded, "lab.revert to the commit before it (`HEAD~1`)", false, false, false, examples_lab_edit, "", next_lab_edit},
@@ -177,6 +189,7 @@ inline constexpr std::array<meng::agent::control::CatalogEntry, 20> catalog{{
     {{"lab.revert", openas::Effect::reversible, false}, "A commit's sources put back as a new commit: nothing of the history is lost", parameters_lab_revert, "json", meng::agent::control::Cost::bounded, "lab.revert to the commit before it (`HEAD~1`)", false, false, false, examples_lab_revert},
     {{"lab.diff", openas::Effect::read, false}, "Where two states differ, by source and line: a commit against another, or against what runs now", parameters_lab_diff, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_lab_diff},
     {{"lab.merge", openas::Effect::reversible, false}, "Another branch's changes brought into this one, by source and by line: two materials added on two branches are both there, two properties of one material both set; the same line changed on both merges nothing and says which sources. The merged definition is prepared and played before it is kept", parameters_lab_merge, "json", meng::agent::control::Cost::bounded, "lab.revert to the commit before it (`HEAD~1`)", false, false, false, examples_lab_merge},
+    {{"lab.offer", openas::Effect::reversible, false}, "Offline edits offered back: texts made elsewhere — a participant's edits while it was offline — as a branch of their own (`offline/<actor>/<name>`) at the commit they were made from; HEAD stays, and a merge from that branch takes them in", parameters_lab_offer, "json", meng::agent::control::Cost::bounded, "none: a branch of its own; lab.merge takes it in", false, false, false, examples_lab_offer, "", next_lab_offer},
     {{"lab.tag", openas::Effect::reversible, false}, "A name given to a commit (the one worked on when none is given)", parameters_lab_tag, "json", meng::agent::control::Cost::instant, "a tag stays; give another name", false, false, false, examples_lab_tag},
     {{"lab.claim", openas::Effect::reversible, false}, "A part held while working on it: others' changes to it wait and are told who holds it and what for (a person is never held). A lease: asked again, it is renewed", parameters_lab_claim, "json", meng::agent::control::Cost::instant, "lab.release", false, false, false, examples_lab_claim},
     {{"lab.release", openas::Effect::reversible, false}, "A part let go (a person lets go of anyone's)", parameters_lab_release, "json", meng::agent::control::Cost::instant, "lab.claim again", false, false, false, examples_lab_release},
@@ -236,7 +249,7 @@ inline constexpr meng::agent::control::Guide guide{"Design matter: change a mate
 // The listing (lab.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace meng::matter::lab::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "22050\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "23180\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "lab",
@@ -292,6 +305,10 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "22050\0" "" R"li
     {"name": "lab.merge", "description": "Another branch's changes brought into this one, by source and by line: two materials added on two branches are both there, two properties of one material both set; the same line changed on both merges nothing and says which sources. The merged definition is prepared and played before it is kept", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "lab.revert to the commit before it (`HEAD~1`)", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"lab.merge","from":"resins"}],
      "inputSchema": {"type": "object", "properties": {"from": {"type": "string", "description": "a branch, a tag or a commit"}}, "required": ["from"]}},
+    {"name": "lab.offer", "description": "Offline edits offered back: texts made elsewhere — a participant's edits while it was offline — as a branch of their own (`offline/<actor>/<name>`) at the commit they were made from; HEAD stays, and a merge from that branch takes them in", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "none: a branch of its own; lab.merge takes it in", "undoable": false, "cancellable": false, "result": "json",
+     "next": [{"why": "take the offline edits in", "request": {"op":"lab.merge","from":"offline/agent-ada/edits"}}],
+     "examples": [{"op":"lab.offer","base":"main~1","texts":{"materials/wood.json":"…"},"name":"train"}],
+     "inputSchema": {"type": "object", "properties": {"base": {"type": "string", "description": "the commit the texts were made from (the head when the participant left)"}, "texts": {"description": "each source's path to its text: the state made offline, whole"}, "name": {"type": "string", "description": "the branch's last word (`edits` when absent)"}, "message": {"type": "string"}}, "required": ["base", "texts"]}},
     {"name": "lab.tag", "description": "A name given to a commit (the one worked on when none is given)", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "a tag stays; give another name", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"lab.tag","name":"v1"}],
      "inputSchema": {"type": "object", "properties": {"name": {"type": "string", "description": "letters, digits, - _ . and / between words"}, "at": {"type": "string", "description": "a branch, a tag or a commit"}}, "required": ["name"]}},
@@ -351,5 +368,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "22050\0" "" R"li
 }  // namespace meng::matter::lab::carried
 
 export namespace meng::matter::lab {
-inline constexpr std::string_view listing{carried::listing + 23, 22050};
+inline constexpr std::string_view listing{carried::listing + 23, 23180};
 }  // namespace meng::matter::lab

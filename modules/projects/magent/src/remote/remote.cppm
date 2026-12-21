@@ -94,6 +94,27 @@ struct SignedHead {
 };
 [[nodiscard]] std::expected<SignedHead, std::string> read_head(std::string_view json);
 
+// The authority handed to another (`handoff@1`; the design 2026-12-21 §4.8): the workspace's authority moves from
+// one key to another, at an address, with the book's head then. The policy's owner signs the move (`owner_text`), and
+// the authority it leaves signs the whole with the head, so a participant that kept a head of the old one checks the
+// new one against it. An authority started without such a record is a fork, never the workspace's.
+struct Handoff {
+    mlibs::crypto::PublicKey from, to;
+    std::string at;  // where the new one listens, `host:port`
+    std::string target = "/agent";
+    mlibs::crypto::PublicKey owner;
+    mlibs::hash::Head head;
+    mlibs::crypto::Signature by_owner, by_from;
+    // What the owner signs: `handoff-owner@1`, from, to, address, target and owner, a line each.
+    [[nodiscard]] std::string owner_text() const;
+    // What the authority it leaves signs: `handoff@1`, the same, and the head's count and hash.
+    [[nodiscard]] std::string signed_text() const;
+    [[nodiscard]] std::string json() const;
+};
+[[nodiscard]] std::expected<Handoff, std::string> read_handoff(std::string_view json);
+// Whether both its signatures are what they say.
+[[nodiscard]] std::expected<void, std::string> verify(const Handoff& handoff);
+
 struct AuthorityOptions {
     // The authority's identity: what invitations are signed with and what a participant checks it is talking to.
     mlibs::crypto::SigningKey identity = mlibs::crypto::SigningKey::generate();
@@ -107,8 +128,11 @@ struct AuthorityOptions {
     std::string address;
     // Who a key it knows is (asked on a connection's thread). None, or an error: only invitations admit.
     std::function<std::expected<Participant, std::string>(const mlibs::crypto::PublicKey& identity)> admit;
-    // What it decided before (its host's record of the last run).
+    // What it decided before (its host's record of the last run, or of the authority it takes over from).
     Trust trust;
+    // The handoff that makes it the workspace's authority (the old one's trust and its book go with it): checked at
+    // start, its invitations taken as its own. None: an authority of its own.
+    std::optional<Handoff> handoff;
     // The access every request is decided by and the books it shares with the owner's local sessions.
     std::shared_ptr<control::Access> access;
     std::shared_ptr<Facts> facts;
@@ -148,6 +172,13 @@ public:
     [[nodiscard]] Trust trust() const;
     // Its book's head now, signed (on the owner's thread).
     [[nodiscard]] SignedHead head() const;
+    // The workspace handed to `to`, listening at `at` (on the owner's thread): signed with the book's head, a fact,
+    // every participant's session closed saying where it went, every later join refused the same. `by_owner`: the
+    // owner's signature of the move (`Handoff::owner_text`); none: the owner is this authority's own identity.
+    [[nodiscard]] std::expected<Handoff, std::string> hand_off(const mlibs::crypto::PublicKey& to, std::string at, std::optional<mlibs::crypto::Signature> by_owner = std::nullopt);
+    // Where it handed the workspace (none: it has not); and the handoff it took it over by (none: its own).
+    [[nodiscard]] std::optional<Handoff> moved() const;
+    [[nodiscard]] const std::optional<Handoff>& took_over() const noexcept;
     // What the participants asked, served at the owner's safe point through each one's session; the requests served.
     std::size_t poll();
     // Participants connected now.
@@ -184,7 +215,8 @@ class RemoteSession final : public Session {
 public:
     // The channel made: the WebSocket at `at` and `target`, then the handshake as the initiator, then the authority's
     // admission. Error: no connection, another key where `authority` was expected, or the authority refused this
-    // identity (its reason and the way out).
+    // identity (its reason and the way out). An authority that handed the workspace on is followed, once, to where
+    // its handoff says, when the handoff verifies and comes from the authority expected.
     [[nodiscard]] static std::expected<std::unique_ptr<RemoteSession>, std::string>
     connect(mcpplibs::os::net::endpoint at, std::string_view target, const mlibs::crypto::SigningKey& identity, const mlibs::crypto::PublicKey& authority,
             std::chrono::milliseconds patience = std::chrono::milliseconds(5000));

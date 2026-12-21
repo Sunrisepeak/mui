@@ -293,7 +293,7 @@ std::string ways_out(std::string_view subject, const Facets& facets) {
 }  // namespace
 
 bool design_request(std::string_view op) noexcept {
-    return op == "tree" || op == "props" || op == "time" || op == "preview" || op == "at" || op == "space" || op == "diff" || op == "assets";
+    return op == "tree" || op == "props" || op == "time" || op == "preview" || op == "at" || op == "space" || op == "diff" || op == "assets" || op == "sources";
 }
 
 void answer_design(std::string_view subject, Design& design, const Request& request, Answer& answer) {
@@ -524,6 +524,20 @@ void answer_design(std::string_view subject, Design& design, const Request& requ
         out += skip + given < changes.size() ? std::format("],\"cursor\":{}", skip + given) : std::string("],\"cursor\":null");
         const bool whole = (!first || first->whole) && (!second || second->whole);
         answer.data(out + std::format(",\"count\":{},\"whole\":{}}}", changes.size(), whole));
+        return answer.result();
+    }
+    // `sources`: the texts whole and the state's hash — what a participant keeps to go on offline (its edits then
+    // offered back as a branch: the history's `offer`, then `merge`).
+    if (op == "sources") {
+        Sources* sources = facets.sources ? design.sources() : nullptr;
+        if (!sources) return missing_facet("sources");
+        std::string out = std::format(R"({{"state":{},"texts":{{)", json_text(sources->state()));
+        bool comma = false;
+        for (const auto& [path, text] : sources->texts()) {
+            out += std::format("{}{}:{}", comma ? "," : "", json_text(path), json_text(text));
+            comma = true;
+        }
+        answer.data(out + "}}");
         return answer.result();
     }
     if (op == "assets") {

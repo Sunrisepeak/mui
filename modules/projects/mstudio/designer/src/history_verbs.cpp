@@ -88,6 +88,7 @@ void HistoryVerbs::add_to(const std::function<void(std::string_view, VerbFn)>& a
     add("design.history.switch", [run](const Value& args) { return run("switch", args); });
     add("design.history.diff", [run](const Value& args) { return run("diff", args); });
     add("design.history.tag", [run](const Value& args) { return run("tag", args); });
+    add("design.history.offer", [run](const Value& args) { return run("offer", args); });
     // What changed, with the commit that keeps it.
     for (const std::string_view operation : {"revert", "merge"})
         add(std::format("design.history.{}", operation), [run, operation](const Value& args) -> VerbResult {

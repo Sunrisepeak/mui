@@ -97,6 +97,12 @@ inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_desig
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_design_history_merge{{
     {"from", "string", "a branch (or a commit)", false},
 }};
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_design_history_offer{{
+    {"base", "string", "the commit the texts were made from (the head when the participant left)", false},
+    {"texts", "json", "each source's path to its text: the state made offline, whole", false},
+    {"name", "string", "the branch's last word (`edits` when absent)", true},
+    {"message", "string", "", true},
+}};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_design_history_tag{{
     {"name", "string", "letters, digits, - _ . /", false},
     {"at", "string", "a commit", true},
@@ -152,6 +158,9 @@ inline constexpr std::array<std::string_view, 1> examples_design_history{{
 inline constexpr std::array<std::string_view, 1> examples_design_history_diff{{
     "{\"op\":\"design.history.diff\"}",
 }};
+inline constexpr std::array<std::string_view, 1> examples_design_history_offer{{
+    "{\"op\":\"design.history.offer\",\"base\":\"main~1\",\"texts\":{\"ui/main.ts\":\"…\"},\"name\":\"train\"}",
+}};
 inline constexpr std::array<std::string_view, 1> examples_design_expect{{
     "{\"op\":\"design.expect\",\"say\":\"there is a Save button\",\"query\":{\"id\":\"main/save\"}}",
 }};
@@ -170,9 +179,12 @@ inline constexpr std::array<std::string_view, 1> examples_design_replay{{
 inline constexpr std::array<std::string_view, 1> examples_design_commit{{
     "{\"op\":\"design.commit\"}",
 }};
+inline constexpr std::array<meng::agent::control::Way, 1> next_design_history_offer{{
+    {"take the offline edits in", "{\"op\":\"design.history.merge\",\"from\":\"offline/agent-ada/edits\"}"},
+}};
 
 // Design a running application live: its sources and API, edits run at once with their state kept, expectations checked, the person's turn kept as a test, edits written back to the TypeScript sources. With Meng Studio in the project, `omui dev` starts its development player and the application is its own designer (D-149): over MCP each operation is a `design_*` tool of `mstudio mcp`, over the protocol `invoke` with the verb, and `mstudio agent <verb> <app>` from a command line.
-inline constexpr std::array<meng::agent::control::CatalogEntry, 35> catalog{{
+inline constexpr std::array<meng::agent::control::CatalogEntry, 36> catalog{{
     {{"design.begin", openas::Effect::reversible, false}, "Begins a design session with what it is for: the intent shown by your presence, the state it begins from kept as a commit, and every step after (each edit, set, insert, remove is a commit of its own) saying it", parameters_design_begin, "json", meng::agent::control::Cost::bounded, "none: it only names what follows; design.history.revert takes the steps back", false, false, false, examples_design_begin},
     {{"design.pace", openas::Effect::reversible, false}, "How fast the design steps are seen: their presentation's time scaled (0.25 … 4; 2 is twice as fast, 0.5 slower for a person to follow); the person's own motion level still holds", parameters_design_pace, "json", meng::agent::control::Cost::instant, "design.pace with the pace it answered before", false, false, false, {}},
     {{"design.sources", openas::Effect::read, false}, "The scripts the application is made of: each one's path, language and the text it runs now (edited, or its file's), and the modules they import", {}, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_design_sources},
@@ -198,6 +210,7 @@ inline constexpr std::array<meng::agent::control::CatalogEntry, 35> catalog{{
     {{"design.history.revert", openas::Effect::reversible, false}, "The design back as it was at a commit: its texts run at once, and kept as a new commit on the branch (nothing in the history is lost)", parameters_design_history_revert, "json", meng::agent::control::Cost::bounded, "design.history.revert to the commit it made the step from", false, false, false, {}},
     {{"design.history.diff", openas::Effect::read, false}, "What changed between two states of the design, source by source: the first line that differs, the lines before and after; from a commit (HEAD) to another, or to what runs now", parameters_design_history_diff, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_design_history_diff},
     {{"design.history.merge", openas::Effect::reversible, false}, "Another branch's changes brought into this one, line by line from their common commit: each side's own changes taken, the same change once; if both changed the same lines nothing is merged and the sources are named. Merged, it runs at once and is a commit of both", parameters_design_history_merge, "json", meng::agent::control::Cost::bounded, "design.history.revert to HEAD~1", false, false, false, {}},
+    {{"design.history.offer", openas::Effect::reversible, false}, "Offline edits offered back: texts made elsewhere — a participant's edits while it was offline — as a branch of their own (`offline/<actor>/<name>`) at the commit they were made from; HEAD stays, and a merge from that branch takes them in", parameters_design_history_offer, "json", meng::agent::control::Cost::bounded, "none: a branch of its own; design.history.merge takes it in", false, false, false, examples_design_history_offer, "", next_design_history_offer},
     {{"design.history.tag", openas::Effect::reversible, false}, "A name for a commit (the last on the branch designed on when absent): a state to come back to or to show", parameters_design_history_tag, "json", meng::agent::control::Cost::instant, "none: a tag is a name for a commit; it changes no design", false, false, false, {}},
     {{"design.history.export", openas::Effect::reversible, false}, "The design's history as the replay a release ships (replay@1, D-253): a branch's steps the film's script keeps, each with every source's text then, its caption, who made it and its time on screen — what generate.replay plays in place in the application as it ships (omui.config.ts's generation.replay names the file)", parameters_design_history_export, "json", meng::agent::control::Cost::bounded, "delete the file it names", false, false, false, {}},
     {{"design.expect", openas::Effect::read, false}, "What the person expects, kept to check against: `say` in their words, and either `query` — the nodes it means (id, role, name, state, value …), `absent` when they must not be there — or `motion`: after an action, how a node moves (\"opens in 300–400 ms, springs at most 10%\"), measured in a twin. With neither, lists what is expected", parameters_design_expect, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_design_expect},
@@ -260,7 +273,7 @@ inline constexpr meng::agent::control::Guide guide{"Design a running application
 // The listing (design.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::designer::ops::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "32025\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "33190\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "design",
@@ -326,6 +339,10 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "32025\0" "" R"li
      "inputSchema": {"type": "object", "properties": {"from": {"type": "string", "description": "a commit (HEAD when absent)"}, "to": {"type": "string", "description": "a commit (what runs now when absent)"}}, "required": []}},
     {"name": "design.history.merge", "description": "Another branch's changes brought into this one, line by line from their common commit: each side's own changes taken, the same change once; if both changed the same lines nothing is merged and the sources are named. Merged, it runs at once and is a commit of both", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "design.history.revert to HEAD~1", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"from": {"type": "string", "description": "a branch (or a commit)"}}, "required": ["from"]}},
+    {"name": "design.history.offer", "description": "Offline edits offered back: texts made elsewhere — a participant's edits while it was offline — as a branch of their own (`offline/<actor>/<name>`) at the commit they were made from; HEAD stays, and a merge from that branch takes them in", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "none: a branch of its own; design.history.merge takes it in", "undoable": false, "cancellable": false, "result": "json",
+     "next": [{"why": "take the offline edits in", "request": {"op":"design.history.merge","from":"offline/agent-ada/edits"}}],
+     "examples": [{"op":"design.history.offer","base":"main~1","texts":{"ui/main.ts":"…"},"name":"train"}],
+     "inputSchema": {"type": "object", "properties": {"base": {"type": "string", "description": "the commit the texts were made from (the head when the participant left)"}, "texts": {"description": "each source's path to its text: the state made offline, whole"}, "name": {"type": "string", "description": "the branch's last word (`edits` when absent)"}, "message": {"type": "string"}}, "required": ["base", "texts"]}},
     {"name": "design.history.tag", "description": "A name for a commit (the last on the branch designed on when absent): a state to come back to or to show", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "none: a tag is a name for a commit; it changes no design", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"name": {"type": "string", "description": "letters, digits, - _ . /"}, "at": {"type": "string", "description": "a commit"}}, "required": ["name"]}},
     {"name": "design.history.export", "description": "The design's history as the replay a release ships (replay@1, D-253): a branch's steps the film's script keeps, each with every source's text then, its caption, who made it and its time on screen — what generate.replay plays in place in the application as it ships (omui.config.ts's generation.replay names the file)", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "delete the file it names", "undoable": false, "cancellable": false, "result": "json",
@@ -395,5 +412,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "32025\0" "" R"li
 }  // namespace mstudio::designer::ops::carried
 
 export namespace mstudio::designer::ops {
-inline constexpr std::string_view listing{carried::listing + 23, 32025};
+inline constexpr std::string_view listing{carried::listing + 23, 33190};
 }  // namespace mstudio::designer::ops

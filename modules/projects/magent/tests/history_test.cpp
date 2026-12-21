@@ -322,4 +322,41 @@ UTest operations{"agent.history.operations", [] {
         const Texts before = notes.now;
         expect(ask(operations, "merge", R"({"from":"other"})").error.contains("materials/wood") && notes.now == before);
     };
+
+    "edits made offline offered back as a branch at the commit they were made from, then merged with what changed here meanwhile"_test = [] {
+        agent::History history(fresh("agent-history-offer"));
+        Notes notes;
+        notes.now = {{"wood", "ignition 570\nfuel 400\nheat 80"}, {"scene", "a strip of wood"}};
+        agent::HistoryOperations operations(history, notes, {.list = "lab.history", .commit = "lab.commit", .edit = "lab.edit", .merge = "lab.merge"});
+        const Asked left = ask(operations, "commit", R"({"message":"as the participant left it"})");
+        expect(fatal(left.data.has_value())) << left.error;
+        const std::string base = left["id"].text().value_or("");
+        // Offline: the participant's copy, the last line changed. Here meanwhile: the first.
+        const Texts offline = {{"wood", "ignition 570\nfuel 400\nheat 120"}, {"scene", "a strip of wood"}};
+        notes.now["wood"] = "ignition 600\nfuel 400\nheat 80";
+        expect(ask(operations, "commit", R"({"message":"harder to light"})").data.has_value());
+        const auto texts_json = [](const Texts& texts) {
+            std::string out = "{";
+            for (const auto& [path, text] : texts) out += std::format("{}{}:{}", out.size() > 1 ? "," : "", agent::json_text(path), agent::json_text(text));
+            return out + "}";
+        };
+        const std::string request = std::format(R"({{"base":{},"texts":{},"message":"hotter, made offline"}})", agent::json_text(base), texts_json(offline));
+        const Asked offered = ask(operations, "offer", request, "agent:ada");
+        expect(fatal(offered.data.has_value())) << offered.error;
+        expect(offered["branch"].text() == "offline/agent-ada/edits" && offered["base"].text() == base && offered["next"][0]["request"]["op"].text() == "lab.merge");
+        expect(notes.now.at("wood") == "ignition 600\nfuel 400\nheat 80") << "HEAD stays: what runs is not touched";
+        expect(ask(operations, "offer", request, "agent:ada").error.contains("there already")) << "offered once under a name";
+        const Asked merged = ask(operations, "merge", R"({"from":"offline/agent-ada/edits"})");
+        expect(fatal(merged.data.has_value())) << merged.error;
+        expect(notes.now.at("wood") == "ignition 600\nfuel 400\nheat 120") << notes.now.at("wood") << " — both changes";
+        // The same place changed offline and here: nothing merged, the place named.
+        const std::string now_id = ask(operations, "history")["log"][0]["id"].text().value_or("");
+        notes.now["scene"] = "a plank";
+        expect(ask(operations, "commit", R"({"message":"a plank"})").data.has_value());
+        const Texts clashing = {{"wood", "ignition 600\nfuel 400\nheat 120"}, {"scene", "a log"}};
+        expect(ask(operations, "offer", std::format(R"({{"base":{},"texts":{},"name":"log"}})", agent::json_text(now_id), texts_json(clashing)), "agent:ada").data.has_value());
+        const Texts before = notes.now;
+        expect(ask(operations, "merge", R"({"from":"offline/agent-ada/log"})").error.contains("scene") && notes.now == before);
+        expect(ask(operations, "offer", R"({"base":"nowhere","texts":{}})").error.contains("base"));
+    };
 }};

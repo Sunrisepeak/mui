@@ -266,6 +266,7 @@ namespace mstudio::plugin_catalog {
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_plugin_history_revert{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_plugin_history_diff{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_plugin_history_merge{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_plugin_history_offer{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_plugin_history_tag{…};
   inline constexpr std::array<std::string_view, 1> examples_plugin_sources{…};
   inline constexpr std::array<std::string_view, 1> examples_plugin_edit{…};
@@ -276,8 +277,10 @@ namespace mstudio::plugin_catalog {
   inline constexpr std::array<std::string_view, 1> examples_plugin_history_revert{…};
   inline constexpr std::array<std::string_view, 1> examples_plugin_history_diff{…};
   inline constexpr std::array<std::string_view, 1> examples_plugin_history_merge{…};
+  inline constexpr std::array<std::string_view, 1> examples_plugin_history_offer{…};
   inline constexpr std::array<std::string_view, 1> examples_plugin_history_tag{…};
-  inline constexpr std::array<meng::agent::control::CatalogEntry, 10> catalog{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_plugin_history_offer{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 11> catalog{…};
   inline constexpr std::array<std::string_view, 2> steps_change_a_view{…};
   inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
   inline constexpr meng::agent::control::Guide guide{…};

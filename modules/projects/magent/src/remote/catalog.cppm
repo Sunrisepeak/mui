@@ -18,6 +18,11 @@ inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_autho
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_authority_policy_set{{
     {"policy", "json", "{\"$format\":\"policy@1\",\"policy\":{\"level\":\"edit\",…}}, as authority.policy answers it", false},
 }};
+inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_authority_handoff{{
+    {"to", "string", "the new authority's identity (64 hex digits)", false},
+    {"at", "string", "where it listens, `host:port`", false},
+    {"signature", "string", "the owner's signature of Handoff::owner_text (128 hex digits); none: the owner is this authority's own identity", true},
+}};
 inline constexpr std::array<std::string_view, 1> examples_authority_who{{
     "{\"op\":\"authority.who\"}",
 }};
@@ -33,6 +38,9 @@ inline constexpr std::array<std::string_view, 1> examples_authority_policy{{
 inline constexpr std::array<std::string_view, 1> examples_authority_policy_set{{
     "{\"op\":\"authority.policy.set\",\"policy\":{\"$format\":\"policy@1\",\"policy\":{\"level\":\"propose\"}}}",
 }};
+inline constexpr std::array<std::string_view, 1> examples_authority_handoff{{
+    "{\"op\":\"authority.handoff\",\"to\":\"9d1e…\",\"at\":\"192.0.2.7:7300\",\"signature\":\"4be0…\"}",
+}};
 inline constexpr std::array<meng::agent::control::Way, 1> next_authority_invite{{
     {"who is here and what was decided", "{\"op\":\"authority.who\"}"},
 }};
@@ -44,12 +52,13 @@ inline constexpr std::array<meng::agent::control::Way, 1> next_authority_policy_
 }};
 
 // A workspace's authority: the one server its participants' sessions reach over a Noise channel. It admits a participant by its Ed25519 identity — a key it knows, or an invitation it signed — and serves each signed request at its owner's safe point, recorded under the participant's actor with the signature. Invitations, revocations and the policy are its operations.
-inline constexpr std::array<meng::agent::control::CatalogEntry, 5> catalog{{
+inline constexpr std::array<meng::agent::control::CatalogEntry, 6> catalog{{
     {{"authority.who", openas::Effect::read, false}, "The authority's identity and where it listens, the policy's owner, who is connected (actor, key, invitation), the asker itself, and what it decided about keys (`trust@1`)", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_authority_who},
     {{"authority.invite", openas::Effect::reversible, false}, "An invitation: a grant the authority signs, for one key or for whoever holds the one-time code it answers once. A participant's invitation grants no more than its own grant does", parameters_authority_invite, "json", meng::agent::control::Cost::instant, "authority.revoke of the answer's invitation number", false, false, false, examples_authority_invite, "", next_authority_invite},
     {{"authority.revoke", openas::Effect::reversible, false}, "Revoke a key or an invitation at once: the sessions it admitted are closed, its grant taken back, and it is refused from then on", parameters_authority_revoke, "json", meng::agent::control::Cost::instant, "a new invitation for the key (authority.invite with `to`)", false, false, false, examples_authority_revoke, "", next_authority_revoke},
     {{"authority.policy", openas::Effect::read, false}, "The workspace's policy: its levels (`policy@1`) and its owner", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_authority_policy},
     {{"authority.policy.set", openas::Effect::reversible, false}, "Set the workspace's policy (`policy@1`): the level for every agent, one per agent, the merges asked first", parameters_authority_policy_set, "json", meng::agent::control::Cost::instant, "the answer's `undo`: authority.policy.set with the policy before", false, false, false, examples_authority_policy_set, "", next_authority_policy_set},
+    {{"authority.handoff", openas::Effect::irreversible, false}, "Hand the workspace to another authority: the owner's signature of the move, this authority's with the book's head; every participant's session closed saying where it went, every later join sent there", parameters_authority_handoff, "json", meng::agent::control::Cost::instant, "none: the new authority hands it back the same way", false, false, false, examples_authority_handoff},
 }};
 
 inline constexpr std::array<std::string_view, 2> steps_invite_a_participant{{
@@ -65,7 +74,7 @@ inline constexpr meng::agent::control::Guide guide{"A workspace's authority: the
 // The listing (authority.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace meng::agent::remote::catalog::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "4333\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "5303\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "authority",
@@ -88,7 +97,10 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "4333\0" "" R"lis
     {"name": "authority.policy.set", "description": "Set the workspace's policy (`policy@1`): the level for every agent, one per agent, the merges asked first", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`: authority.policy.set with the policy before", "undoable": false, "cancellable": false, "result": "json",
      "next": [{"why": "the policy as it is now", "request": {"op":"authority.policy"}}],
      "examples": [{"op":"authority.policy.set","policy":{"$format":"policy@1","policy":{"level":"propose"}}}],
-     "inputSchema": {"type": "object", "properties": {"policy": {"description": "{\"$format\":\"policy@1\",\"policy\":{\"level\":\"edit\",…}}, as authority.policy answers it"}}, "required": ["policy"]}}
+     "inputSchema": {"type": "object", "properties": {"policy": {"description": "{\"$format\":\"policy@1\",\"policy\":{\"level\":\"edit\",…}}, as authority.policy answers it"}}, "required": ["policy"]}},
+    {"name": "authority.handoff", "description": "Hand the workspace to another authority: the owner's signature of the move, this authority's with the book's head; every participant's session closed saying where it went, every later join sent there", "effect": "irreversible", "person": false, "delegated": false, "cost": "instant", "undo": "none: the new authority hands it back the same way", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"authority.handoff","to":"9d1e…","at":"192.0.2.7:7300","signature":"4be0…"}],
+     "inputSchema": {"type": "object", "properties": {"to": {"type": "string", "description": "the new authority's identity (64 hex digits)"}, "at": {"type": "string", "description": "where it listens, `host:port`"}, "signature": {"type": "string", "description": "the owner's signature of Handoff::owner_text (128 hex digits); none: the owner is this authority's own identity"}}, "required": ["to", "at"]}}
   ],
   "tiers": [],
   "tasks": [
@@ -102,5 +114,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "4333\0" "" R"lis
 }  // namespace meng::agent::remote::catalog::carried
 
 export namespace meng::agent::remote::catalog {
-inline constexpr std::string_view listing{carried::listing + 22, 4333};
+inline constexpr std::string_view listing{carried::listing + 22, 5303};
 }  // namespace meng::agent::remote::catalog

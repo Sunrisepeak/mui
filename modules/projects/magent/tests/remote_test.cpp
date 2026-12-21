@@ -329,6 +329,77 @@ static UTest cases{"agent.remote", [] {
         expect(ada->round_trip().has_value() || world.authority->connected() == 2u);
     };
 
+    "the owner hands the workspace on: sessions close saying where, joins follow the handoff, a kept head checks through it, a fork does not"_test = [] {
+        const auto directory = std::filesystem::temp_directory_path() / "openmui-tests" / "agent-remote";
+        const auto book = directory / "handoff.jsonl";
+        std::filesystem::create_directories(directory);
+        std::filesystem::remove(book);
+        World world;
+        world.authority = authority_of(world.tally, agent::Facts::kept_in(book), crypto::SigningKey::generate().seed().view(), world.ada.public_key());
+        // The old one's owner is its own identity here (authority_of names none): its host hands it on.
+        auto ada = world.connected(world.ada);
+        const crypto::SigningKey bea = crypto::SigningKey::generate();
+        const remote::Invited invited = world.invited("agent:bea=reversible@tally.*");
+        auto bea_session = remote::RemoteSession::join(invited.invitation, bea, invited.code);
+        expect(fatal(bea_session.has_value())) << (bea_session ? "" : bea_session.error());
+        expect(asked(*world.authority, *ada, R"({"op":"tally.add"})").done());
+        auto checked_first = while_polled(*world.authority, [&] { return ada->check(); });
+        expect(fatal(checked_first.has_value())) << (checked_first ? "" : checked_first.error());
+        const std::optional<remote::SignedHead> kept = *checked_first;
+        // Where the new one will listen, and its key.
+        std::uint16_t port = 0;
+        {
+            auto probe = mcpplibs::os::net::listen({mcpplibs::os::net::address::loopback_v4(), 0});
+            port = mcpplibs::os::net::local(*probe)->port;
+        }
+        const crypto::SigningKey next_identity = crypto::SigningKey::generate();
+        const std::string there = std::format("127.0.0.1:{}", port);
+        const crypto::Signature forged_owner = bea.sign("handoff-owner@1");
+        expect(!world.authority->hand_off(next_identity.public_key(), there, forged_owner).has_value()) << "not the owner's signature";
+        auto handed = world.authority->hand_off(next_identity.public_key(), there);
+        expect(fatal(handed.has_value())) << (handed ? "" : handed.error());
+        expect(remote::verify(*handed).has_value() && remote::read_handoff(handed->json())->json() == handed->json());
+        expect(polled_until(*world.authority, [&] { return world.authority->connected() == 0u; })) << "every session closed";
+        Said closed;
+        ada->request(R"({"op":"tally.read"})", [&](std::string_view record) { closed.records.emplace_back(record); });
+        expect(!closed.done() && closed.all().contains("moved to " + there)) << closed.all();
+        // The new authority: the old one's book and trust, and the handoff.
+        auto next = remote::Authority::start({&world.tally}, {.identity = *crypto::SigningKey::from_seed(next_identity.seed().view()),
+                                                              .owner = {},
+                                                              .at = *mcpplibs::os::net::endpoint::parse(there),
+                                                              .target = "/agent",
+                                                              .address = {},
+                                                              .admit = [&](const crypto::PublicKey& identity) -> std::expected<remote::Participant, std::string> {
+                                                                  if (identity != world.ada.public_key()) return std::unexpected(std::string("an unknown key"));
+                                                                  return remote::Participant{.actor = {openas::Kind::agent, "ada", {}}, .restrictions = {}};
+                                                              },
+                                                              .trust = world.authority->trust(),
+                                                              .handoff = *handed,
+                                                              .access = {},
+                                                              .facts = agent::Facts::kept_in(book),
+                                                              .changes = {},
+                                                              .claims = {},
+                                                              .approvals = {},
+                                                              .levels = {},
+                                                              .clock = {},
+                                                              .wait = std::chrono::milliseconds(5000)});
+        expect(fatal(next.has_value())) << (next ? "" : next.error());
+        // Joins at the old address follow the handoff: a key it knows, and an invitation of the old one.
+        auto followed = remote::RemoteSession::connect(world.authority->local(), "/agent", world.ada, world.authority->public_key());
+        expect(fatal(followed.has_value())) << (followed ? "" : followed.error());
+        expect(asked(**next, **followed, R"({"op":"tally.add"})").done());
+        auto checked = while_polled(**next, [&] { return (*followed)->check(kept); });
+        expect(checked.has_value() && checked->authority == next_identity.public_key()) << (checked ? "" : checked.error());
+        auto bea_again = remote::RemoteSession::join(invited.invitation, bea);
+        expect(bea_again.has_value()) << (bea_again ? "" : bea_again.error());
+        // A fork: the same book, another key, no handoff.
+        auto fork = authority_of(world.tally, agent::Facts::kept_in(book), crypto::SigningKey::generate().seed().view(), world.ada.public_key());
+        auto at_fork = remote::RemoteSession::connect(fork->local(), "/agent", world.ada, fork->public_key());
+        expect(fatal(at_fork.has_value()));
+        auto forked = while_polled(*fork, [&] { return (*at_fork)->check(kept); });
+        expect(!forked.has_value() && forked.error().contains("fork")) << (forked ? "it followed" : forked.error());
+    };
+
     "a participant that does not read is pushed less: what changed meanwhile arrives folded to its last value"_test = [] {
         World world;
         auto ada = world.connected(world.ada);

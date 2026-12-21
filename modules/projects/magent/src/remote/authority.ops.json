@@ -21,7 +21,10 @@
     {"name": "authority.policy.set", "description": "Set the workspace's policy (`policy@1`): the level for every agent, one per agent, the merges asked first", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`: authority.policy.set with the policy before", "undoable": false, "cancellable": false, "result": "json",
      "next": [{"why": "the policy as it is now", "request": {"op":"authority.policy"}}],
      "examples": [{"op":"authority.policy.set","policy":{"$format":"policy@1","policy":{"level":"propose"}}}],
-     "inputSchema": {"type": "object", "properties": {"policy": {"description": "{\"$format\":\"policy@1\",\"policy\":{\"level\":\"edit\",…}}, as authority.policy answers it"}}, "required": ["policy"]}}
+     "inputSchema": {"type": "object", "properties": {"policy": {"description": "{\"$format\":\"policy@1\",\"policy\":{\"level\":\"edit\",…}}, as authority.policy answers it"}}, "required": ["policy"]}},
+    {"name": "authority.handoff", "description": "Hand the workspace to another authority: the owner's signature of the move, this authority's with the book's head; every participant's session closed saying where it went, every later join sent there", "effect": "irreversible", "person": false, "delegated": false, "cost": "instant", "undo": "none: the new authority hands it back the same way", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"authority.handoff","to":"9d1e…","at":"192.0.2.7:7300","signature":"4be0…"}],
+     "inputSchema": {"type": "object", "properties": {"to": {"type": "string", "description": "the new authority's identity (64 hex digits)"}, "at": {"type": "string", "description": "where it listens, `host:port`"}, "signature": {"type": "string", "description": "the owner's signature of Handoff::owner_text (128 hex digits); none: the owner is this authority's own identity"}}, "required": ["to", "at"]}}
   ],
   "tiers": [],
   "tasks": [

@@ -24,7 +24,7 @@ namespace {
 constexpr mlibs::log::Log remote_log{"agent.remote"};
 
 // The operations that change who may do what: the owner's, the host's, and a participant's whose grant names them.
-constexpr std::array<std::string_view, 3> owners_operations{"authority.invite", "authority.revoke", "authority.policy.set"};
+constexpr std::array<std::string_view, 4> owners_operations{"authority.invite", "authority.revoke", "authority.policy.set", "authority.handoff"};
 
 std::span<const std::uint8_t> bytes_of(std::string_view text) { return {reinterpret_cast<const std::uint8_t*>(text.data()), text.size()}; }
 std::string_view text_of(std::span<const std::uint8_t> bytes) { return {reinterpret_cast<const char*>(bytes.data()), bytes.size()}; }
@@ -208,6 +208,48 @@ std::expected<SignedHead, std::string> read_head(std::string_view json) {
     return SignedHead{.head = {.count = static_cast<std::uint64_t>(*count), .hash = *hash}, .authority = *authority, .signature = *signature};
 }
 
+std::string Handoff::owner_text() const {
+    return std::format("handoff-owner@1\n{}\n{}\n{}\n{}\n{}", from.hex(), to.hex(), at, target, owner.hex());
+}
+
+std::string Handoff::signed_text() const {
+    return std::format("handoff@1\n{}\n{}\n{}\n{}\n{}\n{}\n{}", from.hex(), to.hex(), at, target, owner.hex(), head.count, mlibs::hash::hex(head.hash));
+}
+
+std::string Handoff::json() const {
+    return std::format(R"({{"$format":"handoff@1","handoff":{{"from":{},"to":{},"at":{},"target":{},"owner":{},"count":{},"hash":{},"by_owner":{},"by_from":{}}}}})",
+                       json_text(from.hex()), json_text(to.hex()), json_text(at), json_text(target), json_text(owner.hex()), head.count,
+                       json_text(mlibs::hash::hex(head.hash)), json_text(by_owner.hex()), json_text(by_from.hex()));
+}
+
+std::expected<Handoff, std::string> read_handoff(std::string_view json) {
+    auto parsed = mlibs::json::Document::parse(json, "handoff");
+    if (!parsed) return std::unexpected(parsed.error().text());
+    const auto root = parsed->root();
+    if (root["$format"].text().value_or("") != "handoff@1") return std::unexpected(std::string("/$format: a handoff is `handoff@1`"));
+    const auto body = root["handoff"];
+    auto from = crypto::PublicKey::from_hex(body["from"].text().value_or(""));
+    auto to = crypto::PublicKey::from_hex(body["to"].text().value_or(""));
+    auto owner = crypto::PublicKey::from_hex(body["owner"].text().value_or(""));
+    auto by_owner = crypto::Signature::from_hex(body["by_owner"].text().value_or(""));
+    auto by_from = crypto::Signature::from_hex(body["by_from"].text().value_or(""));
+    const auto hash = mlibs::hash::digest_of_hex(body["hash"].text().value_or(""));
+    const auto count = body["count"].integer();
+    const auto at = body["at"].text();
+    if (!from || !to || !owner || !by_owner || !by_from || !hash || !count || *count < 0 || !at)
+        return std::unexpected(std::string("/handoff: from, to, at, owner, count, hash, by_owner and by_from"));
+    return Handoff{.from = *from, .to = *to, .at = *at, .target = body["target"].text().value_or("/agent"), .owner = *owner,
+                   .head = {.count = static_cast<std::uint64_t>(*count), .hash = *hash}, .by_owner = *by_owner, .by_from = *by_from};
+}
+
+std::expected<void, std::string> verify(const Handoff& handoff) {
+    if (!crypto::verify(handoff.owner, handoff.owner_text(), handoff.by_owner))
+        return std::unexpected(std::format("the handoff is not signed by the workspace's owner {}…", short_key(handoff.owner)));
+    if (!crypto::verify(handoff.from, handoff.signed_text(), handoff.by_from))
+        return std::unexpected(std::format("the handoff is not signed by the authority it leaves {}…", short_key(handoff.from)));
+    return {};
+}
+
 std::expected<crypto::PublicKey, std::string> verify(const Fact& fact) {
     if (fact.seal.empty()) return std::unexpected(std::string("the fact keeps no seal: it was asked in a local session, which signs nothing"));
     auto parsed = mlibs::json::Document::parse(fact.seal, "seal");
@@ -282,6 +324,8 @@ struct Authority::State {
     std::vector<std::shared_ptr<Connection>> connections;
     Trust trust;
     std::map<std::string, std::uint64_t, std::less<>> given;  // an invitation's grant as the access numbers it
+    std::optional<Handoff> moved;      // the workspace handed on from here (under the lock)
+    std::optional<Handoff> took_over;  // the handoff this authority holds the workspace by
     std::deque<Fact> noted;
     Connection* serving = nullptr;  // the connection whose request the owner serves now
 
@@ -322,12 +366,15 @@ struct Authority::State {
         const std::string way = "ask the workspace's owner for a new invitation";
         {
             std::scoped_lock lock(mutex);
+            if (moved) return std::unexpected(std::format("the workspace's authority moved to {} (key {}…): connect there", moved->at, short_key(moved->to)));
             if (std::ranges::contains(trust.revoked, *identity)) return std::unexpected(std::format("the key {}… was revoked: {}", short_key(*identity), way));
         }
         if (root["invitation"]) {
             auto invitation = read_invitation(root["invitation"].dump());
             if (!invitation) return std::unexpected(std::format("the invitation is not readable ({}): {}", invitation.error(), way));
-            if (invitation->authority != options.identity.public_key() || !crypto::verify(invitation->authority, invitation->signed_text(), invitation->signature))
+            // This authority's, or the one it took the workspace over from.
+            const bool ours = invitation->authority == options.identity.public_key() || (took_over && invitation->authority == took_over->from);
+            if (!ours || !crypto::verify(invitation->authority, invitation->signed_text(), invitation->signature))
                 return std::unexpected(std::format("the invitation is not this authority's: another key signed it, or it was altered after it was signed; {}", way));
             if (invitation->grant.until && now() >= *invitation->grant.until)
                 return std::unexpected(std::format("the invitation ended at {}: {}", openas::format_time(*invitation->grant.until), way));
@@ -393,7 +440,12 @@ struct Authority::State {
         if (!admitted) {
             remote_log.info("a peer was refused: {}", admitted.error());
             note("join", openas::Effect::read, {openas::Kind::agent, "unadmitted", {}}, "refused", admitted.error(), R"({"op":"join"})");
-            if (auto sealed = transport->seal(bytes_of(std::format(R"({{"kind":"refused","text":{}}})", json_text(admitted.error()))))) (void)socket.send(text_of(*sealed), true);
+            std::string went;
+            {
+                std::scoped_lock lock(mutex);
+                if (moved) went = std::format(R"(,"moved":{})", moved->json());
+            }
+            if (auto sealed = transport->seal(bytes_of(std::format(R"({{"kind":"refused","text":{}{}}})", json_text(admitted.error()), went)))) (void)socket.send(text_of(*sealed), true);
             return (void)socket.close(1008, "not admitted");
         }
         auto connection = std::make_shared<Connection>();
@@ -458,7 +510,7 @@ struct Authority::State {
                     connection->closed = true;
                     lock.unlock();
                     if (auto said = transport->seal(bytes_of(std::format(R"({{"kind":"closed","code":"refused","text":{}}})", json_text(why))))) (void)socket.send(text_of(*said), true);
-                    (void)socket.close(1008, "revoked");
+                    (void)socket.close(1008, "ended");
                     break;
                 }
                 if (connection->closed) break;
@@ -575,7 +627,11 @@ struct Authority::State {
                                                                                            .levels = options.levels,
                                                                                            .last = {},
                                                                                            .command_line = false,
-                                                                                           .sign_head = [this](const mlibs::hash::Head& head) { return signed_head(head).json(); }});
+                                                                                           .sign_head = [this](const mlibs::hash::Head& head) {
+                                                                                               std::string out = signed_head(head).json();
+                                                                                               if (took_over) out.insert(out.size() - 1, std::format(R"(,"handoff":{})", took_over->json()));
+                                                                                               return out;
+                                                                                           }});
         }
         return *connection.session;
     }
@@ -661,6 +717,32 @@ struct Authority::State {
             }
         }
         return closing.size();
+    }
+
+    // The workspace handed on: signed by the owner (given, or this identity when it is the owner) and by this authority
+    // with the book's head; every session closed saying where, every later join refused the same.
+    std::expected<Handoff, std::string> hand_off(const crypto::PublicKey& to, std::string at, std::optional<crypto::Signature> by_owner) {
+        if (to == options.identity.public_key()) return std::unexpected(std::string("an authority hands the workspace to another key"));
+        if (!mcpplibs::os::net::endpoint::parse(at)) return std::unexpected(std::format("`{}` is no `host:port`", at));
+        Handoff handoff{.from = options.identity.public_key(), .to = to, .at = std::move(at), .target = options.target, .owner = owner, .head = options.facts->head(),
+                        .by_owner = {}, .by_from = {}};
+        if (by_owner) handoff.by_owner = *by_owner;
+        else if (owner == options.identity.public_key()) handoff.by_owner = options.identity.sign(handoff.owner_text());
+        else return std::unexpected(std::format("the owner {}… signs a handoff (Handoff::owner_text): send its signature", short_key(owner)));
+        handoff.by_from = options.identity.sign(handoff.signed_text());
+        if (auto checked = remote::verify(handoff); !checked) return std::unexpected(checked.error());
+        std::vector<std::shared_ptr<Connection>> open;
+        {
+            std::scoped_lock lock(mutex);
+            if (moved) return std::unexpected(std::format("the workspace was handed to {} already", moved->at));
+            moved = handoff;
+            open = connections;
+        }
+        for (const auto& connection : open) {
+            std::scoped_lock lock(connection->mutex);
+            connection->revoked = std::format("the workspace's authority moved to {} (key {}…): connect there", handoff.at, short_key(handoff.to));
+        }
+        return handoff;
     }
 
     std::expected<Invited, std::string> invite(openas::Grant grant, std::optional<crypto::PublicKey> to) {
@@ -765,6 +847,21 @@ void AuthoritySubject::operate(std::string_view operation, const Request& reques
         answer.changed(key ? std::format("keys/{}", key->hex()) : std::format("invitations/{}", invitation), {}, "remove");
         return answer.data(std::format(R"({{"revoked":{},"closed":{}}})", json_text(key ? key->hex() : invitation), closed));
     }
+    if (operation == "authority.handoff") {
+        auto to = crypto::PublicKey::from_hex(request["to"].text().value_or(""));
+        if (!to) return answer.fail(openas::error_code::invalid_argument, std::format("`to` is no key: {}", to.error().text()));
+        std::optional<crypto::Signature> by_owner;
+        if (const auto text = request["signature"].text()) {
+            auto read = crypto::Signature::from_hex(*text);
+            if (!read) return answer.fail(openas::error_code::invalid_argument, std::format("`signature` is no signature: {}", read.error().text()));
+            by_owner = *read;
+        }
+        auto handed = state_.hand_off(*to, request["at"].text().value_or(""), by_owner);
+        if (!handed) return answer.fail(openas::error_code::refused, handed.error(), openas::exit_code::failed,
+                                        std::format("[{}]", way_out("the workspace's owner and where this authority is", R"({"op":"authority.who"})")));
+        answer.changed("authority", {}, "set", handed->json());
+        return answer.data(handed->json());
+    }
     if (operation == "authority.policy") {
         const auto& levels = state_.options.levels;
         return answer.data(std::format(R"({{"policy":{},"owner":{}}})", levels ? control::write_levels(*levels) : std::string("null"), json_text(state_.owner.hex())));
@@ -803,6 +900,13 @@ std::expected<std::unique_ptr<Authority>, std::string> Authority::start(std::vec
     auto state = std::make_unique<State>();
     state->options = std::move(options);
     state->owner = state->options.owner.value_or(state->options.identity.public_key());
+    if (state->options.handoff) {
+        const Handoff& handoff = *state->options.handoff;
+        if (auto checked = remote::verify(handoff); !checked) return std::unexpected(checked.error());
+        if (handoff.to != state->options.identity.public_key()) return std::unexpected(std::format("the handoff is to the key {}…, not this authority's", short_key(handoff.to)));
+        state->owner = handoff.owner;
+        state->took_over = handoff;
+    }
     state->channel = noise::StaticKey::from_identity(state->options.identity);
     state->trust = state->options.trust;
     state->subject = std::make_unique<AuthoritySubject>(*state);
@@ -832,6 +936,24 @@ Subject& Authority::subject() noexcept { return *state_->subject; }
 std::expected<Invited, std::string> Authority::invite(openas::Grant grant, std::optional<crypto::PublicKey> to) { return state_->invite(std::move(grant), to); }
 
 SignedHead Authority::head() const { return state_->signed_head(state_->options.facts->head()); }
+
+std::expected<Handoff, std::string> Authority::hand_off(const crypto::PublicKey& to, std::string at, std::optional<crypto::Signature> by_owner) {
+    auto handed = state_->hand_off(to, std::move(at), by_owner);
+    if (handed)
+        state_->options.facts->record({.id = 0, .subject = "authority", .operation = "authority.handoff", .effect = openas::Effect::irreversible,
+                                       .actor = {openas::Kind::person, "host", {}}, .outcome = "done",
+                                       .text = std::format("the workspace handed to {} (key {}…) at {} facts", handed->at, short_key(handed->to), handed->head.count),
+                                       .request = std::format(R"({{"op":"authority.handoff","to":{},"at":{}}})", json_text(handed->to.hex()), json_text(handed->at)), .at = {},
+                                       .basis = {}, .seal = {}});
+    return handed;
+}
+
+std::optional<Handoff> Authority::moved() const {
+    std::scoped_lock lock(state_->mutex);
+    return state_->moved;
+}
+
+const std::optional<Handoff>& Authority::took_over() const noexcept { return state_->took_over; }
 
 Trust Authority::trust() const {
     std::scoped_lock lock(state_->mutex);
@@ -949,7 +1071,8 @@ namespace {
 // The channel to an authority: the WebSocket, the handshake (the identity's channel key, the authority's checked as
 // soon as it is shown, `shown` carried in the last message), then the authority's admission or refusal.
 std::expected<std::unique_ptr<RemoteSession::State>, std::string> open_channel(mcpplibs::os::net::endpoint at, std::string_view target, const crypto::SigningKey& identity,
-                                                                               const crypto::PublicKey& authority, std::string_view shown, std::chrono::milliseconds patience) {
+                                                                               const crypto::PublicKey& authority, std::string_view shown, std::chrono::milliseconds patience,
+                                                                               std::optional<Handoff>* moved = nullptr) {
     const auto expected = noise::channel_key(authority);
     if (!expected) return std::unexpected(std::format("the authority's key is no identity: {}", expected.error().text()));
     auto connection = mcpplibs::os::net::connect(at);
@@ -987,7 +1110,11 @@ std::expected<std::unique_ptr<RemoteSession::State>, std::string> open_channel(m
     auto said = mlibs::json::Document::parse(text_of(*opened), "admission");
     if (!said) return std::unexpected(std::string("the authority's admission is no JSON"));
     const auto kind = said->root()["kind"].text().value_or("");
-    if (kind == "refused") return std::unexpected(std::format("the authority refused this identity: {}", said->root()["text"].text().value_or("")));
+    if (kind == "refused") {
+        if (moved && said->root()["moved"])
+            if (auto handoff = read_handoff(said->root()["moved"].dump())) *moved = std::move(*handoff);
+        return std::unexpected(std::format("the authority refused this identity: {}", said->root()["text"].text().value_or("")));
+    }
     if (kind != "admitted") return std::unexpected(std::format("the authority said `{}` where it admits or refuses", kind));
     const std::string actor = said->root()["actor"].text().value_or("");
     state->actor = openas::parse(actor).value_or(openas::Actor{openas::Kind::agent, actor, {}});
@@ -1003,6 +1130,20 @@ std::expected<std::unique_ptr<RemoteSession::State>, std::string> open_channel(m
 
 std::string shown_identity(const crypto::SigningKey& identity) { return std::format(R"({{"identity":{}}})", json_text(identity.public_key().hex())); }
 
+// The channel, following the authority once to where it handed the workspace: a handoff that verifies and comes
+// from the authority expected.
+std::expected<std::unique_ptr<RemoteSession::State>, std::string> open_following(mcpplibs::os::net::endpoint at, std::string_view target, const crypto::SigningKey& identity,
+                                                                                 const crypto::PublicKey& authority, std::string_view shown, std::chrono::milliseconds patience) {
+    std::optional<Handoff> moved;
+    auto state = open_channel(at, target, identity, authority, shown, patience, &moved);
+    if (state || !moved) return state;
+    if (moved->from != authority) return std::unexpected(std::format("{}; its handoff is another authority's", state.error()));
+    if (auto checked = verify(*moved); !checked) return std::unexpected(std::format("{}; its handoff does not verify: {}", state.error(), checked.error()));
+    const auto there = mcpplibs::os::net::endpoint::parse(moved->at);
+    if (!there) return std::unexpected(std::format("{}; its handoff's address `{}` is no `host:port`", state.error(), moved->at));
+    return open_channel(*there, moved->target, identity, moved->to, shown, patience);
+}
+
 }  // namespace
 
 RemoteSession::RemoteSession(std::unique_ptr<State> state) : state_(std::move(state)) {}
@@ -1015,7 +1156,7 @@ RemoteSession::~RemoteSession() {
 
 std::expected<std::unique_ptr<RemoteSession>, std::string> RemoteSession::connect(mcpplibs::os::net::endpoint at, std::string_view target, const crypto::SigningKey& identity,
                                                                                   const crypto::PublicKey& authority, std::chrono::milliseconds patience) {
-    auto state = open_channel(at, target, identity, authority, shown_identity(identity), patience);
+    auto state = open_following(at, target, identity, authority, shown_identity(identity), patience);
     if (!state) return std::unexpected(state.error());
     return std::make_unique<RemoteSession>(std::move(*state));
 }
@@ -1027,7 +1168,7 @@ std::expected<std::unique_ptr<RemoteSession>, std::string> RemoteSession::join(c
     std::string shown = std::format(R"({{"identity":{},"invitation":{})", json_text(identity.public_key().hex()), invitation.json());
     if (!code.empty()) shown += std::format(R"(,"code":{})", json_text(code));
     shown += "}";
-    auto state = open_channel(*at, invitation.target, identity, invitation.authority, shown, patience);
+    auto state = open_following(*at, invitation.target, identity, invitation.authority, shown, patience);
     if (!state) return std::unexpected(state.error());
     return std::make_unique<RemoteSession>(std::move(*state));
 }
@@ -1103,7 +1244,6 @@ std::expected<SignedHead, std::string> RemoteSession::check(const std::optional<
         request(line, [&](std::string_view record) { records.emplace_back(record); });
         return data_of(records);
     };
-    if (kept && kept->authority != state_->authority) return std::unexpected(std::string("the head kept is another authority's: check it against that authority"));
     const std::uint64_t from = kept && kept->head.count > 0 ? kept->head.count - 1 : 0;
     auto first = ask(kept && kept->head.count > 0 ? std::format(R"({{"op":"chain","from":{},"limit":4096}})", from) : std::string(R"({"op":"chain"})"));
     if (!first) return std::unexpected(std::format("the authority's head could not be read: {}", first.error()));
@@ -1111,6 +1251,17 @@ std::expected<SignedHead, std::string> RemoteSession::check(const std::optional<
     if (!now) return std::unexpected(std::format("the authority's head is not signed: {}", now.error()));
     if (now->authority != state_->authority || !crypto::verify(now->authority, now->signed_text(), now->signature))
         return std::unexpected(std::string("the authority's head is not signed by the authority this session reached"));
+    // A head kept of another authority: this one holds the workspace by a handoff from that one, or it is a fork.
+    if (kept && kept->authority != state_->authority) {
+        const auto shown = first->root()["signed"]["handoff"];
+        std::expected<Handoff, std::string> handoff = std::unexpected(std::string("none shown"));
+        if (shown) handoff = read_handoff(shown.dump());
+        if (!handoff || handoff->from != kept->authority || handoff->to != state_->authority || !verify(*handoff))
+            return std::unexpected(std::format("the head kept is {}…'s, and this authority shows no handoff from it: it is a fork of the workspace, not the workspace",
+                                               kept->authority.hex().substr(0, 16)));
+        if (handoff->head.count < kept->head.count)
+            return std::unexpected(std::string("the handoff's head is shorter than the head kept: the history was cut before it was handed on"));
+    }
     if (kept && kept->head.count > 0) {
         const std::uint64_t count = kept->head.count;
         const std::string rewritten = std::format("the authority's book differs from the head kept at {} facts: its history was rewritten since (keep the head and the facts "

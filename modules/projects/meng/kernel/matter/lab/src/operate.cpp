@@ -313,7 +313,7 @@ void Lab::operate(std::string_view operation, const meng::agent::Request& reques
         return answer.data(std::format("{{\"path\":{},\"size\":[{},{}],\"bytes\":{},\"steps\":{}}}", json_text(utf8(*file)), shape_.width * static_cast<std::uint32_t>(cell),
                                        shape_.height * static_cast<std::uint32_t>(cell), bytes->size(), steps()));
     }
-    static constexpr std::array<std::string_view, 8> kept{"history", "commit", "branch", "switch", "revert", "diff", "merge", "tag"};
+    static constexpr std::array<std::string_view, 9> kept{"history", "commit", "branch", "switch", "revert", "diff", "merge", "tag", "offer"};
     if (operation.starts_with("lab.") && std::ranges::contains(kept, operation.substr(4))) {
         refused_ = openas::error_code::invalid_argument;
         auto ran = operations_.run(operation.substr(4), request.document->root(), actor);

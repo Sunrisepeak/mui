@@ -36,14 +36,15 @@ bool inside(std::string_view path) {
 }
 
 // The operations of the history, by the catalog's names.
-constexpr std::array<std::pair<std::string_view, std::string_view>, 8> history_operations{{{"plugin.history", "history"},
+constexpr std::array<std::pair<std::string_view, std::string_view>, 9> history_operations{{{"plugin.history", "history"},
                                                                                            {"plugin.history.commit", "commit"},
                                                                                            {"plugin.history.branch", "branch"},
                                                                                            {"plugin.history.switch", "switch"},
                                                                                            {"plugin.history.revert", "revert"},
                                                                                            {"plugin.history.diff", "diff"},
                                                                                            {"plugin.history.merge", "merge"},
-                                                                                           {"plugin.history.tag", "tag"}}};
+                                                                                           {"plugin.history.tag", "tag"},
+                                                                                           {"plugin.history.offer", "offer"}}};
 
 }  // namespace
 

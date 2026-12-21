@@ -50,6 +50,19 @@ namespace meng::agent::remote {
     [[nodiscard]] std::string json() const;
   };
   [[nodiscard]] std::expected<SignedHead, std::string> read_head(std::string_view json);
+  struct Handoff {
+    mlibs::crypto::PublicKey from, to;
+    std::string at;
+    std::string target = "/agent";
+    mlibs::crypto::PublicKey owner;
+    mlibs::hash::Head head;
+    mlibs::crypto::Signature by_owner, by_from;
+    [[nodiscard]] std::string owner_text() const;
+    [[nodiscard]] std::string signed_text() const;
+    [[nodiscard]] std::string json() const;
+  };
+  [[nodiscard]] std::expected<Handoff, std::string> read_handoff(std::string_view json);
+  [[nodiscard]] std::expected<void, std::string> verify(const Handoff& handoff);
   struct AuthorityOptions {
     mlibs::crypto::SigningKey identity = mlibs::crypto::SigningKey::generate();
     std::optional<mlibs::crypto::PublicKey> owner;
@@ -58,6 +71,7 @@ namespace meng::agent::remote {
     std::string address;
     std::function<std::expected<Participant, std::string>(const mlibs::crypto::PublicKey& identity)> admit;
     Trust trust;
+    std::optional<Handoff> handoff;
     std::shared_ptr<control::Access> access;
     std::shared_ptr<Facts> facts;
     std::shared_ptr<Changes> changes;
@@ -82,6 +96,9 @@ namespace meng::agent::remote {
     [[nodiscard]] std::expected<Invited, std::string> invite(openas::Grant grant, std::optional<mlibs::crypto::PublicKey> to = std::nullopt);
     [[nodiscard]] Trust trust() const;
     [[nodiscard]] SignedHead head() const;
+    [[nodiscard]] std::expected<Handoff, std::string> hand_off(const mlibs::crypto::PublicKey& to, std::string at, std::optional<mlibs::crypto::Signature> by_owner = std::nullopt);
+    [[nodiscard]] std::optional<Handoff> moved() const;
+    [[nodiscard]] const std::optional<Handoff>& took_over() const noexcept;
     std::size_t poll();
     [[nodiscard]] std::size_t connected() const;
     void close();
@@ -123,15 +140,17 @@ namespace meng::agent::remote::catalog {
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_authority_invite{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_authority_revoke{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_authority_policy_set{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_authority_handoff{…};
   inline constexpr std::array<std::string_view, 1> examples_authority_who{…};
   inline constexpr std::array<std::string_view, 1> examples_authority_invite{…};
   inline constexpr std::array<std::string_view, 1> examples_authority_revoke{…};
   inline constexpr std::array<std::string_view, 1> examples_authority_policy{…};
   inline constexpr std::array<std::string_view, 1> examples_authority_policy_set{…};
+  inline constexpr std::array<std::string_view, 1> examples_authority_handoff{…};
   inline constexpr std::array<meng::agent::control::Way, 1> next_authority_invite{…};
   inline constexpr std::array<meng::agent::control::Way, 1> next_authority_revoke{…};
   inline constexpr std::array<meng::agent::control::Way, 1> next_authority_policy_set{…};
-  inline constexpr std::array<meng::agent::control::CatalogEntry, 5> catalog{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 6> catalog{…};
   inline constexpr std::array<std::string_view, 2> steps_invite_a_participant{…};
   inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
   inline constexpr meng::agent::control::Guide guide{…};

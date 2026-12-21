@@ -37,6 +37,12 @@ inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_plugi
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_plugin_history_merge{{
     {"from", "string", "a branch (or a commit)", false},
 }};
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_plugin_history_offer{{
+    {"base", "string", "the commit the texts were made from (the head when the participant left)", false},
+    {"texts", "json", "each source's path to its text: the state made offline, whole", false},
+    {"name", "string", "the branch's last word (`edits` when absent)", true},
+    {"message", "string", "", true},
+}};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_plugin_history_tag{{
     {"name", "string", "letters, digits, - _ . /", false},
     {"at", "string", "a commit", true},
@@ -68,12 +74,18 @@ inline constexpr std::array<std::string_view, 1> examples_plugin_history_diff{{
 inline constexpr std::array<std::string_view, 1> examples_plugin_history_merge{{
     "{\"op\":\"plugin.history.merge\",\"from\":\"helper/try\"}",
 }};
+inline constexpr std::array<std::string_view, 1> examples_plugin_history_offer{{
+    "{\"op\":\"plugin.history.offer\",\"base\":\"main~1\",\"texts\":{\"main.ts\":\"…\"},\"name\":\"train\"}",
+}};
 inline constexpr std::array<std::string_view, 1> examples_plugin_history_tag{{
     "{\"op\":\"plugin.history.tag\",\"name\":\"v1\"}",
 }};
+inline constexpr std::array<meng::agent::control::Way, 1> next_plugin_history_offer{{
+    {"take the offline edits in", "{\"op\":\"plugin.history.merge\",\"from\":\"offline/agent-ada/edits\"}"},
+}};
 
 // A plugin of Meng Studio designed while it runs (`mstudio plugin dev`): its files are its sources — `plugin.sources` lists them, `props` of one gives its text and the request that writes it — and an edit (`plugin.edit`) is put in by reloading the plugin with its state kept, or refused with nothing changed when it does not load. Its history is the design's: `plugin.history.commit` keeps the files as they are, `branch`, `switch`, `revert`, `diff`, `merge` and `tag` as for any design. An agent's edit makes it the plugin's author: its operations do no more than that agent may.
-inline constexpr std::array<meng::agent::control::CatalogEntry, 10> catalog{{
+inline constexpr std::array<meng::agent::control::CatalogEntry, 11> catalog{{
     {{"plugin.sources", openas::Effect::read, false}, "The plugin's files — its sources — each with its kind (manifest, catalog, code, view, cases, file) and size, its author as it is now (who last edited it here, else its manifest's), and the effects it declares", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_plugin_sources},
     {{"plugin.edit", openas::Effect::reversible, false}, "Writes one of the plugin's files (or several at once) and reloads the plugin, its state kept — or, when it does not load, puts the file back and says why, nothing changed. The editor becomes its author", parameters_plugin_edit, "json", meng::agent::control::Cost::bounded, "the answer's `undo`: plugin.edit with the text it had", false, false, false, examples_plugin_edit},
     {{"plugin.history", openas::Effect::read, false}, "The plugin's history: the branch designed on, every branch and tag at its commit, a branch's commits newest first (message, who, when), and whether its files have changes not committed", parameters_plugin_history, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_plugin_history},
@@ -83,6 +95,7 @@ inline constexpr std::array<meng::agent::control::CatalogEntry, 10> catalog{{
     {{"plugin.history.revert", openas::Effect::reversible, false}, "The plugin's files back as they were at a commit, the plugin reloaded, kept as a new commit", parameters_plugin_history_revert, "json", meng::agent::control::Cost::bounded, "plugin.history.revert to the commit it made the step from", false, false, false, examples_plugin_history_revert},
     {{"plugin.history.diff", openas::Effect::read, false}, "What changed between two states of the plugin, file by file: the first line that differs, the lines before and after", parameters_plugin_history_diff, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_plugin_history_diff},
     {{"plugin.history.merge", openas::Effect::reversible, false}, "Another branch's changes brought in line by line from their common commit; both changing the same lines merges nothing and names the files", parameters_plugin_history_merge, "json", meng::agent::control::Cost::bounded, "plugin.history.revert to HEAD~1", false, false, false, examples_plugin_history_merge},
+    {{"plugin.history.offer", openas::Effect::reversible, false}, "Offline edits offered back: texts made elsewhere — a participant's edits while it was offline — as a branch of their own (`offline/<actor>/<name>`) at the commit they were made from; HEAD stays, and a merge from that branch takes them in", parameters_plugin_history_offer, "json", meng::agent::control::Cost::bounded, "none: a branch of its own; plugin.history.merge takes it in", false, false, false, examples_plugin_history_offer, "", next_plugin_history_offer},
     {{"plugin.history.tag", openas::Effect::reversible, false}, "A name for a commit (the last on the branch designed on when absent)", parameters_plugin_history_tag, "json", meng::agent::control::Cost::instant, "none: a tag is a name for a commit; it changes no file", false, false, false, examples_plugin_history_tag},
 }};
 
@@ -99,7 +112,7 @@ inline constexpr meng::agent::control::Guide guide{"A plugin of Meng Studio desi
 // The listing (plugin.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::plugin_catalog::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "7658\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8820\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "plugin",
@@ -132,6 +145,10 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "7658\0" "" R"lis
     {"name": "plugin.history.merge", "description": "Another branch's changes brought in line by line from their common commit; both changing the same lines merges nothing and names the files", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "plugin.history.revert to HEAD~1", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"plugin.history.merge","from":"helper/try"}],
      "inputSchema": {"type": "object", "properties": {"from": {"type": "string", "description": "a branch (or a commit)"}}, "required": ["from"]}},
+    {"name": "plugin.history.offer", "description": "Offline edits offered back: texts made elsewhere — a participant's edits while it was offline — as a branch of their own (`offline/<actor>/<name>`) at the commit they were made from; HEAD stays, and a merge from that branch takes them in", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "none: a branch of its own; plugin.history.merge takes it in", "undoable": false, "cancellable": false, "result": "json",
+     "next": [{"why": "take the offline edits in", "request": {"op":"plugin.history.merge","from":"offline/agent-ada/edits"}}],
+     "examples": [{"op":"plugin.history.offer","base":"main~1","texts":{"main.ts":"…"},"name":"train"}],
+     "inputSchema": {"type": "object", "properties": {"base": {"type": "string", "description": "the commit the texts were made from (the head when the participant left)"}, "texts": {"description": "each source's path to its text: the state made offline, whole"}, "name": {"type": "string", "description": "the branch's last word (`edits` when absent)"}, "message": {"type": "string"}}, "required": ["base", "texts"]}},
     {"name": "plugin.history.tag", "description": "A name for a commit (the last on the branch designed on when absent)", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "none: a tag is a name for a commit; it changes no file", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"plugin.history.tag","name":"v1"}],
      "inputSchema": {"type": "object", "properties": {"name": {"type": "string", "description": "letters, digits, - _ . /"}, "at": {"type": "string", "description": "a commit"}}, "required": ["name"]}}
@@ -148,5 +165,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "7658\0" "" R"lis
 }  // namespace mstudio::plugin_catalog::carried
 
 export namespace mstudio::plugin_catalog {
-inline constexpr std::string_view listing{carried::listing + 22, 7658};
+inline constexpr std::string_view listing{carried::listing + 22, 8820};
 }  // namespace mstudio::plugin_catalog

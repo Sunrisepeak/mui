@@ -11,6 +11,8 @@ name        = "shader"
 version     = "0.1.0"
 description = "Slang shaders to mlibs.rhi shader descriptions: compiled per backend format, bindings checked, emitted as C++"
 license     = "Apache-2.0"
+# Not the Web: it runs slangc, a program of the machine; a page takes the partitions a build wrote (omui-shader).
+platforms   = ["linux", "macos", "windows"]
 repo        = "https://github.com/Sunrisepeak/mui"
 
 [package.metadata.openmui]

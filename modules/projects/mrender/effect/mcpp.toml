@@ -11,6 +11,10 @@ name        = "effect"
 version     = "0.1.0"
 description = "A program's own Slang pixel effects from *.effect.xdef.ts (as JSON): checked, compiled for the device, registered and reloaded while it runs"
 license     = "Apache-2.0"
+# Not the Web: an effect is compiled while the program runs (mlibs.shader runs slangc), and its tests draw on
+# SDL's device (mrender.rhi.sdl), which on wasm32-emscripten reaches X11's wraps (measured 2026-12-21: compat.xorgproto
+# does not link). A page's effects are the ones its build compiled (mlibs.shader.rules).
+platforms   = ["linux", "macos", "windows"]
 repo        = "https://github.com/Sunrisepeak/mui"
 
 [package.metadata.openmui]

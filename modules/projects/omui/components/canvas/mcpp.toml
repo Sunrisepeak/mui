@@ -21,6 +21,7 @@ repo        = "https://github.com/Sunrisepeak/mui"
 maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "library: the infinite canvas for applications and tools"
 reexports = ["omui.core", "omui.view"]  # what its interface re-exports (lint module-closure)
+lower = ["mlibs.statechart"]  # lower-labelled parts it uses, each marked in its README
 kind = "component"
 agent = { part = "omui.agent" }
 
@@ -42,7 +43,8 @@ mlibs.geom   = { path = "../../../../base/geom" }
 mlibs.text   = { path = "../../../../content/text" }
 sunrisepeak.hanim          = { path = "../../../hanim", default-features = false }
 mlibs.utils  = { path = "../../../../base/utils" }
-omui.expr    = { path = "../../expr" }              # the kit's declarative behaviours
+omui.expr    = { path = "../../expr" }              # the kit's declarative behaviours: their operations' arguments
+mlibs.statechart = { path = "../../../../base/statechart" }  # … compiled to a chart, run on its Run (CV1.4–CV1.5)
 mlibs.json   = { path = "../../../../base/json" }   # … read as their JSON
 mlibs.xdef   = { path = "../../../../base/xdef" }   # … their snapshot's format checked first (D-209)
 

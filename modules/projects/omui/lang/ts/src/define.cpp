@@ -371,8 +371,34 @@ export interface PixelEffect {
 }
 /** `export default defineEffect({ name: "scanlines", reach: 0, params: [{ name: "strength", default: 0.5 }] })`. */
 export declare function defineEffect(effect: PixelEffect): Defined<"effect">;
-/** A canvas behaviour: a state machine over a canvas's events, its states, actions and what each does. */
-export declare function defineBehavior(behaviors: { [name: string]: { on?: string; initial?: string; doc?: string; [field: string]: unknown } }): Defined<"behavior">;
+/** A canvas event a behaviour's state answers. */
+export type BehaviorEvent = "pointer_down" | "pointer_move" | "pointer_up" | "pointer_cancel" | "tap" | "key";
+/** A transition: taken when `when` holds (the event's fields and the declared `vars`), to a state (none: internal), doing operations. */
+export interface BehaviorTransition { when?: string; to?: string; do?: string | string[] }
+/** A state: what entering and leaving it do, what it answers, and its children (`initial` among them, or `parallel`: all at once). */
+export interface BehaviorState {
+    entry?: string | string[];
+    exit?: string | string[];
+    on?: { [event in BehaviorEvent]?: BehaviorTransition | BehaviorTransition[] };
+    states?: { [name: string]: BehaviorState };
+    initial?: string;
+    parallel?: boolean;
+    doc?: string;
+}
+/** An action a behaviour adds to a node: when it is offered, its arguments' types, what it does. */
+export interface BehaviorAction { when?: string; args?: { [name: string]: string }; do: string | string[]; effect?: "read" | "reversible" | "irreversible" | "external"; answer?: string; doc?: string }
+/** A canvas behaviour: a statechart over a canvas's events (compiled to mlibs.statechart's), its variables, states and actions. */
+export interface Behavior {
+    on?: "canvas";
+    initial?: string;
+    priority?: number;
+    doc?: string;
+    /** Variables a condition reads: `"number"`, `"boolean"`, `"choice(a, b)"`; written by `set`. */
+    vars?: { [name: string]: string };
+    states?: { [name: string]: BehaviorState };
+    actions?: { [name: string]: BehaviorAction };
+}
+export declare function defineBehavior(behaviors: { [name: string]: Behavior }): Defined<"behavior">;
 
 // ── an application's languages (mlibs.i18n) ──────────────────────────────
 

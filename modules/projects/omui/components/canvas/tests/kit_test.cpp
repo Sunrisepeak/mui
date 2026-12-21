@@ -578,6 +578,79 @@ UTest cases{"ui.canvas.kit", [] {
         std::filesystem::remove_all(dir);
     };
 
+    "declarative on the statechart (CV1.4–CV1.5): nested and parallel states, a variable a condition reads, SCXML's order"_test = [] {
+        const auto loaded = world::load_behaviors(R"json({"$format": "behavior@1", "behavior": {"modes": {
+  "on": "canvas", "initial": "on",
+  "vars": {"tool": "choice(pan, draw)"},
+  "states": {
+    "on": {"parallel": true, "exit": "commit('step', {'did': 'exit on'})",
+      "on": {"key": {"when": "key == 'Escape'", "to": "off"}},
+      "states": {
+        "mode": {"initial": "panning", "states": {
+          "panning": {"on": {"key": {"when": "key == 'D' && !mods.mod", "to": "drawing", "do": ["set('tool', 'draw')"]}}},
+          "drawing": {"entry": "commit('step', {'did': 'enter drawing'})", "exit": "commit('step', {'did': 'exit drawing'})",
+                      "on": {"key": {"when": "key == 'P'", "to": "panning", "do": ["set('tool', 'pan')"]}}}
+        }},
+        "tally": {"initial": "counting", "states": {
+          "counting": {"on": {"key": {"when": "key == 'C' && vars.tool == 'draw' && size(selection) == 0", "do": ["commit('step', {'did': 'counted ' + state})"]}}}
+        }}
+      }},
+    "off": {"entry": "commit('step', {'did': 'off'})", "on": {"key": {"when": "key == 'O'", "to": "on"}}}
+  }
+}}})json", "modes.behavior.xdef.json");
+        expect(fatal(loaded.has_value())) << (loaded ? std::string{} : loaded.error().front().text());
+        board("modes");
+        std::vector<std::string> did;
+        Headless h({.size = {800, 600}});
+        h.mount("main", column({.width = 800, .height = 600},
+                               {canvas({.id = "board",
+                                        .behaviors = std::vector<std::string>{"modes"},
+                                        .scene = "modes",
+                                        .width = 800,
+                                        .height = 600,
+                                        .on = {{"step", [&](const Value& v) { did.emplace_back(v.get("did")->as_string()); }}}})}));
+        h.settle();
+        click(h, screen(300, 250));  // the canvas focused
+        for (const Key key : {Key::c, Key::d, Key::c, Key::escape, Key::c, Key::o, Key::c}) {
+            h.key(key);
+            h.step();
+        }
+        // C before D: the tool is not drawing yet. D: the region moves, its entry runs; the variable is written after
+        // the step, so the other region sees it from the next key. Escape: the parallel state's own transition, exits
+        // deepest first. O: back on, its regions at their initial states, the variable kept.
+        const std::vector<std::string> expected{"enter drawing", "counted drawing", "exit drawing", "exit on", "off", "counted panning"};
+        expect(eq(did, expected)) << [&] {
+            std::string all;
+            for (const auto& one : did) all += one + "; ";
+            return all;
+        }();
+    };
+
+    "declarative: a condition the chart cannot read is refused at its line, with what to write instead (D-399)"_test = [] {
+        const auto wrong = world::load_behaviors(R"json({"$format": "behavior@1", "behavior": {"wrong": {
+  "on": "canvas", "initial": "idle",
+  "states": {"idle": {"on": {"key": [
+    {"when": "state == 'idle'"},
+    {"when": "vars.mode == 'a'"},
+    {"when": "key == 'Escpe'"},
+    {"when": "contains(selection, 'a')"},
+    {"when": "hit.inside != null"},
+    {"when": "selection == 'a'"}
+  ]}}, "group": {"parallel": true}}
+}}})json", "wrong.behavior.xdef.json");
+        expect(fatal(!wrong.has_value()));
+        const auto& ps = wrong.error();
+        for (const auto& p : ps) std::println("    {}", p.text());
+        expect(mentions(ps, 4, "does not read `state`")) << "the state";
+        expect(mentions(ps, 5, "`vars.mode` is not declared")) << "an undeclared variable";
+        expect(mentions(ps, 6, "`Escpe` is not a key")) << "a key's name";
+        expect(mentions(ps, 7, "`contains()` is not read in a condition")) << "a function";
+        expect(mentions(ps, 8, "not a field a condition reads")) << "a list";
+        expect(mentions(ps, 9, "not a field a condition reads")) << "the selection as a value";
+        expect(mentions(ps, 10, "parallel without children")) << "a parallel state without regions";
+        expect(!has(world::behaviors(), "wrong")) << "nothing registered";
+    };
+
     "conformance: every behaviour registered — canvas-kit's and a declarative one — passes the behaviour CTS"_test = [] {
         expect(world::load_behaviors(group_drag, "group-drag.behavior.xdef.json").has_value()) << "group-drag loads";
         std::vector<std::string> all;

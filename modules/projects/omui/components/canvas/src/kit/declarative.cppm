@@ -25,15 +25,23 @@
 //
 // A state's `on` maps events — pointer_down, pointer_move, pointer_up,
 // pointer_cancel, tap, key — to a transition or a list of them (the first
-// whose `when` holds is taken); a transition may go `to` another state and
-// `do` operations; a state may have `entry` and `exit` operations. `when`
-// and the operations' arguments are expressions (view-data-files §4) over
-// what the event says (`pointer`, `press`, `delta`, `travel`, `hit`, `over`,
-// `mods`, `key`) and the canvas (`selection`, `zoom`, `vars`, `state`). The
-// operations are the canvas's (behavior_operations()); everything is checked
-// when the file loads — a misspelt state, event, operation or name is a
-// problem with its place, not a surprise later. Nothing here runs a script:
-// the expressions are evaluated by C++, so the per-frame path stays native.
+// whose `when` holds is taken); a transition may go `to` another state (none:
+// internal, nothing exited or entered) and `do` operations; a state may have
+// `entry` and `exit` operations, `states` with their `initial`, or be
+// `parallel` (D-400). The file compiles to an mlibs.statechart chart and an
+// action table and runs on the kernel's `Run` (CV1.4–CV1.5): an event writes
+// its record, takes one step, and the operations run in the order of the
+// run's effects (exits, the transitions', entries). `when` reads the record's
+// fields (`hit`, `hit.kind`, `pointer.x`, `mods.alt`, `key`,
+// `size(selection)` …) and the variables `vars` declares, as the chart's
+// inputs (D-399); the operations' arguments are expressions
+// (view-data-files §4) over what the event says (`pointer`, `press`, `delta`,
+// `travel`, `hit`, `over`, `mods`, `key`) and the canvas (`selection`,
+// `zoom`, `vars`, `state`). The operations are the canvas's
+// (behavior_operations()); everything is checked when the file loads — a
+// misspelt state, event, operation or name, or a condition the chart cannot
+// read, is a problem with its place, not a surprise later. Nothing here runs
+// a script: the per-frame path stays native.
 export module omui.ui.canvas.kit:declarative;
 
 import std;

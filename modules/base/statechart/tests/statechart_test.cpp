@@ -3,6 +3,7 @@
 import std;
 import mcpplibs.mtest;
 import mlibs.statechart;
+import mlibs.expr;
 
 using namespace mcpplibs::mtest;
 namespace sc = mlibs::statechart;
@@ -386,5 +387,43 @@ UTest cases{"statechart", [] {
         sc::Run back = live;
         back.advance(flicks(0.6));
         expect(recording.seek(flicks(0.6)).has_value() && recording.run().same(back)) << "sought back to the batch, from a checkpoint";
+    };
+
+    "a condition from a tree (CV1.4): dotted names, choices by name, truths beside arithmetic, refusals with the nearest"_test = [] {
+        sc::Builder b;
+        const auto alt = b.boolean("mods.alt");
+        const auto x = b.number("pointer.x"), from = b.number("press.x");
+        const auto kind = b.choice("hit.kind", {"workspace", "note"});
+        const auto down = b.event("down");
+        const auto idle = b.state("idle"), dragging = b.state("dragging");
+        const auto tree = [&](std::string_view text) {
+            auto parsed = mlibs::expr::parse(text);
+            expect(fatal(parsed.has_value()));
+            return b.condition(*parsed, std::string(text));
+        };
+        // Lowered: comparisons and truths only, a choice by its name.
+        auto simple = tree("hit.kind == 'note' && !mods.alt");
+        expect(fatal(simple.has_value())) << (simple ? "" : simple.error().text());
+        expect(simple->programs().empty() && simple->source() == "hit.kind == 'note' && !mods.alt");
+        // Compiled: a truth beside arithmetic (a boolean read as its truth in the predicate).
+        auto travelled = tree("mods.alt && pointer.x > press.x + 4");
+        expect(fatal(travelled.has_value())) << (travelled ? "" : travelled.error().text());
+        expect(travelled->programs().size() == 1u);
+        b.transition({.from = idle, .to = dragging, .on = down, .when = std::move(*travelled)});
+        auto chart = b.build();
+        expect(fatal(chart.has_value())) << (chart ? "" : chart.error().text());
+        sc::Run run(*chart);
+        const std::array<sc::Write, 3> near{{{alt, 1}, {x, 103}, {from, 100}}};
+        expect(!run.apply(near, down) && run.active(idle)) << "3 is not past 4";
+        const std::array<sc::Write, 3> far{{{alt, 1}, {x, 105}, {from, 100}}};
+        expect(run.apply(far, down) && run.active(dragging));
+        (void)kind;
+        // Refused: a name that is no input, a name the choice lacks, a text where a number is wanted.
+        const auto unknown = tree("pointr.x > 3");
+        expect(!unknown && unknown.error().code == sc::Errc::condition && unknown.error().message.contains("did you mean `pointer.x`?")) << (unknown ? "" : unknown.error().message);
+        const auto lacking = tree("hit.kind == 'notes'");
+        expect(!lacking && lacking.error().message.contains("did you mean `note`?"));
+        const auto text = tree("pointer.x > 'far'");
+        expect(!text.has_value());
     };
 }};

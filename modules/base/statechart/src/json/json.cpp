@@ -5,7 +5,6 @@ import std;
 import mlibs.json;
 import mlibs.time;
 import mlibs.expr;
-import mlibs.names;
 
 namespace mlibs::statechart {
 
@@ -32,7 +31,6 @@ struct Reader {
     std::map<std::string, StateId, std::less<>> states;
     std::map<std::string, InputId, std::less<>> inputs;
     std::map<std::string, std::vector<std::string>, std::less<>> choice_names;  // a choice input's names, by the input
-    std::map<std::string, InputKind, std::less<>> kinds;                         // each input's kind, by its name
     std::map<std::string, EventId, std::less<>> events;
     std::map<std::uint16_t, StateId>             parents;  // each state's, as the builder was given it
 
@@ -83,135 +81,17 @@ struct Reader {
         return std::nullopt;
     }
 
-    // The input a name or a dotted member chain reads (`hit.kind`); none for anything else.
-    static std::optional<std::string> name_of(const mlibs::expr::Node& node) {
-        if (node.op == mlibs::expr::Op::ref) return node.name;
-        if (node.op == mlibs::expr::Op::member)
-            if (auto base = name_of(*node.args[0])) return *base + "." + node.name;
-        return std::nullopt;
-    }
-
-    // The tree with each name checked to be an input, and a choice compared with one of its names compared by place.
-    std::expected<mlibs::expr::Expr, std::string> checked(const mlibs::expr::Expr& expr) const {
-        using mlibs::expr::Op;
-        const mlibs::expr::Node& node = expr.node();
-        if (const auto name = name_of(node)) {
-            if (!kinds.contains(*name)) {
-                std::vector<std::string_view> known;
-                for (const auto& [input, kind] : kinds) known.push_back(input);
-                return std::unexpected(std::format("`{}` is no input of the chart{}", *name, mlibs::names::nearest(*name, known)));
-            }
-            return expr;
-        }
-        if (node.op == Op::literal) return expr;
-        std::vector<mlibs::expr::Expr> args;
-        for (const auto& argument : node.args) {
-            auto one = checked(mlibs::expr::Expr(argument));
-            if (!one) return one;
-            args.push_back(std::move(*one));
-        }
-        if ((node.op == Op::eq || node.op == Op::ne) && args.size() == 2)
-            for (std::size_t side = 0; side < 2; ++side) {
-                const auto name = name_of(args[side].node());
-                const mlibs::expr::Node& other = args[1 - side].node();
-                if (!name || other.op != Op::literal || other.value.type() != mlibs::expr::Scalar::Type::text) continue;
-                const auto names = choice_names.find(*name);
-                if (names == choice_names.end()) return std::unexpected(std::format("`{}` is no choice: it is not compared with a name", *name));
-                const auto at = std::ranges::find(names->second, other.value.as_string());
-                if (at == names->second.end()) {
-                    std::vector<std::string_view> known(names->second.begin(), names->second.end());
-                    return std::unexpected(std::format("`{}` is none of `{}`'s names{}", other.value.as_string(), *name, mlibs::names::nearest(other.value.as_string(), known)));
-                }
-                args[1 - side] = mlibs::expr::Expr(static_cast<std::int64_t>(at - names->second.begin() + 1));
-            }
-        return mlibs::expr::make(node.op, std::move(args), node.name);
-    }
-
-    // The tree as comparisons combined with and, or and not, when it is only that; none otherwise.
-    std::optional<Condition> lowered(const mlibs::expr::Node& node) const {
-        using mlibs::expr::Op;
-        using Type = mlibs::expr::Scalar::Type;
-        switch (node.op) {
-            case Op::and_:
-            case Op::or_: {
-                auto left = lowered(*node.args[0]), right = lowered(*node.args[1]);
-                if (!left || !right) return std::nullopt;
-                return node.op == Op::and_ ? std::move(*left) && std::move(*right) : std::move(*left) || std::move(*right);
-            }
-            case Op::not_: {
-                auto inner = lowered(*node.args[0]);
-                if (!inner) return std::nullopt;
-                return !std::move(*inner);
-            }
-            case Op::literal:
-                if (node.value.type() == Type::boolean) return node.value.as_bool() ? Condition{} : !Condition{};
-                return std::nullopt;
-            case Op::ref:
-            case Op::member: {
-                const auto name = name_of(node);
-                if (!name) return std::nullopt;
-                if (kinds.at(*name) == InputKind::boolean) return Condition::is(inputs.at(*name));
-                if (kinds.at(*name) == InputKind::trigger) return Condition::fired(inputs.at(*name));
-                return std::nullopt;
-            }
-            case Op::eq:
-            case Op::ne:
-            case Op::lt:
-            case Op::le:
-            case Op::gt:
-            case Op::ge: {
-                // An input on one side, a literal on the other (the comparison turned around when the literal is first).
-                bool turned = false;
-                auto name = name_of(*node.args[0]);
-                const mlibs::expr::Node* literal = node.args[1].get();
-                if (!name) {
-                    name = name_of(*node.args[1]);
-                    literal = node.args[0].get();
-                    turned = true;
-                }
-                if (!name || literal->op != Op::literal) return std::nullopt;
-                Compare how = node.op == Op::eq ? Compare::equal
-                            : node.op == Op::ne ? Compare::not_equal
-                            : node.op == Op::lt ? Compare::less
-                            : node.op == Op::le ? Compare::less_equal
-                            : node.op == Op::gt ? Compare::greater
-                                                : Compare::greater_equal;
-                if (turned)
-                    how = how == Compare::less ? Compare::greater
-                        : how == Compare::greater ? Compare::less
-                        : how == Compare::less_equal ? Compare::greater_equal
-                        : how == Compare::greater_equal ? Compare::less_equal
-                                                        : how;
-                const InputKind kind = kinds.at(*name);
-                const bool equality = how == Compare::equal || how == Compare::not_equal;
-                if (kind == InputKind::boolean && literal->value.type() == Type::boolean && equality)
-                    return Condition::compare(inputs.at(*name), how, literal->value.as_bool() ? 1 : 0);
-                if ((kind == InputKind::number || (kind == InputKind::choice && equality)) && literal->value.is_number())
-                    return Condition::compare(inputs.at(*name), how,
-                                              literal->value.type() == Type::integer ? static_cast<double>(literal->value.as_int()) : literal->value.as_double());
-                return std::nullopt;
-            }
-            default: return std::nullopt;
-        }
-    }
-
     std::expected<Condition, Error> read_text(const Node& node, std::string_view text) const {
         auto parsed = mlibs::expr::parse(text);
         if (!parsed) return std::unexpected(problem(node, std::format("`when`: {}", parsed.error().text()), parsed.error().hint));
-        auto tree = checked(*parsed);
-        if (!tree) return std::unexpected(problem(node, std::format("`when`: {}", tree.error())));
-        if (auto simple = lowered(tree->node())) return std::move(simple->from_text(std::string(text)));
-        const std::array writes{mlibs::expr::Assignment{std::string(truth_field), std::move(*tree)}};
-        auto program = mlibs::expr::Program::compile(builder.fields(), writes, "$self");
-        if (!program) return std::unexpected(problem(node, std::format("`when`: {}", program.error().text()), program.error().hint));
-        return std::move(Condition::program(std::move(*program)).from_text(std::string(text)));
+        auto condition = builder.condition(*parsed, std::string(text));
+        if (!condition) return std::unexpected(problem(node, std::format("`when`: {}", condition.error().message)));
+        return condition;
     }
 
 
     std::expected<Condition, Error> read_condition(const Node& node) const {
-
         // A condition written as text (D-398): mlibs.expr's, lowered to comparisons where it can be, else compiled.
-
         if (const auto text = node.text()) return read_text(node, *text);
         // `true` always holds, `false` never does.
         if (const auto truth = node.boolean()) return *truth ? Condition{} : !Condition{};
@@ -301,7 +181,6 @@ struct Reader {
                     return std::unexpected(problem(item["type"] ? item["type"] : item, "an input's type is `boolean`, `number`, `trigger` or `choice`"));
                 }
                 if (!inputs.emplace(*named, input).second) return std::unexpected(problem(item["name"], std::format("the input `{}` is named twice", *named)));
-                kinds[*named] = type == "boolean" ? InputKind::boolean : type == "number" ? InputKind::number : type == "trigger" ? InputKind::trigger : InputKind::choice;
             }
         }
         if (const Node list = section["events"]) {

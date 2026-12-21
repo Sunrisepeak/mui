@@ -3,6 +3,7 @@ module mlibs.statechart;
 
 import std;
 import mlibs.expr;
+import mlibs.names;
 
 namespace mlibs::statechart {
 
@@ -96,6 +97,154 @@ std::vector<mlibs::expr::Field> Chart::fields_of(std::span<const InputData> inpu
 
 std::vector<mlibs::expr::Field> Chart::fields() const { return fields_of(inputs_); }
 std::vector<mlibs::expr::Field> Builder::fields() const { return Chart::fields_of(inputs_); }
+
+std::optional<InputId> Builder::input(std::string_view name) const noexcept {
+    for (std::size_t index = 0; index < inputs_.size(); ++index)
+        if (inputs_[index].name == name) return InputId{static_cast<std::uint16_t>(index)};
+    return std::nullopt;
+}
+
+namespace {
+
+// The input a name or a dotted member chain reads (`hit.kind`); none for anything else.
+std::optional<std::string> dotted(const mlibs::expr::Node& node) {
+    if (node.op == mlibs::expr::Op::ref) return node.name;
+    if (node.op == mlibs::expr::Op::member)
+        if (auto base = dotted(*node.args[0])) return *base + "." + node.name;
+    return std::nullopt;
+}
+
+bool comparison(mlibs::expr::Op op) {
+    using mlibs::expr::Op;
+    return op == Op::eq || op == Op::ne || op == Op::lt || op == Op::le || op == Op::gt || op == Op::ge;
+}
+
+}  // namespace
+
+std::expected<mlibs::expr::Expr, std::string> Builder::checked(const mlibs::expr::Expr& expr) const {
+    using mlibs::expr::Op;
+    const mlibs::expr::Node& node = expr.node();
+    if (const auto name = dotted(node)) {
+        if (!input(*name)) {
+            std::vector<std::string_view> known;
+            for (const auto& one : inputs_) known.push_back(one.name);
+            return std::unexpected(std::format("`{}` is no input of the chart ({})", *name, mlibs::names::nearest(*name, known)));
+        }
+        return mlibs::expr::ref(*name);  // one name, however it was written
+    }
+    if (node.op == Op::literal) return expr;
+    std::vector<mlibs::expr::Expr> args;
+    for (const auto& argument : node.args) {
+        auto one = checked(mlibs::expr::Expr(argument));
+        if (!one) return one;
+        args.push_back(std::move(*one));
+    }
+    // A choice compared with one of its names is compared with its place.
+    if ((node.op == Op::eq || node.op == Op::ne) && args.size() == 2)
+        for (std::size_t side = 0; side < 2; ++side) {
+            const mlibs::expr::Node& named = args[side].node();
+            const mlibs::expr::Node& other = args[1 - side].node();
+            if (named.op != Op::ref || other.op != Op::literal || other.value.type() != mlibs::expr::Scalar::Type::text) continue;
+            const Chart::InputData& data = inputs_[input(named.name)->index];
+            if (data.kind != InputKind::choice) return std::unexpected(std::format("`{}` is no choice: it is not compared with a name", named.name));
+            const auto at = std::ranges::find(data.choices, other.value.as_string());
+            if (at == data.choices.end()) {
+                std::vector<std::string_view> known(data.choices.begin(), data.choices.end());
+                return std::unexpected(std::format("`{}` is none of `{}`'s names ({})", other.value.as_string(), named.name, mlibs::names::nearest(other.value.as_string(), known)));
+            }
+            args[1 - side] = mlibs::expr::Expr(static_cast<std::int64_t>(at - data.choices.begin() + 1));
+        }
+    return mlibs::expr::make(node.op, std::move(args), node.name);
+}
+
+std::optional<Condition> Builder::lowered(const mlibs::expr::Node& node) const {
+    using mlibs::expr::Op;
+    using Type = mlibs::expr::Scalar::Type;
+    switch (node.op) {
+        case Op::and_:
+        case Op::or_: {
+            auto left = lowered(*node.args[0]), right = lowered(*node.args[1]);
+            if (!left || !right) return std::nullopt;
+            return node.op == Op::and_ ? std::move(*left) && std::move(*right) : std::move(*left) || std::move(*right);
+        }
+        case Op::not_: {
+            auto inner = lowered(*node.args[0]);
+            if (!inner) return std::nullopt;
+            return !std::move(*inner);
+        }
+        case Op::literal:
+            if (node.value.type() == Type::boolean) return node.value.as_bool() ? Condition{} : !Condition{};
+            return std::nullopt;
+        case Op::ref: {
+            const InputId id = *input(node.name);
+            if (inputs_[id.index].kind == InputKind::boolean) return Condition::is(id);
+            if (inputs_[id.index].kind == InputKind::trigger) return Condition::fired(id);
+            return std::nullopt;
+        }
+        default: break;
+    }
+    if (!comparison(node.op)) return std::nullopt;
+    // An input on one side, a literal on the other (the comparison turned around when the literal is first).
+    bool turned = false;
+    const mlibs::expr::Node* named = node.args[0].get();
+    const mlibs::expr::Node* literal = node.args[1].get();
+    if (named->op != Op::ref) {
+        std::swap(named, literal);
+        turned = true;
+    }
+    if (named->op != Op::ref || literal->op != Op::literal) return std::nullopt;
+    Compare how = node.op == Op::eq ? Compare::equal
+                : node.op == Op::ne ? Compare::not_equal
+                : node.op == Op::lt ? Compare::less
+                : node.op == Op::le ? Compare::less_equal
+                : node.op == Op::gt ? Compare::greater
+                                    : Compare::greater_equal;
+    if (turned)
+        how = how == Compare::less ? Compare::greater
+            : how == Compare::greater ? Compare::less
+            : how == Compare::less_equal ? Compare::greater_equal
+            : how == Compare::greater_equal ? Compare::less_equal
+                                            : how;
+    const InputId id = *input(named->name);
+    const InputKind kind = inputs_[id.index].kind;
+    const bool equality = how == Compare::equal || how == Compare::not_equal;
+    if (kind == InputKind::boolean && literal->value.type() == Type::boolean && equality) return Condition::compare(id, how, literal->value.as_bool() ? 1 : 0);
+    if ((kind == InputKind::number || (kind == InputKind::choice && equality)) && literal->value.is_number())
+        return Condition::compare(id, how, literal->value.type() == Type::integer ? static_cast<double>(literal->value.as_int()) : literal->value.as_double());
+    return std::nullopt;
+}
+
+mlibs::expr::Expr Builder::truths(const mlibs::expr::Expr& expr, bool truth) const {
+    // What a predicate reads: an input is a number in its record, so a boolean or a trigger where a truth is wanted
+    // is compared with 0, and `true` or `false` compared with one is 1 or 0.
+    using mlibs::expr::Op;
+    const mlibs::expr::Node& node = expr.node();
+    if (node.op == Op::ref) {
+        const InputKind kind = inputs_[input(node.name)->index].kind;
+        if (truth && (kind == InputKind::boolean || kind == InputKind::trigger)) return mlibs::expr::make(Op::ne, {expr, mlibs::expr::Expr(std::int64_t{0})});
+        return expr;
+    }
+    if (node.op == Op::literal) return expr;
+    const bool operands_are_truths = node.op == Op::and_ || node.op == Op::or_ || node.op == Op::not_;
+    std::vector<mlibs::expr::Expr> args;
+    for (std::size_t index = 0; index < node.args.size(); ++index) {
+        mlibs::expr::Expr one(node.args[index]);
+        if (comparison(node.op) && one.node().op == Op::literal && one.node().value.type() == mlibs::expr::Scalar::Type::boolean)
+            one = mlibs::expr::Expr(std::int64_t{one.node().value.as_bool() ? 1 : 0});
+        args.push_back(truths(one, operands_are_truths || (node.op == Op::select && index == 0)));
+    }
+    return mlibs::expr::make(node.op, std::move(args), node.name);
+}
+
+std::expected<Condition, Error> Builder::condition(const mlibs::expr::Expr& tree, std::string source) const {
+    auto names = checked(tree);
+    if (!names) return std::unexpected(Error{Errc::condition, std::move(names.error())});
+    if (auto simple = lowered(names->node())) return std::move(simple->from_text(std::move(source)));
+    const std::array writes{mlibs::expr::Assignment{std::string(truth_field), truths(*names, true)}};
+    auto program = mlibs::expr::Program::compile(fields(), writes, "$self");
+    if (!program) return std::unexpected(Error{Errc::condition, program.error().text()});
+    return std::move(Condition::program(std::move(*program)).from_text(std::move(source)));
+}
 
 std::span<const StateId> Chart::children(StateId state) const noexcept {
     const auto& data = states_[state.index];

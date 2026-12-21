@@ -90,7 +90,8 @@ using Error = mlibs::error::Error<Errc>;
 // A condition over the inputs: comparisons combined with and, or and not, and — what comparisons cannot say
 // (arithmetic, two inputs compared, min and max) — a predicate compiled by mlibs.expr over the chart's inputs
 // (`Builder::fields`), evaluated without allocation (D-398). Text is not read here: a reader of text (the feature
-// `json`) lowers what it can to comparisons and compiles the rest; the condition keeps the text it came from.
+// `json`, a domain's own reader) parses it and hands the tree to `Builder::condition`, which lowers what it can to
+// comparisons and compiles the rest; the condition keeps the text it came from.
 class Condition {
 public:
     // A term of its postfix program: comparisons and predicates push a truth, `all`, `any` and `negate` combine the
@@ -249,11 +250,25 @@ public:
     void initial(StateId compound, StateId child);
     // The fields a predicate over these inputs is compiled against (`Chart::fields`, the same).
     [[nodiscard]] std::vector<mlibs::expr::Field> fields() const;
+    // The input made with this name; an input's kind; a state's parent (as given).
+    [[nodiscard]] std::optional<InputId> input(std::string_view name) const noexcept;
+    [[nodiscard]] InputKind kind(InputId input) const noexcept { return inputs_[input.index].kind; }
+    [[nodiscard]] StateId parent(StateId state) const noexcept { return states_[state.index].parent; }
+    // A condition from an mlibs.expr tree over the inputs made so far (D-398), each named as made (a dotted name,
+    // `hit.kind`, is one input however the tree spells it). Comparisons of an input with a constant combined with `&&`,
+    // `||` and `!` lower to terms; anything else compiles once to a predicate over `fields()` that runs without
+    // allocating. A choice is compared with its names; a boolean or a trigger alone is its truth. Refused
+    // (`statechart.condition`) for a name that is no input (the nearest named), a name a choice lacks, or a tree that
+    // does not compile; `source`, the text it was written as, is kept.
+    [[nodiscard]] std::expected<Condition, Error> condition(const mlibs::expr::Expr& tree, std::string source = {}) const;
     void transition(Transition transition);
 
     [[nodiscard]] std::expected<Chart, Error> build() const;
 
 private:
+    [[nodiscard]] std::expected<mlibs::expr::Expr, std::string> checked(const mlibs::expr::Expr& expr) const;
+    [[nodiscard]] std::optional<Condition> lowered(const mlibs::expr::Node& node) const;
+    [[nodiscard]] mlibs::expr::Expr truths(const mlibs::expr::Expr& expr, bool truth) const;
     struct PendingState {
         std::string            name;
         StateId                parent{};

@@ -106,6 +106,10 @@ namespace mlibs::statechart {
     StateId parallel(std::string_view name, StateId parent = root);
     void initial(StateId compound, StateId child);
     [[nodiscard]] std::vector<mlibs::expr::Field> fields() const;
+    [[nodiscard]] std::optional<InputId> input(std::string_view name) const noexcept;
+    [[nodiscard]] InputKind kind(InputId input) const noexcept;
+    [[nodiscard]] StateId parent(StateId state) const noexcept;
+    [[nodiscard]] std::expected<Condition, Error> condition(const mlibs::expr::Expr& tree, std::string source = {…}) const;
     void transition(Transition transition);
     [[nodiscard]] std::expected<Chart, Error> build() const;
   };

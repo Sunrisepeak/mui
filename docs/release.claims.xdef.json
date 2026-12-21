@@ -119,7 +119,7 @@
     {
       "id": "text.formula-layout",
       "where": "modules/content/text/README.md",
-      "says": "278 formulas in Latin Modern Math beside XeLaTeX's in the same face (amsmath, unicode-math): width off by 0.0003 em on average (worst 0.020), height 0.0004 (0.080, one box XeTeX sets short of its ink; else 0.036), depth 0.0003 (0.036); beside KaTeX's height and depth, in its own fonts, 0.044 on average; in STIX Two Math beside XeLaTeX in it: width 0.0004 (0.037), height 0.0007 (0.043), depth 0.0005 (0.045)",
+      "says": "278 formulas in Latin Modern Math beside XeLaTeX's in the same face (amsmath, unicode-math): width off by 0.0003 em on average (worst 0.020), height 0.0004 (0.080, one box XeTeX sets short of its ink; else 0.036), depth 0.0003 (0.036); beside KaTeX's height and depth, in its own fonts, 0.044 on average; in STIX Two Math beside XeLaTeX in it: width 0.0004 (0.037), height 0.0007 (0.043), depth 0.0005 (0.045); beside MathJax 3.2.2's width, height and depth, in its own fonts, 0.154 on average; MathJax's pictures beside ours at 48 px an em: 84 % of the ink within 0.04 em on average (median 94 %), the farthest where MathJax departs from TeX",
       "kind": "quality",
       "evidence": [
         {
@@ -127,23 +127,29 @@
         },
         {
           "test": "the same corpus in STIX Two Math beside XeTeX in that face"
+        },
+        {
+          "test": "the corpus's pictures beside MathJax's: every formula drawn on one baseline, the ink compared"
         }
       ],
       "date": "2026-12-21",
-      "hardware": "speak-pc-32t (the development machine); XeTeX 3.141592653-2.6-0.999995 (TeX Live 2023), KaTeX 0.19.1"
+      "hardware": "speak-pc-32t (the development machine); XeTeX 3.141592653-2.6-0.999995 (TeX Live 2023), KaTeX 0.19.1; MathJax 3.2.2 (npm mathjax-full)"
     },
     {
       "id": "hanim.formula-playback",
       "where": "modules/projects/hanim/modules/math/README.md",
-      "says": "a frame of x² + 1 → x³ + 1 at 854 × 480 on one CPU thread in 1/13 of Manim's time (Cairo, TransformMatchingTex): 0.114 ms against 0.948 ms, ahead",
+      "says": "a frame of x² + 1 → x³ + 1 at 854 × 480 on one CPU thread in 1/13 of Manim's time (Cairo, TransformMatchingTex): 0.066 ms against 0.947 ms; over ten formula animations 1/14.7 (0.086 ms against 1.195), each of the ten ahead (11.9–16.9×)",
       "kind": "speed",
       "evidence": [
         {
           "ledger": "playback.formula-morph.median_ms"
+        },
+        {
+          "ledger": "playback.formula-segments.median_ms"
         }
       ],
-      "date": "2026-12-20",
-      "hardware": "speak-pc-32t (the development machine: 32 threads), 15 alternating rounds, 1-minute load 47–51 (shared)"
+      "date": "2026-12-21",
+      "hardware": "speak-pc-32t (the development machine: 32 threads), 15 alternating rounds, Manim Community 0.19.0"
     },
     {
       "id": "mlibs.signal.beats",

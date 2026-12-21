@@ -78,6 +78,42 @@ Manifest vector_manifest() {
     return manifest;
 }
 
+// A replay of the project's design (`--replay`) as a built-in domain: the subject `replay`, edited by the generic
+// editors and its operations, filmed by the development player as the page plays it.
+struct ReplayPlugin final : Plugin {
+    std::unique_ptr<mstudio::ReplayDesign> design;
+    std::vector<meng::agent::Subject*> subjects() override {
+        if (!design) return {};
+        return {design.get()};
+    }
+};
+
+Manifest replay_manifest() {
+    Manifest manifest;
+    manifest.name = "mstudio.replay";
+    manifest.version = {0, 1, 0};
+    manifest.role = Role::domain;
+    manifest.tier = Tier::builtin;
+    manifest.design = std::string(meng::agent::design_protocol);
+    manifest.effects = {"read", "reversible"};
+    return manifest;
+}
+
+// What films a project's replay: its development player, `design.film` with the replay (as `mstudio design film
+// --replay`), the frames into `out`.
+mstudio::ReplayOwner replay_owner(const std::filesystem::path& app, const std::filesystem::path& file) {
+    return {.picture = {},
+            .film = [app, file](const meng::agent::Replay&, const std::filesystem::path& out, int fps) -> std::expected<std::string, std::string> {
+                std::ostringstream records, problems;
+                const int made = run_player(app, {"--manifest", mcpplibs::os::fs::utf8(app), "--design-film", mcpplibs::os::fs::utf8(out), "--film-replay",
+                                                  mcpplibs::os::fs::utf8(file), "--film-fps", std::to_string(fps)},
+                                            records, problems);
+                if (made != 0) return std::unexpected(std::format("the development player could not film it ({}): {}", made, problems.str()));
+                return std::format(R"({{"out":{},"description":{}}})", mlibs::json::quote(mcpplibs::os::fs::utf8(out)),
+                                   mlibs::json::quote(mcpplibs::os::fs::utf8(out / "design.video.xdef.json")));
+            }};
+}
+
 Manifest animation_manifest() {
     Manifest manifest;
     manifest.name = "hanim.documents";
@@ -159,6 +195,25 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
         err << std::format("mstudio open: {}\n", enabled.error());
         return 1;
     }
+    // A replay of the design (`--replay`): its steps edited in the window, filmed by the development player.
+    if (const auto given = arguments.value("replay")) {
+        const std::filesystem::path file = std::filesystem::absolute(mcpplibs::os::fs::from_utf8(*given));
+        const mstudio::ReplayOwner owner = replay_owner(std::filesystem::absolute(dir), file);
+        if (auto opened = mstudio::ReplayDesign::open(file, owner); !opened) {
+            err << std::format("mstudio open: {}\n", opened.error());
+            return 1;
+        }
+        // Read from its file each time the plugin is made (a stop and a start: what the file holds then).
+        plugins.add_builtin(replay_manifest(), [file, owner](const Manifest&) {
+            auto made = std::make_unique<ReplayPlugin>();
+            if (auto opened = mstudio::ReplayDesign::open(file, owner)) made->design = std::move(*opened);
+            return made;
+        });
+        if (auto enabled = plugins.enable("mstudio.replay"); !enabled) {
+            err << std::format("mstudio open: {}\n", enabled.error());
+            return 1;
+        }
+    }
     // The script plugins of a directory (`--plugins`), each enabled (what activates it, activates it).
     if (const auto given = arguments.value("plugins")) {
         for (const Problem& problem : plugins.discover(mcpplibs::os::fs::from_utf8(*given))) err << std::format("mstudio open: {}\n", problem.text);
@@ -166,6 +221,10 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
             if (!entry->builtin)
                 if (auto enabled = plugins.enable(entry->manifest.name); !enabled) err << std::format("mstudio open: {}\n", enabled.error());
     }
+    // The domains the project declares (its mcpp.toml's `[package.metadata.openmui] domains`): each activates the
+    // plugins that serve it.
+    if (std::filesystem::exists(dir / "mcpp.toml"))
+        if (auto activated = plugins.open_project(dir); !activated) err << std::format("mstudio open: {}\n", activated.error());
     std::vector<meng::agent::Subject*> domains = plugins.subjects();
     meng::agent::Design* design = domains.empty() ? nullptr : domains.front()->design();
     // The layout: the project's, or one made for its first document (or the one named).

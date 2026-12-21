@@ -11,6 +11,7 @@ import mlibs.ops;
 import mlibs.log;
 import mlibs.trace;
 import mcpplibs.os;
+import mlibs.project;
 
 namespace mstudio {
 
@@ -686,6 +687,16 @@ std::vector<std::string> PluginHost::asked(std::string_view operation) {
 
 std::vector<std::string> PluginHost::declared(std::string_view domain) {
     return impl_->activate_where([&](const Manifest& manifest) { return std::ranges::contains(manifest.domains, domain); });
+}
+
+std::expected<std::vector<std::string>, std::string> PluginHost::open_project(const std::filesystem::path& root) {
+    auto project = mlibs::project::read(root);
+    if (!project) return std::unexpected(project.error());
+    std::vector<std::string> activated;
+    for (const std::string& domain : mlibs::project::domains_of(*project))
+        for (std::string& name : declared(domain))
+            if (!std::ranges::contains(activated, name)) activated.push_back(std::move(name));
+    return activated;
 }
 
 // A script's memory is read when its usage is: measuring walks its heap, too much to do after every call.

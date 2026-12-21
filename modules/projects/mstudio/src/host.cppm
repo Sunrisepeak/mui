@@ -117,6 +117,10 @@ public:
     std::vector<std::string> opened(std::string_view kind);
     std::vector<std::string> asked(std::string_view operation);
     std::vector<std::string> declared(std::string_view domain);
+    // The project at `root` opened (WB3): each domain it declares — `[package.metadata.openmui] domains` in its manifest
+    // and its members', mlibs.project's `domains_of` — activates the enabled plugins that serve it (`declared`). The
+    // plugins activated, each once; error: its manifest does not read.
+    std::expected<std::vector<std::string>, std::string> open_project(const std::filesystem::path& root);
 
     [[nodiscard]] std::vector<const PluginEntry*> plugins() const;
     [[nodiscard]] const PluginEntry* find(std::string_view name) const;

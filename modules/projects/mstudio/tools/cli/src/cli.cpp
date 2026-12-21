@@ -48,29 +48,46 @@ int run_program(std::string_view step, std::string_view program, std::vector<std
     return code;
 }
 
-// The film (design.film): the application, with the designer, makes the frames and the description — the
-// development player (Meng Studio's, found in the project as omui dev finds it, or on PATH) — and the engine's
-// video toolkit encodes them, as a program (`meng video render`); without it the frames stay where they were made.
-int design_film(const meng::agent::Arguments& a, std::ostream& out, std::ostream& err) {
-    const std::string branch = a.value("branch").value_or("");
-    const auto app = std::filesystem::current_path();
-    const auto frames = app / ".omui" / "design" / "film" / (branch.empty() ? std::string("head") : branch);
-    std::vector<std::string> args{"--manifest", mcpplibs::os::fs::utf8(app), "--design-film", mcpplibs::os::fs::utf8(frames)};
-    if (!branch.empty()) args.insert(args.end(), {"--film-branch", branch});
-    for (const std::string_view key : {"fps", "seconds"})
-        if (auto given = a.value(key)) args.insert(args.end(), {std::format("--film-{}", key), *given});
-    const auto players = mlibs::project::contributions(".", "omui", "dev-player");
+}  // namespace
+
+// The application's frames made by its development player (Meng Studio's, found in the project as omui dev finds it,
+// or on PATH), with the designer: `player_args` after the launch's own.
+int run_player(const std::filesystem::path& app, std::vector<std::string> player_args, std::ostream& out, std::ostream& err) {
+    const auto players = mlibs::project::contributions(mcpplibs::os::fs::utf8(app), "omui", "dev-player");
     const auto launch = players && !players->empty() ? mlibs::project::launch_of(players->front())
                                                      : mlibs::project::launch_of({.program = "mstudio-player"});
     if (!launch || (!launch->built && (!players || players->empty()))) {
-        err << "mstudio design film: no development player here — add Meng Studio's mstudio.player to the project (a dev-dependency), "
+        err << "mstudio: no development player here — add Meng Studio's mstudio.player to the project (a dev-dependency), "
                "or put mstudio-player on PATH\n";
         return 1;
     }
     std::vector<std::string> words = launch->args;
-    std::ranges::move(args, std::back_inserter(words));
-    const int made = run_program("frames", launch->built ? mcpplibs::os::fs::utf8(launch->program) : std::string("mcpp"), std::move(words), launch->cwd, out, err);
-    if (made != 0) return made;
+    std::ranges::move(player_args, std::back_inserter(words));
+    return run_program("frames", launch->built ? mcpplibs::os::fs::utf8(launch->program) : std::string("mcpp"), std::move(words), launch->cwd, out, err);
+}
+
+namespace {
+
+// The film (design.film): the application, with the designer, makes the frames and the description — the
+// development player — and the engine's video toolkit encodes them, as a program (`meng video render`); without it the
+// frames stay where they were made. A replay (`replay`) is filmed as the page plays it, its frames beside it.
+int design_film(const meng::agent::Arguments& a, std::ostream& out, std::ostream& err) {
+    const std::string branch = a.value("branch").value_or("");
+    const auto app = std::filesystem::current_path();
+    const std::string replay = a.value("replay").value_or("");
+    std::filesystem::path frames = app / ".omui" / "design" / "film" / (branch.empty() ? std::string("head") : branch);
+    if (!replay.empty()) {
+        const std::filesystem::path file = std::filesystem::absolute(mcpplibs::os::fs::from_utf8(replay));
+        std::string stem = mcpplibs::os::fs::utf8(file.filename());
+        if (const auto dot = stem.find('.'); dot != std::string::npos) stem.resize(dot);
+        frames = file.parent_path() / std::format("{}.film", stem);
+    }
+    std::vector<std::string> args{"--manifest", mcpplibs::os::fs::utf8(app), "--design-film", mcpplibs::os::fs::utf8(frames)};
+    if (!branch.empty()) args.insert(args.end(), {"--film-branch", branch});
+    if (!replay.empty()) args.insert(args.end(), {"--film-replay", mcpplibs::os::fs::utf8(std::filesystem::absolute(mcpplibs::os::fs::from_utf8(replay)))});
+    for (const std::string_view key : {"fps", "seconds"})
+        if (auto given = a.value(key)) args.insert(args.end(), {std::format("--film-{}", key), *given});
+    if (const int made = run_player(app, std::move(args), out, err); made != 0) return made;
     const std::string film = a.value("out").value_or("design.webm");
     const std::string description = mcpplibs::os::fs::utf8(frames / "design.video.xdef.json");
     const int rendered = run_program("film", "meng", {"video", "render", description, "--out", film}, {}, out, err);

@@ -143,6 +143,70 @@ static UTest cases{"mstudio.editors.plugin", [] {
         expect(window.text("notes.title") == "notes notes") << window.text("notes.title");
     };
 
+    "the commits: the plugin's branches and log; a commit pressed shows its lines; its state seen, a branch made there, what runs committed"_test = [] {
+        const auto root = temp_dir() / "plugin-commits";
+        std::error_code error;
+        std::filesystem::remove_all(root, error);
+        expect(fatal(mstudio::write_plugin(root / "notes", {.name = "notes", .role = mstudio::Role::view, .tier = mstudio::Tier::script, .author = {}}).has_value()));
+        Window window(root / "notes");
+        const auto file = root / "notes" / "ui" / "notes.view.xdef.ts";
+        const std::string first_text = mcpplibs::os::fs::read(file).value_or("");
+        // An agent commits the plugin as written, then a retitled view.
+        agent::SubjectSession helper({window.design.get()}, {.actor = {openas::Kind::agent, "helper", {}}});
+        expect(fatal(ask(helper, R"({"op":"plugin.history.commit","message":"as written"})").done));
+        std::string retitled = first_text;
+        retitled.replace(retitled.find(R"(text: "notes notes")"), 19, R"(text: "Notes, retitled")");
+        expect(fatal(ask(helper, std::format(R"({{"op":"plugin.edit","path":"ui/notes.view.xdef.ts","text":{}}})", agent::json_text(retitled))).done));
+        expect(fatal(ask(helper, R"({"op":"plugin.history.commit","message":"retitled"})").done));
+        const Reply listed = ask(helper, R"({"op":"plugin.history"})");
+        auto log = mlibs::json::Document::parse(listed.data, "history");
+        expect(fatal(log.has_value() && log->root()["log"].size() == 2)) << listed.data;
+        const std::string latest = log->root()["log"][0]["id"].text().value_or("").substr(0, 8), oldest = log->root()["log"][1]["id"].text().value_or("").substr(0, 8);
+
+        expect(fatal(window.studio->ask(R"({"op":"workbench.area.open","editor":"commits","of":"plugin","side":"right","id":"log"})").done));
+        window.headless.settle();
+        expect(window.text("commits.log.branch.main") == "● main") << window.text("commits.log.branch.main");
+        expect(window.text(std::format("commits.log.commit.{}", latest)).contains("retitled · agent:helper")) << window.text(std::format("commits.log.commit.{}", latest));
+        expect(window.node("commits.log.diff") == omui::NodeId{}) << "no commit shown yet";
+        // Pressed: the area's state names it, and its lines against its parent show.
+        expect(fatal(window.press(std::format("commits.log.commit.{}", latest))));
+        bool shown_in_state = false;
+        for (const mstudio::Area* each : mstudio::areas_of(window.workbench->layout()))
+            if (each->id == "log") shown_in_state = each->state.contains(latest);
+        expect(shown_in_state) << "the commit shown is the area's state";
+        const omui::NodeId block = window.node("commits.log.diff.0");
+        expect(fatal(window.headless.runtime().valid(block)));
+        std::string lines;
+        for (const omui::NodeId line : window.headless.runtime().children(block)) {
+            const omui::Value value = window.headless.runtime().get(line, "text");
+            if (value.type() == omui::Value::Type::text) lines += std::string(value.as_string()) + "\n";
+        }
+        expect(lines.contains("ui/notes.view.xdef.ts, from line") && lines.contains("− ") && lines.contains("notes notes") && lines.contains("+ ") && lines.contains("Notes, retitled"))
+            << lines;
+        // The oldest seen: the file as it was; a branch made there by name.
+        expect(fatal(window.press(std::format("commits.log.commit.{}", oldest))));
+        expect(window.text("commits.log.diff.first").contains("The first commit")) << window.text("commits.log.diff.first");
+        expect(fatal(window.press("commits.log.see")));
+        expect(mcpplibs::os::fs::read(file).value_or("") == first_text) << "its state seen: the file as committed first";
+        expect(window.headless.runtime().perform(window.node("commits.log.name"), "set_value", omui::Value{}.set("value", std::string("variant"))));
+        window.headless.settle();
+        expect(fatal(window.press("commits.log.fork")));
+        expect(window.text("commits.log.branch.variant") == "variant") << "the branch made there, listed";
+        // Back on main's last, a change made: committed here with its words, by the person.
+        expect(fatal(window.press("commits.log.branch.main")));
+        expect(ask(helper, R"({"op":"plugin.history.switch","to":"main"})").done);
+        expect(ask(helper, std::format(R"({{"op":"plugin.edit","path":"ui/notes.view.xdef.ts","text":{}}})", agent::json_text(retitled + "\n"))).done);
+        window.studio->refresh();  // as the window reads the domains a few times a second
+        window.headless.settle();
+        expect(window.text("commits.log.uncommitted.text") == "What runs is not committed.") << window.text("commits.log.uncommitted.text");
+        expect(window.headless.runtime().perform(window.node("commits.log.message"), "set_value", omui::Value{}.set("value", std::string("a line at the end"))));
+        window.headless.settle();
+        expect(fatal(window.press("commits.log.save")));
+        const Reply after = ask(helper, R"({"op":"plugin.history"})");
+        expect(after.data.contains(R"("message":"a line at the end","actor":"person:you")")) << after.data;
+        expect(window.node("commits.log.uncommitted") == omui::NodeId{}) << "nothing left to commit";
+    };
+
     "the view's button sends the plugin's operation as the person's request"_test = [] {
         const auto root = temp_dir() / "plugin-view-button";
         std::error_code error;

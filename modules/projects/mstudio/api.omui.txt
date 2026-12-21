@@ -7,6 +7,8 @@ export import :scaffold;
 export import :host;
 export import :plugin_design;
 export import :plugin_catalog;
+export import :replay_design;
+export import :replay_catalog;
 export import :workbench;
 export import :catalog;
 == mstudio:catalog
@@ -129,6 +131,7 @@ namespace mstudio {
     std::vector<std::string> opened(std::string_view kind);
     std::vector<std::string> asked(std::string_view operation);
     std::vector<std::string> declared(std::string_view domain);
+    std::expected<std::vector<std::string>, std::string> open_project(const std::filesystem::path& root);
     [[nodiscard]] std::vector<const PluginEntry*> plugins() const;
     [[nodiscard]] const PluginEntry* find(std::string_view name) const;
     [[nodiscard]] std::vector<std::string> order() const;
@@ -312,6 +315,64 @@ namespace mstudio {
     [[nodiscard]] const std::string& plugin() const noexcept;
     [[nodiscard]] const std::filesystem::path& history_directory() const noexcept;
     struct Impl;
+  };
+}
+== mstudio:replay_catalog
+namespace mstudio::replay_catalog {
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_replay_set{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_replay_move{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_replay_cut{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_replay_put{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_replay_pace{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_replay_film{…};
+  inline constexpr std::array<std::string_view, 1> examples_replay_steps{…};
+  inline constexpr std::array<std::string_view, 1> examples_replay_set{…};
+  inline constexpr std::array<std::string_view, 1> examples_replay_move{…};
+  inline constexpr std::array<std::string_view, 2> examples_replay_cut{…};
+  inline constexpr std::array<std::string_view, 1> examples_replay_put{…};
+  inline constexpr std::array<std::string_view, 2> examples_replay_pace{…};
+  inline constexpr std::array<std::string_view, 1> examples_replay_film{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 7> catalog{…};
+  inline constexpr std::array<std::string_view, 5> steps_edit_a_replay{…};
+  inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace mstudio::replay_catalog {
+  inline constexpr std::string_view listing{…};
+}
+== mstudio:replay_design
+namespace mstudio {
+  struct ReplayOwner {
+    std::function<std::expected<meng::agent::Picture, std::string>(const meng::agent::Replay& replay, double time, double scale)> picture;
+    std::function<std::expected<std::string, std::string>(const meng::agent::Replay& replay, const std::filesystem::path& out, int fps)> film;
+  };
+  class ReplayDesign final : public meng::agent::DesignSubject, public meng::agent::Sources {
+    [[nodiscard]] static std::expected<std::unique_ptr<ReplayDesign>, std::string> open(std::filesystem::path file, ReplayOwner owner = {…});
+    ~ReplayDesign() override;
+    ReplayDesign(const ReplayDesign&) = delete;
+    ReplayDesign& operator=(const ReplayDesign&) = delete;
+    [[nodiscard]] const meng::agent::Replay& replay() const noexcept;
+    [[nodiscard]] const std::filesystem::path& file() const noexcept;
+    [[nodiscard]] std::vector<double> starts() const;
+    [[nodiscard]] std::string_view name() const noexcept override;
+    [[nodiscard]] std::string_view interface_name() const noexcept override;
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] std::string_view listing() const noexcept override;
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+    [[nodiscard]] meng::agent::Facets facets() const noexcept override;
+    [[nodiscard]] meng::agent::Sources* sources() noexcept override;
+    [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
+    [[nodiscard]] std::expected<meng::agent::DesignTime, std::string> time(std::string_view at) override;
+    [[nodiscard]] std::vector<std::string> formats() const override;
+    [[nodiscard]] std::expected<meng::agent::Picture, std::string> preview(const meng::agent::PreviewAsk& ask) override;
+    [[nodiscard]] std::map<std::string, std::string> texts() override;
+    std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
+    [[nodiscard]] std::string state() override;
   };
 }
 == mstudio:scaffold

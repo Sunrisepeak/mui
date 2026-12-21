@@ -424,6 +424,7 @@ int player_main(int argc, char** argv, void (*components)()) {
         .option(Option("film-branch").takes_value().value_name("NAME").help("design-film: whose commits (the one designed on)"))
         .option(Option("film-fps").value_type<int>().help("design-film, film-show: frames a second (30)"))
         .option(Option("film-seconds").value_type<double>().help("design-film: each step's time on screen (1.5)"))
+        .option(Option("film-replay").takes_value().value_name("FILE").help("design-film: film this replay (replay@1) as the page plays it, not the history"))
         .option(Option("design-verb").takes_value().value_name("VERB").help("a design verb asked of the application started headless in development mode, its answer printed, then end (design.show …; needs the designer)"))
         .option(Option("design-args").takes_value().value_name("JSON").help("design-verb: its arguments, one JSON object"))
         .option(Option("runtime").help("say what this player is as a runtime (E3b): its version, the openmui specification it implements, the capabilities it carries, where it runs from; then end"));
@@ -588,6 +589,7 @@ int player_main(int argc, char** argv, void (*components)()) {
             if (auto branch = parsed.value("film-branch")) args.set("branch", *branch);
             if (auto fps = parsed.value_as<int>("film-fps")) args.set("fps", *fps);
             if (auto each = parsed.value_as<double>("film-seconds")) args.set("seconds", *each);
+            if (auto replay = parsed.value("film-replay")) args.set("replay", *replay);
             return design("design.film", std::move(args));
         }
         if (auto verb = parsed.value("design-verb")) {

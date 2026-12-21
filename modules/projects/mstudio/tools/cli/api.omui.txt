@@ -18,12 +18,12 @@ namespace mstudio::cli {
 }
 == mstudio.cli:catalog
 namespace mstudio::cli::ops {
-  inline constexpr std::array<meng::agent::control::Parameter, 10> parameters_mstudio_open{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 11> parameters_mstudio_open{…};
   inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_mstudio_plugin_new{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_mstudio_plugin_check{…};
   inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_mstudio_plugin_dev{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_mstudio_design_sync{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_mstudio_design_film{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_mstudio_design_film{…};
   inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_mstudio_mcp{…};
   inline constexpr std::array<std::string_view, 1> examples_mstudio_open{…};
   inline constexpr std::array<std::string_view, 1> examples_mstudio_plugin_new{…};

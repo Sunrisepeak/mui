@@ -13,6 +13,7 @@ import omui.ui.base;
 import omui.host.headless;
 import mlibs.image;
 import hanim.timeline;
+import omui.generate;
 import meng.agent;
 import mlibs.testing;
 import mcpplibs.mtest;
@@ -674,6 +675,84 @@ static UTest cases{"designer", [] {
             << replay->steps[0].caption;
         expect(eq(replay->steps[1].caption, std::string("The end")) && eq(replay->steps[1].seconds, 1.0) && replay->steps[1].texts.at("logic/side.stub").contains("\"three\""));
         expect(replay->steps[0].texts.at("logic/side.stub").contains("\"one\"")) << "each step the texts as they were then";
+    };
+
+    "a replay edited — steps reordered and cut, a caption, the pace — filmed as the page plays it: each frame the page's at that moment"_test = [] {
+        const auto dir = scratch_dir("designer-replay-film");
+        std::error_code error;
+        std::filesystem::remove_all(dir / ".omui", error);
+        const std::string doc = R"j({"omui": "0.1", "view": {"root": {"type": "column", "children": [
+  {"type": "text", "id": "hello", "props": {"text": "one"}}]}}}
+)j";
+        write(dir / "logic" / "side.stub", doc);
+        player::Manifest m;
+        m.id = "org.openmui.designer-replay-film";
+        m.base = dir;
+        m.scripts = {{"stub", "logic/side.stub"}};
+        Headless h(HeadlessOptions{.level = HeadlessLevel::pixels, .size = {320, 240}});
+        player::Player p(h.runtime(), m, {stub()}, {.design = true, .twin = stub_twins(m)});
+        expect(p.start().has_value());
+        h.settle();
+        const auto invoke = [&](std::string_view verb, Value args) {
+            Invocation call;
+            call.args = std::move(args);
+            call.actor = {"agent", "designer", {}};
+            const Envelope answer = h.runtime().verbs().invoke(verb, call);
+            h.settle();
+            return std::pair{answer.exit_code().value_or(-1), answer.data_value() ? *answer.data_value() : Value{answer.ndjson()}};
+        };
+        expect(eq(invoke("design.begin", Value{}.set("intent", "a replay")).first, 0));
+        for (const std::string_view words : {"two", "three", "four"}) {
+            std::string text = doc;
+            text.replace(text.find("\"one\""), 5, std::format("\"{}\"", words));
+            expect(eq(invoke("design.edit", Value{}.set("path", "logic/side.stub").set("text", text)).first, 0));
+        }
+        const auto [exported, answer] = invoke("design.history.export", Value{}.set("seconds", 0.5));
+        expect(eq(exported, 0) && answer.get("steps")->as_int() == 4) << answer.json();
+        const auto file = dir / ".omui" / "design" / "main.replay.xdef.json";
+        auto replay = meng::agent::read_replay(file_text(file), "main.replay.xdef.json");
+        expect(fatal(replay.has_value())) << (replay ? "" : replay.error());
+        // Edited as the subject `replay` edits it: the last step first, the second cut, the first captioned and held
+        // longer, the pace a little quicker.
+        std::rotate(replay->steps.begin(), replay->steps.end() - 1, replay->steps.end());
+        replay->steps.erase(replay->steps.begin() + 2);
+        replay->steps[0].caption = "Where it ends";
+        replay->steps[0].seconds = 0.8;
+        for (auto& step : replay->steps) step.seconds *= 0.75;
+        std::ofstream(file, std::ios::binary | std::ios::trunc) << meng::agent::write_replay(*replay);
+        const auto [filmed, film] = invoke("design.film", Value{}.set("replay", file.generic_string()).set("fps", 20));
+        expect(eq(filmed, 0)) << film.json();
+        const auto frames = static_cast<std::size_t>(std::lround((0.8 + 0.5 + 0.5) * 0.75 * 20));
+        expect(fatal(film.get("frames") && static_cast<std::size_t>(film.get("frames")->as_int()) == frames)) << film.json();
+        const auto out = dir / ".omui" / "design" / "main.film";
+        expect(file_text(out / "design.video.xdef.json").contains(std::format("\"frames\": {}", frames)));
+
+        // The page: the application as it ships, its own Replayer playing the same file, its clock stepped by frames.
+        StubTwin page(m, false);
+        omui::generate::Replayer replayer(
+            page.runtime(), *meng::agent::read_replay(file_text(file), "main.replay.xdef.json"),
+            [&page](const std::map<std::string, std::string>& texts) -> std::expected<void, std::string> {
+                if (auto shown = page.player().show(texts); !shown) return std::unexpected(shown.error().message);
+                return {};
+            },
+            [&page] { (void)page.player().discard_edits(); });
+        const double start = page.time().count();
+        expect(fatal(replayer.play(1).has_value()));
+        std::size_t same = 0;
+        std::set<std::size_t> steps_seen;
+        std::set<std::string> distinct;
+        for (std::size_t index = 0; index < frames; ++index) {
+            page.step(seconds(start + static_cast<double>(index + 1) / 20));
+            if (replayer.step() != 0) steps_seen.insert(replayer.step());
+            const auto png = page.png();
+            expect(fatal(png.has_value()));
+            const std::string drawn(png->begin(), png->end());
+            same += drawn == file_text(out / "frames" / std::format("{:05}.png", index)) ? 1 : 0;
+            distinct.insert(drawn);
+        }
+        expect(eq(same, frames)) << "every frame of the film is the page's at that moment";
+        expect(steps_seen.size() == 3 && distinct.size() > 3) << steps_seen.size() << " steps, " << distinct.size() << " different frames: the steps and their presentation move";
+        expect(eq(name_of(h, "side/hello"), std::string("four"))) << "what the person sees untouched";
     };
 
     "the design as a show: each kept step's beat measured in a twin, the timeline hanim's director makes of them, its rules the design's"_test = [] {

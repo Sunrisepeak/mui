@@ -68,6 +68,7 @@ namespace mstudio::editors {
   [[nodiscard]] omui::Element operations(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element source(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element history(Studio& studio, const Area& area);
+  [[nodiscard]] omui::Element commits(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element participants(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element activity(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element assets(Studio& studio, const Area& area);

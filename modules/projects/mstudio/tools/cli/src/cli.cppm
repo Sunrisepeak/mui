@@ -43,6 +43,9 @@ namespace mstudio::cli {
 int design_sync(const std::filesystem::path& app, bool json, std::ostream& out, std::ostream& err);
 // mstudio open (open.cpp): the workbench's window on a project's directory, until it closes.
 int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
+// The application in `app` run by its development player (cli.cpp), with the designer, `player_args` after the
+// launch's own (`--design-film DIR --film-replay FILE`): its exit code, a record of it on `out`.
+int run_player(const std::filesystem::path& app, std::vector<std::string> player_args, std::ostream& out, std::ostream& err);
 // mstudio plugin new | check | dev (plugin.cpp): a plugin's first files; the suite on a plugin's directory, a record a
 // case; the plugin served at an endpoint while it is written, reloaded on a change of its files, its state kept.
 // An agent that runs `plugin new` is the plugin's author, whatever `--author` says (the design 2026-12-20 §13.8).

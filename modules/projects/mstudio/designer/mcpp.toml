@@ -38,6 +38,8 @@ omui.semantic = { path = "../../omui/semantic" }
 omui.player   = { path = "../../omui/player" }
 # A catalog's operation as the application's verb (omui::agent::verb_of).
 omui.agent    = { path = "../../omui/agent" }
+# A replay filmed as the page plays it (design.film with `replay`): omui.generate's Replayer, the one the application ships.
+omui.sdk      = { path = "../../omui/sdk" }
 # The catalog's table (src/catalog): meng.agent.control's entries, openas's effects.
 "meng.agent.control" = { path = "../../magent/modules/control" }
 openlifa.openas = "0.2.6"

@@ -206,6 +206,11 @@ void register_components();
 [[nodiscard]] omui::Element operations(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element source(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element history(Studio& studio, const Area& area);
+// The commits (`commits`, commits.cpp): a domain's history of commits (meng.agent's history under its names: a catalog
+// with `<p>.history` and `<p>.history.diff`) — its branches, the log of the one shown, a commit's changes against its
+// first parent by source and line; a commit's state seen, a branch made there, a branch switched to, what runs
+// committed — each the domain's own request, sent as the person; the branch and commit shown are the area's state.
+[[nodiscard]] omui::Element commits(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element participants(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element activity(Studio& studio, const Area& area);
 // The asset browser (`assets`): the project's assets with their thumbnails, kind, licence and where each is used,

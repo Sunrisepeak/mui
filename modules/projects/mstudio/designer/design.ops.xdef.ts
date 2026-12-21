@@ -184,6 +184,7 @@ export default defineOps({
         { name: "fps", type: "integer", doc: "frames a second, 1 … 60 (30; the script's when it says)", optional: true },
         { name: "seconds", type: "number", doc: "a step's time on screen where the script does not say, 0.2 … 10 (1.5)", optional: true },
         { name: "script", type: "path", doc: "the film's script, edited (.omui/design/film/<branch>.film.xdef.json)", optional: true },
+        { name: "replay", type: "path", doc: "film a replay instead (replay@1, as design.history.export writes it and the subject `replay` edits it): played by the Replayer the page plays it with, in a twin of the application as it ships, so each frame is the page's at that moment; the frames go beside it (<name>.film) unless `out` says", optional: true },
       ],
       result: "json",
       cost: "heavy",

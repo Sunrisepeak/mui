@@ -2,7 +2,7 @@
 // enabled, activated at once and deactivated; a script plugin activated by the operation that names it, served as a
 // subject, asking the workbench through the host and nothing else; a catalog's effect beyond the manifest's refused;
 // requirements checked, a circle broken; a plugin for another workbench refused with the way out; a script changed
-// and reloaded, served at once.
+// and reloaded, served at once; a project's declared domains activating the plugins that serve them.
 import std;
 import mstudio;
 import meng.agent.cts;
@@ -104,6 +104,31 @@ static UTest cases{"mstudio.host", [] {
         const mstudio::PluginUsage& usage = host.find("notes")->usage;
         expect(usage.calls == 2 && usage.failures == 0 && usage.seconds > 0) << usage.calls;
         expect(usage.memory > 64 * 1024 && usage.memory < 32 * 1024 * 1024) << usage.memory;
+    };
+
+    "a project opened: each domain it declares activates the plugins that serve it, and nothing else"_test = [] {
+        const auto root = temp_dir() / "host-declared";
+        std::error_code error;
+        std::filesystem::remove_all(root, error);
+        std::filesystem::create_directories(root / "app", error);
+        expect(fatal(mcpplibs::os::fs::write_atomic(root / "mcpp.toml", "[workspace]\nmembers = [\"app\"]\n").has_value()));
+        expect(fatal(mcpplibs::os::fs::write_atomic(root / "app" / "mcpp.toml",
+                                                     "[package]\nname = \"app\"\n[package.metadata.openmui]\ndomains = [\"poster\", \"ui\"]\n")
+                         .has_value()));
+        mstudio::PluginHost host;
+        for (const std::string_view name : {"poster", "garden"}) {
+            mstudio::Manifest declared = manifest(std::string(name));
+            declared.domains = {std::string(name)};  // activated by its domain, not at once
+            host.add_builtin(std::move(declared), [](const mstudio::Manifest&) { return std::make_unique<PosterPlugin>(); });
+            expect(host.enable(name).has_value());
+        }
+        expect(host.find("poster")->state == mstudio::PluginState::enabled && host.subjects().empty()) << "a plugin with a domain waits for it";
+        const auto activated = host.open_project(root);
+        expect(fatal(activated.has_value())) << (activated ? "" : activated.error());
+        expect(*activated == std::vector<std::string>{"poster"});
+        expect(host.find("poster")->state == mstudio::PluginState::active && host.find("garden")->state == mstudio::PluginState::enabled);
+        expect(host.open_project(root)->empty()) << "opened again: active already";
+        expect(!host.open_project(root / "nowhere").has_value()) << "no manifest there";
     };
 
     "a plugin does no more than it says: an effect its manifest lacks fails its activation, saying so"_test = [] {

@@ -38,7 +38,7 @@ struct Group {
 // `minutes` needs none: one lane confirmed again after its fix.
 struct Before {
     std::vector<std::string> steps;    // "lint", "tests", …; none: nothing is asked
-    std::string              run;      // "meng-system local"
+    std::string              run;      // the command that runs them and writes the record
     int                      minutes = 0;
 };
 

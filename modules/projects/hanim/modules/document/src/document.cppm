@@ -357,6 +357,11 @@ struct Built {
 };
 [[nodiscard]] std::expected<Built, Problems> build(Engine& engine, const Document& document, const Extensions& extensions);
 
+// How much of an object is seen, whole: its fill, its stroke and its parts as one picture (`fade_to`; what an exit leaves
+// at 0 and an entrance puts back to 1). It holds through every step that says nothing of it, a morph too; a recipe's own
+// fade is beside it.
+inline constexpr ch::Channel<double> object_opacity = ch::define<double>("object.opacity", 1);
+[[nodiscard]] double seen_of(const FrameView& frame);
 // What a prepared document draws: each object's track (none: it stands still unanimated), and from when it is on
 // the stage — an object whose first step is an entrance is not there before that entrance begins.
 struct Cast {

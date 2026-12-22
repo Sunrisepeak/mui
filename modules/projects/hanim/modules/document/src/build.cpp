@@ -98,6 +98,39 @@ void morphs(const StepSpec& step, std::vector<const StepSpec*>& out) {
     if (step.kind == StepKind::morph) out.push_back(&step);
     for (const auto& item : step.items) morphs(item, out);
 }
+// An exit that leaves its object unseen (`unwrite` takes its strokes alone).
+bool leaves(StepKind kind) {
+    const auto* recipe = anim::find_recipe(step_name(kind));
+    return recipe && recipe->kind == anim::RecipeKind::exit && kind != StepKind::unwrite;
+}
+// The objects a step hides, wholly or in part: an entrance shows them again.
+void hidden(const StepSpec& step, std::set<std::string>& out) {
+    if (step.kind == StepKind::fade_to || leaves(step.kind)) out.insert(step.object);
+    for (const auto& item : step.items) hidden(item, out);
+}
+// What a shape morphs into or from has a fill and a stroke where the other end has: seen through where it had none, so that
+// an outline becomes a filled shape and back.
+void both_ends(std::vector<ObjectSpec>& objects, const std::map<std::string, std::size_t>& index_of, const std::vector<const StepSpec*>& steps) {
+    const auto clear = [](Rgba colour) { return Rgba{colour.r, colour.g, colour.b, 0}; };
+    // Through a chain of morphs too: what one end gives, the next is given.
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (const StepSpec* step : steps) {
+            if (!index_of.contains(step->object) || !index_of.contains(step->into)) continue;
+            for (auto [one, other] : {std::pair{step->object, step->into}, std::pair{step->into, step->object}}) {
+                ObjectSpec& has = objects[index_of.at(one)];
+                ObjectSpec& lacks = objects[index_of.at(other)];
+                if (has.shape.kind == ShapeKind::formula || lacks.shape.kind == ShapeKind::formula) continue;
+                if (has.fill && !lacks.fill) lacks.fill = clear(*has.fill), changed = true;
+                if (has.stroke && !lacks.stroke) {
+                    lacks.stroke = has.stroke;
+                    lacks.stroke->color = clear(has.stroke->color);
+                    changed = true;
+                }
+            }
+        }
+    }
+}
 void dropped(const StepSpec& step, std::set<std::string>& out) {
     if (step.kind == StepKind::drop || step.kind == StepKind::drop_in) out.insert(step.object);
     for (const auto& item : step.items) dropped(item, out);
@@ -106,7 +139,7 @@ void dropped(const StepSpec& step, std::set<std::string>& out) {
 struct Builder {
     const Document& document;
     const std::map<std::string, ObjectRef>& refs;
-    std::map<std::string, Rgba> fills;  // each object's fill as the steps so far leave it (fade_to keeps its colour)
+    std::set<std::string> hidden;       // the objects some step hides: an entrance shows them again
     Problems problems;
     std::optional<ObjectRef> world;     // the world's object: a part a node
 
@@ -120,6 +153,8 @@ struct Builder {
         if (step.spring) return animation.spring(*step.spring);
         return animation.duration(step.duration.value_or(seconds(0.5))).easing(step.ease.value_or(ease::in_out_cubic));
     }
+    // An object as much seen as `opacity` says, whole: its fill, its stroke and all its parts as one picture.
+    anim::BoundAnimation seen(const std::string& id, double opacity) const { return anim::to(part(ref(id), "shape"), object_opacity = opacity); }
     // A recipe's options: the step's timing where it says, the recipe's own otherwise; the object's one part.
     anim::RecipeOptions recipe(const StepSpec& step) const { return {.duration = step.duration, .easing = step.ease, .part = "shape"}; }
     anim::RecipeOptions feedback(const StepSpec& step) const {
@@ -158,15 +193,8 @@ struct Builder {
         case StepKind::rotate_by: return timed(anim::rotate_by(ref(step.object), step.number), step);
         case StepKind::scale_to: return timed(anim::scale_to(ref(step.object), step.vector), step);
         case StepKind::scale_by: return timed(anim::scale_by(ref(step.object), step.vector), step);
-        case StepKind::fill_to:
-            fills[step.object] = *step.color;
-            return timed(anim::fill_to(ref(step.object), *step.color), step);
-        case StepKind::fade_to: {
-            Rgba color = fills.contains(step.object) ? fills[step.object] : Rgba{1, 1, 1, 1};
-            color.a = static_cast<float>(step.number);
-            fills[step.object] = color;
-            return timed(anim::fill_to(ref(step.object), color), step);
-        }
+        case StepKind::fill_to: return timed(anim::fill_to(ref(step.object), *step.color), step);
+        case StepKind::fade_to: return timed(seen(step.object, step.number), step);
         // A formula's terms that go leave first, those that come arrive last; those that stay move between.
         case StepKind::morph: return timed(anim::morph(ref(step.object), ref(step.into), {.apart = formula(step.object) ? 0.4 : 0.0}), step);
         case StepKind::drop: return anim::drop(part(ref(step.object), "shape"), step.vector, step.drop);
@@ -178,8 +206,13 @@ struct Builder {
         default:
             // A recipe of hanim's library, by its name (its parameter and a loop's course as read).
             if (auto made = anim::recipe(step_name(step.kind), ref(step.object), {.number = step.number, .vector = step.vector, .period = step.period, .count = step.count},
-                                         recipe(step)))
+                                         recipe(step))) {
+                // An exit leaves the object unseen until something shows it: an entrance, or a fade.
+                if (leaves(step.kind)) return sequence({std::move(*made), Program(seen(step.object, 0).duration(seconds(0)))});
+                if (const auto* known = anim::find_recipe(step_name(step.kind)); known && known->kind == anim::RecipeKind::entrance && hidden.contains(step.object))
+                    return sequence({Program(seen(step.object, 1).duration(seconds(0))), std::move(*made)});
                 return std::move(*made);
+            }
             break;
         case StepKind::place_to: return timed(anim::to(part(*world, step.node), ch::node_translation = step.point), step);
         case StepKind::turn_to: return timed(anim::to(part(*world, step.node), ch::node_rotation = step.turn), step);
@@ -238,13 +271,13 @@ bool entrance(StepKind kind) {
 }  // namespace
 
 std::expected<Built, Problems> build(Engine& engine, const Document& document, const Extensions& extensions) {
-    std::set<std::string> moving, falling;
+    std::set<std::string> moving, falling, hiding;
     animated(document.program, moving);
     dropped(document.program, falling);
+    hidden(document.program, hiding);
     Problems problems;
     Built built;
     std::map<std::string, ObjectRef> refs;
-    std::map<std::string, Rgba> fills;
     // Formulas morphed into formulas are made as their match (the extension's): the same parts at both ends.
     std::map<std::string, std::size_t> index_of;
     for (std::size_t index = 0; index < document.objects.size(); ++index) index_of.emplace(document.objects[index].id, index);
@@ -252,6 +285,8 @@ std::expected<Built, Problems> build(Engine& engine, const Document& document, c
     std::map<std::string, std::string> partner;
     std::vector<const StepSpec*> morph_steps;
     morphs(document.program, morph_steps);
+    std::vector<ObjectSpec> objects = document.objects;
+    both_ends(objects, index_of, morph_steps);
     for (const StepSpec* step : morph_steps) {
         if (!index_of.contains(step->object) || !index_of.contains(step->into)) continue;
         const auto& from = document.objects[index_of.at(step->object)];
@@ -285,8 +320,8 @@ std::expected<Built, Problems> build(Engine& engine, const Document& document, c
         matched[from.id] = std::move(pair->first);
         matched[into.id] = std::move(pair->second);
     }
-    for (std::size_t index = 0; index < document.objects.size(); ++index) {
-        const auto& spec = document.objects[index];
+    for (std::size_t index = 0; index < objects.size(); ++index) {
+        const auto& spec = objects[index];
         const std::string where = std::format("/objects/{}", index);
         const Transform2D placed{.tx = spec.at.x, .ty = spec.at.y, .sx = spec.scale.x, .sy = spec.scale.y, .rotate = spec.rotation};
         if (spec.shape.kind == ShapeKind::formula || spec.shape.kind == ShapeKind::graph) {
@@ -310,7 +345,6 @@ std::expected<Built, Problems> build(Engine& engine, const Document& document, c
             }
             refs.emplace(spec.id, *made);
             built.refs.push_back(*made);
-            if (spec.fill) fills.emplace(spec.id, *spec.fill);
             continue;
         }
         auto contour = contour_of(spec.shape);
@@ -328,7 +362,6 @@ std::expected<Built, Problems> build(Engine& engine, const Document& document, c
         }
         refs.emplace(spec.id, *made);
         built.refs.push_back(*made);
-        if (spec.fill) fills.emplace(spec.id, *spec.fill);
     }
     if (!problems.empty()) return std::unexpected(std::move(problems));
     // The world: its object, whose parts are its nodes, each node at its rest at once.
@@ -341,7 +374,7 @@ std::expected<Built, Problems> build(Engine& engine, const Document& document, c
         world_start = std::move(made->start);
     }
     // What stands still is held where it is, behind what moves; a hidden one is drawn only while it moves.
-    Builder builder{document, refs, fills, {}, built.world};
+    Builder builder{document, refs, hiding, {}, built.world};
     std::vector<Program> scene;
     for (const auto& spec : document.objects)
         if (!moving.contains(spec.id) && !spec.hidden)

@@ -398,6 +398,18 @@ std::expected<std::vector<ContourPlan>,MorphFailure> pair_contours(const PartInp
     return plans;
 }
 
+// A value written before this holds through it: the frame it continues from carries it, unwritten here, at where it was
+// left (`parts` as in the source).
+void carry_values(detail::ObjectMorphData& data, const Input& source) {
+    for(const auto& carried:source.values) {
+        const auto owner=std::ranges::find(source.parts,carried.part,&PartInput::id);
+        if(owner==source.parts.end())continue;
+        const auto part=static_cast<std::size_t>(owner-source.parts.begin());
+        if(std::ranges::any_of(data.value_slots,[&](const ValueSlot& slot){return slot.part==part && slot.id.name==carried.id.name;}))continue;
+        data.value_slots.push_back({part,carried.id,data.value_count,carried.lanes});data.value_count+=carried.id.lanes;
+    }
+}
+
 std::expected<std::shared_ptr<detail::ObjectMorphData>,MorphFailure>
 compile(Input from, Input to, MorphOptions options, bool property_only = false) {
     if (from.parts.size()!=to.parts.size()) return std::unexpected(failure(MorphError::part_set_mismatch));
@@ -522,6 +534,7 @@ compile(Input from, Input to, MorphOptions options, bool property_only = false) 
         result->shapes.clear();
     }
     set_bases();
+    if(!property_only)carry_values(*result,from);
     mlibs::trace::count("morph.parts",static_cast<double>(count),"hanim.library");
     mlibs::trace::count("morph.cubics",static_cast<double>(result->cubic_count),"hanim.library");
     return result;
@@ -690,15 +703,7 @@ std::expected<std::shared_ptr<const detail::ObjectMorphData>,MorphFailure> compi
             }
         }
     }
-    // A value written before this timeline holds through it: the frame it
-    // continues from carries it, unwritten here, at where it was left.
-    for(const auto& carried:source.values) {
-        const auto owner=std::ranges::find(source.parts,carried.part,&PartInput::id);
-        if(owner==source.parts.end())continue;
-        const auto part=static_cast<std::size_t>(owner-source.parts.begin());
-        if(std::ranges::any_of(data->value_slots,[&](const ValueSlot& slot){return slot.part==part && slot.id.name==carried.id.name;}))continue;
-        data->value_slots.push_back({part,carried.id,data->value_count,carried.lanes});data->value_count+=carried.id.lanes;
-    }
+    carry_values(*data,source);
     // One run per part/channel. Sampling finds just its current segment rather
     // than replaying every earlier writer or allocating a mutable pose cache.
     std::vector<std::size_t> sorted(data->channels.size());std::iota(sorted.begin(),sorted.end(),std::size_t{0});

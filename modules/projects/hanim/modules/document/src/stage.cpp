@@ -23,6 +23,11 @@ Vec2 place_of(const FrameView& frame) { return frame.parts.empty() ? Vec2{} : Ve
 
 }  // namespace
 
+double seen_of(const FrameView& frame) {
+    const auto value = frame.value(0, object_opacity.id);
+    return value ? std::clamp((*value)[0], 0.0, 1.0) : 1.0;
+}
+
 Stage::Pose Stage::View::value(double time) const noexcept {
     const double part = duration > 0 ? ease(std::clamp((time - start) / duration, 0.0, 1.0)) : 1.0;
     // A zoom is a factor: halfway from 1 to 4 is 2.
@@ -229,9 +234,13 @@ std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef pl
         world_.resize(std::max(world_.size(), needs.world_transforms));
         parameters_.resize(std::max(parameters_.size(), needs.backend_parameters));
         layers_.resize(std::max(layers_.size(), needs.effect_layers));
+        const double seen = seen_of(frame->geometry);
         auto drawn = seen_through(stage.pinned_[index], back, [&]() -> std::expected<void, std::string> {
+            if (seen <= 0) return {};
             list.begin_node(static_cast<std::uint32_t>(index + 1));
+            if (seen < 1) list.push_layer(static_cast<float>(seen));
             const auto recorded = bound->second.record(frame->geometry, frame->effect_values, list, {&recording_, world_, parameters_, layers_});
+            if (seen < 1) list.pop_layer();
             list.end_node();
             if (!recorded) return std::unexpected("drawing failed: " + recorded.error().text());
             return {};
@@ -248,12 +257,13 @@ std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef pl
             if (frame->effects)
                 for (const auto& effect : frame->effects->effects())
                     if (effect.id == "opacity" && effect.offset < frame->effect_values.size()) colour.a *= std::clamp(frame->effect_values[effect.offset], 0.0f, 1.0f);
+            colour.a *= static_cast<float>(seen);
             const Vec2 at = place_of(frame->geometry);
-            const auto seen = !stage.pinned_[index] && !stage.views_.empty() ? stage.view(back) : mlibs::geom::Affine{};
+            const auto view = !stage.pinned_[index] && !stage.views_.empty() ? stage.view(back) : mlibs::geom::Affine{};
             shown_.push_back({.object = index,
-                              .at = {seen.a * at.x + seen.c * at.y + seen.e, seen.b * at.x + seen.d * at.y + seen.f},
+                              .at = {view.a * at.x + view.c * at.y + view.e, view.b * at.x + view.d * at.y + view.f},
                               .color = colour,
-                              .scale = std::abs(parts.front().local.sx) * std::sqrt(std::abs(static_cast<double>(seen.a * seen.d - seen.b * seen.c)))});
+                              .scale = std::abs(parts.front().local.sx) * std::sqrt(std::abs(static_cast<double>(view.a * view.d - view.b * view.c)))});
         }
     }
     emitters(std::nullopt);

@@ -103,6 +103,14 @@ UTest cases{"hanim.studio.character", [] {
         const Answered read = ask(session, R"({"op":"document.character","node":"character-reach/world/figure","time":2.7})");
         expect(read.data.contains(R"("clips":[{"duration":2,"name":"idle"})") || read.data.contains(R"("clips":[{"name":"idle")")) << read.data.substr(read.data.size() > 400 ? read.data.size() - 400 : 0) << read.error;
         expect(ask(session, R"({"op":"document.character","node":"character-reach/world/ball"})").error.contains("no character there"));
+        // A command run alone: the document is the file of its name where it runs.
+        const auto here = std::filesystem::current_path();
+        std::filesystem::current_path(examples);
+        studio::Documents alone;
+        agent::SubjectSession command({&alone});
+        expect(ask(command, R"({"op":"document.character","node":"character-reach/world/figure","time":2.7})").data == read.data);
+        expect(ask(command, R"({"op":"document.character","node":"nothing/world/figure"})").error.contains("nothing.animation.xdef.json is not in the directory"));
+        std::filesystem::current_path(here);
     };
 
     "a joint keyed at a moment: a key changed, one put in its place, a joint's first; toward a turn in the world; each taken back to the byte"_test = [] {

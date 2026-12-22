@@ -26,11 +26,6 @@ A pull request's push runs the lint alone. A commit that needs more says so in i
 
 **A matrix is asked for after this machine has checked the same tree** (D-406). The catalogue's `before` names the steps (lint, every member's tests, the readers of foreign text on a 512 KB stack, the budgets), the command that runs them and the runner minutes from which a request needs them. `ci request` refuses a matrix whose steps are not recorded as passed and says which and what to run; a single lane, confirmed again after its fix, needs none. The record, `target/preflight.report.xdef.json`, is of git's tree: rewording or joining commits leaves it standing, a changed file begins another. Each step is recorded as it ends, so a run broken off is taken up with `--steps`.
 
-```sh
-meng-system local --steps lint,tests,stack,budgets   # what a matrix asks, about the time of a full run here
-meng-system local                                    # also the release and LLVM rows, features, templates, the agent, wine
-```
-
 ## govern
 
 A command held within a share of the machine (AGENTS.md §5): at most `--jobs` compilers, assemblers and linkers of all its descendants run at once, whatever the command plans (mcpp builds workspace groups and host tools side by side, each with its own job count); while available memory is under `--memory-floor` (10%) of the total, fewer. The newest beyond the limit are paused and continued as the oldest finish; test programs and the build tools are never paused, since a test may measure time. Interrupting or terminating it continues what is paused and passes the request to the whole command.

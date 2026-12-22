@@ -173,6 +173,9 @@ addToLibrary({
       gl.bindVertexArray(G.vao);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       gl.pixelStorei(gl.PACK_ALIGNMENT, 1);
+      // The vertex stage's end turns the picture over (above), and with it the way round of every triangle: what goes
+      // round counter-clockwise in rhi's clip space is a front here as on every other backend.
+      gl.frontFace(gl.CW);
       if (canvas.addEventListener) {
         canvas.addEventListener('webglcontextlost', function (e) { G.lost = 'the WebGL2 context was lost'; if (e.preventDefault) e.preventDefault(); });
       }

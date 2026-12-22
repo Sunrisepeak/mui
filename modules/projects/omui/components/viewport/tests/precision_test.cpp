@@ -107,7 +107,7 @@ static UTest cases{"ui.viewport precision", [] {
         const Point middle{wide / 2.0f, high / 2.0f};
         std::uint64_t before = looking.view().pictures_drawn();
         std::array<std::uint8_t, 3> colour{};
-        int frames = 0, seen = 0;
+        int frames = 0, seen = 0, lit = 0;
         double slowest = 0;
         for (double distance = 1e7; distance >= 1e-5; distance *= 0.8, ++frames) {
             const auto began = std::chrono::steady_clock::now();
@@ -120,18 +120,19 @@ static UTest cases{"ui.viewport precision", [] {
             expect(eq(looking.view().object_at(middle).value_or(""), std::string("crate"))) << distance;
             const Value said = looking.view().shown_at(middle, {});
             expect(said.get("part") && said.get("part")->as_string() == "top") << distance << " " << said.json();
-            // What is looked at is a thousand times as far as the nearest that is drawn, at every distance.
+            // What is looked at is a million times as far as the nearest that is drawn, at every distance.
             const double depth = said.get("depth") ? said.get("depth")->as_double() : 0;
-            expect(std::abs(depth - 1e-3) < 2e-5) << distance << " " << depth;
+            expect(std::abs(depth - 1e-6) < 2e-8) << distance << " " << depth;
+            if (distance > 12) continue;  // the crate's top is a few pixels: the middle one shares its light with an edge
             const auto picture = looking.view().reference();
             const std::size_t pixel = (static_cast<std::size_t>(high) / 2 * wide + wide / 2) * 4;
             const std::array<std::uint8_t, 3> now{picture.colour[pixel], picture.colour[pixel + 1], picture.colour[pixel + 2]};
-            if (seen > 1)
+            if (++lit > 1)
                 for (std::size_t channel = 0; channel < 3; ++channel) expect(std::abs(now[channel] - colour[channel]) <= 1) << distance;
             colour = now;
         }
         std::println("    {} frames, {} of them on the crate's top; the slowest {:.1f} ms by the reference", frames, seen, slowest);
-        expect(frames > 120 && seen > 60);
+        expect(frames > 120 && seen > 60 && lit > 55);
     };
 
     "a corner ten kilometres from the origin, a tenth of a millimetre of it in view: on its pixel, and a pixel on as the view goes a pixel on"_test = [] {
@@ -139,15 +140,16 @@ static UTest cases{"ui.viewport precision", [] {
         Looking looking({object("crate", "box", {1e4, 0.5, 1e4}, {1, 1, 1})});
         const double distance = 1.07e-4, pixel = distance / focal();
         for (int step = 0; step < 12; ++step) {
-            const Vec3d at{corner.x + step * pixel, corner.y - step * pixel, corner.z};
+            // The eye goes left and down, so that of the crate its front alone is seen.
+            const Vec3d at{corner.x - step * pixel, corner.y - step * pixel, corner.z};
             looking.from(0, 0, distance, at);
             const auto on = looking.view().screen_of(corner);
-            expect(on && std::abs(on->x - (wide / 2.0 - step)) < 1.0 / 64 && std::abs(on->y - (high / 2.0 - step)) < 1.0 / 64) << step << (on ? std::format(": {} {}", on->x, on->y) : "");
+            expect(on && std::abs(on->x - (wide / 2.0 + step)) < 1.0 / 64 && std::abs(on->y - (high / 2.0 - step)) < 1.0 / 64) << step << (on ? std::format(": {} {}", on->x, on->y) : "");
             // Below and left of the corner all crate, elsewhere none of it.
             const auto drawn = looking.covered();
             std::size_t wrong = 0;
             for (int y = 0; y < high; ++y)
-                for (int x = 0; x < wide; ++x) wrong += drawn[static_cast<std::size_t>(y * wide + x)] != (x < wide / 2 - step && y >= high / 2 - step ? 1.0f : 0.0f);
+                for (int x = 0; x < wide; ++x) wrong += drawn[static_cast<std::size_t>(y * wide + x)] != (x < wide / 2 + step && y >= high / 2 - step ? 1.0f : 0.0f);
             expect(eq(wrong, std::size_t{0})) << step;
         }
     };

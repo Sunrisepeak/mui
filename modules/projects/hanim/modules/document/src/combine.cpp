@@ -11,7 +11,6 @@ module hanim.document;
 
 import std;
 import mlibs.geom;
-import mlibs.geom.outline;
 import nlohmann.json;
 
 namespace hanim::document {
@@ -33,49 +32,18 @@ struct Outline {
 
 Vec2 mixed(Vec2 from, Vec2 to, double part) noexcept { return {from.x + (to.x - from.x) * part, from.y + (to.y - from.y) * part}; }
 
-// A path (closed contours of lines, quadratics and cubics) as cubics; a contour of no area to see (a sliver where two
-// outlines only touch) is left out.
-void cubics_of(const geom::PathData& path, Outline& out) {
+// A region's edges as cubics: lines, and the curves it was made of (no arcs: what is combined here has none).
+void cubics_of(const geom::Region& region, Outline& out) {
     out.clear();
-    Vec2 start{}, current{};
-    std::size_t point = 0, begun = 0;
-    const auto take = [&] {
-        const geom::Point& next = path.points[point++];
-        return Vec2{next.x, next.y};
-    };
-    const auto line = [&](Vec2 to) {
-        if (to != current) out.cubics.push_back({current, mixed(current, to, 1.0 / 3), mixed(current, to, 2.0 / 3), to});
-        current = to;
-    };
-    const auto close = [&] {
-        line(start);
-        double twice = 0;  // the area of the control polygon, twice
-        const auto cross = [](Vec2 a, Vec2 b) { return a.x * b.y - a.y * b.x; };
-        for (std::size_t index = begun; index < out.cubics.size(); ++index) {
-            const ShapeCubic& cubic = out.cubics[index];
-            twice += cross(cubic.start, cubic.control1) + cross(cubic.control1, cubic.control2) + cross(cubic.control2, cubic.end);
-        }
-        if (std::abs(twice) < 2e-3) out.cubics.resize(begun);
-        else if (out.cubics.size() > begun) out.contours.push_back({0, out.contours.size(), begun, out.cubics.size() - begun, true});
-        begun = out.cubics.size();
-    };
-    for (const geom::PathVerb verb : path.verbs) {
-        switch (verb) {
-            case geom::PathVerb::move: start = current = take(); break;
-            case geom::PathVerb::line: line(take()); break;
-            case geom::PathVerb::quad: {
-                const Vec2 control = take(), end = take();
-                out.cubics.push_back({current, mixed(current, control, 2.0 / 3), mixed(end, control, 2.0 / 3), end});
-                current = end;
-                break;
-            }
-            case geom::PathVerb::cubic: {
-                const Vec2 first = take(), second = take(), end = take();
-                out.cubics.push_back({current, first, second, end});
-                current = end;
-                break;
-            }
-            case geom::PathVerb::close: close(); break;
+    const auto at = [](geom::Vec2d place) { return Vec2{place.x, place.y}; };
+    for (const geom::Contour& contour : region.contours) {
+        out.contours.push_back({0, out.contours.size(), out.cubics.size(), contour.edges.size(), true});
+        Vec2 from = at(contour.from);
+        for (const geom::Edge& edge : contour.edges) {
+            const Vec2 to = at(edge.to);
+            if (edge.kind == geom::Edge::Kind::cubic) out.cubics.push_back({from, at(edge.first), at(edge.second), to});
+            else out.cubics.push_back({from, mixed(from, to, 1.0 / 3), mixed(from, to, 2.0 / 3), to});
+            from = to;
         }
     }
 }
@@ -116,9 +84,10 @@ struct Combination {
     std::string id;
     Vec2 origin{};
     std::vector<std::vector<std::size_t>> of;  // for each name of `of`, its objects
-    // The operands' outlines in this object's space, an object each, as now and as what is kept was found from them.
-    std::vector<geom::PathData> now, kept;
-    double fineness = 0;  // the tolerance the kept outline was found within (0: none yet)
+    // The operands' outlines in this object's space, an object each, as now and as what is kept was found from them; what
+    // each fills, and each name's objects together.
+    std::vector<geom::Region> now, kept, filled, together;
+    bool found = false;
     Outline outline;
 };
 
@@ -160,8 +129,8 @@ std::expected<Snapshot, std::string> captured(ObjectRegistry& registry, const Sn
 // Finds what a combination and a morph of it show: the stage's playback read at the moments asked for.
 class Finder {
 public:
-    Finder(Held& combining, Engine& engine, PlaybackRef playback, const Stage& stage, const Stage::Seek& seek, std::optional<double>& at, double pixels)
-        : combining_(combining), engine_(engine), playback_(playback), stage_(stage), seek_(seek), at_(at), pixels_(pixels) {}
+    Finder(Held& combining, Engine& engine, PlaybackRef playback, const Stage& stage, const Stage::Seek& seek, std::optional<double>& at)
+        : combining_(combining), engine_(engine), playback_(playback), stage_(stage), seek_(seek), at_(at) {}
 
     // The object's frame at `time` of the program, its outline replaced where its segment says.
     std::expected<EngineFrame, std::string> frame(std::size_t object, double time) {
@@ -169,8 +138,6 @@ public:
         auto frame = read(object, moment);
         if (!frame || combining_.segments[frame->segment_index].own() || frame->geometry.parts.empty()) return frame;
         const Segment& segment = combining_.segments[frame->segment_index];
-        const Transform2D local = frame->geometry.parts.front().local;
-        const double scale = std::max(std::abs(local.sx), std::abs(local.sy));
         const double progress = frame->geometry.progress;
         const Outline* outline = nullptr;
         if (segment.morph && natural(moment) >= segment.morph->start) {
@@ -183,7 +150,7 @@ public:
         } else {
             const Source& source = segment.morph ? segment.morph->before : segment.source;
             if (source.is == Source::Is::own) return frame;
-            auto found = of(source, time, scale);
+            auto found = of(source, time);
             if (!found) return std::unexpected(found.error());
             outline = *found;
         }
@@ -194,8 +161,8 @@ public:
     }
 
     // The outline a source other than the engine's is at `time`.
-    std::expected<const Outline*, std::string> of(const Source& source, double time, double scale) {
-        if (source.is == Source::Is::live) return combined(source.combination, time, scale);
+    std::expected<const Outline*, std::string> of(const Source& source, double time) {
+        if (source.is == Source::Is::live) return combined(source.combination, time);
         if (auto ready = prepare(*source.from); !ready) return std::unexpected(ready.error());
         return &source.from->leaves;
     }
@@ -206,7 +173,6 @@ public:
         if (morph.ready) return {};
         const PreparedSegment& planned = combining_.plan.segments()[morph.segment];
         const double start = planned.start.count(), end = start + planned.options.duration.count();
-        const auto scale_of = [](const Transform2D& local) { return std::max(std::abs(local.sx), std::abs(local.sy)); };
         const FrameRequirements needs = planned.animation.requirements();
         std::vector<FramePart> parts(needs.parts), shaped;
         std::vector<ShapeCubic> cubics(needs.cubics);
@@ -214,7 +180,7 @@ public:
         auto source = planned.animation.sample(0, {parts, cubics, values});
         if (!source) return std::unexpected(source.error().text());
         if (morph.before.is != Source::Is::own) {
-            const auto outline = of(morph.before, start, scale_of(source->parts.front().local));
+            const auto outline = of(morph.before, start);
             if (!outline) return std::unexpected(outline.error());
             shaped.assign(source->parts.begin(), source->parts.end());
             shaped.front().info.first_contour = 0, shaped.front().info.contour_count = (*outline)->contours.size(), shaped.front().info.base = {};
@@ -225,7 +191,7 @@ public:
         }
         Snapshot target = planned.animation.to();
         if (morph.target != none) {
-            const auto outline = combined(morph.target, end, scale_of(target.parts().front().local));
+            const auto outline = combined(morph.target, end);
             if (!outline) return std::unexpected(outline.error());
             morph.leaves = **outline;
             auto made = captured(combining_.registry, target, morph.leaves);
@@ -243,45 +209,39 @@ public:
         return {};
     }
 
-    // A combination's outline at `time`, in its object's space: found again only when an operand's outline there, or how
-    // finely it is seen, has changed.
-    std::expected<const Outline*, std::string> combined(std::size_t object, double time, double scale) {
+    // A combination's outline at `time`, in its object's space: found again only when an operand's outline there has changed.
+    // It is found on the outlines' own curves, so it is the same however near it is seen.
+    std::expected<const Outline*, std::string> combined(std::size_t object, double time) {
         Combination& combination = *combining_.combinations[object];
-        const bool pinned = combining_.pinned[object];
-        // Within 0.1 pixel where it is seen: told apart to half that, in steps of two, so that a zoom that goes on
-        // does not find it again at every frame.
         const geom::Affine view = stage_.view(stage_.turned_back(time));
-        const double seen = std::max(1e-6, pixels_ * scale * (pinned ? 1.0 : static_cast<double>(view.max_scale())));
-        const double fineness = std::ldexp(1.0, std::clamp(std::ilogb(0.05 / seen), -10, -2));
         std::size_t slot = 0;
         for (const auto& operand : combination.of)
             for (const std::size_t one : operand)
                 if (auto gathered = gather(one, time, object, view, combination.now[slot++]); !gathered) return std::unexpected(gathered.error());
-        const auto same = [](const geom::PathData& a, const geom::PathData& b) { return a.verbs == b.verbs && a.points == b.points; };
-        if (combination.fineness == fineness && std::ranges::equal(combination.now, combination.kept, same)) return &combination.outline;
+        if (combination.found && combination.now == combination.kept) return &combination.outline;
 
-        const geom::OutlineOptions options{.tolerance = static_cast<float>(fineness), .grid = std::min(1.0 / 4096, fineness / 64)};
-        geom::PathData whole, part;
+        const auto refused = [&](const std::string& why) { return std::unexpected(std::format("`{}`: {}", combination.id, why)); };
         slot = 0;
         for (std::size_t name = 0; name < combination.of.size(); ++name) {
+            const std::size_t first = slot;
+            bool changed = false;
+            for (std::size_t one = 0; one < combination.of[name].size(); ++one, ++slot) {
+                if (combination.found && combination.now[slot] == combination.kept[slot]) continue;
+                auto filled = geom::region_of(combination.now[slot], geom::FillRule::nonzero);
+                if (!filled) return refused(filled.error());
+                combination.filled[slot] = std::move(*filled), changed = true;
+            }
+            if (!changed) continue;
             // An operand of many objects (a split text's letters) is all of them together.
-            geom::PathData together = combination.now[slot++];
-            for (std::size_t one = 1; one < combination.of[name].size(); ++one) {
-                auto joined = geom::combine_curves(together.view(), combination.now[slot++].view(), geom::Combine::unite, geom::FillRule::nonzero, options);
-                if (!joined) return std::unexpected(std::format("`{}`: {}", combination.id, joined.error()));
-                together = std::move(joined->path);
-            }
-            if (name == 0) {
-                whole = std::move(together);
-                continue;
-            }
-            auto made = geom::combine_curves(whole.view(), together.view(), combination.how, geom::FillRule::nonzero, options);
-            if (!made) return std::unexpected(std::format("`{}`: {}", combination.id, made.error()));
-            whole = std::move(made->path);
+            auto together = geom::combine(std::span(combination.filled).subspan(first, slot - first), geom::Combine::unite);
+            if (!together) return refused(together.error());
+            combination.together[name] = std::move(*together);
         }
-        cubics_of(whole, combination.outline);
+        const auto whole = geom::combine(combination.together, combination.how);
+        if (!whole) return refused(whole.error());
+        cubics_of(*whole, combination.outline);
         combination.kept.swap(combination.now);
-        combination.fineness = fineness;
+        combination.found = true;
         ++combining_.combined;
         return &combination.outline;
     }
@@ -306,12 +266,12 @@ public:
     }
 
 private:
-    // Where an operand is at `time`, as a path in the space of the combination `into`. None of it before it is on the
-    // stage.
-    std::expected<void, std::string> gather(std::size_t object, double time, std::size_t into, const geom::Affine& view, geom::PathData& out) {
-        out.verbs.clear(), out.points.clear();
+    // Where an operand is at `time`, as it is drawn, in the space of the combination `into`. None of it before it is on
+    // the stage. What was there is written over: an outline as many contours as before takes no memory.
+    std::expected<void, std::string> gather(std::size_t object, double time, std::size_t into, const geom::Affine& view, geom::Region& out) {
+        std::size_t count = 0;
         const double moment = stage_.moment_of(object, time);
-        if (!stage_.cast.track_of[object] || !stage_.cast.on_stage(object, seconds(moment))) return {};
+        if (!stage_.cast.track_of[object] || !stage_.cast.on_stage(object, seconds(moment))) return out.contours.clear(), std::expected<void, std::string>{};
         const bool pinned = combining_.pinned[into];
         const Vec2 origin = combining_.combinations[into]->origin;
         auto found = frame(object, time);
@@ -343,22 +303,27 @@ private:
                     const auto [across, down] = through->apply(x, y);
                     x = across, y = down;
                 }
-                return geom::Point{static_cast<float>(x - origin.x), static_cast<float>(y - origin.y)};
+                return geom::Vec2d{x - origin.x, y - origin.y};
             };
             const MorphPartInfo& info = geometry.parts[part].info;
             for (std::size_t index = info.first_contour; index < info.first_contour + info.contour_count; ++index) {
                 const MorphContourInfo& contour = geometry.contours[index];
                 const auto cubics = geometry.cubics.subspan(contour.first_cubic, contour.cubic_count);
                 if (cubics.empty()) continue;
-                out.verbs.push_back(geom::PathVerb::move);
-                out.points.push_back(placed(cubics.front().start));
+                if (count == out.contours.size()) out.contours.emplace_back();
+                geom::Contour& drawn = out.contours[count];
+                drawn.from = placed(cubics.front().start), drawn.edges.clear();
+                auto from = drawn.from;
                 for (const ShapeCubic& cubic : cubics) {
-                    out.verbs.push_back(geom::PathVerb::cubic);
-                    out.points.push_back(placed(cubic.control1)), out.points.push_back(placed(cubic.control2)), out.points.push_back(placed(cubic.end));
+                    const geom::Edge edge{.kind = geom::Edge::Kind::cubic, .to = placed(cubic.end), .first = placed(cubic.control1), .second = placed(cubic.control2)};
+                    if (edge.to == from && edge.first == from && edge.second == from) continue;  // of no length
+                    drawn.edges.push_back(edge), from = edge.to;
                 }
-                out.verbs.push_back(geom::PathVerb::close);
+                if (!(from == drawn.from)) drawn.edges.push_back({.kind = geom::Edge::Kind::line, .to = drawn.from});
+                count += !drawn.edges.empty();
             }
         }
+        out.contours.resize(count);
         return {};
     }
 
@@ -391,7 +356,6 @@ private:
     const Stage& stage_;
     const Stage::Seek& seek_;
     std::optional<double>& at_;
-    double pixels_;
 };
 
 // The document's morphs, by each step's pointer: a segment's is found by its labels.
@@ -410,8 +374,8 @@ class StageOutlines final : public Combining {
 public:
     Held held;
     std::expected<EngineFrame, std::string> frame(const Stage& stage, Engine& engine, PlaybackRef playback, std::size_t object, double time, const Stage::Seek& seek,
-                                                  std::optional<double>& at, double pixels) override {
-        Finder finder{held, engine, playback, stage, seek, at, pixels};
+                                                  std::optional<double>& at) override {
+        Finder finder{held, engine, playback, stage, seek, at};
         return finder.frame(object, time);
     }
     std::size_t combined() const noexcept override { return held.combined; }
@@ -430,10 +394,11 @@ std::expected<std::shared_ptr<Combining>, Problems> made(const CombineContext& c
         const ShapeSpec& shape = objects[index].shape;
         combining->pinned.push_back(objects[index].pinned);
         if (shape.kind != ShapeKind::combine) continue;
-        Combination combination{.how = shape.how, .id = objects[index].id, .origin = shape.origin, .of = {}, .now = {}, .kept = {}, .outline = {}};
+        Combination combination{.how = shape.how, .id = objects[index].id, .origin = shape.origin, .of = {}, .now = {}, .kept = {}, .filled = {}, .together = {}, .outline = {}};
         std::size_t count = 0;
         for (const auto& name : shape.of) count += combination.of.emplace_back(objects_of(objects, name)).size();
-        combination.now.resize(count), combination.kept.resize(count);
+        combination.now.resize(count, {{}, {"outline"}}), combination.kept = combination.now, combination.filled.resize(count);
+        combination.together.resize(shape.of.size());
         combining->combinations[index] = std::move(combination);
     }
     const auto into = morphs_of(document);
@@ -480,7 +445,7 @@ std::expected<std::shared_ptr<Combining>, Problems> made(const CombineContext& c
     if (!registry) return std::unexpected(Problems{{"/program", std::string(describe(registry.error()).text)}});
     combining->registry = std::move(*registry);
     std::optional<double> at;
-    Finder finder{*combining, engine, playback, stage, seek, at, 1.0};
+    Finder finder{*combining, engine, playback, stage, seek, at};
     for (const auto& morph : morphs)
         if (auto ready = finder.prepare(*morph); !ready)
             return std::unexpected(Problems{{plan.nodes()[plan.segments()[morph->segment].node].label,

@@ -208,23 +208,23 @@ static UTest cases{"mlibs.geom region", [] {
 
     "a path is a region, and the region a path again"_test = [] {
         geom::PathData path = *geom::parse_path_data("M0 0 H10 V5 H0 Z M2 1 V4 H8 V1 Z");
-        const Region drawn = geom::region_of(path.view());
+        const Region drawn = geom::region_of(path.view()).value();
         expect(geom::check(drawn).has_value());
         expect(eq(drawn.contours.size(), std::size_t{2}) && eq(drawn.parts.size(), std::size_t{8}) && drawn.parts[0] == "edge-1" && drawn.parts[7] == "edge-8");
         expect(close_to(geom::area(drawn), 50 - 18));
-        const Region again = geom::region_of(geom::path_of(drawn).view());
+        const Region again = geom::region_of(geom::path_of(drawn).view()).value();
         expect(again == drawn) << "lines come back as they were";
         // Two the same way round: under nonzero the inner one adds nothing, under even-odd it is a hole.
         const geom::PathData both = *geom::parse_path_data("M0 0 H10 V5 H0 Z M2 1 H8 V4 H2 Z");
-        expect(close_to(geom::area(geom::region_of(both.view())), 50) && close_to(geom::area(geom::region_of(both.view(), geom::FillRule::even_odd)), 32));
-        expect(eq(geom::region_of(both.view()).parts.size(), std::size_t{4}));
+        expect(close_to(geom::area(*geom::region_of(both.view())), 50) && close_to(geom::area(*geom::region_of(both.view(), geom::FillRule::even_odd)), 32));
+        expect(eq(geom::region_of(both.view())->parts.size(), std::size_t{4}));
         // Curves keep their kind; a circle comes back as its four cubics, within a path's floats of it.
         const geom::PathData curves = *geom::parse_path_data("M0 0 Q1 2 2 0 C2 -1 0 -1 0 0");
-        const Region bent = geom::region_of(curves.view());
+        const Region bent = geom::region_of(curves.view()).value();
         expect(eq(bent.contours[0].edges.size(), std::size_t{2}) && bent.contours[0].edges[0].kind == Edge::Kind::quadratic && bent.contours[0].edges[1].kind == Edge::Kind::cubic);
-        const Region round = geom::region_of(geom::path_of(geom::disc({3, 4}, 2)).view());
+        const Region round = geom::region_of(geom::path_of(geom::disc({3, 4}, 2)).view()).value();
         expect(eq(round.contours[0].edges.size(), std::size_t{4}) && close_to(geom::area(round), 4 * pi, 3e-4)) << geom::area(round);
-        expect(geom::region_of(geom::PathView{}).contours.empty());
+        expect(geom::region_of(geom::PathView{})->contours.empty());
     };
 
     "edges as curves: places, ways, pieces and the shortest way between two"_test = [] {

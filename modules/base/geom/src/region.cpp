@@ -57,6 +57,7 @@ struct Bent {
     std::array<Vec2d, 4> at{};
     std::size_t          count = 2;
     [[nodiscard]] Vec2d place(double t) const noexcept {
+        if (count == 1) return at[0];
         std::array<Vec2d, 4> work = at;
         for (std::size_t level = count - 1; level > 0; --level)
             for (std::size_t index = 0; index < level; ++index) work[index] = mixed(work[index], work[index + 1], t);
@@ -90,8 +91,24 @@ Bent bent_of(Vec2d from, const Edge& edge) noexcept {
     return {{from, edge.to}, 2};
 }
 
-// The parameter of a Bézier nearest a place: the best of even samples, narrowed by thirds, then Newton's method on where
-// the way to the place is square to the curve. A fixed number of steps, so the same everywhere.
+// Where a function that is below 0 at `low` and above at `high` is 0: Newton's steps from `t` while they stay between, a
+// half of what is left where one does not; until a step moves nothing. `at(t)`: the value and its slope.
+template <typename At>
+double root_of(const At& at, double low, double high, double t) noexcept {
+    for (int step = 0; step < 100; ++step) {
+        const auto [value, slope] = at(t);
+        if (value == 0) return t;
+        (value < 0 ? low : high) = t;
+        double next = slope > 0 ? t - value / slope : low;
+        if (!(next > low && next < high)) next = (low + high) / 2;
+        if (next == t || !(next > low && next < high)) return t;
+        t = next;
+    }
+    return t;
+}
+
+// The parameter of a Bézier nearest a place: the best of even samples, then where the way to the place is square to the
+// curve, between the samples beside it.
 double nearest_on(const Bent& curve, Vec2d place) noexcept {
     const auto far = [&](double t) {
         const Vec2d off = curve.place(t) - place;
@@ -99,24 +116,20 @@ double nearest_on(const Bent& curve, Vec2d place) noexcept {
     };
     constexpr int samples = 32;
     int best = 0;
+    double least = far(0);
     for (int sample = 1; sample <= samples; ++sample)
-        if (far(static_cast<double>(sample) / samples) < far(static_cast<double>(best) / samples)) best = sample;
-    double low = std::max(0, best - 1) / static_cast<double>(samples), high = std::min(samples, best + 1) / static_cast<double>(samples);
-    for (int step = 0; step < 48; ++step) {
-        const double third = (high - low) / 3;
-        if (far(low + third) <= far(high - third)) high -= third;
-        else low += third;
-    }
-    double t = (low + high) / 2;
+        if (const double here = far(static_cast<double>(sample) / samples); here < least) best = sample, least = here;
     const Bent first = curve.derivative(), second = first.derivative();
-    for (int step = 0; step < 4; ++step) {
+    const auto square = [&](double t) {
         const Vec2d off = curve.place(t) - place, way = first.place(t);
-        const double slope = dot(way, way) + (second.count ? dot(off, second.place(t)) : 0);
-        if (!(slope > 0)) break;
-        const double next = std::clamp(t - dot(off, way) / slope, 0.0, 1.0);
-        if (far(next) > far(t)) break;
-        t = next;
-    }
+        return std::pair{dot(off, way), dot(way, way) + dot(off, second.place(t))};
+    };
+    const double at = static_cast<double>(best) / samples;
+    double t = at;
+    // Towards the side where it comes nearer still; at an end that way there is none.
+    if (const double along = square(at).first; along > 0 && best > 0) t = root_of(square, static_cast<double>(best - 1) / samples, at, at);
+    else if (along < 0 && best < samples) t = root_of(square, at, static_cast<double>(best + 1) / samples, at);
+    if (far(t) > least) t = at;
     for (const double end : {0.0, 1.0})
         if (far(end) < far(t)) t = end;
     return t;
@@ -140,6 +153,9 @@ int edges::right_of(Vec2d from, const Edge& edge, Vec2d place) noexcept {
     }
     case Edge::Kind::arc: {
         // Cut at its top and its foot: each piece rises or falls, on one side of the middle.
+        const double reach = apart(from, edge.first);
+        if (place.x > edge.first.x + reach) return 0;
+        if (place.x < edge.first.x - reach) return step(from.y, edge.to.y, place.y);
         const Round arc = round_of(from, edge);
         std::array<std::pair<double, double>, 4> cuts{{{0, from.y}}};  // where (by `t`) and how high
         std::size_t count = 1;
@@ -163,7 +179,12 @@ int edges::right_of(Vec2d from, const Edge& edge, Vec2d place) noexcept {
     case Edge::Kind::quadratic:
     case Edge::Kind::cubic: break;
     }
-    const Bent curve = bent_of(from, edge), slope = curve.derivative();
+    const Bent curve = bent_of(from, edge);
+    // Every point of it to the right, or none: its ends tell.
+    const auto beside = [&](const auto& way) { return std::all_of(curve.at.begin(), curve.at.begin() + static_cast<std::ptrdiff_t>(curve.count), way); };
+    if (beside([&](Vec2d at) { return at.x > place.x; })) return step(from.y, edge.to.y, place.y);
+    if (beside([&](Vec2d at) { return at.x <= place.x; })) return 0;
+    const Bent slope = curve.derivative();
     // Cut where its height turns: the roots of the derivative's height, of the first or second degree.
     std::array<double, 4> cuts{0, 0, 0, 0};
     std::size_t count = 1;
@@ -187,16 +208,13 @@ int edges::right_of(Vec2d from, const Edge& edge, Vec2d place) noexcept {
     cuts[count++] = 1;
     int out = 0;
     for (std::size_t piece = 0; piece + 1 < count; ++piece) {
-        double low = cuts[piece], high = cuts[piece + 1];
-        const double begin = curve.place(low).y, end = curve.place(high).y;
+        const double low = cuts[piece], high = cuts[piece + 1];
+        const double begin = piece == 0 ? from.y : curve.place(low).y, end = piece + 2 == count ? edge.to.y : curve.place(high).y;
         const int counted = step(begin, end, place.y);
         if (!counted) continue;
-        for (int round = 0; round < 80; ++round) {
-            const double middle = (low + high) / 2;
-            if ((curve.place(middle).y < place.y) == (begin < end)) low = middle;
-            else high = middle;
-        }
-        if (curve.place((low + high) / 2).x > place.x) out += counted;
+        const double way = begin < end ? 1 : -1;
+        const double t = root_of([&](double at) { return std::pair{(curve.place(at).y - place.y) * way, slope.place(at).y * way}; }, low, high, (low + high) / 2);
+        if (curve.place(t).x > place.x) out += counted;
     }
     return out;
 }
@@ -405,20 +423,86 @@ std::vector<int> depths(const Region& region) {
 
 }  // namespace edges
 
+namespace {
+
+// A few points an edge lies among: a line's ends, a curve's control points, an arc's ends and where the ways it sets out
+// and arrives cross (one of less than half a turn; of more, the corners round its circle).
+struct Hull {
+    std::array<Vec2d, 4> at{};
+    std::size_t          count = 0;
+    [[nodiscard]] std::span<const Vec2d> points() const noexcept { return {at.data(), count}; }
+};
+Hull hull_of(Vec2d from, const Edge& edge) noexcept {
+    if (edge.kind != Edge::Kind::arc) {
+        const Bent bent = bent_of(from, edge);
+        return {bent.at, bent.count};
+    }
+    const Vec2d middle = edge.first, one = from - middle, other = edge.to - middle;
+    const double turned = edge.clockwise ? cross(other, one) : cross(one, other), square = dot(one, one);
+    if (turned > 0 && dot(one, other) > -0.9 * square) return {{from, middle + (one + other) * (square / (square + dot(one, other))), edge.to}, 3};
+    const double reach = std::sqrt(square) * (1 + 1e-12);
+    return {{middle + Vec2d{-reach, -reach}, middle + Vec2d{reach, -reach}, middle + Vec2d{reach, reach}, middle + Vec2d{-reach, reach}}, 4};
+}
+// Whether a straight line parts the two by more than `within`: one along either's chord, or across the axes.
+bool parted(const Hull& one, const Hull& other, double within) noexcept {
+    const auto by = [&](Vec2d normal, double long_) {
+        double low = std::numeric_limits<double>::infinity(), high = -low, other_low = low, other_high = -low;
+        for (const Vec2d at : one.points()) low = std::min(low, dot(at, normal)), high = std::max(high, dot(at, normal));
+        for (const Vec2d at : other.points()) other_low = std::min(other_low, dot(at, normal)), other_high = std::max(other_high, dot(at, normal));
+        return std::max(other_low - high, low - other_high) > within * long_;
+    };
+    if (by({1, 0}, 1) || by({0, 1}, 1)) return true;
+    for (const Hull* hull : {&one, &other}) {
+        const Vec2d chord = hull->at[hull->count - 1] - hull->at[0];
+        if (const double long_ = norm(chord); long_ > 0 && by({-chord.y, chord.x}, long_)) return true;
+    }
+    return false;
+}
+// Two that share the place, each at an end of its own: whether a line through it has the rest of the one on one side and
+// the rest of the other on the other, so that they share nothing else.
+bool part_at(Vec2d place, const Hull& one, const Hull& other) noexcept {
+    const auto away = [&](const Hull& hull) {
+        const bool first = hull.at[0] == place;
+        for (std::size_t step = 0; step < hull.count; ++step)
+            if (const Vec2d way = hull.at[first ? step : hull.count - 1 - step] - place; norm(way) > 0) return way * (1 / norm(way));
+        return Vec2d{};
+    };
+    if (!(one.at[0] == place || one.at[one.count - 1] == place) || !(other.at[0] == place || other.at[other.count - 1] == place)) return false;
+    const Vec2d normal = away(one) - away(other);
+    const auto beyond = [&](const Hull& hull, double side) { return std::ranges::all_of(hull.points(), [&](Vec2d at) { return at == place || dot(at - place, normal) * side > 0; }); };
+    return beyond(one, 1) && beyond(other, -1);
+}
+
+}  // namespace
+
 std::vector<Meeting> meetings(Vec2d from_one, const Edge& one, Vec2d from_other, const Edge& other, double within) {
     std::vector<Meeting> out;
+    edges::meetings(from_one, one, from_other, other, within, out);
+    return out;
+}
+
+void edges::meetings(Vec2d from_one, const Edge& one, Vec2d from_other, const Edge& other, double within, std::vector<Meeting>& out) {
+    out.clear();
+    const Hull hull = hull_of(from_one, one), other_hull = hull_of(from_other, other);
+    if (parted(hull, other_hull, within)) return;
     const auto add = [&](double first, double second, Vec2d at) {
         if (std::ranges::none_of(out, [&](const Meeting& kept) { return apart(kept.at, at) <= within; })) out.push_back({first, second, at});
     };
-    // An end of one on the other: where they touch there, and where what they share ends.
+    // An end of one on the other: where they touch there, and where what they share ends. (An end both have is one at once.)
+    const auto beside = [&](Vec2d place, const Hull& of) { return !parted({{place}, 1}, of, within); };
     for (const double t : {0.0, 1.0}) {
-        const Vec2d place = point_at(from_one, one, t);
-        if (const auto [u, far] = edges::nearest(from_other, other, place); far <= within) add(t, u, place);
+        const Vec2d place = t == 0 ? from_one : one.to;
+        if (place == from_other) add(t, 0, place);
+        else if (place == other.to) add(t, 1, place);
+        else if (!beside(place, other_hull)) continue;
+        else if (const auto [u, far] = edges::nearest(from_other, other, place); far <= within) add(t, u, place);
     }
     for (const double u : {0.0, 1.0}) {
-        const Vec2d place = point_at(from_other, other, u);
+        const Vec2d place = u == 0 ? from_other : other.to;
+        if (place == from_one || place == one.to || !beside(place, hull)) continue;
         if (const auto [t, far] = edges::nearest(from_one, one, place); far <= within) add(t, u, place);
     }
+    if (out.size() == 1 && part_at(out.front().at, hull, other_hull)) return;
     // A place on the line or the circle of both: on each edge's stretch of it?
     const auto both = [&](Vec2d place) {
         const auto [t, first] = edges::nearest(from_one, one, place);
@@ -478,16 +562,21 @@ std::vector<Meeting> meetings(Vec2d from_one, const Edge& one, Vec2d from_other,
         };
         // What two share along a stretch is marked by its ends already.
         const bool shared = out.size() >= 2 && edges::nearest(from_other, other, point_at(from_one, one, (out[0].one + out[1].one) / 2)).second <= within;
-        if (same(false) || same(true) || shared) return out;
+        if (same(false) || same(true) || shared) return;
         struct Piece {
             Vec2d  from;
             Edge   edge;
             double begin, end;
         };
         int looks = 0;
+        const std::size_t ends = out.size();  // those found above
         const auto look = [&](this const auto& self, const Piece& a, const Piece& b, int depth) -> void {
+            const Hull mine_among = hull_of(a.from, a.edge), theirs_among = hull_of(b.from, b.edge);
+            if (++looks > 20000 || parted(mine_among, theirs_among, within)) return;
+            for (std::size_t end = 0; end < ends; ++end)
+                if (part_at(out[end].at, mine_among, theirs_among)) return;
             const edges::Extent mine = edges::extent_of(a.from, a.edge), theirs = edges::extent_of(b.from, b.edge);
-            if (!mine.near(theirs, within) || ++looks > 20000) return;
+            if (!mine.near(theirs, within)) return;
             const double wide = std::max(mine.high.x - mine.low.x, mine.high.y - mine.low.y), other_wide = std::max(theirs.high.x - theirs.low.x, theirs.high.y - theirs.low.y);
             const double small = std::max(16 * within, 1e-3 * (apart(first.at[0], first.at[1]) + apart(second.at[0], second.at[1])));
             if (depth < 24 && (wide > small || other_wide > small)) {
@@ -504,6 +593,7 @@ std::vector<Meeting> meetings(Vec2d from_one, const Edge& one, Vec2d from_other,
             }
             double t = (a.begin + a.end) / 2, u = (b.begin + b.end) / 2;
             for (int round = 0; round < 32; ++round) {
+                const double before = t, other_before = u;
                 const Vec2d off = point_at(from_one, one, t) - point_at(from_other, other, u);
                 const Vec2d way = direction_at(from_one, one, t), other_way = direction_at(from_other, other, u);
                 const double sine = cross(way, other_way);
@@ -514,13 +604,13 @@ std::vector<Meeting> meetings(Vec2d from_one, const Edge& one, Vec2d from_other,
                     u = edges::nearest(from_other, other, point_at(from_one, one, t)).first;
                     t = edges::nearest(from_one, one, point_at(from_other, other, u)).first;
                 }
+                if (t == before && u == other_before) break;
             }
             const Vec2d place = point_at(from_one, one, t);
             if (apart(place, point_at(from_other, other, u)) <= within) add(t, u, place);
         };
         look({from_one, one, 0, 1}, {from_other, other, 0, 1}, 0);
     }
-    return out;
 }
 
 Between distance_between(Vec2d from_one, const Edge& one, Vec2d from_other, const Edge& other) {
@@ -606,9 +696,9 @@ Region disc(Vec2d middle, double radius, std::string name) {
     return {{{from, {Edge{.kind = Edge::Kind::arc, .to = from, .first = middle}}}}, {std::move(name)}};
 }
 
-Region region_of(PathView path, FillRule rule) {
+std::expected<Region, std::string> region_of(PathView path, FillRule rule) {
     auto reader = PathReader::make(path);
-    if (!reader) return {};
+    if (!reader) return std::unexpected(std::string("not a path: ") + std::string(describe(reader.error().code).text));
     const auto wide = [](Point point) { return Vec2d{point.x, point.y}; };
     Region out;
     Contour contour;
@@ -620,7 +710,7 @@ Region region_of(PathView path, FillRule rule) {
     const auto finish = [&] {
         if (contour.edges.empty()) return;
         if (!(contour.edges.back().to == contour.from)) draw({.kind = Edge::Kind::line, .to = contour.from});
-        if (edges::signed_area(contour) != 0) out.contours.push_back(std::move(contour));
+        out.contours.push_back(std::move(contour));
         contour = {};
     };
     while (const auto command = reader->next()) {
@@ -645,30 +735,7 @@ Region region_of(PathView path, FillRule rule) {
         }
     }
     finish();
-    if (rule == FillRule::nonzero) {
-        // A contour is kept where the inside and the outside of it differ: one that goes round within another the same way adds nothing.
-        std::vector<Contour> kept;
-        for (std::size_t which = 0; which < out.contours.size(); ++which) {
-            const Contour& mine = out.contours[which];
-            const Vec2d place = point_at(mine.from, mine.edges.front(), 0.5);
-            int around = 0;
-            for (std::size_t other = 0; other < out.contours.size(); ++other)
-                if (other != which) around += edges::winding(out.contours[other], place);
-            const int way = edges::signed_area(mine) > 0 ? 1 : -1;
-            if ((around != 0) != (around + way != 0)) kept.push_back(mine);
-        }
-        out.contours = std::move(kept);
-    }
-    // Only the parts that are left, in their order.
-    std::vector<std::string> names;
-    std::vector<std::uint32_t> number(out.parts.size(), std::numeric_limits<std::uint32_t>::max());
-    for (Contour& each : out.contours)
-        for (Edge& edge : each.edges) {
-            if (number[edge.part] == std::numeric_limits<std::uint32_t>::max()) number[edge.part] = static_cast<std::uint32_t>(names.size()), names.push_back(out.parts[edge.part]);
-            edge.part = number[edge.part];
-        }
-    out.parts = std::move(names);
-    return out;
+    return region_of(out, rule);
 }
 
 PathData path_of(const Region& region) {

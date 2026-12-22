@@ -4,7 +4,6 @@ module hanim.svg;
 
 import std;
 import hanim.render.vector;
-import mlibs.geom.outline;
 
 namespace hanim::svg {
 
@@ -274,36 +273,32 @@ std::vector<Contour> contours_of(const ImportedPath& path) {
 std::expected<std::vector<Contour>, std::string> cut_to(const std::vector<Contour>& outline, const Viewport& viewport, const geom::AffineD& space, geom::FillRule rule) {
     const auto back = space.inverse();
     if (!back) return std::unexpected("a transform that flattens it");
-    geom::PathData whole, sheet;
+    const auto at = [](Vec2 place) { return geom::Vec2d{place.x, place.y}; };
+    geom::Region drawn{{}, {"outline"}}, sheet{{{}}, {"viewport"}};
     for (const Contour& contour : outline) {
         const auto shape = contour.view();
         if (!shape) continue;
-        const auto add = [&](geom::PathVerb verb, std::initializer_list<Vec2> points) {
-            whole.verbs.push_back(verb);
-            for (const Vec2 at : points) whole.points.push_back({static_cast<float>(at.x), static_cast<float>(at.y)});
+        geom::Contour& one = drawn.contours.emplace_back(at(shape->start));
+        const auto add = [&](geom::Edge edge) {
+            const auto from = one.edges.empty() ? one.from : one.edges.back().to;
+            const bool bent = (edge.kind != geom::Edge::Kind::line && !(edge.first == from)) || (edge.kind == geom::Edge::Kind::cubic && !(edge.second == from));
+            if (bent || !(edge.to == from)) one.edges.push_back(edge);
         };
-        add(geom::PathVerb::move, {shape->start});
         for (const ShapeSegment& segment : shape->segments) {
-            if (segment.verb == ShapeVerb::line) add(geom::PathVerb::line, {segment.end});
-            else if (segment.verb == ShapeVerb::quadratic) add(geom::PathVerb::quad, {segment.control1, segment.end});
-            else add(geom::PathVerb::cubic, {segment.control1, segment.control2, segment.end});
+            if (segment.verb == ShapeVerb::line) add({.kind = geom::Edge::Kind::line, .to = at(segment.end)});
+            else if (segment.verb == ShapeVerb::quadratic) add({.kind = geom::Edge::Kind::quadratic, .to = at(segment.end), .first = at(segment.control1)});
+            else add({.kind = geom::Edge::Kind::cubic, .to = at(segment.end), .first = at(segment.control1), .second = at(segment.control2)});
         }
-        add(geom::PathVerb::close, {});
+        add({.kind = geom::Edge::Kind::line, .to = one.from});
+        if (one.edges.empty()) drawn.contours.pop_back();
     }
-    const auto  corners = viewport.corners(*back * viewport.around);
-    double      size = 0;
-    for (const auto& corner : corners) {
-        sheet.verbs.push_back(sheet.verbs.empty() ? geom::PathVerb::move : geom::PathVerb::line);
-        sheet.points.push_back({static_cast<float>(corner.x), static_cast<float>(corner.y)});
-        size = std::max({size, std::abs(corner.x - corners[0].x), std::abs(corner.y - corners[0].y)});
-    }
-    sheet.verbs.push_back(geom::PathVerb::close);
-    // Curves within a ten-thousandth of the viewport, on a grid sixteen times finer.
-    const geom::OutlineOptions fine{.tolerance = static_cast<float>(size * 1e-4), .grid = size * 1e-4 / 16};
-    const auto shown = geom::combine(whole.view(), sheet.view(), geom::Combine::intersect, rule, fine);
+    const auto corners = viewport.corners(*back * viewport.around);
+    sheet.contours[0].from = at(corners[0]);
+    for (const std::size_t next : {1, 2, 3, 0}) sheet.contours[0].edges.push_back({.kind = geom::Edge::Kind::line, .to = at(corners[next])});
+    const auto shown = geom::region_of(drawn, rule).and_then([&](const geom::Region& filled) { return geom::combine(filled, sheet, geom::Combine::intersect); });
     if (!shown) return std::unexpected(shown.error());
-    if (shown->path.verbs.empty()) return std::vector<Contour>{};
-    const auto taken = import_path(shown->path.view());
+    if (shown->contours.empty()) return std::vector<Contour>{};
+    const auto taken = import_path(geom::path_of(*shown).view());
     if (!taken) return std::unexpected("its cut outline is more than a part holds");
     return contours_of(*taken);
 }

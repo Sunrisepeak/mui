@@ -18,12 +18,12 @@ change and takes it back.
 | `vector.shape`, `vector.pen` | `rectangle_path`, `ellipse_path`, `polygon_path`, `star_path`; `pen` (clicks and drags) |
 | `vector.move`, `vector.handle`, `vector.insert`, `vector.remove`, `vector.kind` | `move_anchor`, `move_handle` (mirrored or not), `insert_anchor` (de Casteljau: the curve unchanged), `remove_anchor`, `set_anchor_kind` |
 | `vector.transform` | each point scaled and turned about a point, then moved |
-| `vector.combine` | the feature `outline`'s `combine_curves`: unite, subtract, intersect or exclude under either rule, each piece of the result cut from the original curve it came from |
-| `vector.offset` | the feature `outline`'s `offset`: miter, round, bevel or square joins; closed outlines, bands, open lines' ends |
+| `vector.combine` | `geom::combine` of the two outlines' regions: unite, subtract, intersect or exclude under either rule, each piece of the result cut from the original curve it came from |
+| `vector.offset` | `mlibs.geom.offset`: miter, round, bevel or square joins; closed outlines, bands, open lines' ends |
 
 Combined and offset outlines start each contour at its top-left anchor (`top_left_starts`).
 
-**Why a package of its own (D-99).** Clipper2 (mlibs.geom's feature `outline`) is a dependency the core (`mstudio`) and
+**Why a package of its own (D-99).** Clipper2 (mlibs.geom's feature `offset`) is a dependency the core (`mstudio`) and
 the editors do not take; the workbench (`mstudio open`) enables it as a built-in service, `mstudio.vector`.
 
 **Evidence.** [tests/vector_test.cpp](tests/vector_test.cpp): shapes and a pen path; anchors read, one put on a curve

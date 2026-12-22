@@ -88,3 +88,13 @@ Measured the same day, the same program:
 The last two were measured with `meng.agent`'s command host taken out of the graph for the measurement: `mcpplibs.cmdline` throws, so `-fno-exceptions` does not build with it. `taskflow`, the other library that throws, builds without (`TF_DISABLE_EXCEPTION_HANDLING`). The linked sources have no `try`, `catch` or `throw`.
 
 Ruled out: one package alone without exceptions (GCC refuses to import `std` across the two dialects); link-time optimisation (this GCC is built without it); identical-code folding with gold or lld (both keep about 170 KB of exception tables the default linker collects, and end larger); taking `std::format` off the path (97 linked functions in about 15 packages call it).
+
+## The tiers within their bounds (2026-12-22, GP8)
+
+| | first tier | second tier |
+|---|---:|---:|
+| loaded B, the bound | 998,824 of 1,000,000 | 1,990,251 of 2,000,000 |
+| stripped B | 1,009,944 | 2,000,264 |
+| built with | `-fno-exceptions -fno-rtti`, unwind tables kept | `-fno-rtti` |
+
+`meng.agent`'s command host is behind its feature `host`, so neither tier builds `mcpplibs.cmdline`. The flags are each member's `[profile.small]`; `TF_DISABLE_EXCEPTION_HANDLING` tells `taskflow`. The second tier keeps exceptions: its endpoint reads JSON with `nlohmann.json`, which aborts where it would throw. Both were driven as built: Tab, Tab, Enter counts to 1 and Ctrl+C exits 0; the second also answers `omui agent` (`ls`, `act`, a refused action, `snapshot`). Against FTXUI's 334,208 B the first tier's program is 3.0 times the bytes, behind.

@@ -95,12 +95,13 @@ export const colour = (node: string, to: string, seconds: number, ease = "in_out
 export const grow = (node: string, to: number | Vec3, seconds: number, ease = "out_quad"): Step => ({ do: "scale3_to", node, to, duration: seconds, ease });
 export const flow = (node: string, form: unknown, seconds: number, more: { [setting: string]: unknown } = {}): Step => ({ do: "flow_to", node, form, duration: seconds, ease: "in_out_cubic", ...more });
 export const camera = (at: Vec3, look: Vec3, seconds: number, ease = "in_out_sine", fov?: number): Step => ({ do: "camera_to", at: place(at), look: place(look), duration: seconds, ease, ...(fov ? { fov } : {}) });
-/** Twenty-four a second: a way worked out rather than eased. */
-export const each_frame = (seconds: number, step: (from: number, to: number) => Step): Step =>
-  sequence(...Array.from({ length: Math.round(seconds * 24) }, (_, index) => step(index / 24, (index + 1) / 24)));
+/** The camera's one way through keys, stopping at none. */
+export const through = (...keys: { at?: unknown; look?: unknown; fov?: number; for: number }[]): Step => ({ do: "camera_through", keys });
+/** The one who holds the camera: how far it wanders, how often; reached over `seconds`. */
+export const hand = (amount: number, rate: number, seconds = 0.5): Step => ({ do: "camera_hand", amount, rate, duration: seconds });
 
 // ── a shot ──
-export const shot = (seconds: number, eye: { at: Vec3; look: Vec3; fov: number; focus?: string | Vec3; aperture?: number }, nodes: WorldNode[], steps: Step[], light: typeof MOON = MOON): Animation => ({
+export const shot = (seconds: number, eye: NonNullable<NonNullable<Animation["world"]>["camera"]>, nodes: WorldNode[], steps: Step[], light: typeof MOON = MOON): Animation => ({
   size: [1920, 804],
   background: ["#0b1430", "#02040a"],
   look: {

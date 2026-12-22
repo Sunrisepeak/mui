@@ -12,7 +12,7 @@ export import :mesh;
 export import :form;
 export import :region;
 export import :stored;
-export import :model;
+export import :turned;
 export import :bvh;
 export import :walk;
 export import :handle;

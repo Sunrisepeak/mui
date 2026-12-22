@@ -4,18 +4,22 @@
   1280,
   720
  ],
- "background": "#05060c",
+ "background": [
+  "#0a0d1a",
+  "#010103"
+ ],
  "look": {
+  "like": "night",
   "bloom": {
    "threshold": 0.62,
-   "radius": 16,
-   "strength": 0.75
+   "radius": 18,
+   "strength": 0.7
   },
-  "shutter": {
-   "angle": 180,
-   "samples": 8
+  "vignette": 0.35,
+  "air": {
+   "haze": 0.15,
+   "fade": 6
   },
-  "vignette": 0.45,
   "rate": 60
  },
  "objects": [
@@ -166,7 +170,9 @@
     752.38,
     -70
    ],
-   "scale": 1.4294
+   "scale": 1.4294,
+   "glow": 1.1,
+   "reach": 330
   },
   {
    "id": "cap1",
@@ -445,7 +451,9 @@
     -40
    ],
    "scale": 0.5454,
-   "pinned": true
+   "pinned": true,
+   "glow": 1.1,
+   "reach": 330
   },
   {
    "id": "line",
@@ -618,7 +626,9 @@
     0,
     0
    ],
-   "fov": 42
+   "fov": 42,
+   "focus": "spark",
+   "aperture": 0.035
   },
   "light": [
    -0.4,
@@ -630,12 +640,20 @@
     "id": "sea",
     "mesh": {
      "cloud": {
-      "count": 60000,
+      "count": 70000,
       "size": 0.02,
-      "light": 0.15,
+      "light": 0.17,
       "color": [
        "#2b5cff",
-       "#ff7ad9"
+       "#7a5cff",
+       "#ff5fc8",
+       "#ff8f6b",
+       "#ffd27a"
+      ],
+      "along": [
+       1,
+       0,
+       0
       ],
       "form": {
        "surface": {
@@ -670,6 +688,7 @@
     },
     "color": "#ff8a3d",
     "glow": 7,
+    "reach": 2.6,
     "at": [
      -2.43,
      -0.7,
@@ -733,8 +752,14 @@
       "size": 0.018,
       "light": 0.14,
       "color": [
-       "#1c3bb8",
-       "#5d8bff"
+       "#16226e",
+       "#2b5cff",
+       "#7fb0ff"
+      ],
+      "along": [
+       0,
+       0,
+       1
       ],
       "form": {
        "surface": {
@@ -809,6 +834,20 @@
       "do": "fade_out",
       "object": "hi",
       "duration": 0.01
+     }
+    ]
+   },
+   {
+    "do": "sequence",
+    "items": [
+     {
+      "do": "wait",
+      "duration": 0.05
+     },
+     {
+      "do": "fade_in",
+      "object": "dot",
+      "duration": 0.05
      }
     ]
    },
@@ -1194,14 +1233,28 @@
     "items": [
      {
       "do": "wait",
-      "duration": 3.22
+      "duration": 3.18
      },
      {
-      "do": "morph",
-      "object": "cap",
-      "into": "title.0",
-      "duration": 0.62,
-      "ease": "in_out_cubic"
+      "do": "sink_out",
+      "object": "word.0",
+      "distance": 54,
+      "duration": 0.26
+     }
+    ]
+   },
+   {
+    "do": "sequence",
+    "items": [
+     {
+      "do": "wait",
+      "duration": 3.58
+     },
+     {
+      "do": "rise_in",
+      "object": "title.1",
+      "distance": 70,
+      "duration": 0.42
      }
     ]
    },
@@ -1214,8 +1267,8 @@
      },
      {
       "do": "morph",
-      "object": "word.0",
-      "into": "title.1",
+      "object": "cap",
+      "into": "title.0",
       "duration": 0.62,
       "ease": "in_out_cubic"
      }
@@ -1293,7 +1346,7 @@
      },
      {
       "do": "sink_out",
-      "object": "word.0",
+      "object": "title.1",
       "distance": 70,
       "duration": 0.42
      }
@@ -1914,15 +1967,16 @@
         "do": "sequence",
         "items": [
          {
-          "do": "flow_to",
+          "do": "burst",
           "node": "sea",
-          "form": {
-           "sphere": 3.4
-          },
-          "duration": 0.8,
-          "swirl": 1.5,
-          "sweep": 0.12,
-          "ease": "out_quart"
+          "from": "spark",
+          "speed": [
+           3.4,
+           2.6
+          ],
+          "gravity": 1.6,
+          "color": "#ff7a2e",
+          "duration": 0.9
          },
          {
           "do": "flow_to",
@@ -2185,6 +2239,20 @@
       "each": 0.032,
       "distance": 40,
       "duration": 0.42
+     }
+    ]
+   },
+   {
+    "do": "sequence",
+    "items": [
+     {
+      "do": "wait",
+      "duration": 24.84
+     },
+     {
+      "do": "fade_in",
+      "object": "point",
+      "duration": 0.04
      }
     ]
    },

@@ -94,8 +94,8 @@ std::expected<int, std::string> competitors(const fs::path& root, const Options&
     else
         for (const auto& artifact : *built)
             if (artifact.kind == "bin") program[mcpplibs::os::fs::utf8(artifact.path.filename())] = mcpplibs::os::fs::utf8(artifact.path);
-    for (const std::string_view name : {"omui-bench-motion", "omui-bench-vector", "omui-bench-markdown", "omui-bench-lottie", "omui-bench-formula", "omui-bench-machine",
-                                        "omui-bench-motion.js", "omui-bench-markdown.js", "omui-bench-machine.js"})
+    for (const std::string_view name : {"omui-bench-motion", "omui-bench-vector", "omui-bench-markdown", "omui-bench-lottie", "omui-bench-formula", "omui-bench-machine", "omui-bench-seek",
+                                        "omui-bench-motion.js", "omui-bench-markdown.js", "omui-bench-machine.js", "omui-bench-seek.js"})
         if (!program.contains(std::string(name)) && !(formula_only && name != "omui-bench-formula"))
             return std::unexpected(std::format("the build reported no {}", name));
     const fs::path corpus_path = work / "markdown.corpus.md";
@@ -106,7 +106,11 @@ std::expected<int, std::string> competitors(const fs::path& root, const Options&
                       manim_text = mcpplibs::os::fs::utf8(manim_python),
                       // The machine's WebAssembly beside its program: the size it reports.
                       machine_wasm = formula_only ? std::string() : program["omui-bench-machine.js"].substr(0, program["omui-bench-machine.js"].size() - 3) + ".wasm",
-                      python_text = mcpplibs::os::fs::utf8(python);
+                      python_text = mcpplibs::os::fs::utf8(python), seek_data = mcpplibs::os::fs::utf8(work / "seek.json"), seek_reference = mcpplibs::os::fs::utf8(work / "seek.reference.json"),
+                      seek_blender = mcpplibs::os::fs::utf8(here / "py" / "seek.py");
+    // Blender, for the 3D animation sought: where it is not installed the pair is left out and said so.
+    const bool blender = static_cast<bool>(run::output(root, "blender", {"--version"}));
+    if (!blender) std::cout << "blender: not installed here: the 3D animation is compared with three.js alone\n" << std::flush;
     const auto node = run::output(root, "node", {"--version"});
     std::cout << std::format("node {}, {} threads\n", node.value_or("?"), std::thread::hardware_concurrency()) << std::flush;
 
@@ -124,6 +128,10 @@ std::expected<int, std::string> competitors(const fs::path& root, const Options&
             all &= said("machine, native: ", program["omui-bench-machine"], {});
             all &= said("machine, wasm:   ", "node", {program["omui-bench-machine.js"], "--wasm", machine_wasm});
             all &= said("machine, rive:   ", "node", {"rive-switch.mjs"}, work);
+            all &= said("seek, native:    ", program["omui-bench-seek"], {"--data", seek_data, "--reference", seek_reference});
+            all &= said("seek, wasm:      ", "node", {program["omui-bench-seek.js"]});
+            all &= said("seek, three.js:  ", "node", {"seek.mjs", "--data", seek_data, "--reference", seek_reference}, work);
+            if (blender) all &= said("seek, blender:   ", "blender", {"-b", "--python-exit-code", "1", "--python", seek_blender, "--", "--data", seek_data, "--reference", seek_reference});
         }
         // The vector scenes: written by our side, drawn by all three, compared. The Lottie animation: written by our
         // side, played by hanim, ThorVG and rlottie, frame 60 compared.
@@ -170,7 +178,13 @@ std::expected<int, std::string> competitors(const fs::path& root, const Options&
         {"hanim-native", "", "switch-1000", program["omui-bench-machine"], {"--json"}},
         {"hanim-wasm", "", "switch-1000", "node", {program["omui-bench-machine.js"], "--json", "--wasm", machine_wasm}},
         {"rive", "", "switch-1000", "node", {mcpplibs::os::fs::utf8(work / "rive-switch.mjs"), "--json"}},
+        // A 3D animation sought to 2000 times: hanim first, which writes the animation the others evaluate.
+        {"hanim-native", "", "seek-64x121", program["omui-bench-seek"], {"--json", "--data", seek_data, "--reference", seek_reference}},
+        {"hanim-wasm", "", "seek-64x121", "node", {program["omui-bench-seek.js"], "--json"}},
+        {"three", "", "seek-64x121", "node", {mcpplibs::os::fs::utf8(work / "seek.mjs"), "--data", seek_data, "--reference", seek_reference}},
     };
+    if (blender)
+        sides.push_back({"blender", "", "seek-64x121", "blender", {"-b", "--python-exit-code", "1", "--python", seek_blender, "--", "--data", seek_data, "--reference", seek_reference}});
     if (manim) sides.push_back({"manim", "player", "formula-morph", manim_text, {"-I", formula_player, formula_dir, "--runs", "3"}});
     // One comparison alone (`--key`): its sides, the other metrics as the ledger has them.
     if (!options.key.empty()) {

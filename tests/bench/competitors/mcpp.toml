@@ -38,6 +38,10 @@ main = "src/beats.cpp"
 kind = "bin"
 main = "src/machine.cpp"
 
+[targets.omui-bench-seek]
+kind = "bin"
+main = "src/seek.cpp"
+
 [targets.omui-bench-markdown]
 kind = "bin"
 main = "src/markdown.cpp"
@@ -47,6 +51,7 @@ mcpplibs.cmdline = "0.7.0"
 sunrisepeak.hanim = { path = "../../../modules/projects/hanim", features = ["machine"] }  # the machine: Rive's light switch
 # hanim.render.vector, the bridge to mrender (modules/visual); `lottie`: a Lottie corpus beside ThorVG (--corpus)
 "sunrisepeak.hanim.visual" = { path = "../../../modules/projects/hanim/modules/visual", features = ["lottie"] }
+"sunrisepeak.hanim.skeleton" = { path = "../../../modules/projects/hanim/modules/skeleton" }  # the seeks beside three.js and Blender
 mlibs.lottie = { path = "../../../modules/base/lottie" }
 mlibs.json = { path = "../../../modules/base/json" }
 mrender.vector = { path = "../../../modules/projects/mrender/vector" }

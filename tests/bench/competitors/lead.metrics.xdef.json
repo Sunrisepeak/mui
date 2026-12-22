@@ -107,6 +107,19 @@
     },
     {
       "project": "hanim",
+      "id": "scene3d.seek-64x121.web.median_us",
+      "about": "a 3D animation of 64 joints (121 keys on each one's translation, rotation and scale) sought to a time and every joint read: hanim's clip in WebAssembly beside three.js's AnimationMixer.setTime in the same node",
+      "better": "lower",
+      "key": "seek-64x121",
+      "field": "median_us",
+      "ours": "hanim-wasm",
+      "competitors": [
+        "three"
+      ],
+      "status": "measured"
+    },
+    {
+      "project": "hanim",
       "id": "playback.lottie-200.median_ms",
       "about": "a Lottie animation of 200 rounded rectangles (move, turn, scale, fade on cubic-bezier eases), written as one Lottie file and every frame drawn from it on one CPU thread at 512²: hanim (mlibs.lottie read, hanim.lottie mapped, mrender's CPU renderer) against ThorVG (the same picture: 0.002 % of pixels apart); rlottie draws it differently (no turn or scale) and is not compared",
       "better": "lower",

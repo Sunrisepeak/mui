@@ -1,6 +1,6 @@
 # Lead: measured against the best
 
-Every metric is ours against the strongest competitor, measured on one machine in the same job, the sides taking turns; the verdict is from the ratio's 95 % interval: behind below 0.95×, par to 1.2×, ahead from 1.2×, far ahead from 10× or where the competitor cannot do it. A row against our own other path says speedup: it is no lead. What is behind stays here; a device we do not have is said so. Generated from the lead ledger (2026-12-21).
+Every metric is ours against the strongest competitor, measured on one machine in the same job, the sides taking turns; the verdict is from the ratio's 95 % interval: behind below 0.95×, par to 1.2×, ahead from 1.2×, far ahead from 10× or where the competitor cannot do it. A row against our own other path says speedup: it is no lead. What is behind stays here; a device we do not have is said so. Generated from the lead ledger (2026-12-22).
 
 ## Metrics
 
@@ -14,6 +14,7 @@ Every metric is ours against the strongest competitor, measured on one machine i
 | hanim | `motion.playback.ms` | — | rive, lottie-web | — | planned |
 | hanim | `motion.gpu.morph-1m.ms` | hanim-gpu 1.0474 | hanim-cpu 7.28436 | 8.12× [6.94, 12.83] | **speedup** |
 | hanim | `motion.gpu.morph-1m-read.ms` | hanim-gpu-read 4.96471 | hanim-cpu 7.28436 | 1.71× [1.43, 2.47] | **speedup** |
+| hanim | `scene3d.seek-64x121.web.median_us` | hanim-wasm 4.31 | three 12.832 | 2.92× [2.83, 3.02] | **ahead** |
 | hanim | `playback.lottie-200.median_ms` | hanim 0.628 | thorvg 0.91 | 1.45× [1.43, 1.45] | **ahead** |
 | hanim | `playback.formula-morph.median_ms` | hanim 0.066 | manim 0.947 | 13.65× [10.30, 14.48] | **far_ahead** |
 | hanim | `playback.formula-segments.median_ms` | hanim 0.086 | manim 1.195 | 14.73× [12.78, 16.13] | **far_ahead** |

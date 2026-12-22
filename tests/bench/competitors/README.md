@@ -11,9 +11,9 @@ showcase-devtools bench competitors --ledger --rounds 15   # the lead ledger: 15
 
 | | |
 |---|---|
-| [src](src) | our side, package `showcase.bench.competitors`: `omui-bench-motion` and `omui-bench-machine` (hanim), `omui-bench-vector` (mrender), programs that run natively and as WebAssembly |
-| [js](js) | their side, pinned in `package.json`: GSAP, Skia (through @napi-rs/canvas), resvg, Rive's lite WebAssembly runtime |
-| [py](py) | their side, pinned in `requirements.txt`: ThorVG and rlottie, Lottie's native players (their C libraries through ctypes) |
+| [src](src) | our side, package `showcase.bench.competitors`: `omui-bench-motion`, `omui-bench-machine` and `omui-bench-seek` (hanim), `omui-bench-vector` (mrender), programs that run natively and as WebAssembly |
+| [js](js) | their side, pinned in `package.json`: GSAP, three.js, Skia (through @napi-rs/canvas), resvg, Rive's lite WebAssembly runtime |
+| [py](py) | their side, pinned in `requirements.txt`: ThorVG and rlottie, Lottie's native players (their C libraries through ctypes); a script the machine's own Blender runs |
 | [apps](apps) | whole applications, both sides (`showcase-devtools bench apps`): omui in each world beside Slint, Flutter and NSH — size, start, memory, rest, a click, a live board and a scrolled list, each in a real window and measured from outside the process (C1, N2) |
 | [terminal](terminal) | the smallest terminal application, both sides: the same counter with ratatui, FTXUI and Ink beside omui's `tests/size/terminal` — the program and what it needs at run time (CF1's F4; taken by hand, 2026-11-26) |
 | [sites](sites) | sites of documents, both sides (`showcase-devtools bench sites`): the minimal documents built by oweb beside VitePress, Astro Starlight and mdBook — the build, what is written, each route visited cold in headless Chromium on Lighthouse's mobile profile, with scripts on and off (ST7) |
@@ -53,6 +53,21 @@ What it does not say: a browser's frame (node has no page, layout or paint; both
 What it says: in the same JavaScript engine hanim's machine does this work in 1/13 of Rive's time (ledger: `machine.switch-1000.web.mean_ms`, ahead, 13.0× [9.72, 13.6]; the p95 11.4× [9.20, 11.7]); Rive's state machines alone, the places not read (`--unread`), take about half of its frame, still about 7× hanim's whole one. What each side needs on the Web is level (`runtime_bytes`, par, 1.10×: hanim's program — the machine, the benchmark, its command line — against Rive's runtime, which also holds its renderer; their JavaScript beside it 82 KB and 49 KB). The two agree on the scene: the first switch's places (`--course N`) are Rive's to within 3.1e-5 (its single-precision floats), a frame earlier — hanim takes an input at the instant it is written, Rive at the advance after it. Determinism: hanim's 3.3 million places give one digest natively and on the Web, again on a second run, and a machine sought back to earlier frames gives their places; Rive's give one digest again in the same process, and its state machine cannot be sought (ledger: `hanim.one-engine`, Rive partial).
 
 What it does not say: a page's frame (nothing is drawn or laid out on either side). Rive's side crosses from JavaScript into its runtime for each switch, as a page that drives Rive does; hanim's runs in WebAssembly throughout, as an omui application does. Rive's native runtime (rive-cpp) is not measured here.
+
+## A 3D animation sought: hanim, three.js and Blender
+
+`js/seek.mjs` and `py/seek.py` ↔ `src/seek.cpp` (EV4): a hierarchy of 64 joints, a translation, a rotation and a scale keyed 121 times over 4 s on each (linear, 30 a second), sought to 2000 times — in one order, then in another — with nothing played between. The keys are made by hanim's side from a fixed sequence and written for the others (`--data`), with what it leaves at 50 of the times (`--reference`): a side whose joints are further than 0.001 from those is refused, not timed. three.js 0.188.0: `AnimationMixer.setTime`, how a page sets a moment; every joint read, in the same node as hanim's WebAssembly. Blender 4.5.15: `Scene.frame_set` with its subframe, how Blender sets one; that call alone is timed, not the script's reading. hanim: `sample_raw`, a clip at a time, every joint written.
+
+| 2026-12-22, one machine shared (1-minute load 30–33 on 32 threads), 15 rounds alternating (medians of the rounds) | a seek, median | p95 | furthest from hanim's joints |
+|---|---:|---:|---:|
+| hanim, WebAssembly (emscripten, release) in node 26.7.0 | **4.3 µs** | 4.5 µs | none: the native bits |
+| three.js 0.188.0 in the same node | 12.8 µs | 14.0 µs | 1.9e-6 |
+| hanim, native (release, GCC 16) | 1.9 µs | 2.0 µs | — |
+| Blender 4.5.15, `frame_set` | 90 µs | 98 µs | 3.1e-4 |
+
+What it says: in the same JavaScript engine hanim seeks this animation in a third of three.js's time (ledger: `scene3d.seek-64x121.web.median_us`, ahead, 2.92× [2.83, 3.02]). All three give a time the same bits in whichever order it is reached, hanim's the same natively and on the Web.
+
+What it does not say: that hanim does what Blender does in 1/48 of its time, so the ledger has no such row. `frame_set` evaluates Blender's whole dependency graph — each object's animation, its place in the world under its parents, the copies its editors read — and that is what setting a moment costs there; hanim's figure is the clip's channels alone. Blender's quaternions are mixed component by component and not made of length 1, which is the 3.1e-4. Nothing is drawn on any side. A side that sits at rest is fast (Blender with its actions bound before they have a slot, 4.4 on: 36 µs), which is what the refusal above is for.
 
 ## A formula animation: hanim and Manim
 

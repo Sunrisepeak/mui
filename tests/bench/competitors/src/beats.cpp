@@ -45,19 +45,29 @@ bool write_file(const fs::path& path, std::string_view bytes) {
     return static_cast<bool>(out);
 }
 
+// What `program` printed, where it is installed and ended well. A page starts no programs: nothing there.
+std::optional<std::string> output_of(std::string_view program, std::vector<std::string> args) {
+    if constexpr (!mcpplibs::os::is_emscripten) {
+        const auto found = mcpplibs::os::env::find_executable(program);
+        if (!found)
+            return std::nullopt;
+        mcpplibs::os::process::spawn_options options;
+        options.program = *found;
+        options.args = std::move(args);
+        auto ran = mcpplibs::os::process::run(std::move(options));
+        if (ran && ran->status.shell_code() == 0)
+            return std::move(ran->out);
+    }
+    return std::nullopt;
+}
+
 // Bytes [first, last] of `url`, or the whole file without a range (by curl, through a scratch file).
 std::optional<std::string> fetch(std::string_view url, const fs::path& scratch, std::optional<std::pair<std::uint64_t, std::uint64_t>> range = {}) {
-    const auto curl = mcpplibs::os::env::find_executable("curl");
-    if (!curl)
-        return std::nullopt;
-    mcpplibs::os::process::spawn_options options;
-    options.program = *curl;
-    options.args = {"-fsSL", "--retry", "3", "--max-time", "600", "-o", utf8(scratch)};
+    std::vector<std::string> args{"-fsSL", "--retry", "3", "--max-time", "600", "-o", utf8(scratch)};
     if (range)
-        options.args.insert(options.args.end(), {"-r", std::format("{}-{}", range->first, range->second)});
-    options.args.emplace_back(url);
-    const auto ran = mcpplibs::os::process::run(std::move(options));
-    if (!ran || ran->status.shell_code() != 0)
+        args.insert(args.end(), {"-r", std::format("{}-{}", range->first, range->second)});
+    args.emplace_back(url);
+    if (!output_of("curl", std::move(args)))
         return std::nullopt;
     auto bytes = read_file(scratch);
     std::error_code ignored;
@@ -117,8 +127,7 @@ std::optional<std::string> extract(std::string_view url, const fs::path& scratch
     const std::string_view data(bytes->data() + start, member.packed);
     if (member.method == 0)
         return std::string(data);
-    const auto gzip = mcpplibs::os::env::find_executable("gzip");
-    if (member.method != 8 || !gzip)
+    if (member.method != 8)
         return std::nullopt;
     std::string wrapped("\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff", 10);
     wrapped += data;
@@ -128,31 +137,21 @@ std::optional<std::string> extract(std::string_view url, const fs::path& scratch
     const fs::path packed = fs::path(scratch).replace_extension(".gz");
     if (!write_file(packed, wrapped))
         return std::nullopt;
-    mcpplibs::os::process::spawn_options options;
-    options.program = *gzip;
-    options.args = {"-dfk", utf8(packed)};
-    const auto ran = mcpplibs::os::process::run(std::move(options));
+    const bool ran = output_of("gzip", {"-dfk", utf8(packed)}).has_value();
     std::error_code ignored;
     fs::remove(packed, ignored);
     const fs::path inflated = fs::path(packed).replace_extension();
-    auto out = ran && ran->status.shell_code() == 0 ? read_file(inflated) : std::nullopt;
+    auto out = ran ? read_file(inflated) : std::nullopt;
     fs::remove(inflated, ignored);
     return out;
 }
 
-std::optional<std::uint64_t> length_of(std::string_view url, const fs::path& scratch) {
-    const auto curl = mcpplibs::os::env::find_executable("curl");
-    if (!curl)
-        return std::nullopt;
-    mcpplibs::os::process::spawn_options options;
-    options.program = *curl;
-    options.args = {"-fsSLI", "--max-time", "60", std::string(url)};
-    (void)scratch;
-    const auto ran = mcpplibs::os::process::run(std::move(options));
-    if (!ran || ran->status.shell_code() != 0)
+std::optional<std::uint64_t> length_of(std::string_view url) {
+    const auto headers = output_of("curl", {"-fsSLI", "--max-time", "60", std::string(url)});
+    if (!headers)
         return std::nullopt;
     std::optional<std::uint64_t> length;
-    for (const auto part : std::views::split(std::string_view(ran->out), '\n')) {
+    for (const auto part : std::views::split(std::string_view(*headers), '\n')) {
         std::string line(std::string_view(part.begin(), part.end()));
         std::ranges::transform(line, line.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         constexpr std::string_view key = "content-length:";
@@ -187,7 +186,7 @@ int fetch_corpus(const fs::path& dir) {
     std::vector<Member> annotations, audio;
     for (const auto& [name, members] : {std::pair{annotations_zip, &annotations}, std::pair{audio_zip, &audio}}) {
         const std::string url = std::string(record) + std::string(name) + "/content";
-        const auto length = length_of(url, scratch);
+        const auto length = length_of(url);
         const auto listed = length ? directory(url, scratch, *length) : std::nullopt;
         if (!listed) {
             std::println(std::cerr, "omui-bench-beats: {}'s directory could not be read", name);

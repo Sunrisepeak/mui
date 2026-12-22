@@ -4,6 +4,7 @@ import std;
 import omui.core;
 import omui.view;
 import meng.agent;
+import mrender.vector;
 
 namespace omui {
 
@@ -405,6 +406,129 @@ Color agent_ink(const Theme& theme, std::size_t hue) {
     static constexpr std::array<std::uint32_t, 7> others{0x7c3aed, 0xd97706, 0xe11d48, 0x059669, 0x2563eb, 0xc026d3, 0xea580c};
     if (hue == 0) return theme.color("agent", Color::hex(0x0891b2));
     return Color::hex(others[(hue - 1) % others.size()]);
+}
+
+bool operator==(const ParticipantMark&, const ParticipantMark&) noexcept = default;
+
+std::string_view mark_part(MarkKind kind) noexcept {
+    switch (kind) {
+        case MarkKind::pointer: return "pointer";
+        case MarkKind::selection: return "selection";
+        case MarkKind::claim: return "claim";
+        case MarkKind::focus: return "focus";
+    }
+    return "pointer";
+}
+
+std::string mark_said(const ParticipantMark& mark) {
+    const std::string_view name = who(mark.participant);
+    const std::string doing = mark.doing.empty() ? std::string() : " · " + mark.doing;
+    switch (mark.kind) {
+        case MarkKind::pointer: return std::format("{} points here{}", name, doing);
+        case MarkKind::selection: return std::format("{} has this selected{}", name, doing);
+        case MarkKind::claim: return std::format("{} holds this{}", name, doing);
+        case MarkKind::focus: return std::format("{} types here{}", name, doing);
+    }
+    return std::string(name);
+}
+
+void paint_mark(PaintContext& ctx, const ParticipantMark& mark, parts::Label& label) {
+    const Theme& theme = ctx.theme;
+    const MarkStyle& style = theme.mark(mark_part(mark.kind), mark.participant, mark.role);
+    if (style.hidden) return;
+    auto& out = ctx.list;
+    const Color ink = style.color.empty() ? agent_ink(theme, mark.hue) : theme.color(style.color, agent_ink(theme, mark.hue));
+    const MarkStyle& words = theme.mark("label", mark.participant, mark.role);
+    // The name on a pill of the participant's colour, its corner at `corner`.
+    const auto name = [&](Point corner, std::string text, bool above) {
+        if (words.hidden) return;
+        const Color on = theme.color("on_accent", Color::white());
+        label.set_style("caption");
+        label.set_max_lines(1);
+        label.set_text(std::move(text));
+        const Size size = label.measure(ctx.services, on);
+        const Rect pill{corner.x, above ? corner.y - size.height - 4 : corner.y, size.width + 10, size.height + 4};
+        out.fill_round_rect(pill, CornerRadii::all(words.radius), mrender::Paint::solid(words.color.empty() ? ink : theme.color(words.color, ink)));
+        label.paint(ctx, {pill.x + 5, pill.y + 2}, on);
+    };
+    if (mark.kind == MarkKind::pointer) {
+        const Point at = mark.box.width > 0 || mark.box.height > 0 ? Point{mark.box.x, mark.box.y} : mark.box.center();
+        const MarkFigure& figure = style.figure;
+        const Color edge = theme.color(figure.edge_color, Color::white());
+        const bool resting = style.stay > 0 && mark.rested >= style.stay;
+        ctx.part({.role = "pointer", .id = mark.participant, .allocation = {at.x - figure.hot.x, at.y - figure.hot.y, figure.box.width, figure.box.height}}, [&] {
+            const std::optional<mrender::Path> shape = figure.path.empty() ? std::nullopt : parts::shape_of(figure.path);
+            if (resting || !shape) {
+                // At rest (or a figure that does not read): a dot at the place pointed at.
+                mrender::Path dot;
+                dot.add_circle(at, 4);
+                if (figure.edge > 0) out.stroke_path(dot, {.width = 2 * figure.edge}, mrender::Paint::solid(edge));
+                out.fill_path(dot, mrender::FillRule::nonzero, mrender::Paint::solid(ink));
+                return;
+            }
+            out.push_transform(mlibs::geom::Affine::translate(at.x - figure.hot.x, at.y - figure.hot.y));
+            if (figure.edge > 0) out.stroke_path(*shape, {.width = 2 * figure.edge, .join = mrender::LineJoin::round}, mrender::Paint::solid(edge));
+            out.fill_path(*shape, mrender::FillRule::nonzero, mrender::Paint::solid(ink));
+            out.pop_transform();
+        });
+        // The name stands off the figure's box, never over the place pointed at.
+        if (!resting)
+            ctx.part({.role = "name", .id = mark.participant, .allocation = {at.x, at.y, 1, 1}}, [&] {
+                name({at.x - figure.hot.x + figure.box.width - 2, at.y - figure.hot.y + figure.box.height - 2},
+                     mark.doing.empty() ? std::string(who(mark.participant)) : std::format("{} · {}", who(mark.participant), mark.doing), false);
+            });
+        return;
+    }
+    const float grow = mark.kind == MarkKind::focus ? 3.0f : 2.0f;
+    const Rect frame{mark.box.x - grow, mark.box.y - grow, mark.box.width + 2 * grow, mark.box.height + 2 * grow};
+    ctx.part({.role = mark_part(mark.kind), .id = std::format("{}|{}|{}", mark.participant, frame.x, frame.y), .allocation = frame}, [&] {
+        if (style.dash.empty()) return out.stroke_round_rect(frame, theme.radii(style.radius), style.width, mrender::Paint::solid(ink));
+        mrender::Path path;
+        path.add_rounded_rect(frame, theme.radii(style.radius));
+        out.stroke_path(path, {.width = style.width, .dashes = style.dash}, mrender::Paint::solid(ink));
+    });
+    ctx.part({.role = "name", .id = mark.participant, .allocation = {frame.x, frame.y, 1, 1}},
+             [&] { name({frame.x, frame.y > 20 ? frame.y - 1 : frame.bottom() + 1}, std::string(who(mark.participant)), frame.y > 20); });
+}
+
+std::vector<ParticipantMark> participant_marks(const meng::agent::Presence& book, const meng::agent::Claims* claims, std::string_view self, double now,
+                                               const MarkPlace& place) {
+    const std::string own = meng::agent::participant_of(self);
+    std::vector<ParticipantMark> out;
+    std::vector<std::string> order;
+    const auto hue = [&order](const std::string& actor) {
+        const auto found = std::ranges::find(order, actor);
+        if (found != order.end()) return static_cast<std::size_t>(found - order.begin());
+        order.push_back(actor);
+        return order.size() - 1;
+    };
+    for (const meng::agent::Participant& one : book.all()) {
+        const std::size_t colour = hue(one.actor);
+        if (one.actor == own) continue;
+        if (one.pointer) {
+            const meng::agent::Place* within = one.pointer->place.count ? &one.pointer->place : nullptr;
+            if (const std::optional<Rect> at = place(one.pointer->target, within))
+                out.push_back({.kind = MarkKind::pointer, .participant = one.actor, .role = {}, .hue = colour, .box = *at, .doing = one.pointer->doing, .rested = std::max(0.0, now - one.pointed)});
+        }
+        for (const meng::agent::Target& target : one.selection)
+            if (const std::optional<Rect> at = place(target, nullptr))
+                out.push_back({.kind = MarkKind::selection, .participant = one.actor, .role = {}, .hue = colour, .box = *at, .doing = {}, .rested = 0});
+        if (one.focus)
+            if (const std::optional<Rect> at = place(*one.focus, nullptr))
+                out.push_back({.kind = MarkKind::focus, .participant = one.actor, .role = {}, .hue = colour, .box = *at, .doing = {}, .rested = 0});
+    }
+    if (claims)
+        for (const meng::agent::Claim& held : claims->held(now)) {
+            const std::string actor = meng::agent::participant_of(held.actor);
+            const std::size_t colour = hue(actor);
+            const auto slash = held.part.find('/');
+            if (actor == own || slash == std::string::npos) continue;
+            if (const std::optional<Rect> at = place({held.part.substr(0, slash), held.part.substr(slash + 1)}, nullptr))
+                out.push_back({.kind = MarkKind::claim, .participant = actor, .role = {}, .hue = colour, .box = *at, .doing = held.intent, .rested = 0});
+        }
+    // Pointers over frames, in the order they were found.
+    std::ranges::stable_partition(out, [](const ParticipantMark& mark) { return mark.kind != MarkKind::pointer; });
+    return out;
 }
 
 std::string mark_text(const PresenceMark& mark) {

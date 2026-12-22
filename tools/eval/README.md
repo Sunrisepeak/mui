@@ -79,7 +79,7 @@ npx remotion render src/index.ts disc OUT --sequence --image-format=png         
 rive film/exact/rive/disc --commands=film/exact/rive/frames.txt                      # its frames: the project's directory
 blender -b --python film/exact/blender/streak.py -- --out OUT
 mstudio-devtools eval exact OUT --scene disc --with manim
-mstudio-devtools eval exact OUT --scene streak --with blender --rate 30
+mstudio-devtools eval exact OUT --scene streak --with blender
 ```
 
 ## duel

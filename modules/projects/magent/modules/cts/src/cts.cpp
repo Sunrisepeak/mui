@@ -13,6 +13,9 @@ namespace {
 using mlibs::cts::Check;
 using mlibs::cts::Level;
 
+// What an agent that knows nothing reads of a subject before it can do anything (`describe`): a page, not a manual.
+constexpr std::size_t first_reading = 8192;
+
 // What a session answered to one request.
 struct Answered {
     std::vector<std::string> lines;      // every record, as sent
@@ -277,6 +280,13 @@ void guide_runs(const Probe& probe, Check& check) {
             const auto data = parsed->root()["data"];
             check.that(data["about"].text() == guide.about, "`describe` says what it is");
             check.equal(data["tasks"].size(), guide.tasks.size(), "`describe` gives the tasks to begin with");
+        }
+        // The first reading is short whatever the catalog holds, and what it leaves out is one request away.
+        check.that(described.data_bytes <= first_reading, std::format("`describe` is a first reading: {} bytes of at most {}", described.data_bytes, first_reading));
+        check.evidence("describe bytes", std::to_string(described.data_bytes));
+        for (const meng::agent::control::Task& task : guide.tasks) {
+            const Answered whole = ask(session, std::format(R"({{"op":"describe","task":"{}","subject":"{}"}})", task.name, subject->name()));
+            check.that(whole.exit == 0 && (task.doc.empty() || whole.data.contains("\"doc\":")), std::format("task `{}` is told whole when it is asked for", task.name));
         }
     }
     std::size_t steps = 0;

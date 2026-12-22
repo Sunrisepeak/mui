@@ -208,6 +208,30 @@ UTest cases{"agent.subject", [] {
         expect(!ask(session, R"({"op":"describe","operation":"counter.read"})").records[0].root()["data"]["examples"]) << "none declared, none shown";
     };
 
+    "described in tiers: a brief that fits a first reading, a task or an operation told whole when it is asked for"_test = [] {
+        static constexpr std::array<control::CatalogEntry, 1> entries{{
+            {{"meter.read", openas::Effect::read, false}, "A reading of the meter: its value, its unit and when it was taken", {}, "json", control::Cost::instant, "", false},
+        }};
+        static constexpr std::array<std::string_view, 1> steps{R"({"op":"meter.read"})"};
+        static constexpr std::array<control::Task, 2> tasks{{{"read", "Read it", steps, "All there is to know of reading."}, {"read-again", "Read it again", steps, "More of the same."}}};
+        agent::CatalogSubject meter("meter", "example.meter@1", entries, {"A meter.", tasks});
+        agent::SubjectSession session({&meter});
+        const auto brief = ask(session, R"({"op":"describe","subject":"meter"})");
+        const auto data = brief.records[0].root()["data"];
+        expect(data["tasks"][0]["doc"].text() == "All there is to know of reading." && !data["tasks"][1]["doc"] && eq(data["tasks"][1]["steps"].size(), std::size_t{1}))
+            << "the first task whole, the next its line and its requests: " << data.dump();
+        expect(data["operations"][0]["summary"].text() == "A reading of the meter") << data["operations"].dump();
+        // Each way on is a request, sent as it is given.
+        expect(eq(data["next"].size(), std::size_t{3}));
+        for (const auto& way : data["next"].items()) expect(eq(ask(session, way["request"].dump()).exit_code(), std::int64_t{0})) << way.dump();
+        const auto task = ask(session, R"({"op":"describe","task":"read-again"})");
+        expect(task.records[0].root()["data"]["doc"].text() == "More of the same." && task.records[0].root()["data"]["subject"].text() == "meter");
+        const auto operation = ask(session, R"({"op":"describe","operation":"meter.read"})");
+        expect(operation.records[0].root()["data"]["summary"].text() == "A reading of the meter: its value, its unit and when it was taken");
+        const auto nobody = ask(session, R"({"op":"describe","task":"write"})");
+        expect(nobody.error() == "not-found" && nobody.records[0].root()["text"].text().value_or("").contains("read-again")) << "the tasks there are are named";
+    };
+
     "what is here is found by intent: operations, tasks and what a subject's content names, the best first, each with requests (D-186)"_test = [] {
         Counter counter;
         agent::SubjectSession session({&counter});

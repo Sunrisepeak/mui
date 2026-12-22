@@ -250,7 +250,7 @@ static UTest cases{"agent.host", [] {
         expect(eq(code, 0) && agreed.empty()) << "the carried commands parse under their mount: " << agreed;
     };
 
-    "the root's sheet is an index in the words the command is typed with: the first task whole, the next its lines, a command its first clause"_test = [] {
+    "the root's sheet is an index in the words the command is typed with: the first task whole, the next a line, a command its first clause"_test = [] {
         static constexpr std::array<control::Parameter, 1> parameters{{{"unit", "string", "", true}}};
         static constexpr std::array<control::CatalogEntry, 1> meter{{
             {{"meter.read", openas::Effect::read, false}, "A reading of the meter: its value, its unit and when it was taken", parameters, "json", control::Cost::instant, "", false},
@@ -262,8 +262,8 @@ static UTest cases{"agent.host", [] {
         std::ostringstream out, errors;
         expect(eq(agent::command_line(session, words({"--agent-skill-doc"}), out, errors, {.program = "lab meter"}), 0)) << errors.str();
         const std::string sheet = out.str();
-        expect(sheet.starts_with("# lab meter\n") && sheet.contains("`lab meter subjects`") && sheet.contains("lab meter meter read --unit bar\n") && sheet.contains("`lab meter describe meter`")) << sheet;
-        expect(sheet.contains("All there is to know") && sheet.contains("**read-again** — Read it again") && !sheet.contains("More of the same")) << sheet;
+        expect(sheet.starts_with("# lab meter\n") && sheet.contains("`lab meter subjects`") && sheet.contains("lab meter meter read --unit bar\n") && sheet.contains("`lab meter describe --task <name>`")) << sheet;
+        expect(sheet.contains("All there is to know") && sheet.contains("- `read-again` — Read it again") && !sheet.contains("More of the same")) << sheet;
         expect(sheet.contains("- `lab meter meter read` — A reading of the meter\n")) << sheet;
     };
 

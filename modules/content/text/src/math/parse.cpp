@@ -967,11 +967,23 @@ private:
         return made;
     }
 
+    // A command, the backslash read: each kind of command in a function of its own, tried in turn (none: not one of
+    // its). A formula nests by calling them again, so what one kind needs on the stack is not every level's (D-405).
     Result command(std::size_t begin) {
         const Level level(*this);
         if (levels_ > most_levels) return too_deep(begin);
         const std::string name = command_name();
         if (name.empty()) return fail(begin, "a backslash at the end", "remove it, or finish the command");
+        using Reads = std::optional<Result> (Reader::*)(std::size_t, const std::string&);
+        static constexpr std::array<Reads, 14> kinds{&Reader::ruled, &Reader::symbol, &Reader::worded, &Reader::fraction, &Reader::nested, &Reader::accented, &Reader::crossed,
+                                                     &Reader::measured, &Reader::chosen, &Reader::marked, &Reader::stacked, &Reader::enclosed, &Reader::adjusted, &Reader::misplaced};
+        for (const Reads kind : kinds)
+            if (auto made = (this->*kind)(begin, name)) return std::move(*made);
+        return fail(begin, std::format("\\{} is not in the subset", name), "write it with the commands KaTeX supports (mlibs.text.math reads them), or as characters");
+    }
+
+    // A macro or a directive.
+    std::optional<Result> ruled(std::size_t begin, const std::string& name) {
         // A macro (inside text: math's are atom()'s): its body in its place, read on.
         if (const auto made = macro(name)) {
             auto done = expand(begin, *made, name);
@@ -986,6 +998,11 @@ private:
             if (*ruled) return no_node;
             at_ = after;
         }
+        return std::nullopt;
+    }
+
+    // One that takes nothing: a symbol, an operator, a function's name.
+    std::optional<Result> symbol(std::size_t begin, const std::string& name) {
         if (name == "dots") {
             // amsmath's \dots: \cdots before a binary operator or a relation (\dotsb), else \ldots.
             skip_space();
@@ -1021,6 +1038,11 @@ private:
             const std::uint32_t second = upright_word(decoded(named->word.substr(space + 1)), begin, AtomClass::ord);
             return operator_node(begin, {}, named->limits, false, wrap(Kind::row, begin, {first, gap, second}));
         }
+        return std::nullopt;
+    }
+
+    // An alphabet's, a class's or a text's: one argument read another way.
+    std::optional<Result> worded(std::size_t begin, const std::string& name) {
         if (name == "operatorname") {
             const bool starred = take('*');
             auto body = argument_in(Font::upright);
@@ -1048,6 +1070,10 @@ private:
         if (name == "emph") return text_group(text_font_ == Font::italic ? Font::upright : combined(text_font_, Font::italic));
         if (name == "hbox") return text_group(Font::normal);
         if (name == "verb") return verbatim(begin);
+        return std::nullopt;
+    }
+
+    std::optional<Result> fraction(std::size_t begin, const std::string& name) {
         if (name == "frac" || name == "dfrac" || name == "tfrac" || name == "binom" || name == "dbinom" || name == "tbinom") {
             auto top = argument();
             if (!top) return top;
@@ -1060,21 +1086,19 @@ private:
             return made;
         }
         if (name == "genfrac") return genfrac(begin);
+        return std::nullopt;
+    }
+
+    // Those with functions of their own.
+    std::optional<Result> nested(std::size_t begin, const std::string& name) {
         if (name == "sqrt") return radical(begin);
         if (name == "left") return fenced(begin);
-        if (name == "right") return fail(begin, "a \\right without its \\left", "open it: \\left( … \\right)");
-        if (name == "middle") return fail(begin, "a \\middle outside \\left … \\right", "put it between them: \\left( a \\middle| b \\right)");
-        for (const auto& big : bigs)
-            if (big.name == name) {
-                auto code = delimiter();
-                if (!code) return std::unexpected(code.error());
-                const std::uint32_t made = make(Kind::atom, begin);
-                out_.nodes[made].text = std::u32string(1, *code);
-                out_.nodes[made].atom = big.atom;
-                out_.nodes[made].height = big.height;
-                out_.nodes[made].grows = true;
-                return made;
-            }
+        if (name == "begin") return environment(begin);
+        if (name == "Braket" || name == "set" || name == "Set") return bracketed(begin, name);
+        return std::nullopt;
+    }
+
+    std::optional<Result> accented(std::size_t begin, const std::string& name) {
         if (const auto* known = tables::accent(name)) {
             auto base = argument();
             if (!base) return base;
@@ -1086,6 +1110,10 @@ private:
             if (known->limits) return operator_node(begin, {}, true, false, made);
             return made;
         }
+        return std::nullopt;
+    }
+
+    std::optional<Result> crossed(std::size_t begin, const std::string& name) {
         if (name == "not") {
             auto next = argument();
             if (!next) return next;
@@ -1099,6 +1127,22 @@ private:
             negated_node.source_begin = source_at(begin);
             return next;
         }
+        return std::nullopt;
+    }
+
+    // Delimiters and characters by number, spaces and rules by their lengths.
+    std::optional<Result> measured(std::size_t begin, const std::string& name) {
+        for (const auto& big : bigs)
+            if (big.name == name) {
+                auto code = delimiter();
+                if (!code) return std::unexpected(code.error());
+                const std::uint32_t made = make(Kind::atom, begin);
+                out_.nodes[made].text = std::u32string(1, *code);
+                out_.nodes[made].atom = big.atom;
+                out_.nodes[made].height = big.height;
+                out_.nodes[made].grows = true;
+                return made;
+            }
         if (name == "char") {
             skip_space();
             int base_of = 10;
@@ -1128,8 +1172,30 @@ private:
             out_.nodes[made].space = *length;
             return made;
         }
-        if (name == "begin") return environment(begin);
-        if (name == "end") return fail(begin, "an \\end without its \\begin", "open it: \\begin{matrix} … \\end{matrix}");
+        if (name == "rule") {
+            float raise = 0;
+            skip_space();
+            if (at_ < text_.size() && text_[at_] == '[') {
+                ++at_;
+                auto length = dimension();
+                if (!length) return std::unexpected(length.error());
+                if (!take(']')) return fail(at_, "\\rule's raise not closed", "write \\rule[2pt]{1em}{1em}");
+                raise = *length;
+            }
+            auto width = dimension();
+            if (!width) return std::unexpected(width.error());
+            auto height = dimension();
+            if (!height) return std::unexpected(height.error());
+            const std::uint32_t made = make(Kind::rule, begin);
+            out_.nodes[made].space = *width;
+            out_.nodes[made].height = *height;
+            out_.nodes[made].raise = raise;
+            return made;
+        }
+        return std::nullopt;
+    }
+
+    std::optional<Result> chosen(std::size_t begin, const std::string& name) {
         if (name == "mathchoice") {
             std::vector<std::uint32_t> bodies;
             for (int index = 0; index < 4; ++index) {
@@ -1139,6 +1205,11 @@ private:
             }
             return wrap(Kind::choice, begin, std::move(bodies));
         }
+        return std::nullopt;
+    }
+
+    // A colour, a link, a class or an attribute on what it holds.
+    std::optional<Result> marked(std::size_t begin, const std::string& name) {
         if (name == "textcolor") {
             auto colour = colour_argument();
             if (!colour) return std::unexpected(colour.error());
@@ -1182,33 +1253,17 @@ private:
             }
             return made;
         }
-        if (name == "Braket" || name == "set" || name == "Set") return bracketed(begin, name);
-        if (const auto made = stacked(begin, name)) return *made;
-        if (const auto made = enclosed(begin, name)) return *made;
-        if (const auto made = adjusted(begin, name)) return *made;
-        if (name == "rule") {
-            float raise = 0;
-            skip_space();
-            if (at_ < text_.size() && text_[at_] == '[') {
-                ++at_;
-                auto length = dimension();
-                if (!length) return std::unexpected(length.error());
-                if (!take(']')) return fail(at_, "\\rule's raise not closed", "write \\rule[2pt]{1em}{1em}");
-                raise = *length;
-            }
-            auto width = dimension();
-            if (!width) return std::unexpected(width.error());
-            auto height = dimension();
-            if (!height) return std::unexpected(height.error());
-            const std::uint32_t made = make(Kind::rule, begin);
-            out_.nodes[made].space = *width;
-            out_.nodes[made].height = *height;
-            out_.nodes[made].raise = raise;
-            return made;
-        }
+        return std::nullopt;
+    }
+
+    // One that belongs to another, met alone.
+    std::optional<Result> misplaced(std::size_t begin, const std::string& name) {
+        if (name == "right") return fail(begin, "a \\right without its \\left", "open it: \\left( … \\right)");
+        if (name == "middle") return fail(begin, "a \\middle outside \\left … \\right", "put it between them: \\left( a \\middle| b \\right)");
+        if (name == "end") return fail(begin, "an \\end without its \\begin", "open it: \\begin{matrix} … \\end{matrix}");
         if (name == "nonumber" || name == "notag" || name == "tag")
             return fail(begin, std::format("\\{} where it numbers nothing", name), "put it in a row of the formula or of a numbered environment");
-        return fail(begin, std::format("\\{} is not in the subset", name), "write it with the commands KaTeX supports (mlibs.text.math reads them), or as characters");
+        return std::nullopt;
     }
 
     // ---- Text.
@@ -1503,7 +1558,7 @@ private:
 
     // \overbrace \underbrace and their kin, \overset \underset \stackrel, the arrows over and under, \underline,
     // the extensible arrows (\xrightarrow[under]{over}). None: not one.
-    std::optional<Result> stacked(std::size_t begin, std::string_view name) {
+    std::optional<Result> stacked(std::size_t begin, const std::string& name) {
         struct Mark {
             std::string_view name;
             char32_t         over, under;
@@ -1575,7 +1630,7 @@ private:
     }
 
     // \boxed \fbox \colorbox \fcolorbox \cancel \bcancel \xcancel \sout \angl \phase. None: not one.
-    std::optional<Result> enclosed(std::size_t begin, std::string_view name) {
+    std::optional<Result> enclosed(std::size_t begin, const std::string& name) {
         std::uint8_t notation = 0;
         float padding = 0;
         std::uint32_t background = 0, border = 0;
@@ -1614,7 +1669,7 @@ private:
 
     // \phantom \hphantom \vphantom \smash \llap \rlap \clap (and \math… forms) \raisebox \vcenter \reflectbox
     // \mathreflectbox. None: not one.
-    std::optional<Result> adjusted(std::size_t begin, std::string_view name) {
+    std::optional<Result> adjusted(std::size_t begin, const std::string& name) {
         std::uint8_t how = 0;
         float raise = 0;
         bool text = false;

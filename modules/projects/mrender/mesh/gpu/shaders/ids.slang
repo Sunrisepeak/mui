@@ -64,7 +64,7 @@ float cover_over(Sampler2D map, float4 picture, float2 uv, float2 right, float2 
 }
 
 struct Who {
-    float4 eye;     // w: 1 or −1 — a pixel whose depth is past the half that way is beyond the view's far cut
+    float4 eye;     // w: 1 or −1 — a pixel whose depth is past the half that way is beyond the view's far cut; 2 or −2: there is no cut to make here
     uint   number;  // the draw's place and one more
     uint   spare0, spare1, spare2;
     Whole  whole;
@@ -78,11 +78,20 @@ float2 placed(float4 both) {
     return float2(dot(who.whole.placing[0].xyz, float3(uv, 1)), dot(who.whole.placing[1].xyz, float3(uv, 1)));
 }
 
+// Whether the surface is turned away from the eye: by the plane its triangle lies in, whose front the mesh's normal tells
+// (the reference goes by the way round of its corners). Not by the normal against the eye: a pixel at an outline, looked at
+// in four places, is worked out at its middle, which may lie beside the triangle, where a normal that bends faces away
+// already — and the places the triangle does cover would be lost with it.
+bool turned_away(float3 normal, float3 to_eye, float3 place_right, float3 place_down) {
+    const float3 plane = cross(normalize(place_right), normalize(place_down));
+    return dot(normal, plane) * dot(plane, to_eye) < 0;
+}
 // True where nothing of the surface is drawn at this pixel: turned away (and of one side), beyond the view's far
 // cut, or cut out. `right` and `down`: how far its place in its picture moves to the next pixel across and below.
 bool left_out(VOut point, float2 right, float2 down) {
-    if (who.whole.cut.z < 0.5 && dot(point.normal, who.eye.xyz - point.place) < 0) return true;
-    if ((point.clip.z - 0.5) * who.eye.w > 0) return true;
+    const float3 place_right = ddx(point.place), place_down = ddy(point.place);
+    if (who.whole.cut.z < 0.5 && turned_away(point.normal, who.eye.xyz - point.place, place_right, place_down)) return true;
+    if (abs(who.eye.w) < 1.5 && (point.clip.z - 0.5) * who.eye.w > 0) return true;
     if (who.whole.cut.x > 0) {
         float hides = who.whole.cut.y * point.hides;
         if (who.whole.picture.z > 0.5) hides *= cover_over(picture_map, who.whole.picture, placed(point.uv), right, down);
@@ -134,8 +143,8 @@ float4 surface_fs(VOut point) : SV_Target {
 [shader("fragment")]
 float4 solid_fs(VOut point) : SV_Target {
     const float3 to_eye = who.eye.xyz - point.place;
-    if (!(dot(point.normal, to_eye) < 0)) discard;
-    if ((point.clip.z - 0.5) * who.eye.w > 0) discard;
+    if (!turned_away(point.normal, to_eye, ddx(point.place), ddy(point.place))) discard;
+    if (abs(who.eye.w) < 1.5 && (point.clip.z - 0.5) * who.eye.w > 0) discard;
     return folded_far(normalize(point.normal), length(to_eye));
 }
 
@@ -148,12 +157,12 @@ float4 deep_fs(VOut point) : SV_Target {
     return float4(point.clip.z, 0, 0, 1);
 }
 
-// The same as the reference's depth, for a picture read back (`Pass::record_depth`): the pass keeps the half of the
-// depth's range on the eye's side of the far cut (`further_of`), so the depth as the projection gives it is twice
-// the pass's (less 1 where the nearest is at 1). Nothing there: what the picture was cleared to.
+// The same as the reference's depth, for a picture read back (`Pass::record_depth`): where the pass makes the far cut
+// itself it keeps the half of the depth's range on the eye's side of it (`FarCut`), so the depth as the projection gives
+// it is twice the pass's (less 1 where the nearest is at 1). Nothing there: what the picture was cleared to.
 [shader("fragment")]
 float4 depth_fs(VOut point) : SV_Target {
     const float2 right = ddx(placed(point.uv)), down = ddy(placed(point.uv));
     if (left_out(point, right, down)) discard;
-    return float4(2.0 * point.clip.z - (who.eye.w < 0 ? 1.0 : 0.0), 0, 0, 1);
+    return float4(abs(who.eye.w) > 1.5 ? point.clip.z : 2.0 * point.clip.z - (who.eye.w < 0 ? 1.0 : 0.0), 0, 0, 1);
 }

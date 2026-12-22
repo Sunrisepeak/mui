@@ -12,6 +12,7 @@ constexpr double turn = 6.283185307179586;
 
 double dot(Vec3d one, Vec3d other) noexcept { return one.x * other.x + one.y * other.y + one.z * other.z; }
 double length(Vec3d vector) noexcept { return std::sqrt(dot(vector, vector)); }
+double across(Vec3d vector) noexcept { return std::sqrt(vector.x * vector.x + vector.z * vector.z); }  // of a post: off its middle
 Vec3d scaled(Vec3d vector, Vec3d by) noexcept { return {vector.x * by.x, vector.y * by.y, vector.z * by.z}; }
 Vec3d divided(Vec3d vector, Vec3d by) noexcept { return {vector.x / by.x, vector.y / by.y, vector.z / by.z}; }
 Vec3d rotated(const mlibs::math::Quat& by, Vec3d vector) noexcept {
@@ -131,7 +132,7 @@ void look(Form form, const Asked& asked, Vec3d eye, double large, double u, doub
         }
     // What faces away from the eye the form itself hides: a place q of a ball (of a post, its x and z) faces the eye e where
     // q·e > ¼, both on the unit form.
-    if (toward + stands_out * (form == Form::sphere ? length(eye) : std::hypot(eye.x, eye.z)) < 0.25) return;
+    if (toward + stands_out * (form == Form::sphere ? length(eye) : across(eye)) < 0.25) return;
     const Vec3d middle = places[4];
     double radius = 0;
     for (const Vec3d& place : places) radius = std::max(radius, length(place - middle));
@@ -209,7 +210,7 @@ Cuts cuts_for(Form form, const Asked& asked) {
         const double off = length(eye);
         if (off > 0) nearest = eye * (0.5 / off);
     } else if (form == Form::cylinder) {
-        const double off = std::hypot(eye.x, eye.z);
+        const double off = across(eye);
         if (off > 0.5) nearest.x = eye.x * (0.5 / off), nearest.z = eye.z * (0.5 / off);
         else nearest.x = eye.x, nearest.z = eye.z;
     }
@@ -219,7 +220,7 @@ Cuts cuts_for(Form form, const Asked& asked) {
         out.at[0] = close(nearest.x + 0.5, extent.x), out.at[2] = close(nearest.z + 0.5, extent.z);
         if (form == Form::box) out.at[1] = close(nearest.y + 0.5, extent.y);
     } else if (form == Form::cylinder) {
-        out.at[1] = close(0.5 - nearest.y, extent.y), out.at[2] = close(2 * std::hypot(nearest.x, nearest.z), std::max(extent.x, extent.z) / 2);
+        out.at[1] = close(0.5 - nearest.y, extent.y), out.at[2] = close(2 * across(nearest), std::max(extent.x, extent.z) / 2);
     }
     // The middle: that place, as closely as a step of the cuts has it, so that it moves no more often than they do.
     const double step = halving(near / large);

@@ -73,7 +73,7 @@ struct Surface {
     float4 lamp_shadow;  // x: a face's side of the lamps' map, in texels; zw: one over the map's width and height
     float4 picture;      // the draw's texture: xy its width and height; z how many sizes (levels) it has (0: none)
     float4 open;         // x: over 0.5 — there is a picture of how open each pixel is; zw: one over its width and height
-    float4 cut;          // x: 1 or −1 — a pixel whose depth is past the half that way is beyond the view's far cut;
+    float4 cut;          // x: 1 or −1 — a pixel whose depth is past the half that way is beyond the view's far cut (2 or −2: no cut to make here);
                          // y: where the surface hides less than this it is not there (0: it is whole); z: how much it
                          // hides, before its picture's own say; w: over 0.5 — it is seen from both sides
     // The surface's other pictures: xy a picture's width and height, z how many sizes it has (0: none).
@@ -762,6 +762,14 @@ float3 coated<A : IAbout>(float3 coat_normal, float3 normal, float3 toward_eye, 
     base_colour = was_base, head_here = was_head, rough_here = was_rough, metal_here = was_metal, lets_here = was_lets, edge_here = was_edge;
     return sent;
 }
+// Whether the surface is turned away from the eye: by the plane its triangle lies in, whose front the mesh's normal tells
+// (the reference goes by the way round of its corners). Not by the normal against the eye: a pixel at an outline, looked at
+// in four places, is worked out at its middle, which may lie beside the triangle, where a normal that bends faces away
+// already — and the places the triangle does cover would be lost with it.
+bool turned_away(float3 normal, float3 to_eye, float3 place_right, float3 place_down) {
+    const float3 plane = cross(normalize(place_right), normalize(place_down));
+    return dot(normal, plane) * dot(plane, to_eye) < 0;
+}
 struct Lit {
     float3 light;
     float  hides;
@@ -781,12 +789,12 @@ Lit lit_at<A : IAbout>(VOut point) {
     const float3 to_eye = surface.eye.xyz - point.place;
     // A face turned away is not drawn (the reference leaves it out by its winding; a closed thing's far side) —
     // unless the surface is seen from both sides: then it faces the eye wherever it is seen.
-    if (dot(normal, to_eye) < 0) {
+    if (turned_away(normal, to_eye, place_right, place_down)) {
         if (surface.cut.w > 0.5) normal = -normal;
         else return lit;
     }
     // Beyond the view: the far cut, taken at the pixel (the device's own far plane lies further off).
-    if ((point.clip.z - 0.5) * surface.cut.x > 0) return lit;
+    if (abs(surface.cut.x) < 1.5 && (point.clip.z - 0.5) * surface.cut.x > 0) return lit;
     base_colour = surface.base.rgb * point.colour.rgb, given_off = surface.emissive.rgb;
     rough_here = surface.shine.x, metal_here = surface.shine.y, rough_said = surface.own.x;
     lets_here = surface.lets.x, thick_here = surface.lets.y;

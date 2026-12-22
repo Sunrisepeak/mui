@@ -43,6 +43,8 @@ constexpr double pi = 3.14159265358979323846;
 
 // How near the eye may be to what it looks at, and how far: from a hundredth of a thousandth of a unit to ten million.
 constexpr double nearest_away = 1e-5, farthest_away = 1e7;
+// Where what is drawn begins, as a share of that.
+constexpr double near_share = 1e-6;
 
 // Where the eye is from the place it looks at.
 [[nodiscard]] math::Vec3d eye_place(double yaw_degrees, double pitch_degrees, double distance) noexcept {
@@ -124,9 +126,10 @@ mrender::scene::View SceneViewport::camera_view(Size size) const {
     const math::Vec3 at{};  // the picture's middle is the place looked at
     const math::Vec3 eye = math::narrowed(eye_place(props.yaw, props.pitch, props.distance));
     const float aspect = size.height > 0 ? size.width / size.height : 1.0f;
-    // What is nearer the eye than a thousandth of the way is not drawn; nothing is too far. The depth is 1 there and 0
-    // without end: a float's figures are where a perspective wants them, at every distance alike.
-    return {.view = math::look_at(eye, at, {0, 1, 0}), .projection = math::perspective_reversed(static_cast<float>(radians(std::clamp(props.fov, 5.0, 150.0))), aspect, static_cast<float>(away * 1e-3))};
+    // What is nearer the eye than a millionth of the way is not drawn; nothing is too far. The depth is 1 there and 0
+    // without end: a float then tells two depths apart by their ratio, however near the near end is. It is as near as this
+    // because an eye that looks at a ball's side from close by is far closer yet to the ball: by the square of the distance.
+    return {.view = math::look_at(eye, at, {0, 1, 0}), .projection = math::perspective_reversed(static_cast<float>(radians(std::clamp(props.fov, 5.0, 150.0))), aspect, static_cast<float>(away * near_share))};
 }
 
 SceneViewport::Camera3 SceneViewport::camera_axes() const {

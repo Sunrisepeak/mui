@@ -71,7 +71,7 @@ float cover_over(Sampler2D map, float4 picture, float2 uv, float2 right, float2 
 }
 
 struct Moved {
-    float4 eye;          // w: 1 or −1 — a pixel whose depth is past the half that way is beyond the view's far cut
+    float4 eye;          // w: 1 or −1 — a pixel whose depth is past the half that way is beyond the view's far cut; 2 or −2: there is no cut to make here
     float4 size_jitter;  // xy: the picture's width and height; zw: this frame's jitter, in pixels
     float4 still;        // x: over 0.5 — this thing and the view are where they were: exactly 0 where the mesh's corners are too
     Whole  whole;
@@ -85,11 +85,20 @@ float2 placed(float4 both) {
     return float2(dot(moved.whole.placing[0].xyz, float3(uv, 1)), dot(moved.whole.placing[1].xyz, float3(uv, 1)));
 }
 
+// Whether the surface is turned away from the eye: by the plane its triangle lies in, whose front the mesh's normal tells
+// (the reference goes by the way round of its corners). Not by the normal against the eye: a pixel at an outline, looked at
+// in four places, is worked out at its middle, which may lie beside the triangle, where a normal that bends faces away
+// already — and the places the triangle does cover would be lost with it.
+bool turned_away(float3 normal, float3 to_eye, float3 place_right, float3 place_down) {
+    const float3 plane = cross(normalize(place_right), normalize(place_down));
+    return dot(normal, plane) * dot(plane, to_eye) < 0;
+}
 // True where nothing of the surface is drawn at this pixel: turned away (and of one side), beyond the view's far
 // cut, or cut out.
 bool left_out(VOut point, float2 right, float2 down) {
-    if (moved.whole.cut.z < 0.5 && dot(point.normal, moved.eye.xyz - point.place) < 0) return true;
-    if ((point.clip.z - 0.5) * moved.eye.w > 0) return true;
+    const float3 place_right = ddx(point.place), place_down = ddy(point.place);
+    if (moved.whole.cut.z < 0.5 && turned_away(point.normal, moved.eye.xyz - point.place, place_right, place_down)) return true;
+    if (abs(moved.eye.w) < 1.5 && (point.clip.z - 0.5) * moved.eye.w > 0) return true;
     if (moved.whole.cut.x > 0) {
         float hides = moved.whole.cut.y * point.hides;
         if (moved.whole.picture.z > 0.5) hides *= cover_over(picture_map, moved.whole.picture, placed(point.uv), right, down);

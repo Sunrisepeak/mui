@@ -374,7 +374,7 @@ UTest cases{"hanim.shape", [] {
         };
         // By even shares of the lengths, and by features (the default).
         expect(eq(fingerprint({ShapeMorphOptions{.pair_features = false}, ShapeMorphOptions{.align_direction = false, .align_start = false}}), std::string("37b21beebb9bc81e")));
-        expect(eq(fingerprint({ShapeMorphOptions{}}), std::string("paired")));
+        expect(eq(fingerprint({ShapeMorphOptions{}}), std::string("f5a15c5522618bb7")));
     };
 
     "streaming segment samples equal bulk output in arbitrary order without allocating"_test = [] {

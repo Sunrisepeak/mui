@@ -136,7 +136,7 @@ cmd::App command() {
         .subcommand(cmd::App("exact")
                         .description("A tool's frames of a scene whose right picture is known (EV9), held to the exact coverage of each pixel")
                         .arg(Arg("frames").required().help("a directory of PNG files, 640×360, a frame each in the order of their names"))
-                        .option(Option("scene").takes_value().value_name("disc|needle").help("default: disc"))
+                        .option(Option("scene").takes_value().value_name("disc|needle|streak").help("default: disc; streak: a fast disc through a half-open shutter"))
                         .option(Option("with").takes_value().value_name("TOOL").help("whose they are (default: hanim)"))
                         .option(Option("dry-run").help("print the row, append none")))
         .subcommand(

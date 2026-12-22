@@ -1,0 +1,4 @@
+{"version": 1, "size": [640, 360], "background": "#ffffff",
+ "objects": [{"id": "disc", "shape": {"circle": 30}, "fill": "#111111", "at": [40, 180]}],
+ "look": {"shutter": {"angle": 180, "phase": -90, "samples": 32}, "rate": 30},
+ "program": {"do": "move_to", "object": "disc", "to": [600, 180], "duration": 0.5, "ease": "linear"}}

@@ -4,7 +4,10 @@
 // far its middle is from where it was to be, how much of it there is, its colour, and whether a frame repeats the last.
 //
 // Scenes, 640 × 360 on white, two seconds: `disc`, radius 40, #3366ff, its middle from (120, 180) to (520, 180) at one
-// speed; `needle`, a bar 240 × 2, #111111, about (320, 180), a quarter turn clockwise at one speed.
+// speed; `needle`, a bar 240 × 2, #111111, about (320, 180), a quarter turn clockwise at one speed; `streak`, half a
+// second: a disc, radius 30, #111111, its middle from (40, 180) to (600, 180) at one speed, seen through a shutter open
+// for half of each frame, a quarter before its moment to a quarter after — a pixel is the light it was given meanwhile, so
+// its share of the disc is measured in light, not in the picture's numbers.
 module mstudio.devtools.eval;
 
 import std;
@@ -21,7 +24,7 @@ namespace os = mcpplibs::os;
 using nlohmann::ordered_json;
 
 constexpr int width = 640, height = 360;
-constexpr double seconds = 2;
+constexpr double seconds = 2, streak_seconds = 0.5;
 constexpr int fine = 32;  // coverage: so many places each way in a pixel
 
 struct Place {
@@ -34,6 +37,8 @@ struct Shape {
     Place (*middle)(double time);
     bool (*holds)(double x, double y, double time);
     double (*near)(double x, double y, double time);  // at least how far a point is from its edge, in pixels
+    double seconds = mstudio::devtools::eval::seconds;
+    bool   swept = false;  // through a shutter: a share of the time at each point (`given`), measured in light
 };
 
 double disc_edge(double x, double y, double time) { return std::hypot(x - (120 + 200 * time), y - 180) - 40; }
@@ -47,13 +52,39 @@ double needle_edge(double x, double y, double time) {
     return std::max(std::abs(own.x) - 120, std::abs(own.y) - 1);
 }
 
+// The share of a frame's exposure the streak's disc is over a point: it stands at its ends before and after its course.
+constexpr double streak_from = 40, streak_speed = 1120, streak_radius = 30;
+double streak_middle(double time) { return streak_from + streak_speed * std::clamp(time, 0.0, streak_seconds); }
+double given(double x, double y, double time, double rate) {
+    const double open = time - 0.25 / rate, shut = time + 0.25 / rate, half_square = streak_radius * streak_radius - (y - 180) * (y - 180);
+    if (half_square <= 0) return 0;
+    const double half = std::sqrt(half_square);
+    double       over = 0;
+    // On its way, between the moments its edges pass the point; and still, at either end.
+    const double enters = (x - half - streak_from) / streak_speed, leaves = (x + half - streak_from) / streak_speed;
+    over += std::max(0.0, std::min({shut, leaves, streak_seconds}) - std::max({open, enters, 0.0}));
+    if (open < 0 && std::abs(x - streak_middle(0)) <= half) over += std::min(shut, 0.0) - open;
+    if (shut > streak_seconds && std::abs(x - streak_middle(streak_seconds)) <= half) over += shut - std::max(open, streak_seconds);
+    return over / (shut - open);
+}
+
 constexpr std::array shapes{
     Shape{"disc", {0x33, 0x66, 0xff}, [](double time) { return Place{120 + 200 * time, 180}; }, [](double x, double y, double time) { return disc_edge(x, y, time) <= 0; }, disc_edge},
     Shape{"needle", {0x11, 0x11, 0x11}, [](double) { return Place{320, 180}; }, [](double x, double y, double time) { return needle_edge(x, y, time) <= 0; }, needle_edge},
+    Shape{"streak", {0x11, 0x11, 0x11}, [](double time) { return Place{streak_middle(time), 180}; }, nullptr, nullptr, streak_seconds, true},
 };
 
 // How much of a pixel the shape covers.
-double covered(const Shape& shape, int column, int row, double time) {
+double covered(const Shape& shape, int column, int row, double time, double rate) {
+    if (shape.swept) {
+        const double reach = streak_radius + streak_speed / rate;
+        if (std::abs(column + 0.5 - streak_middle(time)) > reach || std::abs(row + 0.5 - 180) > streak_radius + 1) return 0;
+        constexpr int places = 16;
+        double        sum = 0;
+        for (int down = 0; down < places; ++down)
+            for (int over = 0; over < places; ++over) sum += given(column + (over + 0.5) / places, row + (down + 0.5) / places, time, rate);
+        return sum / (places * places);
+    }
     const double away = shape.near(column + 0.5, row + 0.5, time);
     if (away > 0.75) return 0;
     if (shape.name == "disc" && away < -0.75) return 1;
@@ -70,18 +101,23 @@ struct Frame {
     double colour = 0;           // the largest a whole pixel's channel is off
 };
 
-Frame held(const mlibs::image::Image& picture, const Shape& shape, double time) {
+Frame held(const mlibs::image::Image& picture, const Shape& shape, double time, double rate) {
     Frame out;
+    // A picture's number as a share of white: as it is, or the light it stands for.
+    const auto of = [&](double number) {
+        const double part = number / 255;
+        return !shape.swept ? part : part <= 0.04045 ? part / 12.92 : std::pow((part + 0.055) / 1.055, 2.4);
+    };
     double sum = 0, right_sum = 0, at_x = 0, at_y = 0, square = 0, length = 0;
     std::size_t crossed = 0;
-    for (const double channel : shape.colour) length += (255 - channel) * (255 - channel);
+    for (const double channel : shape.colour) length += (1 - of(channel)) * (1 - of(channel));
     for (int row = 0; row < height; ++row) {
         const auto pixels = picture.row(row);
         for (int column = 0; column < width; ++column) {
             const auto* pixel = pixels.data() + static_cast<std::size_t>(column) * 4;
             double there = 0;  // how far the pixel is on the way from white to the shape's colour
-            for (std::size_t channel = 0; channel < 3; ++channel) there += (255 - pixel[channel]) * (255 - shape.colour[channel]) / length;
-            const double right = covered(shape, column, row, time);
+            for (std::size_t channel = 0; channel < 3; ++channel) there += (1 - of(pixel[channel])) * (1 - of(shape.colour[channel])) / length;
+            const double right = covered(shape, column, row, time, rate);
             sum += there, right_sum += right, at_x += there * (column + 0.5), at_y += there * (row + 0.5);
             if (right > 0 && right < 1) square += (there - right) * (there - right), ++crossed, out.worst = std::max(out.worst, 255 * std::abs(there - right));
             if (right == 1)
@@ -102,7 +138,7 @@ double rounded(double value, double to) { return std::round(value * to) / to; }
 int exact(const fs::path& root, const Exact& asked) {
     const auto shape = std::ranges::find(shapes, std::string_view(asked.scene), &Shape::name);
     if (shape == shapes.end()) {
-        std::cerr << std::format("mstudio-devtools eval exact: no scene `{}`: disc or needle\n", asked.scene);
+        std::cerr << std::format("mstudio-devtools eval exact: no scene `{}`: disc, needle or streak\n", asked.scene);
         return 2;
     }
     std::vector<fs::path> files;
@@ -110,7 +146,7 @@ int exact(const fs::path& root, const Exact& asked) {
     for (const auto& entry : fs::directory_iterator(asked.frames, error))
         if (const std::string name = os::fs::utf8(entry.path().filename()); name.ends_with(".png") && !name.ends_with(".strip.png")) files.push_back(entry.path());
     std::ranges::sort(files);
-    const auto count = static_cast<std::size_t>(seconds * asked.rate);
+    const auto count = static_cast<std::size_t>(shape->seconds * asked.rate);
     if (files.size() < count) {
         std::cerr << std::format("mstudio-devtools eval exact: {} holds {} PNG files; the scene is {} frames at {} a second, in the order of their names\n",
                                  os::fs::utf8(asked.frames), files.size(), count, asked.rate);
@@ -127,7 +163,7 @@ int exact(const fs::path& root, const Exact& asked) {
                                      picture ? std::format("{}×{}, asked {}×{}", picture->width, picture->height, width, height) : picture.error());
             return 1;
         }
-        const Frame one = held(*picture, *shape, static_cast<double>(frame) / asked.rate);
+        const Frame one = held(*picture, *shape, static_cast<double>(frame) / asked.rate, asked.rate);
         const double share = 1.0 / static_cast<double>(files.size());
         mean.edge += one.edge * share, mean.off += one.off * share, mean.amount += one.amount * share;
         most.worst = std::max(most.worst, one.worst), most.off = std::max(most.off, one.off), most.colour = std::max(most.colour, one.colour);

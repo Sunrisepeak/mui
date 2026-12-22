@@ -11,7 +11,7 @@ mstudio-devtools eval animate …                               # briefs animate
 mstudio-devtools eval duel [P1] [P2] …                        # two agents play the fighting game by turns; a third analyses the recording
 mstudio-devtools eval cold-start SET …                        # a fresh agent, one program, one task in words (D-186, D-192)
 mstudio-devtools eval film SET --with TOOL …                  # the same film asked of an agent with each tool, graded by its frames (EV1, EV9)
-mstudio-devtools eval exact FRAMES --scene disc|needle --with TOOL   # a tool's frames held to the exact coverage of each pixel (EV9)
+mstudio-devtools eval exact FRAMES --scene disc|needle|streak --with TOOL   # a tool's frames held to the exact coverage of each pixel (EV9)
 mstudio-devtools eval hot-reload --omui … --program … --app-dir …   # save to screen, at p95 (W2)
 ```
 

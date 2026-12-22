@@ -1309,6 +1309,11 @@ std::optional<AgentInput> Protocol::take_input() {
     return std::nullopt;
 }
 
+std::optional<std::chrono::steady_clock::time_point> Protocol::next_deadline() const noexcept {
+    if (waits_.empty()) return std::nullopt;
+    return std::ranges::min_element(waits_, {}, &Wait::deadline)->deadline;
+}
+
 void Protocol::poll() {
     // Input whose last frame has run: what it did.
     while (!deliveries_.empty() && deliveries_.front().frames.empty() && deliveries_.front().delivered > 0) {

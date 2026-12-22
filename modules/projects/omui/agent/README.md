@@ -64,6 +64,8 @@ The interface is a designed subject as well (`meng.agent.design@1`; the plan's U
 
 A process that shows several windows serves one endpoint for each (`omui.host.sdl3`'s `DesktopWindow`): its `describe` says which window it is of (`window`, empty for the first) and where each window's endpoint is (`windows`: name, endpoint, title, parent endpoint, focused — `ProtocolOptions::window`, `windows`); a window's tree is asked of its own endpoint, and what an agent gives through it is that window's input.
 
+Input is delivered a frame at a time and answered once its last frame has run. While any is queued or unanswered (`Endpoint::queued`), the desktop, terminal and Web hosts keep frames going though nothing in the window moves — the desktop one at the display's pace, 60 Hz where the display says none —, so a window at rest, minimized or hidden answers as a moving one does, and rests again after. A watched `wait` keeps a desktop or terminal window awake for nothing: it is looked at after each frame (a change brings one) and when its time is up (`Endpoint::next_deadline`), and the window may rest meanwhile, its device handed back. The Web host keeps frames while a wait is watched.
+
 Its operations are [omui.ops.xdef.ts](omui.ops.xdef.ts); how to use them, [omui.ops.md](src/catalog/omui.ops.md).
 
 | | |

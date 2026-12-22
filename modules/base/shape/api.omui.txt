@@ -24,7 +24,7 @@ namespace mlibs::shape {
     std::string name;
     friend bool operator==(const Element& one, const Element& other) noexcept;
   };
-  enum class Relation : std::uint8_t { coincident, horizontal, vertical, parallel, equal, tangent, distance, radius, angle, };
+  enum class Relation : std::uint8_t { coincident, horizontal, vertical, parallel, equal, tangent, distance, radius, angle, fixed, };
   [[nodiscard]] std::string_view name_of(Relation relation) noexcept;
   struct Value {
     double number = 0;
@@ -72,7 +72,11 @@ namespace mlibs::shape {
     std::string reason;
     std::vector<Id> contradicting;
   };
-  [[nodiscard]] std::expected<Solved, Unsolved> solve(const Sketch& sketch, const Sketch* from = nullptr);
+  struct Effort {
+    std::size_t steps = 80;
+    std::size_t restarts = 12;
+  };
+  [[nodiscard]] std::expected<Solved, Unsolved> solve(const Sketch& sketch, const Sketch* from = nullptr, Effort effort = {…});
   [[nodiscard]] std::expected<mlibs::geom::Region, std::string> region_of(const Sketch& sketch, std::string_view step = {…});
 }
 == mlibs.shape:steps

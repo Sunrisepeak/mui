@@ -1,9 +1,117 @@
-// A define module's JavaScript (mlibs.ts:data): the same for every owner's kinds.
+// Data modules (mlibs.ts:data): evaluated on a script host of their own (:host) with the language alone, so each gives
+// the same answer every time (no Date, no Math.random, no WeakRef, no I/O), bounded in memory, stack and time; imports
+// are the named modules the options give (a kind's define module) and the module's own files inside its root. And a
+// define module's JavaScript, the same for every owner's kinds.
 module mlibs.ts;
 
 import std;
+import mcpplibs.os;
 
 namespace mlibs::ts {
+
+namespace {
+
+// Run before the module: Math.random goes, and the check of what it exports.
+constexpr std::string_view setup = R"js(
+Math.random = () => { throw new Error("Math.random is not here: a data module gives the same data every time"); };
+globalThis.__declaredData = (result) => {
+  if (result === null || typeof result !== "object" || typeof result.kind !== "string" || !("value" in result))
+    throw new TypeError("the default export is not a define…() result: export default defineContract({ … })");
+  const seen = new Set();
+  const place = (path) => (path === "" ? "/" : path);
+  const walk = (value, path) => {
+    switch (typeof value) {
+      case "string":
+      case "boolean":
+        return;
+      case "number":
+        if (!Number.isFinite(value)) throw new TypeError(`${place(path)}: ${value} is not a number data holds`);
+        return;
+      case "object": {
+        if (value === null) return;
+        if (seen.has(value)) throw new TypeError(`${place(path)}: the value holds itself`);
+        seen.add(value);
+        if (Array.isArray(value)) {
+          value.forEach((item, index) => walk(item, `${path}/${index}`));
+        } else {
+          const prototype = Object.getPrototypeOf(value);
+          if (prototype !== Object.prototype && prototype !== null)
+            throw new TypeError(`${place(path)}: a ${value.constructor?.name ?? "object"} is not plain data`);
+          for (const key of Object.keys(value)) walk(value[key], `${path}/${key.replaceAll("~", "~0").replaceAll("/", "~1")}`);
+        }
+        seen.delete(value);
+        return;
+      }
+      default:
+        throw new TypeError(`${place(path)}: ${value === undefined ? "undefined" : "a " + typeof value} is not data`);
+    }
+  };
+  walk(result.value, "");
+  return JSON.stringify(result.value);
+};
+// The default export as the host reads it: its kind, its format and its data, apart by NUL.
+globalThis.__declaredDefault = (exports) => {
+  const result = exports.default;
+  const json = globalThis.__declaredData(result);
+  return `${result.kind}\u0000${typeof result.format === "string" ? result.format : ""}\u0000${json}`;
+};
+)js";
+
+// The named modules its options give, and the module's own files inside its root.
+Modules inside(std::filesystem::path root, const std::vector<NamedModule>& modules) {
+    std::string named;
+    for (const auto& one : modules) named += std::format("{}\"{}\"", named.empty() ? "" : ", ", one.name);
+    return {.root = std::move(root),
+            .refusal = [named](std::string_view name) {
+                return std::format("a data module imports {}{}its own files inside its directory, not `{}`", named, named.empty() ? "" : " and ", name);
+            },
+            .missing = [](std::string_view name) { return std::format("no module `{}`", name); },
+            .named = {}};
+}
+
+std::unexpected<TsFailure> failed(const ScriptError& error) {
+    return std::unexpected(TsFailure{error.unfinished ? TsError::unfinished : TsError::evaluation_failed, error.text()});
+}
+
+std::expected<Data, TsFailure> run(Host& host, const std::string& code, const std::string& name) {
+    if (auto prepared = host.prepare(setup, "<setup>"); !prepared) return failed(prepared.error());
+    const auto module = host.run(code, name);
+    if (!module) return failed(module.error());
+    const auto read = host.call_with_exports("__declaredDefault", *module);
+    if (!read) return failed(read.error());
+    const std::size_t kind = read->find('\0'), format = read->find('\0', kind + 1);
+    return Data{read->substr(0, kind), read->substr(format + 1), read->substr(kind + 1, format - kind - 1)};
+}
+
+}  // namespace
+
+std::expected<Data, TsFailure> evaluate(const std::filesystem::path& file, const DataOptions& options) {
+    // Opened in the long spelling (`extended`): on Windows a file deep in a project passes the 260 characters a name
+    // may otherwise have.
+    std::ifstream in(mcpplibs::os::fs::extended(file), std::ios::binary);
+    if (!in) return std::unexpected(TsFailure{TsError::unreadable, {}, mcpplibs::os::fs::utf8(file)});
+    const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    std::error_code error;
+    const auto absolute = std::filesystem::absolute(file, error);
+    // Named with `/` (generic) everywhere: QuickJS finds a relative import's base at the name's last `/`,
+    // so on Windows a `\`-separated name would make `./shared` no path at all.
+    return evaluate_source(source, mcpplibs::os::fs::generic_utf8(error ? file : absolute), options);
+}
+
+std::expected<Data, TsFailure> evaluate_source(std::string_view source, std::string_view name, const DataOptions& options) {
+    auto code = compile_source(source, name);
+    if (!code) return std::unexpected(code.error());
+    const auto path = mcpplibs::os::fs::from_utf8(name).lexically_normal();
+    Host host(Language::plain, {.time = options.time, .memory_bytes = options.memory_bytes, .stack_bytes = options.stack_bytes},
+              inside(options.root.empty() ? path.parent_path() : options.root.lexically_normal(), options.modules));
+    for (const auto& module : options.modules) host.module(module.name, module.source);
+    auto result = run(host, *code, mcpplibs::os::fs::generic_utf8(path));  // `/`-named: see evaluate()
+    if (!result) {
+        result.error().where = std::string(name);
+        return std::unexpected(std::move(result.error()));
+    }
+    return result;
+}
 
 std::string define_module(std::span<const DefinedKind> kinds) {
     // A function in a value is data as its source text (`{"$function": "each(e) { … }"}`): what it says is its reader's

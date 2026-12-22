@@ -5,8 +5,8 @@
 //     import { defineContract } from "openmui/define";
 //     export default defineContract({ button: { role: "button", … } });
 //
-// The module runs in a QuickJS of its own, made to give the same answer every time and to stop: no Date, no
-// Math.random, no WeakRef, no I/O; memory and time are bounded. It imports the named modules its options give
+// The module runs on a script host of its own (:host) with the language alone, so it gives the same answer every time
+// and stops: no Date, no Math.random, no WeakRef, no I/O; memory and time are bounded. It imports the named modules its options give
 // (a kind's define module, written by the kind's owner: this package knows no kind) and its own files by path,
 // inside `root`. Its default export must be a `{ kind, value }` — what a define function gives — holding data
 // only (objects, arrays, strings, finite numbers, booleans, null): a function, undefined, NaN or a cycle is a
@@ -15,6 +15,7 @@ export module mlibs.ts:data;
 
 import std;
 import :error;
+import :host;  // script_stack
 
 export namespace mlibs::ts {
 
@@ -23,10 +24,6 @@ struct NamedModule {
     std::string name;
     std::string source;
 };
-
-// The stack a script's calls may use here: less than the program has under it, so a call that calls itself without end
-// is the script's problem and not the program's end.
-[[nodiscard]] std::size_t script_stack() noexcept;
 
 struct DataOptions {
     std::filesystem::path root;                   // imports by path stay inside it (empty: the module's directory)

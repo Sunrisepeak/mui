@@ -1,0 +1,8 @@
+[template]
+description  = "An openmui application in a terminal, in C++: the window's components in character cells, built small"
+post_message = "cd into the project, then `mcpp run` (in this terminal, Ctrl+C ends it), `mcpp test` (no terminal) or `mcpp build --profile small` (the program to ship; README.md says what that profile asks of the code)."
+
+# The project names what it uses (the terminal's host and the components), all at this package's version: nothing
+# more is added for the package the template comes from.
+[template.inject]
+self = false

@@ -22,9 +22,10 @@ namespace omui::cli {
 namespace {
 
 // The templates `omui new` offers (modules/projects/omui/sdk/templates, carried by omui.sdk): TypeScript first (D-138).
-constexpr std::array<std::pair<std::string_view, std::string_view>, 5> templates{{
+constexpr std::array<std::pair<std::string_view, std::string_view>, 6> templates{{
     {"app-ts", "an application in TypeScript, run by the player: no C++ to write (the default)"},
     {"app-cpp", "an application in C++"},
+    {"app-terminal", "an application in a terminal, in C++, built small"},
     {"component", "a component package: its contract, its C++, its tests"},
     {"native", "a native module scripts call (openmui:native/<name>)"},
     {"theme", "a theme package"},

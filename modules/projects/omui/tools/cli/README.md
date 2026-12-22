@@ -3,7 +3,7 @@
 `omui` is the one top-level command (D-150): a project from its start to its package, the running application operated by an agent, documents checked. The project commands go over mcpp (D-153: omui's build steps are mcpp plugins, so `omui build` is `mcpp build`); someone who is not a programmer needs only `omui`, and someone who is may use either.
 
 ```text
-omui new NAME [--template app-ts]   a project (app-ts, app-cpp, component, native, theme; omui templates lists them)
+omui new NAME [--template app-ts]   a project (app-ts, app-cpp, app-terminal, component, native, theme; omui templates lists them)
 omui dev [--headless] [-- ARGS]     the application in development mode: hot reload and the agent endpoint; with Meng Studio
                                     in the project, its development player (or host, for C++): the application its own
                                     designer, a person and an agent designing it live (D-149); without it, says how to add it

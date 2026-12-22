@@ -1,0 +1,38 @@
+[package]
+name    = "{{project.name}}"
+version = "0.1.0"
+
+[package.metadata.openmui]
+kind  = "app"
+id    = "org.example.{{project.name}}"
+title = "{{project.name}}"
+
+[targets.{{project.name}}]
+kind = "bin"
+main = "src/main.cpp"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp"]
+
+[dependencies]
+omui.host.terminal = "{{self.version}}"
+omui.ui.base       = "{{self.version}}"
+
+# What the program does not reach is not linked: mcpp compiles each function and object in a section of its own, and
+# a program's manifest asks the linker to drop the unused ones. Without this the program is several times the size.
+[target.'cfg(os = "linux")'.build]
+ldflags = ["-Wl,--gc-sections", "-Wl,--as-needed"]
+
+[target.'cfg(os = "macos")'.build]
+ldflags = ["-Wl,-dead_strip"]
+
+# The program to ship (mcpp build --profile small): optimised for size, and neither exceptions nor RTTI, the unwind
+# tables kept, so a crash still says where. An application built this way neither throws nor catches. taskflow, in
+# omui.core's pool, is told.
+[profile.small]
+opt        = "z"
+debug      = false
+strip      = true
+ndebug     = true
+trim_paths = true
+dialect_cxxflags = ["-fno-exceptions", "-fno-rtti", "-DTF_DISABLE_EXCEPTION_HANDLING"]

@@ -13,7 +13,7 @@ inline constexpr std::string_view templates_directory = "modules/projects/omui/s
 inline constexpr std::string_view template_package = "omui.sdk";
 
 // The templates `mcpp new --template` offers from the SDK (their directories under templates_directory).
-inline constexpr std::array<std::string_view, 5> template_names{"app-cpp", "app-ts", "component", "native", "theme"};
+inline constexpr std::array<std::string_view, 6> template_names{"app-cpp", "app-terminal", "app-ts", "component", "native", "theme"};
 
 // Each member's package name and its path from the root.
 [[nodiscard]] std::map<std::string, std::string> member_paths(const std::filesystem::path& root);

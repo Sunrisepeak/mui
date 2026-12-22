@@ -208,7 +208,7 @@ int templates(const fs::path& root, std::string_view only) {
     const Removed removed{work};
     const std::string here = mcpplibs::os::fs::generic_utf8(fs::absolute(root).lexically_normal());
     for (const auto& [template_name, project] : std::initializer_list<std::pair<std::string_view, std::string_view>>{
-             {"app-cpp", "demo"}, {"app-ts", "tsdemo"}, {"component", "widgets"}, {"native", "wordkit"}, {"theme", "brandkit"}}) {
+             {"app-cpp", "demo"}, {"app-terminal", "termdemo"}, {"app-ts", "tsdemo"}, {"component", "widgets"}, {"native", "wordkit"}, {"theme", "brandkit"}}) {
         if (!only.empty() && only != template_name) continue;
         std::cout << std::format("== {} ({})\n", template_name, project) << std::flush;
         const bool member = template_name == "component" || template_name == "native" || template_name == "theme";

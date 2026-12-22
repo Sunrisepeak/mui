@@ -207,7 +207,8 @@ static UTest cases_svg{"hanim.svg", [] {
         // 120 round, 15 a dash and its gap: eight dashes, none over the corner it starts from.
         expect(fatal(part("filled") && part("filled.dashes")));
         expect(part("filled")->fill && !part("filled")->stroke && part("filled.dashes")->contours.size() == 8 && part("filled.dashes")->parent == "filled");
-        expect(fatal(part("line.dots") != nullptr) && eq(part("line.dots")->contours.size(), std::size_t{8})) << "a dot every ten of eighty";
+        expect(fatal(part("line.dots") != nullptr));
+        expect(eq(part("line.dots")->contours.size(), std::size_t{8})) << "a dot every ten of eighty";
         expect(part("flat.flat") && part("flat.flat")->stroke->cap == hanim::StrokeCap::round && part("flat")->contours.empty());
         expect(imported.object.parts[1].id.ends_with(".background") && imported.object.parts[1].fill->r == 1);
     };

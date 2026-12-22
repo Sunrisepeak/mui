@@ -140,7 +140,7 @@ What it says: mrender's coverage is exact area (FreeType's cells) on geometry fl
 | `gradients-200` | 0.143 | 0.147, 0.171 | none: not resolved |
 | `joins-300` | 0.308 | 0.255, 0.390 | none: not resolved |
 
-The five `raster.<scene>.error` rows are the distance to Skia's 1× picture. They were counted as the scenes' quality rows. They stay in the metric list, the ledger and the lead page as reported numbers (`core: false`) and judge nothing: on `small-5000` and `strokes-500` the `exact_error` row replaces them; the other three scenes have no judged quality row until a reference resolves them.
+The five `raster.<scene>.error` rows are the distance to Skia's 1× picture. They were counted as the scenes' quality rows. They stay in the metric list, the ledger and the lead page with their verdicts, marked not core (`core: false`): on `small-5000` and `strokes-500` the `exact_error` row replaces them; the other three scenes have no judged quality row until a reference resolves them.
 
 **The ledger's rounds (2026-12-22, GP1; commit `2beed261`).** 15 rounds, mrender and the other two alternating in one job, 5 measured frames after 3 a round, one machine (32 threads) while other sessions built (processors 29 % busy over the run). The vector scenes alone, so through `lead sample` and `lead verdict`: `bench competitors --key` does not select them.
 

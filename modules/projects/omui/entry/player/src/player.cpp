@@ -236,6 +236,15 @@ std::filesystem::path runtime_directory() {
     return std::filesystem::current_path();
 }
 
+// Without --manifest: a packaged application's own, at its package's root (`omui package` carries it there), else the
+// one in the directory it is started in.
+std::filesystem::path own_manifest() {
+    const std::filesystem::path package = runtime_directory();
+    std::error_code error;
+    if (std::filesystem::exists(package / "mcpp-package.json", error) && std::filesystem::exists(package / "mcpp.toml", error)) return package / "mcpp.toml";
+    return "mcpp.toml";
+}
+
 }  // namespace
 
 namespace {
@@ -418,7 +427,7 @@ int player_main(int argc, char** argv, void (*components)()) {
     auto line = App("player")
         .version(player_version)
         .description("Runs a script-first openmui application from its mcpp.toml")
-        .option(Option("manifest").takes_value().value_name("FILE").help("the application's mcpp.toml, or its directory (default: ./mcpp.toml)"))
+        .option(Option("manifest").takes_value().value_name("FILE").help("the application's mcpp.toml, or its directory (default: a package's own, else ./mcpp.toml)"))
         .option(Option("dev").help("development mode: the application is its own designer (D-149)"))
         .option(Option("types").takes_value().value_name("DIR").help("write the TypeScript declarations of what it registers, its API (api.json) and tsc's configuration into DIR, then end (omui check)"))
         .option(Option("design-film").takes_value().value_name("DIR").help("the design's history as a film: frames and a video description into DIR, then end (mstudio design film; needs the designer)"))
@@ -449,7 +458,7 @@ int player_main(int argc, char** argv, void (*components)()) {
                                .json());
         return 0;
     }
-    std::filesystem::path manifest = mcpplibs::os::fs::from_utf8(parsed.value("manifest").value_or("mcpp.toml"));
+    std::filesystem::path manifest = parsed.value("manifest") ? mcpplibs::os::fs::from_utf8(*parsed.value("manifest")) : own_manifest();
     if (std::filesystem::is_directory(manifest)) manifest /= "mcpp.toml";
     const bool design = parsed.is_flag_set("dev");
     std::optional<std::filesystem::path> types;

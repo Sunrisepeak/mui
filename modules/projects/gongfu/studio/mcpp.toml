@@ -33,7 +33,7 @@ sources  = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-meng.agent      = { path = "../../magent" }  # the command is the subject `gongfu` behind the tool kernel (T0)
+meng.agent      = { path = "../../magent", features = ["host"] }  # the command is the subject `gongfu` behind the tool kernel (T0)
 gongfu           = { path = ".." }  # with its computer opponent (gongfu.ai)
 "gongfu.data"      = { path = "../data" }
 "gongfu.present2d" = { path = "../present2d" }

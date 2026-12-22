@@ -42,6 +42,33 @@ constexpr std::array<std::string_view, 4> released_capabilities{"accessibility-b
 
 std::strong_ordering compare_versions(std::string_view left, std::string_view right) { return mlibs::version::compare(left, right); }
 
+// Read in place, as runtime.json is: no TOML and no JSON parser linked (red 145).
+std::expected<Declared, std::string> declared(std::string_view snapshot, std::string_view file) {
+    const auto scan = mlibs::json::Scan::read(snapshot, std::string(file));
+    if (!scan) return std::unexpected(scan.error().text());
+    const auto fail = [&](std::string_view message) { return std::unexpected(std::format("{}: {}", file, message)); };
+    const std::string section = "/package/metadata/openmui/runtime";
+    const auto present = [&](const std::string& pointer) { return mlibs::json::locate(snapshot, pointer).has_value(); };
+    if (!present(section))
+        return fail("no runtime declared: [package.metadata.openmui.runtime] with openmui = \"0.4\" (the specification its scripts are "
+                    "written against)");
+    Declared out;
+    out.openmui = scan->text(section + "/openmui").value_or("");
+    if (out.openmui.find('.') == std::string::npos)
+        return fail("[package.metadata.openmui.runtime] openmui is the specification's major and minor version: openmui = \"0.4\"");
+    if (const std::string at = section + "/needs"; present(at)) {
+        // A list of names and nothing else: an element the scanner left out of its strings is one that is no string.
+        const auto needs = scan->texts(at);
+        if (!needs || present(std::format("{}/{}", at, needs->size())))
+            return fail("[package.metadata.openmui.runtime] needs is a list of capabilities: needs = [\"agent\"]");
+        out.needs = *needs;
+    }
+    out.runtime = scan->text(section + "/runtime").value_or("");
+    if (!out.runtime.empty() && !out.runtime.starts_with('='))
+        return fail(std::format("[package.metadata.openmui.runtime] runtime pins one version exactly: runtime = \"={}\"", out.runtime));
+    return out;
+}
+
 // Read in place by mlibs.json's own scanner: the launcher links no JSON parser (red 145).
 std::expected<Runtime, std::string> read_runtime(std::string_view text, const fs::path& directory) {
     const auto described = mlibs::json::Scan::read(text, os::fs::utf8(directory / "runtime.json"));
@@ -119,15 +146,18 @@ Choice choose(const Declared& wanted, std::span<const Runtime> runtimes) {
 
 int launch(const Launch& what) {
     fs::path application = what.application.empty() ? fs::current_path() : what.application;
-    if (application.filename() == "mcpp.toml") application = application.parent_path();
-    const auto manifest = os::fs::read(application / "mcpp.toml");
-    if (!manifest) {
-        refused(std::format("omui-launch: no mcpp.toml in {} (an application's directory)", os::fs::utf8(application)));
+    if (const std::string name = os::fs::utf8(application.filename()); name == "mcpp.toml" || name == snapshot_name) application = application.parent_path();
+    const fs::path file = application / snapshot_name;
+    const auto snapshot = os::fs::read(file);
+    if (!snapshot) {
+        refused(std::format("omui-launch: no {} in {} (an application's directory holds it: its mcpp.toml as JSON, which `omui package` and `omui run` "
+                            "write there)",
+                            snapshot_name, os::fs::utf8(application.empty() ? fs::path(".") : application)));
         return 2;
     }
-    auto wanted = declared(*manifest);
+    auto wanted = declared(*snapshot, os::fs::utf8(file));
     if (!wanted) {
-        refused(std::format("omui-launch: {}: {}", os::fs::utf8(application / "mcpp.toml"), wanted.error()));
+        refused(std::format("omui-launch: {}", wanted.error()));
         return 2;
     }
     const std::vector<Runtime> runtimes = installed(xlings_home());
@@ -174,7 +204,7 @@ int main(int argc, char** argv) {
                                    "satisfies its [package.metadata.openmui.runtime]; what follows `--` goes to it. Exit 2 when none does: why each "
                                    "installed one does not, and the command that installs one")
                       .option(Option("which").help("say the runtime it would start (runtime@1, with its directory); start nothing"))
-                      .arg(Arg("app").help("the application's directory or mcpp.toml (default: here; `.` before `--` ARGS)"))
+                      .arg(Arg("app").help("the application's directory, or its mcpp.toml (default: here; `.` before `--` ARGS)"))
                       .parse(argc, argv);
     if (!parsed) {
         if (!parsed.error().is_error()) return 0;  // --help, --version: said

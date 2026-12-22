@@ -5,7 +5,7 @@
 //     int main(int argc, char** argv) { return omui::player_main(argc, argv); }
 //
 // It reads [package.metadata.openmui] of the application's mcpp.toml
-// (`--manifest FILE`, default ./mcpp.toml), registers the official components
+// (`--manifest FILE`; default: the one a package of the application carries at its root, else ./mcpp.toml), registers the official components
 // and the script languages, and runs the player with openmui's options
 // (--headless, --png, --serve, --dark …); saved files reload in place.
 // `--dev` is development mode (D-149); `--types DIR` writes, instead of

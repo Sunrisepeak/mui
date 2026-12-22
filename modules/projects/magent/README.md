@@ -20,7 +20,7 @@ A program states what it can do once, as data. magent serves that to people and 
 
 ```toml
 [dependencies]
-meng.agent = { git = "https://github.com/meng-engine/magent", rev = "…" }  # import meng.agent;
+meng.agent = { git = "https://github.com/meng-engine/magent", rev = "…", features = ["host"] }  # import meng.agent; host: the command line and MCP
 ```
 
 A subject asked over the protocol and from a command line, the same answer: [host_test](tests/host_test.cpp) (`readme`).
@@ -35,7 +35,7 @@ A kind of files as a designed subject takes its changes from `meng.agent.documen
 
 | Package | Label | What it is |
 |---|---|---|
-| `meng.agent` | stable | The kernel: endpoints, the envelope, sessions, subjects, history, replay; the command line and MCP |
+| `meng.agent` | stable | The kernel: endpoints, the envelope, sessions, subjects, history, replay; the command line and MCP (the feature `host`, with its command-line library) |
 | [meng.agent.control](modules/control) | stable | Operations, catalogs, openas policy: what a subject's owner needs without the kernel |
 | [meng.agent.cts](modules/cts) | stable | The agent contract's suite |
 | [magent-devtools](tools/devtools) | stable | This repository's checks |

@@ -66,7 +66,7 @@ mrender.raster = { path = "../../../mrender/raster" }
 "meng.agent.control"  = { path = "../../../magent/modules/control" }
 # The command is the subject `document` behind the tool kernel's entries (meng.agent:host, T0).
 # `documents`: a kind's files in a directory, and their changes — what `machine` and `rig` are made on.
-meng.agent    = { path = "../../../magent", features = ["documents"] }
+meng.agent    = { path = "../../../magent", features = ["documents", "host"] }
 mlibs.json     = { path = "../../../../base/json" }
 # Documents changed where their values are written (mlibs.ts:source, D-389): the rest byte for byte.
 mlibs.ts       = { path = "../../../../base/ts" }

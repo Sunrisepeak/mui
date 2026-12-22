@@ -272,7 +272,7 @@
     {
       "project": "mrender",
       "id": "raster.fills-1000.error",
-      "about": "reported, not judged (core false since 2026-12-22): mean channel difference from Skia's 1× picture, itself an approximation of the shape; no judged quality row here: the two 8× references are 0.52 of a level apart, more than mrender's margin against them (0.25, resvg 0.33)",
+      "about": "not core since 2026-12-22 (its verdict is shown, not counted): mean channel difference from Skia's 1× picture, itself an approximation of the shape; no judged quality row here: the two 8× references are 0.52 of a level apart, more than mrender's margin against them (0.25, resvg 0.33)",
       "core": false,
       "better": "lower",
       "key": "fills-1000",
@@ -286,7 +286,7 @@
     {
       "project": "mrender",
       "id": "raster.gradients-200.error",
-      "about": "reported, not judged (core false since 2026-12-22): mean channel difference from Skia's 1× picture, itself an approximation of the shape; no judged quality row here: the two 8× references are 0.14 apart, more than mrender's margin against them (0.15, resvg 0.17)",
+      "about": "not core since 2026-12-22 (its verdict is shown, not counted): mean channel difference from Skia's 1× picture, itself an approximation of the shape; no judged quality row here: the two 8× references are 0.14 apart, more than mrender's margin against them (0.15, resvg 0.17)",
       "core": false,
       "better": "lower",
       "key": "gradients-200",
@@ -300,7 +300,7 @@
     {
       "project": "mrender",
       "id": "raster.small-5000.error",
-      "about": "reported, not judged (core false since 2026-12-22): mean channel difference from Skia's 1× picture, itself an approximation of the shape; the judged quality row is raster.small-5000.exact_error",
+      "about": "not core since 2026-12-22 (its verdict is shown, not counted): mean channel difference from Skia's 1× picture, itself an approximation of the shape; the judged quality row is raster.small-5000.exact_error",
       "core": false,
       "better": "lower",
       "key": "small-5000",
@@ -314,7 +314,7 @@
     {
       "project": "mrender",
       "id": "raster.strokes-500.error",
-      "about": "reported, not judged (core false since 2026-12-22): mean channel difference from Skia's 1× picture, itself an approximation of the shape; Skia is 0.95 from the exact picture here, mrender 0.24, so nearness to Skia is not nearness to the shape; the judged quality row is raster.strokes-500.exact_error",
+      "about": "not core since 2026-12-22 (its verdict is shown, not counted): mean channel difference from Skia's 1× picture, itself an approximation of the shape; Skia is 0.95 from the exact picture here, mrender 0.24, so nearness to Skia is not nearness to the shape; the judged quality row is raster.strokes-500.exact_error",
       "core": false,
       "better": "lower",
       "key": "strokes-500",
@@ -328,7 +328,7 @@
     {
       "project": "mrender",
       "id": "raster.joins-300.error",
-      "about": "reported, not judged (core false since 2026-12-22): mean channel difference from Skia's 1× picture, itself an approximation of the shape; no judged quality row here: the two 8× references are 0.31 apart, more than mrender's margin against them (0.26, resvg 0.39)",
+      "about": "not core since 2026-12-22 (its verdict is shown, not counted): mean channel difference from Skia's 1× picture, itself an approximation of the shape; no judged quality row here: the two 8× references are 0.31 apart, more than mrender's margin against them (0.26, resvg 0.39)",
       "core": false,
       "better": "lower",
       "key": "joins-300",

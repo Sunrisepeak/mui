@@ -11,6 +11,8 @@ platforms   = ["linux", "macos", "windows"]
 repo        = "https://github.com/Sunrisepeak/mui"
 
 [package.metadata.openmui]
+id = "org.openmui.tables"
+title = "Tables"
 maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "product: an example's program, and the plugin it is"
 kind = "app"

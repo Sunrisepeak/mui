@@ -22,23 +22,37 @@ std::string described(std::string_view version, std::string_view openmui) {
 }  // namespace
 
 UTest cases{"launcher", [] {
-    "an application declares the specification, the capabilities it uses and, if it must, one runtime exactly"_test = [] {
-        const auto wanted = launcher::declared(R"([package]
-name = "hello"
-[package.metadata.openmui.runtime]
-openmui = "0.4"
-needs = ["agent", "generate"]
-runtime = "=0.1.0"
-)");
+    "an application declares the specification, the capabilities it uses and, if it must, one runtime exactly: read from its manifest's JSON snapshot"_test = [] {
+        const auto of = [](std::string_view runtime) {
+            return launcher::declared(std::format(R"({{"package": {{"name": "hello", "metadata": {{"openmui": {{"runtime": {}}}}}}}}})", runtime));
+        };
+        const auto wanted = of(R"({"openmui": "0.4", "needs": ["agent", "generate"], "runtime": "=0.1.0"})");
         expect(fatal(wanted.has_value())) << (wanted ? "" : wanted.error());
         expect(eq(wanted->openmui, std::string("0.4")) && eq(wanted->needs.size(), std::size_t{2}) && eq(wanted->runtime, std::string("=0.1.0")));
+        const auto bare = of(R"({"openmui": "0.5", "needs": []})");
+        expect(bare && bare->needs.empty() && bare->runtime.empty());
 
-        const auto none = launcher::declared("[package]\nname = \"hello\"\n");
+        const auto none = launcher::declared(R"({"package": {"name": "hello"}})");
         expect(!none && none.error().contains("[package.metadata.openmui.runtime]") && none.error().contains("openmui = \"0.4\"")) << "what to write";
-        const auto loose = launcher::declared("[package.metadata.openmui.runtime]\nopenmui = \"0.4\"\nruntime = \"0.1.0\"\n");
+        const auto major = of(R"({"openmui": "4"})");
+        expect(!major && major.error().contains("major and minor")) << "a version without its minor";
+        const auto loose = of(R"({"openmui": "0.4", "runtime": "0.1.0"})");
         expect(!loose && loose.error().contains("runtime = \"=0.1.0\"")) << "a pin is exact, and the fix says so";
-        const auto broken = launcher::declared("[package.metadata.openmui.runtime\n");
-        expect(!broken && broken.error().starts_with("mcpp.toml:1:")) << broken.error();
+        for (const std::string_view needs : {R"("agent")", "3", R"([1])", R"(["agent", 2])", R"([2, "agent"])", R"({})"}) {
+            const auto wrong = of(std::format(R"({{"openmui": "0.4", "needs": {}}})", needs));
+            expect(!wrong && wrong.error().contains("a list of capabilities")) << needs;
+        }
+        const auto broken = launcher::declared(R"({"package": )");
+        expect(!broken && broken.error().starts_with("mcpp.toml.json:1:")) << broken.error();
+    };
+
+    "an application without its snapshot is refused: nothing else of its manifest is read"_test = [] {
+        const fs::path app = mcpplibs::os::dirs::temp() / std::format("omui-launcher-app-{}", std::chrono::steady_clock::now().time_since_epoch().count());
+        fs::create_directories(app);
+        expect(fatal(mcpplibs::os::fs::write(app / "mcpp.toml", "[package.metadata.openmui.runtime]\nopenmui = \"0.4\"\n").has_value()));
+        expect(eq(launcher::launch({.application = app, .which = true}), 2));
+        expect(eq(launcher::launch({.application = app / "mcpp.toml", .which = true}), 2)) << "its mcpp.toml names the same directory";
+        fs::remove_all(app);
     };
 
     "versions compare as numbers, part by part; a pre-release before its release"_test = [] {

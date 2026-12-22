@@ -31,7 +31,7 @@ kind = "lib"
 sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
 
 [dependencies]
-meng.agent             = { path = "../../../magent" }
+meng.agent             = { path = "../../../magent", features = ["host"] }
 mlibs.image             = { path = "../../../../base/image" }
 openlifa.openas         = "0.2.8"
 sunrisepeak.hanim          = { path = "../../../hanim", default-features = false, features = ["timeline"] }

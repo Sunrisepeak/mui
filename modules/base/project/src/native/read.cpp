@@ -129,6 +129,9 @@ Package package_of(const toml::table& manifest, const std::filesystem::path& dir
     // Its profile: what it says, or an application's kind (`kind = "app"`, as omui's templates write it).
     if (const auto found = package.metadata.find("profile"); found != package.metadata.end()) package.profile = found->second;
     else if (const auto kind = package.metadata.find("kind"); kind != package.metadata.end() && kind->second == "app") package.profile = "app";
+    if (const auto* included = manifest.at_path("pack.include").as_array())
+        for (const auto& entry : *included)
+            if (const auto text = entry.value<std::string>()) package.packed.push_back(*text);
     const auto* targets = manifest["targets"].as_table();
     package.library = !targets || targets->empty();
     if (targets)

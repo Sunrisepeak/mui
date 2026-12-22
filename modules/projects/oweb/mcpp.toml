@@ -36,7 +36,7 @@ sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
 
 [dependencies]
 # The command is the subject `site` behind the tool kernel's entries (meng.agent:host, T0).
-meng.agent    = { path = "../magent" }
+meng.agent    = { path = "../magent", features = ["host"] }
 mlibs.delivery = { path = "../../base/delivery" }  # the delivery manifest and its budgets (ST6)
 mlibs.ops = { path = "../../base/ops" }  # a catalog's reference page, generated at each build (ST3)
 mlibs.json     = { path = "../../base/json" }

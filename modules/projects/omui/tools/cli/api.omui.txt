@@ -6,6 +6,8 @@ namespace omui::cli {
   inline constexpr std::string_view release_version = "0.1.0";
   [[nodiscard]] bool names_shipped_player(std::string_view manifest);
   [[nodiscard]] bool declares_runtime(std::string_view manifest);
+  [[nodiscard]] std::expected<std::string, std::string> manifest_snapshot(std::string_view manifest);
+  [[nodiscard]] std::expected<void, std::string> write_snapshot(const std::filesystem::path& directory);
   int run(std::span<const std::string> argv, std::ostream& out, std::ostream& err);
   using Transport = std::function<std::vector<Value>(const Value& request, std::chrono::milliseconds limit)>;
   struct Verbs {

@@ -32,7 +32,7 @@ sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
 
 [dependencies]
 # The command is the subject `mrender` behind the tool kernel's entries (meng.agent:host, T0).
-meng.agent = { path = "../../magent" }
+meng.agent = { path = "../../magent", features = ["host"] }
 mlibs.json  = { path = "../../../base/json" }
 openlifa.openas = "0.2.8"
 mrender.vector  = { path = "../vector" }

@@ -30,6 +30,7 @@ kinds = { train = 1 }
 [dependencies]
 mlibs.devtools   = { path = "../tools/devtools" }  # the common commands, and what mui's share with them (run, members, deps, repos)
 omui.devtools    = { path = "../modules/projects/omui/tools/devtools" }  # omui's commands; the templates the release tries
+omui.cli         = { path = "../modules/projects/omui/tools/cli" }  # an application's snapshot, written as omui package leaves it (release runtime --check)
 mstudio.devtools = { path = "../modules/projects/mstudio/tools/devtools" }  # Meng Studio's commands: the evaluations
 showcase.devtools = { path = "../showcase/tools/devtools" }  # the showcase's commands: the benchmarks
 site.devtools    = { path = "../site/tools/devtools" }  # the site's commands: its page tools and its check

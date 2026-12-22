@@ -135,6 +135,33 @@ struct EffectRule {
     Value       effect;
 };
 
+// Whose devices input comes from (D-419): the actor's own virtual devices — its own pointer and focus in the window —
+// or the system's, as the person at the machine gives it (interface tests; the person's pointer and focus move).
+enum class InputFrom : std::uint8_t { virtual_devices, system_devices };
+
+// A participant's pointer and focus in the window (D-419): the system's, and each other participant's whose input
+// came from its own virtual devices, in the window's own places (the kernel's book says them by node: meng.agent:presence).
+struct PointerFocus {
+    Actor                actor;
+    bool                 system = false;  // the system's devices'
+    std::optional<Point> pointer;         // window coordinates; none while it has not pointed, or has left the window
+    NodeId               under;           // what its pointer is over
+    NodeId               pressed;         // what it presses
+    NodeId               dragged;         // what it drags: its press has travelled
+    NodeId               focus;
+};
+
+// What the runtime refused a participant's input, or took from it (D-419: one control, one participant at a time): who
+// holds the control, what they do with it and how long to wait; or that the person took over what it was doing.
+struct InputNotice {
+    Actor       participant;
+    std::string node;              // the control concerned (its path)
+    std::string holder;            // who holds it, or took it over ("person:user", "agent:editor")
+    std::string doing;             // "pressing", "dragging", "typing"
+    double      retry_after = 0;   // seconds; 0 where it was taken over
+    bool        taken_over = false;
+};
+
 // Host-owned attribution for a half-open event interval. These are trusted
 // C++ session handles, never decoded from event/request JSON. Intervals are
 // ordered, nonempty, disjoint and bounded by FrameInput::events. Uncovered
@@ -143,6 +170,7 @@ struct InputAttribution {
     std::size_t begin = 0, end = 0;
     Actor actor{"agent", "anonymous", {}};
     std::shared_ptr<const AgentSession> session;
+    InputFrom from = InputFrom::virtual_devices;
 };
 
 struct FrameInput {
@@ -462,8 +490,13 @@ public:
     // the agent's (openas: its actor, via the input), journaled as theirs
     // and decided as their requests over the bus are: the person's own
     // actions refused (S-10), the cap and the grants (S-11), the answer an
-    // irreversible one needs. None: the person again.
-    void set_input_actor(std::optional<Actor> actor, std::shared_ptr<const AgentSession> session = {});
+    // irreversible one needs. None: the person again. `from`: whose devices it comes from — the actor's own virtual
+    // ones (its own pointer and focus, D-419), or the system's.
+    void set_input_actor(std::optional<Actor> actor, std::shared_ptr<const AgentSession> session = {}, InputFrom from = InputFrom::virtual_devices);
+    // Everyone's pointer and focus here, the system's first (D-419).
+    [[nodiscard]] std::vector<PointerFocus> pointers_and_focuses() const;
+    // What was refused of or taken from `participant`'s input since this was last asked (D-419).
+    [[nodiscard]] std::vector<InputNotice> take_input_notices(const Actor& participant);
     void set_agent_access(std::shared_ptr<AgentAccess> access);
     [[nodiscard]] AgentAccess& agent_access() noexcept;
     [[nodiscard]] const AgentAccess& agent_access() const noexcept;

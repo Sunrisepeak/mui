@@ -58,6 +58,18 @@ struct TextPatch {
 };
 
 // What a file declares about one theme or overlay: the tokens it sets.
+// What a layer changes of a mark's part (D-419): each field on its own, the figure's beside the frame's.
+struct MarkPatch {
+    std::optional<std::string>        color;
+    std::optional<float>              width, radius, stay;
+    std::optional<std::vector<float>> dash;
+    std::optional<bool>               hidden;
+    std::optional<std::string>        path, picture, edge_color;  // the figure's
+    std::optional<Size>               box;
+    std::optional<Point>              hot;
+    std::optional<float>              edge;
+};
+
 struct Layer {
     std::string         name;
     std::string         doc;
@@ -78,6 +90,9 @@ struct Layer {
     std::map<std::string, float, std::less<>>       radius;
     std::map<std::string, ShadowToken, std::less<>> shadows;
     std::map<std::string, Transition, std::less<>>  motion;
+    // The marks' parts and overrides: a part (`pointer`), one participant's (`pointer:agent:ada`) or a role's
+    // (`pointer@reviewer`), which starts from its part.
+    std::map<std::string, MarkPatch, std::less<>>   marks;
 };
 
 // The themes and overlays a file declares (its JSON; `file` names it in the

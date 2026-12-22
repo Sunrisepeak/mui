@@ -1,8 +1,10 @@
-// Skia's PathOps on the outlines mlibs.geom.outline combines (its outline_test compares the areas): the cases
+// Skia's PathOps on the outlines mlibs.geom combines (its tests/region_polygons_test.cpp compares the areas): the cases
 // are made here from fixed numbers, combined by Path2D.op (@napi-rs/canvas, Skia's PathOps), and written with
 // their results as SVG path data to modules/base/geom/tests/data/pathops.json.
 //
 //   node pathops.mjs ../../../../modules/base/geom/tests/data/pathops.json
+// And what it costs: `node pathops.mjs --time` cuts one outline of 200 cubics by another that moves, the 120 frames
+// region_combine_test times ours over, the operation alone.
 import { writeFileSync, readFileSync } from 'node:fs';
 import { Path2D } from '@napi-rs/canvas';
 
@@ -69,5 +71,35 @@ for (const [name, first, second] of shapes)
             const result = a.op(b, code);
             cases.push({ name, op, rule, first, second, result: result.toSVGString(), result_rule: result.getFillTypeString() });
         }
+if (process.argv[2] === '--time') {
+    const blob = (x, y, radius, phase) => {
+        const count = 200;
+        const at = (which) => {
+            const angle = (2 * Math.PI * which) / count, far = radius * (1 + 0.12 * Math.sin(9 * angle + phase));
+            return [x + Math.cos(angle) * far, y + Math.sin(angle) * far];
+        };
+        const along = (which) => [(at(which + 1)[0] - at(which - 1)[0]) / 6, (at(which + 1)[1] - at(which - 1)[1]) / 6];
+        const path = new Path2D();
+        path.moveTo(...at(0));
+        for (let which = 0; which < count; ++which) {
+            const [from, to, leave, arrive] = [at(which), at(which + 1), along(which), along(which + 1)];
+            path.bezierCurveTo(from[0] + leave[0], from[1] + leave[1], to[0] - arrive[0], to[1] - arrive[1], ...to);
+        }
+        path.closePath();
+        path.setFillType(0);
+        return path;
+    };
+    const took = [];
+    for (let round = 0; round < 3; ++round)  // the first two warm the code up
+        for (let frame = 0; frame < 120; ++frame) {
+            const one = blob(0, 0, 100, 0), other = blob(frame * 1.25 - 20, 13, 80, frame * 0.05);
+            const begun = performance.now();
+            one.op(other, 0);
+            if (round === 2) took.push(performance.now() - begun);
+        }
+    took.sort((a, b) => a - b);
+    console.log(`PathOps: ${took[60].toFixed(3)} ms in the middle, ${took.at(-1).toFixed(3)} ms at worst`);
+    process.exit(0);
+}
 const version = JSON.parse(readFileSync(new URL('./node_modules/@napi-rs/canvas/package.json', import.meta.url))).version;
 writeFileSync(process.argv[2], JSON.stringify({ skia: `@napi-rs/canvas ${version} (Skia's PathOps)`, cases }, null, 1) + '\n');

@@ -17,13 +17,13 @@ void Sampler::button(std::int32_t index, bool down) {
     if (!down && (held_ & bit)) held_ &= ~bit, released_ |= bit;
 }
 
-void Sampler::key(std::uint32_t code, bool down) {
-    const bool was = std::ranges::find(keys_down_, code) != keys_down_.end();
+void Sampler::key(mlibs::input::Key pressed, bool down) {
+    const bool was = std::ranges::find(keys_down_, pressed) != keys_down_.end();
     if (down == was) return;  // a key's repeat changes nothing
-    if (down) keys_down_.push_back(code);
-    else std::erase(keys_down_, code);
-    for (const auto& k : b_.keys_)
-        if (k.source == code) {
+    if (down) keys_down_.push_back(pressed);
+    else std::erase(keys_down_, pressed);
+    for (const auto& k : b_.bound_keys())
+        if (k.source == pressed) {
             if (k.button >= 0) button(k.button, down);
             if (k.axis >= 0 && k.axis < 4) {
                 key_axes_[static_cast<std::size_t>(k.axis)] += down ? k.sign : -k.sign;
@@ -32,13 +32,14 @@ void Sampler::key(std::uint32_t code, bool down) {
         }
 }
 
-void Sampler::pad_button(std::int32_t index, bool down) {
-    if (index < 0 || index >= 64) return;
+void Sampler::pad_button(mlibs::input::GamepadButton pushed, bool down) {
+    const auto index = static_cast<std::size_t>(pushed);
+    if (index >= mlibs::input::gamepad_buttons) return;
     const std::uint64_t bit = std::uint64_t{1} << index;
     if (down == ((pads_down_ & bit) != 0)) return;  // nothing changed
     pads_down_ = down ? pads_down_ | bit : pads_down_ & ~bit;
-    for (const auto& p : b_.pads_)
-        if (p.source == static_cast<std::uint32_t>(index)) {
+    for (const auto& p : b_.bound_pad_buttons())
+        if (p.source == pushed) {
             if (p.button >= 0) button(p.button, down);
             if (p.axis >= 0 && p.axis < 4) {
                 key_axes_[static_cast<std::size_t>(p.axis)] += down ? p.sign : -p.sign;
@@ -47,13 +48,13 @@ void Sampler::pad_button(std::int32_t index, bool down) {
         }
 }
 
-void Sampler::mouse(std::int32_t button, bool down) {
-    for (const auto& m : b_.mice_)
-        if (m.source == static_cast<std::uint32_t>(button)) this->button(m.button, down);
+void Sampler::mouse(mlibs::input::MouseButton pushed, bool down) {
+    for (const auto& m : b_.bound_mice())
+        if (m.source == pushed) this->button(m.button, down);
 }
 
-void Sampler::pad_axis(std::int32_t index, double value) {
-    if (index >= 0 && index < static_cast<std::int32_t>(pad_axes_.size())) pad_axes_[static_cast<std::size_t>(index)] = value;
+void Sampler::pad_axis(mlibs::input::GamepadAxis axis, double value) {
+    if (const auto index = static_cast<std::size_t>(axis); index < pad_axes_.size()) pad_axes_[index] = value;
     if (std::abs(value) > 0.5) px_ = py_ = -1;  // a stick pushed steers, as a key does
 }
 
@@ -81,10 +82,11 @@ Actions Sampler::sample() {
     wheel_ = 0;
     for (std::size_t i = 0; i < 4; ++i) {
         double v = std::clamp(key_axes_[i], -1, 1);
-        for (const auto& p : b_.axes_)
-            if (p.axis == static_cast<std::int32_t>(i) && p.source < pad_axes_.size() && std::abs(pad_axes_[p.source]) > 0.15)  // a stick's dead zone
-                v = pad_axes_[p.source] * p.sign;
-        if (b_.pointer_x_ && b_.pointer_x_->index == static_cast<std::int32_t>(i) && px_ >= 0) v = (px_ / 32767.0) * 2 - 1;
+        for (const auto& p : b_.bound_pad_axes())
+            if (const auto axis = static_cast<std::size_t>(p.source);
+                p.axis == static_cast<std::int32_t>(i) && axis < pad_axes_.size() && std::abs(pad_axes_[axis]) > 0.15)  // a stick's dead zone
+                v = pad_axes_[axis] * p.sign;
+        if (const auto across = b_.bound_pointer_x(); across && across->index == static_cast<std::int32_t>(i) && px_ >= 0) v = (px_ / 32767.0) * 2 - 1;
         a.axes[i] = steps(v);
     }
     pressed_ = released_ = 0;

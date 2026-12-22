@@ -161,6 +161,20 @@
       }
     },
     {
+      "name": "input-model",
+      "owner": "mlibs.input",
+      "use": "mlibs::input's events, keys, chords, gamepads and bindings: a host fills them, an interface and a game read them",
+      "paths": [
+        "mlibs:modules/base/input/"
+      ],
+      "pattern": "\\benum\\s+class\\s+(Key|KeyCode|MouseButton|Gamepad(Button|Axis))\\b|\\bstruct\\s+(Key|Wheel|Pointer|Gamepad)Event\\b|\\bclass\\s+GamepadReader\\b",
+      "pattern_doc": "A key, a button or an event of a device named again.",
+      "sample": {
+        "path": "modules/projects/meng/game/arcade/src/pad.cppm",
+        "text": "enum class GamepadButton : std::uint8_t { south, east };"
+      }
+    },
+    {
       "name": "hash-chain",
       "owner": "mlibs.hash",
       "use": "mlibs::hash's append-only chain and its verification",
@@ -330,23 +344,11 @@
       "skip": [
         "generated"
       ],
-      "allow": [
-        {
-          "path": "hanim:modules/document/src/combine.cpp",
-          "why": "live combining, by the outlines' polygons",
-          "until": "regions there too (closing design §17)"
-        },
-        {
-          "path": "mstudio:modules/vector/src/vector.cpp",
-          "why": "the vector tools' combining, by the outlines' polygons",
-          "until": "regions there too (closing design §17)"
-        }
-      ],
-      "pattern": "\\bcombine_curves\\s*\\(|\\bClipper(64|D|Offset)\\b",
+      "pattern": "\\bClipper(64|D|Offset)\\b|\\bBooleanOp\\s*\\(",
       "pattern_doc": "Outlines of the plane combined some other way than as regions.",
       "sample": {
         "path": "modules/projects/omui/components/canvas/src/lasso.cpp",
-        "text": "const auto both = geom::combine_curves(one.view(), other.view(), geom::Combine::unite);"
+        "text": "const auto both = Clipper2Lib::BooleanOp(ClipType::Union, FillRule::NonZero, one, other);"
       }
     }
   ]

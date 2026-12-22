@@ -151,14 +151,7 @@ void Runtime::Impl::destroy(NodeId id) {
     by_layout[m.layout] = {};
     by_index[m.index] = {};
     free_indices.push_back(m.index);
-    if (focus == id) focus = {};
-    if (capture == id) capture = {};
-    if (pressed == id) pressed = {};
-    if (text_input_node == id) {
-        text_input_node = {};
-        text_input.reset();
-    }
-    std::erase(hover_chain, id);
+    forget(id);
     std::erase(animating, id);
     std::erase(removing, id);
     std::erase(fresh, id);
@@ -168,6 +161,27 @@ void Runtime::Impl::destroy(NodeId id) {
     nodes.erase(id);
     paths_dirty = true;
     touch(dirty_tree | dirty_layout | dirty_paint);
+}
+
+void Runtime::Impl::forget(NodeId id) {
+    const auto forgotten = [&](ParticipantInput& in) {
+        if (in.focus == id) in.focus = {};
+        if (in.capture == id) in.capture = {};
+        if (in.pressed == id) in.pressed = {};
+        if (in.text_input_node == id) {
+            in.text_input_node = {};
+            in.text_input.reset();
+        }
+        std::erase(in.hover_chain, id);
+    };
+    forgotten(system_input);
+    for (const auto& one : others) forgotten(*one);
+}
+
+void Runtime::Impl::unfocus(NodeId id) {
+    if (system_input.focus == id) system_input.focus = {};
+    for (const auto& one : others)
+        if (one->focus == id) one->focus = {};
 }
 
 std::vector<ChildSlot> Runtime::Impl::reconcile(NodeId parent, std::vector<ChildSlot> old, std::vector<Element>& elements) {
@@ -432,7 +446,7 @@ void Runtime::Impl::start_removal(NodeId id) {
     removing.push_back(id);
     if (by_motion) at(id).exiting = true;
     else animate_field(id, "exit", Field::opacity, 0);
-    if (focus == id) focus = {};
+    unfocus(id);
     paths_dirty = true;
     touch(dirty_tree | dirty_layout | dirty_paint);
 }

@@ -399,6 +399,27 @@ static UTest cases{"mrender.mesh", [] {
         std::println("    {} edge pixels: off the share covered by {:.3f} on average with one look, {:.3f} with four (worst {:.3f})", edge, once_off / static_cast<double>(edge), four_off / static_cast<double>(edge), worst);
         expect(lt(four_off, 0.45 * once_off) && lt(worst, 0.26)) << "no pixel further than one look's worth";
         expect(four.depth == once.depth && four.normal == once.normal && std::ranges::equal(four.ids, once.ids, {}, &mesh::Pixel::draw, &mesh::Pixel::draw)) << "the middle's";
+        // What the four cost: a triangle's light is worked out once a pixel, so they are a question of what covers what.
+        {
+            scene::Scene yard;
+            put(yard, 1, ball, 0, math::scaling({1.4f, 1.4f, 1.4f}));
+            scene::Extracted of_yard;
+            scene::extract(yard, camera.view(), of_yard);
+            const auto took = [&](std::uint32_t samples) {
+                mesh::Targets out;
+                out.resize(640, 640);
+                mesh::Pass pass;
+                double least = 1e9;
+                for (int again = 0; again < 5; ++again) {
+                    const auto began = std::chrono::steady_clock::now();
+                    pass.draw(yard, of_yard, camera.view(), {library().meshes, materials, {}}, out, {.samples = samples});
+                    least = std::min(least, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count());
+                }
+                return least;
+            };
+            const double one = took(1), all = took(4);
+            std::println("    a ball at 640 x 640: {:.2f} ms with one look, {:.2f} with four", one, all);
+        }
         // A second frame's velocity is as with one look: what is kept for it is the middle's.
         mesh::Pass pass;
         mesh::Targets out;

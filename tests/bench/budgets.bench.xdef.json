@@ -2,6 +2,10 @@
   "format": "openmui.bench.budgets@0.1",
   "about": "Limits for release builds on CI's runners (omui-bench --check). Each says why it is there; raising one needs the same.",
   "budgets": [
+    {"name": "ui/input/events-10k", "metric": "p95_ms", "max": 30,
+     "why": "D-419: 10,000 moves, presses, releases and keys over 300 focusable boxes, no paint — 19.1 ms p50, 19.2 to 22.4 p95 in release on a loaded dev machine (1.9 us an event) before a window held more than one participant's pointer and focus; a participant alone may cost at most 5% more than that"},
+    {"name": "ui/input/events-10k", "metric": "max_allocations", "max": 48200,
+     "why": "D-419: what the same events allocated before (4.82 an event): another participant's pointer and focus add none to it while there is none"},
     {"name": "motion/drive-1000", "metric": "p95_ms", "max": 1,
      "why": "interactive mode is the Set it is built on: 1000 driven springs a frame, measured beside motion/set-1000 (0.046 vs 0.048 ms p95 locally); a frame's share for a thousand UI channels"},
     {"name": "simulation/cellular-256", "metric": "p95_ms", "max": 16,

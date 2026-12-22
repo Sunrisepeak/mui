@@ -52,7 +52,6 @@ lottie = { sources = ["src/lottie/*.cppm", "src/lottie/*.cpp"] }
 
 [feature-deps.svg]
 mlibs.svg = { path = "../../../../base/svg" }
-mlibs.geom = { path = "../../../../base/geom", features = ["outline"] }  # what of a shape a nested viewport shows
 
 [feature-deps.lottie]
 mlibs.lottie = { path = "../../../../base/lottie" }

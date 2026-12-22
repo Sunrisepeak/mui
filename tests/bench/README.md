@@ -29,6 +29,7 @@ WebAssembly, with the method and the numbers.
 | `ui/frame/all-labels` | every value changes in one frame |
 | `ui/frame/animate-all` | every card moves at once: the whole frame redrawn, in parallel bands |
 | `ui/frame/hover-sweep` | the pointer moves from button to button: hit testing, hover restyle, repaint |
+| `ui/input/events-10k` | what an input event costs: 10,000 moves, presses, releases and keys over 300 focusable boxes, 100 a frame, no paint (D-419) |
 | `ui/frame/idle` | a frame with nothing to do (and its allocations: none) |
 | `ui/layout/resize` | the window's width changes: layout alone |
 | `ui/raster/full-1080p` | the whole display list through the CPU renderer, on one thread |

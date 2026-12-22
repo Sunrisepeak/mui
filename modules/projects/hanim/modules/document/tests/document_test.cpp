@@ -227,6 +227,14 @@ UTest cases{"hanim.document", [] {
         const std::size_t ended = another->combined();
         (void)at(*another, 2), (void)at(*another, 3);
         expect(eq(another->combined(), ended)) << "held at the end: the same outlines";
+        // Seen nearer and nearer, a thousand times: found once, on the curves themselves.
+        std::string zoomed = window("subtract");
+        const std::string_view move = R"({"do": "move_to", "object": "lens", "to": [280, 100], "duration": 1, "ease": "linear"})";
+        zoomed.replace(zoomed.find(move), move.size(), R"({"do": "view_to", "at": [70, 100], "zoom": 1000, "duration": 1})");
+        auto nearer = opened(zoomed);
+        expect(fatal(nearer.has_value()));
+        for (int frame = 0; frame <= 30; ++frame) (void)at(*nearer, frame / 30.0);
+        expect(eq(nearer->combined(), std::size_t{1}));
     };
 
     "the result is an object like any other: moved from where its parts are, turned about the first's place, set down elsewhere"_test = [] {

@@ -1,0 +1,29 @@
+# mlibs.input — input as devices give it, one model for every host, interface and game: pointer, wheel, keys, text,
+# composition and gamepads, each with its device's number; modifiers and chords with their text; what a host makes of
+# a gamepad's raw readings. Where an event lands (hit testing, focus) is the interface's (omui.view); sampling a
+# frame's actions is a game's (meng.input). The standard library and mlibs.geom (places).
+[package]
+namespace   = "mlibs"
+name        = "input"
+version     = "0.1.0"
+description = "Input as devices give it: pointer, wheel, keys, text, composition and gamepads, modifiers and chords"
+license     = "Apache-2.0"
+platforms   = ["linux", "macos", "windows", "emscripten"]
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "library: one input model for hosts, interfaces and games"
+kind = "runtime"
+
+[targets.mlibs-input]
+kind = "lib"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp"]
+
+[dependencies]
+mlibs.geom = { path = "../geom" }
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.7"

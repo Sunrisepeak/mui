@@ -1,7 +1,7 @@
 // mlibs.geom.api:region — a part of the plane by its exact edges, and what it is in space with a thickness.
 //
 //     geom::Region plate = geom::rectangle({0, 0}, {120, 80});                      // edges: "right", "top", …
-//     plate = *geom::combine(plate, geom::disc({30, 20}, 4, "hole-1"), geom::Combine::subtract);   // import mlibs.geom.outline;
+//     plate = *geom::combine(plate, geom::disc({30, 20}, 4, "hole-1"), geom::Combine::subtract);
 //     geom::area(plate);                                                            // 120 × 80 − 16π, not nearly
 //     const auto shape = geom::shape_of(plate, 6);                                  // 6 thick: a solid; 0: flat
 //
@@ -57,9 +57,11 @@ struct Region {
 
 [[nodiscard]] Region rectangle(Vec2d low, Vec2d high);                        // its edges: "lower", "right", "upper", "left"
 [[nodiscard]] Region disc(Vec2d middle, double radius, std::string name = "edge");
-// Each drawing verb's edge "edge-<n>", from 1, a line that closes a contour one too. Contours that cross themselves or
-// one another are not told apart here: `combine` unites them. Not a path: an empty region.
-[[nodiscard]] Region region_of(PathView path, FillRule rule = FillRule::nonzero);
+// The places contours fill as they are drawn: they may cross themselves and one another, and go round either way. What
+// comes back is a region as `combine` gives them, the edges inside it gone.
+[[nodiscard]] std::expected<Region, std::string> region_of(const Region& drawn, FillRule rule);
+// The same of a path: each drawing verb's edge "edge-<n>", from 1, a line that closes a contour one too.
+[[nodiscard]] std::expected<Region, std::string> region_of(PathView path, FillRule rule = FillRule::nonzero);
 [[nodiscard]] PathData path_of(const Region& region);                         // floats: arcs as cubics, for drawing in the plane
 
 // A region as text, the form every module above reads and writes: SVG path data (M L A Q C Z, absolute, the shortest
@@ -78,6 +80,9 @@ struct Region {
 // bit, the end of the pieces on both. Contours go round with the material on their left: an outline counter-clockwise, a
 // hole in it clockwise. The same regions give the same bits. Refused: a region `check` refuses.
 [[nodiscard]] std::expected<Region, std::string> combine(const Region& first, const Region& second, Combine how);
+// Any number at once, for what their edges cost: `subtract` is the first less all the others, `exclude` what is in an odd
+// number of them.
+[[nodiscard]] std::expected<Region, std::string> combine(std::span<const Region> of, Combine how);
 
 // Measured on the edges themselves: a circle's area is πr², to a double's figures. For contours that do not cross
 // themselves or one another, as `combine` gives them (a region that does: `combine` it with an empty one first).
@@ -129,6 +134,8 @@ struct Extent {
 };
 [[nodiscard]] Extent extent_of(Vec2d from, const Edge& edge) noexcept;
 [[nodiscard]] Extent extent_of(const Contour& contour) noexcept;
+// `meetings` into a list kept from one pair to the next.
+void meetings(Vec2d from_one, const Edge& one, Vec2d from_other, const Edge& other, double within, std::vector<Meeting>& out);
 // Whether the edge crosses the way from the place toward +x, and which way: +1 going up, −1 going down, 0 not.
 [[nodiscard]] int right_of(Vec2d from, const Edge& edge, Vec2d place) noexcept;
 // The place of the edge nearest a point, and how far it is.

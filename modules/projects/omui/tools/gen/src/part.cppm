@@ -9,8 +9,13 @@
 // inlined it); the second part is the rest: what only the capability needs. wasm-split cuts the whole so; a call of
 // the first part's into the second goes through a placeholder that brings the second in (omui-gen dist-toy's loader).
 //
+// With a third program (`asked_names`: the first one's with the agent surface) the whole is cut in three, by
+// wasm-split's multi-split: what that program has beyond the first part is a part of its own (`asked`), the rest the
+// second. A placeholder names its part, so a call brings in that one alone.
+//
 //     auto cut = omui::gen::cut_part({.whole = "bin/oweb-reader.wasm", .whole_names = "oweb-reader.js.symbols",
-//                                     .first_names = "oweb-reader-reading.js.symbols", .primary = …, .deferred = …});
+//                                     .first_names = "oweb-reader-quiet.js.symbols", .primary = …, .deferred = …,
+//                                     .asked_names = "oweb-reader-reading.js.symbols", .asked = …});
 export module omui.gen.part;
 
 import std;
@@ -53,6 +58,10 @@ export namespace omui::gen {
                                                const std::map<std::size_t, std::uint64_t>& whole_bodies = {},
                                                const std::set<std::uint64_t>& first_bodies = {});
 
+// Those of `among` that `callers` reach by direct calls (`edges`), through each other.
+[[nodiscard]] std::set<std::size_t> called_among(const std::set<std::size_t>& callers, const std::set<std::size_t>& among,
+                                                 std::span<const std::pair<std::size_t, std::size_t>> edges);
+
 struct PartCut {
     std::filesystem::path whole;        // the program as packed (a release: its functions unnamed)
     std::filesystem::path whole_names;  // its symbol map
@@ -60,6 +69,8 @@ struct PartCut {
     std::filesystem::path primary;      // where the first part is written
     std::filesystem::path deferred;     // and the second
     std::filesystem::path binaryen;     // the directory holding wasm-opt and wasm-split; empty: the newest emsdk's
+    std::filesystem::path asked_names;  // the sibling's that adds the agent surface to the first; empty: two parts
+    std::filesystem::path asked;        // where what it adds is written
 };
 
 struct PartReport {
@@ -67,9 +78,11 @@ struct PartReport {
     std::size_t named = 0;      // of those the sibling has by name
     std::size_t bodies = 0;     // more of them the sibling has by body (merged under another name)
     std::size_t first = 0;      // in the first part (those, and what they call directly)
+    std::size_t asked = 0;      // in the part an agent's first request fetches
+    std::size_t shared = 0;     // of the first part, those only the second part and the agents call
 };
 
-// The whole cut in two, the halves written where asked; or why not (a tool missing, a map that names nothing).
+// The whole cut in its parts, each written where asked; or why not (a tool missing, a map that names nothing).
 [[nodiscard]] std::expected<PartReport, std::string> cut_part(const PartCut& cut);
 
 // A program's data carried apart (the Web-program size design §7): every region mlibs.apart marks in its data

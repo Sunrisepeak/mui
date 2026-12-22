@@ -22,6 +22,8 @@ export module omui.agent:subject;
 import std;
 import meng.agent;
 import meng.agent.control;
+import mcpplibs.os;
+import mlibs.image;
 import omui.core;
 import omui.semantic;
 import :catalog;
@@ -112,5 +114,43 @@ private:
     Protocol         protocol_;
     InterfaceSubject interface_;
 };
+
+// What a page serves its agents through (omui.host.web): window.omui, a linked agent, the page's WebMCP tools. A
+// program reaches the process's session only by `make_page_port`: one that names no factory (AppSpec::page_agents)
+// carries none of the kernel or the protocol, and a page's program packed in parts carries them as a part of their
+// own, fetched when an agent first asks.
+class AgentPort {
+public:
+    virtual ~AgentPort() = default;
+    // A request of the page's, served now; its records go to `reply`.
+    virtual void request(std::string_view line, const meng::agent::Reply& reply) = 0;
+    // A frame's input from an agent, when one is owed.
+    [[nodiscard]] virtual std::optional<AgentInput> take_input() = 0;
+    // After a frame: what waits is judged. How many answers are still owed.
+    [[nodiscard]] virtual std::size_t poll() = 0;
+};
+
+// What the page gives its port.
+struct PageOptions {
+    std::string app;             // the application id, for `describe`
+    bool        input = false;   // ProtocolOptions::input
+    // The pixels the page shows in a region (logical), which a capture makes a PNG of.
+    std::function<std::expected<mlibs::image::View, ViewFailure>(Rect region)> pixels;
+    CaptureSvgFn svg;            // the same region as SVG
+};
+
+using PortFactory = std::unique_ptr<AgentPort> (*)(Runtime& runtime, PageOptions options);
+// The process's session as a page's port: requests come over the bus (openas decides, never the person: S-10, S-11).
+[[nodiscard]] std::unique_ptr<AgentPort> make_page_port(Runtime& runtime, PageOptions options);
+
+template <bool page = mcpplibs::os::is_emscripten>
+[[nodiscard]] constexpr PortFactory port_of_a_page() noexcept {
+    if constexpr (page)
+        return &make_page_port;
+    else
+        return nullptr;
+}
+// `make_page_port` where the program is a page, none elsewhere (a desktop's agents come by its endpoint).
+inline constexpr PortFactory page_port = port_of_a_page();
 
 }  // namespace omui::agent

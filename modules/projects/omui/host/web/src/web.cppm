@@ -29,6 +29,7 @@
 export module omui.host.web;
 
 import std;
+import omui.agent;
 export import omui.core;
 export import omui.view;
 export import omui.semantic;
@@ -73,6 +74,9 @@ struct WebOptions {
     bool                    agent_link = true;
     // Trusted host switch; the effective Runtime policy can narrow it.
     bool                    agent_input = true;
+    // What serves the page's agents, made when one first asks. None: a request is answered that the program serves no
+    // agent, and the program carries neither the agent kernel nor the protocol.
+    agent::PortFactory      agents = &agent::make_page_port;
 };
 
 class Web {

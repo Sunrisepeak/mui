@@ -107,6 +107,9 @@ KeyTarget parse_key_target(std::string_view text) {
 void Runtime::Impl::input_frame(const FrameInput& input) {
     const auto previous_actor = input_actor;
     const auto previous_call = input_call;
+    const auto previous_from = input_from;
+    const auto previous_session = input_session;
+    if (!others.empty()) expire_participants();
     const InputAttribution* active_range = nullptr;
     std::size_t next_range = 0;
     // Explicit ranges supersede the legacy whole-frame attribution. No
@@ -117,7 +120,7 @@ void Runtime::Impl::input_frame(const FrameInput& input) {
         const auto* range = next_range < input.attribution.size() && input.attribution[next_range].begin <= index ?
             &input.attribution[next_range] : nullptr;
         if (!input.attribution.empty() && range != active_range) {
-            if (range) self.set_input_actor(range->actor, range->session);
+            if (range) self.set_input_actor(range->actor, range->session, range->from);
             else self.set_input_actor(std::nullopt);
             active_range = range;
         }
@@ -134,63 +137,346 @@ void Runtime::Impl::input_frame(const FrameInput& input) {
             journal_add("app", "input", call, spec::exit_code::failure);
             continue;
         }
+        // Whose it is (D-419): the system's devices', or a participant's own — which it brings with its first input.
+        ParticipantInput* who = participant(input_actor ? &*input_actor : nullptr);
+        if (!who) {
+            // Nothing is taken back from who has nothing here.
+            if (cancel || (pointer && pointer->kind == PointerKind::leave)) continue;
+            who = &arrive(*input_actor, input_session);
+        }
+        dispatching = who;
+        if (who != &system_input) who->last_input = clock.now().count();
+        else {
+            // Who drives the system's devices now: an agent, or the person.
+            static const Actor person{"person", "user", {}};
+            const Actor& driver = input_actor ? *input_actor : person;
+            if (who->actor.kind != driver.kind || who->actor.name != driver.name) who->actor = driver;
+        }
         // The scope includes batch's reactive flush. Restoring it per event
         // prevents a later person's event from borrowing agent authority.
         InvocationScope active(invocation_context, call);
         batch([&] { dispatch(event); });
+        dispatching = &system_input;
     }
     input_actor = previous_actor;
     input_call = previous_call;
+    input_from = previous_from;
+    input_session = previous_session;
     cause = 0;
+    publish_presence();
 }
 
-std::optional<double> Runtime::Impl::person_operating(NodeId id) const {
-    if (!alive(id)) return std::nullopt;
-    if (held && person_holds == id) return 0.5;  // until they let go: asked again soon
-    const double since = clock.now().count() - person_typed_at;
-    if (person_typed == id && since < 1.0) return 1.0 - since;
+Runtime::Impl::ParticipantInput* Runtime::Impl::participant(const Actor* actor) {
+    if (!actor || input_from == InputFrom::system_devices || (actor->kind == "person" && actor->name == "user")) return &system_input;
+    for (const auto& one : others)
+        if (one->actor.kind == actor->kind && one->actor.name == actor->name) return one.get();
+    return nullptr;
+}
+
+Runtime::Impl::ParticipantInput& Runtime::Impl::arrive(const Actor& actor, std::shared_ptr<const AgentSession> session) {
+    ParticipantInput& one = *others.emplace_back(std::make_unique<ParticipantInput>());
+    one.actor = actor;
+    one.session = std::move(session);
+    one.last_input = clock.now().count();
+    watch_idle();
+    return one;
+}
+
+void Runtime::Impl::watch_idle() {
+    if (idle_timer || others.empty()) return;
+    double due = participant_idle;
+    for (const auto& one : others) due = std::min(due, one->last_input + participant_idle - clock.now().count());
+    // Ambient: an idle window is drawn again to let them go; no run waits for it.
+    idle_timer = self.ambient_after(seconds(std::max(0.0, due)), [this] {
+        idle_timer = 0;
+        expire_participants();
+        watch_idle();
+    });
+}
+
+void Runtime::Impl::expire_participants() {
+    const double at_time = clock.now().count();
+    for (std::size_t i = 0; i < others.size();) {
+        ParticipantInput& one = *others[i];
+        if (at_time - one.last_input < participant_idle && (!one.session || self.agent_access().effective(one.session.get()).session_valid)) {
+            ++i;
+            continue;
+        }
+        depart(one);
+        if (kernel_books.presence) kernel_books.presence->leave(one.actor.text());
+        others.erase(others.begin() + static_cast<std::ptrdiff_t>(i));
+    }
+}
+
+void Runtime::Impl::as_participant(ParticipantInput& who, mlibs::memory::FunctionRef<void()> run) {
+    ParticipantInput* const before = dispatching;
+    const auto actor = input_actor;
+    const auto call = input_call;
+    const auto from = input_from;
+    const auto session = input_session;
+    dispatching = &who;
+    static const Actor person{"person", "user", {}};
+    if (&who == &system_input && who.actor.kind == person.kind && who.actor.name == person.name) self.set_input_actor(std::nullopt);
+    else self.set_input_actor(who.actor, who.session, &who == &system_input ? InputFrom::system_devices : InputFrom::virtual_devices);
+    {
+        // Its own call, not one it may be run inside (a person's event taking over an agent's gesture).
+        Invocation own;
+        own.actor = person;
+        InvocationScope active(invocation_context, input_call ? *input_call : own);
+        batch([&] { run(); });
+    }
+    input_actor = actor;
+    input_call = call;
+    input_from = from;
+    input_session = session;
+    dispatching = before;
+}
+
+void Runtime::Impl::depart(ParticipantInput& one) {
+    as_participant(one, [&] {
+        if (one.long_press) self.cancel(std::exchange(one.long_press, 0));
+        if (alive(one.capture)) {
+            PointerEvent cancelled;
+            cancelled.kind = PointerKind::cancel;
+            cancelled.position = one.pointer;
+            (void)deliver(one.capture, cancelled, one.pointer, true);
+        }
+        unpress();
+        one.capture = {};
+        one.held = false;
+        set_hover({});
+        set_focus({}, false);
+        unlock();
+    });
+}
+
+void Runtime::Impl::unpress() {
+    const NodeId pressed = std::exchange(dispatching->pressed, {});
+    if (!alive(pressed)) return;
+    at(pressed).state.pressed = !others.empty() && others_press(pressed, *dispatching);
+    touch(dirty_paint | dirty_semantics);
+}
+
+bool Runtime::Impl::others_hover(NodeId id, const ParticipantInput& but) const {
+    const auto here = [&](const ParticipantInput& one) { return &one != &but && std::ranges::find(one.hover_chain, id) != one.hover_chain.end(); };
+    return here(system_input) || std::ranges::any_of(others, [&](const auto& one) { return here(*one); });
+}
+
+bool Runtime::Impl::others_press(NodeId id, const ParticipantInput& but) const {
+    const auto here = [&](const ParticipantInput& one) { return &one != &but && one.pressed == id; };
+    return here(system_input) || std::ranges::any_of(others, [&](const auto& one) { return here(*one); });
+}
+
+bool Runtime::Impl::others_focus(NodeId id, const ParticipantInput& but) const {
+    const auto here = [&](const ParticipantInput& one) { return &one != &but && one.focus == id; };
+    return here(system_input) || std::ranges::any_of(others, [&](const auto& one) { return here(*one); });
+}
+
+const Runtime::Impl::ParticipantInput* Runtime::Impl::pressing(NodeId id) const {
+    const auto here = [&](const ParticipantInput& one) { return one.held && alive(one.pressed) && (one.pressed == id || contains(id, one.pressed)); };
+    if (here(system_input)) return &system_input;
+    for (const auto& one : others)
+        if (here(*one)) return one.get();
+    return nullptr;
+}
+
+bool Runtime::Impl::captured(NodeId id) const {
+    const auto here = [&](const ParticipantInput& one) { return alive(one.capture) && (one.capture == id || contains(id, one.capture)); };
+    return here(system_input) || std::ranges::any_of(others, [&](const auto& one) { return here(*one); });
+}
+
+// The kernel's book: the pointer as the node under it and the place in that node's own box (subject `ui`), the focus,
+// and whether it presses or drags; the system's devices' as the person's. Written only while it is read — another
+// participant is here, or an agent's session holds the book —, so that a person alone pays nothing.
+void Runtime::Impl::publish_presence() {
+    if (!kernel_books.presence || (others.empty() && kernel_books.presence.use_count() == 1)) return;
+    publish(system_input);
+    for (const auto& one : others) publish(*one);
+}
+
+void Runtime::Impl::publish(ParticipantInput& in) {
+    ParticipantInput::Written now_at;
+    now_at.under = in.pointer_inside && !in.hover_chain.empty() && alive(in.hover_chain.front()) ? in.hover_chain.front() : NodeId{};
+    if (now_at.under) now_at.place = local_point(at(now_at.under), in.pointer);
+    now_at.focus = alive(in.focus) ? in.focus : NodeId{};
+    if (in.held) {
+        constexpr float slop = 4;  // logical pixels: further than a click's, a drag
+        const float dx = in.pointer.x - in.pressed_at.x, dy = in.pointer.y - in.pressed_at.y;
+        now_at.doing = dx * dx + dy * dy > slop * slop ? 2 : 1;
+    }
+    if (now_at.under == in.written.under && now_at.focus == in.written.focus && now_at.place == in.written.place && now_at.doing == in.written.doing) return;
+    in.written = now_at;
+    static const Actor person{"person", "user", {}};
+    const std::string who = (&in == &system_input ? person : in.actor).text();
+    const double at_time = clock.now().count();
+    std::optional<meng::agent::Pointed> where;
+    if (now_at.under) {
+        meng::agent::Pointed pointed{.target = {"ui", self.path(now_at.under)}, .place = {{now_at.place.x, now_at.place.y}, 2}, .time = {}, .doing = {}};
+        if (now_at.doing) pointed.doing = now_at.doing == 2 ? "drag" : "press";
+        where = std::move(pointed);
+    }
+    kernel_books.presence->point(who, std::move(where), at_time);
+    std::optional<meng::agent::Target> focus;
+    if (now_at.focus) focus = meng::agent::Target{"ui", self.path(now_at.focus)};
+    kernel_books.presence->focus(who, std::move(focus), at_time);
+}
+
+NodeId Runtime::Impl::keyed_to() const {
+    NodeId target = alive(dispatching->focus) ? dispatching->focus : NodeId{};
+    // A modal overlay is everyone's: another participant's keys go into it (the system's focus is moved in already).
+    if (dispatching != &system_input)
+        if (const NodeId modal = topmost_modal(); modal && !(alive(target) && contains(modal, target))) target = modal;
+    return alive(target) ? target : root;
+}
+
+namespace {
+
+bool same_participant(const Actor& a, const Actor& b) { return a.kind == b.kind && a.name == b.name; }
+
+}  // namespace
+
+bool Runtime::Impl::takes_input(NodeId id) const {
+    if (!alive(id)) return false;
+    const Node& n = at(id);
+    if (n.type->event || n.type->focusable || (n.focusable && *n.focusable) || n.props.contains("verb")) return true;
+    if (n.type->contract && n.type->contract->action("activate")) return true;
+    constexpr std::array<std::string_view, 8> input{"press", "activate", "pointer_down", "pointer_move", "pointer_up", "wheel", "key_down", "text_input"};
+    return std::ranges::any_of(input, [&](std::string_view event) { return has_handler(id, event); });
+}
+
+NodeId Runtime::Impl::control_of(NodeId id) const {
+    for (NodeId c = id; alive(c) && c != root; c = at(c).parent)
+        if (takes_input(c)) return c;
+    return {};
+}
+
+std::optional<Runtime::Impl::Hold> Runtime::Impl::held_against(NodeId target, const Actor& asker, bool around) const {
+    if (!alive(target)) return std::nullopt;
+    const double at_time = clock.now().count();
+    const auto meets = [&](ParticipantInput& one) -> std::optional<Hold> {
+        if (same_participant(one.actor, asker)) return std::nullopt;
+        const auto against = [&](NodeId node, std::string_view doing, double retry) -> std::optional<Hold> {
+            const NodeId control = control_of(node);
+            if (!control || !(control == target || contains(control, target) || (around && contains(target, control)))) return std::nullopt;
+            return Hold{&one, control, doing, retry};
+        };
+        if (one.held) {
+            const NodeId node = alive(one.capture) ? one.capture : one.pressed;
+            constexpr float slop = 4;  // logical pixels: further than a click's, a drag
+            const float dx = one.pointer.x - one.pressed_at.x, dy = one.pointer.y - one.pressed_at.y;
+            if (auto hold = against(node, dx * dx + dy * dy > slop * slop ? "dragging" : "pressing", 0.5)) return hold;
+        }
+        if (alive(one.locked))
+            if (auto hold = against(one.locked, "looking around", 0.5)) return hold;
+        if (const double since = at_time - one.typed_at; alive(one.typed) && since < 1.0)
+            if (auto hold = against(one.typed, "typing", 1.0 - since)) return hold;
+        return std::nullopt;
+    };
+    if (auto hold = meets(const_cast<ParticipantInput&>(system_input))) return hold;
+    for (const auto& one : others)
+        if (auto hold = meets(*one)) return hold;
     return std::nullopt;
 }
 
+bool Runtime::Impl::blocked(NodeId node, bool pointer) const {
+    if (others.empty() || node == root) return false;
+    return held_against(node, dispatching->actor, pointer).has_value();
+}
+
+bool Runtime::Impl::contest(NodeId target, bool around) {
+    if (others.empty()) return true;  // the system's participant alone: nothing is another's
+    const NodeId control = control_of(target);
+    if (!control) return true;
+    while (auto hold = held_against(control, dispatching->actor, around)) {
+        if (dispatching->actor.kind == "person" && hold->by->actor.kind != "person") {
+            take_over_from(*hold->by);
+            continue;
+        }
+        const std::string where = self.path(hold->control);
+        const std::string why = std::format("{} is {} '{}' now: try again in {:.1f} s (S-14)", hold->by->actor.text(), hold->doing, where, hold->retry_after);
+        record(RecordLevel::errors, "refused", hold->control, why);
+        if (const Invocation* call = invocation_context.current()) journal_add(where, "input", *call, spec::exit_code::failure);
+        notice({.participant = dispatching->actor, .node = where, .holder = hold->by->actor.kind + ":" + hold->by->actor.name,
+                .doing = std::string(hold->doing), .retry_after = hold->retry_after});
+        return false;
+    }
+    return true;
+}
+
+void Runtime::Impl::take_over_from(ParticipantInput& holder) {
+    const Actor person = dispatching->actor;
+    const NodeId held = alive(holder.capture) ? holder.capture : alive(holder.pressed) ? holder.pressed : holder.typed;
+    const NodeId control = control_of(held);
+    const std::string where = control ? self.path(control) : std::string();
+    const std::string_view doing = holder.held ? "dragging" : "typing";
+    // Its gesture cancelled first, as its own input would, so that what it changed is put back; then the person's goes on.
+    as_participant(holder, [&] {
+        if (holder.long_press) self.cancel(std::exchange(holder.long_press, 0));
+        if (alive(holder.capture)) {
+            PointerEvent cancelled;
+            cancelled.kind = PointerKind::cancel;
+            cancelled.position = holder.pointer;
+            (void)deliver(holder.capture, cancelled, holder.pointer, true);
+        }
+        unpress();
+        holder.capture = {};
+        holder.held = false;
+        holder.selection.dragging = false;
+        unlock();
+    });
+    holder.typed = {};
+    record(RecordLevel::interactions, "taken_over", control, std::format("{} took over what {} was {}", person.text(), holder.actor.text(), doing));
+    notice({.participant = holder.actor, .node = where, .holder = person.kind + ":" + person.name, .doing = std::string(doing), .taken_over = true});
+}
+
+void Runtime::Impl::notice(InputNotice said) {
+    notices.push_back(std::move(said));
+    while (notices.size() > 64) notices.pop_front();
+}
+
 void Runtime::Impl::dispatch(const InputEvent& e) {
-    // Input an agent gives (set_input_actor) is its own, not the person's (S-14).
-    const bool person = !input_actor;
     std::visit(
         [&](const auto& x) {
             using T = std::remove_cvref_t<decltype(x)>;
             if constexpr (std::same_as<T, PointerEvent>) {
                 pointer_event(x);
-                person_holds = held && person ? (alive(capture) ? capture : pressed) : NodeId{};
             } else if constexpr (std::same_as<T, WheelEvent>) wheel_event(x);
             else if constexpr (std::same_as<T, KeyEvent>) {
+                // At a control another holds: refused (a Tab still moves this one's focus on).
+                if (x.kind == KeyKind::down && !contest(keyed_to(), false)) {
+                    if (x.key == Key::tab && !x.mods.has(Modifier::ctrl) && !x.mods.has(Modifier::alt) && !x.mods.has(Modifier::meta))
+                        self.focus_next(x.mods.has(Modifier::shift));
+                    return;
+                }
                 // Typing is text going in: an editing key in a text field — not a key that activates or moves.
-                if (person && alive(focus)) {
-                    const Role role = semantics(focus).role;
-                    if (role == Role::text_box || role == Role::search_box) person_typed = focus, person_typed_at = clock.now().count();
+                if (alive(dispatching->focus)) {
+                    const Role role = semantics(dispatching->focus).role;
+                    if (role == Role::text_box || role == Role::search_box) dispatching->typed = dispatching->focus, dispatching->typed_at = clock.now().count();
                 }
                 key_event(x);
             } else if constexpr (std::same_as<T, TextEvent> || std::same_as<T, PreeditEvent> || std::same_as<T, GamepadEvent>) {
-                if (person && alive(focus) && !std::same_as<T, GamepadEvent>) person_typed = focus, person_typed_at = clock.now().count();
-                deliver(alive(focus) ? focus : root, e, pointer, true);  // a gamepad, as the keyboard: to the focus
+                if (!contest(keyed_to(), false)) return;
+                if (alive(dispatching->focus) && !std::same_as<T, GamepadEvent>) dispatching->typed = dispatching->focus, dispatching->typed_at = clock.now().count();
+                deliver(keyed_to(), e, dispatching->pointer, true);  // a gamepad, as the keyboard: to the focus
             }
             else if constexpr (std::same_as<T, FocusEvent>) {
                 if (!x.gained) {
                     // The window lost focus: nothing stays pressed or captured.
-                    if (alive(pressed)) at(pressed).state.pressed = false;
-                    pressed = capture = {};
+                    unpress();
+                    dispatching->capture = {};
                     unlock();
                     touch(dirty_paint);
                 }
             } else if constexpr (std::same_as<T, FileDropEvent>) {
                 // To what they are over, bubbling; what they left told so.
                 const NodeId over = x.kind == FileDropEvent::Kind::leave ? NodeId{} : self.hit_test(x.position);
-                if (alive(file_over) && file_over != over) {
+                if (alive(dispatching->file_over) && dispatching->file_over != over) {
                     FileDropEvent left = x;
                     left.kind = FileDropEvent::Kind::leave;
                     left.files.clear();
-                    deliver(file_over, left, x.position, true);
+                    deliver(dispatching->file_over, left, x.position, true);
                 }
-                file_over = x.kind == FileDropEvent::Kind::over ? over : NodeId{};
+                dispatching->file_over = x.kind == FileDropEvent::Kind::over ? over : NodeId{};
                 if (alive(over)) deliver(over, e, x.position, true);
             } else if constexpr (std::same_as<T, ResizeEvent>) self.resize(x.size, x.scale);
             else if constexpr (std::same_as<T, CloseRequestEvent>) call_handlers(root, "close_request", {});
@@ -201,7 +487,11 @@ void Runtime::Impl::dispatch(const InputEvent& e) {
 bool Runtime::Impl::deliver(NodeId target, const InputEvent& e, Point window, bool bubble, NodeId* by) {
     const std::string_view name = handler_name(e);
     bool handled = false;
+    // What takes a gesture back reaches its control whoever holds what around it.
+    const bool cancelling = is_pointer_kind(e, PointerKind::cancel);
+    const bool pointed = std::holds_alternative<PointerEvent>(e) || std::holds_alternative<WheelEvent>(e);
     for (NodeId cur = target; alive(cur);) {
+        if (!cancelling && blocked(cur, pointed)) break;
         Node& n = at(cur);
         if (n.state.disabled && !is_pointer_kind(e, PointerKind::move)) {  // a disabled node swallows input
             if (is_pointer_kind(e, PointerKind::down) || std::holds_alternative<KeyEvent>(e))
@@ -216,7 +506,7 @@ bool Runtime::Impl::deliver(NodeId target, const InputEvent& e, Point window, bo
         if (alive(cur) && !name.empty() && has_handler(cur, name)) {
             Value args = to_value(e);
             args.set("x", ctx.local.x).set("y", ctx.local.y);
-            call_handlers(cur, name, args);
+            call_handlers(cur, name, heard(std::move(args)));
         }
         if (ctx.handled && !handled && by) *by = cur;
         handled = handled || ctx.handled;
@@ -227,39 +517,46 @@ bool Runtime::Impl::deliver(NodeId target, const InputEvent& e, Point window, bo
 }
 
 void Runtime::Impl::pointer_event(const PointerEvent& e) {
-    if (locked != NodeId{}) {
+    if (dispatching->locked != NodeId{}) {
         // Kept to a node: it is told how far the hand moved and what was pressed, and nothing else sees the
         // pointer — no hover, no capture, no place across the interface. A node that went lets it go.
-        if (alive(locked)) {
-            deliver(locked, e, pointer, true);
+        if (alive(dispatching->locked)) {
+            deliver(dispatching->locked, e, dispatching->pointer, true);
             return;
         }
         unlock();
     }
-    pointer = e.position;
-    pointer_inside = e.kind != PointerKind::leave;
+    dispatching->pointer = e.position;
+    dispatching->pointer_inside = e.kind != PointerKind::leave;
+    dispatching->mods = e.mods;
     // Who follows the pointer is drawn again (gone ones forgotten).
-    std::erase_if(pointer_watchers, [&](NodeId watcher) { return !alive(watcher); });
-    for (const NodeId watcher : pointer_watchers) self.invalidate_paint(watcher);
+    if (dispatching == &system_input) {
+        std::erase_if(pointer_watchers, [&](NodeId watcher) { return !alive(watcher); });
+        for (const NodeId watcher : pointer_watchers) self.invalidate_paint(watcher);
+    }
     switch (e.kind) {
         case PointerKind::move: {
-            if (long_press && e.type == PointerType::touch) {
+            if (dispatching->long_press && e.type == PointerType::touch) {
                 const float slop = platform_conventions().touch_slop;
-                const float dx = e.position.x - pressed_at.x, dy = e.position.y - pressed_at.y;
-                if (dx * dx + dy * dy > slop * slop) self.cancel(std::exchange(long_press, 0));  // a drag, not a press held
+                const float dx = e.position.x - dispatching->pressed_at.x, dy = e.position.y - dispatching->pressed_at.y;
+                if (dx * dx + dy * dy > slop * slop) self.cancel(std::exchange(dispatching->long_press, 0));  // a drag, not a press held
             }
             // A selection being dragged reaches the words under the pointer (between them, where it reached).
-            if (selection.dragging && held)
+            if (dispatching->selection.dragging && dispatching->held)
                 if (const NodeId over = self.hit_test(e.position); alive(over))
-                    if (const auto offset = text_offset_at(over, e.position)) select(selection.anchor_node, selection.anchor, over, *offset);
-            NodeId target = alive(capture) ? capture : self.hit_test(e.position);
-            if (!alive(capture)) set_hover(target);
+                    if (const auto offset = text_offset_at(over, e.position)) select(dispatching->selection.anchor_node, dispatching->selection.anchor, over, *offset);
+            NodeId target = alive(dispatching->capture) ? dispatching->capture : self.hit_test(e.position);
+            if (!alive(dispatching->capture)) set_hover(target);
             deliver(target, e, e.position, true);
             break;
         }
         case PointerKind::down: {
-            ++presses;
-            held = true;
+            if (const NodeId at_point = self.hit_test(e.position); !contest(at_point, true)) {
+                set_hover(at_point);
+                break;
+            }
+            dispatching->press = ++presses;
+            dispatching->held = true;
             const PlatformConventions conventions = platform_conventions();
             // Control and a click is a right click where the platform says so (macOS): it asks, it does not press.
             const bool control_click = e.type == PointerType::mouse && e.button == MouseButton::left && conventions.control_click_context &&
@@ -278,10 +575,19 @@ void Runtime::Impl::pointer_event(const PointerEvent& e) {
                 const bool outside = presentation_epoch != 0 ? !presentation_contains(on, e.position) || !Rect{0, 0, on.frame.width, on.frame.height}.contains(local_point(on, e.position)) : !on.bounds.contains(e.position);
                 // A modal overlay answers hit tests on its scrim itself: outside is what counts.
                 if (contains(o, target) && !(p.modal && outside)) break;
+                // One another participant works in is not dismissed under it; a person takes over an agent's.
+                const auto in_use = [&] {
+                    if (others.empty() || !p.light_dismiss) return false;
+                    while (auto hold = held_against(o, dispatching->actor, true)) {
+                        if (dispatching->actor.kind == "person" && hold->by->actor.kind != "person") take_over_from(*hold->by);
+                        else return true;
+                    }
+                    return false;
+                };
                 if (p.modal) {
-                    if (outside && p.light_dismiss) {
+                    if (outside && p.light_dismiss && !in_use()) {
                         Invocation call;
-                        call.actor = {"person", "user", {}};
+                        call.actor = dispatching->actor;
                         (void)self.act(o, "dismiss", call);
                     }
                     swallowed = outside;
@@ -299,9 +605,9 @@ void Runtime::Impl::pointer_event(const PointerEvent& e) {
                         if (c == o) break;
                         if (!at(c).type->overlay) keeps = c;
                     }
-                if (p.light_dismiss && !contains(keeps, target)) {
+                if (p.light_dismiss && !contains(keeps, target) && !in_use()) {
                     Invocation call;
-                    call.actor = {"person", "user", {}};
+                    call.actor = dispatching->actor;
                     (void)self.act(o, "dismiss", call);
                 }
             }
@@ -310,41 +616,37 @@ void Runtime::Impl::pointer_event(const PointerEvent& e) {
             set_hover(target);
             NodeId f = focusable_ancestor(target);
             if (f) set_focus(f, false);
-            else if (alive(focus)) set_focus({}, false);
+            else if (alive(dispatching->focus)) set_focus({}, false);
             if (primary_press) {
-                pressed = activatable_ancestor(target);
-                pressed_at = e.position;
-                if (alive(pressed)) {
-                    at(pressed).state.pressed = true;
+                dispatching->pressed = activatable_ancestor(target);
+                dispatching->pressed_at = e.position;
+                if (alive(dispatching->pressed)) {
+                    at(dispatching->pressed).state.pressed = true;
                     touch(dirty_paint | dirty_semantics);
                 }
             }
-            capture = target;  // implicit capture: the drag stays with the node it began on
+            dispatching->capture = target;  // implicit capture: the drag stays with the node it began on
             const bool took = deliver(target, e, e.position, true);
             if (e.type == PointerType::mouse && ((e.button == MouseButton::right && !conventions.context_on_release) || control_click))
                 context_event(target, e.position, "mouse");
             // A touch held still asks for the context menu (the press then activates nothing).
             if (e.type == PointerType::touch) {
-                if (long_press) self.cancel(long_press);
-                long_press = self.after(seconds(conventions.long_press), [this, target, where = e.position, actor = input_actor] {
-                    long_press = 0;
-                    if (!held || !alive(target)) return;
-                    if (alive(pressed)) {
-                        at(pressed).state.pressed = false;
-                        touch(dirty_paint | dirty_semantics);
-                    }
-                    pressed = {};
-                    const auto before = std::exchange(input_actor, actor);  // whose touch it was
-                    context_event(target, where, "touch");
-                    input_actor = before;
+                if (dispatching->long_press) self.cancel(dispatching->long_press);
+                dispatching->long_press = self.after(seconds(conventions.long_press), [this, target, where = e.position, who = dispatching] {
+                    who->long_press = 0;  // one that left cancelled it
+                    if (!who->held || !alive(target)) return;
+                    as_participant(*who, [&] {  // whose touch it was
+                        unpress();
+                        context_event(target, where, "touch");
+                    });
                 });
             }
-            if (primary_press && !alive(pressed) && !took && !(alive(target) && at(target).state.disabled))
+            if (primary_press && !alive(dispatching->pressed) && !took && !(alive(target) && at(target).state.disabled))
                 record(RecordLevel::interactions, "missed", target, "nothing here takes a press: no button or other control under the pointer", e.position);
             // Text a person selects, as on any page: a press on words no control
             // or handler took begins a selection (a double press a word, a triple
             // its whole text); a press elsewhere lets it go.
-            if (e.type == PointerType::mouse && e.button == MouseButton::left && !took && !alive(f) && !alive(pressed)) {
+            if (e.type == PointerType::mouse && e.button == MouseButton::left && !took && !alive(f) && !alive(dispatching->pressed)) {
                 if (const auto offset = text_offset_at(target, e.position)) {
                     const Node& n = at(target);
                     const std::string_view text = n.type->text_of ? n.type->text_of(n.instance) : std::string_view();
@@ -353,7 +655,7 @@ void Runtime::Impl::pointer_event(const PointerEvent& e) {
                         const auto [begin, end] = word_at(text, *offset);
                         select(target, begin, target, end);
                     } else select(target, *offset, target, *offset);
-                    selection.dragging = e.clicks == 1;
+                    dispatching->selection.dragging = e.clicks == 1;
                 } else {
                     clear_selection();
                 }
@@ -361,20 +663,18 @@ void Runtime::Impl::pointer_event(const PointerEvent& e) {
             break;
         }
         case PointerKind::up: {
-            selection.dragging = false;
-            if (long_press) self.cancel(std::exchange(long_press, 0));
-            NodeId target = alive(capture) ? capture : self.hit_test(e.position);
+            dispatching->selection.dragging = false;
+            if (dispatching->long_press) self.cancel(std::exchange(dispatching->long_press, 0));
+            NodeId target = alive(dispatching->capture) ? dispatching->capture : self.hit_test(e.position);
             NodeId by{};
             const bool handled = deliver(target, e, e.position, true, &by);
             if (e.type == PointerType::mouse && e.button == MouseButton::right && platform_conventions().context_on_release)
                 context_event(target, e.position, "mouse");
-            capture = {};
-            held = false;
-            NodeId p = pressed;
-            pressed = {};
+            dispatching->capture = {};
+            dispatching->held = false;
+            NodeId p = dispatching->pressed;
+            unpress();
             if (alive(p)) {
-                at(p).state.pressed = false;
-                touch(dirty_paint | dirty_semantics);
                 NodeId over = self.hit_test(e.position);
                 bool inside = false;
                 for (NodeId c = over; alive(c); c = at(c).parent)
@@ -389,13 +689,13 @@ void Runtime::Impl::pointer_event(const PointerEvent& e) {
                 // ancestor's drag. The pressed node's own handling (or a
                 // node's inside it, or elsewhere) keeps the activation, as before.
                 constexpr float slop = 4;  // logical pixels
-                const float dx = e.position.x - pressed_at.x, dy = e.position.y - pressed_at.y;
+                const float dx = e.position.x - dispatching->pressed_at.x, dy = e.position.y - dispatching->pressed_at.y;
                 const bool travelled = dx * dx + dy * dy > slop * slop;  // squared: no libm, the same on every platform
                 const bool ancestor_took = handled && alive(by) && by != p && contains(by, p);
                 if (inside && (!handled || (ancestor_took && !travelled))) {
                     record(RecordLevel::actions, "activated", p, "the release over what was pressed activates it", e.position);
                     Invocation call;
-                    call.actor = {"person", "user", {}};
+                    call.actor = dispatching->actor;
                     call.answer = own_answer(p, "activate");
                     (void)self.act(p, "activate", call);
                 } else if (!inside) {
@@ -413,14 +713,14 @@ void Runtime::Impl::pointer_event(const PointerEvent& e) {
             break;
         }
         case PointerKind::cancel:
-            if (long_press) self.cancel(std::exchange(long_press, 0));
+            if (dispatching->long_press) self.cancel(std::exchange(dispatching->long_press, 0));
             // The node holding the drag is told, so it can put back what the drag changed (a dragged width, a
             // handle, a drawer half-pulled), before the capture goes.
-            if (alive(capture)) (void)deliver(capture, e, e.position, true);
-            if (alive(pressed)) at(pressed).state.pressed = false;
-            pressed = capture = {};
-            held = false;
-            selection.dragging = false;
+            if (alive(dispatching->capture)) (void)deliver(dispatching->capture, e, e.position, true);
+            unpress();
+            dispatching->capture = {};
+            dispatching->held = false;
+            dispatching->selection.dragging = false;
             touch(dirty_paint);
             break;
         case PointerKind::leave:
@@ -431,34 +731,43 @@ void Runtime::Impl::pointer_event(const PointerEvent& e) {
     }
 }
 
+// What a handler is told of an event beside itself: that it came from virtual devices (D-419). What follows the
+// person alone — a tooltip — passes those by.
+Value Runtime::Impl::heard(Value args) const {
+    if (dispatching != &system_input) args.set("virtual", true);
+    return args;
+}
+
 void Runtime::Impl::context_event(NodeId target, Point window, std::string_view source) {
     for (NodeId cur = target; alive(cur); cur = at(cur).parent) {
         if (at(cur).state.disabled) return;
         if (!has_handler(cur, "context")) continue;
         const Point local = local_point(at(cur), window);
         record(RecordLevel::interactions, "context", cur, std::format("asked for its context menu ({})", source), window);
-        call_handlers(cur, "context", Value{}.set("x", local.x).set("y", local.y).set("source", std::string(source)));
+        call_handlers(cur, "context", heard(Value{}.set("x", local.x).set("y", local.y).set("source", std::string(source))));
         return;
     }
 }
 
 void Runtime::Impl::wheel_event(const WheelEvent& e) {
-    pointer = e.position;
-    deliver(self.hit_test(e.position), e, e.position, true);
+    dispatching->pointer = e.position;
+    const NodeId target = self.hit_test(e.position);
+    if (!contest(target, true)) return;
+    deliver(target, e, e.position, true);
 }
 
 void Runtime::Impl::key_event(const KeyEvent& e) {
-    if (locked != NodeId{} && e.key == Key::escape) {
+    if (dispatching->locked != NodeId{} && e.key == Key::escape) {
         // The person's way out of a pointer lock: not the node's to take.
         if (e.kind == KeyKind::down) unlock();
         return;
     }
-    NodeId target = alive(focus) ? focus : root;
-    if (e.kind == KeyKind::down && alive(focus) && !focus_visible &&
+    NodeId target = keyed_to();
+    if (e.kind == KeyKind::down && alive(dispatching->focus) && !dispatching->focus_visible &&
         (e.key == Key::tab || e.key == Key::up || e.key == Key::down || e.key == Key::left || e.key == Key::right)) {
         // Navigating by keyboard shows where focus is (:focus-visible).
-        focus_visible = true;
-        at(focus).state.focus_visible = true;
+        dispatching->focus_visible = true;
+        if (dispatching == &system_input) at(dispatching->focus).state.focus_visible = true;
         touch(dirty_paint);
     }
     bool handled = false;
@@ -471,13 +780,14 @@ void Runtime::Impl::key_event(const KeyEvent& e) {
     starts.push_back(target);
     for (const NodeId start : starts) {
         for (NodeId cur = start; alive(cur) && !handled;) {
+            if (blocked(cur, false)) break;
             Node& n = at(cur);
             EventContext ctx{self, cur, {}};
             if (!n.state.disabled && n.type->event) {
                 auto use = use_theme(cur);
                 if (n.type->event(n.instance, ctx, InputEvent(e))) ctx.handled = true;
             }
-            if (alive(cur) && has_handler(cur, handler_name(InputEvent(e)))) call_handlers(cur, handler_name(InputEvent(e)), to_value(InputEvent(e)));
+            if (alive(cur) && has_handler(cur, handler_name(InputEvent(e)))) call_handlers(cur, handler_name(InputEvent(e)), heard(to_value(InputEvent(e))));
             handled = ctx.handled || ctx.stopped;
             if (!handled && e.kind == KeyKind::down && alive(cur) && key_binding(cur, e)) handled = true;
             if (!alive(cur) || (start != target && cur == start)) break;  // a view's own chain ends at the view
@@ -487,7 +797,7 @@ void Runtime::Impl::key_event(const KeyEvent& e) {
     }
     // The menu key, or Shift+F10: the context menu of what has focus, at its lower left.
     if (!handled && e.kind == KeyKind::down && (e.key == Key::menu || (e.key == Key::f10 && e.mods == Modifiers(Modifier::shift)))) {
-        const Rect at_focus = alive(focus) ? self.bounds(focus) : Rect{};
+        const Rect at_focus = alive(dispatching->focus) ? self.bounds(dispatching->focus) : Rect{};
         context_event(target, {at_focus.x + 8, at_focus.bottom()}, "key");
         handled = true;
     }
@@ -498,10 +808,10 @@ void Runtime::Impl::key_event(const KeyEvent& e) {
     // focused took the chord itself (a text field undoes its own typing).
     const bool command = (e.mods.has(Modifier::ctrl) || e.mods.has(Modifier::meta)) && !e.mods.has(Modifier::alt);
     // Copy: the selected text, when nothing focused took the chord (a field copies its own).
-    if (!handled && e.kind == KeyKind::down && command && e.key == Key::c && !selected.empty()) self.set_clipboard_text(self.selected_text());
+    if (!handled && e.kind == KeyKind::down && command && e.key == Key::c && !dispatching->selected.empty()) self.set_clipboard_text(self.selected_text());
     if (!handled && e.kind == KeyKind::down && command && (e.key == Key::z || e.key == Key::y)) {
         Invocation call;
-        call.actor = {"person", "user", {}};
+        call.actor = dispatching->actor;
         const bool redo = e.key == Key::y || e.mods.has(Modifier::shift);
         const NodeId scope = scope_of(target);
         if (const ScopeHistory* h = find_history(scope); h && !(redo ? h->redo : h->undo).empty())
@@ -514,7 +824,7 @@ bool Runtime::Impl::key_binding(NodeId id, const KeyEvent& e) {
     if (n.state.disabled) return false;
     const spec::ContractInfo* contract = n.type->contract;
     Invocation call;
-    call.actor = {"person", "user", {}};
+    call.actor = dispatching->actor;
     if (contract) {
         for (const spec::KeyInfo& k : contract->keys) {
             auto chords = parse_chords(k.chord);
@@ -550,18 +860,22 @@ bool Runtime::Impl::key_binding(NodeId id, const KeyEvent& e) {
 }
 
 void Runtime::Impl::set_hover(NodeId target) {
+    ParticipantInput& in = *dispatching;
     std::vector<NodeId> chain;
     for (NodeId c = target; alive(c); c = at(c).parent) chain.push_back(c);
-    if (chain == hover_chain) return;
-    const std::vector<NodeId> old = std::move(hover_chain);
-    hover_chain = chain;
+    if (chain == in.hover_chain) return;
+    const std::vector<NodeId> old = std::move(in.hover_chain);
+    in.hover_chain = chain;
     auto notify = [&](NodeId id, bool enter) {
         if (!alive(id)) return;
-        at(id).state.hovered = enter;
+        const bool elsewhere = !others.empty() && others_hover(id, in);
+        at(id).state.hovered = enter || elsewhere;
+        // The system's pointer is told as it comes and goes; another's only where no one else's is (NodeState is all).
+        if (&in != &system_input && elsewhere) return;
         PointerEvent pe;
         pe.kind = enter ? PointerKind::enter : PointerKind::leave;
-        pe.position = pointer;
-        deliver(id, pe, pointer, false);
+        pe.position = in.pointer;
+        deliver(id, pe, in.pointer, false);
     };
     for (NodeId id : old)
         if (std::ranges::find(chain, id) == chain.end()) notify(id, false);
@@ -572,44 +886,59 @@ void Runtime::Impl::set_hover(NodeId target) {
 
 void Runtime::Impl::set_focus(NodeId id, bool keyboard) {
     if (id && !alive(id)) id = {};
-    if (id == focus) {
-        if (alive(id) && keyboard != focus_visible) {
-            focus_visible = keyboard;
-            at(id).state.focus_visible = keyboard;
-            touch(dirty_paint);
+    ParticipantInput& in = *dispatching;
+    const bool system = &in == &system_input;  // its ring alone is drawn by the controls
+    if (id == in.focus) {
+        if (alive(id) && keyboard != in.focus_visible) {
+            in.focus_visible = keyboard;
+            if (system) at(id).state.focus_visible = keyboard, touch(dirty_paint);
         }
         return;
     }
-    const NodeId old = focus;
-    focus = id;
-    focus_visible = keyboard && alive(id);
+    const NodeId old = in.focus;
+    in.focus = id;
+    in.focus_visible = keyboard && alive(id);
     if (alive(old)) {
+        const bool elsewhere = !others.empty() && others_focus(old, in);
         Node& o = at(old);
-        o.state.focused = o.state.focus_visible = false;
-        if (o.type->event) {
-            EventContext ctx{self, old, {}};
-            auto use = use_theme(old);
-            o.type->event(o.instance, ctx, FocusEvent{false});
+        o.state.focused = elsewhere;
+        if (system) o.state.focus_visible = false;
+        // Told as the system's focus goes; of another's only when the last one goes.
+        if (system || !elsewhere) {
+            if (o.type->event) {
+                EventContext ctx{self, old, {}};
+                auto use = use_theme(old);
+                o.type->event(o.instance, ctx, FocusEvent{false});
+            }
+            call_handlers(old, "blur", heard({}));
         }
-        call_handlers(old, "blur", {});
-        if (text_input_node == old) {
-            text_input_node = {};
-            text_input.reset();
+        if (in.text_input_node == old) {
+            in.text_input_node = {};
+            in.text_input.reset();
         }
     }
     if (alive(id)) {
+        const bool elsewhere = !others.empty() && others_focus(id, in);
         Node& n = at(id);
         n.state.focused = true;
-        n.state.focus_visible = keyboard;
-        if (n.type->event) {
-            EventContext ctx{self, id, {}};
-            auto use = use_theme(id);
-            n.type->event(n.instance, ctx, FocusEvent{true});
+        if (system) n.state.focus_visible = keyboard;
+        if (system || !elsewhere) {
+            if (n.type->event) {
+                EventContext ctx{self, id, {}};
+                auto use = use_theme(id);
+                n.type->event(n.instance, ctx, FocusEvent{true});
+            }
+            call_handlers(id, "focus", heard({}));
         }
-        call_handlers(id, "focus", {});
         if (keyboard && alive(id)) (void)perform(id, "scroll_into_view", {}, true);
     }
     touch(dirty_paint | dirty_semantics);
+}
+
+void Runtime::Impl::blur_everywhere(NodeId id) {
+    if (system_input.focus == id) as_participant(system_input, [&] { set_focus({}, false); });
+    for (const auto& one : others)
+        if (one->focus == id) as_participant(*one, [&] { set_focus({}, false); });
 }
 
 bool Runtime::Impl::is_focusable(NodeId id) const {
@@ -666,7 +995,7 @@ void Runtime::focus_next(bool backward) {
     Impl& d = *impl_;
     std::vector<NodeId> order = d.focus_order();
     if (order.empty()) return;
-    auto it = std::ranges::find(order, d.focus);
+    auto it = std::ranges::find(order, d.dispatching->focus);
     std::size_t i;
     if (it == order.end()) i = backward ? order.size() - 1 : 0;
     else {

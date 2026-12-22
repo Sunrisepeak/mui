@@ -33,10 +33,9 @@ boolean = { sources = ["src/boolean/*.cppm", "src/boolean/native/*.cpp"] }
 # through mwrap's nanoflann, asked for by what searches (hanim's motion matching), for the same isolation.
 nearest = { sources = ["src/nearest/*.cppm", "src/nearest/native/*.cpp"] }
 
-# Outlines of the plane combined (src/outline/, `import mlibs.geom.outline;`): union, difference, intersection and
-# exclusive or under both fill rules, every point of the result traced to its source; Clipper2 (with its Z, a mark
-# a point carries) through mwrap's collection, for the same isolation.
-outline = { sources = ["src/outline/*.cppm", "src/outline/*.cpp", "src/outline/native/*.cpp"] }
+# An outline of the plane grown or shrunk, a line made a band (src/offset/, `import mlibs.geom.offset;`): Clipper2 through
+# mwrap's collection, for the same isolation. (Outlines are combined by their regions, without it.)
+offset = { sources = ["src/offset/*.cppm", "src/offset/native/*.cpp"] }
 
 [feature-deps.boolean]
 mcpplibs.mwrap.manifold = "3.5.5.1"
@@ -44,11 +43,11 @@ mcpplibs.mwrap.manifold = "3.5.5.1"
 [feature-deps.nearest]
 mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap", rev = "f68d29bb2cf8072f06d44824f4f2012e215ff443", features = ["nanoflann"] }
 
-[feature-deps.outline]
-mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap", rev = "f68d29bb2cf8072f06d44824f4f2012e215ff443", features = ["clipper2", "clipper2-usingz"] }
+[feature-deps.offset]
+mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap", rev = "f68d29bb2cf8072f06d44824f4f2012e215ff443", features = ["clipper2"] }
 
 [test]
-features = ["boolean", "nearest", "outline"]
+features = ["boolean", "nearest", "offset"]
 
 [dependencies]
 mlibs.utils = { path = "../utils" }
@@ -56,5 +55,5 @@ mlibs.math  = { path = "../math" }
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"
-mlibs.json = { path = "../json" }  # tests/pathops_test.cpp reads Skia's results
+mlibs.json = { path = "../json" }  # tests/region_polygons_test.cpp reads Skia's results
 mlibs.cts = { path = "../cts" }

@@ -4,6 +4,7 @@ import std;
 import mlibs.compose;
 import mlibs.image;
 import mrender.vector;
+import mcpplibs.os;
 
 namespace omui::agent {
 
@@ -52,13 +53,30 @@ void install_endpoint() {
     (void)composition.install(endpoint_slot, service, service.name);
 }
 
-void install() {
-    install_endpoint();
+void install_captures() {
     static const CaptureService service{.name = "png", .vector_capture = &capture, .png = &png, .decode = &decode, .pixels_hash = &hash_of_pixels};
     mlibs::compose::Composition& composition = mlibs::compose::process();
     if (composition.get(captures_slot) == &service) return;
     (void)composition.install(captures_slot, service, service.name);
 }
+
+namespace {
+// One of the two is what `install` does, by where the program runs; the other's services are then not in it.
+template <bool page = mcpplibs::os::is_emscripten>
+void install_here() {
+    if constexpr (page) {
+        static const PageService service{.name = "page", .jobs = &make_jobs, .end_jobs = &end_jobs};
+        mlibs::compose::Composition& composition = mlibs::compose::process();
+        if (composition.get(page_slot) == &service) return;
+        (void)composition.install(page_slot, service, service.name);
+    } else {
+        install_endpoint();
+        install_captures();
+    }
+}
+}  // namespace
+
+void install() { install_here(); }
 
 namespace {
 std::atomic<const CaptureService*> found_captures{nullptr};

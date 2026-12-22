@@ -18,7 +18,6 @@ export import :json;
 export import :signal;
 export import :verb;
 export import :access;
-export import :keys;
 export import :platform;
 export import :event;
 export import :task;

@@ -448,8 +448,27 @@ std::vector<Vec2> bent(const Pose& pose, std::span<const Vertex> vertices, std::
     return out;
 }
 
+namespace {
+
+// How far a place is from a stroke: the nearest of its lines (one place: from it).
+double distance_to(std::span<const Vec2> stroke, Vec2 place) noexcept {
+    double nearest = std::numeric_limits<double>::infinity();
+    for (std::size_t index = 0; index < std::max<std::size_t>(1, stroke.size() - 1); ++index) {
+        const Vec2 from = stroke[index], to = stroke[std::min(index + 1, stroke.size() - 1)];
+        const double x = static_cast<double>(to.x) - from.x, y = static_cast<double>(to.y) - from.y, squared = x * x + y * y;
+        const double dx = static_cast<double>(place.x) - from.x, dy = static_cast<double>(place.y) - from.y;
+        const double along = squared > 0 ? std::clamp((dx * x + dy * y) / squared, 0.0, 1.0) : 0.0;
+        const double away_x = dx - along * x, away_y = dy - along * y;
+        nearest = std::min(nearest, std::sqrt(away_x * away_x + away_y * away_y));
+    }
+    return nearest;
+}
+
+}  // namespace
+
 std::expected<std::vector<Vertex>, Error> painted(const Pose& pose, std::span<const Vertex> vertices, const Brush& brush) {
     if (brush.bone >= pose.worlds().size()) return std::unexpected(Error{.text = std::format("the brush's bone {} is not one of the rig's {}", brush.bone, pose.worlds().size())});
+    if (brush.stroke.empty()) return std::unexpected(Error{.text = "a brush's stroke goes through one place at least"});
     if (!(brush.radius > 0)) return std::unexpected(Error{.text = "a brush's radius is above 0"});
     if (!(brush.strength >= 0 && brush.strength <= 1)) return std::unexpected(Error{.text = "a brush's strength is within 0 … 1"});
     // The bone's world inverted: where a world place is in its own space.
@@ -463,8 +482,7 @@ std::expected<std::vector<Vertex>, Error> painted(const Pose& pose, std::span<co
     const std::vector<Vec2> places = bent(pose, vertices);
     std::vector<Vertex> out(vertices.begin(), vertices.end());
     for (std::size_t index = 0; index < out.size(); ++index) {
-        const double dx = places[index].x - brush.centre.x, dy = places[index].y - brush.centre.y;
-        const double distance = std::sqrt(dx * dx + dy * dy);
+        const double distance = distance_to(brush.stroke, places[index]);
         if (distance >= brush.radius) continue;
         const double amount = static_cast<double>(brush.strength) * (1 - distance / brush.radius);
         std::vector<Influence>& influences = out[index].influences;
@@ -588,6 +606,13 @@ Between<Key> between(const std::vector<Key>& keys, double time) {
 
 }  // namespace
 
+Vec2 BoneTrack::at(double time) const noexcept {
+    if (keys.empty()) return {};
+    const auto place = between(keys, time);
+    const double eased = place.share > 0 ? place.from->ease(place.share) : 0.0;
+    return {mix_of(place.from->value.x, place.to->value.x, eased), mix_of(place.from->value.y, place.to->value.y, eased)};
+}
+
 void Clip::sample(const Rig& rig, double time, Pose& pose, bool loop) const {
     pose.reset(rig);
     double at = time;
@@ -595,9 +620,7 @@ void Clip::sample(const Rig& rig, double time, Pose& pose, bool loop) const {
     const Definition& definition = rig.definition();
     for (const BoneTrack& track : bones) {
         if (track.bone >= definition.bones.size() || track.keys.empty()) continue;
-        const auto place = between(track.keys, at);
-        const double eased = place.share > 0 ? place.from->ease(place.share) : 0.0;
-        const Vec2 value{mix_of(place.from->value.x, place.to->value.x, eased), mix_of(place.from->value.y, place.to->value.y, eased)};
+        const Vec2 value = track.at(at);
         Local& local = pose.locals()[track.bone];
         const Bone& setup = definition.bones[track.bone];
         switch (track.channel) {

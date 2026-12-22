@@ -14,6 +14,7 @@ import omui.lang.ts;
 import omui.ui.base;
 import omui.ui.viewport;
 import omui.ui.graph;
+import omui.ui.manipulate;
 import omui.ui.curve;
 import omui.ui.timeline;
 import mcpplibs.os;
@@ -304,6 +305,7 @@ void register_components() {
         omui::register_dope_sheet();
         omui::register_curve_editor();
         omui::register_scene_viewport();
+        omui::register_point_brush();
     });
 }
 

@@ -1,8 +1,27 @@
 == omui.ui.manipulate
 export import :geometry;
 export import :items;
+export import :brush;
 export import :manipulator_contract;
+export import :point_brush_contract;
 export import :view;
+export import :point_brush;
+== omui.ui.manipulate:brush
+namespace omui::manipulate {
+  struct ValuePoint {
+    Vec at;
+    double value = 0;
+  };
+  struct Brush {
+    double radius = 10;
+    double strength = 0.5;
+    bool erase = false;
+  };
+  [[nodiscard]] double distance_to(std::span<const Vec> stroke, Vec at) noexcept;
+  [[nodiscard]] double share(const Brush& brush, double distance) noexcept;
+  [[nodiscard]] double stroked(double value, const Brush& brush, double distance) noexcept;
+  [[nodiscard]] std::vector<Vec> simplified(std::span<const Vec> stroke, double tolerance);
+}
 == omui.ui.manipulate:geometry
 namespace omui::manipulate {
   struct Vec {
@@ -89,6 +108,33 @@ namespace omui::manipulate {
   [[nodiscard]] Value write_items(std::span<const Item> items);
   [[nodiscard]] Value write_change(std::string_view id, const Box& box);
   [[nodiscard]] Value write_changes(std::span<const Change> changes);
+}
+== omui.ui.manipulate:point_brush
+namespace omui {
+  class PointBrush : public PointBrushContract<PointBrush> {
+    static constexpr bool focusable = true;
+    void mounted();
+    void prop_changed(PointBrushProp p);
+    Size measure(MeasureContext& m, std::optional<float> width, std::optional<float> height, mlibs::layout::Available aw, mlibs::layout::Available ah);
+    void paint(PaintContext& ctx) const;
+    bool on_event(EventContext& ctx, const InputEvent& e);
+    void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
+    ActResult stroke(ActContext& ctx, const StrokeArgs& args);
+    ActResult set_brush(ActContext& ctx, const SetBrushArgs& args);
+    ActResult move_brush(ActContext& ctx, const MoveBrushArgs& args);
+    ActResult dab(ActContext& ctx);
+    [[nodiscard]] const std::vector<manipulate::ValuePoint>& points() const noexcept;
+    [[nodiscard]] double shown(std::size_t point) const noexcept;
+    [[nodiscard]] const std::string& problem() const noexcept;
+    [[nodiscard]] manipulate::Vec brush_at() const noexcept;
+    struct Mapping {
+      double scale = 1, x = 0, y = 0;
+    };
+    [[nodiscard]] Mapping mapping() const noexcept;
+    [[nodiscard]] Point drawn(manipulate::Vec at) const noexcept;
+    [[nodiscard]] manipulate::Vec units_of(Point point) const noexcept;
+  };
+  void register_point_brush();
 }
 == omui.ui.manipulate:view
 namespace omui {

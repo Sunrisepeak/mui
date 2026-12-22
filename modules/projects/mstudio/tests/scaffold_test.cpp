@@ -158,5 +158,6 @@ static UTest cases{"mstudio.scaffold", [] {
         const auto again = mstudio::write_plugin(root / "twice", {.name = "twice"});
         expect(!again && again.error().contains("there already"));
         expect(mstudio::holds(R"({"a":1,"b":[{"c":2,"d":3}]})", R"({"b":[{"c":2}]})") && !mstudio::holds(R"({"b":[]})", R"({"b":[{"c":2}]})"));
+        expect(mstudio::holds(R"({"a":[0.0,1.50]})", R"({"a":[0,1.5]})") && !mstudio::holds(R"({"a":0.5})", R"({"a":0})")) << "a number is its value, however it is written";
     };
 }};

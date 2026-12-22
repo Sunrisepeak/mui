@@ -1,6 +1,6 @@
 # omui.ui.manipulate
 
-Boxes moved, resized, aligned and chosen by hand: handles, snapping to the edges and centres of the boxes about them with the guides it meets, align and distribute, a marquee; every gesture one action of the person's (`manipulator`, and the arithmetic alone as `manipulate::`).
+Boxes moved, resized, aligned and chosen by hand: handles, snapping to the edges and centres of the boxes about them with the guides it meets, align and distribute, a marquee; every gesture one action of the person's (`manipulator`, and the arithmetic alone as `manipulate::`). Points with a value each, painted by a round brush (`point_brush`).
 
 ```cpp
 import omui.ui.manipulate;
@@ -12,6 +12,10 @@ over.on("edited", [](const Value& v) { use(v.get("changes")); });  // [{ id, x, 
 // Or the arithmetic by itself, for boxes drawn some other way.
 auto targets = omui::manipulate::Targets::of(others, &page);
 auto snapped = omui::manipulate::snap_move({x + dx, y + dy, w, h}, targets, 6);  // .box, .guides
+
+// Points that hold a value from 0 to 1 (a bone's weight on a mesh): a stroke handed out whole.
+Element weights = point_brush({.id = "weights", .points = points, .radius = 12, .triangles = triangles});
+weights.on("painted", [](const Value& v) { paint(v.get("stroke"), v.get("radius"), v.get("strength"), v.get("erase")); });
 ```
 
 **Why a package of its own (D-99).** The closure it keeps out: `omui.ui.base`'s, which every application carries. Meng Studio's direct manipulation over a preview and omui's own design mode both draw their handles with it, and an application that edits no boxes does not.
@@ -26,6 +30,16 @@ auto snapped = omui::manipulate::snap_move({x + dx, y + dy, w, h}, targets, 6); 
   - A drag, a nudge, an align is one `perform` of `transform`: one entry of the window's history, and undone it puts back the very numbers it replaced. An editor that must claim what a person drags listens for `grab` and `released`; the boxes' preview rides `changing`.
 - **An agent edits it** through the same actions (`transform`, `move_by`, `set_bounds`, `resize`, `align`, `distribute`, `select`, `select_all`, `select_in`, `next_item`, `previous_item`, `deselect`), on the node, or as an item: every box (`<id>/<box>`) is a node of its own with its bounds, `select`, `nudge`, `move_to` and `set_bounds`.
 - **No document, no history, no animation.** It holds the boxes its `items` property gives it and writes the edited ones back; the history is the window's (S-12). It draws state only: how a handle or a guide appears is the style's motion.
+
+## The point brush
+
+`point_brush` shows points that each hold a value from 0 to 1 — a bone's weight on a mesh's vertices, a mask, a density — with the triangles between them shaded by it and lines for orientation (a rig's bones), and paints them by a round brush.
+
+- **A stroke counts each point once**, by the distance from the point to the stroke's line: nearer than the radius it takes strength × (1 − distance / radius) of what it lacks, or, erasing, of what it has. A stroke heard as 25 places and as 2 leaves the same values, so what a person paints does not depend on the frame rate or the mouse; dabs that add up, as a paint program's do, depend on both. The places a straight line passes within a fiftieth of the radius of are left out of what is handed out.
+- **It holds no values of its own.** While a stroke is drawn, the values it would leave are shown; when the hand lets go, `painted` hands out the stroke and the brush, and who holds the values answers with new `points`. Escape leaves the stroke.
+- **The keyboard.** The arrows move the brush by a quarter of its radius (all of it with Shift), Space or Enter paints there, `[` and `]` change its size. Alt held as a stroke begins draws it the other way.
+- **An agent** paints through places (`stroke`), sets the brush (`set_brush`, with its inverse), moves it and paints there (`move_brush`, `dab`). The node's value is how many points there are, how many are above 0 and where the brush is. A point says its value by its colour and by how much of it is filled.
+- **What it cannot do.** Pressure from a pen; a falloff other than an even one; a picture under the points (the caller stacks one).
 
 ## Agent surface
 
@@ -44,4 +58,5 @@ Tests (`mcpp test -p omui.ui.manipulate`):
 - an agent's edits, each undone and redone to the very boxes;
 - a person's drags, resizes, marquee and keys, each gesture one entry of the history;
 - the screen reader's reading of the boxes;
-- the picture pinned.
+- the picture pinned;
+- the point brush: its arithmetic, a stroke heard often and seldom, the keys, an agent's strokes, what a reader hears, its picture.

@@ -72,6 +72,7 @@ omui.mcp       = { path = "../../../omui/tools/mcp" }
 # acceptance_test: the workbench's window headless, over hanim's documents (the design 2026-12-20 §20).
 omui.host.headless = { path = "../../../omui/host/headless" }
 omui.agent     = { path = "../../../omui/agent" }  # item 14: two agents over the window's endpoint
+omui.ui.manipulate = { path = "../../../omui/components/manipulate" }  # DS5: a stroke over the skeleton designer's brush
 omui.accessibility = { path = "../../../omui/accessibility" }  # ED10: the window as a screen reader reads it
 mlibs.i18n     = { path = "../../../../content/i18n" }  # ED10: the person's language chosen
 mlibs.utils    = { path = "../../../../base/utils" }  # mlibs.hash: a picture's bytes hashed

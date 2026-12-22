@@ -49,10 +49,23 @@ inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_rig_e
 inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_rig_paint{{
     {"node", "string", "the mesh attachment's address, as `tree` gives it: <rig>/skins/<skin>/<index>", false},
     {"bone", "string", "the bone painted", false},
-    {"at", "json", "the brush's middle, [x, y] in the world of the bind pose", false},
+    {"at", "json", "the brush's middle, [x, y] in the world of the bind pose; or the places a stroke goes through, [[x, y], …], each vertex painted once by how near the stroke's line comes", false},
     {"radius", "number", "the brush's radius (none: 10)", true},
     {"strength", "number", "0 … 1 at the middle, falling to 0 at the edge (none: 0.5)", true},
     {"erase", "boolean", "take the bone's weight away instead", true},
+}};
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_rig_weights{{
+    {"node", "string", "the mesh attachment's address, as `tree` gives it: <rig>/skins/<skin>/<index>", false},
+    {"bone", "string", "the bone whose weights are read", false},
+}};
+inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_rig_key{{
+    {"node", "string", "the clip's address: <rig>/clips/<clip>", false},
+    {"bone", "string", "the bone keyed", false},
+    {"time", "number", "seconds into the clip", false},
+    {"channel", "string", "rotate (none), translate, scale or shear", true},
+    {"value", "json", "degrees beyond the setup for rotate, [x, y] for the others (none: what the clip has there)", true},
+    {"by", "json", "more than that, in the same terms: a bone turned by 15 at this moment", true},
+    {"ease", "string", "from this key to the next (none: as it is)", true},
 }};
 inline constexpr std::array<std::string_view, 1> examples_rig_check{{
     "{\"op\":\"rig.check\",\"file\":\"arm.rig.xdef.json\"}",
@@ -76,12 +89,20 @@ inline constexpr std::array<std::string_view, 1> examples_rig_move{{
 inline constexpr std::array<std::string_view, 1> examples_rig_edit{{
     "{\"op\":\"rig.edit\",\"edits\":[{\"op\":\"rig.set\",\"node\":\"arm/bones/lower\",\"property\":\"length\",\"value\":30},{\"op\":\"rig.set\",\"node\":\"arm/bones/upper\",\"property\":\"length\",\"value\":34}]}",
 }};
-inline constexpr std::array<std::string_view, 1> examples_rig_paint{{
+inline constexpr std::array<std::string_view, 2> examples_rig_paint{{
     "{\"op\":\"rig.paint\",\"node\":\"arm/skins/default/3\",\"bone\":\"upper\",\"at\":[40,0],\"radius\":12,\"strength\":0.6}",
+    "{\"op\":\"rig.paint\",\"node\":\"arm/skins/default/3\",\"bone\":\"upper\",\"at\":[[36,-8],[36,8]],\"radius\":10,\"erase\":true}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_rig_weights{{
+    "{\"op\":\"rig.weights\",\"node\":\"arm/skins/default/3\",\"bone\":\"upper\"}",
+}};
+inline constexpr std::array<std::string_view, 2> examples_rig_key{{
+    "{\"op\":\"rig.key\",\"node\":\"arm/clips/wave\",\"bone\":\"root\",\"time\":0.5,\"value\":30}",
+    "{\"op\":\"rig.key\",\"node\":\"arm/clips/wave\",\"bone\":\"target\",\"channel\":\"translate\",\"time\":0.25,\"by\":[0,10]}",
 }};
 
 // Check two-dimensional rigs, pose one at a moment of a clip (each bone's place and turn in the world, each slot's attachment and colour, how far each IK is from its target, what is drawn and what each mask cuts), draw it, and change one by a JSON pointer or a designed node's property: bones, slots, skins and their regions, meshes and masks, constraints, clips and their keys. Each operation is `hanim` by its name (`hanim rig.check --file F`), or a tool of `hanim mcp`: a line of record each, exit 0 done, 1 refused or failed with why and the ways out, 2 arguments that make no request. A pose is a function of the rig, the clip and the time: the same moment answers the same, asked in any order.
-inline constexpr std::array<meng::agent::control::CatalogEntry, 8> catalog{{
+inline constexpr std::array<meng::agent::control::CatalogEntry, 10> catalog{{
     {{"rig.check", openas::Effect::read, false}, "The rig (its bones as a tree, slots in draw order, skins and their attachments, constraints, clips and their durations, the pictures it names), or its problem at its JSON pointer, line and column", parameters_rig_check, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_rig_check},
     {{"rig.at", openas::Effect::read, false}, "The rig posed at a moment of a clip (or at setup): each bone's world place, turn and scale, each slot's attachment and colour, each IK's distance from its target, the items drawn in order with the masks that cut them", parameters_rig_at, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_rig_at},
     {{"rig.set", openas::Effect::reversible, false}, "Set one value of a rig — by `file` and a JSON `pointer`, or by a designed subject's `node` and its `property` — the text changed there alone, the whole rig read before it is written; null takes an optional member out", parameters_rig_set, "json", meng::agent::control::Cost::bounded, "rig.set with the answer's `before`", false, false, false, examples_rig_set},
@@ -90,6 +111,8 @@ inline constexpr std::array<meng::agent::control::CatalogEntry, 8> catalog{{
     {{"rig.move", openas::Effect::reversible, false}, "Move a slot (its place is its draw order), a bone (after its parent), an attachment, a constraint (its order among equals), a clip, a track or a key: by `node` into the node `into` at `index`, or by `file` and `pointer` into the array `to` at `index`", parameters_rig_move, "json", meng::agent::control::Cost::bounded, "rig.move back to where it was", false, false, false, examples_rig_move},
     {{"rig.edit", openas::Effect::reversible, false}, "Several changes of one rig as one: each a request of rig.set, .insert, .remove or .move, worked out on the text the ones before it left; the rig is read and written once, and taken back as one (a bone renamed with what names it)", parameters_rig_edit, "json", meng::agent::control::Cost::bounded, "rig.edit of each change's undo, the last first", false, false, false, examples_rig_edit},
     {{"rig.paint", openas::Effect::reversible, false}, "Paint a bone's weight on a mesh attachment's vertices, a brush at the bind pose (the setup without its IK): within `radius` of `at`, `strength` × the falloff more of `bone` (`erase`: less), the other bones keeping the sum 1; one write of the mesh's vertices", parameters_rig_paint, "json", meng::agent::control::Cost::bounded, "rig.set of the vertices before (the answer's `before`)", false, false, false, examples_rig_paint},
+    {{"rig.weights", openas::Effect::read, false}, "A mesh at the bind pose as a brush meets it: each vertex's place and what it has of a bone ([x, y, weight]), the triangles between them, and where every bone lies", parameters_rig_weights, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_rig_weights},
+    {{"rig.key", openas::Effect::reversible, false}, "Key a bone's channel at a moment of a clip: the key there changed, or one put in its place in time (going on by the ease it divides), the track made when the bone has none; without `value`, what the clip has there; one change", parameters_rig_key, "json", meng::agent::control::Cost::bounded, "the answer's `undo`: the key's value before, or the key or track taken out", false, false, false, examples_rig_key},
 }};
 
 inline constexpr std::array<std::string_view, 3> steps_pose_a_rig{{
@@ -102,13 +125,13 @@ inline constexpr std::array<std::string_view, 2> steps_shorten_a_bone{{
     "{\"op\":\"rig.at\",\"file\":\"arm.rig.xdef.json\",\"clip\":\"wave\",\"time\":0.5}",
 }};
 inline constexpr std::array<std::string_view, 2> steps_key_a_bone{{
-    "{\"op\":\"rig.insert\",\"file\":\"arm.rig.xdef.json\",\"pointer\":\"/rig/clips/0/bones/0/keys\",\"index\":2,\"value\":{\"time\":0.75,\"value\":[-10,14],\"ease\":\"smoothstep\"}}",
-    "{\"op\":\"rig.check\",\"file\":\"arm.rig.xdef.json\"}",
+    "{\"op\":\"rig.key\",\"node\":\"arm/clips/wave\",\"bone\":\"target\",\"channel\":\"translate\",\"time\":0.75,\"by\":[-4,6]}",
+    "{\"op\":\"rig.at\",\"file\":\"arm.rig.xdef.json\",\"clip\":\"wave\",\"time\":0.75}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 3> guide_tasks{{
     {"pose-a-rig", "Read a rig, then pose it at moments of a clip: where each bone is, how near the IK reaches its target, what the mask cuts", steps_pose_a_rig, "`rig.check` answers the bones (a tree), the slots in draw order, the skins' attachments, the constraints and the clips, or the problem at its JSON pointer. `rig.at` a clip and a time poses it: each bone's world place and turn, each IK's distance from its target (0 when it reaches), each slot's attachment and colour, and the items drawn in order — a mask's item first, the items it cuts after it. Moments may be asked in any order: a pose is a function of the rig, the clip and the time."},
     {"shorten-a-bone", "Shorten a bone and see the IK still reach", steps_shorten_a_bone, "A bone's `length` is along its x axis. Set it (`rig.set`, by `file` and `pointer` or by `node` and `property`), then `rig.at` the same moment: a two-bone IK bends its elbow so the tip reaches the target while it can, and says how far it is from it when it cannot. The answer's `before` and the session's `undo` take it back to the file's exact bytes."},
-    {"key-a-bone", "Add a key to a clip and check the rig still reads", steps_key_a_bone, "`rig.insert` into a track's `keys` (by `file` and the pointer `/rig/clips/0/bones/0/keys`, or the node `<r>/clips/<clip>/bones/<i>`) at its place in time: keys are in time order, and one out of order is refused whole, the file as it was."},
+    {"key-a-bone", "Key a bone at a moment and see the pose there", steps_key_a_bone, "`rig.key` puts a bone's channel at a moment of a clip: it changes the key there or puts one in its place in time, and makes the track when the bone has none. `by` turns or moves from what the clip has there, `value` says it outright, and neither keeps the pose as a key. `rig.at` the same moment shows it. A key elsewhere in a track is written by `rig.set`, `insert` and `remove` on its `keys`, which stay in time order."},
 }};
 inline constexpr meng::agent::control::Guide guide{"Check two-dimensional rigs, pose one at a moment of a clip (each bone's place and turn in the world, each slot's attachment and colour, how far each IK is from its target, what is drawn and what each mask cuts), draw it, and change one by a JSON pointer or a designed node's property: bones, slots, skins and their regions, meshes and masks, constraints, clips and their keys. Each operation is `hanim` by its name (`hanim rig.check --file F`), or a tool of `hanim mcp`: a line of record each, exit 0 done, 1 refused or failed with why and the ways out, 2 arguments that make no request. A pose is a function of the rig, the clip and the time: the same moment answers the same, asked in any order.", guide_tasks};
 }  // namespace hanim::rig::tool
@@ -116,7 +139,7 @@ inline constexpr meng::agent::control::Guide guide{"Check two-dimensional rigs, 
 // The listing (rig.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace hanim::rig::tool::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "11021\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "13523\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "rig",
@@ -144,8 +167,14 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "11021\0" "" R"li
      "examples": [{"op":"rig.edit","edits":[{"op":"rig.set","node":"arm/bones/lower","property":"length","value":30},{"op":"rig.set","node":"arm/bones/upper","property":"length","value":34}]}],
      "inputSchema": {"type": "object", "properties": {"edits": {"description": "the changes in order, each as its own request"}}, "required": ["edits"]}},
     {"name": "rig.paint", "description": "Paint a bone's weight on a mesh attachment's vertices, a brush at the bind pose (the setup without its IK): within `radius` of `at`, `strength` × the falloff more of `bone` (`erase`: less), the other bones keeping the sum 1; one write of the mesh's vertices", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "rig.set of the vertices before (the answer's `before`)", "undoable": false, "cancellable": false, "result": "json",
-     "examples": [{"op":"rig.paint","node":"arm/skins/default/3","bone":"upper","at":[40,0],"radius":12,"strength":0.6}],
-     "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "the mesh attachment's address, as `tree` gives it: <rig>/skins/<skin>/<index>"}, "bone": {"type": "string", "description": "the bone painted"}, "at": {"description": "the brush's middle, [x, y] in the world of the bind pose"}, "radius": {"type": "number", "description": "the brush's radius (none: 10)"}, "strength": {"type": "number", "description": "0 … 1 at the middle, falling to 0 at the edge (none: 0.5)"}, "erase": {"type": "string", "description": "a boolean (its id): take the bone's weight away instead"}}, "required": ["node", "bone", "at"]}}
+     "examples": [{"op":"rig.paint","node":"arm/skins/default/3","bone":"upper","at":[40,0],"radius":12,"strength":0.6}, {"op":"rig.paint","node":"arm/skins/default/3","bone":"upper","at":[[36,-8],[36,8]],"radius":10,"erase":true}],
+     "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "the mesh attachment's address, as `tree` gives it: <rig>/skins/<skin>/<index>"}, "bone": {"type": "string", "description": "the bone painted"}, "at": {"description": "the brush's middle, [x, y] in the world of the bind pose; or the places a stroke goes through, [[x, y], …], each vertex painted once by how near the stroke's line comes"}, "radius": {"type": "number", "description": "the brush's radius (none: 10)"}, "strength": {"type": "number", "description": "0 … 1 at the middle, falling to 0 at the edge (none: 0.5)"}, "erase": {"type": "string", "description": "a boolean (its id): take the bone's weight away instead"}}, "required": ["node", "bone", "at"]}},
+    {"name": "rig.weights", "description": "A mesh at the bind pose as a brush meets it: each vertex's place and what it has of a bone ([x, y, weight]), the triangles between them, and where every bone lies", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"rig.weights","node":"arm/skins/default/3","bone":"upper"}],
+     "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "the mesh attachment's address, as `tree` gives it: <rig>/skins/<skin>/<index>"}, "bone": {"type": "string", "description": "the bone whose weights are read"}}, "required": ["node", "bone"]}},
+    {"name": "rig.key", "description": "Key a bone's channel at a moment of a clip: the key there changed, or one put in its place in time (going on by the ease it divides), the track made when the bone has none; without `value`, what the clip has there; one change", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "the answer's `undo`: the key's value before, or the key or track taken out", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"rig.key","node":"arm/clips/wave","bone":"root","time":0.5,"value":30}, {"op":"rig.key","node":"arm/clips/wave","bone":"target","channel":"translate","time":0.25,"by":[0,10]}],
+     "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "the clip's address: <rig>/clips/<clip>"}, "bone": {"type": "string", "description": "the bone keyed"}, "time": {"type": "number", "description": "seconds into the clip"}, "channel": {"type": "string", "description": "rotate (none), translate, scale or shear"}, "value": {"description": "degrees beyond the setup for rotate, [x, y] for the others (none: what the clip has there)"}, "by": {"description": "more than that, in the same terms: a bone turned by 15 at this moment"}, "ease": {"type": "string", "description": "from this key to the next (none: as it is)"}}, "required": ["node", "bone", "time"]}}
   ],
   "tiers": [],
   "tasks": [
@@ -158,9 +187,9 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "11021\0" "" R"li
       {"op":"rig.set","file":"arm.rig.xdef.json","pointer":"/rig/bones/2/length","value":30},
       {"op":"rig.at","file":"arm.rig.xdef.json","clip":"wave","time":0.5}
     ]},
-    {"name": "key-a-bone", "summary": "Add a key to a clip and check the rig still reads", "doc": "`rig.insert` into a track's `keys` (by `file` and the pointer `/rig/clips/0/bones/0/keys`, or the node `<r>/clips/<clip>/bones/<i>`) at its place in time: keys are in time order, and one out of order is refused whole, the file as it was.", "steps": [
-      {"op":"rig.insert","file":"arm.rig.xdef.json","pointer":"/rig/clips/0/bones/0/keys","index":2,"value":{"time":0.75,"value":[-10,14],"ease":"smoothstep"}},
-      {"op":"rig.check","file":"arm.rig.xdef.json"}
+    {"name": "key-a-bone", "summary": "Key a bone at a moment and see the pose there", "doc": "`rig.key` puts a bone's channel at a moment of a clip: it changes the key there or puts one in its place in time, and makes the track when the bone has none. `by` turns or moves from what the clip has there, `value` says it outright, and neither keeps the pose as a key. `rig.at` the same moment shows it. A key elsewhere in a track is written by `rig.set`, `insert` and `remove` on its `keys`, which stay in time order.", "steps": [
+      {"op":"rig.key","node":"arm/clips/wave","bone":"target","channel":"translate","time":0.75,"by":[-4,6]},
+      {"op":"rig.at","file":"arm.rig.xdef.json","clip":"wave","time":0.75}
     ]}
   ]
 }
@@ -168,5 +197,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "11021\0" "" R"li
 }  // namespace hanim::rig::tool::carried
 
 export namespace hanim::rig::tool {
-inline constexpr std::string_view listing{carried::listing + 23, 11021};
+inline constexpr std::string_view listing{carried::listing + 23, 13523};
 }  // namespace hanim::rig::tool

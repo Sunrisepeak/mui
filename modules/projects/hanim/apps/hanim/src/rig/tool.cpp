@@ -305,75 +305,207 @@ void grow(Frame& frame, bool& any, std::span<const flat::Draw> items, const flat
 
 // ── the subject ──
 
-// `rig.paint`: a bone's weight brushed on a mesh attachment's vertices at the setup pose (flat::painted), written as one
-// `rig.set` of the mesh's vertices, so it is one change of the rig's history and its undo the vertices before.
 namespace {
-void paint(const documents::Files& rigs, const Request& request, Answer& answer) {
-    const auto node = request["node"].text();
-    const auto bone_name = request["bone"].text();
-    const auto at = request["at"].items();
-    if (!node || !bone_name || at.size() != 2 || !at[0].number() || !at[1].number())
-        return wrong(answer, "`rig.paint` names the mesh attachment (`node`, as `tree` gives it), the `bone` and where the brush is (`at`: [x, y] in the world at setup)");
-    if (rigs.directory.empty()) return wrong(answer, "`rig.paint` paints a designed subject's attachment: serve a directory of rigs");
-    const documents::Address place = documents::split(*node);
-    const std::string file = place.stem + std::string(suffix);
-    auto text = os::fs::read(rigs.path(file));
-    if (!text) return answer.fail(openas::error_code::not_found, std::format("no rig `{}` here (ask `tree`)", place.stem));
-    auto parsed = mlibs::json::Document::parse(*text, file);
-    if (!parsed) return answer.fail(openas::error_code::failed, parsed.error().text());
+
+// A change by `file` and `pointer`, made as the one who asked this.
+void ask_change(const documents::Files& rigs, std::string_view operation, std::string_view members, const Request& request, Answer& answer) {
+    auto change = agent::parse_request(std::format(R"({{"op":{},{}}})", agent::json_text(operation), members));
+    if (!change) return answer.fail(openas::error_code::failed, change.error());
+    change->actor = request.actor;
+    rigs.change(operation, *change, answer);
+}
+
+// A mesh attachment named by its address: the rig it is in, where it is, and the rig's bind pose — the setup without
+// its IK, where a mesh's vertices are bound.
+struct BoundMesh {
+    std::string              file, pointer;
+    skeleton::rig::Document  document;
+    const flat::Mesh*        mesh = nullptr;  // the document's own
+    flat::Pose               pose;
+};
+struct NoMesh {
+    std::string_view code;
+    std::string      text;
+};
+std::expected<BoundMesh, NoMesh> bound_mesh(const documents::Files& rigs, std::string_view operation, std::string_view node) {
+    const auto missing = [](std::string text) { return std::unexpected(NoMesh{openas::error_code::not_found, std::move(text)}); };
+    const auto refused = [](std::string text) { return std::unexpected(NoMesh{openas::error_code::invalid_argument, std::move(text)}); };
+    if (rigs.directory.empty()) return refused(std::format("`{}` is of a designed subject's attachment: serve a directory of rigs", operation));
+    const documents::Address place = documents::split(node);
+    std::string file = place.stem + std::string(suffix);
+    auto opened = open(rigs.path(file));
+    if (!opened) return missing(std::format("no rig `{}` here (ask `tree`): {}", place.stem, opened.error()));
+    auto parsed = mlibs::json::Document::parse(opened->text, file);
+    if (!parsed) return refused(parsed.error().text());
     const auto located = locate(parsed->root(), place.stem, place.inside);
-    if (!located) return answer.fail(openas::error_code::not_found, located.error());
-    if (located->kind != "attachment") return wrong(answer, std::format("`{}` is no attachment: paint a skin's mesh (`<rig>/skins/<skin>/<index>`)", *node));
-    // Which skin and attachment the pointer names: /rig/skins/S/attachments/A.
-    std::size_t skin = 0, entry = 0;
-    if (std::sscanf(located->pointer.c_str(), "/rig/skins/%zu/attachments/%zu", &skin, &entry) != 2) return wrong(answer, "the attachment's place could not be read");
-    auto document = skeleton::rig::read(*text, file);
-    if (!document) return answer.fail(openas::error_code::failed, document.error().text());
-    const flat::Definition& definition = document->rig.definition();
-    if (skin >= definition.skins.size() || entry >= definition.skins[skin].entries.size()) return answer.fail(openas::error_code::not_found, "the attachment is not in the rig as read");
-    const auto* mesh = std::get_if<flat::Mesh>(&definition.skins[skin].entries[entry].attachment);
-    if (!mesh) return wrong(answer, std::format("`{}` is no mesh: weights are a mesh's", *node));
-    const auto bone = document->rig.bone(*bone_name);
-    if (!bone) return wrong(answer, std::format("the rig has no bone `{}`", *bone_name));
-    // The bind pose: the setup without its IK, where a mesh's vertices are bound.
-    flat::Pose pose(document->rig);
+    if (!located) return missing(located.error());
+    if (located->kind != "attachment") return refused(std::format("`{}` is no attachment: name a skin's mesh (`<rig>/skins/<skin>/<index>`)", node));
+    // Which skin and attachment the address names: its skin by name, the attachment by its index.
+    const flat::Definition& definition = opened->rig.rig.definition();
+    const auto skin = std::ranges::find(definition.skins, place.inside[1], &flat::Skin::name);
+    const auto entry = documents::index_of(place.inside[2]);
+    if (skin == definition.skins.end() || !entry || *entry >= skin->entries.size()) return missing("the attachment is not in the rig as read");
+    if (!std::holds_alternative<flat::Mesh>(skin->entries[*entry].attachment)) return refused(std::format("`{}` is no mesh: weights are a mesh's", node));
+    flat::Pose pose(opened->rig.rig);
     for (float& mix : pose.ik_mix()) mix = 0;
-    pose.update(document->rig);
+    pose.update(opened->rig.rig);
+    BoundMesh out{.file = std::move(file), .pointer = located->pointer, .document = std::move(opened->rig), .pose = std::move(pose)};
+    const flat::Definition& held = out.document.rig.definition();
+    out.mesh = &std::get<flat::Mesh>(std::ranges::find(held.skins, place.inside[1], &flat::Skin::name)->entries[*entry].attachment);
+    return out;
+}
+
+// The places of a brush: `at` one, [x, y], or the ones its stroke goes through, [[x, y], …].
+std::optional<std::vector<flat::Vec2>> places_of(const Node& at) {
+    const auto one = [](const Node& place) -> std::optional<flat::Vec2> {
+        const auto pair = place.items();
+        if (pair.size() != 2 || !pair[0].number() || !pair[1].number()) return std::nullopt;
+        return flat::Vec2{static_cast<float>(*pair[0].number()), static_cast<float>(*pair[1].number())};
+    };
+    if (const auto single = one(at)) return std::vector{*single};
+    std::vector<flat::Vec2> out;
+    for (const Node& place : at.items()) {
+        const auto read = one(place);
+        if (!read) return std::nullopt;
+        out.push_back(*read);
+    }
+    if (out.empty()) return std::nullopt;
+    return out;
+}
+
+// A number as the rig writes it.
+std::string written(float value) {
+    const std::string out = std::format("{}", value);
+    return out == "-0" ? std::string("0") : out;
+}
+
+// `rig.weights`: a mesh at the bind pose as a brush meets it — each vertex's place and what it has of a bone, the
+// triangles between them, and where every bone lies.
+void weights(const documents::Files& rigs, const Request& request, Answer& answer) {
+    const auto node = request["node"].text(), bone_name = request["bone"].text();
+    if (!node || !bone_name) return wrong(answer, "`rig.weights` names the mesh attachment (`node`, as `tree` gives it) and the `bone`");
+    const auto bound = bound_mesh(rigs, "rig.weights", *node);
+    if (!bound) return answer.fail(bound.error().code, bound.error().text);
+    const flat::Rig& rig = bound->document.rig;
+    const auto bone = rig.bone(*bone_name);
+    if (!bone) return answer.fail(openas::error_code::not_found, std::format("the rig has no bone `{}`", *bone_name));
+    const std::vector<flat::Vec2> places = flat::bent(bound->pose, bound->mesh->vertices);
+    Json vertices = Json::array(), triangles = Json::array(), bones = Json::array();
+    for (std::size_t index = 0; index < places.size(); ++index) {
+        const auto& influences = bound->mesh->vertices[index].influences;
+        const auto own = std::ranges::find(influences, *bone, &flat::Influence::bone);
+        vertices.push_back(Json::array({rounded(places[index].x), rounded(places[index].y), own == influences.end() ? 0.0 : rounded(own->weight)}));
+    }
+    for (const auto corner : bound->mesh->triangles) triangles.push_back(corner);
+    for (std::size_t index = 0; index < rig.definition().bones.size(); ++index) {
+        const flat::Affine& world = bound->pose.worlds()[index];
+        bones.push_back({{"name", rig.definition().bones[index].name}, {"at", pair_of({world.x, world.y})}, {"tip", pair_of(world.apply({rig.definition().bones[index].length, 0}))}});
+    }
+    answer.data(Json{{"node", *node}, {"bone", *bone_name}, {"vertices", std::move(vertices)}, {"triangles", std::move(triangles)}, {"bones", std::move(bones)}}.dump());
+    answer.result();
+}
+
+// `rig.paint`: a bone's weight brushed on a mesh attachment's vertices at the bind pose (flat::painted), written as one
+// `rig.set` of the mesh's vertices, so a stroke is one change of the rig's history and its undo the vertices before.
+void paint(const documents::Files& rigs, const Request& request, Answer& answer) {
+    const auto node = request["node"].text(), bone_name = request["bone"].text();
+    auto stroke = places_of(request["at"]);
+    if (!node || !bone_name || !stroke)
+        return wrong(answer, "`rig.paint` names the mesh attachment (`node`, as `tree` gives it), the `bone` and where the brush is (`at`: [x, y] in the world at setup, or the places a stroke goes through, [[x, y], …])");
+    const auto bound = bound_mesh(rigs, "rig.paint", *node);
+    if (!bound) return answer.fail(bound.error().code, bound.error().text);
+    const flat::Definition& definition = bound->document.rig.definition();
+    const auto bone = bound->document.rig.bone(*bone_name);
+    if (!bone) return wrong(answer, std::format("the rig has no bone `{}`", *bone_name));
     const flat::Brush brush{.bone = *bone,
-                            .centre = {static_cast<float>(*at[0].number()), static_cast<float>(*at[1].number())},
+                            .stroke = std::move(*stroke),
                             .radius = static_cast<float>(request["radius"].number().value_or(10)),
                             .strength = static_cast<float>(request["strength"].number().value_or(0.5)),
                             .erase = request["erase"].boolean().value_or(false)};
-    auto vertices = flat::painted(pose, mesh->vertices, brush);
+    const auto vertices = flat::painted(bound->pose, bound->mesh->vertices, brush);
     if (!vertices) return wrong(answer, vertices.error().text);
     // The vertices as the rig writes them: one bone, its place; several, each with its weight.
-    const auto number = [](float value) {
-        const std::string out = std::format("{}", value);
-        return out == "-0" ? std::string("0") : out;
-    };
     const auto influence = [&](const flat::Influence& one, bool weighted) {
-        return std::format(R"({{"bone":{},"at":[{},{}]{}}})", agent::json_text(definition.bones[one.bone].name), number(one.at.x), number(one.at.y),
-                           weighted ? std::format(R"(,"weight":{})", number(one.weight)) : std::string());
+        return std::format(R"({{"bone":{},"at":[{},{}]{}}})", agent::json_text(definition.bones[one.bone].name), written(one.at.x), written(one.at.y),
+                           weighted ? std::format(R"(,"weight":{})", written(one.weight)) : std::string());
     };
-    std::string value = "[";
-    for (std::size_t index = 0; index < vertices->size(); ++index) {
-        const auto& influences = (*vertices)[index].influences;
+    std::string value;
+    for (const flat::Vertex& vertex : *vertices) {
         std::string one;
-        if (influences.size() == 1) {
-            one = influence(influences.front(), false);
-        } else {
-            one = "[";
-            for (std::size_t inner = 0; inner < influences.size(); ++inner) one += (inner ? "," : "") + influence(influences[inner], true);
-            one += "]";
-        }
-        value += (index ? "," : "") + one;
+        for (const flat::Influence& each : vertex.influences) one += (one.empty() ? "" : ",") + influence(each, vertex.influences.size() > 1);
+        value += (value.empty() ? "" : ",") + (vertex.influences.size() > 1 ? std::format("[{}]", one) : one);
     }
-    value += "]";
-    auto written = agent::parse_request(std::format(R"({{"op":"rig.set","file":{},"pointer":{},"value":{}}})", agent::json_text(file),
-                                                    agent::json_text(located->pointer + "/mesh/vertices"), value));
-    if (!written) return answer.fail(openas::error_code::failed, written.error());
-    written->actor = request.actor;
-    rigs.change("rig.set", *written, answer);
+    ask_change(rigs, "rig.set", std::format(R"("file":{},"pointer":{},"value":[{}])", agent::json_text(bound->file), agent::json_text(bound->pointer + "/mesh/vertices"), value), request, answer);
+}
+
+// `rig.key`: a bone's channel keyed at a moment of a clip — the key there changed, or one put in its place in time, its
+// track made when the bone has none — as one change. Without a value the key holds what the clip has there.
+void key(const documents::Files& rigs, const Request& request, Answer& answer) {
+    const auto node = request["node"].text(), bone_name = request["bone"].text(), channel = request["channel"].text();
+    const auto time = request["time"].number();
+    if (!node || !bone_name || !time) return wrong(answer, "`rig.key` names the clip (`node`, as `tree` gives it), the `bone`, its `channel` and the `time` in seconds");
+    constexpr std::array<std::string_view, 4> channels{"translate", "scale", "shear", "rotate"};  // flat::Channel's order
+    const auto which = std::ranges::find(channels, channel.value_or("rotate"));
+    if (which == channels.end()) return wrong(answer, std::format("`{}` is no channel of a bone: translate, scale, shear or rotate", *channel));
+    const documents::Address place = documents::split(*node);
+    const std::string file = place.stem + std::string(suffix);
+    auto opened = open(rigs.path(file));
+    if (rigs.directory.empty() || !opened) return answer.fail(openas::error_code::not_found, std::format("no rig `{}` here (ask `tree`)", place.stem));
+    const auto parsed = mlibs::json::Document::parse(opened->text, file);
+    if (!parsed) return answer.fail(openas::error_code::failed, parsed.error().text());
+    const auto located = locate(parsed->root(), place.stem, place.inside);
+    if (!located) return answer.fail(openas::error_code::not_found, located.error());
+    if (located->kind != "clip") return wrong(answer, std::format("`{}` is no clip: name one (`<rig>/clips/<clip>`)", *node));
+    const flat::Clip& clip = *opened->rig.clip(place.inside[1]);
+    const auto bone = opened->rig.rig.bone(*bone_name);
+    if (!bone) return answer.fail(openas::error_code::not_found, std::format("the rig has no bone `{}`", *bone_name));
+    if (!(*time >= 0 && *time <= clip.duration)) return wrong(answer, std::format("{} s is outside the clip, 0 to {} s: write its `duration` first to go on past it", *time, clip.duration));
+    const bool turned = *which == "rotate";
+    const auto track = std::ranges::find_if(clip.bones, [&](const flat::BoneTrack& one) { return one.bone == *bone && one.channel == static_cast<flat::Channel>(which - channels.begin()); });
+    // The value: as asked, or what the clip has there; `by` more than that.
+    const float rest = *which == "scale" ? 1.0f : 0.0f;
+    flat::Vec2 value = track != clip.bones.end() ? track->at(*time) : flat::Vec2{rest, rest};
+    const auto given = [&](std::string_view name) -> std::expected<std::optional<flat::Vec2>, std::string> {
+        const Node asked = request[name];
+        if (!asked) return std::nullopt;
+        if (turned) {
+            if (const auto degrees = asked.number()) return flat::Vec2{static_cast<float>(*degrees), 0};
+            return std::unexpected(std::format("`{}` of a rotate key is degrees, a number", name));
+        }
+        if (const auto pair = asked.items(); pair.size() == 2 && pair[0].number() && pair[1].number()) return flat::Vec2{static_cast<float>(*pair[0].number()), static_cast<float>(*pair[1].number())};
+        return std::unexpected(std::format("`{}` of a {} key is [x, y]", name, *which));
+    };
+    const auto asked = given("value"), by = given("by");
+    if (!asked || !by) return wrong(answer, !asked ? asked.error() : by.error());
+    if (*asked) value = **asked;
+    if (*by) value = {value.x + (*by)->x, value.y + (*by)->y};
+    const auto tidy = [](float number) { return written(static_cast<float>(rounded(number))); };
+    const std::string held = turned ? tidy(value.x) : std::format("[{},{}]", tidy(value.x), tidy(value.y));
+    const std::string moment = std::format("{}", rounded(*time));
+    const Node written_clip = parsed->root().at(located->pointer);
+    const std::string tracks = located->pointer + "/bones";
+    const auto change = [&](std::string_view operation, std::string_view pointer, std::string_view rest_of) {
+        ask_change(rigs, operation, std::format(R"("file":{},"pointer":{},{})", agent::json_text(file), agent::json_text(pointer), rest_of), request, answer);
+    };
+    const auto ease = request["ease"].text();
+    const auto one_key = [&](std::string_view eased) { return std::format(R"({{"time":{},"value":{}{}}})", moment, held, eased.empty() ? std::string() : std::format(R"(,"ease":{})", eased)); };
+    if (track == clip.bones.end()) {
+        const std::string made = std::format(R"({{"bone":{},"channel":{},"keys":[{}]}})", agent::json_text(*bone_name), agent::json_text(*which), one_key(ease ? agent::json_text(*ease) : std::string()));
+        if (written_clip["bones"]) return change("rig.insert", tracks, std::format(R"("value":{})", made));
+        return change("rig.set", tracks, std::format(R"("value":[{}])", made));
+    }
+    const std::string keys = std::format("{}/{}/keys", tracks, track - clip.bones.begin());
+    const auto next = std::ranges::find_if(track->keys, [&](const flat::Key& one) { return one.time > *time - 5e-4; });
+    const auto index = next - track->keys.begin();
+    if (next != track->keys.end() && std::abs(next->time - *time) < 5e-4) {
+        if (!ease) return change("rig.set", std::format("{}/{}/value", keys, index), std::format(R"("value":{})", held));
+        return change("rig.set", std::format("{}/{}", keys, index), std::format(R"("value":{})", one_key(agent::json_text(*ease))));
+    }
+    // Between two keys the new one goes on by the ease it divides.
+    std::string eased = ease ? agent::json_text(*ease) : std::string();
+    if (!ease && index > 0)
+        if (const Node before = parsed->root().at(std::format("{}/{}/ease", keys, index - 1))) eased = before.dump();
+    change("rig.insert", keys, std::format(R"("index":{},"value":{})", index, one_key(eased)));
 }
 }  // namespace
 
@@ -394,6 +526,8 @@ Rigs::Rigs(std::filesystem::path directory)
 void Rigs::operate(std::string_view operation, const Request& request, Answer& answer) {
     if (std::ranges::contains(std::array<std::string_view, 5>{"rig.set", "rig.insert", "rig.remove", "rig.move", "rig.edit"}, operation)) return files_.change(operation, request, answer);
     if (operation == "rig.paint") return paint(files_, request, answer);
+    if (operation == "rig.weights") return weights(files_, request, answer);
+    if (operation == "rig.key") return key(files_, request, answer);
     const auto file = request["file"].text();
     if (!file) return wrong(answer, std::format("`{}` names its `file`: a <name>{}", operation, suffix));
     if (operation == "rig.check") return check(answer, files_.path(*file));

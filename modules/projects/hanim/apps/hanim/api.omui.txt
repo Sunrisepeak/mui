@@ -91,6 +91,8 @@ namespace hanim::rig::tool {
   inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_rig_move{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_rig_edit{…};
   inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_rig_paint{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_rig_weights{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_rig_key{…};
   inline constexpr std::array<std::string_view, 1> examples_rig_check{…};
   inline constexpr std::array<std::string_view, 1> examples_rig_at{…};
   inline constexpr std::array<std::string_view, 2> examples_rig_set{…};
@@ -98,8 +100,10 @@ namespace hanim::rig::tool {
   inline constexpr std::array<std::string_view, 1> examples_rig_remove{…};
   inline constexpr std::array<std::string_view, 1> examples_rig_move{…};
   inline constexpr std::array<std::string_view, 1> examples_rig_edit{…};
-  inline constexpr std::array<std::string_view, 1> examples_rig_paint{…};
-  inline constexpr std::array<meng::agent::control::CatalogEntry, 8> catalog{…};
+  inline constexpr std::array<std::string_view, 2> examples_rig_paint{…};
+  inline constexpr std::array<std::string_view, 1> examples_rig_weights{…};
+  inline constexpr std::array<std::string_view, 2> examples_rig_key{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 10> catalog{…};
   inline constexpr std::array<std::string_view, 3> steps_pose_a_rig{…};
   inline constexpr std::array<std::string_view, 2> steps_shorten_a_bone{…};
   inline constexpr std::array<std::string_view, 2> steps_key_a_bone{…};

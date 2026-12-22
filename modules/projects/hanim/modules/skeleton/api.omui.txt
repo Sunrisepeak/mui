@@ -400,7 +400,7 @@ namespace hanim::skeleton::flat {
   [[nodiscard]] std::vector<Vec2> bent(const Pose& pose, std::span<const Vertex> vertices, std::span<const Vec2> deform = {…});
   struct Brush {
     std::uint32_t bone = 0;
-    Vec2 centre;
+    std::vector<Vec2> stroke;
     float radius = 10;
     float strength = 0.5f;
     bool erase = false;
@@ -416,6 +416,7 @@ namespace hanim::skeleton::flat {
     std::uint32_t bone = 0;
     Channel channel = Channel::translate;
     std::vector<Key> keys;
+    [[nodiscard]] Vec2 at(double time) const noexcept;
   };
   struct AttachmentKey {
     float time = 0;

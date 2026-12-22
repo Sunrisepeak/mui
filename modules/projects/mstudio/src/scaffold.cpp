@@ -328,6 +328,8 @@ bool holds_node(const mlibs::json::Node& data, const mlibs::json::Node& wanted) 
             if (!holds_node(have[index], want[index])) return false;
         return true;
     }
+    // A number is its value, however it is written: a case is TypeScript, which has no 0.0.
+    if (const auto have = data.number(), want = wanted.number(); have && want) return *have == *want;
     return data.dump() == wanted.dump();
 }
 

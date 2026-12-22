@@ -176,4 +176,59 @@ UTest cases{"hanim.rig.tool", [] {
         expect(ask(person, R"({"op":"rig.paint","node":"arm/skins/default/2","bone":"upper","at":[40,0]})").error.contains("no mesh"));
         expect(ask(person, R"({"op":"rig.paint","node":"arm/skins/default/3","bone":"thumb","at":[40,0]})").error.contains("no bone `thumb`"));
     };
+
+    "a stroke paints each vertex once, by how near its line comes, however many places it is heard as; a brush reads the mesh it paints"_test = [] {
+        const auto directory = fresh("stroke");
+        const auto file = directory / "arm.rig.xdef.json";
+        hanim::rig::tool::Rigs rigs(directory);
+        agent::SubjectSession person({&rigs}, {.actor = {openas::Kind::person, "you", {}}, .changes = std::make_shared<agent::Changes>()});
+        const std::string before = read(file);
+        // The hand at the bind pose: (40, ±6) and (76, ±6), the upper arm's half at its near end.
+        const Answered met = ask(person, R"({"op":"rig.weights","node":"arm/skins/default/3","bone":"upper"})");
+        expect(fatal(met.data.has_value())) << met.error;
+        expect(met["vertices"].dump() == "[[40.0,6.0,0.5],[76.0,6.0,0.0],[76.0,-6.0,0.0],[40.0,-6.0,0.5]]") << met["vertices"].dump();
+        expect(met["triangles"].dump() == "[0,1,2,0,2,3]" && met["bones"].size() == 4u);
+        expect(met["bones"].at("/2").dump() == R"({"at":[40.0,0.0],"name":"lower","tip":[76.0,0.0]})") << met["bones"].at("/2").dump();
+        // Along the hand's upper edge, 4 from it at every place: 0.6 of what each vertex there lacks.
+        const auto stroke = [&](std::string_view through) {
+            const Answered painted = ask(person, std::format(R"({{"op":"rig.paint","node":"arm/skins/default/3","bone":"upper","at":{},"radius":10,"strength":1}})", through));
+            expect(painted.error.empty()) << painted.error;
+            std::string now = read(file);
+            expect(ask(person, R"({"op":"undo"})").error.empty() && read(file) == before);
+            return now;
+        };
+        const std::string few = stroke("[[40,10],[76,10]]"), many = stroke("[[40,10],[43,10],[43,10],[51,10],[66,10],[76,10]]");
+        expect(few == many) << many;
+        expect(few.contains(R"({ "bone": "upper", "at": [76, 6], "weight": 0.6 })") && few.contains(R"({ "bone": "upper", "at": [40, 6], "weight": 0.8 })")) << few;
+        expect(ask(person, R"({"op":"rig.paint","node":"arm/skins/default/3","bone":"upper","at":[]})").error.contains("a stroke goes through"));
+        expect(ask(person, R"({"op":"rig.weights","node":"arm/skins/default/2","bone":"upper"})").error.contains("no mesh"));
+        expect(ask(person, R"({"op":"rig.weights","node":"arm/skins/default/3","bone":"thumb"})").error.contains("no bone `thumb`"));
+    };
+
+    // The plan's DS5 (3): a key is where the bone is at that moment, in one change.
+    "a bone keyed at a moment: a key changed, one put in its place going on by the ease it divides, a track made; each undone to the bytes"_test = [] {
+        const auto directory = fresh("key");
+        const auto file = directory / "arm.rig.xdef.json";
+        hanim::rig::tool::Rigs rigs(directory);
+        agent::SubjectSession person({&rigs}, {.actor = {openas::Kind::person, "you", {}}, .changes = std::make_shared<agent::Changes>()});
+        const std::string before = read(file);
+        const auto keyed = [&](std::string_view members) {
+            const Answered made = ask(person, std::format(R"({{"op":"rig.key","node":"arm/clips/wave",{}}})", members));
+            expect(made.error.empty()) << made.error;
+            std::string now = read(file);
+            expect(ask(person, R"({"op":"undo"})").error.empty() && read(file) == before) << "undone to the very bytes";
+            return now;
+        };
+        // At a quarter the target is half of the way to (−30, 28) by its smoothstep; the key there says so, and goes on by it.
+        expect(keyed(R"("bone":"target","channel":"translate","time":0.25)").contains(R"({ "time": 0.25, "value": [-15, 14], "ease": "smoothstep" })")) << keyed(R"("bone":"target","channel":"translate","time":0.25)");
+        expect(keyed(R"("bone":"target","channel":"translate","time":0.5,"by":[1,2])").contains(R"({ "time": 0.5, "value": [-29, 30], "ease": "smoothstep" })")) << "the key there, changed";
+        expect(keyed(R"("bone":"target","channel":"translate","time":1,"value":[5,5],"ease":"linear")").contains(R"({ "time": 1, "value": [5, 5], "ease": "linear" })"));
+        const std::string made = keyed(R"("bone":"root","time":0.5,"by":30)");
+        expect(made.contains(R"("bone": "root", "channel": "rotate")") && made.contains(R"({ "time": 0.5, "value": 30 })")) << made;
+        // Refused with its way out, the file as it was.
+        expect(ask(person, R"({"op":"rig.key","node":"arm/clips/wave","bone":"root","time":2})").error.contains("write its `duration` first"));
+        expect(ask(person, R"({"op":"rig.key","node":"arm/clips/wave","bone":"root","time":0.5,"channel":"colour"})").error.contains("translate, scale, shear or rotate"));
+        expect(ask(person, R"({"op":"rig.key","node":"arm/clips/wave","bone":"root","time":0.5,"value":[1,2]})").error.contains("degrees"));
+        expect(ask(person, R"({"op":"rig.key","node":"arm/ik/reach","bone":"root","time":0.5})").error.contains("no clip") && read(file) == before);
+    };
 }};

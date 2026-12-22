@@ -1,0 +1,9 @@
+== mstudio.part
+export import mlibs.shape;
+export import :document;
+== mstudio.part:document
+namespace mstudio::part {
+  inline constexpr std::string_view file_suffix = ".part.xdef.json";
+  [[nodiscard]] std::expected<mlibs::shape::Steps, std::vector<mlibs::json::Problem>> read_part(std::string_view text, std::string file);
+  [[nodiscard]] std::string write_part(const mlibs::shape::Steps& steps);
+}

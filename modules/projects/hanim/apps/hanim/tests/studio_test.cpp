@@ -280,7 +280,10 @@ UTest cases{"hanim.studio", [] {
         };
         const auto opacity = [&](double time) { return find(*opened->state(hanim::seconds(time)), "ring").opacity; };
         expect(eq(brightest(0), 255) && std::abs(brightest(0.5) - 191) <= 1) << "a stroke alone fades: " << brightest(0.5);
-        for (const double time : {1.0, 1.5, 2.0, 2.5, 3.0}) expect(std::abs(opacity(time) - 0.5) < 1e-9 && std::abs(brightest(time) - 128) <= 1) << time << ": " << brightest(time);
+        for (const double time : {1.0, 1.5, 2.0, 2.5, 3.0}) expect(std::abs(opacity(time) - 0.5) < 1e-9) << time << ": " << opacity(time);
+        for (const double time : {1.0, 1.5, 2.0, 3.0}) expect(std::abs(brightest(time) - 128) <= 1) << time << ": " << brightest(time);
+        // Halfway through the morph the stroke is half gone and the fill half come: three quarters where both are, half of it seen.
+        expect(std::abs(brightest(2.5) - 0.5 * 0.75 * 255) <= 1.5) << brightest(2.5);
         for (const double time : {4.0, 4.5, 5.0}) expect(eq(opacity(time), 0.0) && eq(brightest(time), 0)) << time;
         expect(eq(opacity(6), 1.0) && eq(brightest(6), 255)) << "it came in";
         // The outline became a filled star: a morph's end is given what it lacks.

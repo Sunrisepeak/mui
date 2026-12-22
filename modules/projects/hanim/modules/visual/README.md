@@ -75,11 +75,11 @@ same list. What it does not draw is a refusal at its JSON pointer with what to w
 3D layers, images, merge, offset, pucker, zig-zag and twist modifiers, a mask's expansion.
 
 Beside ThorVG (`omui-bench-lottie --corpus`, its frames drawn by `py/lottie_corpus.py`): mlibs.lottie's corpus of 75
-files (the specification's 24 and 51 of Skottie's), five moments each — of the 74 ThorVG loads, 345 of 370 frames are
-within 1 % of pixels more than 64 of 255 apart (2026-12-21). Where they part: effects hanim refuses (2 files), a
-skewed stroke ThorVG draws at one width where hanim strokes the shape before the transform, as SVG does (1), a matte
-drawn through its own matte (1), a repeater's copies of several groups and a chained trim's order (2), a 24-pixel icon
-(1). `tests/visual/lottie_test.cpp` holds the keys to the pixel: linear, eased, held and along a path, the
+files (the specification's 24 and 51 of Skottie's), five moments each, a frame counted alike when at most 1 % of its
+pixels are more than 64 of 255 apart (2026-12-23). Of the 43 files nothing is refused of, 202 of 215 frames are alike
+with ThorVG 1.0.4 and 210 with it or Skottie (`js/skottie.mjs`); the other five are a matte drawn through its own
+matte, which the three draw three ways. Of all 74 files ThorVG loads, 347 of 370 frames are alike with it — the 31 with
+an effect hanim refuses among them, where that says little: the two players are alike in 270. `tests/visual/lottie_test.cpp` holds the keys to the pixel: linear, eased, held and along a path, the
 specification's files at four frames each in two orders, every refusal at a pointer its file has, a set text.
 
 Writing (HX2): `lottie::bake(sample, options)` writes a drawing over time as a Lottie animation through mlibs.lottie's

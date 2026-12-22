@@ -90,6 +90,7 @@ private:
         std::function<double(double, double)>                  height;  // a surface's
         std::vector<mlibs::math::Vec3>                         still;   // a form that does not move: each point's place
         std::vector<mlibs::math::Vec3>                         out;     // … and which way its surface faces there
+        Body                                                   shell;   // its surface, where one part of it can stand before another
     };
     // Points as they are placed: where, which way the surface under each faces (none: 0, a point in the open), and whether
     // the form is closed about them (its far side is behind it).
@@ -97,6 +98,7 @@ private:
         std::vector<mlibs::math::Vec3> at, out;
         bool                           closed = false;
         const Body*                    body = nullptr;
+        Body                           shell;  // the form's surface where it stands (none: nothing of it hides the rest)
     };
     static std::expected<Form, std::string> form_of(const FormSpec& spec, std::uint32_t count, std::uint64_t seed);
     void place(const Form& form, double time, const mlibs::math::Mat4& world, const Around& around, Set& out) const;

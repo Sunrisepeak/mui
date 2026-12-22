@@ -134,7 +134,7 @@ static UTest cases{"hanim.studio.light", [] {
         expect(uneven < 0.2) << "from patch to patch the fall changes by " << uneven << " of a level";
     };
 
-    "a body is as bright where it folds from the eye as its edge is: no point of a ring's hole burns through"_test = [] {
+    "a ring's near side stands before its far one: where the two meet at the hole is no brighter than its outer edge"_test = [] {
         auto film = opened(R"json({"version": 1, "size": [400, 200], "background": "#000000", "objects": [], "world": {"camera": {"at": [0, 1.4, 4], "look": [0, 0, 0], "fov": 40}, "nodes": [
             {"id": "ring", "mesh": {"cloud": {"count": 60000, "size": 0.012, "light": 0.3, "color": ["#ffffff", "#ffffff"], "form": {"torus": [1, 0.32]}}}}]}, "program": {"do": "wait", "duration": 1}})json");
         const auto picture = at(film, 0, 400, 200);
@@ -146,7 +146,7 @@ static UTest cases{"hanim.studio.light", [] {
                 most = std::max(most, here);
                 if (std::abs(x + 4 - 200) > 70) side = std::max(side, here);
             }
-        expect(side > 0 && most < 1.35 * side) << most / side;
+        expect(side > 0 && most <= 1.1 * side) << most / side;
     };
 
     "a look by its name is one look; the rest changed from it"_test = [] {

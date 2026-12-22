@@ -55,6 +55,10 @@ Object identity/revision belongs to the source host. Source command indices do
 not become persistent IDs by themselves. Geometry contains no player, renderer,
 UI, device, logging or Agent transport dependency. Library/API consumers can
 inspect the same typed data without a window.
+## Regions
+
+`:region` is a part of the plane by its exact edges: contours of lines, arcs and quadratic and cubic Béziers in doubles, each edge of a named part, a contour within another a hole in it whichever way it is drawn. `check` says what is wrong and what to do; `rectangle` (its edges "lower", "right", "upper", "left"), `disc`, `region_of` (a path's verbs, under either fill rule) and `path_of` make and draw them; `area`, `centroid`, `length`, `radius` and `holds` measure them on the edges themselves (Green's theorem: closed for lines and arcs, Gauss's rule exact for Béziers' polynomials), so a circle's area is πr² to a double's figures. `point_at`, `direction_at`, `piece_of`, `meetings` (where two edges cross or touch) and `distance_between` are the edges as curves, for what builds on them. `shape_of(region, thickness)` is the region as a `Shape` — a plate, or flat at thickness 0 — and `mesh_of(region, thickness, within)` the same to a length, for a file.
+
 ## Three dimensions
 
 | Partition | What it holds |

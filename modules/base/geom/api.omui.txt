@@ -7,8 +7,11 @@ export import :measure;
 export import :arc;
 export import :sample;
 export import :rounded;
+export import :combine;
 export import :solid;
 export import :mesh;
+export import :form;
+export import :region;
 export import :stored;
 export import :model;
 export import :bvh;
@@ -71,6 +74,13 @@ namespace mlibs::geom {
   template <class Meet> requires std::invocable<Meet&, std::uint32_t> [[nodiscard]] std::optional<RayHit> nearest(const Bvh& tree, const Ray& ray, Meet&& meet_item, float farthest = std::numeric_limits<float>::max());
   [[nodiscard]] std::optional<RayHit> meet(const Ray& ray, const Mesh& mesh, const Bvh& tree, float farthest = std::numeric_limits<float>::max());
 }
+== mlibs.geom.api:combine
+namespace mlibs::geom {
+  enum class Combine : std::uint8_t { unite, subtract, intersect, exclude, };
+  inline constexpr std::array<std::string_view, 4> combine_names{…};
+  [[nodiscard]] constexpr std::string_view name_of(Combine how) noexcept;
+  [[nodiscard]] constexpr std::optional<Combine> combine_named(std::string_view name) noexcept;
+}
 == mlibs.geom.api:delaunay
 namespace mlibs::geom {
   class Delaunay {
@@ -115,6 +125,46 @@ namespace mlibs::geom {
   [[nodiscard]] std::expected<PathData, std::string> star_path(Point centre, float outer, float inner, int points, float turn = 0);
   [[nodiscard]] PathData top_left_starts(PathView path);
   [[nodiscard]] std::string format_path_data(PathView path, int decimals = 3);
+}
+== mlibs.geom.api:form
+namespace mlibs::geom {
+  using mlibs::math::Vec3d;
+  struct Bounding {
+    Vec3d inward;
+    double offset = 0;
+  };
+  struct Asked {
+    Vec3d size{…};
+    mlibs::math::Quat turn;
+    Vec3d eye;
+    double pixels = 1;
+    std::vector<Bounding> bounds;
+    double nearest = 1e-3;
+    double apart = 0.1;
+  };
+  struct Drawn {
+    ClusteredMesh mesh;
+    Box3 bounds;
+    Vec3d middle;
+    virtual ~Drawn() = default;
+  };
+  class Shape {
+    virtual ~Shape() = default;
+    [[nodiscard]] virtual Box3 bounds() const = 0;
+    [[nodiscard]] virtual std::shared_ptr<const Drawn> drawn_for(const Asked& asked, std::shared_ptr<const Drawn> before) const = 0;
+    [[nodiscard]] virtual std::string part_name(std::uint32_t part) const;
+  };
+  [[nodiscard]] std::shared_ptr<const Shape> shape_of(const ClusteredMesh& mesh);
+  enum class Form : std::uint8_t { box, sphere, cylinder, sheet };
+  [[nodiscard]] std::shared_ptr<const Shape> shape_of(Form form);
+  struct Cuts {
+    std::array<std::vector<double>, 3> at;
+    Vec3d middle;
+    bool even = true;
+    friend bool operator==(const Cuts& one, const Cuts& other) noexcept;
+  };
+  [[nodiscard]] Cuts cuts_for(Form form, const Asked& asked);
+  [[nodiscard]] ClusteredMesh mesh_of(Form form, const Cuts& cuts);
 }
 == mlibs.geom.api:handle
 namespace mlibs::geom {
@@ -187,6 +237,7 @@ namespace mlibs::geom {
     float error = 0;
     float parent_error = std::numeric_limits<float>::infinity();
     std::uint32_t level = 0;
+    std::uint32_t part = 0;
   };
   struct ClusteredMesh {
     static constexpr std::uint32_t version = 1;
@@ -195,6 +246,7 @@ namespace mlibs::geom {
   };
   [[nodiscard]] inline bool faces_away(const Cluster& cluster, Vec3 eye) noexcept;
   inline constexpr std::uint32_t most_cluster_triangles = 124;
+  [[nodiscard]] inline std::uint32_t part_of(const ClusteredMesh& mesh, std::uint32_t triangle) noexcept;
   [[nodiscard]] std::expected<ClusteredMesh, std::string> clustered(Mesh mesh, std::uint32_t triangles = most_cluster_triangles);
   void refit(ClusteredMesh& mesh, std::vector<Vec3>& corners);
   [[nodiscard]] std::expected<ClusteredMesh, std::string> clustered(Mesh mesh, std::span<const std::uint32_t> runs);
@@ -389,6 +441,55 @@ namespace mlibs::geom {
     friend constexpr bool operator==(const Affine& x, const Affine& y) noexcept;
   };
 }
+== mlibs.geom.api:region
+namespace mlibs::geom {
+  using mlibs::math::Vec2d;
+  struct Edge {
+    enum class Kind : std::uint8_t { line, arc, quadratic, cubic };
+    Kind kind = Kind::line;
+    Vec2d to;
+    Vec2d first, second;
+    bool clockwise = false;
+    std::uint32_t part = 0;
+    friend bool operator==(const Edge& one, const Edge& other) noexcept;
+  };
+  struct Contour {
+    Vec2d from;
+    std::vector<Edge> edges;
+    friend bool operator==(const Contour& one, const Contour& other) noexcept;
+  };
+  struct Region {
+    std::vector<Contour> contours;
+    std::vector<std::string> parts;
+    friend bool operator==(const Region& one, const Region& other) noexcept;
+  };
+  [[nodiscard]] std::expected<void, std::string> check(const Region& region);
+  [[nodiscard]] Region rectangle(Vec2d low, Vec2d high);
+  [[nodiscard]] Region disc(Vec2d middle, double radius, std::string name = "edge");
+  [[nodiscard]] Region region_of(PathView path, FillRule rule = FillRule::nonzero);
+  [[nodiscard]] PathData path_of(const Region& region);
+  [[nodiscard]] std::expected<Region, std::string> combine(const Region& first, const Region& second, Combine how);
+  [[nodiscard]] double length(const Contour& contour, std::size_t edge);
+  [[nodiscard]] double area(const Region& region);
+  [[nodiscard]] Vec2d centroid(const Region& region);
+  [[nodiscard]] std::optional<double> radius(const Contour& contour, std::size_t edge);
+  [[nodiscard]] bool holds(const Region& region, Vec2d place);
+  [[nodiscard]] Vec2d point_at(Vec2d from, const Edge& edge, double t);
+  [[nodiscard]] Vec2d direction_at(Vec2d from, const Edge& edge, double t);
+  [[nodiscard]] Edge piece_of(Vec2d from, const Edge& edge, double begin, double end);
+  struct Meeting {
+    double one = 0, other = 0;
+    Vec2d at;
+  };
+  [[nodiscard]] std::vector<Meeting> meetings(Vec2d from_one, const Edge& one, Vec2d from_other, const Edge& other, double within);
+  struct Between {
+    double length = 0;
+    Vec2d one, other;
+  };
+  [[nodiscard]] Between distance_between(Vec2d from_one, const Edge& one, Vec2d from_other, const Edge& other);
+  [[nodiscard]] std::shared_ptr<const Shape> shape_of(const Region& region, double thickness);
+  [[nodiscard]] ClusteredMesh mesh_of(const Region& region, double thickness, double within);
+}
 == mlibs.geom.api:rounded
 namespace mlibs::geom {
   namespace rounded_detail {
@@ -495,11 +596,7 @@ namespace mlibs::geom {
 == mlibs.geom.boolean
 export import mlibs.geom;
 namespace mlibs::geom {
-  enum class Combine : std::uint8_t { united, without, common, };
-  [[nodiscard]] std::expected<Mesh, std::string> combined(const Mesh& one, const Mesh& other, Combine how);
-  [[nodiscard]] inline std::expected<Mesh, std::string> united(const Mesh& one, const Mesh& other);
-  [[nodiscard]] inline std::expected<Mesh, std::string> without(const Mesh& one, const Mesh& other);
-  [[nodiscard]] inline std::expected<Mesh, std::string> common(const Mesh& one, const Mesh& other);
+  [[nodiscard]] std::expected<Mesh, std::string> combine(const Mesh& one, const Mesh& other, Combine how);
   [[nodiscard]] std::expected<void, std::string> closed(const Mesh& mesh);
 }
 == mlibs.geom.nearest
@@ -525,7 +622,6 @@ namespace mlibs::geom {
 == mlibs.geom.outline
 export import mlibs.geom;
 namespace mlibs::geom {
-  enum class Combine2D : std::uint8_t { unite, subtract, intersect, exclude, };
   struct OutlineOptions {
     float tolerance = 1.0f / 64;
     double grid = 1.0 / 4096;
@@ -545,7 +641,7 @@ namespace mlibs::geom {
     std::vector<std::size_t> contour_closes;
     double grid = 0;
   };
-  [[nodiscard]] std::expected<Combined, std::string> combine(PathView first, PathView second, Combine2D how, FillRule rule = FillRule::nonzero, OutlineOptions options = {…});
+  [[nodiscard]] std::expected<Combined, std::string> combine(PathView first, PathView second, Combine how, FillRule rule = FillRule::nonzero, OutlineOptions options = {…});
   enum class Join : std::uint8_t { miter, round, bevel, square };
   enum class Ends : std::uint8_t { closed, joined, butt, square, round, };
   struct OffsetOptions {
@@ -566,6 +662,6 @@ namespace mlibs::geom {
     std::vector<Piece> pieces;
   };
   [[nodiscard]] Restored restore_curves(const Combined& combined, PathView first, PathView second);
-  [[nodiscard]] std::expected<Restored, std::string> combine_curves(PathView first, PathView second, Combine2D how, FillRule rule = FillRule::nonzero, OutlineOptions options = {…});
+  [[nodiscard]] std::expected<Restored, std::string> combine_curves(PathView first, PathView second, Combine how, FillRule rule = FillRule::nonzero, OutlineOptions options = {…});
   [[nodiscard]] double enclosed_area(PathView outline, FillRule rule = FillRule::nonzero, float tolerance = 1.0f / 64);
 }

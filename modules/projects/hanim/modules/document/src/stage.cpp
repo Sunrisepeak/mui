@@ -187,8 +187,8 @@ void Stage::draw(const Source& source, double time, mrender::DisplayList& list, 
 std::size_t Stage::combined() const noexcept { return combining_ ? combining_->combined() : 0; }
 
 std::expected<EngineFrame, std::string> Stage::frame(Engine& engine, PlaybackRef playback, std::size_t object, double time, const Seek& seek,
-                                                     std::optional<double>& at, double pixels) const {
-    if (combining_) return combining_->frame(*this, engine, playback, object, time, seek, at, pixels);
+                                                     std::optional<double>& at) const {
+    if (combining_) return combining_->frame(*this, engine, playback, object, time, seek, at);
     if (const double moment = moment_of(object, time); at != moment) {
         if (auto sought = seek(seconds(moment)); !sought) return std::unexpected(sought.error());
         at = moment;
@@ -198,8 +198,7 @@ std::expected<EngineFrame, std::string> Stage::frame(Engine& engine, PlaybackRef
     return *frame;
 }
 
-std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek, mrender::DisplayList& list,
-                                                  double pixels) {
+std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek, mrender::DisplayList& list) {
     list.clear();
     shown_.clear();
     const double back = stage.turned_back(time.count());
@@ -226,7 +225,7 @@ std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef pl
         emitters(index);
         const double moment = stage.moment_of(index, time.count());
         if (!stage.cast.track_of[index] || !stage.cast.drawn(index) || !stage.cast.on_stage(index, seconds(moment))) continue;
-        const auto frame = stage.frame(engine, playback, index, time.count(), seek, at, pixels);
+        const auto frame = stage.frame(engine, playback, index, time.count(), seek, at);
         if (!frame || !frame->animation) return std::unexpected(frame ? std::string("no frame") : frame.error());
         auto bound = bindings_.find(frame->segment_index);
         if (bound == bindings_.end()) {

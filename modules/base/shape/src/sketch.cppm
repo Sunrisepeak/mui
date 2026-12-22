@@ -37,6 +37,7 @@ enum class Relation : std::uint8_t {
     distance,    // two points, or a point from a line: a value
     radius,      // a circle or arc: a value
     angle,       // from one line to another, counter-clockwise, in degrees: a value
+    fixed,       // a point, or both ends of a line, held where drawn
 };
 [[nodiscard]] std::string_view name_of(Relation relation) noexcept;
 
@@ -93,16 +94,24 @@ struct Solved {
     std::size_t     freedom = 0;  // how many ways it can still move (0: fully held)
     std::vector<Id> movable;      // the points that can, and the circles that can grow
 };
-// Not solved: why, and the smallest set of constraints that cannot all hold, each needed for that.
+// Not solved: why and what to do; where constraints cannot all hold, a smallest set of them, each needed for that. Empty:
+// no such set was shown — the solve did not get there from where the sketch was drawn, or it is wrong in another way.
 struct Unsolved {
     std::string     reason;
     std::vector<Id> contradicting;
+};
+// How hard a solve tries: the steps it takes from one start, and the further starts, about the drawn places at set distances,
+// where the first does not get there. Constraints are called contradicting only where every start settles short of them and
+// there were four further starts at least.
+struct Effort {
+    std::size_t steps = 80;
+    std::size_t restarts = 12;
 };
 
 // Solves the sketch's constraints: from `from`'s places where given (the last answer, as something is dragged), else from
 // the sketch's own, and among all that meet them the one nearest the places drawn. The same input, the same bits
 // (+ − × ÷ √ and det::). Met to 10⁻¹⁰ of the sketch's size.
-[[nodiscard]] std::expected<Solved, Unsolved> solve(const Sketch& sketch, const Sketch* from = nullptr);
+[[nodiscard]] std::expected<Solved, Unsolved> solve(const Sketch& sketch, const Sketch* from = nullptr, Effort effort = {});
 
 // The region its lines, arcs and circles go round: chains closed through shared points (coincident ones too), each circle
 // its own contour; where contours cross, what they go round an odd number of times. Each edge is of the part its element

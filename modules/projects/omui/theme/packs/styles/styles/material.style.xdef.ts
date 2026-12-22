@@ -47,6 +47,8 @@ export default defineStyle({
     },
 
     radius: { small: 8, medium: 12, large: 16, xl: 28, button: 9999 },
+    // Other participants' marks in the same shapes: names on pills, frames rounded as cards are.
+    marks: { label: { radius: 9999 }, selection: { radius: 8 }, claim: { radius: 8 }, focus: { radius: 12 } },
     // The platform's own switch (Material 3's switch: 52 × 32, the selected handle 24).
     spacing: { switch_width: 52, switch_height: 32, switch_thumb_inset: 4 },
 

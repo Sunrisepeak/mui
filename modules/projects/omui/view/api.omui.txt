@@ -1578,6 +1578,26 @@ namespace omui {
   inline constexpr std::size_t ambient_slot = 6;
   [[nodiscard]] std::vector<MotionRule> default_motion_rules();
   [[nodiscard]] std::map<std::string, MotionSpec, std::less<>> default_motion_library();
+  struct MarkFigure {
+    std::string path;
+    std::string picture;
+    Size box{…};
+    Point hot{…};
+    float edge = 1;
+    std::string edge_color = "#ffffff";
+    friend bool operator==(const MarkFigure&, const MarkFigure&) noexcept;
+  };
+  struct MarkStyle {
+    std::string color;
+    float width = 1.5f;
+    std::vector<float> dash;
+    float radius = 4;
+    float stay = 0;
+    MarkFigure figure;
+    bool hidden = false;
+    friend bool operator==(const MarkStyle&, const MarkStyle&) noexcept;
+  };
+  [[nodiscard]] std::map<std::string, MarkStyle, std::less<>> default_marks();
   class Theme {
     std::string name = "light";
     bool dark = false;
@@ -1590,6 +1610,7 @@ namespace omui {
     std::map<std::string, float, std::less<>> spacing;
     std::map<std::string, float, std::less<>> radius;
     std::map<std::string, ShadowToken, std::less<>> shadows;
+    std::map<std::string, MarkStyle, std::less<>> marks = default_marks();
     std::map<std::string, Transition, std::less<>> motion;
     std::vector<MotionRule> motion_rules = default_motion_rules();
     std::map<std::string, MotionSpec, std::less<>> motion_library = default_motion_library();
@@ -1599,6 +1620,7 @@ namespace omui {
     [[nodiscard]] float corner(std::string_view token, float fallback = 0) const;
     [[nodiscard]] Transition transition(std::string_view token) const;
     [[nodiscard]] float scaled(float v) const noexcept;
+    [[nodiscard]] const MarkStyle& mark(std::string_view part, std::string_view participant = {…}, std::string_view role = {…}) const;
     [[nodiscard]] Value describe() const;
     [[nodiscard]] static Theme light();
     [[nodiscard]] static Theme dark_theme();

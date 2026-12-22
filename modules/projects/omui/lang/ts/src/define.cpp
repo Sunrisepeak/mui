@@ -130,6 +130,22 @@ export interface Tokens {
     radius?: { [name: string]: number };
     shadows?: { [name: string]: Shadow };
     motion?: { [token: string]: MotionToken };
+    /** Other participants' marks: the parts `pointer`, `selection`, `claim`, `focus`, `label`, or one participant's
+     *  (`pointer:agent:ada`) or a role's (`pointer@reviewer`), which starts from its part. */
+    marks?: { [part: string]: Mark };
+}
+/** How a mark looks. A figure is a vector path or a picture in `box` logical pixels, `hot` the place that points. */
+export interface Mark {
+    /** A token or a colour; "": the participant's own. */
+    color?: string;
+    width?: number;
+    /** Dashes and gaps; []: solid. */
+    dash?: number[];
+    radius?: number;
+    /** Seconds a pointer rests before it becomes a dot; 0: it stays. */
+    stay?: number;
+    hidden?: boolean;
+    figure?: { path?: string; picture?: string; box?: [number, number]; hot?: [number, number]; edge?: number; edge_color?: string };
 }
 /** A theme (a whole set, or the changes to the one it `extends`), or an overlay over any theme. */
 export interface Theme extends Tokens {

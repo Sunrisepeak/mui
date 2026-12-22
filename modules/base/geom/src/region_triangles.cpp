@@ -16,12 +16,12 @@ std::pair<double, double> two_sum(double one, double other) noexcept {
     const double sum = one + other, back = sum - one;
     return {sum, (one - (sum - back)) + (other - back)};
 }
-// Twice the area of a b c, above 0 counter-clockwise, its sign exact: by plain arithmetic where that is surely right, else
+// Twice the area of the three places, above 0 counter-clockwise, its sign exact: by plain arithmetic where that is surely right, else
 // as an exact sum of the six products' two parts each (Shewchuk's expansions).
-double orient(Vec2d a, Vec2d b, Vec2d c) noexcept {
-    const double left = (a.x - c.x) * (b.y - c.y), right = (a.y - c.y) * (b.x - c.x), plain = left - right;
+double orient(Vec2d first, Vec2d second, Vec2d third) noexcept {
+    const double left = (first.x - third.x) * (second.y - third.y), right = (first.y - third.y) * (second.x - third.x), plain = left - right;
     if (std::abs(plain) > 3.3306690738754716e-16 * (std::abs(left) + std::abs(right))) return plain;
-    const std::array<std::pair<double, double>, 6> factors{{{a.x, b.y}, {a.x, -c.y}, {b.x, c.y}, {b.x, -a.y}, {c.x, a.y}, {c.x, -b.y}}};
+    const std::array<std::pair<double, double>, 6> factors{{{first.x, second.y}, {first.x, -third.y}, {second.x, third.y}, {second.x, -first.y}, {third.x, first.y}, {third.x, -second.y}}};
     std::array<double, 24> sum{};
     std::size_t count = 0;
     const auto add = [&](double value) {
@@ -41,12 +41,12 @@ double orient(Vec2d a, Vec2d b, Vec2d c) noexcept {
     }
     return count ? sum[count - 1] : 0;
 }
-// Whether `inside` is within the circle of a b c (counter-clockwise), by more than rounding.
-bool in_circle(Vec2d a, Vec2d b, Vec2d c, Vec2d inside) noexcept {
-    const Vec2d one = a - inside, two = b - inside, three = c - inside;
-    const auto square = [](Vec2d v) { return v.x * v.x + v.y * v.y; };
-    const double first = square(one) * (two.x * three.y - two.y * three.x), second = square(two) * (one.x * three.y - one.y * three.x), third = square(three) * (one.x * two.y - one.y * two.x);
-    return first - second + third > 1e-12 * (std::abs(first) + std::abs(second) + std::abs(third));
+// Whether `inside` is within the circle of the three (counter-clockwise), by more than rounding.
+bool in_circle(Vec2d first, Vec2d second, Vec2d third, Vec2d inside) noexcept {
+    const Vec2d to_first = first - inside, to_second = second - inside, to_third = third - inside;
+    const auto square = [](Vec2d way) { return way.x * way.x + way.y * way.y; };
+    const double one = square(to_first) * (to_second.x * to_third.y - to_second.y * to_third.x), two = square(to_second) * (to_first.x * to_third.y - to_first.y * to_third.x), three = square(to_third) * (to_first.x * to_second.y - to_first.y * to_second.x);
+    return one - two + three > 1e-12 * (std::abs(one) + std::abs(two) + std::abs(three));
 }
 
 }  // namespace
@@ -55,8 +55,8 @@ Mesh::Mesh(std::vector<Vec2d> places) : places_(std::move(places)), at_(places_.
     std::vector<std::int32_t> order(places_.size());
     std::ranges::iota(order, 0);
     std::ranges::sort(order, [&](std::int32_t one, std::int32_t other) {
-        const Vec2d a = places_[static_cast<std::size_t>(one)], b = places_[static_cast<std::size_t>(other)];
-        return a.x != b.x ? a.x < b.x : a.y < b.y;
+        const Vec2d left = places_[static_cast<std::size_t>(one)], right = places_[static_cast<std::size_t>(other)];
+        return left.x != right.x ? left.x < right.x : left.y < right.y;
     });
     const auto place = [&](std::int32_t which) { return places_[static_cast<std::size_t>(which)]; };
     std::size_t off = 2;
@@ -66,10 +66,10 @@ Mesh::Mesh(std::vector<Vec2d> places) : places_(std::move(places)), at_(places_.
     // The hull, counter-clockwise: for each place its next and the one before, and the triangle and side of the step on from it.
     std::vector<std::int32_t> next(places_.size(), -1), before(places_.size(), -1);
     std::vector<std::pair<std::int32_t, std::int32_t>> outer(places_.size(), {-1, -1});
-    const auto add = [&](std::int32_t a, std::int32_t b, std::int32_t c) {
+    const auto add = [&](std::int32_t first, std::int32_t second, std::int32_t third) {
         const auto which = static_cast<std::int32_t>(triangles_.size());
-        triangles_.push_back({{a, b, c}, {-1, -1, -1}, {0, 0, 0}, {false, false, false}});
-        at_[static_cast<std::size_t>(a)] = at_[static_cast<std::size_t>(b)] = at_[static_cast<std::size_t>(c)] = which;
+        triangles_.push_back({{first, second, third}, {-1, -1, -1}, {0, 0, 0}, {false, false, false}});
+        at_[static_cast<std::size_t>(first)] = at_[static_cast<std::size_t>(second)] = at_[static_cast<std::size_t>(third)] = which;
         return which;
     };
     const auto join = [&](std::int32_t one, std::int32_t side, std::int32_t other, std::int32_t other_side) {
@@ -155,25 +155,25 @@ bool Mesh::may_flip(std::int32_t triangle, std::int32_t side) const noexcept {
     const std::int32_t other = one.across[static_cast<std::size_t>(side)];
     if (other < 0) return false;
     const Triangle& two = triangles_[static_cast<std::size_t>(other)];
-    const Vec2d p = places_[static_cast<std::size_t>(one.corner[static_cast<std::size_t>(side)])], a = places_[static_cast<std::size_t>(one.corner[static_cast<std::size_t>((side + 1) % 3)])],
-                b = places_[static_cast<std::size_t>(one.corner[static_cast<std::size_t>((side + 2) % 3)])], q = places_[static_cast<std::size_t>(two.corner[static_cast<std::size_t>(side_toward(other, triangle))])];
-    return orient(p, a, q) > 0 && orient(q, b, p) > 0;
+    const Vec2d apex = places_[static_cast<std::size_t>(one.corner[static_cast<std::size_t>(side)])], left = places_[static_cast<std::size_t>(one.corner[static_cast<std::size_t>((side + 1) % 3)])],
+                right = places_[static_cast<std::size_t>(one.corner[static_cast<std::size_t>((side + 2) % 3)])], far = places_[static_cast<std::size_t>(two.corner[static_cast<std::size_t>(side_toward(other, triangle))])];
+    return orient(apex, left, far) > 0 && orient(far, right, apex) > 0;
 }
 
-// p a b and q b a (on the side a b) become p a q and q b p.
+// Two triangles on a side, `apex left right` and `far right left`, become `apex left far` and `far right apex`.
 void Mesh::flip(std::int32_t triangle, std::int32_t side) noexcept {
     const Triangle one = triangles_[static_cast<std::size_t>(triangle)];
     const std::int32_t other = one.across[static_cast<std::size_t>(side)];
     const Triangle two = triangles_[static_cast<std::size_t>(other)];
     const auto i = static_cast<std::size_t>(side), j = static_cast<std::size_t>(side_toward(other, triangle));
-    const std::int32_t p = one.corner[i], a = one.corner[(i + 1) % 3], b = one.corner[(i + 2) % 3], q = two.corner[j];
-    const std::size_t across_bp = (i + 1) % 3, across_pa = (i + 2) % 3, across_aq = (j + 1) % 3, across_qb = (j + 2) % 3;
-    triangles_[static_cast<std::size_t>(triangle)] = {{p, a, q}, {two.across[across_aq], other, one.across[across_pa]}, {two.given[across_aq], 0, one.given[across_pa]}, {two.kept[across_aq], false, one.kept[across_pa]}};
-    triangles_[static_cast<std::size_t>(other)] = {{q, b, p}, {one.across[across_bp], triangle, two.across[across_qb]}, {one.given[across_bp], 0, two.given[across_qb]}, {one.kept[across_bp], false, two.kept[across_qb]}};
-    relink(two.across[across_aq], other, triangle);
-    relink(one.across[across_bp], triangle, other);
-    at_[static_cast<std::size_t>(p)] = at_[static_cast<std::size_t>(a)] = triangle;
-    at_[static_cast<std::size_t>(q)] = at_[static_cast<std::size_t>(b)] = other;
+    const std::int32_t apex = one.corner[i], left = one.corner[(i + 1) % 3], right = one.corner[(i + 2) % 3], far = two.corner[j];
+    const std::size_t across_right = (i + 1) % 3, across_left = (i + 2) % 3, across_before = (j + 1) % 3, across_after = (j + 2) % 3;
+    triangles_[static_cast<std::size_t>(triangle)] = {{apex, left, far}, {two.across[across_before], other, one.across[across_left]}, {two.given[across_before], 0, one.given[across_left]}, {two.kept[across_before], false, one.kept[across_left]}};
+    triangles_[static_cast<std::size_t>(other)] = {{far, right, apex}, {one.across[across_right], triangle, two.across[across_after]}, {one.given[across_right], 0, two.given[across_after]}, {one.kept[across_right], false, two.kept[across_after]}};
+    relink(two.across[across_before], other, triangle);
+    relink(one.across[across_right], triangle, other);
+    at_[static_cast<std::size_t>(apex)] = at_[static_cast<std::size_t>(left)] = triangle;
+    at_[static_cast<std::size_t>(far)] = at_[static_cast<std::size_t>(right)] = other;
 }
 
 // Sides not given turned until none has the far corner within the near triangle's circle.
@@ -217,7 +217,7 @@ std::pair<std::int32_t, std::int32_t> Mesh::side_of(std::int32_t from, std::int3
 
 bool Mesh::keep(std::int32_t from, std::int32_t to) {
     if (triangles_.empty() || from == to) return true;
-    const Vec2d a = places_[static_cast<std::size_t>(from)], b = places_[static_cast<std::size_t>(to)];
+    const Vec2d begin = places_[static_cast<std::size_t>(from)], end = places_[static_cast<std::size_t>(to)];
     const auto mark = [&](std::int32_t triangle, std::int32_t side) {
         Triangle& one = triangles_[static_cast<std::size_t>(triangle)];
         const std::int32_t other = one.across[static_cast<std::size_t>(side)];
@@ -241,14 +241,14 @@ bool Mesh::keep(std::int32_t from, std::int32_t to) {
             for (std::size_t steps = 0; start < 0 && triangle >= 0 && steps <= triangles_.size(); ++steps) {
                 const std::int32_t corner = corner_at(triangle, from);
                 const Triangle& one = triangles_[static_cast<std::size_t>(triangle)];
-                const std::int32_t u = one.corner[static_cast<std::size_t>((corner + 1) % 3)], v = one.corner[static_cast<std::size_t>((corner + 2) % 3)];
-                for (const std::int32_t on : {u, v}) {
+                const std::int32_t first_corner = one.corner[static_cast<std::size_t>((corner + 1) % 3)], second_corner = one.corner[static_cast<std::size_t>((corner + 2) % 3)];
+                for (const std::int32_t on : {first_corner, second_corner}) {
                     const Vec2d place = places_[static_cast<std::size_t>(on)];
-                    const double onward = (place.x - a.x) * (b.x - a.x) + (place.y - a.y) * (b.y - a.y);
-                    if (orient(a, b, place) == 0 && onward > 0 && onward < (b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y))
+                    const double onward = (place.x - begin.x) * (end.x - begin.x) + (place.y - begin.y) * (end.y - begin.y);
+                    if (orient(begin, end, place) == 0 && onward > 0 && onward < (end.x - begin.x) * (end.x - begin.x) + (end.y - begin.y) * (end.y - begin.y))
                         return keep(from, on) && keep(on, to);  // through a place on it
                 }
-                if (orient(a, places_[static_cast<std::size_t>(u)], b) > 0 && orient(a, places_[static_cast<std::size_t>(v)], b) < 0) start = triangle;
+                if (orient(begin, places_[static_cast<std::size_t>(first_corner)], end) > 0 && orient(begin, places_[static_cast<std::size_t>(second_corner)], end) < 0) start = triangle;
                 triangle = one.across[static_cast<std::size_t>((corner + way) % 3)];
                 if (triangle == first) break;
             }
@@ -261,18 +261,18 @@ bool Mesh::keep(std::int32_t from, std::int32_t to) {
     std::int32_t triangle = start, side = corner_at(start, from);
     for (std::size_t steps = 0; steps <= triangles_.size(); ++steps) {
         const Triangle& one = triangles_[static_cast<std::size_t>(triangle)];
-        const std::int32_t u = one.corner[static_cast<std::size_t>((side + 1) % 3)], v = one.corner[static_cast<std::size_t>((side + 2) % 3)];
+        const std::int32_t first_corner = one.corner[static_cast<std::size_t>((side + 1) % 3)], second_corner = one.corner[static_cast<std::size_t>((side + 2) % 3)];
         if (one.kept[static_cast<std::size_t>(side)]) return false;  // it crosses one given before
-        crossed.emplace_back(u, v);
+        crossed.emplace_back(first_corner, second_corner);
         const std::int32_t next = one.across[static_cast<std::size_t>(side)];
         if (next < 0) return false;
         const std::int32_t far_side = side_toward(next, triangle), far = triangles_[static_cast<std::size_t>(next)].corner[static_cast<std::size_t>(far_side)];
         if (far == to) break;
         const Vec2d place = places_[static_cast<std::size_t>(far)];
-        const double where = orient(a, b, place);
+        const double where = orient(begin, end, place);
         if (where == 0) return keep(from, far) && keep(far, to);
-        // Out through the side opposite the corner that is on the same side of a b as the far one.
-        const std::int32_t same = (orient(a, b, places_[static_cast<std::size_t>(u)]) > 0) == (where > 0) ? u : v;
+        // Out through the side opposite the corner that is on the same side of the given one as the far one.
+        const std::int32_t same = (orient(begin, end, places_[static_cast<std::size_t>(first_corner)]) > 0) == (where > 0) ? first_corner : second_corner;
         triangle = next;
         side = corner_at(next, same);
     }
@@ -281,27 +281,27 @@ bool Mesh::keep(std::int32_t from, std::int32_t to) {
     std::size_t turns = 16 * crossed.size() * crossed.size() + 64;
     while (!crossed.empty()) {
         if (!turns--) return false;
-        const auto [u, v] = crossed.front();
+        const auto [first_corner, second_corner] = crossed.front();
         crossed.pop_front();
-        const auto [at, its] = side_of(u, v);
+        const auto [at, its] = side_of(first_corner, second_corner);
         if (at < 0) continue;
         if (!may_flip(at, its)) {
-            crossed.emplace_back(u, v);
+            crossed.emplace_back(first_corner, second_corner);
             continue;
         }
         flip(at, its);
-        const std::int32_t p = triangles_[static_cast<std::size_t>(at)].corner[0], q = triangles_[static_cast<std::size_t>(at)].corner[2];
-        const Vec2d first = places_[static_cast<std::size_t>(p)], second = places_[static_cast<std::size_t>(q)];
-        const bool still = p != from && q != from && p != to && q != to && orient(a, b, first) * orient(a, b, second) < 0 && orient(first, second, a) * orient(first, second, b) < 0;
-        if (still) crossed.emplace_back(p, q);
-        else made.emplace_back(p, q);
+        const std::int32_t tip = triangles_[static_cast<std::size_t>(at)].corner[0], other_tip = triangles_[static_cast<std::size_t>(at)].corner[2];
+        const Vec2d first = places_[static_cast<std::size_t>(tip)], second = places_[static_cast<std::size_t>(other_tip)];
+        const bool still = tip != from && other_tip != from && tip != to && other_tip != to && orient(begin, end, first) * orient(begin, end, second) < 0 && orient(first, second, begin) * orient(first, second, end) < 0;
+        if (still) crossed.emplace_back(tip, other_tip);
+        else made.emplace_back(tip, other_tip);
     }
     const auto [there, its] = side_of(from, to);
     if (there < 0) return false;
     mark(there, its);
     std::vector<std::pair<std::int32_t, std::int32_t>> sides;
-    for (const auto& [u, v] : made)
-        if (const auto [at, side_at] = side_of(u, v); at >= 0) sides.emplace_back(at, side_at);
+    for (const auto& [first_corner, second_corner] : made)
+        if (const auto [at, side_at] = side_of(first_corner, second_corner); at >= 0) sides.emplace_back(at, side_at);
     settle(sides);
     return true;
 }
@@ -333,16 +333,16 @@ void Mesh::insert(Vec2d place) {
     const auto point = static_cast<std::int32_t>(places_.size());
     places_.push_back(place);
     at_.push_back(triangle);
-    const auto [a, b, c] = one.corner;
-    const auto first = static_cast<std::int32_t>(triangles_.size()), second = first + 1;
-    // point b c (keeps side b c), point c a, point a b.
-    triangles_[static_cast<std::size_t>(triangle)] = {{point, b, c}, {one.across[0], first, second}, {one.given[0], 0, 0}, {one.kept[0], false, false}};
-    triangles_.push_back({{point, c, a}, {one.across[1], second, triangle}, {one.given[1], 0, 0}, {one.kept[1], false, false}});
-    triangles_.push_back({{point, a, b}, {one.across[2], triangle, first}, {one.given[2], 0, 0}, {one.kept[2], false, false}});
-    relink(one.across[1], triangle, first);
-    relink(one.across[2], triangle, second);
-    at_[static_cast<std::size_t>(a)] = first, at_[static_cast<std::size_t>(b)] = triangle, at_[static_cast<std::size_t>(c)] = first;
-    std::vector<std::pair<std::int32_t, std::int32_t>> sides{{triangle, 0}, {first, 0}, {second, 0}};
+    const auto [first_of, second_of, third_of] = one.corner;
+    const auto after = static_cast<std::int32_t>(triangles_.size()), last = after + 1;
+    // Three about the point, each keeping one side of the triangle it cuts.
+    triangles_[static_cast<std::size_t>(triangle)] = {{point, second_of, third_of}, {one.across[0], after, last}, {one.given[0], 0, 0}, {one.kept[0], false, false}};
+    triangles_.push_back({{point, third_of, first_of}, {one.across[1], last, triangle}, {one.given[1], 0, 0}, {one.kept[1], false, false}});
+    triangles_.push_back({{point, first_of, second_of}, {one.across[2], triangle, after}, {one.given[2], 0, 0}, {one.kept[2], false, false}});
+    relink(one.across[1], triangle, after);
+    relink(one.across[2], triangle, last);
+    at_[static_cast<std::size_t>(first_of)] = after, at_[static_cast<std::size_t>(second_of)] = triangle, at_[static_cast<std::size_t>(third_of)] = after;
+    std::vector<std::pair<std::int32_t, std::int32_t>> sides{{triangle, 0}, {after, 0}, {last, 0}};
     settle(sides);
 }
 

@@ -13,7 +13,7 @@ export import :mesh;
 export import :form;
 export import :region;
 export import :stored;
-export import :model;
+export import :turned;
 export import :bvh;
 export import :walk;
 export import :handle;
@@ -259,12 +259,6 @@ namespace mlibs::geom {
   [[nodiscard]] Mesh sphere(float radius, std::uint32_t rings = 16, std::uint32_t sectors = 32);
   [[nodiscard]] Mesh cylinder(float radius, float height, std::uint32_t sectors = 32);
   [[nodiscard]] Mesh surface(const std::function<float(float x, float z)>& height, Vec2 x_range, Vec2 z_range, std::uint32_t across = 32, std::uint32_t along = 32);
-}
-== mlibs.geom.api:model
-namespace mlibs::geom {
-  [[nodiscard]] std::expected<std::vector<std::uint32_t>, std::string> triangulated(std::span<const Vec2> polygon);
-  [[nodiscard]] std::expected<Mesh, std::string> revolved(std::span<const Vec2> profile, std::uint32_t sectors = 32);
-  [[nodiscard]] std::expected<Mesh, std::string> extruded(std::span<const Vec2> outline, float depth, float bevel = 0);
   [[nodiscard]] double volume(const Mesh& mesh) noexcept;
 }
 == mlibs.geom.api:path
@@ -470,12 +464,14 @@ namespace mlibs::geom {
   [[nodiscard]] std::expected<void, std::string> check(const Region& region);
   [[nodiscard]] Region rectangle(Vec2d low, Vec2d high);
   [[nodiscard]] Region disc(Vec2d middle, double radius, std::string name = "edge");
-  [[nodiscard]] Region region_of(PathView path, FillRule rule = FillRule::nonzero);
+  [[nodiscard]] std::expected<Region, std::string> region_of(const Region& drawn, FillRule rule);
+  [[nodiscard]] std::expected<Region, std::string> region_of(PathView path, FillRule rule = FillRule::nonzero);
   [[nodiscard]] PathData path_of(const Region& region);
   [[nodiscard]] std::string text_of(const Region& region);
   [[nodiscard]] std::vector<std::string> names_of(const Region& region);
   [[nodiscard]] std::expected<Region, std::string> region_of(std::string_view path, std::span<const std::string> names = {…});
   [[nodiscard]] std::expected<Region, std::string> combine(const Region& first, const Region& second, Combine how);
+  [[nodiscard]] std::expected<Region, std::string> combine(std::span<const Region> of, Combine how);
   [[nodiscard]] double length(const Contour& contour, std::size_t edge);
   [[nodiscard]] double area(const Region& region);
   [[nodiscard]] Vec2d centroid(const Region& region);
@@ -587,6 +583,12 @@ namespace mlibs::geom {
   [[nodiscard]] std::vector<std::uint8_t> stored(const ClusteredMesh& mesh);
   [[nodiscard]] std::expected<ClusteredMesh, std::string> read_stored(std::span<const std::uint8_t> bytes);
 }
+== mlibs.geom.api:turned
+namespace mlibs::geom {
+  [[nodiscard]] std::shared_ptr<const Shape> turned(const Region& region);
+  [[nodiscard]] std::shared_ptr<const Shape> capsule(double radius, double half_height);
+  [[nodiscard]] std::shared_ptr<const Shape> cone(double radius, double height);
+}
 == mlibs.geom.api:walk
 namespace mlibs::geom {
   struct Lattice {
@@ -626,49 +628,17 @@ namespace mlibs::geom {
     [[nodiscard]] std::uint64_t digest() const noexcept;
   };
 }
-== mlibs.geom.outline
+== mlibs.geom.offset
 export import mlibs.geom;
 namespace mlibs::geom {
-  struct OutlineOptions {
-    float tolerance = 1.0f / 64;
-    double grid = 1.0 / 4096;
-  };
-  struct Origin {
-    enum class Source : std::uint8_t { first, second, crossing };
-    Source source = Source::first;
-    std::size_t verb = 0;
-    double t = 0;
-    std::array<std::size_t, 4> ends{…};
-  };
-  struct Combined {
-    PathData path;
-    std::vector<Origin> origins;
-    std::vector<Origin> ends;
-    std::vector<std::size_t> contour_starts;
-    std::vector<std::size_t> contour_closes;
-    double grid = 0;
-  };
-  [[nodiscard]] std::expected<Combined, std::string> combine(PathView first, PathView second, Combine how, FillRule rule = FillRule::nonzero, OutlineOptions options = {…});
   enum class Join : std::uint8_t { miter, round, bevel, square };
   enum class Ends : std::uint8_t { closed, joined, butt, square, round, };
   struct OffsetOptions {
     Join join = Join::miter;
     Ends ends = Ends::closed;
     double miter_limit = 4;
-    OutlineOptions outline{…};
+    float tolerance = 1.0f / 64;
+    double grid = 1.0 / 4096;
   };
-  [[nodiscard]] std::expected<Combined, std::string> offset(PathView outline, double distance, OffsetOptions options = {…});
-  struct Piece {
-    bool traced = true;
-    Origin::Source source = Origin::Source::first;
-    std::size_t verb = 0;
-    double from = 0, to = 1;
-  };
-  struct Restored {
-    PathData path;
-    std::vector<Piece> pieces;
-  };
-  [[nodiscard]] Restored restore_curves(const Combined& combined, PathView first, PathView second);
-  [[nodiscard]] std::expected<Restored, std::string> combine_curves(PathView first, PathView second, Combine how, FillRule rule = FillRule::nonzero, OutlineOptions options = {…});
-  [[nodiscard]] double enclosed_area(PathView outline, FillRule rule = FillRule::nonzero, float tolerance = 1.0f / 64);
+  [[nodiscard]] std::expected<PathData, std::string> offset(PathView outline, double distance, OffsetOptions options = {…});
 }

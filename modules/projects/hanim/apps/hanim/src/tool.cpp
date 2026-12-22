@@ -288,7 +288,8 @@ void render(Answer& answer, const std::string& file, Studio& opened, const Docum
         }
         const int rows = (count + columns - 1) / columns;
         const std::size_t row_bytes = static_cast<std::size_t>(columns) * across * 4;
-        std::vector<std::uint8_t> strip(row_bytes * rows * down);
+        std::vector<std::uint8_t> strip(row_bytes * rows * down, 96);  // grey where the last row ends early
+        for (std::size_t alpha = 3; alpha < strip.size(); alpha += 4) strip[alpha] = 255;
         for (int index = 0; index < count; ++index) {
             const auto whole = view(*drawn[index].picture);
             std::optional<mlibs::image::Image> smaller;

@@ -363,6 +363,22 @@ std::set<std::size_t> first_part(const std::map<std::size_t, std::string>& whole
     return kept;
 }
 
+std::set<std::size_t> called_among(const std::set<std::size_t>& callers, const std::set<std::size_t>& among,
+                                   std::span<const std::pair<std::size_t, std::size_t>> edges) {
+    std::map<std::size_t, std::vector<std::size_t>> callees;
+    for (const auto& [caller, callee] : edges) callees[caller].push_back(callee);
+    std::set<std::size_t> out;
+    std::vector<std::size_t> waiting(callers.begin(), callers.end());
+    while (!waiting.empty()) {
+        const std::size_t caller = waiting.back();
+        waiting.pop_back();
+        if (const auto found = callees.find(caller); found != callees.end())
+            for (const std::size_t callee : found->second)
+                if (among.contains(callee) && out.insert(callee).second) waiting.push_back(callee);
+    }
+    return out;
+}
+
 std::span<const std::string_view> emscripten_features() noexcept {
     static constexpr std::array<std::string_view, 9> features{"--enable-bulk-memory",
                                                               "--enable-exception-handling",
@@ -420,17 +436,37 @@ std::expected<PartReport, std::string> cut_part(const PartCut& cut) {
     const auto first_text = read(cut.first_names);
     if (!first_text) return std::unexpected(std::format("{} (the first part's program's symbol map)", first_text.error()));
     const std::map<std::size_t, std::string> names = mlibs::size::symbol_map(*whole_text);
-    const std::map<std::size_t, std::string> first_names = mlibs::size::symbol_map(*first_text);
-    std::set<std::string> first;
-    for (const auto& [index, name] : first_names) first.emplace(linked_name(name));
-    if (names.empty() || first.empty()) return std::unexpected("a symbol map names no function");
-    fs::path first_program = cut.first_names;
-    if (first_program.extension() == ".symbols") first_program.replace_extension();  // <program>.js.symbols: <program>.js
-    first_program.replace_extension(".wasm");
-    const auto first_wasm = read(first_program);
-    if (!first_wasm) return std::unexpected(std::format("{} (the first part's program, beside its symbol map)", first_wasm.error()));
-    const auto first_imports = function_imports(std::span(reinterpret_cast<const std::uint8_t*>(first_wasm->data()), first_wasm->size()));
-    if (!first_imports) return std::unexpected(std::format("{}: {}", utf8(first_program), first_imports.error()));
+    if (names.empty()) return std::unexpected("a symbol map names no function");
+    // A sibling program: its functions' linked names and symbol map, and where its wasm is.
+    struct Sibling {
+        std::set<std::string>              names;
+        std::map<std::size_t, std::string> map;
+        fs::path                           program;
+        std::size_t                        imports = 0;
+    };
+    const auto sibling = [&](const fs::path& symbols) -> std::expected<Sibling, std::string> {
+        const auto text = read(symbols);
+        if (!text) return std::unexpected(std::format("{} (a part's program's symbol map)", text.error()));
+        Sibling out{.names = {}, .map = mlibs::size::symbol_map(*text), .program = symbols, .imports = 0};
+        for (const auto& [index, name] : out.map) out.names.emplace(linked_name(name));
+        if (out.names.empty()) return std::unexpected("a symbol map names no function");
+        if (out.program.extension() == ".symbols") out.program.replace_extension();  // <program>.js.symbols: <program>.js
+        out.program.replace_extension(".wasm");
+        const auto wasm = read(out.program);
+        if (!wasm) return std::unexpected(std::format("{} (a part's program, beside its symbol map)", wasm.error()));
+        const auto count = function_imports(std::span(reinterpret_cast<const std::uint8_t*>(wasm->data()), wasm->size()));
+        if (!count) return std::unexpected(std::format("{}: {}", utf8(out.program), count.error()));
+        out.imports = *count;
+        return out;
+    };
+    const auto first = sibling(cut.first_names);
+    if (!first) return std::unexpected(first.error());
+    std::optional<Sibling> asked;
+    if (!cut.asked_names.empty()) {
+        auto read_one = sibling(cut.asked_names);
+        if (!read_one) return std::unexpected(read_one.error());
+        asked = std::move(*read_one);
+    }
 
     fs::path tools = cut.binaryen;
     if (tools.empty()) {
@@ -453,40 +489,87 @@ std::expected<PartReport, std::string> cut_part(const PartCut& cut) {
     // Each program's functions by body, as Binaryen prints them.
     const auto printed = [&](const fs::path& program) { return process::run({.program = tool("wasm-opt"), .args = with_features({utf8(program), "--print"})}); };
     const auto whole_printed = printed(cut.whole);
-    const auto first_printed = printed(first_program);
-    for (const auto* run : {&whole_printed, &first_printed})
-        if (!*run || !(*run)->status.success()) return std::unexpected(std::format("wasm-opt --print failed: {}", *run ? (*run)->err : run->error().message()));
+    if (!whole_printed || !whole_printed->status.success())
+        return std::unexpected(std::format("wasm-opt --print failed: {}", whole_printed ? whole_printed->err : whole_printed.error().message()));
     // The calls a try block makes through an exception invoker (`invoke_vi(slot, …)`) are no edges of the call graph: the table
     // slot is a constant, the function in it is called all the same — a first part's function reaches it, so it is the first part's.
     const auto invoked = invoke_edges(whole_printed->out, names, *imports);
     edges.insert(edges.end(), invoked.begin(), invoked.end());
     const auto whole_bodies = body_hashes(whole_printed->out, names, *imports);
-    std::set<std::uint64_t> first_bodies;
-    for (const auto& [index, body] : body_hashes(first_printed->out, first_names, *first_imports)) first_bodies.insert(body);
-    const std::set<std::size_t> kept = first_part(names, first, *imports, edges, whole_bodies, first_bodies);
+    const auto part_of = [&](const Sibling& program) -> std::expected<std::set<std::size_t>, std::string> {
+        const auto text = printed(program.program);
+        if (!text || !text->status.success())
+            return std::unexpected(std::format("wasm-opt --print failed: {}", text ? text->err : text.error().message()));
+        std::set<std::uint64_t> bodies;
+        for (const auto& [index, body] : body_hashes(text->out, program.map, program.imports)) bodies.insert(body);
+        return first_part(names, program.names, *imports, edges, whole_bodies, bodies);
+    };
+    const auto kept_first = part_of(*first);
+    if (!kept_first) return std::unexpected(kept_first.error());
+    const std::set<std::size_t>& kept = *kept_first;
+    // What the program with the agent surface has beyond the first part.
+    std::set<std::size_t> added;
+    if (asked) {
+        const auto with = part_of(*asked);
+        if (!with) return std::unexpected(with.error());
+        std::ranges::set_difference(*with, kept, std::inserter(added, added.end()));
+    }
+    // A helper the second part and the agents both use is the first part's: a page that holds what needs the second
+    // part and is never asked must not fetch what serves agents.
+    std::set<std::size_t> kept_too = kept;
+    if (asked) {
+        std::set<std::size_t> second;
+        for (std::size_t index = 0; index < names.size() - *imports; ++index)
+            if (!kept.contains(index) && !added.contains(index)) second.insert(index);
+        for (const std::size_t index : called_among(second, added, edges)) {
+            added.erase(index);
+            kept_too.insert(index);
+        }
+    }
 
     PartReport report;
-    report.first = kept.size();
+    report.first = kept_too.size();
+    report.asked = added.size();
     std::set<std::size_t> by_name;
     for (const auto& [index, name] : names)
-        if (index >= *imports && (++report.functions, first.contains(std::string(linked_name(name))))) by_name.insert(index - *imports);
+        if (index >= *imports && (++report.functions, first->names.contains(std::string(linked_name(name))))) by_name.insert(index - *imports);
     report.named = by_name.size();
-    for (const auto& [index, body] : whole_bodies)
-        if (!by_name.contains(index) && first_bodies.contains(body)) ++report.bodies;
+    report.bodies = static_cast<std::size_t>(std::ranges::count_if(kept, [&](std::size_t index) { return !by_name.contains(index); }));
+    report.shared = kept_too.size() - kept.size();
     // wasm-split names a function the binary does not by its index among those it defines.
-    std::string listed;
-    for (const std::size_t index : kept) listed += std::format("{}\n", index);
     std::error_code error;
     fs::create_directories(cut.primary.parent_path(), error);
-    fs::path keep = cut.primary;
-    keep += ".keep";
-    if (std::ofstream out(keep, std::ios::binary | std::ios::trunc); !(out << listed)) return std::unexpected(std::format("{}: cannot write", utf8(keep)));
-    const auto split = process::run({.program = tool("wasm-split"),
-                                     .args = with_features({"--split", "--keep-funcs=@" + utf8(keep), "--export-prefix=%", "--placeholder-namespace=placeholder",
-                                                            utf8(cut.whole), "-o1", utf8(cut.primary), "-o2", utf8(cut.deferred)})});
-    fs::remove(keep, error);
+    fs::path list = cut.primary;
+    list += asked ? ".manifest" : ".keep";
+    std::string listed;
+    if (asked) {
+        listed = "asked\n";
+        for (const std::size_t index : added) listed += std::format("{}\n", index);
+        listed += "\ndeferred\n";
+        for (std::size_t index = 0; index < report.functions; ++index)
+            if (!kept_too.contains(index) && !added.contains(index)) listed += std::format("{}\n", index);
+    } else {
+        for (const std::size_t index : kept) listed += std::format("{}\n", index);
+    }
+    if (std::ofstream out(list, std::ios::binary | std::ios::trunc); !(out << listed)) return std::unexpected(std::format("{}: cannot write", utf8(list)));
+    const fs::path prefix = cut.primary.parent_path() / "part-";
+    const auto split = process::run(
+        {.program = tool("wasm-split"),
+         .args = with_features(asked ? std::vector<std::string>{"--multi-split", "--manifest", utf8(list), "--out-prefix", utf8(prefix),
+                                                                 "--export-prefix=%", "--placeholder-namespace=placeholder", utf8(cut.whole),
+                                                                 "-o", utf8(cut.primary)}
+                                     : std::vector<std::string>{"--split", "--keep-funcs=@" + utf8(list), "--export-prefix=%",
+                                                                 "--placeholder-namespace=placeholder", utf8(cut.whole), "-o1", utf8(cut.primary),
+                                                                 "-o2", utf8(cut.deferred)})});
+    fs::remove(list, error);
     if (!split || !split->status.success())
         return std::unexpected(std::format("wasm-split failed: {}", split ? split->err + split->out : split.error().message()));
+    if (asked) {
+        for (const auto& [name, where] : {std::pair{"part-asked.wasm", cut.asked}, std::pair{"part-deferred.wasm", cut.deferred}}) {
+            fs::rename(cut.primary.parent_path() / name, where, error);
+            if (error) return std::unexpected(std::format("{}: {}", utf8(where), error.message()));
+        }
+    }
     return report;
 }
 

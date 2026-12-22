@@ -114,6 +114,34 @@ struct PresenceMark {
 // No marks: an empty element.
 [[nodiscard]] Element presence_marks(std::vector<PresenceMark> marks, std::string id = {});
 
+// ── Participants' marks (D-419) ──
+// Where another participant points, what they have selected, what they hold and where they type, as marks in the
+// coordinates of what draws them. How each looks is the theme's (`Theme::mark`, by participant, role and part), so an
+// application changes it without a line of drawing; one that draws its own reads the same model.
+enum class MarkKind : std::uint8_t { pointer, selection, claim, focus };
+struct ParticipantMark {
+    MarkKind    kind = MarkKind::pointer;
+    std::string participant;  // "agent:ada"
+    std::string role;         // as the application gave it ("": none)
+    std::size_t hue = 0;      // its colour (agent_ink): the order it came in
+    Rect        box;          // a frame's; a pointer's hot spot is at its origin, at its middle when it has no size
+    std::string doing;        // what they are doing there, as its label says it
+    double      rested = 0;   // seconds since it last moved
+    friend bool operator==(const ParticipantMark&, const ParticipantMark&) noexcept;  // defaulted in actors.cpp: GCC 16.1
+};
+// A mark in words: "ada points here · drag", "ada has this selected".
+[[nodiscard]] std::string mark_said(const ParticipantMark& mark);
+// The theme's part for a mark's kind: "pointer", "selection", "claim", "focus".
+[[nodiscard]] std::string_view mark_part(MarkKind kind) noexcept;
+// Draws one mark (nothing where its part is hidden), its name by it and clear of the pointer's hot spot.
+void paint_mark(PaintContext& ctx, const ParticipantMark& mark, parts::Label& label);
+// Where a drawer shows a target, in its own coordinates; none: not shown there.
+using MarkPlace = std::function<std::optional<Rect>(const meng::agent::Target& target, const meng::agent::Place* place)>;
+// Everyone else's than `self`'s: each one's pointer, selection and focus from the presence book at `now` (its clock),
+// and what they hold from the claims, each where `place` shows it. Colours go by the order participants came.
+[[nodiscard]] std::vector<ParticipantMark> participant_marks(const meng::agent::Presence& book, const meng::agent::Claims* claims, std::string_view self, double now,
+                                                             const MarkPlace& place);
+
 class AgentPresence : public AgentPresenceContract<AgentPresence> {
 public:
     void mounted();

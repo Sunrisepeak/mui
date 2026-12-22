@@ -157,6 +157,22 @@ namespace omui {
   };
   [[nodiscard]] std::string mark_text(const PresenceMark& mark);
   [[nodiscard]] Element presence_marks(std::vector<PresenceMark> marks, std::string id = {…});
+  enum class MarkKind : std::uint8_t { pointer, selection, claim, focus };
+  struct ParticipantMark {
+    MarkKind kind = MarkKind::pointer;
+    std::string participant;
+    std::string role;
+    std::size_t hue = 0;
+    Rect box;
+    std::string doing;
+    double rested = 0;
+    friend bool operator==(const ParticipantMark&, const ParticipantMark&) noexcept;
+  };
+  [[nodiscard]] std::string mark_said(const ParticipantMark& mark);
+  [[nodiscard]] std::string_view mark_part(MarkKind kind) noexcept;
+  void paint_mark(PaintContext& ctx, const ParticipantMark& mark, parts::Label& label);
+  using MarkPlace = std::function<std::optional<Rect>(const meng::agent::Target& target, const meng::agent::Place* place)>;
+  [[nodiscard]] std::vector<ParticipantMark> participant_marks(const meng::agent::Presence& book, const meng::agent::Claims* claims, std::string_view self, double now, const MarkPlace& place);
   class AgentPresence : public AgentPresenceContract<AgentPresence> {
     void mounted();
     void prop_changed(AgentPresenceProp p);

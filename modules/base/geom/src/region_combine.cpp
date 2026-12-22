@@ -1,10 +1,11 @@
-// mlibs.geom.api:region — two regions combined, on their exact edges.
+// mlibs.geom.api:region — regions combined, on their exact edges; and the region that contours which cross fill.
 //
 // Every place two edges cross or touch is found on the edges themselves and made one place; each edge is cut there, and
 // what two edges share is one piece. A piece stays where what is asked differs from one side of it to the other, turned so
 // that what is kept lies to its left, and the pieces are walked into contours. What is on a side of a piece is told by the
 // pieces alone, by a way out from its middle, so that the answers agree with what is drawn however near two edges run.
-// Nothing is flattened and no grid decides: a hole that reaches a millionth past an edge is a notch that deep.
+// Nothing is flattened and no grid decides: a hole that reaches a millionth past an edge is a notch that deep. However many
+// are combined, it is done once: a word's letters cost what their edges cost.
 module mlibs.geom.api;
 
 import std;
@@ -19,30 +20,46 @@ double dot(Vec2d one, Vec2d other) noexcept { return one.x * other.x + one.y * o
 double cross(Vec2d one, Vec2d other) noexcept { return one.x * other.y - one.y * other.x; }
 double apart(Vec2d one, Vec2d other) noexcept { return std::sqrt(dot(other - one, other - one)); }
 
-// The places edges end at, each once: places nearer than `within` are the first of them.
+constexpr std::size_t none = std::numeric_limits<std::size_t>::max();
+
+// The places edges end at, each once: places nearer than `within` are the first of them. Found by the square of a net
+// they lie in, one far wider than `within`, and those beside it where they lie near its edge.
 class Places {
 public:
-    explicit Places(double within) : within_(within) {}
+    Places(double within, std::size_t expected) : within_(within), square_(within * 1024), heads_(std::bit_ceil(expected * 2 + 16), none) { at_.reserve(expected), next_.reserve(expected); }
     std::size_t number(Vec2d place) {
-        for (auto near = by_x_.lower_bound(place.x - within_); near != by_x_.end() && near->first <= place.x + within_; ++near)
-            if (apart(at_[near->second], place) <= within_) return near->second;
-        by_x_.emplace(place.x, at_.size());
-        at_.push_back(place);
-        return at_.size() - 1;
+        const auto [low_x, high_x] = squares(place.x);
+        const auto [low_y, high_y] = squares(place.y);
+        for (double x = low_x; x <= high_x; ++x)
+            for (double y = low_y; y <= high_y; ++y)
+                for (std::size_t known = heads_[slot(x, y)]; known != none; known = next_[known])
+                    if (apart(at_[known], place) <= within_) return known;
+        std::size_t& head = heads_[slot(std::floor(place.x / square_), std::floor(place.y / square_))];
+        at_.push_back(place), next_.push_back(head);
+        return head = at_.size() - 1;
     }
     [[nodiscard]] Vec2d at(std::size_t number) const noexcept { return at_[number]; }
+    [[nodiscard]] std::size_t count() const noexcept { return at_.size(); }
 
 private:
-    double                          within_;
-    std::vector<Vec2d>              at_;
-    std::multimap<double, std::size_t> by_x_;
+    [[nodiscard]] std::pair<double, double> squares(double along) const noexcept { return {std::floor((along - within_) / square_), std::floor((along + within_) / square_)}; }
+    [[nodiscard]] std::size_t slot(double x, double y) const noexcept {
+        const std::uint64_t mixed = (std::bit_cast<std::uint64_t>(x + 0.0) * 0x9e3779b97f4a7c15u) ^ (std::bit_cast<std::uint64_t>(y + 0.0) * 0xc2b2ae3d27d4eb4fu);
+        return static_cast<std::size_t>((mixed ^ mixed >> 32) * 0x9e3779b97f4a7c15u >> 20) & (heads_.size() - 1);
+    }
+
+    double                   within_, square_;
+    std::vector<Vec2d>       at_;
+    std::vector<std::size_t> next_, heads_;  // the places of one slot, one after another
 };
 
 struct Source {
     Vec2d from;
     Edge  edge;
 };
+// Where a source is cut.
 struct Cut {
+    std::size_t source;
     double      at;
     std::size_t place;
 };
@@ -52,7 +69,49 @@ struct Piece {
     Edge        edge;      // from the place `from`; ends at the place `to`
     std::size_t source;
     double      begin, end;  // on the source
-    std::array<bool, 2> odd{};  // whether each region draws it an odd number of times
+    std::size_t drawn = none;   // who draws it, the first of them (`Drawn`)
+    std::size_t next = none;    // another between the same places
+};
+// That one of what is combined draws a piece: how often, less how often the other way.
+struct Drawn {
+    std::size_t operand;
+    int         turns;
+    std::size_t next;
+};
+// One of what is combined: its contours, and which places they fill.
+struct Operand {
+    std::span<const Contour>     contours;
+    std::span<const std::string> parts;
+    FillRule                     rule = FillRule::even_odd;
+};
+// The pieces by how high they lie: those a way out at a height may cross, without looking at the others.
+class Heights {
+public:
+    Heights(std::span<const edges::Extent> of) {
+        for (const edges::Extent& one : of) low_ = std::min(low_, one.low.y), high_ = std::max(high_, one.high.y);
+        const std::size_t count = std::clamp<std::size_t>(of.size() / 2, 1, 512);
+        share_ = high_ > low_ ? static_cast<double>(count) / (high_ - low_) : 0;
+        begins_.assign(count + 1, 0);
+        const auto each = [&](const auto& take) {
+            for (std::size_t which = 0; which < of.size(); ++which)
+                for (std::size_t bin = bin_of(of[which].low.y), last = bin_of(of[which].high.y); bin <= last; ++bin) take(which, bin);
+        };
+        each([&](std::size_t, std::size_t bin) { ++begins_[bin + 1]; });
+        for (std::size_t bin = 0; bin < count; ++bin) begins_[bin + 1] += begins_[bin];
+        pieces_.resize(begins_.back());
+        std::vector<std::size_t> next(begins_.begin(), begins_.end() - 1);
+        each([&](std::size_t which, std::size_t bin) { pieces_[next[bin]++] = which; });
+    }
+    [[nodiscard]] std::span<const std::size_t> at(double height) const noexcept {
+        const std::size_t bin = bin_of(height);
+        return std::span(pieces_).subspan(begins_[bin], begins_[bin + 1] - begins_[bin]);
+    }
+
+private:
+    [[nodiscard]] std::size_t bin_of(double height) const noexcept { return static_cast<std::size_t>(std::clamp((height - low_) * share_, 0.0, static_cast<double>(begins_.size() - 2))); }
+
+    double low_ = std::numeric_limits<double>::infinity(), high_ = -std::numeric_limits<double>::infinity(), share_ = 0;
+    std::vector<std::size_t> begins_, pieces_;
 };
 
 // Where a cubic crosses itself: the two places on it, one and the same. From B(s) = B(t) with s ≠ t, which is linear in
@@ -110,42 +169,42 @@ std::optional<Edge> joined(const Piece& one, const Piece& next, Vec2d from, cons
     return out;
 }
 
-}  // namespace
-
-std::expected<Region, std::string> combine(const Region& first, const Region& second, Combine how) {
-    if (const auto good = check(first); !good) return std::unexpected("the first region: " + good.error());
-    if (const auto good = check(second); !good) return std::unexpected("the second region: " + good.error());
-
-    // The edges of both, their parts by name.
+std::expected<Region, std::string> arranged(std::span<const Operand> of, Combine how) {
+    // The edges of all, their parts by name.
     Region out;
     std::vector<Source> sources;
-    std::array<std::size_t, 2> ends{};  // where each region's edges end
+    std::vector<std::size_t> operand_of;  // of a source
+    std::map<std::string_view, std::uint32_t> named;
     edges::Extent extent;
-    const std::array<const Region*, 2> both{&first, &second};
-    for (std::size_t operand = 0; operand < 2; ++operand) {
-        for (const Contour& contour : both[operand]->contours) {
+    for (std::size_t operand = 0; operand < of.size(); ++operand) {
+        std::vector<std::uint32_t> number(of[operand].parts.size(), std::numeric_limits<std::uint32_t>::max());
+        for (const Contour& contour : of[operand].contours) {
             Vec2d from = contour.from;
             for (Edge edge : contour.edges) {
-                const std::string& name = both[operand]->parts[edge.part];
-                const auto known = std::ranges::find(out.parts, name);
-                edge.part = static_cast<std::uint32_t>(known - out.parts.begin());
-                if (known == out.parts.end()) out.parts.push_back(name);
+                std::uint32_t& part = number[edge.part];
+                if (part == std::numeric_limits<std::uint32_t>::max()) {
+                    const auto [known, fresh] = named.emplace(of[operand].parts[edge.part], static_cast<std::uint32_t>(out.parts.size()));
+                    if (fresh) out.parts.push_back(of[operand].parts[edge.part]);
+                    part = known->second;
+                }
+                edge.part = part;
                 sources.push_back({from, edge});
+                operand_of.push_back(operand);
                 extent.join(edges::extent_of(from, edge));
                 from = edge.to;
             }
         }
-        ends[operand] = sources.size();
     }
     if (sources.empty()) return Region{};
     const double across = std::max(extent.high.x - extent.low.x, extent.high.y - extent.low.y);
     const double within = 1e-10 * across + 1e-13 * std::max({std::abs(extent.low.x), std::abs(extent.low.y), std::abs(extent.high.x), std::abs(extent.high.y)});
 
     // Where each edge is cut: at its ends and where it meets another.
-    Places places(within);
-    std::vector<std::vector<Cut>> cuts(sources.size());
+    Places places(within, 2 * sources.size());
+    std::vector<Cut> cuts;
+    cuts.reserve(4 * sources.size());
     for (std::size_t which = 0; which < sources.size(); ++which)
-        cuts[which] = {{0, places.number(sources[which].from)}, {1, places.number(sources[which].edge.to)}};
+        cuts.push_back({which, 0, places.number(sources[which].from)}), cuts.push_back({which, 1, places.number(sources[which].edge.to)});
     std::vector<edges::Extent> extents;
     for (const Source& source : sources) extents.push_back(edges::extent_of(source.from, source.edge));
     std::vector<std::size_t> order(sources.size());
@@ -156,30 +215,34 @@ std::expected<Region, std::string> combine(const Region& first, const Region& se
         for (std::size_t next = at + 1; next < order.size() && extents[order[next]].low.x <= extents[order[at]].high.x + within; ++next)
             if (extents[order[at]].near(extents[order[next]], within)) pairs.emplace_back(std::min(order[at], order[next]), std::max(order[at], order[next]));
     std::ranges::sort(pairs);
-    for (const auto& [one, other] : pairs)
-        for (const Meeting& meeting : meetings(sources[one].from, sources[one].edge, sources[other].from, sources[other].edge, within)) {
+    std::vector<Meeting> met;
+    for (const auto& [one, other] : pairs) {
+        edges::meetings(sources[one].from, sources[one].edge, sources[other].from, sources[other].edge, within, met);
+        for (const Meeting& meeting : met) {
             const std::size_t place = places.number(meeting.at);
-            cuts[one].push_back({meeting.one, place});
-            cuts[other].push_back({meeting.other, place});
+            cuts.push_back({one, meeting.one, place}), cuts.push_back({other, meeting.other, place});
         }
+    }
 
     for (std::size_t which = 0; which < sources.size(); ++which)
         if (const auto loop = loop_of(sources[which].from, sources[which].edge)) {
             const std::size_t place = places.number(point_at(sources[which].from, sources[which].edge, loop->first));
-            cuts[which].push_back({loop->first, place});
-            cuts[which].push_back({loop->second, place});
+            cuts.push_back({which, loop->first, place}), cuts.push_back({which, loop->second, place});
         }
+    std::ranges::stable_sort(cuts, [](const Cut& one, const Cut& other) { return one.source != other.source ? one.source < other.source : one.at < other.at; });
 
     // The pieces, each once.
     std::vector<Piece> pieces;
-    std::multimap<std::pair<std::size_t, std::size_t>, std::size_t> between;
-    for (std::size_t which = 0; which < sources.size(); ++which) {
-        std::vector<Cut>& mine = cuts[which];
-        std::ranges::stable_sort(mine, {}, &Cut::at);
+    std::vector<Drawn> drawn_by;
+    pieces.reserve(cuts.size()), drawn_by.reserve(cuts.size());
+    std::vector<std::size_t> between(places.count(), none);  // the lower of its two places: the pieces there
+    for (std::size_t first = 0, end = 0; first < cuts.size(); first = end) {
+        const std::size_t which = cuts[first].source;
+        for (end = first; end < cuts.size() && cuts[end].source == which;) ++end;
         const Source& source = sources[which];
-        Cut last = mine.front();
-        for (std::size_t next = 1; next < mine.size(); ++next) {
-            const Cut cut = mine[next];
+        Cut last = cuts[first];
+        for (std::size_t next = first + 1; next < end; ++next) {
+            const Cut cut = cuts[next];
             const Vec2d from = places.at(last.place), to = places.at(cut.place);
             Edge edge = piece_of(source.from, source.edge, last.at, cut.at);
             edge.to = to;
@@ -192,67 +255,117 @@ std::expected<Region, std::string> combine(const Region& first, const Region& se
                 }
                 edge = {.kind = Edge::Kind::line, .to = to, .part = edge.part};
             }
-            const std::pair key{std::min(last.place, cut.place), std::max(last.place, cut.place)};
-            const Vec2d middle = point_at(from, edge, 0.5);
-            const std::size_t operand = which < ends[0] ? 0 : 1;
-            std::size_t known = pieces.size();
-            for (auto [at, end] = between.equal_range(key); at != end && known == pieces.size(); ++at) {
-                const Piece& other = pieces[at->second];
-                if (apart(point_at(places.at(other.from), other.edge, 0.5), middle) <= 4 * within) known = at->second;
+            const std::size_t low = std::min(last.place, cut.place), high = std::max(last.place, cut.place);
+            std::size_t known = between[low];
+            while (known != none && !(std::max(pieces[known].from, pieces[known].to) == high && apart(point_at(places.at(pieces[known].from), pieces[known].edge, 0.5), point_at(from, edge, 0.5)) <= 4 * within)) known = pieces[known].next;
+            const bool fresh = known == none;
+            if (fresh) {
+                known = pieces.size();
+                pieces.push_back({.from = last.place, .to = cut.place, .edge = edge, .source = which, .begin = last.at, .end = cut.at, .next = between[low]});
+                between[low] = known;
             }
-            if (known == pieces.size()) {
-                between.emplace(key, pieces.size());
-                pieces.push_back({last.place, cut.place, edge, which, last.at, cut.at});
-            }
-            pieces[known].odd[operand] = !pieces[known].odd[operand];
+            Piece& piece = pieces[known];
+            const int turn = fresh || dot(direction_at(from, edge, 0.5), direction_at(places.at(piece.from), piece.edge, 0.5)) >= 0 ? 1 : -1;
+            std::size_t by = piece.drawn;
+            while (by != none && drawn_by[by].operand != operand_of[which]) by = drawn_by[by].next;
+            if (by == none) drawn_by.push_back({operand_of[which], turn, piece.drawn}), piece.drawn = drawn_by.size() - 1;
+            else drawn_by[by].turns += turn;
             last = cut;
         }
     }
 
-    // What each side of a piece is in, and whether what is asked differs between them. The way out from its middle goes
-    // across if the piece rises more than it goes across there, and up if not.
-    const auto asked = [&](bool one, bool other) {
+    // What each side of a piece is in, and whether what is asked differs between them: told by a way out from its middle,
+    // which goes across if the piece rises more than it goes across there, and up if not. Where a piece ends and one other
+    // goes on, its sides go on too, so a way out is followed once for each stretch between places where more meet.
+    std::vector<int> turns(of.size());  // how often each goes round a place
+    const auto asked = [&] {
+        std::size_t inside = 0;
+        for (std::size_t operand = 0; operand < of.size(); ++operand)
+            inside += of[operand].rule == FillRule::nonzero ? turns[operand] != 0 : turns[operand] % 2 != 0;
         switch (how) {
-        case Combine::unite: return one || other;
-        case Combine::subtract: return one && !other;
-        case Combine::intersect: return one && other;
-        case Combine::exclude: return one != other;
+        case Combine::unite: return inside > 0;
+        case Combine::subtract: return inside == 1 && (of.front().rule == FillRule::nonzero ? turns.front() != 0 : turns.front() % 2 != 0);
+        case Combine::intersect: return inside == of.size();
+        case Combine::exclude: return inside % 2 != 0;
         }
         return false;
     };
-    struct Placed {
-        Vec2d         from;
-        Edge          edge;
-        edges::Extent extent;
+    const auto count_in = [&](const Piece& piece, int by) {
+        for (std::size_t at = piece.drawn; at != none; at = drawn_by[at].next) turns[drawn_by[at].operand] += drawn_by[at].turns * by;
     };
-    std::array<std::vector<Placed>, 2> drawn;  // as they are, and with the axes changed over
-    for (const Piece& piece : pieces) {
-        const Vec2d from = places.at(piece.from);
-        const Edge other = lying(piece.edge);
-        drawn[0].push_back({from, piece.edge, edges::extent_of(from, piece.edge)});
-        drawn[1].push_back({{from.y, from.x}, other, edges::extent_of({from.y, from.x}, other)});
-    }
-    std::vector<Piece> kept;
-    for (std::size_t which = 0; which < pieces.size(); ++which) {
+    // The pieces as they are, and with the axes changed over: made when a way out goes there.
+    struct Seen {
+        std::vector<Vec2d>         from;
+        std::vector<Edge>          edge;
+        std::vector<edges::Extent> span;
+        std::optional<Heights>     heights;
+    };
+    std::array<Seen, 2> as_seen;
+    const auto seen_by = [&](std::size_t turned) -> const Seen& {
+        Seen& seen = as_seen[turned];
+        if (seen.heights) return seen;
+        seen.from.reserve(pieces.size()), seen.edge.reserve(pieces.size()), seen.span.reserve(pieces.size());
+        for (const Piece& piece : pieces) {
+            const Vec2d from = places.at(piece.from);
+            seen.from.push_back(turned ? Vec2d{from.y, from.x} : from), seen.edge.push_back(turned ? lying(piece.edge) : piece.edge);
+            seen.span.push_back(edges::extent_of(seen.from.back(), seen.edge.back()));
+        }
+        seen.heights.emplace(seen.span);
+        return seen;
+    };
+    // Whether what is asked holds to the left of a piece, and to its right.
+    struct Sides {
+        bool told = false, left = false, right = false;
+    };
+    const auto look_out = [&](std::size_t which) -> Sides {
         const Piece& piece = pieces[which];
         const Vec2d from = places.at(piece.from), middle = point_at(from, piece.edge, 0.5), way = direction_at(from, piece.edge, 0.5);
         const std::size_t turned = std::abs(way.y) >= std::abs(way.x) ? 0 : 1;
         const Vec2d start = turned ? Vec2d{middle.y, middle.x} : middle;
-        std::array<bool, 2> beyond{};  // on the side the way goes out to, in each region
-        for (std::size_t other = 0; other < pieces.size(); ++other) {
-            const Placed& placed = drawn[turned][other];
+        const Seen& seen = seen_by(turned);
+        std::ranges::fill(turns, 0);  // on the side the way goes out to
+        for (const std::size_t other : seen.heights->at(start.y)) {
+            const edges::Extent& span = seen.span[other];
             // The piece itself is crossed where the way begins (not counted), and may be again further on, as a circle is.
             const Vec2d out_from = other == which ? start + Vec2d{within, 0} : start;
-            if (placed.extent.low.y > out_from.y || placed.extent.high.y < out_from.y || placed.extent.high.x < out_from.x) continue;
-            if (edges::right_of(placed.from, placed.edge, out_from) % 2 != 0)
-                for (std::size_t operand = 0; operand < 2; ++operand) beyond[operand] = beyond[operand] != pieces[other].odd[operand];
+            if (span.low.y > out_from.y || span.high.y < out_from.y || span.high.x < out_from.x) continue;
+            // (With the axes changed over, what goes round one way goes round the other.)
+            if (const int crossed = edges::right_of(seen.from[other], seen.edge[other], out_from)) count_in(pieces[other], turned ? -crossed : crossed);
         }
-        // Across the piece itself, the other side.
+        // Across the piece itself, the other side: gone round once more to its left than to its right.
         const bool left_is_beyond = turned ? way.x > 0 : way.y < 0;
-        const bool out_there = asked(beyond[0], beyond[1]), here = asked(beyond[0] != piece.odd[0], beyond[1] != piece.odd[1]);
-        if (out_there == here) continue;
+        const bool out_there = asked();
+        count_in(piece, left_is_beyond ? -1 : 1);
+        const bool here = asked();
+        return {true, left_is_beyond ? out_there : here, left_is_beyond ? here : out_there};
+    };
+    std::vector<std::size_t> meet(places.count(), 0);  // how many pieces end at a place, and the last two
+    std::vector<std::array<std::size_t, 2>> at_place(places.count(), {none, none});
+    for (std::size_t which = 0; which < pieces.size(); ++which)
+        for (const std::size_t place : {pieces[which].from, pieces[which].to}) at_place[place][meet[place]++ % 2] = which;
+    std::vector<Sides> sides(pieces.size());
+    std::vector<Piece> kept;
+    for (std::size_t which = 0; which < pieces.size(); ++which) {
+        if (!sides[which].told) {
+            sides[which] = look_out(which);
+            for (const bool onward : {true, false}) {
+                // The sides as one goes along: on from its end, and back from where it begins.
+                const bool left = onward ? sides[which].left : sides[which].right, right = onward ? sides[which].right : sides[which].left;
+                std::size_t current = which, place = onward ? pieces[which].to : pieces[which].from;
+                while (meet[place] == 2) {
+                    const std::size_t next = at_place[place][0] == current ? at_place[place][1] : at_place[place][0];
+                    if (sides[next].told) break;
+                    const bool along = pieces[next].from == place;
+                    sides[next] = {true, along ? left : right, along ? right : left};
+                    current = next, place = along ? pieces[next].to : pieces[next].from;
+                }
+            }
+        }
+        if (sides[which].left == sides[which].right) continue;
+        const Piece& piece = pieces[which];
         Piece one = piece;
-        if ((left_is_beyond ? out_there : here) == false) {
+        if (!sides[which].left) {
+            const Vec2d from = places.at(piece.from);
             one.edge = piece_of(from, piece.edge, 1, 0);
             one.edge.to = from;
             std::swap(one.from, one.to);
@@ -263,32 +376,26 @@ std::expected<Region, std::string> combine(const Region& first, const Region& se
 
     // Walked into contours: at a place, on to the first way out clockwise from the way back, so that what is kept stays on the
     // left; where the walk comes to a place again, what lies between is a contour of its own.
-    std::multimap<std::size_t, std::size_t> leaving;  // a place: the pieces that begin there
-    std::vector<std::size_t> degree;
-    const auto count = [&](std::size_t place) -> std::size_t& {
-        if (place >= degree.size()) degree.resize(place + 1);
-        return degree[place];
-    };
-    for (std::size_t which = 0; which < kept.size(); ++which) {
-        leaving.emplace(kept[which].from, which);
-        ++count(kept[which].from), ++count(kept[which].to);
-    }
+    std::vector<std::size_t> leaving(places.count() + 1, 0), degree(places.count(), 0);  // a place: where the pieces that begin there are among `out_of`
+    for (const Piece& piece : kept) ++leaving[piece.from + 1], ++degree[piece.from], ++degree[piece.to];
+    for (std::size_t place = 0; place < places.count(); ++place) leaving[place + 1] += leaving[place];
+    std::vector<std::size_t> out_of(kept.size()), filled(leaving.begin(), leaving.end() - 1);
+    for (std::size_t which = 0; which < kept.size(); ++which) out_of[filled[kept[which].from]++] = which;
     std::vector<bool> used(kept.size(), false);
     std::vector<std::vector<Piece>> loops;
+    std::vector<std::size_t> seen(places.count(), none);  // a place: where in the walk it was left
     for (std::size_t start = 0; start < kept.size(); ++start) {
         if (used[start]) continue;
         std::vector<std::size_t> walk;
-        std::map<std::size_t, std::size_t> seen;  // a place: where in the walk it was left
         std::size_t current = start;
         for (;;) {
             used[current] = true;
-            seen.emplace(kept[current].from, walk.size());
+            seen[kept[current].from] = walk.size();
             walk.push_back(current);
             const std::size_t end = kept[current].to;
-            if (const auto again = seen.find(end); again != seen.end()) {
-                const std::size_t cut = again->second;
+            if (const std::size_t cut = seen[end]; cut != none) {
                 std::vector<Piece> loop;
-                for (std::size_t at = cut; at < walk.size(); ++at) loop.push_back(kept[walk[at]]), seen.erase(kept[walk[at]].from);
+                for (std::size_t at = cut; at < walk.size(); ++at) loop.push_back(kept[walk[at]]), seen[kept[walk[at]].from] = none;
                 walk.resize(cut);
                 loops.push_back(std::move(loop));
                 if (walk.empty()) break;
@@ -298,13 +405,13 @@ std::expected<Region, std::string> combine(const Region& first, const Region& se
             const Vec2d here = places.at(end), back = unit(point_at(places.at(came.from), came.edge, 1 - 1e-4) - here);
             double best = 5;
             std::size_t chosen = kept.size();
-            for (auto [at, last] = leaving.equal_range(end); at != last; ++at) {
-                if (used[at->second]) continue;
-                const Piece& piece = kept[at->second];
+            for (std::size_t at = leaving[end]; at < leaving[end + 1]; ++at) {
+                if (used[out_of[at]]) continue;
+                const Piece& piece = kept[out_of[at]];
                 const double turned = clockwise(back, unit(point_at(here, piece.edge, 1e-4) - here));
-                if (turned < best) best = turned, chosen = at->second;
+                if (turned < best) best = turned, chosen = out_of[at];
             }
-            if (chosen == kept.size()) return std::unexpected(std::string("the two do not combine to closed outlines: edges of one region cross each other within a ten thousand millionth of its size; move them apart"));
+            if (chosen == kept.size()) return std::unexpected(std::string("these do not combine to closed outlines: edges of one cross each other within a ten thousand millionth of its size; move them apart"));
             current = chosen;
         }
     }
@@ -313,7 +420,7 @@ std::expected<Region, std::string> combine(const Region& first, const Region& se
     for (const std::vector<Piece>& loop : loops) {
         std::vector<Piece> run;
         const auto take = [&](const Piece& piece) {
-            if (!run.empty() && count(run.back().to) == 2)
+            if (!run.empty() && degree[run.back().to] == 2)
                 if (const auto one = joined(run.back(), piece, places.at(run.back().from), sources, within)) {
                     run.back().edge = *one, run.back().to = piece.to, run.back().end = piece.end;
                     return;
@@ -321,7 +428,7 @@ std::expected<Region, std::string> combine(const Region& first, const Region& se
             run.push_back(piece);
         };
         for (const Piece& piece : loop) take(piece);
-        while (run.size() > 1 && count(run.back().to) == 2) {
+        while (run.size() > 1 && degree[run.back().to] == 2) {
             const auto one = joined(run.back(), run.front(), places.at(run.back().from), sources, within);
             if (!one) break;
             run.front().from = run.back().from, run.front().edge = *one, run.front().begin = run.back().begin;
@@ -343,6 +450,33 @@ std::expected<Region, std::string> combine(const Region& first, const Region& se
         for (Edge& edge : contour.edges) edge.part = number[edge.part];
     out.parts = std::move(names);
     return out;
+}
+
+}  // namespace
+
+std::expected<Region, std::string> combine(std::span<const Region> of, Combine how) {
+    std::vector<Operand> operands;
+    for (const Region& region : of) {
+        if (const auto good = check(region); !good) return std::unexpected(mlibs::message::format("region {} of {}: {}", operands.size() + 1, of.size(), good.error()));
+        operands.push_back({region.contours, region.parts});
+    }
+    return arranged(operands, how);
+}
+
+std::expected<Region, std::string> combine(const Region& first, const Region& second, Combine how) {
+    const std::array<const Region*, 2> both{&first, &second};
+    std::array<Operand, 2> operands;
+    for (std::size_t which = 0; which < 2; ++which) {
+        if (const auto good = check(*both[which]); !good) return std::unexpected((which ? "the second region: " : "the first region: ") + good.error());
+        operands[which] = {both[which]->contours, both[which]->parts};
+    }
+    return arranged(operands, how);
+}
+
+std::expected<Region, std::string> region_of(const Region& drawn, FillRule rule) {
+    if (const auto good = check(drawn); !good) return std::unexpected(good.error());
+    const Operand one{drawn.contours, drawn.parts, rule};
+    return arranged({&one, 1}, Combine::unite);
 }
 
 }  // namespace mlibs::geom

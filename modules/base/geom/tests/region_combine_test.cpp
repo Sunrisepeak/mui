@@ -170,7 +170,7 @@ static UTest cases{"mlibs.geom region combine", [] {
     };
 
     "curves are cut on themselves: what is inside and what is outside add up to the whole"_test = [] {
-        const Region leaf = geom::region_of(geom::parse_path_data("M0 0 C10 20 30 20 40 0 Q20 -12 0 0 Z")->view());
+        const Region leaf = geom::region_of(geom::parse_path_data("M0 0 C10 20 30 20 40 0 Q20 -12 0 0 Z")->view()).value();
         const Region cut = geom::rectangle({7, -20}, {23, 9});
         const Region inside = combined(leaf, cut, Combine::intersect), outside = combined(leaf, cut, Combine::subtract);
         expect(close_to(geom::area(inside) + geom::area(outside), geom::area(leaf))) << geom::area(inside) + geom::area(outside) - geom::area(leaf);
@@ -217,5 +217,80 @@ static UTest cases{"mlibs.geom region combine", [] {
             if (!good && ++failed < 4) std::println("    round {}: {} {} of {} {}, {} {} — {} {}", round, unite, intersect, a, b, subtract, exclude, geom::path_of(one).points.size(), geom::path_of(other).points.size());
         }
         expect(eq(failed, std::size_t{0}));
+    };
+
+    "contours that cross themselves and one another, by either rule"_test = [] {
+        const auto filled = [](std::string_view text, geom::FillRule rule) { return geom::region_of(geom::parse_path_data(text)->view(), rule).value(); };
+        constexpr auto nonzero = geom::FillRule::nonzero, even_odd = geom::FillRule::even_odd;
+        // A star drawn in five strokes: with its middle or without, a pentagon a golden share of the outer one.
+        const auto corner = [](int which) { return Vec2d{std::sin(2 * pi * which / 5), std::cos(2 * pi * which / 5)} * 10; };
+        Region star{{{corner(0), {}}}, {"star"}};
+        for (const int which : {2, 4, 1, 3, 0}) star.contours[0].edges.push_back({.kind = Edge::Kind::line, .to = corner(which)});
+        star.contours[0].edges.back().to = corner(0);
+        const Region whole = geom::region_of(star, nonzero).value(), open = geom::region_of(star, even_odd).value();
+        const double inner = 10 * std::cos(2 * pi / 5) / std::cos(pi / 5), middle = 2.5 * inner * inner * std::sin(2 * pi / 5);
+        const double points = 5 * inner * std::sin(pi / 5) * (10 - inner * std::cos(pi / 5));
+        expect(close_to(geom::area(whole), middle + points) && close_to(geom::area(open), points)) << geom::area(whole) << geom::area(open);
+        expect(eq(whole.contours.size(), std::size_t{1}) && eq(whole.contours[0].edges.size(), std::size_t{10}) && eq(open.contours.size(), std::size_t{5}));
+        // A bow tie goes round its two halves the two ways: nothing by its signed area, both by either rule.
+        expect(close_to(geom::area(filled("M0 0 L4 4 V0 L0 4 Z", nonzero)), 8) && close_to(geom::area(filled("M0 0 L4 4 V0 L0 4 Z", even_odd)), 8));
+        // Two squares drawn over one another, the same way round and not.
+        expect(close_to(geom::area(filled("M0 0 H4 V4 H0 Z M2 2 H6 V6 H2 Z", nonzero)), 28) && close_to(geom::area(filled("M0 0 H4 V4 H0 Z M2 2 H6 V6 H2 Z", even_odd)), 24));
+        expect(close_to(geom::area(filled("M0 0 H4 V4 H0 Z M2 2 V6 H6 V2 Z", nonzero)), 24)) << "the other way round: where they lie over one another is gone round 0 times";
+        // Gone round twice is gone round; there and back is nowhere.
+        expect(close_to(geom::area(filled("M0 0 H4 V4 H0 Z H4 V4 H0 Z", nonzero)), 16) && filled("M0 0 H4 V4 H0 Z H4 V4 H0 Z", even_odd).contours.empty());
+        expect(filled("M1 1 L3 3 L1 1", nonzero).contours.empty() && filled("M2 2 Z", nonzero).contours.empty());
+    };
+
+    "many in one go are the same as one after another"_test = [] {
+        std::vector<Region> discs;
+        for (int which = 0; which < 24; ++which) discs.push_back(geom::disc({std::cos(which * 0.7) * which, std::sin(which * 0.7) * which}, 3 + which % 4, std::format("disc-{}", which + 1)));
+        const Region sheet = geom::rectangle({-20, -20}, {20, 20});
+        std::vector<Region> all{sheet};
+        all.insert(all.end(), discs.begin(), discs.end());
+        for (const Combine how : {Combine::unite, Combine::subtract, Combine::exclude}) {
+            Region one_by_one = sheet;
+            for (const Region& disc : discs) one_by_one = geom::combine(one_by_one, disc, how).value();
+            const Region at_once = geom::combine(all, how).value();
+            expect(geom::check(at_once).has_value());
+            expect(close_to(geom::area(at_once), geom::area(one_by_one)) && eq(at_once.contours.size(), one_by_one.contours.size())) << geom::name_of(how) << geom::area(at_once) << geom::area(one_by_one);
+            expect(std::ranges::is_permutation(at_once.parts, one_by_one.parts)) << geom::name_of(how);
+        }
+        const std::array near{geom::disc({0, 0}, 5, "a"), geom::disc({3, 0}, 5, "b"), geom::disc({0, 3}, 5, "c")};
+        const Region shared = geom::combine(near, Combine::intersect).value();
+        expect(close_to(geom::area(shared), geom::area(geom::combine(geom::combine(near[0], near[1], Combine::intersect).value(), near[2], Combine::intersect).value())));
+        expect(geom::combine(std::span<const Region>{}, Combine::unite)->contours.empty());
+        expect(geom::combine(std::span(&sheet, 1), Combine::subtract).value() == sheet);
+    };
+
+    "what it costs: two outlines of 200 curves, as one object cut by another while they move"_test = [] {
+        const auto blob = [](Vec2d middle, double radius, double phase) {
+            Region out{{{}}, {"blob"}};
+            constexpr int count = 200;
+            const auto at = [&](int which, double off) {
+                const double angle = 2 * pi * which / count, far = radius * (1 + 0.12 * std::sin(9 * angle + phase)) + off;
+                return middle + Vec2d{std::cos(angle), std::sin(angle)} * far;
+            };
+            const auto along = [&](int which) { return (at(which + 1, 0) - at(which - 1, 0)) * (1.0 / 6); };
+            out.contours[0].from = at(0, 0);
+            for (int which = 0; which < count; ++which)
+                out.contours[0].edges.push_back({.kind = Edge::Kind::cubic, .to = which + 1 == count ? at(0, 0) : at(which + 1, 0), .first = at(which, 0) + along(which), .second = at(which + 1, 0) - along(which + 1)});
+            return out;
+        };
+        std::vector<double> took;
+        double sum = 0;
+        for (int frame = 0; frame < 120; ++frame) {
+            const Region one = blob({0, 0}, 100, 0), other = blob({frame * 1.25 - 20, 13}, 80, frame * 0.05);
+            const auto begun = std::chrono::steady_clock::now();
+            const Region first = geom::region_of(one, geom::FillRule::nonzero).value(), second = geom::region_of(other, geom::FillRule::nonzero).value();
+            const auto drawn = std::chrono::steady_clock::now();
+            const auto made = geom::combine(first, second, Combine::subtract);
+            took.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - drawn).count());
+            if (frame == 60) std::println("    an outline of 200 curves told by its rule: {:.3f} ms", std::chrono::duration<double, std::milli>(drawn - begun).count() / 2);
+            expect(made.has_value());
+            if (made) sum += geom::area(*made);
+        }
+        std::ranges::sort(took);
+        std::println("    combined: {:.3f} ms in the middle, {:.3f} ms at worst ({:.0f})", took[took.size() / 2], took.back(), sum);
     };
 }};

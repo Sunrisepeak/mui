@@ -91,6 +91,9 @@ struct AppSpec {
     // does decided as their requests are (S-10, S-11). On by default, as
     // the endpoint is; --no-agent-input turns it off for a run.
     bool                     agent_input = true;
+    // What serves a page's agents (window.omui, a linked agent, the page's WebMCP tools), made when one first asks;
+    // none, and a page's program carries neither the agent kernel nor the protocol (no desktop's: its endpoint).
+    agent::PortFactory       page_agents = agent::page_port;
     // Whether agents may join as players where a game offers it (plan §8.4:
     // the application allows; --no-agent-player turns it off for a run).
     bool                     agent_players = false;

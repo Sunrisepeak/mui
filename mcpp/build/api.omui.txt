@@ -106,6 +106,7 @@ namespace omui::build {
     std::vector<std::pair<std::string, std::string>> assets;
     struct part_options {
       std::string first;
+      std::string asked;
       std::string needs;
     };
     part_options part;

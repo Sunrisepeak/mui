@@ -29,17 +29,22 @@ kind = "bin"
 main = "src/main.cpp"
 
 # The same program without what runs a page's live examples (the base components by name, view documents and their
-# expressions): what a page that holds none needs. Its functions are the world's first part (build.mcpp's `parts`):
-# the packed world is the program above cut in two, the second part fetched only by a page holding an example.
+# expressions), and that one without the agent surface too. The packed world is the program above cut in three by
+# them (build.mcpp's `part`): what every page needs; what an agent's first request fetches; what a page holding an
+# example fetches.
 [targets.oweb-reader-reading]
 kind = "bin"
 main = "src/reading/main.cpp"
 
+[targets.oweb-reader-quiet]
+kind = "bin"
+main = "src/quiet/main.cpp"
+
 [build]
 sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
 
-# The world's web profile is the workspace's without LTO. The world is packed in two parts by what the program without
-# examples carries (build.mcpp's `parts`: the functions of the sibling program, by name and body, and what they call
+# The world's web profile is the workspace's without LTO. The world is packed in parts by what the programs without
+# examples and without agents carry (build.mcpp's `part`: the functions of the sibling program, by name and body, and what they call
 # directly); under LTO the whole program's functions are cloned and inlined differently from the sibling's, and
 # what a first-part function calls through a table slot (a virtual call, an exception invoker) is no edge of that
 # cut — a page without examples then fetches its second part synchronously at the first frame (measured: 4 of 4
@@ -66,6 +71,7 @@ meng.agent   = { path = "../../magent" }    # the site as a subject of the page'
 "meng.agent.control" = { path = "../../magent/modules/control" }  # its catalog
 mlibs.json    = { path = "../../../base/json" }
 mlibs.utils   = { path = "../../../base/utils" }    # mlibs.hash: its state's hash, the site it reads
+mcpplibs.os     = "0.4.21"                             # a page's program, or one that runs on its own
 openlifa.openas = "0.2.8"
 
 [dev-dependencies]

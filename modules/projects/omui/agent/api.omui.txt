@@ -297,8 +297,15 @@ namespace omui::agent {
     std::expected<std::string, AgentFailure> (*pixels_hash)(std::span<const std::uint8_t> png) = nullptr;
   };
   inline constexpr mlibs::compose::Slot<CaptureService> captures_slot{…};
+  struct PageService {
+    std::string_view name;
+    JobBroker* (*jobs)(Runtime& runtime) = nullptr;
+    void (*end_jobs)(JobBroker* jobs) noexcept = nullptr;
+  };
+  inline constexpr mlibs::compose::Slot<PageService> page_slot{…};
   void install();
   void install_endpoint();
+  void install_captures();
   [[nodiscard]] const CaptureService* captures() noexcept;
   class Served {
     Served() = default;
@@ -349,4 +356,19 @@ namespace omui::agent {
     void poll() override;
     [[nodiscard]] Protocol& protocol() noexcept;
   };
+  class AgentPort {
+    virtual ~AgentPort() = default;
+    virtual void request(std::string_view line, const meng::agent::Reply& reply) = 0;
+    [[nodiscard]] virtual std::optional<AgentInput> take_input() = 0;
+    [[nodiscard]] virtual std::size_t poll() = 0;
+  };
+  struct PageOptions {
+    std::string app;
+    bool input = false;
+    std::function<std::expected<mlibs::image::View, ViewFailure>(Rect region)> pixels;
+    CaptureSvgFn svg;
+  };
+  using PortFactory = std::unique_ptr<AgentPort> (*)(Runtime& runtime, PageOptions options);
+  [[nodiscard]] std::unique_ptr<AgentPort> make_page_port(Runtime& runtime, PageOptions options);
+  template <bool page = mcpplibs::os::is_emscripten> [[nodiscard]] constexpr PortFactory port_of_a_page() noexcept {…} inline constexpr PortFactory page_port = port_of_a_page();
 }

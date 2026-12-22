@@ -539,8 +539,14 @@ var omuiWasmAsset = omuiAsset('wasm', omuiWasm, 'wasm', 'startup');
 // background — after the first frame on a route it was profiled for (lazy),
 // else beside the primary, main waiting for it — so a placeholder normally
 // finds it ready; fetched synchronously only if one is called before.
-var omuiPrimary = null, omuiDeferredModule = null, omuiDeferredPromise = null, omuiDeferredDone = false;
+// A world's program has a third part where omuiDeferred.asked says: what serves an agent, fetched when one first
+// asks (omui_web.js waits for omuiAsked before it sends the request). Its placeholders name it (placeholder.asked).
+var omuiPrimary = null;
+function omuiPart(about, name) { return {about: about, name: name, module: null, promise: null, done: false}; }
+var omuiSecond = omuiPart(omuiDeferred, 'Deferred'), omuiAgents = omuiPart(omuiDeferred && omuiDeferred.asked, 'Asked');
 window.omuiDeferredState = omuiDeferred ? 'waiting' : 'none';
+window.omuiAskedState = omuiAgents.about ? 'waiting' : 'none';
+function omuiPartUrl(part) { return part.about.url; }
 function omuiDeferredLazy() {
   // The route's first part after its language, if it names one (#/zh/components: components).
   var parts = (document.URL.split('#')[1] || '').replace(/^\//, '').split('/');
@@ -555,38 +561,45 @@ function omuiDeferredNeeded() {
   if (omuiDeferred.needs) return !!document.querySelector(omuiDeferred.needs);
   return !omuiDeferredLazy();
 }
-function omuiFetchDeferred() {
-  if (!omuiDeferred || omuiDeferredModule) return Promise.resolve(omuiDeferredModule);
-  if (omuiDeferredPromise) return omuiDeferredPromise;
-  window.omuiDeferredState = 'fetching';
-  omuiDeferredPromise = fetch(omuiDeferred.url, {credentials: 'same-origin'}).then(function (response) {
-    if (!response.ok) throw new Error('HTTP ' + response.status + ' loading ' + omuiDeferred.url);
+function omuiFetchPart(part) {
+  if (!part.about || part.module) return Promise.resolve(part.module);
+  if (part.promise) return part.promise;
+  var state = 'omui' + part.name + 'State';
+  window[state] = 'fetching';
+  part.promise = fetch(omuiPartUrl(part), {credentials: 'same-origin'}).then(function (response) {
+    if (!response.ok) throw new Error('HTTP ' + response.status + ' loading ' + omuiPartUrl(part));
     if (typeof WebAssembly.compileStreaming === 'function' && /^application\/wasm(?:;|$)/i.test(response.headers.get('Content-Type') || ''))
       return WebAssembly.compileStreaming(response);
     return response.arrayBuffer().then(function (buffer) { return WebAssembly.compile(buffer); });
   }).then(function (module) {
-    if (!omuiDeferredModule) omuiDeferredModule = module;
-    if (!omuiDeferredDone) window.omuiDeferredState = 'compiled';
-    return omuiDeferredModule;
-  }, function (error) { omuiDeferredPromise = null; window.omuiDeferredState = 'error'; console.warn(String(error)); throw error; });
-  return omuiDeferredPromise;
+    if (!part.module) part.module = module;
+    if (!part.done) window[state] = 'compiled';
+    return part.module;
+  }, function (error) { part.promise = null; window[state] = 'error'; console.warn(String(error)); throw error; });
+  return part.promise;
 }
-function omuiInstantiateDeferred() {
-  if (omuiDeferredDone) return;
-  if (!omuiDeferredModule) {
+function omuiInstantiatePart(part) {
+  if (part.done) return;
+  if (!part.module) {
     var request = new XMLHttpRequest();
-    request.open('GET', omuiDeferred.url, false);
+    request.open('GET', omuiPartUrl(part), false);
     request.overrideMimeType('text/plain; charset=x-user-defined');
     request.send(null);
-    if (request.status !== 200 && request.status !== 0) throw new Error('HTTP ' + request.status + ' loading ' + omuiDeferred.url);
+    if (request.status !== 200 && request.status !== 0) throw new Error('HTTP ' + request.status + ' loading ' + omuiPartUrl(part));
     var text = request.responseText, bytes = new Uint8Array(text.length);
     for (var i = 0; i < text.length; ++i) bytes[i] = text.charCodeAt(i) & 255;
-    omuiDeferredModule = new WebAssembly.Module(bytes);
-    window.omuiDeferredSync = true;
+    part.module = new WebAssembly.Module(bytes);
+    window['omui' + part.name + 'Sync'] = new Error().stack || true;  // what called for it
   }
-  new WebAssembly.Instance(omuiDeferredModule, {primary: omuiPrimary.exports});
-  omuiDeferredDone = true; window.omuiDeferredState = 'instantiated';
+  new WebAssembly.Instance(part.module, {primary: omuiPrimary.exports});
+  part.done = true; window['omui' + part.name + 'State'] = 'instantiated';
 }
+function omuiFetchDeferred() { return omuiFetchPart(omuiSecond); }
+// What an agent's request waits for: null once the agents' part is in (or the program has none), else when it is.
+window.omuiAsked = function () {
+  if (!omuiAgents.about || omuiAgents.done) return null;
+  return omuiFetchPart(omuiAgents).then(function () { omuiInstantiatePart(omuiAgents); });
+};
 function omuiSplitTable() {
   // With reference types the placeholders live in a table of their own,
   // exported under the split's prefix (%); else in the one table.
@@ -596,10 +609,15 @@ function omuiSplitTable() {
 }
 function omuiSplitImports(imports) {
   if (!omuiDeferred) return imports;
-  var placeholders = new Proxy({}, {get: function (_, base) {
-    return function () { omuiInstantiateDeferred(); return omuiSplitTable().get(Number(base)).apply(null, arguments); };
+  var placeholders = function (part) {
+    return new Proxy({}, {get: function (_, base) {
+      return function () { omuiInstantiatePart(part); return omuiSplitTable().get(Number(base)).apply(null, arguments); };
+    }});
+  };
+  var second = placeholders(omuiSecond), agents = placeholders(omuiAgents);
+  return new Proxy(imports, {get: function (target, name) {
+    return name === 'placeholder.asked' ? agents : String(name).indexOf('placeholder') === 0 ? second : target[name];
   }});
-  return new Proxy(imports, {get: function (target, name) { return String(name).indexOf('placeholder') === 0 ? placeholders : target[name]; }});
 }
 // What the program carries apart (omui-gen's carry_apart: the regions mlibs.apart marks — a page's shader texts), a
 // file of each kind, by each region's address in the program's memory: fetched when what reads a kind says it will
@@ -817,8 +835,7 @@ document.getElementById('canvas').addEventListener('pointerdown', function () { 
     swap("  var launcher = new URL(omuiLauncher, document.URL).href;", "  var launcher = new URL(omuiRoot + omuiLauncher, document.URL).href;");
     swap("function omuiArguments() {\n", "function omuiArguments() {\n  return [];\n");
     // The program's second part, where it is in parts, is a file of the world's too.
-    swap("fetch(omuiDeferred.url, {", "fetch(omuiRoot + omuiDeferred.url, {");
-    swap("request.open('GET', omuiDeferred.url, false);", "request.open('GET', omuiRoot + omuiDeferred.url, false);");
+    swap("function omuiPartUrl(part) { return part.about.url; }", "function omuiPartUrl(part) { return omuiRoot + part.about.url; }");
     swap("function omuiWants(langs) {\n", "function omuiWants(langs) {\n  if (typeof window.omuiFontLanguage !== 'string' && document.documentElement.lang) "
                                           "window.omuiFontLanguage = document.documentElement.lang;\n");
     swap("window.addEventListener('hashchange', function () { if (!window.omuiFollowsRoute) location.reload(); });\n", "");
@@ -1192,21 +1209,24 @@ int dist_toy_main(const mcpplibs::cmdline::ParsedArgs& args) {
         fs::path work = p.out;
         work += ".parts";
         // The program as packed: what it carries apart is out of it already (the same functions as the staged one).
+        const auto asked = args.value("part-asked");
         const auto cut = cut_part({.whole = p.out / packed, .whole_names = path(*program + ".symbols"),
-                                   .first_names = path(*first + ".symbols"), .primary = work / "first.wasm", .deferred = work / "second.wasm"});
+                                   .first_names = path(*first + ".symbols"), .primary = work / "first.wasm", .deferred = work / "second.wasm",
+                                   .asked_names = asked ? path(*asked + ".symbols") : fs::path(), .asked = work / "asked.wasm"});
         if (!cut) {
             std::println(std::cerr, "dist-toy: the program in parts: {}", cut.error());
             return 1;
         }
-        r = adopt_split({.dir = p.out, .primary = work / "first.wasm", .deferred = work / "second.wasm", .lazy = {}, .needs = args.value("part-needs").value_or("")});
+        r = adopt_split({.dir = p.out, .primary = work / "first.wasm", .deferred = work / "second.wasm", .lazy = {},
+                         .needs = args.value("part-needs").value_or(""), .asked = asked ? work / "asked.wasm" : fs::path()});
         std::error_code ec;
         fs::remove_all(work, ec);
         if (!r) {
             std::println(std::cerr, "dist-toy: {}", r.error());
             return 1;
         }
-        std::println("dist-toy: in two parts — {} of its {} functions first ({} by the first part's names, the rest what they call)", cut->first,
-                     cut->functions, cut->named);
+        std::println("dist-toy: in {} parts — {} of its {} functions first ({} by the first part's names, the rest what they call, {} the second part and the agents both use), {} when an agent asks",
+                     asked ? "three" : "two", cut->first, cut->functions, cut->named, cut->shared, cut->asked);
     }
     std::println("dist-toy: {} — {} files, {} bytes (index.html {} of {})", utf8(p.out), r->files.size(), r->total, r->index, toy_index_limit);
     return 0;
@@ -1242,6 +1262,13 @@ std::expected<ToyReport, std::string> adopt_split(const ToySplit& split) {
     // The deferred line first: the replacements after it shift nothing before it.
     nlohmann::json about = {{"url", deferred_name}, {"bytes", deferred->size()}, {"lazy", split.lazy}};
     if (!split.needs.empty()) about["needs"] = split.needs;
+    if (!split.asked.empty()) {
+        auto asked = read(split.asked);
+        if (!asked) return std::unexpected(asked.error());
+        const std::string asked_name = std::format("{}-{}.asked.wasm", target, content_hash(*asked));
+        if (auto w = write(split.dir / asked_name, *asked); !w) return std::unexpected(w.error());
+        about["asked"] = {{"url", asked_name}, {"bytes", asked->size()}};
+    }
     html.replace(marker, deferred_marker.size(), std::format("var omuiDeferred = {};", about.dump()));
     // The decoded size the loader checks the primary against.
     const std::string bytes_key = std::format("\"{}\":", old_name);

@@ -11,18 +11,19 @@ module mlibs.geom.api;
 import std;
 import mlibs.math;
 import mlibs.message;
+import :region_cut;
 import :region_triangles;
 
 namespace mlibs::geom {
 
-namespace {
-
 namespace det = mlibs::math::det;
+
+namespace cutting {
 
 double along(Vec3d one, Vec3d other) noexcept { return one.x * other.x + one.y * other.y + one.z * other.z; }
 double long_of(Vec3d vector) noexcept { return std::sqrt(along(vector, vector)); }
 Vec3d times(Vec3d vector, Vec3d by) noexcept { return {vector.x * by.x, vector.y * by.y, vector.z * by.z}; }
-Vec3d turned(const mlibs::math::Quat& by, Vec3d vector) noexcept {
+Vec3d rotated(const mlibs::math::Quat& by, Vec3d vector) noexcept {
     const Vec3d axis{by.x, by.y, by.z};
     const auto cross = [](Vec3d one, Vec3d other) { return Vec3d{one.y * other.z - one.z * other.y, one.z * other.x - one.x * other.z, one.x * other.y - one.y * other.x}; };
     const Vec3d twice = cross(axis, vector) * 2.0;
@@ -34,38 +35,6 @@ double half_of(double wanted) noexcept {
     while (step > wanted && step > 0x1p-40) step *= 0.5;
     return step;
 }
-
-// One edge of the region, ready to be cut: a rim of the faces and the foot of a wall.
-struct Rim {
-    Vec2d         from;
-    Edge          edge;
-    std::uint32_t part = 0;       // the shape's: the region's plus the two faces
-    double        length = 0;
-    double        bend = 0;       // how much its way changes at most, per square of `t`; 0: straight
-    double        radius = 0, sweep = 0;  // an arc's
-    double        out = 1;        // where matter is: +1 the outward side is to the right of the way along it, −1 to the left
-    int           pieces = 1;     // as few as it is ever cut into, a power of two
-    std::vector<double> always;   // places it is cut at in every view: where it touches another
-};
-
-struct PlateCuts {
-    std::vector<std::vector<double>> at;    // each side's places, 0 to 1
-    std::vector<double>              up;    // the walls', 0 to 1 of the thickness
-    std::vector<Vec2d>               more;  // the faces' own places near the eye
-    Vec3d                            middle;
-    bool                             even = true;
-    friend bool operator==(const PlateCuts& one, const PlateCuts& other) noexcept {
-        return one.even == other.even && one.middle == other.middle && one.up == other.up && one.at == other.at && one.more == other.more;
-    }
-};
-
-struct Plate {
-    Region            region;
-    double            thickness = 0;
-    std::vector<Rim> rims;
-    std::vector<std::size_t> begins;  // the first side of each contour, and the count of them
-    Vec2d             low, high;
-};
 
 // The largest power of two no more than a number above 0 (exact: the number's own exponent).
 double power_below(double value) noexcept {
@@ -147,23 +116,15 @@ void tidy(std::vector<double>& places) {
     places.erase(same.begin(), same.end());
 }
 
-// What of the view an edge's cuts need: which faces show, and the eye in the shape's own axes, sized and not.
-struct View {
-    const Asked& asked;
-    Vec3d        size, eye, own;  // the sizes, not signed; the eye in the sized shape's axes; the eye in the shape's own
-    std::vector<Bounding> bounds;
-    bool         top = true, bottom = true;
-};
-
 View view_of(const Asked& asked, double thickness) {
     const Vec3d size{std::max(std::abs(asked.size.x), 1e-300), std::max(std::abs(asked.size.y), 1e-300), std::max(std::abs(asked.size.z), 1e-300)};
     const mlibs::math::Quat back{-asked.turn.x, -asked.turn.y, -asked.turn.z, asked.turn.w};
-    const Vec3d eye = turned(back, asked.eye);
+    const Vec3d eye = rotated(back, asked.eye);
     const auto divided = [&](double value, double by) { return value / (std::abs(by) > 1e-300 ? by : 1e-300); };
     View out{asked, size, eye, {divided(eye.x, asked.size.x), divided(eye.y, asked.size.y), divided(eye.z, asked.size.z)}, {}};
     for (const Bounding& side : asked.bounds) {
         // A side of the view, in the shape's own axes before its sizes.
-        const Vec3d inward = turned(back, side.inward);
+        const Vec3d inward = rotated(back, side.inward);
         out.bounds.push_back({times(inward, asked.size), side.offset});
     }
     out.top = out.own.z > thickness;
@@ -183,6 +144,23 @@ double far_from(const View& view, Vec3d low, Vec3d high) noexcept {
     const auto past = [](double value, double from, double to) { return value < from ? from - value : value > to ? value - to : 0.0; };
     return long_of(times({past(view.own.x, low.x, high.x), past(view.own.y, low.y, high.y), past(view.own.z, low.z, high.z)}, view.size));
 }
+
+}  // namespace cutting
+
+namespace {
+
+using namespace cutting;
+
+struct PlateCuts {
+    std::vector<std::vector<double>> at;    // each side's places, 0 to 1
+    std::vector<double>              up;    // the walls', 0 to 1 of the thickness
+    std::vector<Vec2d>               more;  // the faces' own places near the eye
+    Vec3d                            middle;
+    bool                             even = true;
+    friend bool operator==(const PlateCuts& one, const PlateCuts& other) noexcept {
+        return one.even == other.even && one.middle == other.middle && one.up == other.up && one.at == other.at && one.more == other.more;
+    }
+};
 
 // Whether a stretch of a side's wall faces the eye somewhere.
 bool faces(const Rim& rim, double begin, double end, const View& view) {
@@ -344,14 +322,14 @@ void uncross(const Plate& plate, std::vector<std::vector<double>>& at) {
         const auto left = [&](std::size_t step) { return std::min(place(boundary.steps[step].from).x, place(boundary.steps[step].to).x); };
         const auto right = [&](std::size_t step) { return std::max(place(boundary.steps[step].from).x, place(boundary.steps[step].to).x); };
         std::ranges::sort(order, {}, left);
-        const auto turn_of = [](Vec2d a, Vec2d b, Vec2d c) { return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x); };
+        const auto turn_of = [](Vec2d begin, Vec2d end, Vec2d other_begin) { return (end.x - begin.x) * (other_begin.y - begin.y) - (end.y - begin.y) * (other_begin.x - begin.x); };
         std::set<std::size_t> crossed;
         for (std::size_t first = 0; first < order.size(); ++first)
             for (std::size_t next = first + 1; next < order.size() && left(order[next]) <= right(order[first]); ++next) {
                 const Boundary::Step &one = boundary.steps[order[first]], &other = boundary.steps[order[next]];
                 if (one.from == other.from || one.from == other.to || one.to == other.from || one.to == other.to) continue;
-                const Vec2d a = place(one.from), b = place(one.to), c = place(other.from), d = place(other.to);
-                if (turn_of(a, b, c) * turn_of(a, b, d) < 0 && turn_of(c, d, a) * turn_of(c, d, b) < 0) crossed.insert(order[first]), crossed.insert(order[next]);
+                const Vec2d begin = place(one.from), end = place(one.to), other_begin = place(other.from), other_end = place(other.to);
+                if (turn_of(begin, end, other_begin) * turn_of(begin, end, other_end) < 0 && turn_of(other_begin, other_end, begin) * turn_of(other_begin, other_end, end) < 0) crossed.insert(order[first]), crossed.insert(order[next]);
             }
         if (crossed.empty()) return;
         std::set<std::size_t> changed;
@@ -395,8 +373,8 @@ ClusteredMesh build(const Plate& plate, const PlateCuts& cuts) {
         if (run) runs.push_back(run), parts.push_back(run_part), run = 0;
     };
     const auto triangle = [&](std::uint32_t one, std::uint32_t two, std::uint32_t three, std::uint32_t part) {
-        const Vec3 a = mesh.positions[one], b = mesh.positions[two], c = mesh.positions[three];
-        if (a == b || b == c || c == a) return;  // no room in it, and its rims cancel
+        const Vec3 at_one = mesh.positions[one], at_two = mesh.positions[two], at_three = mesh.positions[three];
+        if (at_one == at_two || at_two == at_three || at_three == at_one) return;  // no room in it, and its sides cancel
         if (part != run_part || run == most_cluster_triangles) close_run(), run_part = part;
         for (const std::uint32_t index : {one, two, three}) mesh.indices.push_back(index);
         ++run;
@@ -408,9 +386,9 @@ ClusteredMesh build(const Plate& plate, const PlateCuts& cuts) {
         if (inside[which]) order.push_back(which);
     const std::size_t bands = 1 + static_cast<std::size_t>(std::sqrt(static_cast<double>(order.size()) / most_cluster_triangles));
     std::ranges::sort(order, {}, [&](std::size_t which) {
-        const auto& t = found[which].corner;
-        const Vec2d a = places[static_cast<std::size_t>(t[0])], b = places[static_cast<std::size_t>(t[1])], c = places[static_cast<std::size_t>(t[2])];
-        const double x = (a.x + b.x + c.x) / 3, y = (a.y + b.y + c.y) / 3;
+        const auto& corners = found[which].corner;
+        const Vec2d first = places[static_cast<std::size_t>(corners[0])], second = places[static_cast<std::size_t>(corners[1])], third = places[static_cast<std::size_t>(corners[2])];
+        const double x = (first.x + second.x + third.x) / 3, y = (first.y + second.y + third.y) / 3;
         const auto band = static_cast<std::size_t>(std::clamp((y - plate.low.y) / tall * static_cast<double>(bands), 0.0, static_cast<double>(bands - 1)));
         return std::pair{band, band % 2 ? -x : x};
     });
@@ -425,10 +403,10 @@ ClusteredMesh build(const Plate& plate, const PlateCuts& cuts) {
             return known;
         };
         for (const std::size_t which : order) {
-            const auto& t = found[which].corner;
-            const std::uint32_t a = at_face(t[0]), b = at_face(t[1]), c = at_face(t[2]);
-            if (top) triangle(a, b, c, 1);
-            else triangle(a, c, b, 0);
+            const auto& corners = found[which].corner;
+            const std::uint32_t first = at_face(corners[0]), second = at_face(corners[1]), third = at_face(corners[2]);
+            if (top) triangle(first, second, third, 1);
+            else triangle(first, third, second, 0);
         }
         close_run();
     }
@@ -445,39 +423,39 @@ ClusteredMesh build(const Plate& plate, const PlateCuts& cuts) {
             for (std::size_t side = 0; side < 3; ++side) {
                 const std::int32_t across = found[which].across[side];
                 if (across >= 0 && inside[static_cast<std::size_t>(across)]) continue;
-                const std::int32_t a = found[which].corner[(side + 1) % 3], b = found[which].corner[(side + 2) % 3];
-                const auto step = from_step.find({std::min(a, b), std::max(a, b)});
-                if (step != from_step.end()) walls.push_back({step->second, a, b, 0});
+                const std::int32_t tail = found[which].corner[(side + 1) % 3], head = found[which].corner[(side + 2) % 3];
+                const auto step = from_step.find({std::min(tail, head), std::max(tail, head)});
+                if (step != from_step.end()) walls.push_back({step->second, tail, head, 0});
             }
         }
         std::ranges::sort(walls, {}, [&](const Wall& wall) { return std::pair{boundary.steps[wall.step].rim, boundary.steps[wall.step].begin}; });
         for (const Wall& wall : walls) {
             const Boundary::Step& step = boundary.steps[wall.step];
             const Rim& rim = plate.rims[step.rim];
-            const Vec2d a = places[static_cast<std::size_t>(wall.from)], b = places[static_cast<std::size_t>(wall.to)], way = b - a;
+            const Vec2d tail = places[static_cast<std::size_t>(wall.from)], head = places[static_cast<std::size_t>(wall.to)], way = head - tail;
             const double long_ = std::sqrt(way.x * way.x + way.y * way.y);
             const Vec2d out{way.y / long_, -way.x / long_};  // to the right of the way, where matter is not
             // At each end the edge's own way out, turned to the same side as the step's.
             const auto normal = [&](Vec2d place) {
-                Vec2d n = out;
+                Vec2d outward = out;
                 if (rim.edge.kind == Edge::Kind::arc) {
-                    n = (place - rim.edge.first) * (1 / rim.radius);
+                    outward = (place - rim.edge.first) * (1 / rim.radius);
                 } else if (rim.edge.kind != Edge::Kind::line) {
-                    const Vec2d tangent = direction_at(rim.from, rim.edge, place == a ? step.begin : step.end);
+                    const Vec2d tangent = direction_at(rim.from, rim.edge, place == tail ? step.begin : step.end);
                     const double size = std::sqrt(tangent.x * tangent.x + tangent.y * tangent.y);
-                    if (size > 0) n = {tangent.y / size, -tangent.x / size};
+                    if (size > 0) outward = {tangent.y / size, -tangent.x / size};
                 }
-                if (n.x * out.x + n.y * out.y < 0) n = n * -1.0;
-                return Vec3{static_cast<float>(n.x), static_cast<float>(n.y), 0};
+                if (outward.x * out.x + outward.y * out.y < 0) outward = outward * -1.0;
+                return Vec3{static_cast<float>(outward.x), static_cast<float>(outward.y), 0};
             };
-            const Vec3 one = normal(a), other = normal(b);
+            const Vec3 one = normal(tail), other = normal(head);
             const Vec4 tangent{static_cast<float>(way.x / long_), static_cast<float>(way.y / long_), 0, 1};
             const float u0 = static_cast<float>(step.begin), u1 = static_cast<float>(step.end);
             for (std::size_t level = 0; level + 1 < cuts.up.size(); ++level) {
                 const double low = cuts.up[level] * thickness, high = cuts.up[level + 1] * thickness;
                 const float v0 = static_cast<float>(1 - cuts.up[level]), v1 = static_cast<float>(1 - cuts.up[level + 1]);
-                const std::uint32_t first = corner(a, low, one, tangent, {u0, v0}), second = corner(b, low, other, tangent, {u1, v0}),
-                                    third = corner(b, high, other, tangent, {u1, v1}), fourth = corner(a, high, one, tangent, {u0, v1});
+                const std::uint32_t first = corner(tail, low, one, tangent, {u0, v0}), second = corner(head, low, other, tangent, {u1, v0}),
+                                    third = corner(head, high, other, tangent, {u1, v1}), fourth = corner(tail, high, one, tangent, {u0, v1});
                 triangle(first, second, third, rim.part);
                 triangle(first, third, fourth, rim.part);
             }
@@ -531,10 +509,10 @@ private:
 
 }  // namespace
 
-std::shared_ptr<const Shape> shape_of(const Region& region, double thickness) { return std::make_shared<PlateShape>(plate_of(region, thickness)); }
+std::shared_ptr<const Shape> shape_of(const Region& region, double thickness) { return std::make_shared<PlateShape>(cutting::plate_of(region, thickness)); }
 
 ClusteredMesh mesh_of(const Region& region, double thickness, double within) {
-    const Plate plate = plate_of(region, thickness);
+    const cutting::Plate plate = cutting::plate_of(region, thickness);
     PlateCuts cuts;
     cuts.up = {0, 1};
     const double near = std::max(within, 1e-12 * std::max(plate.high.x - plate.low.x, plate.high.y - plate.low.y));

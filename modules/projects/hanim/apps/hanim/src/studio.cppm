@@ -251,6 +251,8 @@ public:
 private:
     // Where a request's `file` is: given a directory, one of its documents by name; otherwise as written.
     [[nodiscard]] std::expected<std::filesystem::path, std::string> file_of(std::string_view file) const;
+    // The directory designed (empty: none, a request's files are paths as written).
+    [[nodiscard]] const std::filesystem::path& directory() const noexcept;
     // `document.set`, `insert`, `remove`, `move`.
     // `document.character`: a character at a moment; `document.key`: a joint of it keyed there, one change.
     void character(const meng::agent::Request& request, meng::agent::Answer& answer);

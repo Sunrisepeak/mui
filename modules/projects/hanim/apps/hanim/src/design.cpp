@@ -443,6 +443,8 @@ std::expected<std::unique_ptr<agent::Design>, std::string> Documents::version(co
     return std::unique_ptr<agent::Design>(std::move(out));
 }
 
+const std::filesystem::path& Documents::directory() const noexcept { return held_->directory; }
+
 std::expected<std::filesystem::path, std::string> Documents::file_of(std::string_view file) const {
     if (file.empty()) return std::unexpected(std::string("no `file` given"));
     if (held_->directory.empty()) return mcpplibs::os::fs::from_utf8(file);

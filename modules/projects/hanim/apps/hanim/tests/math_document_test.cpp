@@ -134,11 +134,14 @@ static UTest cases{"studio.math", [] {
             expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));
             auto opened = studio::Studio::open(*document);
             expect(fatal(opened.has_value())) << (opened ? "" : hanim::document::to_text(opened.error()));
-            // After the morph, moved: the pixels of the target set there.
-            auto target = studio::Studio::open(*of(R"({"do": "sequence", "items": [{"do": "move_to", "object": "g", "to": [100, 80], "duration": 0}, {"do": "wait", "duration": 1}]})"));
+            // After the morph, moved: the pixels of the target alone, standing there.
+            const auto alone = hanim::document::read(std::format(R"({{"version": 1, "size": [360, 120], "objects": [
+                {{"id": "g", "shape": {{"formula": {{"latex": "{}"}}}}, "fill": "#ffffff", "at": [100, 80]}}], "program": {{"do": "wait", "duration": 1}}}})", into), studio::extensions());
+            expect(fatal(alone.has_value())) << (alone ? "" : hanim::document::to_text(alone.error()));
+            auto target = studio::Studio::open(*alone);
             expect(fatal(target.has_value())) << (target ? "" : hanim::document::to_text(target.error()));
             mrender::raster::Surface moved(360, 120), set(360, 120);
-            expect(fatal(opened->render(seconds(1.5), moved).has_value() && target->render(seconds(0.5), set).has_value()));
+            expect(fatal(opened->render(hanim::seconds(1.5), moved).has_value() && target->render(hanim::seconds(0.5), set).has_value()));
             int worst = 0;
             const auto one = std::as_bytes(moved.pixels()), other = std::as_bytes(set.pixels());
             for (std::size_t at = 0; at < one.size(); ++at) worst = std::max(worst, std::abs(std::to_integer<int>(one[at]) - std::to_integer<int>(other[at])));

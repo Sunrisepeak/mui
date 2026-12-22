@@ -191,6 +191,33 @@ UTest cases{"hanim.studio", [] {
         expect(count >= 20) << std::format("{} examples", count);
     };
 
+    "the film: read with its figure beside it, and every moment sought backwards is the moment played"_test = [] {
+        const auto dir = std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path() / "films";
+        auto document = hanim::document::read(mcpplibs::os::fs::read(dir / "one-dot.animation.xdef.json").value_or(""), studio::extensions());
+        expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));
+        document->directory = dir;
+        document->look.shutter.reset();
+        auto opened = studio::Studio::open(*document);
+        expect(fatal(opened.has_value())) << (opened ? "" : hanim::document::to_text(opened.error()));
+        const double length = opened->duration().count();
+        expect(length > 28 && length < 30) << length;
+        std::map<double, std::string> played;
+        for (double at = 0; at <= length; at += length / 40) {
+            const auto list = opened->display(hanim::seconds(at));
+            expect(fatal(list.has_value())) << at;
+            played.emplace(at, mrender::svg::write(**list, {}, {.view = {0, 0, 1280, 720}}).transform([](const auto& picture) { return picture.text; }).value_or("no picture"));
+        }
+        std::set<std::string_view> different;
+        for (const auto& [at, picture] : std::views::reverse(played)) {
+            const auto list = opened->display(hanim::seconds(at));
+            const auto again = list ? mrender::svg::write(**list, {}, {.view = {0, 0, 1280, 720}}).transform([](const auto& one) { return one.text; }).value_or("") : std::string();
+            expect(again == picture) << at;
+            different.insert(picture);
+        }
+        // (The plane's alone: while the sea and the figure have the stage, what moves is in the world, which world_test draws.)
+        expect(different.size() * 2 > played.size()) << different.size() << " of " << played.size() << " moments differ";
+    };
+
     "every problem, where it is"_test = [] {
         const auto broken = hanim::document::read(R"({"version": 1, "objects": [
             {"id": "a", "shape": {"circle": 10}, "fill": "#ff0000"},
@@ -304,7 +331,7 @@ UTest cases{"hanim.studio", [] {
             const auto example = data["example"].text();
             if (!example) continue;
             const auto document = hanim::document::read(*example, studio::extensions());
-            expect(fatal(document.has_value())) << name << ": " << hanim::document::to_text(document.error());
+            expect(fatal(document.has_value())) << name << ": " << (document ? "" : hanim::document::to_text(document.error()));
             const auto opened = studio::Studio::open(*document);
             expect(opened.has_value()) << name << ": " << (opened ? "" : hanim::document::to_text(opened.error()));
         }

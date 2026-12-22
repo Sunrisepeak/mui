@@ -455,11 +455,13 @@ void Pass::release() noexcept {
     device_ = nullptr;
 }
 
+void Pass::drop(const Loaded& mesh) noexcept {
+    for (const rhi::Buffer made : {mesh.corners, mesh.indices, mesh.before, mesh.moves ? mesh.moves->rest : rhi::Buffer{}, mesh.moves ? mesh.moves->targets : rhi::Buffer{},
+                                   mesh.moves ? mesh.moves->shares : rhi::Buffer{}, mesh.moves ? mesh.moves->pose : rhi::Buffer{}})
+        if (made) device_->destroy(made);
+}
 void Pass::drop_meshes() noexcept {
-    for (const Loaded& mesh : meshes_)
-        for (const rhi::Buffer made : {mesh.corners, mesh.indices, mesh.before, mesh.moves ? mesh.moves->rest : rhi::Buffer{}, mesh.moves ? mesh.moves->targets : rhi::Buffer{},
-                                       mesh.moves ? mesh.moves->shares : rhi::Buffer{}, mesh.moves ? mesh.moves->pose : rhi::Buffer{}})
-            if (made) device_->destroy(made);
+    for (const Loaded& mesh : meshes_) drop(mesh);
     meshes_.clear();
 }
 
@@ -700,53 +702,59 @@ rhi::Result<void> Pass::pose(rhi::CommandList& list, std::uint32_t which, std::s
     return {};
 }
 
+rhi::Result<void> Pass::put(rhi::CommandList& list, Loaded& into, const mlibs::geom::ClusteredMesh& given) {
+    const mlibs::geom::Mesh& mesh = given.mesh;
+    const std::uint32_t count = static_cast<std::uint32_t>(mesh.indices.size() / 3 * 3);
+    if (count == 0) return {};
+    std::vector<Corner> corners;
+    const bool shared = shares(mesh);
+    corners_of(mesh, shared, corners);
+    // Corners the device itself may move are written by a compute pass.
+    const bool moves = shared && device_->caps().compute && (!mesh.targets.empty() || !mesh.joints.empty());
+    const rhi::BufferUsage usage = moves ? rhi::BufferUsage::vertex | rhi::BufferUsage::compute_write : rhi::BufferUsage::vertex;
+    auto buffer = device_->create(rhi::BufferDesc{static_cast<std::uint32_t>(corners.size() * sizeof(Corner)), usage, "mrender.mesh.corners"});
+    if (!buffer) return std::unexpected(buffer.error());
+    // Which corner each of the triangles' is: in 16 bits where they reach (an even number of them, whole words).
+    const bool in_wide = corners.size() > 0x10000;
+    const auto vertex_at = [&](std::uint32_t index) { return shared ? mesh.indices[index] : index; };
+    std::vector<std::uint32_t> wide(in_wide ? count : 0);
+    std::vector<std::uint16_t> narrow(in_wide ? 0 : count + count % 2);
+    for (std::uint32_t index = 0; index < count; ++index)
+        if (in_wide) wide[index] = vertex_at(index);
+        else narrow[index] = static_cast<std::uint16_t>(vertex_at(index));
+    const std::uint32_t bytes = static_cast<std::uint32_t>(in_wide ? wide.size() * sizeof(std::uint32_t) : narrow.size() * sizeof(std::uint16_t));
+    auto indices = device_->create(rhi::BufferDesc{bytes, rhi::BufferUsage::index, "mrender.mesh.indices"});
+    if (!indices) {
+        device_->destroy(*buffer);
+        return std::unexpected(indices.error());
+    }
+    into = {.corners = *buffer, .indices = *indices, .wide = in_wide, .shared = shared, .vertices = static_cast<std::uint32_t>(mesh.positions.size()), .count = count,
+            .placed = {!mesh.uvs.empty(), !mesh.second_uvs.empty()}, .clusters = given.clusters};
+    list.upload(*buffer, 0, std::span<const Corner>(corners));
+    if (in_wide) list.upload(*indices, 0, std::span<const std::uint32_t>(wide));
+    else list.upload(*indices, 0, std::span<const std::uint16_t>(narrow));
+    return ready_to_move(list, into, given, corners);
+}
+
 rhi::Result<void> Pass::load(std::span<const mlibs::geom::ClusteredMesh* const> meshes) {
     static_cast<void>(device_->wait_idle());
     drop_meshes();
     meshes_.resize(meshes.size());
     rhi::CommandList list;
-    std::vector<Corner> corners;
-    std::vector<std::uint32_t> wide;
-    std::vector<std::uint16_t> narrow;
-    for (std::size_t which = 0; which < meshes.size(); ++which) {
-        if (!meshes[which]) continue;
-        const mlibs::geom::Mesh& mesh = meshes[which]->mesh;
-        const std::uint32_t count = static_cast<std::uint32_t>(mesh.indices.size() / 3 * 3);
-        if (count == 0) continue;
-        const bool shared = shares(mesh);
-        corners_of(mesh, shared, corners);
-        // Corners the device itself may move are written by a compute pass.
-        const bool moves = shared && device_->caps().compute && (!mesh.targets.empty() || !mesh.joints.empty());
-        const rhi::BufferUsage usage = moves ? rhi::BufferUsage::vertex | rhi::BufferUsage::compute_write : rhi::BufferUsage::vertex;
-        auto buffer = device_->create(rhi::BufferDesc{static_cast<std::uint32_t>(corners.size() * sizeof(Corner)), usage, "mrender.mesh.corners"});
-        if (!buffer) return std::unexpected(buffer.error());
-        // Which corner each of the triangles' is: in 16 bits where they reach (an even number of them, whole words).
-        const bool in_wide = corners.size() > 0x10000;
-        const auto vertex_at = [&](std::uint32_t index) { return shared ? mesh.indices[index] : index; };
-        if (in_wide) {
-            wide.resize(count);
-            for (std::uint32_t index = 0; index < count; ++index) wide[index] = vertex_at(index);
-        } else {
-            narrow.assign(count + count % 2, 0);
-            for (std::uint32_t index = 0; index < count; ++index) narrow[index] = static_cast<std::uint16_t>(vertex_at(index));
-        }
-        const std::uint32_t bytes = static_cast<std::uint32_t>(in_wide ? wide.size() * sizeof(std::uint32_t) : narrow.size() * sizeof(std::uint16_t));
-        auto indices = device_->create(rhi::BufferDesc{bytes, rhi::BufferUsage::index, "mrender.mesh.indices"});
-        if (!indices) {
-            device_->destroy(*buffer);
-            return std::unexpected(indices.error());
-        }
-        meshes_[which] = {.corners = *buffer, .indices = *indices, .wide = in_wide, .shared = shared, .vertices = static_cast<std::uint32_t>(mesh.positions.size()), .count = count,
-                          .placed = {!mesh.uvs.empty(), !mesh.second_uvs.empty()}, .clusters = meshes[which]->clusters};
-        list.upload(*buffer, 0, std::span<const Corner>(corners));
-        if (in_wide) list.upload(*indices, 0, std::span<const std::uint32_t>(wide));
-        else list.upload(*indices, 0, std::span<const std::uint16_t>(narrow));
-        if (auto ready = ready_to_move(list, meshes_[which], *meshes[which], corners); !ready) return ready;
-    }
+    for (std::size_t which = 0; which < meshes.size(); ++which)
+        if (meshes[which])
+            if (auto made = put(list, meshes_[which], *meshes[which]); !made) return made;
     if (list.empty()) return {};
     auto submitted = device_->submit(list);
     if (!submitted) return std::unexpected(submitted.error());
     return device_->wait(*submitted);
+}
+
+rhi::Result<void> Pass::load(rhi::CommandList& list, std::uint32_t which, const mlibs::geom::ClusteredMesh& mesh) {
+    if (which >= meshes_.size()) meshes_.resize(which + 1);
+    drop(meshes_[which]);  // what a frame on its way still draws, the device lets go of after it
+    meshes_[which] = {};
+    return put(list, meshes_[which], mesh);
 }
 
 rhi::Result<void> Pass::load_surroundings(const Surroundings* surroundings) {

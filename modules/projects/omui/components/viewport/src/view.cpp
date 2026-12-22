@@ -27,18 +27,18 @@ constexpr double pi = 3.14159265358979323846;
 [[nodiscard]] double degrees(double radians_) noexcept { return radians_ * 180.0 / pi; }
 [[nodiscard]] float distance_between(Point a, Point b) { return std::hypot(a.x - b.x, a.y - b.y); }
 
-// The four unit meshes every scene may name, made once: their sizes are 1 across (a sphere's diameter, a cylinder's
-// height and diameter, a plane's side).
+// The four unit forms every scene may name: 1 across (a sphere's diameter, a cylinder's height and diameter, a plane's
+// side). What is drawn of them is made for the view (`fit`); here they are with the fewest patches, for one no view has yet.
 struct Library {
     std::vector<mlibs::geom::ClusteredMesh> made;
     std::vector<geom::Box3>                 bounds;
     Library() {
-        made.push_back(*geom::clustered(geom::box({1, 1, 1})));
-        made.push_back(*geom::clustered(geom::sphere(0.5f, 16, 32), 32));
-        made.push_back(*geom::clustered(geom::cylinder(0.5f, 1, 32), 32));
-        made.push_back(*geom::clustered(geom::sheet(1, 1, 1, 1)));
-        for (const auto& one : made) bounds.push_back(geom::bounds(one.mesh));
+        for (const geom::Form form : forms) {
+            made.push_back(geom::mesh_of({.form = form}, geom::patches_for({.form = form}, {.eye = {0, 0, 1e3}, .pixels = 1})));
+            bounds.push_back(form == geom::Form::sheet ? geom::Box3{{-0.5f, 0, -0.5f}, {0.5f, 0, 0.5f}} : geom::Box3{{-0.5f, -0.5f, -0.5f}, {0.5f, 0.5f, 0.5f}});
+        }
     }
+    static constexpr std::array forms{geom::Form::box, geom::Form::sphere, geom::Form::cylinder, geom::Form::sheet};  // by `Builtin`'s numbers
 };
 const Library& library() {
     static const Library once;
@@ -55,6 +55,12 @@ const Library& library() {
 
 // How near the eye may be to what it looks at, and how far: from a hundredth of a thousandth of a unit to ten million.
 constexpr double nearest_away = 1e-5, farthest_away = 1e7;
+
+// Where the eye is from the place it looks at.
+[[nodiscard]] math::Vec3d eye_place(double yaw_degrees, double pitch_degrees, double distance) noexcept {
+    const double yaw = radians(yaw_degrees), pitch = radians(std::clamp(pitch_degrees, -89.0, 89.0)), away = std::clamp(distance, nearest_away, farthest_away);
+    return {math::det::cos(pitch) * math::det::sin(yaw) * away, math::det::sin(pitch) * away, math::det::cos(pitch) * math::det::cos(yaw) * away};
+}
 
 [[nodiscard]] math::Vec3 unit_axis(std::size_t index) noexcept { return {index == 0 ? 1.0f : 0.0f, index == 1 ? 1.0f : 0.0f, index == 2 ? 1.0f : 0.0f}; }
 
@@ -129,11 +135,9 @@ Size SceneViewport::measure(MeasureContext&, std::optional<float> width, std::op
 // ── The camera ──
 
 mrender::scene::View SceneViewport::camera_view(Size size) const {
-    const double yaw = radians(props.yaw), pitch = radians(std::clamp(props.pitch, -89.0, 89.0));
     const double away = std::clamp(props.distance, nearest_away, farthest_away);
     const math::Vec3 at{};  // the picture's middle is the place looked at
-    const math::Vec3 eye{static_cast<float>(math::det::cos(pitch) * math::det::sin(yaw) * away), static_cast<float>(math::det::sin(pitch) * away),
-                                           static_cast<float>(math::det::cos(pitch) * math::det::cos(yaw) * away)};
+    const math::Vec3 eye = math::narrowed(eye_place(props.yaw, props.pitch, props.distance));
     const float aspect = size.height > 0 ? size.width / size.height : 1.0f;
     // What is nearer the eye than a thousandth of the way is not drawn; nothing is too far. The depth is 1 there and 0
     // without end: a float's figures are where a perspective wants them, at every distance alike.
@@ -223,6 +227,70 @@ mrender::mesh::Options SceneViewport::options_of_frame() const {
     return options;
 }
 
+// Each form's mesh for this view: near enough to the form that a tenth of a pixel would not show it, and only where the
+// view has it (`geom::patches_for`). Forms alike and whole share one; one that is large in the picture has its own, its
+// corners given from a middle near what is seen. A function of the scene and the view alone: what was drawn before is kept
+// where it is what would be made again.
+void SceneViewport::fit(const mrender::scene::View& view, int height) const {
+    const auto& unit = library();
+    const std::size_t given = unit.made.size() + (source_ ? source_->assets.meshes.size() : 0);
+    meshes_.resize(given), stamps_.resize(given);
+    for (std::size_t index = 0; index < given; ++index) stamps_[index] = index + 1;  // these never change while the source stays
+    const geom::Frustum seen = geom::Frustum::of(view.projection * view.view);
+    const math::Vec3d eye = eye_place(props.yaw, props.pitch, props.distance);
+    const double half = radians(std::clamp(props.fov, 5.0, 150.0)) * 0.5, pixels = height * 0.5 * math::det::cos(half) / math::det::sin(half);
+    std::map<std::pair<int, std::array<std::uint32_t, 2>>, std::uint32_t> places;  // of the shared ones in `meshes_`
+    const auto add = [&](const Fitted& one) {
+        meshes_.push_back(&one.mesh), stamps_.push_back(one.stamp);
+        return static_cast<std::uint32_t>(meshes_.size() - 1);
+    };
+    const viewport::Scene& shown = drag_.kind == Drag::Kind::handle ? preview_ : model_;
+    std::erase_if(own_, [&](const auto& one) { return shown.find(one.first) == nullptr; });
+    for (const Object& object : shown.objects) {
+        const auto* standing = object.builtin && !object.hidden ? world_.find(viewport::instance_number(object.id)) : nullptr;
+        if (!standing) continue;
+        const math::Vec3d middle = object.position - target();
+        const geom::Formed formed{Library::forms[static_cast<std::size_t>(*object.builtin)], math::widened(object.scale), object.rotation};
+        geom::Asked asked{.eye = eye - middle, .pixels = pixels, .bounds = {}, .nearest = std::clamp(props.distance, nearest_away, farthest_away) * 1e-3};
+        for (std::uint32_t side = 0; side < seen.count; ++side) {
+            const geom::Plane& plane = seen.planes[side];
+            const math::Vec3d inward = math::widened(plane.normal);
+            asked.bounds.push_back({inward, static_cast<double>(plane.distance) + inward.x * middle.x + inward.y * middle.y + inward.z * middle.z});
+        }
+        const geom::Patches patches = geom::patches_for(formed, asked);
+        mrender::scene::Instance instance = *standing;
+        if (patches.whole || patches.seen.empty()) {
+            instance.bounds = unit.bounds[static_cast<std::size_t>(*object.builtin)];
+            instance.world = viewport::matrix_of(object, target());
+            instance.mesh = static_cast<std::uint32_t>(*object.builtin);
+            if (patches.whole) {
+                const std::pair key{static_cast<int>(*object.builtin), std::array{patches.seen.front().across, patches.seen.front().along}};
+                auto [kept, fresh] = shared_.try_emplace(key);
+                if (fresh) kept->second = {.patches = patches, .mesh = geom::mesh_of({.form = formed.form}, patches), .stamp = ++stamp_};
+                const auto [place, first] = places.try_emplace(key, 0);
+                if (first) place->second = add(kept->second);
+                instance.mesh = place->second;
+            }
+        } else {
+            Fitted& kept = own_[object.id];
+            if (!(kept.formed == formed) || !(kept.patches == patches)) {
+                kept = {.formed = formed, .patches = patches, .mesh = geom::mesh_of(formed, patches), .stamp = ++stamp_};
+                kept.bounds = geom::bounds(kept.mesh.mesh);
+            }
+            instance.bounds = kept.bounds;
+            instance.world = math::translation(math::narrowed(middle + patches.middle));
+            instance.mesh = add(kept);
+        }
+        static_cast<void>(world_.set(instance));
+        static_cast<void>(world_.move(instance.id, instance.world));
+    }
+}
+
+std::pair<math::Mat4, geom::Box3> SceneViewport::box_of(const Object& object) const {
+    const geom::Box3 box = object.builtin ? library().bounds[static_cast<std::size_t>(*object.builtin)] : object.mesh < source_bounds_.size() ? source_bounds_[object.mesh] : geom::Box3{};
+    return {viewport::matrix_of(object, target()), box};
+}
+
 void SceneViewport::ensure_picture(mlibs::rhi::Device* device) const {
     const int width = std::clamp(static_cast<int>(std::lround(drawn_.width * scale_)), 1, 4096);
     const int height = std::clamp(static_cast<int>(std::lround(drawn_.height * scale_)), 1, 4096);
@@ -230,6 +298,7 @@ void SceneViewport::ensure_picture(mlibs::rhi::Device* device) const {
     const bool by_device = wants_device(device);
     if (drawn_revision_ == revision_ && same_size && (by_device ? drawn_on_device() : (!pixels_.empty() && !drawn_on_device()))) return;
     rendered_ = {static_cast<float>(width), static_cast<float>(height)};
+    fit(camera_view({static_cast<float>(width), static_cast<float>(height)}), height);
     if (mask_.size() != static_cast<std::size_t>(width) * static_cast<std::size_t>(height)) mask_.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 0);
     if (by_device && draw_on_device(*device, width, height)) {
         drawn_revision_ = revision_;
@@ -388,12 +457,12 @@ void SceneViewport::paint(PaintContext& ctx) const {
             // Only where the object can be: its box's corners on the picture, a margin about them (all of them in
             // front of the eye; else the whole picture). What the silhouette costs is the object's size.
             ov::Window window{0, 0, wide, high};
-            if (const mrender::scene::Instance* instance = world_.find(number)) {
+            const auto [stands, box] = box_of(*object);
+            {
                 float low_x = 1e9f, low_y = 1e9f, high_x = -1e9f, high_y = -1e9f;
-                bool ahead = !instance->bounds.empty();
+                bool ahead = !box.empty();
                 for (std::size_t corner = 0; corner < 8 && ahead; ++corner) {
-                    const auto at = ov::project(view, px, math::point(instance->world, {(corner & 1) ? instance->bounds.high.x : instance->bounds.low.x, (corner & 2) ? instance->bounds.high.y : instance->bounds.low.y,
-                                                                                        (corner & 4) ? instance->bounds.high.z : instance->bounds.low.z}));
+                    const auto at = ov::project(view, px, math::point(stands, {(corner & 1) ? box.high.x : box.low.x, (corner & 2) ? box.high.y : box.low.y, (corner & 4) ? box.high.z : box.low.z}));
                     ahead = at.ahead;
                     low_x = std::min(low_x, at.at.x), low_y = std::min(low_y, at.at.y), high_x = std::max(high_x, at.at.x), high_y = std::max(high_y, at.at.y);
                 }
@@ -415,8 +484,7 @@ void SceneViewport::paint(PaintContext& ctx) const {
             marks(1);
             ov::outline_mask(out, wide, high, mask_, accent, 2 * scale_, ov::outline_node(number), window);
             marks(0);
-            if (const mrender::scene::Instance* instance = world_.find(number))
-                ov::outline_box(out, view, px, instance->world, instance->bounds, {.colour = accent.with_alpha(0.7f), .width = scale_, .behind = 0.25f}, depth);
+            if (!box.empty()) ov::outline_box(out, view, px, stands, box, {.colour = accent.with_alpha(0.7f), .width = scale_, .behind = 0.25f}, depth);
         });
         if (props.handles && !props.disabled) {
             ctx.part({.role = "handle", .id = props.selected, .reference = object->id, .allocation = whole}, [&] {

@@ -114,6 +114,9 @@ public:
     // normals and takes its faces'), uploaded and waited for. A mesh of no triangles has no buffer and is not drawn. Called again it replaces
     // what was loaded.
     [[nodiscard]] mlibs::rhi::Result<void> load(std::span<const mlibs::geom::ClusteredMesh* const> meshes);
+    // One of them put in another's place, or after the last, recorded on `list` before the frame's passes: a mesh made
+    // for the view it is seen by. The others stay, and nothing is waited for.
+    [[nodiscard]] mlibs::rhi::Result<void> load(mlibs::rhi::CommandList& list, std::uint32_t which, const mlibs::geom::ClusteredMesh& mesh);
     // A loaded mesh's corners written over with `mesh`'s — the same triangles moved: a skinned mesh bent for this
     // frame by mrender.mesh's `bend`, a mesh morphed by its `morph`, or one morphed and then bent — recorded on
     // `list` (before the frame's passes on it, so every pass of the frame, its shadows' too, draws the moved one),
@@ -323,6 +326,9 @@ private:
     bool keep_solids(mlibs::rhi::CommandList& list, const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, std::uint32_t width, std::uint32_t height, mlibs::math::Vec2 jitter);
     // A draw's base picture where its material cuts the surface out by it: none for a material that is whole.
     [[nodiscard]] const Sheet* cover_of(const Material& material, std::uint32_t mesh) const noexcept;
+    // The buffers of a mesh's corners made, and what they hold recorded on `list`.
+    mlibs::rhi::Result<void> put(mlibs::rhi::CommandList& list, Loaded& into, const mlibs::geom::ClusteredMesh& mesh);
+    void drop(const Loaded& mesh) noexcept;
     // The targets the pass looks at four places of a pixel on, as large as the colour it is given: made again when that
     // is another size. False where the device could not make them.
     bool looks(std::uint32_t width, std::uint32_t height);

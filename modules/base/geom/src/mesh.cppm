@@ -81,6 +81,10 @@ struct Cluster {
     float error = 0;
     float parent_error = std::numeric_limits<float>::infinity();
     std::uint32_t level = 0;
+    // Which part of what the mesh was made from its triangles are of (a face of a solid, an end of a post): a number the
+    // maker gives and alone knows the meaning of. What is under a pointer is told by it, not by a triangle that another
+    // view would not have. A cluster is of one part.
+    std::uint32_t part = 0;
 };
 struct ClusteredMesh {
     static constexpr std::uint32_t version = 1;
@@ -96,6 +100,11 @@ struct ClusteredMesh {
     return mlibs::math::dot(to, cluster.cone_axis) >= (cluster.cone_cutoff + cluster.bounds.radius / distance) * distance;
 }
 inline constexpr std::uint32_t most_cluster_triangles = 124;
+// The part a triangle of the mesh is of (its cluster's).
+[[nodiscard]] inline std::uint32_t part_of(const ClusteredMesh& mesh, std::uint32_t triangle) noexcept {
+    const auto after = std::ranges::upper_bound(mesh.clusters, triangle * 3, {}, &Cluster::first_index);
+    return after == mesh.clusters.begin() ? 0 : std::prev(after)->part;
+}
 // The mesh in clusters of at most `triangles` triangles each, in the order its triangles are in. Refused where
 // `check` refuses it, or `triangles` is 0.
 [[nodiscard]] std::expected<ClusteredMesh, std::string> clustered(Mesh mesh, std::uint32_t triangles = most_cluster_triangles);

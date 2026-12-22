@@ -1,19 +1,28 @@
-// mlibs.geom.api:form — a shape kept as what it is, and the mesh one view of it needs (the closing plan's §15, D-415).
+// mlibs.geom.api:form — a shape as whoever has it keeps it, the mesh one view of it needs, and the forms that come with
+// the library.
 //
-//     const geom::Formed ball{.form = geom::Form::sphere, .size = {2, 2, 2}};
-//     const geom::Pieces seen = geom::pieces_for(ball, {.eye = eye, .pixels = 900, .bounds = bounds, .nearest = 0.01});
-//     const auto mesh = geom::mesh_of(ball, seen);         // its corners from `seen.middle`
+//     const std::shared_ptr<const geom::Shape> ball = geom::shape_of(geom::Form::sphere);
+//     drawn = ball->drawn_for({.eye = eye, .pixels = 900, .bounds = bounds, .nearest = 0.01}, drawn);   // for this view
+//     draw(drawn->mesh, drawn->middle);
 //
-// A ball cut into a fixed number of flat pieces is a polygon as soon as it is looked at closely. Here the shape stays a
-// function of two numbers a face, and its mesh is made for a view: as many pieces as leave the mesh no further from the
-// shape than a tenth of a pixel, and only where the view has it — so that however near the eye is, the pieces are a few
-// hundred a side and no more. How many follows from the shape's own bend and the distance; nothing is tried and measured.
+// `Shape` is what a view and a kernel of solids agree on, and all they do: the one asks for a mesh near enough to the
+// shape that a tenth of a pixel does not tell them apart, the other keeps the shape as it will — a function, a net of
+// control points with its trims, a tree of operations — and cuts it as it knows how. A renderer sees meshes; a pointer is
+// told the part of the shape that is there, by a number that is the shape's own and the same for every view.
 //
-// The pieces are a function of the shape and the view alone, whatever was seen before. They are cut at halves of halves,
-// so that two faces that meet share their corners, and one mesh does for all the views of a zoom until the next halving:
-// both are within the tenth of a pixel, and the step from one to the other is not seen. The corners are worked out in
-// doubles and given from a middle near what is seen: a shape kilometres across is held to a small part of a pixel where a
-// tenth of a millimetre of it fills the view.
+// The forms here are the first shapes: a box, a ball, a post, a sheet. A ball cut into a fixed number of flat pieces is a
+// polygon as soon as it is looked at closely. Here it stays a function of two numbers a face, and its mesh is made for a
+// view: cut finely where the view has it, coarsely where it has not. However near the eye is, that is some hundreds of
+// cuts a side and no more. How fine follows from the shape's own bend and the distance; nothing is tried and measured.
+// Flat faces need no cuts for their shape; near the eye they have them all the same, closer and closer to the place the
+// eye is nearest to, so that no corner far away decides where a place close by is drawn.
+//
+// A mesh is always the whole form, closed: what a view does not have is coarse, not absent. Two faces that meet are cut at
+// the same places. The cuts are a function of the form and the view alone, whatever was seen before, and are made at
+// halves of halves: one mesh does for the views of a zoom until the next halving, and both are within the tenth of a
+// pixel, so the step from one to the other is not seen. Corners are worked out in doubles and given from a middle where
+// the eye is nearest: a shape kilometres across is held to a small part of a pixel where a tenth of a millimetre of it
+// fills the view.
 export module mlibs.geom.api:form;
 
 import std;
@@ -25,43 +34,63 @@ export namespace mlibs::geom {
 
 using mlibs::math::Vec3d;
 
-// One across in each direction, about its middle; a sheet lies in x–z and faces +Y.
-enum class Form : std::uint8_t { box, sphere, cylinder, sheet };
-// A form as it stands, its middle the origin: so large along each of its own axes, then turned.
-struct Formed {
-    Form              form = Form::box;
-    Vec3d             size{1, 1, 1};
-    mlibs::math::Quat turn;
-};
 // A side of what a view holds: a place is within it where dot(inward, place) + offset ≥ 0.
-struct Side {
+struct Bounding {
     Vec3d  inward;
     double offset = 0;
 };
-// What a view asks of a form, from the form's middle.
+// What a view asks of a shape that stands with its own middle at the origin, `size` times as large along each of its axes,
+// then turned. The eye and the bounds are from there.
 struct Asked {
-    Vec3d             eye;
-    double            pixels = 1;    // how many of them a thing 1 across is, 1 away
-    std::vector<Side> bounds;        // none: all of the form is wanted
-    double            nearest = 1e-3;  // nearer to the eye than this nothing is drawn
-    double            apart = 0.1;   // how far, in pixels, the mesh may be from the form
+    Vec3d                 size{1, 1, 1};
+    mlibs::math::Quat     turn;
+    Vec3d                 eye;
+    double                pixels = 1;      // how many of them a thing 1 across is, 1 away
+    std::vector<Bounding> bounds;          // none: all of the shape is wanted
+    double                nearest = 1e-3;  // nearer to the eye than this nothing is drawn
+    double                apart = 0.1;     // how far, in pixels, the mesh may be from the shape
 };
-// One face's part that is seen: from … to of each of its two numbers (0 … 1 is all of it; round a form the first may run
-// past 1: once round again), and into how many it is cut each way.
-struct Piece {
-    std::uint8_t  face = 0;
-    double        u_from = 0, u_to = 1, v_from = 0, v_to = 1;
-    std::uint32_t across = 1, along = 1;
-    friend bool operator==(const Piece&, const Piece&) = default;
+// A shape's mesh for a view: a value, made once and never changed. Either it does for every shape of its kind however it
+// stands, and is placed as the shape is (`own` false: its corners in the shape's own axes, before size and turn), or it is
+// for this one as it stands (`own`: sized and turned already, its corners less `middle`).
+struct Drawn {
+    ClusteredMesh mesh;
+    Box3          bounds;                  // of its corners
+    Vec3d         middle;
+    bool          own = false;
+    virtual ~Drawn() = default;            // what a shape remembers of how it cut it goes with it
 };
-struct Pieces {
-    std::vector<Piece> seen;
-    Vec3d              middle;       // what the mesh's corners are given from
-    bool               whole = false;  // every face, all of it
-    friend bool operator==(const Pieces&, const Pieces&) = default;
+// A shape. It is a value too: changed, it is another. Asked once a view and never in a loop over pixels or triangles.
+class Shape {
+public:
+    virtual ~Shape() = default;
+    // Its box, before size and turn.
+    [[nodiscard]] virtual Box3 bounds() const = 0;
+    // The mesh of it a view needs. A function of the shape and what is asked: `before`, the one drawn last, is given back
+    // where it is what would be made again, and never otherwise.
+    [[nodiscard]] virtual std::shared_ptr<const Drawn> drawn_for(const Asked& asked, std::shared_ptr<const Drawn> before) const = 0;
+    // What a part's number (`Cluster::part`) is called, a word: "side", "top", "face-12". Empty: it has no name.
+    [[nodiscard]] virtual std::string part_name(std::uint32_t part) const { static_cast<void>(part); return {}; }
 };
-[[nodiscard]] Pieces pieces_for(const Formed& formed, const Asked& asked);
-// The mesh of those pieces: positions less `middle`, normals, tangents and picture places, in clusters.
-[[nodiscard]] ClusteredMesh mesh_of(const Formed& formed, const Pieces& pieces);
+// A mesh as a shape: the same for every view.
+[[nodiscard]] std::shared_ptr<const Shape> shape_of(std::shared_ptr<const ClusteredMesh> mesh);
+
+// One across in each direction, about its middle; a sheet lies in x–z and faces +Y.
+enum class Form : std::uint8_t { box, sphere, cylinder, sheet };
+[[nodiscard]] std::shared_ptr<const Shape> shape_of(Form form);
+
+// Where a form is cut, each list from 0 to 1. A box along its x, y and z; a sheet along its x and z (the first and the
+// third); round forms about their middle (the first), a sphere then from pole to pole (the second), a cylinder from its
+// top to its foot (the second) and its two ends from the middle out (the third).
+struct Cuts {
+    std::array<std::vector<double>, 3> at;
+    Vec3d middle;                      // what the mesh's corners are given from
+    bool  own = false;                 // large in the picture: the cuts are for this form as it stands, not for all of its kind
+    friend bool operator==(const Cuts& one, const Cuts& other) noexcept { return one.own == other.own && one.middle == other.middle && one.at == other.at; }
+};
+[[nodiscard]] Cuts cuts_for(Form form, const Asked& asked);
+// The form's mesh cut there, so large and so turned: positions less `middle`, normals, tangents and picture places, in
+// clusters, each of one of its faces (a box's +x −x +y −y +z −z; a cylinder's side, top and foot).
+[[nodiscard]] ClusteredMesh mesh_of(Form form, const Cuts& cuts, Vec3d size = {1, 1, 1}, mlibs::math::Quat turn = {});
 
 }  // namespace mlibs::geom

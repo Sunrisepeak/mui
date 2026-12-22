@@ -106,6 +106,9 @@ private:
     void changed_picture();   // the picture changes too
     void rebuild_world();
     void ensure_picture(mlibs::rhi::Device* device) const;
+    void fit(const mrender::scene::View& view, int height) const;  // each form's mesh for this view
+    // An object's own box, wherever the view ends: where it stands, and how large it is.
+    [[nodiscard]] std::pair<mlibs::math::Mat4, mlibs::geom::Box3> box_of(const viewport::Object& object) const;
     // The picture drawn on `device` (false: it could not be, and the reference draws it); `width` × `height` physical pixels.
     [[nodiscard]] bool draw_on_device(mlibs::rhi::Device& device, int width, int height) const;
     [[nodiscard]] bool wants_device(mlibs::rhi::Device* device) const;  // there is one, and what the frame asks of it is what it does
@@ -184,6 +187,19 @@ private:
     mutable mrender::scene::Scene      world_;
     mutable mrender::scene::Extracted  seen_;
     mutable std::vector<const mlibs::geom::ClusteredMesh*> meshes_;
+    // The forms' meshes as the view needs them: those a whole form alike in its patches shares, by the form and the
+    // patches; and the ones of a form of which the view has a part, by its object's id. A mesh made again has another stamp.
+    struct Fitted {
+        mlibs::geom::Formed        formed;
+        mlibs::geom::Patches        patches;
+        mlibs::geom::ClusteredMesh mesh;
+        mlibs::geom::Box3          bounds;
+        std::uint64_t              stamp = 0;
+    };
+    mutable std::map<std::pair<int, std::array<std::uint32_t, 2>>, Fitted> shared_;
+    mutable std::map<std::string, Fitted, std::less<>>                     own_;
+    mutable std::vector<std::uint64_t>                                     stamps_;  // of `meshes_`
+    mutable std::uint64_t                                                  stamp_ = 1ull << 32;
     mutable std::vector<mrender::mesh::Material>           materials_;
     mutable mrender::overlay::Gizmo        gizmo_;
     mutable mrender::overlay::Manipulator  manipulator_;

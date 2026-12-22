@@ -33,13 +33,13 @@ struct Looking {
         };
         const Vec3d a = ray(0, 0), b = ray(width, 0), c = ray(width, height), d = ray(0, height);
         side(b, a), side(c, b), side(d, c), side(a, d);
-        for (geom::Side& one : out.bounds)
+        for (geom::Bounding& one : out.bounds)
             if (dot(one.inward, forward) < 0) one.inward = one.inward * -1, one.offset = -one.offset;
         out.bounds.push_back({forward, -dot(forward, eye) - nearest});
         return out;
     }
 };
-Vec3d corner(const geom::ClusteredMesh& mesh, const geom::Pieces& pieces, std::uint32_t index) { return math::widened(mesh.mesh.positions[index]) + pieces.middle; }
+Vec3d corner(const geom::ClusteredMesh& mesh, const geom::Patches& patches, std::uint32_t index) { return math::widened(mesh.mesh.positions[index]) + patches.middle; }
 
 // Each directed edge of a closed surface is met once the other way.
 bool closed(const geom::ClusteredMesh& made) {
@@ -66,13 +66,13 @@ static UTest cases{"mlibs.geom form", [] {
             for (const double away : {3.0, 40.0, 4000.0})
                 for (const Vec3d size : {Vec3d{1, 1, 1}, Vec3d{2, 0.5, 1}, Vec3d{-1, 1, 1}}) {
                     const geom::Formed formed{form, size, math::Quat::about({0.6f, 0.8f, 0}, 0.7f)};
-                    const auto pieces = geom::pieces_for(formed, {.eye = {0, 0, away}, .pixels = 800});
-                    const auto mesh = geom::mesh_of(formed, pieces);
-                    expect(pieces.whole && closed(mesh)) << static_cast<int>(form) << " at " << away;
+                    const auto patches = geom::patches_for(formed, {.eye = {0, 0, away}, .pixels = 800});
+                    const auto mesh = geom::mesh_of(formed, patches);
+                    expect(patches.whole && closed(mesh)) << static_cast<int>(form) << " at " << away;
                     const double volume = geom::volume(mesh.mesh), whole = std::abs(size.x * size.y * size.z) * (form == Form::box ? 1 : form == Form::sphere ? std::numbers::pi / 6 : std::numbers::pi / 4);
                     expect(volume > 0 && volume <= whole * 1.00001 && volume > whole * (away > 100 ? 0.93 : 0.99)) << volume << " of " << whole;
                 }
-        const auto sheet = geom::mesh_of({Form::sheet}, geom::pieces_for({Form::sheet}, {.eye = {0, 3, 0}, .pixels = 800}));
+        const auto sheet = geom::mesh_of({Form::sheet}, geom::patches_for({Form::sheet}, {.eye = {0, 3, 0}, .pixels = 800}));
         expect(eq(sheet.mesh.triangles(), std::size_t{2}) && sheet.mesh.normals.front().y == 1);
     };
 
@@ -87,16 +87,16 @@ static UTest cases{"mlibs.geom form", [] {
             for (const double slant : {0.0, 0.9}) {
                 const Vec3d eye = under * (0.5 + height) + aside * (height * slant);
                 const Looking view(eye, under * 0.5);
-                const auto pieces = geom::pieces_for(ball, view.asked(height * 1e-3));
-                const auto mesh = geom::mesh_of(ball, pieces);
+                const auto patches = geom::patches_for(ball, view.asked(height * 1e-3));
+                const auto mesh = geom::mesh_of(ball, patches);
                 most = std::max(most, mesh.mesh.triangles());
-                expect(eq(pieces, geom::pieces_for(ball, view.asked(height * 1e-3)))) << "the view alone says it";
+                expect(eq(patches, geom::patches_for(ball, view.asked(height * 1e-3)))) << "the view alone says it";
                 // Every triangle: its corners on the ball, its middle and its edges' within a tenth of a pixel.
                 for (std::size_t first = 0; first < mesh.mesh.indices.size(); first += 3) {
-                    const Vec3d a = corner(mesh, pieces, mesh.mesh.indices[first]), b = corner(mesh, pieces, mesh.mesh.indices[first + 1]), c = corner(mesh, pieces, mesh.mesh.indices[first + 2]);
+                    const Vec3d a = corner(mesh, patches, mesh.mesh.indices[first]), b = corner(mesh, patches, mesh.mesh.indices[first + 1]), c = corner(mesh, patches, mesh.mesh.indices[first + 2]);
                     for (const Vec3d at : {(a + b + c) * (1.0 / 3), (a + b) * 0.5, (b + c) * 0.5, (c + a) * 0.5}) worst = std::max(worst, std::abs(length(at) - 0.5) * view.focal / std::max(length(at - eye), height * 1e-3));
                 }
-                // Every place of the ball a pixel's ray meets first is on a piece.
+                // Every place of the ball a pixel's ray meets first is on a patch.
                 std::size_t met = 0, missed = 0;
                 for (int row = 0; row <= 20; ++row)
                     for (int column = 0; column <= 30; ++column) {
@@ -107,9 +107,9 @@ static UTest cases{"mlibs.geom form", [] {
                         ++met;
                         double u = std::atan2(-at.z, at.x) / (2 * std::numbers::pi);
                         const double v = std::acos(std::clamp(at.y * 2, -1.0, 1.0)) / std::numbers::pi;
-                        const geom::Piece& part = pieces.seen.front();
+                        const geom::Patch& part = patches.seen.front();
                         while (u < part.u_from) u += 1;
-                        missed += pieces.seen.empty() || u > part.u_to || v < part.v_from || v > part.v_to;
+                        missed += patches.seen.empty() || u > part.u_to || v < part.v_from || v > part.v_to;
                     }
                 expect(met > 0 && missed == 0) << missed << " of " << met << " at " << height;
             }
@@ -123,12 +123,12 @@ static UTest cases{"mlibs.geom form", [] {
         const geom::Formed wall{Form::box, {1e4, 3, 0.2}, {}};
         const Vec3d corner_at{5e3, 1.5, 0.1};
         const Looking view(corner_at + Vec3d{4e-5, 5e-5, 1.2e-4}, corner_at);
-        const auto pieces = geom::pieces_for(wall, view.asked(1e-7));
-        const auto mesh = geom::mesh_of(wall, pieces);
-        expect(!pieces.whole && pieces.seen.size() >= 2u);
+        const auto patches = geom::patches_for(wall, view.asked(1e-7));
+        const auto mesh = geom::mesh_of(wall, patches);
+        expect(!patches.whole && patches.seen.size() >= 2u);
         double farthest = 0, off = 1;
         for (const math::Vec3& at : mesh.mesh.positions) {
-            const Vec3d place = math::widened(at) + pieces.middle;
+            const Vec3d place = math::widened(at) + patches.middle;
             farthest = std::max(farthest, length(place - corner_at));
             off = std::min(off, length(place - corner_at));
         }
@@ -136,15 +136,15 @@ static UTest cases{"mlibs.geom form", [] {
         expect(lt(off, 1e-9)) << "the wall's own corner is a corner: " << off;
     };
 
-    "a zoom changes the pieces at halvings alone, and faces that meet share their corners"_test = [] {
+    "a zoom changes the patches at halvings alone, and faces that meet share their corners"_test = [] {
         const geom::Formed post{Form::cylinder, {1, 2, 1}, {}};
         std::size_t changes = 0, looks = 0;
-        geom::Pieces before;
+        geom::Patches before;
         for (double away = 40; away > 2; away *= 0.99, ++looks) {
-            const auto pieces = geom::pieces_for(post, {.eye = {0, 1, away}, .pixels = 800});
-            changes += looks > 0 && !(pieces == before);
-            before = pieces;
-            expect(closed(geom::mesh_of(post, pieces))) << away;
+            const auto patches = geom::patches_for(post, {.eye = {0, 1, away}, .pixels = 800});
+            changes += looks > 0 && !(patches == before);
+            before = patches;
+            expect(closed(geom::mesh_of(post, patches))) << away;
         }
         expect(looks > 250u && changes <= 4u) << changes << " of " << looks;
     };

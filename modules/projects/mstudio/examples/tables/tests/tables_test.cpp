@@ -4,6 +4,7 @@ import std;
 import mcpplibs.mtest;
 import mcpplibs.os;
 import meng.agent;
+import meng.agent.cts;
 import mlibs.cts;
 import mstudio;
 import mstudio.example.tables;
@@ -44,9 +45,22 @@ std::filesystem::path plugin_at(const std::filesystem::path& plugin) {
     return plugin;
 }
 
+// The tables of a shop of its own, as the suites ask for a new subject each time.
+std::unique_ptr<mstudio::example::Tables> new_shop() {
+    static std::atomic<int> made{0};
+    const std::filesystem::path directory = std::filesystem::path(temp_dir()) / std::format("shop-{}", made.fetch_add(1));
+    std::filesystem::create_directories(directory);
+    expect(fatal(fs::write_atomic(directory / "items.csv", items).has_value()));
+    return std::make_unique<mstudio::example::Tables>(directory);
+}
+
 }  // namespace
 
 UTest cases{"mstudio.example.tables", [] {
+    meng::agent::cts::declare({.make = [] { return new_shop(); }, .read = R"({"op":"tables.read","table":"items"})",
+                               .change = R"({"op":"tables.set","at":"items/sword","column":"price","value":150})", .undo = R"({"op":"undo"})"}, {.subject = "tables"});
+    meng::agent::cts::declare_design({.make = [] { return new_shop(); }, .address = "items/sword", .property = "price", .value = "150"}, {.subject = "tables"});
+
     "a table is a node, its rows inside it, each cell a typed property and the request that writes it"_test = [] {
         Shop shop;
         mstudio::example::Tables tables(shop.directory);

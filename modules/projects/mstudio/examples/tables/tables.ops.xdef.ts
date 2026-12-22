@@ -10,6 +10,15 @@ export default defineOps({
   doc: "A project's tables, the CSV files in its directory: the first line names the columns, each line after it is a row. A row is addressed by its table and its first cell (`items/sword`) where that is a word no row before it has, else by its place (`items/row-3`). An edit changes the lines it names; the others keep their bytes.",
   operations: [
     {
+      name: "tables.read", effect: "read", summary: "A table whole or a stretch of it: its columns, then each row's address and cells", result: "json", cost: "instant",
+      params: [
+        { name: "table", type: "string", doc: "the table: its file's name without .csv" },
+        { name: "from", type: "integer", doc: "the first row, from 0", optional: true },
+        { name: "limit", type: "integer", doc: "at most so many rows (100)", optional: true },
+      ],
+      examples: [{ op: "tables.read", table: "items" }],
+    },
+    {
       name: "tables.set", effect: "reversible", summary: "Set one cell of a row", result: "json", cost: "instant",
       params: [
         { name: "at", type: "string", doc: "the row, as `tree` gives it: `items/sword`" },

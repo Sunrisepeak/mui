@@ -213,6 +213,30 @@ void Tables::operate(std::string_view operation, const agent::Request& request, 
         answer.data(std::format(R"({{"at":{},"undo":{}}})", json_text(address), undo));
         answer.result();
     };
+    if (operation == "tables.read") {
+        const std::string name = request["table"].text().value_or("");
+        for (const auto& file : files_of(directory_)) {
+            if (fs::utf8(file.stem()) != name) continue;
+            const auto table = read_table(file);
+            if (!table) return missing(table.error());
+            const auto from = static_cast<std::size_t>(std::max<std::int64_t>(0, request["from"].integer().value_or(0)));
+            const auto limit = static_cast<std::size_t>(std::clamp<std::int64_t>(request["limit"].integer().value_or(100), 1, 1000));
+            std::vector<agent::ValueType> types;
+            std::string columns, rows;
+            for (std::size_t column = 0; column < table->columns().size(); ++column) {
+                types.push_back(type_of(*table, column));
+                columns += std::format("{}{}", column ? "," : "", json_text(table->columns()[column]));
+            }
+            for (std::size_t row = from; row < table->rows() && row - from < limit; ++row) {
+                std::string cells;
+                for (std::size_t column = 0; column < types.size(); ++column) cells += std::format("{}{}", column ? "," : "", value_of(table->cell(row, column), types[column]));
+                rows += std::format(R"({}{{"at":{},"cells":[{}]}})", rows.empty() ? "" : ",", json_text(std::format("{}/{}", table->name, table->key(row))), cells);
+            }
+            answer.data(std::format(R"({{"columns":[{}],"rows":[{}],"count":{}}})", columns, rows, table->rows()));
+            return answer.result();
+        }
+        return missing(std::format("no table `{}` is here", name));
+    }
     if (operation == "tables.set" || operation == "tables.remove") {
         const std::string address = request["at"].text().value_or("");
         auto row = row_of(directory_, address);

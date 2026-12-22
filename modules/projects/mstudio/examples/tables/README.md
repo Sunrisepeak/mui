@@ -43,9 +43,10 @@ name. What the program prints that is no record goes to the plugin's log, as doe
 ## Evidence
 
 [tests/tables_test.cpp](tests/tables_test.cpp): the tables as a design; an edit leaves the other lines' bytes and is
-taken back to the byte; the plugin passes `mstudio.plugin.cts` in a process of its own.
+taken back to the byte; the kernel's contract and design suites on the subject; the plugin passes `mstudio.plugin.cts` in a
+process of its own, and the workbench's own editors edit it in their window.
 
 ## Agent surface
 
-The subject `tables` ([tables.ops.xdef.ts](tables.ops.xdef.ts)): `tables.set`, `tables.insert`, `tables.remove`, and the
+The subject `tables` ([tables.ops.xdef.ts](tables.ops.xdef.ts)): `tables.read`, `tables.set`, `tables.insert`, `tables.remove`, and the
 design service's readings.

@@ -7,6 +7,11 @@ import meng.agent.control;
 
 export namespace mstudio::example {
 
+inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_tables_read{{
+    {"table", "string", "the table: its file's name without .csv", false},
+    {"from", "integer", "the first row, from 0", true},
+    {"limit", "integer", "at most so many rows (100)", true},
+}};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_tables_set{{
     {"at", "string", "the row, as `tree` gives it: `items/sword`", false},
     {"column", "string", "the column's name", false},
@@ -20,6 +25,9 @@ inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_table
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_tables_remove{{
     {"at", "string", "the row", false},
 }};
+inline constexpr std::array<std::string_view, 1> examples_tables_read{{
+    "{\"op\":\"tables.read\",\"table\":\"items\"}",
+}};
 inline constexpr std::array<std::string_view, 1> examples_tables_set{{
     "{\"op\":\"tables.set\",\"at\":\"items/sword\",\"column\":\"price\",\"value\":120}",
 }};
@@ -31,7 +39,8 @@ inline constexpr std::array<std::string_view, 1> examples_tables_remove{{
 }};
 
 // A project's tables, the CSV files in its directory: the first line names the columns, each line after it is a row. A row is addressed by its table and its first cell (`items/sword`) where that is a word no row before it has, else by its place (`items/row-3`). An edit changes the lines it names; the others keep their bytes.
-inline constexpr std::array<meng::agent::control::CatalogEntry, 3> catalog{{
+inline constexpr std::array<meng::agent::control::CatalogEntry, 4> catalog{{
+    {{"tables.read", openas::Effect::read, false}, "A table whole or a stretch of it: its columns, then each row's address and cells", parameters_tables_read, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_tables_read},
     {{"tables.set", openas::Effect::reversible, false}, "Set one cell of a row", parameters_tables_set, "json", meng::agent::control::Cost::instant, "the answer's `undo`", false, false, false, examples_tables_set},
     {{"tables.insert", openas::Effect::reversible, false}, "Put a row into a table", parameters_tables_insert, "json", meng::agent::control::Cost::instant, "the answer's `undo`", false, false, false, examples_tables_insert},
     {{"tables.remove", openas::Effect::reversible, false}, "Take a row out", parameters_tables_remove, "json", meng::agent::control::Cost::instant, "the answer's `undo`", false, false, false, examples_tables_remove},
@@ -49,12 +58,15 @@ inline constexpr meng::agent::control::Guide guide{"A project's tables, the CSV 
 // The listing (tables.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::example::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "2502\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "3142\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "tables",
   "doc": "A project's tables, the CSV files in its directory: the first line names the columns, each line after it is a row. A row is addressed by its table and its first cell (`items/sword`) where that is a word no row before it has, else by its place (`items/row-3`). An edit changes the lines it names; the others keep their bytes.",
   "tools": [
+    {"name": "tables.read", "description": "A table whole or a stretch of it: its columns, then each row's address and cells", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"tables.read","table":"items"}],
+     "inputSchema": {"type": "object", "properties": {"table": {"type": "string", "description": "the table: its file's name without .csv"}, "from": {"type": "integer", "description": "the first row, from 0"}, "limit": {"type": "integer", "description": "at most so many rows (100)"}}, "required": ["table"]}},
     {"name": "tables.set", "description": "Set one cell of a row", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"tables.set","at":"items/sword","column":"price","value":120}],
      "inputSchema": {"type": "object", "properties": {"at": {"type": "string", "description": "the row, as `tree` gives it: `items/sword`"}, "column": {"type": "string", "description": "the column's name"}, "value": {"description": "text, a number, true or false"}}, "required": ["at", "column", "value"]}},
@@ -76,5 +88,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "2502\0" "" R"lis
 }  // namespace mstudio::example::carried
 
 export namespace mstudio::example {
-inline constexpr std::string_view listing{carried::listing + 22, 2502};
+inline constexpr std::string_view listing{carried::listing + 22, 3142};
 }  // namespace mstudio::example

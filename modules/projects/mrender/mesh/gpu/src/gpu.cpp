@@ -383,11 +383,9 @@ Pass::~Pass() { release(); }
 void Pass::release() noexcept {
     if (!device_) return;
     static_cast<void>(device_->wait_idle());
-    for (const Loaded& mesh : meshes_) {
-        if (mesh.corners) device_->destroy(mesh.corners);
-        if (mesh.before) device_->destroy(mesh.before);
-    }
-    meshes_.clear();
+    drop_meshes();
+    if (mover_) device_->destroy(mover_);
+    mover_ = {};
     for (const Sheet& sheet : textures_)
         if (sheet.texture) device_->destroy(sheet.texture);
     textures_.clear();
@@ -437,23 +435,45 @@ void Pass::release() noexcept {
     device_ = nullptr;
 }
 
+void Pass::drop_meshes() noexcept {
+    for (const Loaded& mesh : meshes_)
+        for (const rhi::Buffer made : {mesh.corners, mesh.indices, mesh.before, mesh.moves ? mesh.moves->rest : rhi::Buffer{}, mesh.moves ? mesh.moves->targets : rhi::Buffer{},
+                                       mesh.moves ? mesh.moves->shares : rhi::Buffer{}, mesh.moves ? mesh.moves->pose : rhi::Buffer{}})
+            if (made) device_->destroy(made);
+    meshes_.clear();
+}
+
 namespace {
-// A mesh's corners as the device takes them: a triangle's three, with the mesh's normals or the face's.
-void corners_of(const mlibs::geom::Mesh& mesh, std::vector<Corner>& corners) {
+// Whether triangles that meet at a vertex share its corner. A mesh without normals takes each face's own, and an
+// index of no vertex is a corner at nowhere: theirs are a triangle's three.
+bool shares(const mlibs::geom::Mesh& mesh) {
+    const std::size_t vertices = mesh.positions.size();
+    return vertices > 0 && mesh.normals.size() >= vertices && std::ranges::all_of(mesh.indices, [&](std::uint32_t vertex) { return vertex < vertices; });
+}
+
+// A mesh's corners as the device takes them: its vertices, or (not shared) a triangle's three, with the mesh's
+// normals or the face's.
+void corners_of(const mlibs::geom::Mesh& mesh, bool shared, std::vector<Corner>& corners) {
+    const auto corner = [&](std::uint32_t vertex, Vec3 at, Vec3 normal) -> Corner {
+        const math::Vec2 uv = vertex < mesh.uvs.size() ? mesh.uvs[vertex] : math::Vec2{0, 0};
+        const math::Vec4 tangent = vertex < mesh.tangents.size() ? mesh.tangents[vertex] : math::Vec4{0, 0, 0, 0};
+        const math::Vec2 second = vertex < mesh.second_uvs.size() ? mesh.second_uvs[vertex] : math::Vec2{0, 0};
+        const math::Vec4 colour = vertex < mesh.colours.size() ? mesh.colours[vertex] : math::Vec4{1, 1, 1, 1};
+        return {{at.x, at.y, at.z}, {normal.x, normal.y, normal.z}, {uv.x, uv.y}, {tangent.x, tangent.y, tangent.z, tangent.w}, {second.x, second.y}, {colour.x, colour.y, colour.z, colour.w}};
+    };
+    if (shared) {
+        corners.resize(mesh.positions.size());
+        for (std::uint32_t vertex = 0; vertex < corners.size(); ++vertex) corners[vertex] = corner(vertex, mesh.positions[vertex], mesh.normals[vertex]);
+        return;
+    }
     corners.clear();
     for (std::size_t first = 0; first + 2 < mesh.indices.size(); first += 3) {
         std::array<Vec3, 3> at{};
-        for (std::size_t corner = 0; corner < 3; ++corner) at[corner] = mesh.indices[first + corner] < mesh.positions.size() ? mesh.positions[mesh.indices[first + corner]] : Vec3{};
+        for (std::size_t which = 0; which < 3; ++which) at[which] = mesh.indices[first + which] < mesh.positions.size() ? mesh.positions[mesh.indices[first + which]] : Vec3{};
         const Vec3 face = math::cross(at[1] - at[0], at[2] - at[0]);
-        for (std::size_t corner = 0; corner < 3; ++corner) {
-            const std::uint32_t vertex = mesh.indices[first + corner];
-            const Vec3 normal = !mesh.normals.empty() && vertex < mesh.normals.size() ? mesh.normals[vertex] : face;
-            const math::Vec2 uv = vertex < mesh.uvs.size() ? mesh.uvs[vertex] : math::Vec2{0, 0};
-            const math::Vec4 tangent = vertex < mesh.tangents.size() ? mesh.tangents[vertex] : math::Vec4{0, 0, 0, 0};
-            const math::Vec2 second = vertex < mesh.second_uvs.size() ? mesh.second_uvs[vertex] : math::Vec2{0, 0};
-            const math::Vec4 colour = vertex < mesh.colours.size() ? mesh.colours[vertex] : math::Vec4{1, 1, 1, 1};
-            corners.push_back({{at[corner].x, at[corner].y, at[corner].z}, {normal.x, normal.y, normal.z}, {uv.x, uv.y}, {tangent.x, tangent.y, tangent.z, tangent.w}, {second.x, second.y},
-                               {colour.x, colour.y, colour.z, colour.w}});
+        for (std::size_t which = 0; which < 3; ++which) {
+            const std::uint32_t vertex = mesh.indices[first + which];
+            corners.push_back(corner(vertex, at[which], vertex < mesh.normals.size() ? mesh.normals[vertex] : face));
         }
     }
 }
@@ -462,41 +482,246 @@ void corners_of(const mlibs::geom::Mesh& mesh, std::vector<Corner>& corners) {
 rhi::Result<void> Pass::bend(rhi::CommandList& list, std::uint32_t which, const mlibs::geom::ClusteredMesh& mesh) {
     if (which >= meshes_.size() || !meshes_[which].corners) return rhi::fail(rhi::Errc::invalid, mlibs::message::format("mesh {} is not loaded", which));
     Loaded& loaded = meshes_[which];
-    if (mesh.mesh.indices.size() != loaded.count)
-        return rhi::fail(rhi::Errc::invalid, mlibs::message::format("mesh {} was loaded with {} corners and is given {}: a moved mesh has its rest's triangles", which, loaded.count, mesh.mesh.indices.size()));
-    corners_of(mesh.mesh, bent_);
-    // Two buffers in turn: the last frame's corners stay as they were, for the velocity, and the other is written.
-    if (!loaded.before) {
-        auto made = device_->create(rhi::BufferDesc{static_cast<std::uint32_t>(bent_.size() * sizeof(Corner)), rhi::BufferUsage::vertex, "mrender.mesh.corners.before"});
-        if (!made) return std::unexpected(made.error());
-        loaded.before = *made;
-    }
-    std::swap(loaded.corners, loaded.before);
-    loaded.bent = true;
+    if (mesh.mesh.indices.size() / 3 * 3 != loaded.count || (loaded.shared && (mesh.mesh.positions.size() != loaded.vertices || mesh.mesh.normals.size() < loaded.vertices)))
+        return rhi::fail(rhi::Errc::invalid, mlibs::message::format("mesh {} was loaded with {} vertices and {} indices and is given {} and {}: a moved mesh has its rest's triangles", which,
+                                                                    loaded.vertices, loaded.count, mesh.mesh.positions.size(), mesh.mesh.indices.size()));
+    corners_of(mesh.mesh, loaded.shared, bent_);
+    if (auto turned = turn_over(loaded); !turned) return turned;
     list.upload(loaded.corners, 0, std::span<const Corner>(bent_));
     if (loaded.clusters.size() == mesh.clusters.size()) std::ranges::copy(mesh.clusters, loaded.clusters.begin());
     else loaded.clusters = mesh.clusters;
     return {};
 }
 
+// Two buffers in turn: the last frame's corners stay as they were, for the velocity, and the other is written.
+rhi::Result<void> Pass::turn_over(Loaded& loaded) {
+    if (!loaded.before) {
+        const bool written = loaded.moves && loaded.moves->rest;  // by the device itself, whichever way it is moved first
+        const rhi::BufferUsage usage = written ? rhi::BufferUsage::vertex | rhi::BufferUsage::compute_write : rhi::BufferUsage::vertex;
+        const std::uint32_t corners = loaded.shared ? loaded.vertices : loaded.count;
+        auto made = device_->create(rhi::BufferDesc{static_cast<std::uint32_t>(corners * sizeof(Corner)), usage, "mrender.mesh.corners.before"});
+        if (!made) return std::unexpected(made.error());
+        loaded.before = *made;
+    }
+    std::swap(loaded.corners, loaded.before);
+    loaded.bent = true;
+    return {};
+}
+
+rhi::Result<void> Pass::ready_to_move(rhi::CommandList& list, Loaded& loaded, const mlibs::geom::ClusteredMesh& mesh, std::span<const Corner> corners) {
+    const mlibs::geom::Mesh& rest = mesh.mesh;
+    const std::size_t count = rest.positions.size(), targets = rest.targets.size();
+    const bool jointed = rest.joints.size() == count && rest.weights.size() == count && count > 0;
+    if (targets == 0 && !jointed) return {};
+    auto made = std::make_unique<Moves>();
+    made->count = static_cast<std::uint32_t>(targets);
+    for (const mlibs::geom::MorphTarget& target : rest.targets) made->normals = made->normals || (!target.normals.empty() && !rest.normals.empty()), made->tangents = made->tangents || (!target.tangents.empty() && !rest.tangents.empty());
+    made->per_move = 3 + (made->normals ? 3 : 0) + (made->tangents ? 3 : 0);
+    if (jointed)
+        for (std::size_t corner = 0; corner < count; ++corner)
+            for (const std::uint16_t joint : rest.joints[corner]) made->joints = std::max<std::uint32_t>(made->joints, joint + 1u);
+    const auto here = [&] {  // moved on this side: the mesh kept
+        made->mesh = std::make_unique<mlibs::geom::ClusteredMesh>(mesh);
+        loaded.moves = std::move(made);
+        return rhi::Result<void>{};
+    };
+    const std::uint64_t moved_floats = std::uint64_t{targets} * count * made->per_move;
+    if (!device_->caps().compute || !loaded.shared || count > 65535u * 64u || moved_floats * sizeof(float) > std::numeric_limits<std::int32_t>::max()) return here();
+    if (!mover_) {
+        auto pipeline = device_->create(rhi::ComputePipelineDesc{&shaders::moved::moved, "mrender.mesh.moved"});
+        if (!pipeline) return std::unexpected(pipeline.error());
+        mover_ = *pipeline;
+    }
+    const auto filled = [&]<class Word>(rhi::Buffer& into, std::span<const Word> words, std::string_view label) -> rhi::Result<void> {
+        auto buffer = device_->create(rhi::BufferDesc{static_cast<std::uint32_t>(words.size_bytes()), rhi::BufferUsage::compute_read, label});
+        if (!buffer) return std::unexpected(buffer.error());
+        into = *buffer;
+        list.upload(into, 0, words);
+        return {};
+    };
+    loaded.moves = std::move(made);  // from here what is made is let go with the mesh
+    Moves& moves = *loaded.moves;
+    if (auto done = filled(moves.rest, corners, "mrender.mesh.rest"); !done) return done;
+    if (targets > 0) {
+        std::vector<float> words;
+        words.reserve(moved_floats);
+        const auto put = [&](const std::vector<Vec3>& kind, std::size_t corner) {
+            const Vec3 move = corner < kind.size() ? kind[corner] : Vec3{};
+            words.insert(words.end(), {move.x, move.y, move.z});
+        };
+        for (const mlibs::geom::MorphTarget& target : rest.targets)
+            for (std::size_t corner = 0; corner < count; ++corner) {
+                put(target.positions, corner);
+                if (moves.normals) put(target.normals, corner);
+                if (moves.tangents) put(target.tangents, corner);
+            }
+        if (auto done = filled(moves.targets, std::span<const float>(words), "mrender.mesh.targets"); !done) return done;
+    }
+    if (jointed) {
+        std::vector<std::uint32_t> words;
+        words.reserve(count * 6);
+        for (std::size_t corner = 0; corner < count; ++corner) {
+            const auto& joints = rest.joints[corner];
+            const math::Vec4 share = rest.weights[corner];
+            words.insert(words.end(), {joints[0] | std::uint32_t{joints[1]} << 16, joints[2] | std::uint32_t{joints[3]} << 16, std::bit_cast<std::uint32_t>(share.x), std::bit_cast<std::uint32_t>(share.y),
+                                       std::bit_cast<std::uint32_t>(share.z), std::bit_cast<std::uint32_t>(share.w)});
+        }
+        if (auto done = filled(moves.shares, std::span<const std::uint32_t>(words), "mrender.mesh.shares"); !done) return done;
+    }
+    auto pose = device_->create(rhi::BufferDesc{static_cast<std::uint32_t>((targets * 2 + std::size_t{moves.joints} * 12) * sizeof(std::uint32_t)), rhi::BufferUsage::compute_read, "mrender.mesh.pose"});
+    if (!pose) return std::unexpected(pose.error());
+    moves.pose = *pose;
+
+    moves.clusters = mesh.clusters;
+    moves.reach.assign(mesh.clusters.size() * targets, 0.0f);
+    moves.anywhere.assign(mesh.clusters.size(), false);
+    std::vector<bool> holds(moves.joints);
+    for (std::size_t which = 0; which < mesh.clusters.size(); ++which) {
+        const mlibs::geom::Cluster& cluster = mesh.clusters[which];
+        const std::span<const std::uint32_t> vertices(rest.indices.data() + cluster.first_index, std::size_t{cluster.triangle_count} * 3);
+        for (std::size_t target = 0; target < targets; ++target) {
+            const std::vector<Vec3>& by = rest.targets[target].positions;
+            float furthest = 0;
+            if (!by.empty())
+                for (const std::uint32_t vertex : vertices) furthest = std::max(furthest, math::dot(by[vertex], by[vertex]));
+            moves.reach[which * targets + target] = std::sqrt(furthest);
+        }
+        moves.first.push_back(static_cast<std::uint32_t>(moves.held.size()));
+        if (!jointed) continue;
+        std::ranges::fill(holds, false);
+        for (const std::uint32_t vertex : vertices) {
+            const math::Vec4 share = rest.weights[vertex];
+            const std::array<float, 4> each{share.x, share.y, share.z, share.w};
+            for (std::size_t slot = 0; slot < 4; ++slot)
+                if (each[slot] != 0) holds[rest.joints[vertex][slot]] = true;
+            // Between its joints' places only where its shares are 1 together, none below 0.
+            if (std::abs(share.x + share.y + share.z + share.w - 1) > 1e-3f || std::ranges::min(each) < 0) moves.anywhere[which] = true;
+        }
+        for (std::size_t joint = 0; joint < holds.size(); ++joint)
+            if (holds[joint]) moves.held.push_back(static_cast<std::uint16_t>(joint));
+    }
+    moves.first.push_back(static_cast<std::uint32_t>(moves.held.size()));
+    return {};
+}
+
+rhi::Result<void> Pass::pose(rhi::CommandList& list, std::uint32_t which, std::span<const float> weights, std::span<const Mat4> skin) {
+    if (which >= meshes_.size() || !meshes_[which].corners) return rhi::fail(rhi::Errc::invalid, mlibs::message::format("mesh {} is not loaded", which));
+    Loaded& loaded = meshes_[which];
+    if (!loaded.moves) return rhi::fail(rhi::Errc::invalid, mlibs::message::format("mesh {} was loaded with no targets and no joints: nothing moves it but `bend`", which));
+    Moves& moves = *loaded.moves;
+    if (moves.mesh) {
+        if (!moves.morphed) moves.morphed = std::make_unique<mlibs::geom::ClusteredMesh>(), moves.bent = std::make_unique<mlibs::geom::ClusteredMesh>();
+        const mlibs::geom::ClusteredMesh* made = moves.mesh.get();
+        if (moves.count > 0) morph(*made, weights, *moves.morphed, room_), made = moves.morphed.get();
+        if (!skin.empty() && moves.joints > 0) mesh::bend(*made, skin, *moves.bent, room_), made = moves.bent.get();
+        return bend(list, which, *made);
+    }
+    if (auto turned = turn_over(loaded); !turned) return turned;
+    // The targets with a weight, and a matrix a joint that holds a corner.
+    pose_.clear();
+    const std::size_t targets = std::min<std::size_t>(moves.count, weights.size());
+    for (std::uint32_t target = 0; target < targets; ++target)
+        if (weights[target] != 0) pose_.push_back(target), pose_.push_back(std::bit_cast<std::uint32_t>(weights[target]));
+    const std::uint32_t active = static_cast<std::uint32_t>(pose_.size() / 2), joints = static_cast<std::uint32_t>(std::min<std::size_t>(moves.joints, skin.size()));
+    for (std::uint32_t joint = 0; joint < joints; ++joint)
+        for (std::size_t column = 0; column < 4; ++column)
+            for (std::size_t row = 0; row < 3; ++row) pose_.push_back(std::bit_cast<std::uint32_t>(skin[joint].at(column, row)));
+    if (!pose_.empty()) list.upload(moves.pose, 0, std::span<const std::uint32_t>(pose_));
+    struct Params {
+        std::uint32_t count, targets, per_move, normals, tangents, joints, pad0, pad1;
+    };
+    const Params params{loaded.vertices, active, moves.per_move, moves.normals ? 1u : 0u, moves.tangents ? 1u : 0u, joints, 0, 0};
+    const std::array writes{loaded.corners};
+    list.begin_compute({}, writes);
+    list.set_pipeline(mover_);
+    list.bind_storage(rhi::Stage::compute, 0, moves.rest);
+    list.bind_storage(rhi::Stage::compute, 1, moves.targets ? moves.targets : moves.rest);  // not read where there is none
+    list.bind_storage(rhi::Stage::compute, 2, moves.shares ? moves.shares : moves.rest);
+    list.bind_storage(rhi::Stage::compute, 3, moves.pose);
+    list.push_uniforms(rhi::Stage::compute, 0, params);
+    list.dispatch((loaded.vertices + 63) / 64, 1);
+    list.end_compute();
+
+    // Where its clusters may be now: at rest, as they are; morphed, wider by what the weights take their corners;
+    // bent, about where each joint that holds them takes them (a corner is between those).
+    loaded.clusters.assign(moves.clusters.begin(), moves.clusters.end());
+    if (active == 0 && joints == 0) return {};
+    struct Taken {
+        Mat4  by;
+        float stretch;
+    };
+    const auto stretch_of = [](const Mat4& by) {  // the most it lengthens any direction by, or a little more
+        const std::array<Vec3, 3> column{Vec3{by.at(0, 0), by.at(0, 1), by.at(0, 2)}, Vec3{by.at(1, 0), by.at(1, 1), by.at(1, 2)}, Vec3{by.at(2, 0), by.at(2, 1), by.at(2, 2)}};
+        float most = 0;
+        for (std::size_t one = 0; one < 3; ++one) most = std::max(most, std::abs(math::dot(column[one], column[0])) + std::abs(math::dot(column[one], column[1])) + std::abs(math::dot(column[one], column[2])));
+        return std::sqrt(most);
+    };
+    for (std::size_t each = 0; each < loaded.clusters.size(); ++each) {
+        mlibs::geom::Cluster& cluster = loaded.clusters[each];
+        cluster.cone_axis = {0, 0, 1}, cluster.cone_cutoff = 2;
+        for (std::uint32_t target = 0; target < active; ++target) cluster.bounds.radius += std::abs(std::bit_cast<float>(pose_[target * 2 + 1])) * moves.reach[each * moves.count + pose_[target * 2]];
+        if (joints == 0) continue;
+        mlibs::geom::Box3 about;
+        bool anywhere = moves.anywhere[each];
+        for (std::uint32_t at = moves.first[each]; at < moves.first[each + 1]; ++at) {
+            const std::uint16_t joint = moves.held[at];
+            if (joint >= joints) {
+                anywhere = true;
+                break;
+            }
+            const Vec3 centre = math::point(skin[joint], cluster.bounds.centre);
+            const float radius = cluster.bounds.radius * stretch_of(skin[joint]) * 1.001f;
+            const Vec3 out{radius, radius, radius};
+            about.grow(centre - out), about.grow(centre + out);
+        }
+        if (anywhere) cluster.bounds.radius = std::numeric_limits<float>::infinity();
+        else cluster.bounds = {about.centre(), math::length(about.high - about.centre())};
+    }
+    return {};
+}
+
 rhi::Result<void> Pass::load(std::span<const mlibs::geom::ClusteredMesh* const> meshes) {
     static_cast<void>(device_->wait_idle());
-    for (const Loaded& mesh : meshes_) {
-        if (mesh.corners) device_->destroy(mesh.corners);
-        if (mesh.before) device_->destroy(mesh.before);
-    }
-    meshes_.assign(meshes.size(), Loaded{});
+    drop_meshes();
+    meshes_.resize(meshes.size());
     rhi::CommandList list;
     std::vector<Corner> corners;
+    std::vector<std::uint32_t> wide;
+    std::vector<std::uint16_t> narrow;
     for (std::size_t which = 0; which < meshes.size(); ++which) {
         if (!meshes[which]) continue;
         const mlibs::geom::Mesh& mesh = meshes[which]->mesh;
-        corners_of(mesh, corners);
-        if (corners.empty()) continue;
-        auto buffer = device_->create(rhi::BufferDesc{static_cast<std::uint32_t>(corners.size() * sizeof(Corner)), rhi::BufferUsage::vertex, "mrender.mesh.corners"});
+        const std::uint32_t count = static_cast<std::uint32_t>(mesh.indices.size() / 3 * 3);
+        if (count == 0) continue;
+        const bool shared = shares(mesh);
+        corners_of(mesh, shared, corners);
+        // Corners the device itself may move are written by a compute pass.
+        const bool moves = shared && device_->caps().compute && (!mesh.targets.empty() || !mesh.joints.empty());
+        const rhi::BufferUsage usage = moves ? rhi::BufferUsage::vertex | rhi::BufferUsage::compute_write : rhi::BufferUsage::vertex;
+        auto buffer = device_->create(rhi::BufferDesc{static_cast<std::uint32_t>(corners.size() * sizeof(Corner)), usage, "mrender.mesh.corners"});
         if (!buffer) return std::unexpected(buffer.error());
-        meshes_[which] = {*buffer, static_cast<std::uint32_t>(corners.size()), {!mesh.uvs.empty(), !mesh.second_uvs.empty()}, meshes[which]->clusters};
+        // Which corner each of the triangles' is: in 16 bits where they reach (an even number of them, whole words).
+        const bool in_wide = corners.size() > 0x10000;
+        const auto vertex_at = [&](std::uint32_t index) { return shared ? mesh.indices[index] : index; };
+        if (in_wide) {
+            wide.resize(count);
+            for (std::uint32_t index = 0; index < count; ++index) wide[index] = vertex_at(index);
+        } else {
+            narrow.assign(count + count % 2, 0);
+            for (std::uint32_t index = 0; index < count; ++index) narrow[index] = static_cast<std::uint16_t>(vertex_at(index));
+        }
+        const std::uint32_t bytes = static_cast<std::uint32_t>(in_wide ? wide.size() * sizeof(std::uint32_t) : narrow.size() * sizeof(std::uint16_t));
+        auto indices = device_->create(rhi::BufferDesc{bytes, rhi::BufferUsage::index, "mrender.mesh.indices"});
+        if (!indices) {
+            device_->destroy(*buffer);
+            return std::unexpected(indices.error());
+        }
+        meshes_[which] = {.corners = *buffer, .indices = *indices, .wide = in_wide, .shared = shared, .vertices = static_cast<std::uint32_t>(mesh.positions.size()), .count = count,
+                          .placed = {!mesh.uvs.empty(), !mesh.second_uvs.empty()}, .clusters = meshes[which]->clusters};
         list.upload(*buffer, 0, std::span<const Corner>(corners));
+        if (in_wide) list.upload(*indices, 0, std::span<const std::uint32_t>(wide));
+        else list.upload(*indices, 0, std::span<const std::uint16_t>(narrow));
+        if (auto ready = ready_to_move(list, meshes_[which], *meshes[which], corners); !ready) return ready;
     }
     if (list.empty()) return {};
     auto submitted = device_->submit(list);
@@ -950,8 +1175,7 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
                 if (shadow_runs_for(meshes_[instance.mesh], instance.world, sees, options.cull_clusters)) {
                     casting(instance, {});
                     list.push_uniforms(rhi::Stage::vertex, 0, uniforms);
-                    list.bind_vertex_buffer(0, meshes_[instance.mesh].corners);
-                    for (const Run& run : runs_) list.draw(run.count, 1, run.first);
+                    draw_runs(list, meshes_[instance.mesh]);
                 }
                 ++last_.casters;
             }
@@ -1003,8 +1227,7 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
                     if (!shadow_runs_for(meshes_[instance.mesh], instance.world, sees, options.cull_clusters)) continue;
                     casting(instance, lamp.at_range);
                     list.push_uniforms(rhi::Stage::vertex, 0, uniforms);
-                    list.bind_vertex_buffer(0, meshes_[instance.mesh].corners);
-                    for (const Run& run : runs_) list.draw(run.count, 1, run.first);
+                    draw_runs(list, meshes_[instance.mesh]);
                 }
                 ++last_.lamp_views;
             }
@@ -1143,12 +1366,11 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
         if (counted && material.transmission > 0) ++last_.glass;
         list.push_uniforms(rhi::Stage::vertex, 0, uniforms);
         list.push_uniforms(rhi::Stage::fragment, 0, surface);
-        list.bind_vertex_buffer(0, loaded.corners);
-        for (const Run& run : runs_) {
-            list.draw(run.count, 1, run.first);
-            if (counted) last_.triangles += run.count / 3;
+        draw_runs(list, loaded);
+        if (counted) {
+            ++last_.draws, last_.runs += static_cast<std::uint32_t>(runs_.size());
+            for (const Run& run : runs_) last_.triangles += run.count / 3;
         }
-        if (counted) ++last_.draws, last_.runs += static_cast<std::uint32_t>(runs_.size());
     };
     for (const scene::Draw& draw : extracted.draws) {
         if (!there(draw)) {
@@ -1229,8 +1451,7 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
             list.bind_texture(rhi::Stage::fragment, 0, sheet ? sheet->texture : no_shadow_, sheet ? sheet->through : nearest_);
             list.push_uniforms(rhi::Stage::vertex, 0, uniforms);
             list.push_uniforms(rhi::Stage::fragment, 0, Who{of(eye, cut_of(reversed_)), 0, {}, whole});
-            list.bind_vertex_buffer(0, meshes_[draw.mesh].corners);
-            for (const Run& run : runs_) list.draw(run.count, 1, run.first);
+            draw_runs(list, meshes_[draw.mesh]);
         }
         list.end_render();
     }
@@ -1356,7 +1577,14 @@ void Glow::record(rhi::CommandList& list, rhi::Texture light, rhi::Texture one, 
     pass(shown_, colour, light, spreads ? other : light);
 }
 
-// A mesh's runs of corners that may show in a view: every cluster but those outside it or wholly facing away
+// The runs found of a mesh, a call each.
+void Pass::draw_runs(rhi::CommandList& list, const Loaded& loaded) const {
+    list.bind_vertex_buffer(0, loaded.corners);
+    list.bind_index_buffer(loaded.indices, loaded.wide);
+    for (const Run& run : runs_) list.draw_indexed(run.count, 1, run.first);
+}
+
+// A mesh's runs of triangles that may show in a view: every cluster but those outside it or wholly facing away
 // from the eye (the reference's rule), the clusters that follow one another joined.
 void Pass::runs_for(const Loaded& loaded, const Mat4& world, const std::optional<Mat4>& back, const mlibs::geom::Frustum& frustum, Vec3 eye, bool cull, bool counted) {
     runs_.clear();
@@ -1454,8 +1682,7 @@ void Pass::who_pass(rhi::CommandList& list, const scene::Scene& scene, const sce
         list.bind_texture(rhi::Stage::fragment, 0, sheet ? sheet->texture : no_shadow_, sheet ? sheet->through : nearest_);
         list.push_uniforms(rhi::Stage::vertex, 0, uniforms);
         list.push_uniforms(rhi::Stage::fragment, 0, Who{of(eye, cut_of(reversed_)), by_instance ? static_cast<std::uint32_t>(instance.id & 0xffffffu) + 1 : number + 1, {}, whole});
-        list.bind_vertex_buffer(0, meshes_[draw.mesh].corners);
-        for (const Run& run : runs_) list.draw(run.count, 1, run.first);
+        draw_runs(list, meshes_[draw.mesh]);
     }
     list.end_render();
 }
@@ -1527,9 +1754,8 @@ void Pass::velocity_pass(rhi::CommandList& list, const scene::Scene& scene, cons
                                  {static_cast<float>(width), static_cast<float>(height), options.jitter.x, options.jitter.y},
                                  {before.values == to_clip.values ? 1.0f : 0.0f, static_cast<float>(static_cast<std::uint32_t>(instance.id & 0xffffffu) + 1), 0, 0},
                                  whole});
-        list.bind_vertex_buffer(0, loaded.corners);
         list.bind_vertex_buffer(1, bent ? loaded.before : loaded.corners);
-        for (const Run& run : runs_) list.draw(run.count, 1, run.first);
+        draw_runs(list, loaded);
     }
     list.end_render();
     for (Loaded& loaded : meshes_) loaded.bent = false;

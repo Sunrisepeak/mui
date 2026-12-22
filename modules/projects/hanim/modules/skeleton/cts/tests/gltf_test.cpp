@@ -203,6 +203,12 @@ UTest cases{"hanim.skeleton.gltf", [] {
         // bone, turned (−0.7071, 0.7071) and (0, 1.4142), and the bone 1 up. Its spherical path is kept within 1e-4.
         expect(has({-0.70710678f, 1.70710678f, 0}) && has({0, 2.41421356f, 0})) << "the upper corners where the turned bone puts them";
         expect(has({0, 0, 0}) && has({1, 0, 0})) << "the lower ones where they were";
+        // What a device is given instead: the mesh at rest once, then a frame's matrices.
+        mlibs::geom::ClusteredMesh moved;
+        std::vector<mlibs::math::Vec3> room;
+        const auto rests = bent->rests();
+        mrender::mesh::bend(*rests[drawn], bent->matrices(player.skin()), moved, room);
+        expect(eq(rests.size(), bent->meshes().size()) && moved.mesh.positions == bent->meshes()[drawn]->mesh.positions) << "the same corners";
         const mlibs::math::Vec3* const kept = bent->meshes()[drawn]->mesh.positions.data();
         at(0.25f), at(0.5f);
         expect(bent->meshes()[drawn]->mesh.positions.data() == kept) << "the same two meshes in turn";

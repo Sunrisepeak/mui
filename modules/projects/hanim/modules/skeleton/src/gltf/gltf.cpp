@@ -197,11 +197,22 @@ std::expected<Bent, Error> Bent::of(const asset::Imported& imported, const Made&
     return out;
 }
 
-void Bent::bend(std::span<const Mat4> skin) {
+std::span<const Mat4> Bent::matrices(std::span<const Mat4> skin) noexcept {
     for (std::size_t joint = 0; joint < skin_joints_.size(); ++joint) matrices_[joint] = skin_joints_[joint] < skin.size() ? skin[skin_joints_[joint]] : Mat4{};
+    return matrices_;
+}
+
+std::vector<const mlibs::geom::ClusteredMesh*> Bent::rests() const {
+    auto out = meshes_;
+    for (const Kept& one : kept_) out[one.mesh] = one.rest;
+    return out;
+}
+
+void Bent::bend(std::span<const Mat4> skin) {
+    const std::span<const Mat4> joints = matrices(skin);
     const std::size_t now = frames_ % 2;
     for (Kept& one : kept_) {
-        mrender::mesh::bend(*one.rest, matrices_, one.turns[now], room_);
+        mrender::mesh::bend(*one.rest, joints, one.turns[now], room_);
         meshes_[one.mesh] = &one.turns[now];
         before_[one.mesh] = frames_ ? &one.turns[1 - now] : nullptr;
     }

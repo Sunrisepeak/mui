@@ -565,6 +565,130 @@ Cases suite_of() {
         device->destroy(*velocity), device->destroy(*depth);
     });
 
+    // a mesh moved by the device itself, only the weights and the joints' matrices given each frame: morphed, bent, and both, drawn as the reference draws what `morph` and `bend` make; no cluster that shows left out; its velocity the reference's, and none where the pose stays
+    add(suite, "mesh.posed", [](Rig& rig) {
+        rhi::Device* const device = &rig.device;
+        // The ball's upper half carried by a second joint; the same without its targets; the same without its joints.
+        geom::ClusteredMesh both_ways = morphable_ball();
+        for (const math::Vec3& at : both_ways.mesh.positions) {
+            const float upper = std::clamp(at.y / 0.6f + 0.5f, 0.0f, 1.0f);
+            both_ways.mesh.joints.push_back({0, 1, 0, 0}), both_ways.mesh.weights.push_back({1 - upper, upper, 0, 0});
+        }
+        geom::ClusteredMesh bent_only = both_ways, morphed_only = both_ways;
+        bent_only.mesh.targets.clear(), morphed_only.mesh.joints.clear(), morphed_only.mesh.weights.clear();
+        const auto leaning = [](float angle, float size) {
+            return std::array<math::Mat4, 2>{math::translation({0.1f, 0, 0}), math::Transform{{0, 0.15f, 0}, math::Quat::about({0, 0, 1}, angle), {size, size, size}}.matrix()};
+        };
+        struct Pose {
+            std::array<float, 2>      weights;
+            std::array<math::Mat4, 2> skin;
+        };
+        const std::array<Pose, 4> poses{Pose{{0, 0}, {}}, Pose{{1, 0}, leaning(-0.5f, 1)}, Pose{{0.4f, 1}, leaning(0.7f, 1.3f)}, Pose{{0, 0.6f}, leaning(0.2f, 0.7f)}};
+        std::vector<math::Vec3> room;
+        const mesh::Options options{.shadows = false};
+        for (const auto& [name, rest] : {std::pair{"morphed", &morphed_only}, std::pair{"bent", &bent_only}, std::pair{"morphed and bent", &both_ways}}) {
+            const auto made = [&](const Pose& pose) {
+                geom::ClusteredMesh morphed, bent;
+                mesh::morph(*rest, pose.weights, morphed, room);
+                if (rest->mesh.joints.empty()) return morphed;
+                mesh::bend(morphed, pose.skin, bent, room);
+                return bent;
+            };
+            const auto skin_of = [&](const Pose& pose) { return rest->mesh.joints.empty() ? std::span<const math::Mat4>() : std::span<const math::Mat4>(pose.skin); };
+            Yard yard;
+            yard.made[3] = *rest;  // in the post's place
+            scene::Instance ball = *yard.world.find(12);
+            ball.bounds = {{-2, -2, -2}, {2, 2, 2}};  // whatever the pose
+            expect(yard.world.set(ball).has_value());
+            scene::Extracted seen;
+            scene::extract(yard.world, yard.view(), seen);
+            auto pass = mesh::gpu::Pass::make(*device);
+            if (!expect(pass.has_value() && pass->load(yard.meshes).has_value())) return;
+            std::vector<std::byte> at_rest;
+            for (std::size_t frame = 0; frame < poses.size(); ++frame) {
+                yard.made[3] = made(poses[frame]);
+                mesh::Targets reference;
+                reference.resize(static_cast<int>(width), static_cast<int>(height));
+                mesh::Pass on_cpu;
+                on_cpu.draw(yard.world, seen, yard.view(), {yard.meshes, yard.materials, {}}, reference, as_device(options));
+                rhi::CommandList list;
+                const auto posed = pass->pose(list, 3, poses[frame].weights, skin_of(poses[frame]));
+                expect(posed.has_value()) << (posed ? "" : posed.error().message);
+                const auto drawn = finished(*device, *pass, list, yard.world, seen, yard.view(), yard.materials, options);
+                if (!drawn) return;
+                keep(*drawn, std::format("posed-{}-{}", name, frame));
+                const Apart all = apart(reference, *drawn, false, 6);
+                rhi::CommandList again;
+                const auto whole = finished(*device, *pass, again, yard.world, seen, yard.view(), yard.materials, {.cull_clusters = false, .shadows = false});
+                if (!whole) return;
+                if (frame == 0) at_rest = *drawn;
+                std::size_t from_rest = 0;
+                for (std::size_t at = 0; at + 3 < drawn->size() && at + 3 < at_rest.size(); at += 4) from_rest += std::memcmp(drawn->data() + at, at_rest.data() + at, 4) != 0;
+                std::println("the ball {} on the device, pose {}: {} of {} pixels further than 6 levels from the reference, mean {:.3f}, worst {}; {} differ from it at rest", name, frame, all.off, all.compared,
+                             all.mean, all.worst, from_rest);
+                expect(lt(static_cast<double>(all.off), 0.001 * static_cast<double>(all.compared)) && lt(all.mean, 0.1));
+                expect(*drawn == *whole) << "no cluster that shows is left out";
+                if (frame > 0) expect(gt(from_rest, std::size_t{500})) << "the device drew it moved";
+            }
+            // The velocity between two poses, and the same pose again.
+            Yard moving(true);
+            moving.made[3] = *rest;
+            expect(moving.world.set(ball).has_value());
+            auto on_device = mesh::gpu::Pass::make(*device, false, true);
+            if (!expect(on_device.has_value() && on_device->load(moving.meshes).has_value())) return;
+            const auto velocity = device->create(rhi::TextureDesc{rhi::Format::rgba16_float, width, height, rhi::TextureUsage::color_target | rhi::TextureUsage::sampled, "velocity.posed"});
+            const auto depth = device->create(rhi::TextureDesc{rhi::Format::d32_float, width, height, rhi::TextureUsage::depth_target, "velocity.posed.depth"});
+            if (!expect(velocity.has_value() && depth.has_value())) return;
+            scene::Extracted moved_seen;
+            scene::extract(moving.world, moving.view(), moved_seen);
+            const Pose first{{0.2f, 0.3f}, leaning(0.1f, 1)}, second{{0.7f, 0.9f}, leaning(0.35f, 1.1f)};
+            const geom::ClusteredMesh first_made = made(first), second_made = made(second);
+            mesh::Pass on_cpu;
+            mesh::Targets reference;
+            reference.resize(static_cast<int>(width), static_cast<int>(height));
+            for (std::size_t frame = 0; frame < 3; ++frame) {
+                const geom::ClusteredMesh& now = frame == 0 ? first_made : second_made;
+                std::vector<const geom::ClusteredMesh*> drawn_meshes = moving.meshes, before(moving.meshes.size(), nullptr);
+                drawn_meshes[3] = &now;
+                if (frame > 0) before[3] = frame == 1 ? &first_made : &second_made;
+                on_cpu.draw(moving.world, moved_seen, moving.view(), {.meshes = drawn_meshes, .materials = moving.materials, .before = before}, reference, as_device(options));
+                const Pose& pose = frame == 0 ? first : second;
+                rhi::CommandList list;
+                expect(on_device->pose(list, 3, pose.weights, skin_of(pose)).has_value());
+                on_device->record_velocity(list, moving.world, moved_seen, moving.view(), *velocity, *depth, width, height, options);
+                const auto submitted = device->submit(list);
+                if (!expect(submitted.has_value() && device->wait(*submitted).has_value())) return;
+                if (frame == 0) continue;
+                const auto read = device->read(*velocity, rhi::Region{0, 0, width, height});
+                if (!expect(read.has_value())) return;
+                if (frame == 1) {
+                    const Moved apart_moved = moved_apart(reference, *read);
+                    std::println("    the pose changed: {} pixels moved (up to {:.1f} px) in the reference; the device's {:.4f} px from it on average, {} further than a quarter of a pixel", apart_moved.moved,
+                                 apart_moved.longest, apart_moved.mean, apart_moved.off);
+                    expect(gt(apart_moved.moved, std::size_t{300}));
+                    expect(lt(static_cast<double>(apart_moved.off), 0.01 * static_cast<double>(apart_moved.moved)) && lt(apart_moved.mean, 0.05));
+                } else {
+                    double furthest = 0;
+                    for (std::size_t pixel = 0; pixel < static_cast<std::size_t>(width) * height; ++pixel) {
+                        const math::Vec2 moved = moved_at(*read, pixel);
+                        furthest = std::max(furthest, static_cast<double>(math::length(math::Vec3{moved.x, moved.y, 0})));
+                    }
+                    expect(eq(furthest, 0.0)) << "the same pose again: nothing moves";
+                }
+            }
+            static_cast<void>(device->wait_idle());
+            device->destroy(*velocity), device->destroy(*depth);
+        }
+        // What nothing moves, and what is not loaded, is refused.
+        Yard plain;
+        auto pass = mesh::gpu::Pass::make(*device);
+        if (!expect(pass.has_value() && pass->load(plain.meshes).has_value())) return;
+        rhi::CommandList list;
+        const auto still = pass->pose(list, 3, std::array{1.0f});
+        expect(!still.has_value() && still.error().message.contains("no targets and no joints")) << (still ? "" : still.error().message);
+        expect(!pass->pose(list, 99, {}).has_value());
+    });
+
     // Khronos' morph samples on the device as the reference draws them: at the file's own weights, and at three moments of the weights' animation (the sample with none: at three weights of its one target), each frame morphed and given to one pass — as the file is, and with its pictures taken off (what morphing moves, apart from how a device reads a picture)
     add(suite, "mesh.morphed.samples", [](Rig& rig) {
         rhi::Device* const device = &rig.device;

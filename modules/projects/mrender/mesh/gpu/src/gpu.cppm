@@ -28,6 +28,7 @@ export import :resolve_shaders;
 export import :open_shaders;
 export import :laid_shaders;
 export import :behind_shaders;
+export import :moved_shaders;
 
 export namespace mrender::mesh::gpu {
 
@@ -105,8 +106,8 @@ public:
     Pass& operator=(Pass&& other) noexcept;
     ~Pass();
 
-    // Each mesh's corners as the device takes them (a triangle's three, with the mesh's normals or the face's),
-    // uploaded and waited for. A mesh of no triangles has no buffer and is not drawn. Called again it replaces
+    // Each mesh's corners as the device takes them (its vertices, each once; a triangle's three where it has no
+    // normals and takes its faces'), uploaded and waited for. A mesh of no triangles has no buffer and is not drawn. Called again it replaces
     // what was loaded.
     [[nodiscard]] mlibs::rhi::Result<void> load(std::span<const mlibs::geom::ClusteredMesh* const> meshes);
     // A loaded mesh's corners written over with `mesh`'s — the same triangles moved: a skinned mesh bent for this
@@ -114,9 +115,16 @@ public:
     // `list` (before the frame's passes on it, so every pass of the frame, its shadows' too, draws the moved one),
     // its clusters' bounds with them. The corners it had are kept for the next velocity (each corner from where it
     // was: what joints or weights moved moves on the screen), so a mesh is given once a frame. Nothing is waited
-    // for and, after the first, nothing allocated. Refused where the mesh was not loaded or its corners are not as
-    // many as those loaded.
+    // for and, after the first, nothing allocated. Refused where the mesh was not loaded or its vertices or triangles
+    // are not as many as those loaded.
     [[nodiscard]] mlibs::rhi::Result<void> bend(mlibs::rhi::CommandList& list, std::uint32_t which, const mlibs::geom::ClusteredMesh& mesh);
+    // A mesh loaded with its targets or its joints, moved for this frame by the device itself: its targets at
+    // `weights`, then its joints by `skin` (none: morphed alone) — what mrender.mesh's `morph` and `bend` make, from what
+    // `load` gave once, so the weights and the matrices are all that crosses. Recorded on `list` as `bend` is, and the
+    // corners it had kept as `bend` keeps them. Its clusters' bounds hold it wherever the pose takes it, a little wide;
+    // none of a moved mesh is left out for facing away. A device without compute passes (WebGL2) and a mesh without
+    // normals of its own: made by `morph` and `bend` here and given whole. Refused: a mesh with nothing that moves it.
+    [[nodiscard]] mlibs::rhi::Result<void> pose(mlibs::rhi::CommandList& list, std::uint32_t which, std::span<const float> weights, std::span<const mlibs::math::Mat4> skin = {});
     // The pictures materials name (`Material::texture`), as the device takes them: each one's sizes laid on one
     // sheet of light (rgba16_float), which the shader reads as the reference reads its own — between four texels,
     // between two sizes. Called again it replaces what was loaded. A mesh with no texture coordinates is plain.
@@ -186,6 +194,7 @@ public:
 private:
     Pass() = default;
     void release() noexcept;
+    void drop_meshes() noexcept;
     void velocity_pass(mlibs::rhi::CommandList& list, const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, mlibs::rhi::Texture velocity,
                        mlibs::rhi::Texture who, mlibs::rhi::Texture depth, std::uint32_t width, std::uint32_t height, const Options& options);
     // Which draws a pass of no colour draws: all that stop the eye; those of them that let no light through; or
@@ -194,13 +203,32 @@ private:
     void who_pass(mlibs::rhi::CommandList& list, const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, mlibs::rhi::Texture target, mlibs::rhi::Texture depth,
                   std::uint32_t width, std::uint32_t height, mlibs::rhi::GraphicsPipeline pipeline, bool by_instance, mlibs::math::Vec2 jitter, Which which = Which::all,
                   float cleared = 0);
+    // What moves a mesh (its targets, its joints), as `load` found it.
+    struct Moves {
+        mlibs::rhi::Buffer rest, targets, shares, pose;  // on the device; none: moved by `morph` and `bend`
+        std::uint32_t      count = 0, per_move = 3, joints = 0;  // targets; floats a corner of each; the most joints a pose may give
+        bool               normals = false, tangents = false;    // the targets move them
+        // How far the clusters go: as they are at rest, how far each target takes each at a weight of 1, and the
+        // joints that hold each (`first` … the next one's); a cluster whose shares are not 1 together is anywhere.
+        std::vector<mlibs::geom::Cluster> clusters;
+        std::vector<float>                reach;
+        std::vector<std::uint16_t>        held;
+        std::vector<std::uint32_t>        first;
+        std::vector<bool>                 anywhere;
+        std::unique_ptr<mlibs::geom::ClusteredMesh> mesh, morphed, bent;  // where it is moved here: at rest, and room for it moved
+    };
     struct Loaded {
-        mlibs::rhi::Buffer corners;
-        std::uint32_t      count = 0;
-        std::array<bool, 2> placed{};      // it has texture coordinates: its first set, its second
-        std::vector<mlibs::geom::Cluster> clusters;  // each a run of the corners: three a triangle from 3 × its first triangle
+        mlibs::rhi::Buffer corners;         // its vertices, each once; a triangle's three where they are not shared
+        mlibs::rhi::Buffer indices;         // its triangles' corners, three each
+        bool               wide = false;    // … in 32 bits
+        bool               shared = false;  // triangles that meet at a vertex share its corner
+        std::uint32_t      vertices = 0;    // the mesh's
+        std::uint32_t      count = 0;       // its indices
+        std::array<bool, 2> placed{};       // it has texture coordinates: its first set, its second
+        std::vector<mlibs::geom::Cluster> clusters;  // each a run of the indices: three a triangle from 3 × its first triangle
         mlibs::rhi::Buffer before;        // a moved mesh's: its corners as the frame before had them (`bend` writes the two in turn)
         bool               bent = false;  // given new corners since the last velocity
+        std::unique_ptr<Moves> moves;     // none: nothing moves it but what `bend` is given
     };
     // The device, as the one that releases what was made on it: moved, the one moved from no longer holds it — so
     // a pass moves member by member (its handles are values) and only the one holding the device releases them.
@@ -228,6 +256,9 @@ private:
     mlibs::rhi::Buffer           cover_;  // three corners over the picture: what the sky is drawn with
     std::vector<Loaded>          meshes_;
     std::vector<Corner>          bent_;  // a bent mesh's corners, as `bend` lays them out
+    mlibs::rhi::ComputePipeline  mover_;  // `pose`'s; made with the first mesh it can move
+    std::vector<std::uint32_t>   pose_;   // a pose's words, as the device takes them
+    std::vector<mlibs::math::Vec3> room_;
     struct Sheet {
         mlibs::rhi::Texture texture;
         float               width = 0, height = 0, sizes = 0;  // its finest size; how many sizes (the texture's levels)
@@ -301,6 +332,10 @@ private:
         std::uint32_t first = 0, count = 0;  // corners
     };
     std::vector<Run>             runs_;  // a draw's, kept between draws
+    void draw_runs(mlibs::rhi::CommandList& list, const Loaded& loaded) const;
+    // What moves a mesh, made ready; its corners turned over for the next ones, the last kept for the velocity.
+    [[nodiscard]] mlibs::rhi::Result<void> ready_to_move(mlibs::rhi::CommandList& list, Loaded& loaded, const mlibs::geom::ClusteredMesh& mesh, std::span<const Corner> corners);
+    [[nodiscard]] mlibs::rhi::Result<void> turn_over(Loaded& loaded);
     bool shadow_runs_for(const Loaded& loaded, const mlibs::math::Mat4& world, const mlibs::geom::Frustum& sees, bool cull);
     void runs_for(const Loaded& loaded, const mlibs::math::Mat4& world, const std::optional<mlibs::math::Mat4>& back, const mlibs::geom::Frustum& frustum, mlibs::math::Vec3 eye,
                   bool cull, bool counted);

@@ -1,11 +1,12 @@
-// What a frame of a morphed mesh costs on this machine's device, split into the CPU's morph, the corners built
-// from it (`mrender.mesh.gpu`'s `bend`), their upload, and the frame's draw: Khronos' MorphStressTest and a sheet
+// What a frame of a morphed mesh costs on this machine's device, the two ways it is moved: by the CPU, split into
+// its morph, the corners built from it (`mrender.mesh.gpu`'s `bend`), their upload, and the frame's draw; and by the
+// device itself (`pose`), split into what is recorded and the frame it runs in. Khronos' MorphStressTest and a sheet
 // of 100,000 vertices with 8 targets, every weight changing every frame, five runs of each. Measured on a GPU
 // only (a software rasteriser's times are not performance), and meant for a release build:
 //
 //     mlibs-devtools gpu --real -- mcpp test --profile release -p mrender.rhi.sdl morph_cost_test
 //
-// The parts are mtest's metrics of each run (`morph.<mesh>.run<n>.<part>`, with `.p99`). Nothing is bounded
+// The parts are mtest's metrics of each run (`morph.<mesh>.<way>.run<n>.<part>`, with `.p99`). Nothing is bounded
 // here: the case fails where a frame cannot be drawn, not where it is slow. What else the machine does while it
 // runs is in its numbers: state how busy it was with them.
 import std;
@@ -88,12 +89,15 @@ Morphed sheet() {
     return out;
 }
 
-void measure(rhi::Device& device, std::string_view name, Morphed& what) {
+// `posed`: the device moves what it loaded with its targets; else the CPU does, and each frame is given whole.
+void measure(rhi::Device& device, std::string_view name, Morphed& what, bool posed) {
     if (what.moving.empty()) return;
-    expect(what.world.add(scene::Light{.id = 1, .kind = scene::LightKind::sun, .intensity = 1.2f, .toward = {-0.4f, -1, -0.5f}}).has_value());
     auto pass = mesh::gpu::Pass::make(device);
     std::vector<const geom::ClusteredMesh*> meshes;
     for (const geom::ClusteredMesh& one : what.meshes) meshes.push_back(&one);
+    if (posed)
+        for (const auto& [drawn, rest] : what.moving) meshes[drawn] = &what.meshes[rest];
+    const std::string_view way = posed ? "device" : "cpu";
     std::vector<const mesh::Texture*> textures;
     for (const mesh::Texture& one : what.textures) textures.push_back(&one);
     if (!expect(pass.has_value() && pass->load(meshes).has_value() && pass->load_textures(textures).has_value())) return;
@@ -104,7 +108,7 @@ void measure(rhi::Device& device, std::string_view name, Morphed& what) {
     scene::extract(what.world, what.view, seen);
     std::size_t vertices = 0, corners = 0;
     for (const auto& [drawn, rest] : what.moving) vertices += what.meshes[rest].mesh.positions.size(), corners += what.meshes[rest].mesh.indices.size();
-    std::println("{}: {} vertices, {} corners written a frame, {} targets, {} × {}", name, vertices, corners, what.meshes[what.moving.front().second].mesh.targets.size(), width, height);
+    std::println("{}, moved by the {}: {} vertices, {} indices, {} targets, {} × {}", name, way, vertices, corners, what.meshes[what.moving.front().second].mesh.targets.size(), width, height);
     std::vector<math::Vec3> room;
     std::vector<float> weights(what.meshes[what.moving.front().second].mesh.targets.size());
     std::size_t frame = 0;
@@ -112,21 +116,24 @@ void measure(rhi::Device& device, std::string_view name, Morphed& what) {
     // already there.
     rhi::CommandList moved, list;
     for (int run = 1; run <= 5; ++run) {
-        bench::laps laps{std::format("morph.{}.run{}", name, run), {.least = 120, .most = 120, .warmup = 3}};
+        bench::laps laps{std::format("morph.{}.{}.run{}", name, way, run), {.least = 120, .most = 120, .warmup = 3}};
         bool drawn_all = true;
         while (laps.next()) {
             ++frame;
             for (std::size_t target = 0; target < weights.size(); ++target) weights[target] = 0.5f + 0.5f * std::sin(static_cast<float>(frame) * 0.1f + static_cast<float>(target));
-            {
-                const auto timed = laps.time("morph");
-                for (const auto& [drawn, rest] : what.moving) mesh::morph(what.meshes[rest], weights, what.meshes[drawn], room);
-            }
             moved.clear(), list.clear();
-            {
-                const auto timed = laps.time("corners");
-                for (const auto& [drawn, rest] : what.moving) drawn_all = pass->bend(moved, drawn, what.meshes[drawn]).has_value() && drawn_all;
-            }
-            {
+            if (posed) {
+                const auto timed = laps.time("record");
+                for (const auto& [drawn, rest] : what.moving) drawn_all = pass->pose(list, drawn, weights).has_value() && drawn_all;
+            } else {
+                {
+                    const auto timed = laps.time("morph");
+                    for (const auto& [drawn, rest] : what.moving) mesh::morph(what.meshes[rest], weights, what.meshes[drawn], room);
+                }
+                {
+                    const auto timed = laps.time("corners");
+                    for (const auto& [drawn, rest] : what.moving) drawn_all = pass->bend(moved, drawn, what.meshes[drawn]).has_value() && drawn_all;
+                }
                 const auto timed = laps.time("upload");
                 const auto submitted = device.submit(moved);
                 drawn_all = submitted.has_value() && device.wait(*submitted).has_value() && drawn_all;
@@ -140,7 +147,10 @@ void measure(rhi::Device& device, std::string_view name, Morphed& what) {
         }
         expect(drawn_all) << name << ": every frame drawn";
         expect(eq(pass->last().missing, 0u) && pass->last().draws > 0);
-        std::println("{} run {}: a frame p50 {:.3f} ms, p99 {:.3f} ms", name, run, laps.result().p50 * 1e3, laps.result().p99 * 1e3);
+        const auto result = laps.result();
+        std::print("{} ({}) run {}: a frame p50 {:.3f} ms, p99 {:.3f} ms;", name, way, run, result.p50 * 1e3, result.p99 * 1e3);
+        for (const auto& part : result.parts) std::print(" {} {:.3f}", part.name, part.p50 * 1e3);
+        std::println("");
     }
     static_cast<void>(device.wait_idle());
     device.destroy(*colour), device.destroy(*depth);
@@ -164,8 +174,11 @@ UTest cases{"mesh.gpu.morph.cost", [] {
         }
         std::println("on {}", (*device)->caps().device);
         Morphed one = stress();
-        measure(**device, "MorphStressTest", one);
+        const scene::Light sun{.id = 1, .kind = scene::LightKind::sun, .intensity = 1.2f, .toward = {-0.4f, -1, -0.5f}};
+        expect(one.world.add(sun).has_value());
+        for (const bool posed : {false, true}) measure(**device, "MorphStressTest", one, posed);
         Morphed other = sheet();
-        measure(**device, "sheet-100k-8", other);
+        expect(other.world.add(sun).has_value());
+        for (const bool posed : {false, true}) measure(**device, "sheet-100k-8", other, posed);
     };
 }};

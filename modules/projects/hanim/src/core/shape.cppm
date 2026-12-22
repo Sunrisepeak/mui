@@ -89,7 +89,8 @@ struct ShapeMeasure {
 // rule shape morphs of objects and of drawings (glyphs) share: outlines pair
 // with outlines and holes with holes (winding against the largest), pinned
 // pairs first, then cheapest first — `distance` × centroid distance over the
-// size plus `size` × |log of the area ratio| (ties by ordinal). A contour
+// size plus `size` × (|log of the widths' ratio| + |log of the heights'|),
+// so that a limb and the same limb heavier are a pair (ties by ordinal). A contour
 // left over grows from a point or closes into one: an outline at the nearest
 // outline of the other end, a hole at its own centre. A contour that is a
 // single point is no contour. Pairs come first, then closing, then growing.

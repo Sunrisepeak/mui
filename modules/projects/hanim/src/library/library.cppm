@@ -17,8 +17,8 @@ export namespace hanim {
 // into "二", a hole from (into) its own centre. strict pairs them in order
 // and refuses differing counts.
 enum class ContourPairing : std::uint8_t { align, strict };
-// Match modifiers (plan §6.8 ⑤): how align weighs a pair — centroid distance
-// over the part's size, the log of the area ratio — and pairs pinned before
+// Match modifiers (plan §6.8 ⑤): how align weighs a pair — centroid distance over the part's size, how much wider and
+// taller one is than the other (the logs of the ratios) — and pairs pinned before
 // any is weighed: part `part`'s source contour `from` with target contour
 // `to` (ordinals; both outlines or both holes).
 struct PartContourPin {

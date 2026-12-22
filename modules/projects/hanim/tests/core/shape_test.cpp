@@ -450,6 +450,29 @@ UTest cases{"hanim.shape", [] {
         };
         expect(to_of(0) == 0 && to_of(1) == 2 && to_of(2) == 1) << std::format("the disk with the circle, each stroke with its nearest stroke: {} {} {}", to_of(0), to_of(1), to_of(2));
     };
+    "a limb and the same limb heavy are a pair, however much more ink it has: an A of a hairline and one of a slab, its bar with its bar"_test = [] {
+        // As a variable font has it: a roof, and a bar laid across it, each a contour of its own.
+        const auto lines = [](std::initializer_list<Vec2> points) {
+            std::vector<ShapeSegment> out;
+            for (const Vec2 at : points) out.push_back(ShapeSegment::line(at));
+            return out;
+        };
+        const auto roof = lines({{-2.4, -56}, {2.4, -56}, {44.6, 56}, {40.9, 56}, {0, -52}, {-40.9, 56}});
+        const auto bar = lines({{-28, 15.3}, {28, 15.3}, {28, 18.8}});
+        const auto slab = lines({{-18.5, -56}, {17.3, -56}, {56, 56}, {26, 56}, {-0.5, -28}, {-26, 56}});
+        const auto beam = lines({{-30.5, 12}, {30.5, 12}, {30.5, 32.3}});
+        const std::array thin{ShapeContour{{-44.6, 56}, roof}, ShapeContour{{-28, 18.8}, bar}};
+        for (const bool other : {false, true}) {
+            const ShapeContour whole{{-56, 56}, slab}, across{{-30.5, 32.3}, beam};
+            const std::array heavy{other ? across : whole, other ? whole : across};
+            for (const bool back : {false, true}) {
+                const auto pairs = back ? pair_contours(heavy, thin) : pair_contours(thin, heavy);
+                expect(fatal(pairs.has_value() && pairs->size() == 2u));
+                for (const auto& pair : *pairs) expect(eq(back ? pair.from : pair.to, other ? 1 - (back ? pair.to : pair.from) : (back ? pair.to : pair.from))) << other << back;
+            }
+        }
+    };
+
     "a turn (D-360): a part turned about a point keeps its distance to it all the way; grown, the distance grows geometrically; the ends exact"_test = [] {
         const double angle = 100 * std::numbers::pi / 180;
         const Vec2 centre{5, 3};

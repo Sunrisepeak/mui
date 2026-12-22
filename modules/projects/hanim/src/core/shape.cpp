@@ -479,10 +479,30 @@ bool is_point(ShapeContour contour) noexcept {
     });
 }
 
+namespace {
+// How wide and how tall a closed contour is (its curves looked at by quarters).
+Vec2 size_of(const ShapeContour& contour) {
+    const auto curves = cubics(contour, 4096);
+    if (!curves || curves->empty()) return {};
+    Vec2 low = contour.start, high = contour.start;
+    for (const ShapeCubic& curve : *curves)
+        for (const double at : {0.25, 0.5, 0.75, 1.0}) {
+            const double back = 1 - at;
+            const auto along = [&](double Vec2::*axis) {
+                return back * back * back * curve.start.*axis + 3 * back * back * at * curve.control1.*axis + 3 * back * at * at * curve.control2.*axis + at * at * at * curve.end.*axis;
+            };
+            const Vec2 point{along(&Vec2::x), along(&Vec2::y)};
+            low = {std::min(low.x, point.x), std::min(low.y, point.y)};
+            high = {std::max(high.x, point.x), std::max(high.y, point.y)};
+        }
+    return {high.x - low.x, high.y - low.y};
+}
+}  // namespace
+
 std::expected<std::vector<ContourPair>, ContourPairFailure>
 pair_contours(std::span<const ShapeContour> from, std::span<const ShapeContour> to, const ContourRules& rules) {
     constexpr auto none = ContourPair::none;
-    struct Measured { std::size_t index; ShapeMeasure measure; bool outline; bool open = false; };
+    struct Measured { std::size_t index; ShapeMeasure measure; bool outline; bool open = false; Vec2 size{}; };
     const auto measure_all = [](std::span<const ShapeContour> contours, bool from_end) -> std::expected<std::vector<Measured>, ContourPairFailure> {
         std::vector<Measured> measured;
         for (std::size_t index = 0; index < contours.size(); ++index) {
@@ -500,7 +520,7 @@ pair_contours(std::span<const ShapeContour> from, std::span<const ShapeContour> 
             if (is_point(view)) continue;
             const auto value = measure(view);
             if (!value) return std::unexpected(ContourPairFailure{ContourPairError::measure, from_end, index, value.error()});
-            measured.push_back({index, *value, true});
+            measured.push_back({index, *value, true, false, size_of(view)});
         }
         double largest = 0, sign = 1;
         for (const auto& item : measured)
@@ -514,8 +534,14 @@ pair_contours(std::span<const ShapeContour> from, std::span<const ShapeContour> 
     if (!targets) return std::unexpected(targets.error());
     double extent = 0;
     for (const auto* side : {&*sources, &*targets})
-        for (const auto& item : *side) extent = std::max(extent, std::abs(item.measure.area));
+        for (const auto& item : *side) extent = std::max(extent, item.size.x * item.size.y);
     extent = extent > 0 ? std::sqrt(extent) : 1;
+    // How much wider and taller one is than the other, not how much more ink it has: a letter's thin limb and the same
+    // one heavy are one limb, whose area is many times the other's.
+    const auto apart = [&](double left, double right) {
+        const double least = 1e-3 * extent;
+        return std::abs(dm::log(std::max(left, least) / std::max(right, least)));
+    };
     const auto distance = [](Vec2 left, Vec2 right) { return std::sqrt((left.x - right.x) * (left.x - right.x) + (left.y - right.y) * (left.y - right.y)); };
     struct Candidate { double cost; std::size_t from, to; };
     std::vector<Candidate> candidates;
@@ -524,7 +550,7 @@ pair_contours(std::span<const ShapeContour> from, std::span<const ShapeContour> 
             const auto& left = (*sources)[from_index];
             const auto& right = (*targets)[to_index];
             if (left.open != right.open || left.outline != right.outline) continue;
-            const double sizes = left.open ? 0.0 : std::abs(dm::log(std::abs(left.measure.area) / std::abs(right.measure.area)));
+            const double sizes = left.open ? 0.0 : apart(left.size.x, right.size.x) + apart(left.size.y, right.size.y);
             candidates.push_back({rules.distance * distance(left.measure.centroid, right.measure.centroid) / extent + rules.size * sizes, from_index, to_index});
         }
     std::ranges::sort(candidates, [](const Candidate& left, const Candidate& right) {

@@ -86,6 +86,7 @@ namespace hanim::vector_render {
   struct MaterialBinding {
     std::string part;
     mrender::Paint from, to;
+    bool stroke = false;
   };
   struct VectorRequirements {
     std::size_t world_transforms = 0, backend_parameters = 0, effect_layers = 0;
@@ -142,6 +143,7 @@ namespace hanim::svg {
     std::string part;
     mrender::Gradient gradient;
     std::vector<mrender::GradientStop> stops;
+    bool stroke = false;
     [[nodiscard]] mrender::Paint paint() const;
   };
   struct Imported {

@@ -20,6 +20,7 @@ export default defineProject({
         layers: { tools: "tools" },
         agentSurface: ["modules", "tools", "examples"],
         // The comparisons' other tools, each driven in its own language.
-        scripts: [{ pattern: "tests/eval/film/exact/manim/*", kind: "competitor-runtime", why: "Manim Community's scenes are Python (eval exact)" }],
+        scripts: [{ pattern: "tests/eval/film/exact/manim/*", kind: "competitor-runtime", why: "Manim Community's scenes are Python (eval exact)" },
+                  { pattern: "tests/eval/film/exact/blender/*", kind: "competitor-runtime", why: "Blender's scenes are made in its own Python (eval exact)" }],
     },
 });

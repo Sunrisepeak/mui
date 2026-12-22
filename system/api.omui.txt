@@ -77,7 +77,18 @@ namespace meng::system::release {
     std::vector<std::string> external;
     std::vector<std::string> problems;
   };
-  [[nodiscard]] std::expected<Closure, std::string> closure(const std::filesystem::path& root);
+  [[nodiscard]] std::expected<Closure, std::string> closure(const std::filesystem::path& root, std::span<const std::string> also = {…});
+  struct Consumer {
+    std::string_view name, fixture;
+    std::vector<std::string> arguments;
+  };
+  [[nodiscard]] std::vector<Consumer> consumers();
+  struct ByVersion {
+    std::string manifest;
+    std::vector<std::string> packages;
+  };
+  [[nodiscard]] std::expected<ByVersion, std::string> by_version(std::string_view manifest, const std::map<std::string, std::string>& versions);
+  [[nodiscard]] std::vector<std::pair<std::string, std::string>> member_versions(const std::filesystem::path& root);
   [[nodiscard]] std::string descriptor_name(std::string_view full_name);
   [[nodiscard]] std::string descriptor_path(const Package& package);
   [[nodiscard]] std::vector<std::string> missing_from(const std::filesystem::path& index, std::span<const std::string> external);

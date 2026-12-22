@@ -62,6 +62,7 @@ namespace hanim::document {
     Vec2 scale{…};
     bool hidden = false;
     bool pinned = false;
+    double glow = 0, reach = 0;
   };
   struct EmitterSpec {
     std::string id;
@@ -77,8 +78,10 @@ namespace hanim::document {
     std::optional<Shutter> shutter;
     double rate = 60;
     double vignette = 0;
+    double haze = 0;
+    double fade = 0;
   };
-  enum class StepKind : std::uint8_t { sequence, parallel, stagger, wait, loop, marker, move_to, move_by, rotate_to, rotate_by, scale_to, scale_by, fill_to, fade_to, morph, drop, pulse, shake, wobble, fade_in, rise_in, sink_in, slide_in, settle_in, pop_in, zoom_in, spin_in, unfold_in, write_in, drop_in, fade_out, rise_out, sink_out, slide_out, settle_out, pop_out, zoom_out, spin_out, fold_out, unwrite, bounce, flash, heartbeat, rubber_band, swing, tada, nudge, bob, breathe, spin, sway, orbit, blink, arc_to, swap, reorder, turn, place_to, turn_to, turn_through, scale3_to, color3_to, camera_to, camera_orbit, camera_dolly, camera_look, flow_to, view_to, rewind };
+  enum class StepKind : std::uint8_t { sequence, parallel, stagger, wait, loop, marker, move_to, move_by, rotate_to, rotate_by, scale_to, scale_by, fill_to, fade_to, morph, drop, pulse, shake, wobble, fade_in, rise_in, sink_in, slide_in, settle_in, pop_in, zoom_in, spin_in, unfold_in, write_in, drop_in, fade_out, rise_out, sink_out, slide_out, settle_out, pop_out, zoom_out, spin_out, fold_out, unwrite, bounce, flash, heartbeat, rubber_band, swing, tada, nudge, bob, breathe, spin, sway, orbit, blink, arc_to, swap, reorder, turn, place_to, turn_to, turn_through, scale3_to, color3_to, camera_to, camera_orbit, camera_dolly, camera_look, flow_to, burst, view_to, rewind };
   [[nodiscard]] std::string_view step_name(StepKind kind) noexcept;
   struct FormSpec {
     enum class Kind : std::uint8_t { sphere, ball, torus, box, ring, surface, text, character } kind = Kind::sphere;
@@ -117,6 +120,7 @@ namespace hanim::document {
     std::optional<double> field_of_view;
     FormSpec form;
     double swirl = 0, sweep = 0.4;
+    double speed = 2.5, spread = 1.5, gravity = 2;
   };
   enum class MeshKind : std::uint8_t { box, sphere, cylinder, surface, axes, gltf, cloud };
   struct CloudSpec {
@@ -125,6 +129,8 @@ namespace hanim::document {
     std::vector<Rgba> colors{…};
     Vec3 along{…};
     double light = 1;
+    double rim = 0.6;
+    double vary = 0.5;
     std::uint64_t seed = 1;
     FormSpec form;
   };
@@ -164,6 +170,8 @@ namespace hanim::document {
       Goal at;
       double mix = 1, most = 1.2217304763960306;
       Vec3 facing{…};
+      std::optional<double> start, until;
+      double fade = 0.4;
     };
     struct Reach {
       std::string name, joint;
@@ -171,6 +179,8 @@ namespace hanim::document {
       Goal to;
       double mix = 1;
       Vec3 pole{…};
+      std::optional<double> start, until;
+      double fade = 0.4;
     };
     std::vector<Play> plays;
     std::vector<Turn> turns;
@@ -184,6 +194,7 @@ namespace hanim::document {
     Rgba color{…};
     double roughness = 0.6, metallic = 0;
     double glow = 0;
+    double reach = 0;
     bool hidden = false;
     Vec3 at{…};
     Rotation rotation{…};
@@ -192,6 +203,9 @@ namespace hanim::document {
   struct WorldSpec {
     Vec3 camera{…}, look{…};
     double field_of_view = 0.7853981633974483;
+    std::string focus;
+    std::optional<Vec3> focus_at;
+    double aperture = 0;
     Vec3 light{…};
     std::vector<NodeSpec> nodes;
   };
@@ -199,6 +213,7 @@ namespace hanim::document {
     int version = 1;
     double width = 480, height = 320;
     Rgba background{…};
+    std::optional<Rgba> edges;
     std::optional<WorldSpec> world;
     std::filesystem::path directory;
     std::vector<ObjectSpec> objects;
@@ -258,6 +273,13 @@ namespace hanim::document {
     [[nodiscard]] mlibs::geom::Affine view(double time) const noexcept;
   };
   class Recorder {
+    struct Shown {
+      std::size_t object = 0;
+      Vec2 at{…};
+      Rgba color{…};
+      double scale = 1;
+    };
+    [[nodiscard]] std::span<const Shown> shown() const noexcept;
     [[nodiscard]] std::expected<void, std::string> record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek, mrender::DisplayList& list);
   };
   class Player {

@@ -650,6 +650,7 @@ namespace hanim {
     unsigned alignment_samples = 32;
     bool align_direction = true;
     bool align_start = true;
+    bool pair_features = true;
     PointPath point_path;
   };
   struct ShapeMeasure {
@@ -1173,6 +1174,7 @@ namespace hanim {
     ShapeMorphOptions shape;
     PointPath translation_path;
     std::size_t max_route_segments = 4096;
+    double apart = 0;
   };
   namespace ch {
     inline constexpr std::size_t max_lanes = 8;

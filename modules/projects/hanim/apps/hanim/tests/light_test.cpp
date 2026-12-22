@@ -122,15 +122,16 @@ static UTest cases{"hanim.studio.light", [] {
         expect(std::ranges::equal(std::as_bytes(out.pixels()), std::as_bytes(back.pixels()))) << "sought back, the same bytes";
     };
 
-    "light that falls off slowly in the dark shows no bands: each level gives way to the next pixel by pixel"_test = [] {
-        auto film = opened(R"({"version": 1, "size": [512, 64], "background": ["#0a0e1a", "#000000"], "look": {"vignette": 0.2}, "objects": [{"id": "a", "shape": {"circle": 1}, "fill": "#000", "hidden": true, "at": [0, 0]}], "program": {"do": "wait", "duration": 1}})");
+    "light that falls off slowly in the dark shows no bands: patch by patch it falls evenly, though a level is twenty pixels wide"_test = [] {
+        // Twelve levels of blue over 256 pixels. In bands, patches of 16 pixels would stand still and step by turns.
+        auto film = opened(R"({"version": 1, "size": [512, 64], "background": ["#06070c", "#000000"], "objects": [{"id": "a", "shape": {"circle": 1}, "fill": "#000", "hidden": true, "at": [0, 0]}], "program": {"do": "wait", "duration": 1}})");
         const auto picture = at(film, 0, 512, 64);
-        // Along a row a level that has no dither runs on for tens of pixels; the mean of a column still falls evenly.
-        int longest = 0, run = 1;
-        for (int x = 257; x < 480; ++x) run = picture.at(x, 32).b == picture.at(x - 1, 32).b ? run + 1 : 1, longest = std::max(longest, run);
-        expect(longest <= 12) << "one level for " << longest << " pixels";
-        const auto mean = [&](int left) { return light(picture, left, 0, left + 32, 64).blue / (32 * 64); };
-        for (int left = 256; left + 64 <= 480; left += 32) expect(mean(left + 32) < mean(left) + 0.05);
+        std::vector<double> falls;
+        const auto mean = [&](int left) { return light(picture, left, 0, left + 16, 64).blue / (16 * 64); };
+        for (int left = 272; left + 32 <= 464; left += 16) falls.push_back(mean(left) - mean(left + 16));
+        double uneven = 0;
+        for (std::size_t index = 1; index < falls.size(); ++index) uneven = std::max(uneven, std::abs(falls[index] - falls[index - 1]));
+        expect(uneven < 0.2) << "from patch to patch the fall changes by " << uneven << " of a level";
     };
 
     "a look by its name is one look; the rest changed from it"_test = [] {

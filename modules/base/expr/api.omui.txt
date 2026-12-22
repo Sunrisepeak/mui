@@ -31,6 +31,12 @@ namespace mlibs::expr {
     std::vector<std::shared_ptr<const Node>> args;
     std::uint32_t at = 0;
     std::uint32_t height = 1;
+    Node() = default;
+    Node(const Node&) = default;
+    Node(Node&&) = default;
+    Node& operator=(const Node&) = default;
+    Node& operator=(Node&&) = default;
+    ~Node();
   };
   class Expr {
     Expr() : Expr(Scalar{…});

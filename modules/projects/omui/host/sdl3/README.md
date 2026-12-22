@@ -109,6 +109,27 @@ between frames when a file in it — or a file its shader imports — changes, s
 a shader saved while the program runs shows on the next frame; a file that
 no longer loads is reported where it is wrong and the effect stays as it was.
 
+**A window at rest hands its device back** (`DesktopOptions::device_rest`,
+3 s; 0 keeps it): a GPU's driver keeps threads for a device and its swapchain
+that wake the process about 115 times a second whether it draws or not. At rest
+means no input, no motion wanted and no change shown sooner than a quarter
+second after the one before, so a blinking caret or a clock is rest. The CPU
+draws the list once to learn what its frames would cost and to know what is on
+screen, the device's picture is read back into the window's own framebuffer —
+the same pixels — and the device is let go (each component told first,
+`device_leaves`). The next change is drawn by the CPU at once, and only motion
+asks for the device again, as `device_when` says; wanted soon after it went,
+the next rest doubles, up to ten times. Kept: a window that moves, one that
+insists on a renderer, has effects or no framebuffer of its own, a transparent
+one, one showing a picture drawn on the device (a world in a viewport), and one
+whose frame takes the CPU more than two refreshes. Measured on the RTX 4080
+(X11, screen at 120 Hz, a 1896 × 1030 list of 10,000 rows, load 55–90): 115
+wakeups a second with the device, 0 in 5 s at rest (the driver's libraries are
+unmapped too), the screen's pixels unchanged; the first frame after a rest 7–45
+ms after its input against 4–11 ms with the device, the device back 0.3–0.5 s
+later; letting it go holds the loop 150–430 ms, most of it the driver's own
+destruction.
+
 **The system's appearance.** On Windows and macOS SDL reads it (`SDL_GetSystemTheme`, and its
 `SDL_EVENT_SYSTEM_THEME_CHANGED`). On Linux the build of SDL here has no D-Bus (`compat.sdl3` leaves SDL's D-Bus
 stack out), so it says nothing; the host reads the desktop portal's settings through

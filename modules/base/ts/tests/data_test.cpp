@@ -5,6 +5,7 @@
 // inside its directory, a loop that does not end stopped by its time.
 import std;
 import mcpplibs.mtest;
+import mlibs.testing;
 import mlibs.ts;
 
 using namespace mcpplibs::mtest;
@@ -161,7 +162,7 @@ export default defineContract({
         };
         for (const std::string& source : {"export default " + times("[", 100000) + times("]", 100000) + ";", "export default " + times("(", 100000) + "1" + times(")", 100000) + ";",
                                           std::string("const down = (n) => down(n + 1);\nexport default down(0);")}) {
-            const auto read = ts::evaluate_source(source, "deep.ts");
+            const auto read = mlibs::testing::on_a_thread([&] { return ts::evaluate_source(source, "deep.ts"); });
             expect(!read.has_value()) << source.substr(0, 60);
         }
     };

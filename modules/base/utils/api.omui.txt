@@ -267,6 +267,7 @@ export import :target;
 namespace mlibs::testing {
   using Hash = ::mlibs::hash::Fnv1a;
   [[nodiscard]] std::filesystem::path scratch_dir(std::string_view test_name);
+  template <class Work> [[nodiscard]] auto on_a_thread(Work&& work);
 }
 == mlibs.testing.api:target
 namespace mlibs::testing {

@@ -21,7 +21,7 @@ omui doctor                   # 缺什么工具、各自干什么用
 ## 2. 新建并运行
 
 ```sh
-omui new hello                # 默认 TypeScript 模板；--template app-cpp 用 C++；`omui templates` 看全部
+omui new hello                # 默认 TypeScript 模板；--template app-cpp 用 C++，app-terminal 做终端应用；`omui templates` 看全部
 cd hello
 omui dev                      # 开发模式：保存即生效；有 Meng Studio 时窗口就是设计器
 ```

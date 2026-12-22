@@ -5,6 +5,7 @@ import std;
 import mlibs.math;
 import mlibs.expr;
 import mcpplibs.mtest;
+import mlibs.testing;
 
 // mtest by name: mlibs.expr's builders (eq, ne, lt …) are what the tests test.
 using mcpplibs::mtest::UTest, mcpplibs::mtest::expect, mcpplibs::mtest::operator""_test;
@@ -177,7 +178,7 @@ static UTest cases{"mlibs.expr", [] {
             return out;
         };
         for (const std::string& text : {times("(", 100000) + "1" + times(")", 100000), times("-", 100000) + "1", times("sin(", 50000) + "1" + times(")", 50000), "1" + times("+1", 100000)}) {
-            const auto parsed = parse(text);
+            const auto parsed = mlibs::testing::on_a_thread([&] { return parse(text); });
             expect(!parsed && parsed.error().message.contains("nested deeper")) << (parsed ? std::string("read") : parsed.error().message);
         }
     };

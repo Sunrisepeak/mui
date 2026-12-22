@@ -135,13 +135,18 @@ struct Builder {
         Program made = unlabelled(step);
         return step.where.empty() || step.kind == StepKind::marker ? made : labelled(std::move(made), step.where);
     }
+    // Steps of steps here, in few words: the frames of this function are what a deep document takes of the stack.
     Program unlabelled(const StepSpec& step) {
+        if (step.items.empty()) return single(step);
+        if (step.kind == StepKind::loop) return loop(program(step.items.front()), step.count, step.alternate);
+        const std::vector<Program> items = all(step.items);
+        if (step.kind == StepKind::stagger) return stagger(step.step, std::span(items));
+        return step.kind == StepKind::parallel ? parallel(std::span(items)) : sequence(std::span(items));
+    }
+    // A step that is one thing done.
+    Program single(const StepSpec& step) {
         switch (step.kind) {
-        case StepKind::sequence: return sequence(std::span<const Program>(all(step.items)));
-        case StepKind::parallel: return parallel(std::span<const Program>(all(step.items)));
-        case StepKind::stagger: return stagger(step.step, std::span<const Program>(all(step.items)));
         case StepKind::wait: return wait(step.duration.value_or(seconds(0.5)));
-        case StepKind::loop: return loop(program(step.items.front()), step.count, step.alternate);
         case StepKind::marker: return marker(step.name);
         case StepKind::move_to: return timed(anim::move_to(ref(step.object), step.vector), step);
         case StepKind::move_by: return timed(anim::move_by(ref(step.object), step.vector), step);

@@ -303,7 +303,7 @@ struct TrimPath {                          // tm
 struct Repeater {                                 // rp
     ScalarProperty copies;                        // c
     ScalarProperty offset;                        // o
-    std::optional<int> composite;                 // m: 1 above, 2 below
+    std::optional<int> composite;                 // m: 1 each copy under the one before, 2 over it
     Transform transform;                          // tr: each copy's transform
     std::optional<ScalarProperty> start_opacity;  // tr.so, 0 to 100
     std::optional<ScalarProperty> end_opacity;    // tr.eo

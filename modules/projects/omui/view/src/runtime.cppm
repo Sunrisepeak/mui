@@ -804,6 +804,8 @@ public:
     void remove_picture(std::uint64_t number) override;
     [[nodiscard]] std::optional<mrender::raster::ImageView> picture(std::uint64_t number) const;
     [[nodiscard]] std::optional<mlibs::rhi::Texture> device_picture(std::uint64_t number) const;
+    // Whether a component shows a picture drawn on the device: one the CPU does not have.
+    [[nodiscard]] bool has_device_pictures() const noexcept;
     // The device the host draws on (none: the CPU) — the host's to say, once it has one, and again before it lets it go
     // (`nullptr`, or the next one): each component that made something on the one before destroys it in this call
     // (`ComponentType::device_leaves`), so nothing of the interface is on a device when the host destroys it (D-404).

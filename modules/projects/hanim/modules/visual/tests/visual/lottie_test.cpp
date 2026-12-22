@@ -52,6 +52,22 @@ hanim::lottie::Scene keyed(std::string_view name, const hanim::lottie::Options& 
     return hanim::lottie::import(*model, options);
 }
 
+// A 200 × 100 animation of one shape layer that holds `shapes`.
+hanim::lottie::Scene layer_of(std::string_view shapes) {
+    const std::string text = std::format(
+        R"({{"v":"5.7.0","fr":10,"ip":0,"op":10,"w":200,"h":100,"layers":[{{"ty":4,"ind":1,"ip":0,"op":10,"st":0,"ks":{{}},"shapes":[{}]}}]}})", shapes);
+    const auto model = mlibs::lottie::read(text, "shapes.json");
+    expect(fatal(model.has_value())) << (model ? "" : model.error().front().text());
+    auto scene = hanim::lottie::import(*model);
+    expect(fatal(scene.refused.empty())) << (scene.refused.empty() ? "" : scene.refused.front().text());
+    return scene;
+}
+// A 10 × 40 bar in `colour` (r,g,b,a) whose centre is at (`x`, 50), as a group.
+std::string bar(int x, std::string_view colour) {
+    return std::format(R"({{"ty":"gr","it":[{{"ty":"rc","p":{{"a":0,"k":[{},50]}},"s":{{"a":0,"k":[10,40]}},"r":{{"a":0,"k":0}}}},)"
+                       R"({{"ty":"fl","c":{{"a":0,"k":[{}]}},"o":{{"a":0,"k":100}}}},{{"ty":"tr","o":{{"a":0,"k":100}}}}]}})", x, colour);
+}
+
 }  // namespace
 
 static UTest cases_lottie{"hanim.lottie", [] {
@@ -158,5 +174,31 @@ static UTest cases_lottie{"hanim.lottie", [] {
         // The layer at (10, 40): the boxes from x 10, their tops at y 24. The third box only from frame 10, green.
         expect(before.at(15, 32).b > 200 && before.at(39, 32).a == 0) << "two blue boxes before frame 10";
         expect(after.at(39, 32).g > 200 && after.at(15, 32).g > 200) << "three green ones after";
+    };
+
+    "a repeater's copies lie under the one before (m 1) or over it (m 2), each fading as a whole"_test = [] {
+        // A red bar and a blue one beside it, and a copy 10 to the right: its red lies where the blue is.
+        const auto repeated = [](int composite) {
+            return layer_of(std::format(R"({},{},{{"ty":"rp","c":{{"a":0,"k":2}},"o":{{"a":0,"k":0}},"m":{},)"
+                                        R"("tr":{{"ty":"tr","p":{{"a":0,"k":[10,0]}},"so":{{"a":0,"k":100}},"eo":{{"a":0,"k":100}}}}}})",
+                                        bar(15, "1,0,0,1"), bar(25, "0,0,1,1"), composite));
+        };
+        const auto under = picture(repeated(1), 0).at(25, 50), over = picture(repeated(2), 0).at(25, 50);
+        expect(under.b > 250 && under.r == 0) << "the original's blue on top";
+        expect(over.r > 250 && over.b == 0) << "the copy's red on top";
+    };
+
+    "a group's opacity is the whole's: its shapes do not show through one another"_test = [] {
+        const auto half = layer_of(std::format(R"({{"ty":"gr","it":[{},{},{{"ty":"tr","o":{{"a":0,"k":50}}}}]}})", bar(15, "1,0,0,1"), bar(15, "0,0,1,1")));
+        const auto pixel = picture(half, 0).at(15, 50);
+        expect(pixel.b == 0 && std::abs(int(pixel.r) - 128) <= 1 && std::abs(int(pixel.a) - 128) <= 1)
+            << std::format("the red on top at one half, nothing of the blue under it: {} {} {}", pixel.r, pixel.b, pixel.a);
+    };
+
+    "shapes trimmed one after another follow in the order of the list (m 2)"_test = [] {
+        const auto line = [](int y) { return std::format(R"({{"ty":"sh","ks":{{"a":0,"k":{{"c":false,"v":[[10,{0}],[110,{0}]],"i":[[0,0],[0,0]],"o":[[0,0],[0,0]]}}}}}})", y); };
+        const auto trimmed = picture(layer_of(std::format(R"({},{},{{"ty":"tm","s":{{"a":0,"k":0}},"e":{{"a":0,"k":75}},"o":{{"a":0,"k":0}},"m":2}},)"
+                                                          R"({{"ty":"st","c":{{"a":0,"k":[1,0,0,1]}},"o":{{"a":0,"k":100}},"w":{{"a":0,"k":4}},"lc":1,"lj":1,"ml":4}})", line(20), line(60))), 0);
+        expect(trimmed.at(100, 20).a > 250 && trimmed.at(40, 60).a > 250 && trimmed.at(80, 60).a == 0) << "all of the first, half of the second";
     };
 }};

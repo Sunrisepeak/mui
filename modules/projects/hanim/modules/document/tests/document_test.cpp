@@ -3,6 +3,7 @@
 import std;
 import hanim.document;
 import mcpplibs.mtest;
+import mlibs.testing;
 
 using namespace mcpplibs::mtest;
 namespace document = hanim::document;
@@ -134,9 +135,9 @@ UTest cases{"hanim.document", [] {
             return out;
         };
         const auto nested = [&](int depth) {
-            return hanim::document::read(R"({"version":1,"objects":[{"id":"a","shape":{"circle":4},"fill":"#fff"}],"program":)" + times(R"({"do":"sequence","items":[)", depth) +
+            return mlibs::testing::on_a_thread([&] { return hanim::document::read(R"({"version":1,"objects":[{"id":"a","shape":{"circle":4},"fill":"#fff"}],"program":)" + times(R"({"do":"sequence","items":[)", depth) +
                                              R"({"do":"pulse","object":"a"})" + times("]}", depth) + "}",
-                                         {});
+                                         {}); });
         };
         for (const int depth : {100000, 200, 34}) {
             const auto deep = nested(depth);
@@ -144,6 +145,6 @@ UTest cases{"hanim.document", [] {
         }
         const auto most = nested(30);
         expect(fatal(most.has_value())) << (most ? "" : hanim::document::to_text(most.error()));
-        expect(hanim::document::Player::open(*most).has_value());
+        expect(mlibs::testing::on_a_thread([&] { return hanim::document::Player::open(*most).has_value(); }));
     };
 }};

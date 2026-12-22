@@ -470,4 +470,26 @@ float4 invert_fs(EffectPixel px) : SV_Target {
             expect(second.r == 255 && second.g == 0 && second.b == 0) << std::format("{}: red once it changed: {} {} {}", on_gpu ? "gpu" : "cpu", second.r, second.g, second.b);
         }
     };
+
+    "frames wanted and nothing to change: a turn that shows nothing waits for the next frame's time, it does not spin"_test = [] {
+        DesktopOptions o = offscreen("sdl3-no-spin");
+        o.renderer = DesktopOptions::Renderer::gpu;
+        o.vsync = true;
+        if (auto lib = mcpplibs::os::env::get("OMUI_VULKAN_LIBRARY")) o.vulkan_library = *lib;
+        if (auto video = mcpplibs::os::env::get("OMUI_GPU_VIDEO_DRIVER")) o.video_driver = *video;
+        Desktop d(o);
+        auto opened = d.open();
+        if (!opened) {
+            expect(mcpplibs::os::env::get("OMUI_REQUIRE_GPU") != "1") << opened.error().text();
+            return;
+        }
+        d.mount("main", column({.padding = 20}, {text({.id = "hello", .text = "Still"})}));
+        auto lease = d.runtime().demand_frames({.min_hz = 60, .max_hz = 60, .preferred_hz = 60, .reason = "test"});
+        for (int turn = 0; turn < 10; ++turn) (void)d.step(true);
+        const auto from = std::chrono::steady_clock::now();
+        int turns = 0;
+        while (std::chrono::steady_clock::now() - from < std::chrono::milliseconds(500)) (void)d.step(true), ++turns;
+        std::println("  {} turns in half a second at 60 frames a second wanted", turns);
+        expect(le(turns, 45)) << turns;
+    };
 }};

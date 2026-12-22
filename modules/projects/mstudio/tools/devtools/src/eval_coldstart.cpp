@@ -142,7 +142,7 @@ std::expected<json, std::string> answer_to(const fs::path& program, std::vector<
     for (std::string& arg : args)
         if (arg == "{request}") arg = request.dump(), given = true;
     const auto done = run::program(cwd, os::fs::utf8(program), std::move(args),
-                                   {.cwd = cwd, .input = given ? std::string() : request.dump() + "\n", .variables = variables, .timeout = std::chrono::seconds(120)});
+                                   {.cwd = cwd, .variables = variables, .input = given ? std::string() : request.dump() + "\n", .timeout = std::chrono::seconds(120)});
     if (!done) return std::unexpected(done.error());
     for (const auto line : std::views::split(std::string_view(done->out), '\n')) {
         const auto record = json::parse(std::string_view(line.begin(), line.end()), nullptr, false);
@@ -246,7 +246,8 @@ int cold_start(const fs::path& root, std::string_view set_name, const ColdStart&
                 ready = ready && done && done->status == 0;
             }
             Variables variables;
-            for (const auto& [variable, value] : set.value("env", json::object()).items()) variables.emplace_back(variable, placed(value.get<std::string>(), state, root));
+            const json given = set.value("env", json::object());
+            for (auto entry = given.begin(); entry != given.end(); ++entry) variables.emplace_back(entry.key(), placed(entry->get<std::string>(), state, root));
             fs::create_directories(state / "run", error);  // a runtime directory, its person's alone
             fs::permissions(state / "run", fs::perms::owner_all, error);
             Serving serving;

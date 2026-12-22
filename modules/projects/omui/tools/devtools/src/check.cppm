@@ -99,8 +99,10 @@ export namespace omui::devtools::check {
 [[nodiscard]] std::expected<std::string, std::string> shader_check_script(std::span<const std::filesystem::path> partitions);
 
 // CI's matrix on this one Linux machine (lint, GCC dev and release, LLVM, the budgets, features, templates, agent e2e, and
-// the Windows target under wine where wine is): `members` empty, the whole workspace.
-[[nodiscard]] int matrix(const std::filesystem::path& root, const std::vector<std::string>& members);
+// the readers of foreign text on a small stack, the Windows target under wine where wine is): `members` empty, the whole
+// workspace; `only`: these steps by name (lint, tests, stack, budgets, …), none: all. What passed is recorded for the tree
+// (mlibs.devtools.preflight, D-406).
+[[nodiscard]] int matrix(const std::filesystem::path& root, const std::vector<std::string>& members, const std::vector<std::string>& only = {});
 [[nodiscard]] int atspi(const std::filesystem::path& root, const std::vector<std::string>& profile_args, std::string_view screen = {},
                         bool compose = false);
 

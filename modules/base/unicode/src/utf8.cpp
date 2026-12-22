@@ -75,22 +75,22 @@ std::u32string to_utf32(std::string_view text) {
 }
 
 Lb line_class(char32_t cp) noexcept {
-    return static_cast<Lb>(tables::lookup(tables::line, cp) & 0x3F);
+    return static_cast<Lb>(tables::record(cp).line & 0x3F);
 }
 Gcb grapheme_class(char32_t cp) noexcept {
-    return static_cast<Gcb>(tables::lookup(tables::grapheme, cp) & 0x0F);
+    return static_cast<Gcb>(tables::record(cp).grapheme & 0x0F);
 }
 Wb word_class(char32_t cp) noexcept {
-    return static_cast<Wb>(tables::lookup(tables::word, cp) & 0x1F);
+    return static_cast<Wb>(tables::record(cp).word & 0x1F);
 }
 Ea east_asian_width(char32_t cp) noexcept {
-    return static_cast<Ea>(tables::lookup(tables::word, cp) >> 5);
+    return static_cast<Ea>(tables::record(cp).word >> 5);
 }
 bool extended_pictographic(char32_t cp) noexcept {
-    return (tables::lookup(tables::grapheme, cp) & 0x10) != 0;
+    return (tables::record(cp).grapheme & 0x10) != 0;
 }
 bool unassigned(char32_t cp) noexcept {
-    return (tables::lookup(tables::grapheme, cp) & 0x80) != 0;
+    return (tables::record(cp).grapheme & 0x80) != 0;
 }
 
 int columns(std::u32string_view grapheme) noexcept {

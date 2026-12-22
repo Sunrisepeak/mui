@@ -95,6 +95,17 @@ std::expected<Catalogue, std::string> read(std::string_view text) {
                 }
             catalogue.groups.push_back(std::move(group));
         }
+    if (data.contains("before")) {
+        const json& before = data["before"];
+        catalogue.before.run = text_at(before, "run");
+        if (before.is_object() && before.contains("minutes") && before["minutes"].is_number_integer()) catalogue.before.minutes = before["minutes"].get<int>();
+        if (before.is_object() && before.contains("steps") && before["steps"].is_array())
+            for (const auto& step : before["steps"]) {
+                if (!step.is_string() || step.get<std::string>().empty()) return std::unexpected("`before`: a step is a name");
+                catalogue.before.steps.push_back(step.get<std::string>());
+            }
+        if (catalogue.before.steps.empty() || catalogue.before.run.empty()) return std::unexpected("`before`: the steps, and the command that runs them (`run`)");
+    }
     if (data.contains("events") && data["events"].is_object())
         for (const auto& item : data["events"].items()) {
             if (!item.value().is_string()) return std::unexpected(std::format("event `{}`: a selection is text", item.key()));

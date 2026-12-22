@@ -76,6 +76,20 @@ struct DesktopOptions {
     // driver; or as soon as its first frame is shown (`first_frame`, UI9's).
     enum class DeviceWhen : std::uint8_t { needed, first_frame };
     DeviceWhen              device_when = DeviceWhen::needed;
+    // Seconds at rest after which an `automatic` window hands its device back (GP5; 0: never): the threads a GPU's
+    // driver keeps for a device and its swapchain wake the process some hundred times a second, drawing or not. At
+    // rest: no input, no motion wanted, and no change shown sooner than a quarter second after the one before (a
+    // caret's blink and a clock's seconds are rest). What is on screen stays, shown from the window's own framebuffer;
+    // the CPU draws the next change at once, and the device is begun again, as `device_when` says, only by motion.
+    // Kept: a window that moves; one that insists on a renderer (`renderer`, `render_driver`), has effects or has no
+    // framebuffer of its own (Wayland, macOS); a transparent one; one showing a picture drawn on the device (a world in
+    // a viewport), which the CPU would draw differently and slowly; one whose frame the CPU cannot draw within two of
+    // the display's refreshes. A device begun again soon after it went doubles the next rest, up to ten times this.
+    // Why 3: what a release and a return cost — 200–270 ms on the device's own thread, 70–190 ms of the loop's at the
+    // takeover and 150–430 ms of it to let the device go (RTX 4080 under X11, a 1896 × 1030 list, load 55–75) — is
+    // paid once in some seconds at first and once in half a minute at most after a few, and a window left alone is
+    // silent within 5 s.
+    double                  device_rest = 3.0;
     // Each frame waited for until the device has drawn it, and its time told (`ShownFrame::device_ms`). SDL's devices
     // have no timestamps, so what is measured is from the frame's submission to its end; the thread waits meanwhile, so
     // a frame's cost is then the CPU's and the device's one after the other — a measurement's (D-402), not a window's.

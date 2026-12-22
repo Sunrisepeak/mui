@@ -1,0 +1,15 @@
+# {{project.name}}
+
+An openmui application in a terminal: the window's components in character cells (`omui.host.terminal`).
+
+```bash
+mcpp run                      # in this terminal; Ctrl+C ends it
+mcpp test                     # no terminal: the picture as text, keys as a person types them
+mcpp build --profile small    # the program to ship
+```
+
+**An application of this tier neither throws nor catches.** `[profile.small]` builds it without exceptions and without RTTI, and that is what keeps the program small: with a `try`, a `throw` or a `catch` in it, that profile does not build. Errors are values (`std::expected`). The unwind tables are kept, so a crash still says where.
+
+- A new kind of node (a text box, a list) is named in `app::register_primitives`: only those named are carried.
+- It serves no agent. To let an agent read and operate it, depend on `omui.agent`, call `omui::agent::install_endpoint()` and `omui::terminal::install_agent()` before the terminal is made, leave `TerminalOptions::agent` on, and take `-fno-exceptions` and `-DTF_DISABLE_EXCEPTION_HANDLING` out of the profile (the endpoint's JSON reader needs exceptions).
+- The C++ runtime is linked in. Where every machine it runs on has a libstdc++ as new as the toolchain's, `[target.x86_64-linux-gnu] cxx_runtime = "host-coupled"` takes the system's and the program is smaller.

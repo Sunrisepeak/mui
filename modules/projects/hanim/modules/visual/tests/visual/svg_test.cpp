@@ -85,24 +85,45 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 5> departure
     {"paint-servers.radialGradient/focal-point-correction", "a focal point outside the circle is moved onto it (SVG 1.1, as the file's own comment asks); resvg draws a cone from where it was given"},
 }};
 
+// Why the mapping refuses a file of the suite, by what the refusal says, and how many files each reason holds back.
+constexpr std::array<std::pair<std::string_view, std::size_t>, 9> reasons{{
+    {"<text>", 16},                  // needs a setter (Options::set_text), which knows its fonts
+    {"pattern", 5},                  // a tile is a picture; hanim's parts are paths
+    {"opacity", 5},                  // over overlapping things: parts have no layer of their own
+    {"stroke its viewport cuts", 0},
+    {"focal radius", 3},             // two circles; mrender's radial gradient has a point and a circle
+    {"linear RGB", 3},               // color-interpolation
+    {"stretched into an ellipse", 1},
+    {"cannot be inverted", 2},
+    {"miter-clip", 2},
+}};
+
 }  // namespace
 
 static UTest cases_svg{"hanim.svg", [] {
     "resvg's static cases taken whole are resvg's pictures, pixel for pixel within anti-aliasing"_test = [] {
-        // tests/data/resvg: the 512 of resvg's 608 static files the mapping takes with nothing refused, and resvg's
-        // picture of each. A case agrees when at most one pixel in a thousand differs by more than 64 of 255 in a
-        // premultiplied channel (where two renderers' anti-aliasing of an edge may part); the pictures of those
-        // that do not are written beside the system's temporary files.
+        // tests/data/resvg: resvg's 608 static files and its picture of each. A file the mapping takes with nothing
+        // refused agrees when at most one pixel in a thousand differs by more than 64 of 255 in a premultiplied
+        // channel (where two renderers' anti-aliasing of an edge may part); the pictures of those that do not are
+        // written beside the system's temporary files. What it refuses is counted by its reason, each named below.
         const auto data = here() / "data" / "resvg";
         const auto all = cases(data);
-        expect(fatal(eq(all.size(), std::size_t{512})));
+        expect(fatal(eq(all.size(), std::size_t{608})));
+        std::map<std::string, std::size_t, std::less<>> refused;  // files by the first reason given
         const auto differing = std::filesystem::temp_directory_path() / "hanim-svg";
-        std::size_t agree = 0, exact = 0;
+        std::size_t agree = 0, exact = 0, taken = 0;
         for (const Case& one : all) {
             const auto document = mlibs::svg::read(one.source, one.title() + ".svg");
             expect(fatal(document.has_value())) << one.title();
             const auto imported = svg::to_object(*document);
-            expect(imported.refused.empty()) << one.title() << ": " << (imported.refused.empty() ? "" : imported.refused.front().text(one.title()));
+            if (!imported.refused.empty()) {
+                const std::string& what = imported.refused.front().what;
+                const auto reason = std::ranges::find_if(reasons, [&](const auto& each) { return what.contains(each.first); });
+                ++refused[reason == reasons.end() ? what : std::string(reason->first)];
+                continue;
+            }
+            if (std::ranges::contains(departures, one.title(), [](const auto& each) { return each.first; })) continue;
+            ++taken;
             std::string directory = one.group;
             std::ranges::replace(directory, '.', '/');
             const auto reference = mlibs::image::load_png(data / directory / (one.name + ".png"));
@@ -129,7 +150,11 @@ static UTest cases_svg{"hanim.svg", [] {
                 (void)mlibs::image::save_png(differing / (file + ".png"), {straight.data(), mine.width(), mine.height(), mine.width() * 4});
             }
         }
-        expect(eq(agree, all.size()));
+        expect(eq(agree, taken));
+        std::string counted;
+        for (const auto& [what, files] : refused) counted += std::format("{}: {}\n", what, files);
+        for (const auto& [what, files] : reasons) expect(refused.contains(what) && refused.find(what)->second == files) << what << "\n" << counted;
+        expect(eq(refused.size(), reasons.size())) << counted;
         expect(exact > 200) << std::format("{} of them the very same pixels", exact);
     };
 
@@ -139,8 +164,9 @@ static UTest cases_svg{"hanim.svg", [] {
     <radialGradient id="off" fr="0.2"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/></radialGradient>
     <clipPath id="half"><rect width="50" height="100"/></clipPath>
     <rect id="tile" width="10" height="10" fill="green"/>
+    <pattern id="tiles" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="2" height="2"/></pattern>
   </defs>
-  <rect id="dashed" x="10" y="10" width="30" height="30" fill="none" stroke="black" stroke-dasharray="4 2"/>
+  <rect id="tiled" x="10" y="10" width="30" height="30" fill="url(#tiles)" stroke="black" stroke-dasharray="4 2"/>
   <circle id="focal" cx="70" cy="30" r="20" fill="url(#off)"/>
   <g id="clipped" clip-path="url(#half)"><rect id="inside" x="10" y="60" width="80" height="30" fill="orange"/></g>
   <text id="words" x="10" y="95">Hi</text>
@@ -151,18 +177,39 @@ static UTest cases_svg{"hanim.svg", [] {
         const auto said = [&](std::string_view what, std::size_t line) {
             return std::ranges::any_of(imported.refused, [&](const svg::Refusal& refusal) { return refusal.what.contains(what) && refusal.where.line == line && !refusal.instead.empty(); });
         };
-        expect(said("dashed stroke", 7)) << "the dashes, at their element";
-        expect(said("focal radius", 8)) << "a radial gradient with a focal radius";
-        expect(said("clip-path", 9)) << "the clip";
-        expect(said("<text>", 10)) << "a text with no setter";
+        expect(said("a fill by a pattern", 8)) << "the pattern, at its element";
+        expect(said("focal radius", 9)) << "a radial gradient with a focal radius";
+        expect(said("clip-path", 10)) << "the clip";
+        expect(said("<text>", 11)) << "a text with no setter";
         std::string all;
         for (const auto& refusal : imported.refused) all += refusal.text("refused.svg") + "\n";
-        expect(all.contains("refused.svg:10:") && all.contains("left out") && all.contains("set_text")) << all;
+        expect(all.contains("refused.svg:11:") && all.contains("left out") && all.contains("set_text")) << all;
         // What is drawn keeps its element's id; what a <use> draws is under the use's part.
         const auto has = [&](std::string_view id) { return std::ranges::contains(imported.object.parts, id, &hanim::PartDescription::id); };
-        expect(has("dashed") && has("focal") && has("clipped") && has("inside") && has("again") && has("again/tile")) << "parts by id";
+        expect(has("tiled") && has("focal") && has("clipped") && has("inside") && has("again") && has("again/tile")) << "parts by id";
         expect(!has("words")) << "the text left out";
-        expect(eq(imported.parts[document->find("dashed")], std::string("dashed")));
+        expect(eq(imported.parts[document->find("tiled")], std::string("tiled")));
+    };
+
+    "what one part's stroke cannot hold is a part beside it: dashes over a fill, the caps of no length, a flat ring"_test = [] {
+        const auto document = mlibs::svg::read(R"svg(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" style="background-color: white">
+  <rect id="filled" x="10" y="10" width="30" height="30" fill="orange" stroke="black" stroke-width="2" stroke-dasharray="10 5"/>
+  <line id="line" x1="10" y1="50" x2="90" y2="50" stroke="black" stroke-width="4" stroke-dasharray="0 10" stroke-linecap="round"/>
+  <path id="flat" d="M 10 70 L 90 70 Z" stroke="black" stroke-width="4" stroke-linejoin="round"/>
+</svg>)svg", "parts.svg");
+        expect(fatal(document.has_value()));
+        const auto imported = svg::to_object(*document);
+        expect(imported.refused.empty()) << (imported.refused.empty() ? "" : imported.refused.front().text("parts.svg"));
+        const auto part = [&](std::string_view id) {
+            const auto found = std::ranges::find(imported.object.parts, id, &hanim::PartDescription::id);
+            return found == imported.object.parts.end() ? nullptr : &*found;
+        };
+        // 120 round, 15 a dash and its gap: eight dashes, none over the corner it starts from.
+        expect(fatal(part("filled") && part("filled.dashes")));
+        expect(part("filled")->fill && !part("filled")->stroke && part("filled.dashes")->contours.size() == 8 && part("filled.dashes")->parent == "filled");
+        expect(fatal(part("line.dots") != nullptr) && eq(part("line.dots")->contours.size(), std::size_t{8})) << "a dot every ten of eighty";
+        expect(part("flat.flat") && part("flat.flat")->stroke->cap == hanim::StrokeCap::round && part("flat")->contours.empty());
+        expect(imported.object.parts[1].id.ends_with(".background") && imported.object.parts[1].fill->r == 1);
     };
 
     "a text set by the caller is a part a glyph, filled as the text is"_test = [] {

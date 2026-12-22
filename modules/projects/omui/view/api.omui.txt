@@ -1313,6 +1313,7 @@ namespace omui {
     void remove_picture(std::uint64_t number) override;
     [[nodiscard]] std::optional<mrender::raster::ImageView> picture(std::uint64_t number) const;
     [[nodiscard]] std::optional<mlibs::rhi::Texture> device_picture(std::uint64_t number) const;
+    [[nodiscard]] bool has_device_pictures() const noexcept;
     void set_device(mlibs::rhi::Device* device);
     [[nodiscard]] mlibs::rhi::Device* device() const override;
     [[nodiscard]] bool motion_reduced() const override;

@@ -4,6 +4,7 @@
 // their lines and columns.
 import std;
 import mcpplibs.mtest;
+import mlibs.testing;
 import mlibs.geom;
 import mlibs.svg;
 
@@ -303,10 +304,10 @@ static UTest reading{
             return out;
         };
             const std::string head = R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">)";
-            const auto deep = svg::read(head + times("<g>", 50000) + times("</g>", 50000) + "</svg>");
+            const auto deep = mlibs::testing::on_a_thread([&] { return svg::read(head + times("<g>", 50000) + times("</g>", 50000) + "</svg>"); });
             expect(!deep && deep.error().front().message.contains("nested deeper")) << (deep ? "read" : deep.error().front().message);
             // As deep as is allowed: read, and drawn.
-            const auto most = svg::read(head + times("<g>", 500) + R"(<rect width="5" height="5"/>)" + times("</g>", 500) + "</svg>");
+            const auto most = mlibs::testing::on_a_thread([&] { return svg::read(head + times("<g>", 500) + R"(<rect width="5" height="5"/>)" + times("</g>", 500) + "</svg>"); });
             expect(fatal(most.has_value())) << (most ? "" : most.error().front().message);
         };
     }};

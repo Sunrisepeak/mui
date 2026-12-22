@@ -6,6 +6,10 @@
 //     needs   = ["agent"]      # the capabilities it uses
 //     runtime = "=0.1.0"       # optional: this runtime exactly
 //
+// The launcher reads that declaration from the manifest's JSON snapshot beside
+// it, `mcpp.toml.json` (the form a page carries too), which omui writes from
+// mcpp.toml: the launcher reads no TOML.
+//
 // Each runtime version is installed in a directory of its own (xlings:
 // <home>/data/xpkgs/xim-x-omui-runtime/<version>/) and says what it is in its
 // runtime.json (runtime@1, `omui-player --runtime`). The launcher starts the
@@ -23,8 +27,10 @@ struct Declared {
     std::vector<std::string> needs;
     std::string              runtime;  // "=0.1.0", or empty
 };
-// The application's manifest's [package.metadata.openmui.runtime], or what is wrong with it.
-[[nodiscard]] std::expected<Declared, std::string> declared(std::string_view manifest);
+// The snapshot of an application's manifest, beside its mcpp.toml.
+inline constexpr std::string_view snapshot_name = "mcpp.toml.json";
+// The [package.metadata.openmui.runtime] of a manifest's snapshot, or what is wrong with it; `file` names it there.
+[[nodiscard]] std::expected<Declared, std::string> declared(std::string_view snapshot, std::string_view file = snapshot_name);
 
 // A runtime installed: where, and what it says it is.
 struct Runtime {
@@ -53,7 +59,7 @@ struct Choice {
 
 inline constexpr std::string_view launcher_version = "0.1.0";
 
-// What to start: the application (its directory or mcpp.toml; empty: the working directory), whether only to say the
+// What to start: the application (its directory, mcpp.toml or snapshot; empty: the working directory), whether only to say the
 // runtime it would take (`--which`), and what its player is given after `--manifest`.
 struct Launch {
     std::filesystem::path    application;

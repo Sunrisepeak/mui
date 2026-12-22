@@ -26,6 +26,12 @@ inline constexpr std::string_view release_version = "0.1.0";
 // Whether a project's mcpp.toml declares the runtime it runs on as data ([package.metadata.openmui.runtime], E3b):
 // with this release's player named too, `omui run` starts it as a user's machine does, through omui-launch.
 [[nodiscard]] bool declares_runtime(std::string_view manifest);
+// The snapshot of a manifest that omui-launch reads an application's declaration from (`mcpp.toml.json`, the form a
+// page carries too): the mcpp.toml as JSON, or why it cannot be read.
+[[nodiscard]] std::expected<std::string, std::string> manifest_snapshot(std::string_view manifest);
+// That snapshot written beside `directory`'s mcpp.toml (left as it is when it says the same), or why not. `omui run`
+// writes it before the launcher reads it, `omui package` with what it packs.
+[[nodiscard]] std::expected<void, std::string> write_snapshot(const std::filesystem::path& directory);
 
 // Runs a command line (argv[0] included); writes to `out` and `err`.
 int run(std::span<const std::string> argv, std::ostream& out, std::ostream& err);

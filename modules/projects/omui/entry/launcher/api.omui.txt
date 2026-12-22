@@ -5,7 +5,8 @@ namespace omui::launcher {
     std::vector<std::string> needs;
     std::string runtime;
   };
-  [[nodiscard]] std::expected<Declared, std::string> declared(std::string_view manifest);
+  inline constexpr std::string_view snapshot_name = "mcpp.toml.json";
+  [[nodiscard]] std::expected<Declared, std::string> declared(std::string_view snapshot, std::string_view file = snapshot_name);
   struct Runtime {
     std::filesystem::path directory;
     std::string version, openmui;

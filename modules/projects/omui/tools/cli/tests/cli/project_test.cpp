@@ -8,6 +8,7 @@ import mcpplibs.mtest;
 import mcpplibs.os;
 import omui.cli;
 import omui.core;
+import omui.entry.launcher;
 import meng.agent;
 import omui.mcp;
 
@@ -78,6 +79,27 @@ static UTest cases{"cli.project", [] {
                                                  std::pair{std::string_view("{{self.version}}"), omui::cli::release_version}})
             for (auto at = made.find(placeholder); at != std::string::npos; at = made.find(placeholder, at + value.size())) made.replace(at, placeholder.size(), value);
         expect(omui::cli::declares_runtime(made) && omui::cli::names_shipped_player(made)) << "a new project declares the runtime it runs on";
+    };
+
+    "what omui-launch reads is the manifest as JSON, written beside it (E3b): the declaration the same, left alone when unchanged"_test = [] {
+        const auto app = temp_dir() / "snapshot-app";
+        std::filesystem::create_directories(app);
+        std::ofstream(app / "mcpp.toml", std::ios::binary)
+            << "[package]\nname = \"snapshot-app\"\n[package.metadata.openmui.runtime]\nopenmui = \"0.5\"\nneeds = [\"agent\", \"gpu\"]\nruntime = \"=0.1.0\"\n";
+        const auto written = omui::cli::write_snapshot(app);
+        expect(fatal(written.has_value())) << (written ? "" : written.error());
+        const auto file = app / "mcpp.toml.json";
+        const auto text = mcpplibs::os::fs::read(file);
+        expect(fatal(text.has_value()));
+        const auto wanted = omui::launcher::declared(*text);
+        expect(fatal(wanted.has_value())) << (wanted ? "" : wanted.error());
+        expect(eq(wanted->openmui, std::string("0.5")) && eq(wanted->needs, std::vector<std::string>{"agent", "gpu"}) && eq(wanted->runtime, std::string("=0.1.0")));
+        const auto before = std::filesystem::last_write_time(file) - std::chrono::hours(1);
+        std::filesystem::last_write_time(file, before);
+        expect(omui::cli::write_snapshot(app).has_value() && std::filesystem::last_write_time(file) == before) << "the same words: not written again";
+        std::ofstream(app / "mcpp.toml", std::ios::binary) << "not toml [";
+        const auto broken = omui::cli::write_snapshot(app);
+        expect(!broken && broken.error().starts_with("mcpp.toml:1:")) << (broken ? "" : broken.error());
     };
 
     "omui doctor holds every example and showcase to its profile (D-207): the general rules, an app's, none found"_test = [] {

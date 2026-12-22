@@ -285,6 +285,29 @@ bool declares_runtime(std::string_view manifest) {
     }
 }
 
+std::expected<std::string, std::string> manifest_snapshot(std::string_view manifest) {
+    try {
+        const toml::table project = toml::parse(manifest);
+        std::ostringstream json;
+        json << toml::json_formatter{project} << '\n';
+        return json.str();
+    } catch (const toml::parse_error& error) {
+        return std::unexpected(std::format("mcpp.toml:{}:{}: {}", error.source().begin.line, error.source().begin.column, error.description()));
+    }
+}
+
+std::expected<void, std::string> write_snapshot(const std::filesystem::path& directory) {
+    const auto manifest = mcpplibs::os::fs::read(directory / "mcpp.toml");
+    if (!manifest) return std::unexpected(std::format("mcpp.toml: {}", manifest.error().message()));
+    const auto snapshot = manifest_snapshot(*manifest);
+    if (!snapshot) return std::unexpected(snapshot.error());
+    const std::filesystem::path file = directory / omui::launcher::snapshot_name;
+    if (const auto there = mcpplibs::os::fs::read(file); there && *there == *snapshot) return {};
+    if (const auto written = mcpplibs::os::fs::write(file, *snapshot); !written)
+        return std::unexpected(std::format("{}: {}", omui::launcher::snapshot_name, written.error().message()));
+    return {};
+}
+
 namespace {
 
 // The launcher an installed runtime puts on PATH (E3b), for an application of this release that declares its runtime:
@@ -296,11 +319,15 @@ struct RuntimeLauncher {
     std::string           why;
 };
 
-std::optional<RuntimeLauncher> runtime_launcher() {
+std::optional<RuntimeLauncher> runtime_launcher(std::ostream& err) {
     const std::string manifest = mcpplibs::os::fs::read("mcpp.toml").value_or("");
     if (!names_shipped_player(manifest) || !declares_runtime(manifest)) return std::nullopt;
     const auto found = mcpplibs::os::env::find_executable("omui-launch");
     if (!found) return std::nullopt;
+    if (const auto written = write_snapshot("."); !written) {
+        err << std::format("omui run: what omui-launch reads could not be written, so it runs on omui's own player.\n{}\n", written.error());
+        return std::nullopt;
+    }
     mcpplibs::os::process::spawn_options options;
     options.program = *found;
     options.args = {"--which", "."};
@@ -387,7 +414,7 @@ int launch(std::string_view name, bool release, bool headless, std::vector<std::
     // run: an application of this release that declares its runtime starts on the newest installed runtime that
     // satisfies it, as on a user's machine (E3b); with none, on the tool's own player, saying how to install one.
     if (name == "run" && scripted_project())
-        if (const auto launcher = runtime_launcher()) {
+        if (const auto launcher = runtime_launcher(err)) {
             if (launcher->satisfied) {
                 std::vector<std::string> args{"."};
                 if (!rest.empty()) args.push_back("--");
@@ -541,7 +568,10 @@ int operation(std::string_view op, const meng::agent::Arguments& a, std::ostream
             // refuse it, a finding; else a record as a tool's is, the installed runtime it would start on, or why none
             // does and the command that installs one (not required: `omui run` falls back to the tool's own player).
             if (const auto manifest = mcpplibs::os::fs::read(dir / "mcpp.toml"); manifest && declares_runtime(*manifest)) {
-                if (const auto wanted = omui::launcher::declared(*manifest); !wanted) {
+                const auto snapshot = manifest_snapshot(*manifest);
+                const auto wanted = snapshot ? omui::launcher::declared(*snapshot, "mcpp.toml")
+                                             : std::expected<omui::launcher::Declared, std::string>(std::unexpected(snapshot.error()));
+                if (!wanted) {
                     ++findings;
                     out << Value{}
                                .set("rule", "app.runtime")
@@ -620,6 +650,11 @@ int operation(std::string_view op, const meng::agent::Arguments& a, std::ostream
         std::ranges::move(a.values("rest"), std::back_inserter(args));
         ran = run_tool("mcpp", std::move(args), err);
     } else if (name == "package") {
+        if (declares_runtime(mcpplibs::os::fs::read("mcpp.toml").value_or("")))
+            if (const auto written = write_snapshot("."); !written) {
+                err << std::format("omui package: {}\n", written.error());
+                return 1;
+            }
         std::vector<std::string> args{"pack"};
         if (auto format = a.value("format")) args.insert(args.end(), {"--pkg-format", *format});
         ran = run_tool("mcpp", std::move(args), err);

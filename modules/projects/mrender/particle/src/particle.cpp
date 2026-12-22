@@ -36,10 +36,14 @@ struct Met {
     Vec2  at;
     float far = 0;
 };
-std::optional<Met> on_square(const Rays& rays, const Placed& placed, float x, float y) noexcept {
+// The way of the eye's ray through (x, y), or all 0 where it goes nowhere ahead.
+Vec3 along_of(const Rays& rays, float x, float y) noexcept {
     const Vec4 way = rays.through(x, y, 0.5f);
-    if (!(way.w != 0)) return std::nullopt;
+    if (!(way.w != 0)) return {0, 0, 0};
     const Vec3 along{way.x / way.w, way.y / way.w, way.z / way.w};
+    return along.z < 0 ? along : Vec3{0, 0, 0};
+}
+std::optional<Met> on_square(Vec3 along, const Placed& placed) noexcept {
     if (!(along.z < 0)) return std::nullopt;
     const float reach = placed.middle.z / along.z;
     const float right = along.x * reach - placed.middle.x, up = along.y * reach - placed.middle.y;
@@ -73,22 +77,90 @@ Shape shape_at(const Batch& batch, Vec2 at, float footprint) noexcept {
     return {seen.light * seen.cover, seen.cover};
 }
 
+constexpr std::size_t together = 8192;  // particles a thread takes at a time
+constexpr int         band_rows = 8;    // rows a thread draws at a time
+
 std::vector<Placed> placed_of(std::span<const Batch> batches, const Mat4& view, std::uint32_t& outside) {
-    std::vector<Placed> out;
+    // By runs of each batch, a run a thread's; then put end to end as they come.
+    struct Run {
+        std::uint32_t batch = 0, from = 0, count = 0, outside = 0;
+        std::vector<Placed> placed;
+    };
+    std::vector<Run> runs;
     for (std::uint32_t batch = 0; batch < batches.size(); ++batch)
-        for (std::uint32_t index = 0; index < batches[batch].particles.size(); ++index) {
-            const Particle& one = batches[batch].particles[index];
+        for (std::size_t from = 0; from < batches[batch].particles.size(); from += together)
+            runs.push_back({batch, static_cast<std::uint32_t>(from), static_cast<std::uint32_t>(std::min(together, batches[batch].particles.size() - from)), 0, {}});
+    mesh::in_parallel(runs.size(), 0, [&](std::size_t which) {
+        Run& run = runs[which];
+        run.placed.reserve(run.count);
+        for (std::uint32_t index = run.from; index < run.from + run.count; ++index) {
+            const Particle& one = batches[run.batch].particles[index];
             const Vec4 middle = view * Vec4{one.at, 1};
             if (!(middle.z < 0) || !(one.size > 0)) {
-                ++outside;
+                ++run.outside;
                 continue;
             }
-            out.push_back({{middle.x, middle.y, middle.z}, one.size * 0.5f, static_cast<float>(math::det::cos(one.turn)), static_cast<float>(math::det::sin(one.turn)), -middle.z, batch, index});
+            run.placed.push_back({{middle.x, middle.y, middle.z}, one.size * 0.5f, static_cast<float>(math::det::cos(one.turn)), static_cast<float>(math::det::sin(one.turn)), -middle.z, run.batch, index});
         }
-    // The farthest first; at one distance, in the batches' order.
-    std::ranges::stable_sort(out, [](const Placed& one, const Placed& other) { return one.distance > other.distance; });
+    });
+    // The farthest first; at one distance, in the batches' order. A distance is above 0, so its bits are in its order:
+    // they are sorted a byte at a time, from the last, each pass keeping what came before among equals.
+    struct Keyed {
+        std::uint32_t key = 0;
+        const Placed* placed = nullptr;
+    };
+    std::vector<Keyed> keyed, other;
+    for (const Run& run : runs) {
+        outside += run.outside;
+        for (const Placed& one : run.placed) keyed.push_back({~std::bit_cast<std::uint32_t>(one.distance), &one});
+    }
+    other.resize(keyed.size());
+    for (int shift = 0; shift < 32; shift += 8) {
+        std::array<std::size_t, 256> begins{};
+        for (const Keyed& one : keyed) ++begins[one.key >> shift & 0xffu];
+        std::size_t next = 0;
+        for (std::size_t& count : begins) next += std::exchange(count, next);
+        for (const Keyed& one : keyed) other[begins[one.key >> shift & 0xffu]++] = one;
+        keyed.swap(other);
+    }
+    std::vector<Placed> out(keyed.size());
+    mesh::in_parallel((out.size() + together - 1) / together, 0, [&](std::size_t run) {
+        for (std::size_t at = run * together; at < std::min(out.size(), (run + 1) * together); ++at) out[at] = *keyed[at].placed;
+    });
     return out;
 }
+
+// The pixels a particle's square can reach, and how many texels of its sprite a pixel covers; none: the first above the last.
+struct Reach {
+    int   first_x = 0, last_x = -1, first_y = 0, last_y = -1;
+    float footprint = 1;
+};
+Reach reach_of(const Placed& one, const Batch& batch, const Mat4& to_clip, int width, int height, float pixels_a_unit) noexcept {
+    // Its four corners' places on the screen.
+    float low_x = std::numeric_limits<float>::max(), low_y = low_x, high_x = std::numeric_limits<float>::lowest(), high_y = high_x;
+    for (const auto& [across, up] : {std::pair{-1.0f, -1.0f}, {1.0f, -1.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f}}) {
+        const float right = (across * one.cos_turn - up * one.sin_turn) * one.half, above = (across * one.sin_turn + up * one.cos_turn) * one.half;
+        const Vec4 clip = to_clip * Vec4{one.middle.x + right, one.middle.y + above, one.middle.z, 1};
+        if (!(clip.w > 0)) return {};
+        const float x = (clip.x / clip.w * 0.5f + 0.5f) * static_cast<float>(width), y = (0.5f - clip.y / clip.w * 0.5f) * static_cast<float>(height);
+        low_x = std::min(low_x, x), high_x = std::max(high_x, x), low_y = std::min(low_y, y), high_y = std::max(high_y, y);
+    }
+    Reach out{std::max(0, static_cast<int>(std::floor(low_x))), std::min(width - 1, static_cast<int>(std::ceil(high_x))), std::max(0, static_cast<int>(std::floor(low_y))),
+              std::min(height - 1, static_cast<int>(std::ceil(high_y))), 1};
+    if (out.first_x > out.last_x || out.first_y > out.last_y) return {};
+    // Texels of the sprite a pixel covers: its width over the particle's width in pixels.
+    const float across_pixels = 2 * one.half * pixels_a_unit / one.distance;
+    if (batch.sprite && across_pixels > 0) out.footprint = static_cast<float>(batch.sprite->width) / across_pixels;
+    return out;
+}
+
+// What a pixel's particles all ask of it, worked out once: the eye's way through its middle, and how far the surface
+// behind them is along that way (below 0: not yet asked; 0: there is none).
+struct Seen {
+    Vec3  along;
+    float surface = -1;
+    bool  asked = false;
+};
 
 }  // namespace
 
@@ -102,64 +174,70 @@ Drawn draw(std::span<const Batch> batches, const scene::View& view, mesh::Target
     out.particles = static_cast<std::uint32_t>(placed.size()) + out.outside;
     const bool deep = frame.depth.size() == static_cast<std::size_t>(frame.width) * static_cast<std::size_t>(frame.height);
     const float pixels_a_unit = std::abs(view.projection.at(1, 1)) * static_cast<float>(frame.height) * 0.5f;  // at a distance of 1
-    for (const Placed& one : placed) {
-        const Batch& batch = batches[one.batch];
-        const Particle& particle = batch.particles[one.index];
-        // The pixels its square can reach: its four corners' places on the screen.
-        float low_x = std::numeric_limits<float>::max(), low_y = low_x, high_x = std::numeric_limits<float>::lowest(), high_y = high_x;
-        bool seen = true;
-        for (const auto& [across, up] : {std::pair{-1.0f, -1.0f}, {1.0f, -1.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f}}) {
-            const float right = (across * one.cos_turn - up * one.sin_turn) * one.half, above = (across * one.sin_turn + up * one.cos_turn) * one.half;
-            const Vec4 clip = to_clip * Vec4{one.middle.x + right, one.middle.y + above, one.middle.z, 1};
-            if (!(clip.w > 0)) {
-                seen = false;
-                break;
-            }
-            const float x = (clip.x / clip.w * 0.5f + 0.5f) * static_cast<float>(frame.width), y = (0.5f - clip.y / clip.w * 0.5f) * static_cast<float>(frame.height);
-            low_x = std::min(low_x, x), high_x = std::max(high_x, x), low_y = std::min(low_y, y), high_y = std::max(high_y, y);
-        }
-        const int first_x = seen ? std::max(0, static_cast<int>(std::floor(low_x))) : 0, last_x = seen ? std::min(frame.width - 1, static_cast<int>(std::ceil(high_x))) : -1;
-        const int first_y = seen ? std::max(0, static_cast<int>(std::floor(low_y))) : 0, last_y = seen ? std::min(frame.height - 1, static_cast<int>(std::ceil(high_y))) : -1;
-        if (first_x > last_x || first_y > last_y) {
-            ++out.outside;
-            continue;
-        }
-        // Texels of the sprite a pixel covers: its width over the particle's width in pixels.
-        const float across_pixels = 2 * one.half * pixels_a_unit / one.distance;
-        const float footprint = batch.sprite && across_pixels > 0 ? static_cast<float>(batch.sprite->width) / across_pixels : 1;
-        const Vec3 tint{particle.colour.x, particle.colour.y, particle.colour.z};
-        for (int y = first_y; y <= last_y; ++y)
-            for (int x = first_x; x <= last_x; ++x) {
-                const float middle_x = static_cast<float>(x) + 0.5f, middle_y = static_cast<float>(y) + 0.5f;
-                const std::optional<Met> met = on_square(rays, one, middle_x, middle_y);
-                if (!met) continue;
-                const Shape shape = shape_at(batch, met->at, footprint);
-                if (!(shape.cover > 0)) continue;
-                const std::size_t pixel = static_cast<std::size_t>(y) * static_cast<std::size_t>(frame.width) + static_cast<std::size_t>(x);
-                // Faded by how near it is to what is behind it here, along the eye's ray.
-                float fade = 1;
-                if (deep) {
-                    const Vec4 surface = rays.through(middle_x, middle_y, frame.depth[pixel]);
-                    if (surface.w != 0) {
-                        const float behind = math::length(Vec3{surface.x / surface.w, surface.y / surface.w, surface.z / surface.w});  // how far the surface is
-                        if (std::isfinite(behind) && behind > 0) {
-                            const float gap = behind - met->far;
+    std::vector<Reach> reaches(placed.size());
+    mesh::in_parallel((placed.size() + together - 1) / together, 0, [&](std::size_t run) {
+        for (std::size_t at = run * together; at < std::min(placed.size(), (run + 1) * together); ++at)
+            reaches[at] = reach_of(placed[at], batches[placed[at].batch], to_clip, frame.width, frame.height, pixels_a_unit);
+    });
+    // Rows are shared among threads in bands: what is of a pixel is its band's, the farthest particle first.
+    std::vector<std::vector<std::uint32_t>> bins(static_cast<std::size_t>((frame.height + band_rows - 1) / band_rows));
+    for (std::uint32_t at = 0; at < placed.size(); ++at) {
+        const Reach& reach = reaches[at];
+        if (reach.first_x > reach.last_x) ++out.outside;
+        else
+            for (int band = reach.first_y / band_rows; band <= reach.last_y / band_rows; ++band) bins[static_cast<std::size_t>(band)].push_back(at);
+    }
+    std::vector<std::uint64_t> pixels(bins.size());
+    mesh::in_parallel(bins.size(), 0, [&](std::size_t band) {
+        if (bins[band].empty()) return;
+        const int top = static_cast<int>(band) * band_rows, bottom = std::min(frame.height - 1, top + band_rows - 1);
+        std::vector<Seen> seen(static_cast<std::size_t>(frame.width) * static_cast<std::size_t>(bottom - top + 1));
+        for (const std::uint32_t at : bins[band]) {
+            const Placed& one = placed[at];
+            const Reach& reach = reaches[at];
+            const Batch& batch = batches[one.batch];
+            const Particle& particle = batch.particles[one.index];
+            const Vec3 tint{particle.colour.x, particle.colour.y, particle.colour.z};
+            for (int y = std::max(reach.first_y, top); y <= std::min(reach.last_y, bottom); ++y)
+                for (int x = reach.first_x; x <= reach.last_x; ++x) {
+                    const float middle_x = static_cast<float>(x) + 0.5f, middle_y = static_cast<float>(y) + 0.5f;
+                    Seen& here = seen[static_cast<std::size_t>(y - top) * static_cast<std::size_t>(frame.width) + static_cast<std::size_t>(x)];
+                    if (!here.asked) here.along = along_of(rays, middle_x, middle_y), here.asked = true;
+                    const std::optional<Met> met = on_square(here.along, one);
+                    if (!met) continue;
+                    const Shape shape = shape_at(batch, met->at, reach.footprint);
+                    if (!(shape.cover > 0)) continue;
+                    const std::size_t pixel = static_cast<std::size_t>(y) * static_cast<std::size_t>(frame.width) + static_cast<std::size_t>(x);
+                    // Faded by how near it is to what is behind it here, along the eye's ray.
+                    float fade = 1;
+                    if (deep) {
+                        if (here.surface < 0) {
+                            here.surface = 0;
+                            const Vec4 surface = rays.through(middle_x, middle_y, frame.depth[pixel]);
+                            if (surface.w != 0) {
+                                const float behind = math::length(Vec3{surface.x / surface.w, surface.y / surface.w, surface.z / surface.w});  // how far the surface is
+                                if (std::isfinite(behind) && behind > 0) here.surface = behind;
+                            }
+                        }
+                        if (here.surface > 0) {
+                            const float gap = here.surface - met->far;
                             fade = batch.soft > 0 ? std::clamp(gap / batch.soft, 0.0f, 1.0f) : (gap > 0 ? 1.0f : 0.0f);
                         }
                     }
+                    if (!(fade > 0)) continue;
+                    ++pixels[band];
+                    const Vec3 given = math::scaled(shape.light, tint) * fade;
+                    if (batch.blend == Blend::add) {
+                        frame.light[pixel] = frame.light[pixel] + given;
+                    } else {
+                        const float hides = std::clamp(particle.colour.w * shape.cover * fade, 0.0f, 1.0f);
+                        frame.light[pixel] = frame.light[pixel] * (1 - hides) + given * particle.colour.w;
+                        if (pixel < frame.clear.size()) frame.clear[pixel] *= 1 - hides;
+                    }
                 }
-                if (!(fade > 0)) continue;
-                ++out.pixels;
-                const Vec3 given = math::scaled(shape.light, tint) * fade;
-                if (batch.blend == Blend::add) {
-                    frame.light[pixel] = frame.light[pixel] + given;
-                } else {
-                    const float hides = std::clamp(particle.colour.w * shape.cover * fade, 0.0f, 1.0f);
-                    frame.light[pixel] = frame.light[pixel] * (1 - hides) + given * particle.colour.w;
-                    if (pixel < frame.clear.size()) frame.clear[pixel] *= 1 - hides;
-                }
-            }
-    }
+        }
+    });
+    for (const std::uint64_t of_band : pixels) out.pixels += of_band;
     return out;
 }
 
@@ -173,7 +251,7 @@ std::optional<Picked> pick(std::span<const Batch> batches, const scene::View& vi
     // The nearest last: the list is farthest first.
     for (auto one = placed.rbegin(); one != placed.rend(); ++one) {
         const Batch& batch = batches[one->batch];
-        const std::optional<Met> met = on_square(rays, *one, x, y);
+        const std::optional<Met> met = on_square(along_of(rays, x, y), *one);
         if (!met) continue;
         const float across_pixels = 2 * one->half * pixels_a_unit / one->distance;
         const float footprint = batch.sprite && across_pixels > 0 ? static_cast<float>(batch.sprite->width) / across_pixels : 1;

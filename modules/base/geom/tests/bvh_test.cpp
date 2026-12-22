@@ -138,6 +138,18 @@ static UTest cases{"geom.bvh", [] {
         }
         std::println("300 rays: {} met something; {} boxes asked of {} (asking all)", hits, asked_all, 300 * boxes.size());
         expect(gt(hits, 30u) && lt(asked_all, 300 * boxes.size() / 8));
+        // Whether anything is met: the same as whether something is first, however far is asked.
+        std::size_t blocks = 0;
+        for (int query = 0; query < 600; ++query) {
+            const Vec3 from{unit(random) * 100.0f, unit(random) * 100.0f, unit(random) * 100.0f};
+            const geom::Ray ray{from, math::normalized(Vec3{unit(random) - 0.5f, unit(random) - 0.5f, unit(random) - 0.5f})};
+            const float farthest = query % 2 ? std::numeric_limits<float>::max() : unit(random) * 60.0f;
+            const auto meets = [&](std::uint32_t item) { return geom::meet(ray, boxes[item]); };
+            const bool is = geom::blocked(tree, ray, meets, farthest);
+            expect(eq(is, geom::nearest(tree, ray, meets, farthest).has_value())) << "ray" << query;
+            blocks += is;
+        }
+        expect(gt(blocks, 30u)) << blocks;
         // No further than asked.
         const Vec3 target = boxes[1].centre();
         const geom::Ray along{{-10, target.y, target.z}, {1, 0, 0}};
@@ -159,6 +171,7 @@ static UTest cases{"geom.bvh", [] {
         expect(fatal(within.has_value()));
         expect(lt(std::abs(within->distance - 2.0f), 0.02f)) << within->distance;
         expect(!geom::meet({{2.5f, 0, 10}, {0, 0, -1}}, ball, tree).has_value());
+        expect(geom::blocked({{0.3f, 0.2f, 10}, {0, 0, -1}}, ball, tree) && !geom::blocked({{0.3f, 0.2f, 10}, {0, 0, -1}}, ball, tree, 7.0f) && !geom::blocked({{2.5f, 0, 10}, {0, 0, -1}}, ball, tree));
         // The same as asking every triangle.
         const geom::Ray ray{{0.3f, 0.2f, 10}, {0, 0, -1}};
         std::optional<float> by_all;

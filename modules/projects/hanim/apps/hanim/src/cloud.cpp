@@ -33,12 +33,21 @@ Placed of(std::uint32_t index, std::uint64_t seed) noexcept {
     return {part(number * spread_a), part(number * spread_b), unit(seed * 2654435761u + index * 2ull), unit(seed * 2654435761u + index * 2ull + 1)};
 }
 Vec3 at(double x, double y, double z) noexcept { return {static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)}; }
+// A point is a function of its number, so a cloud's points are worked out by runs of them, a run a thread's: the same
+// whatever the threads are.
+constexpr std::size_t points_run = 4096;
+template <class Work>
+void each_point(std::size_t count, const Work& work) {
+    mrender::mesh::in_parallel((count + points_run - 1) / points_run, 0, [&](std::size_t run) {
+        for (std::size_t point = run * points_run; point < std::min(count, (run + 1) * points_run); ++point) work(static_cast<std::uint32_t>(point));
+    });
+}
 // The points of a surface as it is at `time`: each over its place of the ground, and which way the surface faces there.
 void over(const FormSpec& spec, const math::Field& height, std::uint64_t seed, double time, std::span<Vec3> places, std::span<Vec3> faces) {
-    constexpr std::size_t   run = 1024;
-    std::array<double, run> x, z, high, along_x, along_z;
-    for (std::size_t from = 0; from < places.size(); from += run) {
-        const std::size_t count = std::min(run, places.size() - from);
+    constexpr std::size_t run = 1024;
+    mrender::mesh::in_parallel((places.size() + run - 1) / run, 0, [&](std::size_t which) {
+        std::array<double, run> x, z, high, along_x, along_z;
+        const std::size_t from = which * run, count = std::min(run, places.size() - from);
         for (std::size_t index = 0; index < count; ++index) {
             const Placed one = of(static_cast<std::uint32_t>(from + index), seed);
             x[index] = spec.x.from + (spec.x.to - spec.x.from) * one.a, z[index] = spec.z.from + (spec.z.to - spec.z.from) * one.b;
@@ -48,7 +57,7 @@ void over(const FormSpec& spec, const math::Field& height, std::uint64_t seed, d
             places[from + index] = at(x[index], high[index], z[index]);
             faces[from + index] = normalized(at(-along_x[index], 1, -along_z[index]));
         }
-    }
+    });
 }
 std::pair<float, float> heights(std::span<const Vec3> places) noexcept {
     float low = std::numeric_limits<float>::infinity(), high = -low;
@@ -298,7 +307,7 @@ void Cloud::place(const Form& form, double time, const mlibs::math::Mat4& world,
             const Vec3 a = held->corners[held->indices[corner]], b = held->corners[held->indices[corner + 1]], c = held->corners[held->indices[corner + 2]];
             until.push_back(area += mlibs::math::length(mlibs::math::cross(b - a, c - a)));
         }
-        for (std::uint32_t index = 0; index < spec_.count; ++index) {
+        each_point(spec_.count, [&](std::uint32_t index) {
             const Placed one = of(index, spec_.seed);
             const auto triangle = std::min(until.size() - 1, static_cast<std::size_t>(std::ranges::upper_bound(until, one.a * area) - until.begin())) * 3;
             const double root = std::sqrt(one.u);
@@ -307,7 +316,7 @@ void Cloud::place(const Form& form, double time, const mlibs::math::Mat4& world,
             out.out[index] = normalized(mlibs::math::cross(b - a, c - a));
             // It lies on the skin, not in it: a body that is drawn as well does not hide the half of each.
             out.at[index] = a * first + b * second + c * third + out.out[index] * static_cast<float>(spec_.size * 0.6);
-        }
+        });
         return;
     }
     const auto faced = [&](Vec3 way) { return normalized(mlibs::math::point(world, way) - mlibs::math::point(world, Vec3{0, 0, 0})); };
@@ -318,11 +327,11 @@ void Cloud::place(const Form& form, double time, const mlibs::math::Mat4& world,
     } else {
         over(form.spec, *form.height, spec_.seed, time, out.at, out.out);
     }
-    for (std::uint32_t index = 0; index < spec_.count; ++index) {
+    each_point(spec_.count, [&](std::uint32_t index) {
         Vec3& faces = out.out[index];
         out.at[index] = mlibs::math::point(world, out.at[index]);
         if (faces.x != 0 || faces.y != 0 || faces.z != 0) faces = faced(faces);
-    }
+    });
 }
 
 void Cloud::shade(const Set& set, const Eye& eye, std::vector<float>& out) const {
@@ -331,9 +340,9 @@ void Cloud::shade(const Set& set, const Eye& eye, std::vector<float>& out) const
     std::optional<Cover> cover;
     if (set.body) cover.emplace(*set.body, eye.seen);
     else if (set.closed && !set.shell.indices.empty()) cover.emplace(set.shell, eye.seen);
-    for (std::uint32_t point = 0; point < spec_.count; ++point) {
+    each_point(spec_.count, [&](std::uint32_t point) {
         const Vec3 faces = set.out[point];
-        if (faces.x == 0 && faces.y == 0 && faces.z == 0) continue;
+        if (faces.x == 0 && faces.y == 0 && faces.z == 0) return;
         // Its edge is bright, where the eye looks along it through more of it; a closed form's far side is behind it.
         const float facing = mlibs::math::dot(faces, normalized(eye.at - set.at[point])), away = 1 - std::abs(facing);
         if (set.body) {
@@ -343,11 +352,11 @@ void Cloud::shade(const Set& set, const Eye& eye, std::vector<float>& out) const
             // A figure's outline, whatever parts it is made of; between them, a little of how each is turned.
             const float edge = cover->edge(set.at[point]);
             out[point] = cover->hides(set.at[point]) ? 0 : spread * (1 - rim + rim * (0.45f + 0.35f * away + 2.2f * edge * edge));
-            continue;
+            return;
         }
         out[point] = 1 - rim + rim * (0.3f + 2.7f * away * away * away);
         if (set.closed) out[point] *= cover && cover->hides(set.at[point]) ? 0.06f : 0.06f + 0.94f * smooth(-0.15f, 0.2f, facing);
-    }
+    });
 }
 
 std::span<const mrender::particle::Particle> Cloud::points(double time, const mlibs::math::Mat4& world, Vec3 tint, const Around& around, const Eye& eye) {
@@ -370,11 +379,11 @@ std::span<const mrender::particle::Particle> Cloud::points(double time, const ml
             if (burst.color) heat = at(srgb_to_linear(burst.color->r), srgb_to_linear(burst.color->g), srgb_to_linear(burst.color->b));
             float farthest = 1e-6f;
             for (const Vec3& each : now_.at) farthest = std::max(farthest, mlibs::math::length(each - source));
-            for (std::uint32_t point = 0; point < spec_.count; ++point) {
+            each_point(spec_.count, [&](std::uint32_t point) {
                 const Placed one = of(point, spec_.seed);
                 const Vec3 off = now_.at[point] - source;
                 const double late = 0.22 * flow.duration * (0.8 * mlibs::math::length(off) / farthest + 0.2 * one.v), gone = time - flow.start - late;
-                if (gone <= 0) continue;
+                if (gone <= 0) return;
                 const double way = std::clamp(gone / std::max(flow.duration - late, 1e-6), 0.0, 1.0);
                 const double round = turn * one.b, high = 2 * one.a - 1, across = std::sqrt(std::max(0.0, 1 - high * high));
                 // One in three a spark: farther, brighter, burning to its end. The rest is dust: it keeps more of its own colour,
@@ -391,7 +400,7 @@ std::span<const mrender::particle::Particle> Cloud::points(double time, const ml
                 lit[point] *= spark ? 3.4f * left : left * left * left;
                 hot[point] = burst.color ? std::min(spark ? 1.0f : 0.45f, static_cast<float>(gone * 10)) : 0.0f;
                 young[point] = spark ? left * left : left * left * left;
-            }
+            });
             now_.closed = false, now_.body = nullptr;
             continue;
         }
@@ -400,7 +409,7 @@ std::span<const mrender::particle::Particle> Cloud::points(double time, const ml
         const auto [low, high] = heights(now_.at);
         const auto [floor, top] = heights(next_.at);
         const double through = flow.duration > 0 ? std::clamp((time - flow.start) / flow.duration, 0.0, 1.0) : 1.0;
-        for (std::uint32_t point = 0; point < spec_.count; ++point) {
+        each_point(spec_.count, [&](std::uint32_t point) {
             // The top sets out first, and what lands lowest before what lands on it, a little by chance: one form comes apart
             // from above while the next is built from the ground.
             const Placed one = of(point, spec_.seed);
@@ -421,7 +430,7 @@ std::span<const mrender::particle::Particle> Cloud::points(double time, const ml
             shade_[point] += (shade_next_[point] - shade_[point]) * part;
             lit[point] += (1 - lit[point]) * part + static_cast<float>(1.5 * swing);  // whole again, and brighter on its way
             hot[point] *= 1 - part;
-        }
+        });
         now_.closed = next_.closed;
     }
     // How far along its colours' direction each is, from the first to the last.
@@ -440,7 +449,7 @@ std::span<const mrender::particle::Particle> Cloud::points(double time, const ml
         colours[step] = at(srgb_to_linear(mixed.r), srgb_to_linear(mixed.g), srgb_to_linear(mixed.b));
     }
     const auto light = static_cast<float>(spec_.light), size = static_cast<float>(spec_.size), vary = static_cast<float>(spec_.vary);
-    for (std::uint32_t point = 0; point < spec_.count; ++point) {
+    each_point(spec_.count, [&](std::uint32_t point) {
         const Placed one = of(point, spec_.seed);
         const Vec3 here = now_.at[point];
         const float along = high > low ? std::clamp((reach(here) - low) / (high - low), 0.0f, 1.0f) : 0.5f;
@@ -471,7 +480,7 @@ std::span<const mrender::particle::Particle> Cloud::points(double time, const ml
             shown = shown * (wide * wide / (now * now)), wide = now;
         }
         out_[point] = {.at = here, .size = wide, .colour = {shown.x, shown.y, shown.z, 1}, .turn = 0, .id = point};
-    }
+    });
     return out_;
 }
 

@@ -72,7 +72,9 @@ namespace mlibs::geom {
     float distance = 0;
   };
   template <class Meet> requires std::invocable<Meet&, std::uint32_t> [[nodiscard]] std::optional<RayHit> nearest(const Bvh& tree, const Ray& ray, Meet&& meet_item, float farthest = std::numeric_limits<float>::max());
+  template <class Meet> requires std::invocable<Meet&, std::uint32_t> [[nodiscard]] bool blocked(const Bvh& tree, const Ray& ray, Meet&& meet_item, float farthest = std::numeric_limits<float>::max());
   [[nodiscard]] std::optional<RayHit> meet(const Ray& ray, const Mesh& mesh, const Bvh& tree, float farthest = std::numeric_limits<float>::max());
+  [[nodiscard]] bool blocked(const Ray& ray, const Mesh& mesh, const Bvh& tree, float farthest = std::numeric_limits<float>::max());
 }
 == mlibs.geom.api:combine
 namespace mlibs::geom {

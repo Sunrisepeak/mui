@@ -35,7 +35,7 @@ Part of the frame's subject ([mrender.frame](../frame)); what this package gives
 
 ## Against the strongest
 
-The engines' particle renderers (Unreal's Niagara sprite renderer, Unity's VFX Graph, Godot's GPUParticles3D) draw camera-facing quads on the device, soft by the depth buffer, sorted per system. Here: the same model, and a CPU reference they do not have — each pixel's answer is the same bits on every machine, so a device's path is held to it pixel by pixel, and an agent can ask which particle is at a point (`pick`) without a frame. Its device path is [gpu](gpu) (`mrender.particle.gpu`), held to these pixels by its suite. Behind: no light falling on a particle from the scene's lamps (a particle gives its own), no sorting cost measured.
+The engines' particle renderers (Unreal's Niagara sprite renderer, Unity's VFX Graph, Godot's GPUParticles3D) draw camera-facing quads on the device, soft by the depth buffer, sorted per system. Here: the same model, and a CPU reference they do not have — each pixel's answer is the same bits on every machine, so a device's path is held to it pixel by pixel, and an agent can ask which particle is at a point (`pick`) without a frame. Its device path is [gpu](gpu) (`mrender.particle.gpu`), held to these pixels by its suite. Behind: no light falling on a particle from the scene's lamps (a particle gives its own), a particle's square is drawn on the CPU pixel by pixel (the rows shared among threads in bands, the same bits on any number; `render/particles-reference` in `tests/bench`).
 
 ```sh
 mcpp test -p mrender.particle

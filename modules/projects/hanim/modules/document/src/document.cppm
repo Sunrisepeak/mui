@@ -359,6 +359,9 @@ struct Document {
     LookSpec look;
     StepSpec program;
     Linking linking;  // of a document with relations: its reader's extension, which its stage asks
+    // … and what that reader found, an object each (empty: nothing is found from any): held where it stands, for what is
+    // found from it; not drawn itself, a combination standing for it or being hidden.
+    std::vector<char> held, stood_for;
 };
 // Where a place of the world is seen from the camera at a moment: in the stage's pixels; how far ahead of the eye; how far
 // ahead what the camera first looked at is (what a size is told against); whether it is in front at all.

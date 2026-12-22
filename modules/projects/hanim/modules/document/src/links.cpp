@@ -1160,10 +1160,56 @@ Problems check_links(Document& document) {
         return object.at;
     };
     for (std::size_t index = 0; index < objects.size(); ++index) (void)where(index);
+    // What others are found from (or carried by) is held where it stands, hidden or not. What a combination is made of is
+    // not drawn itself, unless one that names it keeps it — and a hidden one that no step moves was never drawn.
+    std::set<std::string_view> moving;
+    const auto moved = [&](this const auto& self, const StepSpec& step) -> void {
+        moving.insert(step.object), moving.insert(step.with);
+        for (const auto& id : step.objects) moving.insert(id);
+        for (const auto& item : step.items) self(item);
+    };
+    moved(document.program);
+    document.held.assign(objects.size(), 0), document.stood_for.assign(objects.size(), 0);
+    std::vector<char> combined(objects.size(), 0), kept(objects.size(), 0);
+    const auto hold = [&](const std::string& name) {
+        for (const std::size_t one : objects_of(objects, name)) document.held[one] = 1;
+    };
+    for (const ObjectSpec& object : objects) {
+        for (const std::string& name : found_from(object)) hold(name);
+        if (object.shape.kind == ShapeKind::combine)
+            for (const auto& name : object.shape.of)
+                for (const std::size_t one : objects_of(objects, name)) combined[one] = 1, kept[one] |= object.shape.keep;
+    }
+    for (const EmitterSpec& emitter : document.emitters)
+        if (!emitter.on.empty()) hold(emitter.on);
+    for (std::size_t index = 0; index < objects.size(); ++index)
+        document.stood_for[index] = (combined[index] && !kept[index]) || (document.held[index] && objects[index].hidden && !moving.contains(objects[index].id));
     return problems;
 }
 
 }  // namespace
+
+std::vector<std::size_t> objects_of(const std::vector<ObjectSpec>& objects, std::string_view name) {
+    std::vector<std::size_t> found;
+    for (std::size_t index = 0; index < objects.size(); ++index) {
+        const std::string_view id = objects[index].id;
+        if (id == name || (id.size() > name.size() && id.starts_with(name) && id[name.size()] == '.')) found.push_back(index);
+    }
+    return found;
+}
+
+std::vector<std::string> found_from(const ObjectSpec& object) {
+    std::vector<std::string> names;
+    if (object.shape.kind == ShapeKind::combine) names = object.shape.of;
+    if (object.shape.kind == ShapeKind::line)
+        for (const LineEnd& end : object.shape.ends)
+            if (!end.name.empty()) names.push_back(end.name);
+    if (object.shape.kind == ShapeKind::trace && !object.shape.trace.node) names.push_back(object.shape.trace.of);
+    if (object.taken)
+        for (const std::string& name : object.taken->of)
+            if (!name.empty()) names.push_back(name);
+    return names;
+}
 
 Links links() { return {.shape = read_shape, .at = read_taken, .check = check_links, .make = made}; }
 

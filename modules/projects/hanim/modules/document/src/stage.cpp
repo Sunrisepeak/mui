@@ -132,12 +132,8 @@ std::expected<Stage, Problems> Stage::of(const Document& document, std::span<con
                 out.goes_on_[index] = last.start.count() >= out.rewinds_.front().start;
             }
     }
-    // What is found from others, before anything asks where something is.
-    const bool linked = std::ranges::any_of(document.objects, [](const ObjectSpec& object) {
-        return object.taken || object.shape.kind == ShapeKind::combine || object.shape.kind == ShapeKind::line || object.shape.kind == ShapeKind::trace;
-    });
-    if (linked && problems.empty()) {
-        if (!document.linking) return std::unexpected(Problems{{"/objects", "what is found from other things is found by a host with geometry (hanim.studio); this document was not read by one"}});
+    // What is found from others (a document whose reader said so), before anything asks where something is.
+    if (document.linking && problems.empty()) {
         auto made = document.linking({document, plan, engine, playback, out, seek, sights});
         if (!made) return std::unexpected(std::move(made.error()));
         out.linked_ = std::move(*made);
@@ -164,11 +160,6 @@ std::expected<Stage, Problems> Stage::of(const Document& document, std::span<con
                 source.carried.assign(high + 1, document.objects[carrier].at);
                 for (std::size_t step = low; step <= high; ++step) {
                     const double moment = static_cast<double>(step) / source.rate;
-                    // (Where its relations put it, when it has any: the playback sought by the finding.)
-                    if (!out.linked_) {
-                        if (auto sought = seek(seconds(moment)); !sought) return std::unexpected(Problems{{where, sought.error()}});
-                        at = moment;
-                    }
                     const auto frame = out.frame(engine, playback, carrier, moment, seek, at);
                     if (!frame) return std::unexpected(Problems{{where, frame.error()}});
                     source.carried[step] = place_of(frame->geometry);

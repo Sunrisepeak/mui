@@ -1,10 +1,10 @@
 // It bends, and gives the light away. Every sound stops. (The next shot takes the light over while it rises.)
-import { defineAnimation, type Vec3 } from "hanim/define";
-import { BAR, BARS, DEEP_NIGHT, DOT, SOFT, STEM, figure, grains, hand, sea, sequence, shot, spark, wait, water, word } from "./stage";
+import { animation, type Vec3 } from "hanim";
+import { BAR, BARS, DEEP_NIGHT, DOT, SOFT, STEM, figure, grains, hand, sea, sequence, shot, spark, wait, water, word } from "../stage";
 
-const here: Vec3 = [STEM.x - 0.3, 0, -21.6], seconds = BARS.throw * BAR;
+const here: Vec3 = [STEM.x - 0.3, 0, -21.6], seconds = BARS.throws * BAR;
 const swings = 2.3, leaves = swings + 0.31;  // the moment the clip's hand is open and fastest
-export default defineAnimation(
+export const throws = animation(
   // Low before the stone, looking up past the one who throws; the camera's eye goes with the light when it leaves.
   shot(seconds, { at: [STEM.x + 2.6, 0.45, -18.6], look: { node: "one", plus: [0, 1.25, 0] }, fov: 44, hand: { amount: 0.012, rate: 1.1 } },
     [sea("sea", { count: 120000, light: 0.16, x: [-30, 30], z: [-50, 0] }), water, ...word(),

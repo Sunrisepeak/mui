@@ -1,9 +1,9 @@
 // A wall, and its own shadow on it. The camera rises: it is a word.
-import { defineAnimation, type Vec3 } from "hanim/define";
-import { BAR, BARS, BEFORE_DAWN, LANTERN, MOON, beside, figure, grains, sea, shot, spark, through, water, word } from "./stage";
+import { animation, type Vec3 } from "hanim";
+import { BAR, BARS, BEFORE_DAWN, LANTERN, MOON, beside, figure, grains, sea, shot, spark, through, water, word } from "../stage";
 
 const here: Vec3 = [-2.6, 0, -23], seconds = BARS.reveal * BAR;
-export default defineAnimation(
+export const reveal = animation(
   shot(seconds, { at: [-5, 1.5, -19.8], look: [-1.5, 1.9, -27], fov: 40 },
     [sea("sea", { count: 170000, z: [-60, 14] }), water, ...word(),
       figure(here, 140, { plays: [{ clip: "Idle_Lantern_Loop" }] }), grains(0.2), spark(beside(here, 140, LANTERN), 7, 17, 0.08)],

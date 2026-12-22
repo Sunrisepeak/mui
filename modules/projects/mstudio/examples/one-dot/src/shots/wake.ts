@@ -1,9 +1,9 @@
 // The grains rise round the light and become someone, who gets up and looks for it.
-import { defineAnimation } from "hanim/define";
-import { BAR, BARS, camera, colour, figure, flow, grains, move, sea, sequence, shot, spark, wait, water, word } from "./stage";
+import { animation } from "hanim";
+import { BAR, BARS, camera, colour, figure, flow, grains, move, sea, sequence, shot, spark, wait, water, word } from "../stage";
 
 const here: [number, number, number] = [-6.9, 0, 1.6];
-export default defineAnimation(
+export const wake = animation(
   shot(BARS.wake * BAR, { at: [-4.6, 0.55, 4.6], look: [-6.6, 0.35, 1.6], fov: 34 },
     [sea("sea", { count: 90000, x: [-30, 20], z: [-40, 8] }), water, ...word(),
       figure(here, 60, {

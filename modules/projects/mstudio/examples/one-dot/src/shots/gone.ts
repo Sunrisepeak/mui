@@ -1,10 +1,10 @@
 // It has given its light away. It stands before the word it made whole; and what it was made of goes after the light.
-import { defineAnimation, type Vec3 } from "hanim/define";
-import { BAR, BARS, COLOURS, DOT, DOT_RADIUS, camera, colour, figure, flow, grow, lamps, parallel, sea, sequence, shot, spark, wait, water, word } from "./stage";
+import { animation, type Vec3 } from "hanim";
+import { BAR, BARS, COLOURS, DOT, DOT_RADIUS, camera, colour, figure, flow, grow, lamps, parallel, sea, sequence, shot, spark, wait, water, word } from "../stage";
 
 const here: Vec3 = [-3.4, 0, 12.6], seconds = BARS.gone * BAR, goes = 0.9;
 const stands = { plays: [{ clip: "Idle_Loop" }], looks: [{ name: "up", joint: "Head", joints: 3, at: DOT, mix: 0.7 }] };
-export default defineAnimation(
+export const gone = animation(
   shot(seconds, { at: [-1.9, 1.05, 16.6], look: [-0.6, 5.2, -27], fov: 44 },
     [sea("sea", { count: 260000, light: 0.28, size: 0.03, x: [-60, 60], z: [-80, 22], colours: COLOURS }), water, ...word(true), ...lamps(),
       // The one its grains are on, unseen; and its dark body, which is gone with the first of them.

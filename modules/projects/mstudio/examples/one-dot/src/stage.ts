@@ -1,15 +1,16 @@
 // The film's one stage, shared by every shot: the word standing in the water, the sea of light, the moon, the one who
 // carries the dot, and a few words of camera language. A shot says only what happens in it.
-import type { Animation, Step, Vec3, WorldNode } from "hanim/define";
+import { parallel, sequence, wait, type Animation, type Step, type Vec3, type WorldNode } from "hanim";
+export { parallel, sequence, wait };
 
 const cut = (value: number) => Math.round(value * 1e4) / 1e4;
 
 // ── time: the music's (Wildflowers, 103.5 beats a minute) ──
 export const BEAT = 60 / 103.5;
 export const BAR = 4 * BEAT;
-/** How long each shot is, in bars: what `one-dot.video.xdef.ts` cuts by. */
+/** How long each shot is, in bars: what `film.ts` cuts by. */
 export const BARS = {
-  fall: 2, wake: 3, touch: 2, walk: 3, reveal: 3, missing: 1.2, run: 2.4, throw: 1.6, flight: 1.6, light: 2.6, gone: 1.7, home: 3.2,
+  fall: 2, wake: 3, touch: 2, walk: 3, reveal: 3, missing: 1.2, run: 2.4, throws: 1.6, flight: 1.6, light: 2.6, gone: 1.7, home: 3.2,
 };
 
 // ── the word: stones ten times a person's height, the ı without its dot ──
@@ -65,7 +66,7 @@ export const water: WorldNode = { id: "water", mesh: { box: [600, 0.1, 600] }, c
 
 // ── the one who carries it ──
 export const figure = (at: Vec3, turn: number, character: NonNullable<WorldNode["character"]>, hidden = false): WorldNode => ({
-  id: "one", mesh: { gltf: "figure.glb" }, at, rotation: { axis: [0, 1, 0], degrees: turn }, hidden, character,
+  id: "one", mesh: { gltf: "assets/figure.glb" }, at, rotation: { axis: [0, 1, 0], degrees: turn }, hidden, character,
 });
 /** The grains the one is made of; from nothing when `form` is not its skin. */
 export const grains = (light = 0.24, form: unknown = { character: "one" }, count = 34000, dark = false): WorldNode => ({
@@ -87,9 +88,6 @@ export const SOFT = { toward: [0.35, -0.8, 0.5] as Vec3, color: "#8fb0ff", stren
 
 // ── words for steps ──
 export const place = (at: Vec3): Vec3 => [cut(at[0]), cut(at[1]), cut(at[2])];
-export const sequence = (...items: Step[]): Step => ({ do: "sequence", items });
-export const parallel = (...items: Step[]): Step => ({ do: "parallel", items });
-export const wait = (seconds: number): Step => ({ do: "wait", duration: seconds });
 export const move = (node: string, to: Vec3, seconds: number, ease = "linear"): Step => ({ do: "place_to", node, to: place(to), duration: seconds, ease });
 export const colour = (node: string, to: string, seconds: number, ease = "in_out_quad"): Step => ({ do: "color3_to", node, to, duration: seconds, ease });
 export const grow = (node: string, to: number | Vec3, seconds: number, ease = "out_quad"): Step => ({ do: "scale3_to", node, to, duration: seconds, ease });

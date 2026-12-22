@@ -1,13 +1,13 @@
 // A hand goes out to it. The light draws back; then it comes, and rests in the palm.
-import { defineAnimation, type Vec3 } from "hanim/define";
-import { BAR, BARS, SOFT, beside, camera, figure, grains, move, sea, sequence, shot, spark, wait, water, word } from "./stage";
+import { animation, type Vec3 } from "hanim";
+import { BAR, BARS, SOFT, beside, camera, figure, grains, move, sea, sequence, shot, spark, wait, water, word } from "../stage";
 
 const here: Vec3 = [-6.9, 0, 1.6], facing = 60;
 /** Seen this near its grains are finer, and more. */
 const CLOSE = { count: 240000, size: 0.0055, light: 0.16, color: ["#7a5cff", "#ff5c8a", "#ffb27a"], along: [0, 1, 0] as Vec3 };
 /** From the open hand: to the figure's right, up, and forward. */
 const palm = (right: number, up: number, ahead: number): Vec3 => beside(here, facing, [0.16 + right, 1.24 + up, 0.5 + ahead]);
-export default defineAnimation(
+export const touch = animation(
   // From its side: the arm comes in from the left, the light waits on the right.
   shot(BARS.touch * BAR, { at: palm(0.86, 0.14, 0.1), look: palm(0, 0.12, 0.05), fov: 29, focus: "dot", aperture: 0.002 },
     [sea("sea", { count: 60000, light: 0.14, x: [-30, 20], z: [-40, 8] }), water, ...word(),

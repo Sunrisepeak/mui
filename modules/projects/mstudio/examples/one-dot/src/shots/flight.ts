@@ -1,12 +1,12 @@
 // Up beside the stone, to where it hangs, nearly out.
-import { defineAnimation } from "hanim/define";
-import { BAR, BARS, DEEP_NIGHT, DOT, STEM, colour, hand, move, sea, sequence, shot, spark, through, wait, water, word } from "./stage";
+import { animation } from "hanim";
+import { BAR, BARS, DEEP_NIGHT, DOT, STEM, colour, hand, move, sea, sequence, shot, spark, through, wait, water, word } from "../stage";
 
 const seconds = BARS.flight * BAR;
 // The camera is the light's: it goes up after it, a little late, and hangs where it hangs.
 const under = (right: number, up: number, away: number) => ({ node: "dot", plus: [right, up, away] as [number, number, number], lag: 0.22 });
 const above = (up: number, away = 0) => ({ node: "dot", plus: [0, up, away] as [number, number, number], lag: 0.12 });
-export default defineAnimation(
+export const flight = animation(
   shot(seconds, { at: under(0.5, -0.6, 4.2), look: above(1.3, -2), fov: 50, hand: { amount: 0.02, rate: 0.7 } },
     [sea("sea", { count: 120000, light: 0.1, z: [-60, 14] }), water, ...word(), spark([STEM.x - 0.2, 8.4, STEM.front + 1.4], 4, 9, 0.1)],
     [

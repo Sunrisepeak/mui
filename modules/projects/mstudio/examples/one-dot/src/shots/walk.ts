@@ -1,6 +1,6 @@
 // They walk. The rise and fall of the light stays behind them in the air: a curve no one drew.
-import { defineAnimation, type Vec3 } from "hanim/define";
-import { BAR, BARS, ORANGE, beside, figure, grains, move, sea, sequence, shot, spark, wait, water, word } from "./stage";
+import { animation, type Vec3 } from "hanim";
+import { BAR, BARS, ORANGE, beside, figure, grains, move, sea, sequence, shot, spark, wait, water, word } from "../stage";
 
 const seconds = BARS.walk * BAR, pace = 0.94, from: Vec3 = [-13, 0, -3];
 const swing = 1.45;  // seconds a rise and a fall
@@ -10,7 +10,7 @@ const carried = (time: number): Vec3 => {
 };
 // Half a swing a step, eased at its ends: the sine by its own nature.
 const steps = Array.from({ length: Math.ceil(seconds * 12) }, (_, index) => move("dot", carried((index + 1) / 12), 1 / 12));
-export default defineAnimation({
+export const walk = animation({
   // The camera goes with them, a little after, held by someone who walks too.
   ...shot(seconds, { at: { node: "one", plus: [0.6, 1.05, 6.4], lag: 0.4 }, look: { node: "one", plus: [1.6, 1.15, -3], lag: 0.4 }, fov: 36, hand: { amount: 0.015, rate: 0.8 } },
     [sea("sea", { x: [-40, 30], z: [-50, 6] }), water, ...word(),

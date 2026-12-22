@@ -1,11 +1,11 @@
 // The light stirs, and gives back what went into it. Someone sits on the stem beside it.
-import { defineAnimation, type Vec3 } from "hanim/define";
-import { BAR, BARS, COLOURS, DOT, DOT_RADIUS, STEM, camera, colour, figure, flow, grow, lamps, parallel, sea, sequence, shot, spark, wait, water, word } from "./stage";
+import { animation, type Vec3 } from "hanim";
+import { BAR, BARS, COLOURS, DOT, DOT_RADIUS, STEM, camera, colour, figure, flow, grow, lamps, parallel, sea, sequence, shot, spark, wait, water, word } from "../stage";
 
 const seconds = BARS.home * BAR, front = STEM.front;
 const seat: Vec3 = [STEM.x + 0.1, STEM.top - 0.4, front + 0.12], light: Vec3 = [DOT[0] + 0.9, DOT[1] - 0.55, DOT[2] - 2.4];
 const sits = { plays: [{ clip: "Sitting_Idle_Loop" }], looks: [{ name: "aside", joint: "Head", joints: 3, at: "dot", start: 2.6, fade: 1.2, mix: 0.6 }] };
-export default defineAnimation(
+export const home = animation(
   shot(seconds, { at: [STEM.x + 1.5, STEM.top + 1, front + 5], look: [STEM.x + 0.35, STEM.top + 0.98, front - 0.6], fov: 25 },
     [sea("sea", { count: 230000, light: 0.28, size: 0.03, x: [-70, 70], z: [-90, 24], colours: COLOURS }), water, ...word(true), ...lamps(),
       figure(seat, 10, sits, true), { ...figure(seat, 10, sits), id: "body", scale: 0.001 },

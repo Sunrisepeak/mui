@@ -1,9 +1,9 @@
 // It looks up. Over the stem there is nothing.
-import { defineAnimation, type Vec3 } from "hanim/define";
-import { BAR, BARS, BEFORE_DAWN, DOT, STEM, beside, camera, figure, grains, sea, shot, spark, water, word } from "./stage";
+import { animation, type Vec3 } from "hanim";
+import { BAR, BARS, BEFORE_DAWN, DOT, STEM, beside, camera, figure, grains, sea, shot, spark, water, word } from "../stage";
 
 const here: Vec3 = [STEM.x - 0.5, 0, -20.4], seconds = BARS.missing * BAR;
-export default defineAnimation(
+export const missing = animation(
   // From far below, the whole stone in the frame and the sky over it, where a dot should be.
   shot(seconds, { at: [STEM.x - 1.9, 0.9, -13.6], look: [STEM.x - 0.1, 4.6, -27], fov: 48, hand: { amount: 0.01, rate: 0.7 } },
     [sea("sea", { count: 120000, x: [-30, 30], z: [-50, 0] }), water, ...word(),

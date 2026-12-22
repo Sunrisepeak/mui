@@ -148,6 +148,7 @@ namespace hanim::studio {
   };
   class Studio {
     [[nodiscard]] static std::expected<Studio, Problems> open(const Document& document);
+    [[nodiscard]] static std::expected<std::string, std::string> text_of(const std::filesystem::path& file);
     [[nodiscard]] static std::expected<Studio, Problems> open(std::string_view text, const std::filesystem::path& directory);
     Studio(Studio&&) noexcept;
     Studio& operator=(Studio&&) noexcept;
@@ -253,6 +254,7 @@ namespace hanim::studio {
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_document_check{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_document_sample{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_document_at{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_character_pack{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_document_character{…};
   inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_document_key{…};
   inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_document_vary{…};
@@ -268,6 +270,7 @@ namespace hanim::studio {
   inline constexpr std::array<std::string_view, 1> examples_document_check{…};
   inline constexpr std::array<std::string_view, 1> examples_document_sample{…};
   inline constexpr std::array<std::string_view, 1> examples_document_at{…};
+  inline constexpr std::array<std::string_view, 1> examples_character_pack{…};
   inline constexpr std::array<std::string_view, 1> examples_document_character{…};
   inline constexpr std::array<std::string_view, 1> examples_document_key{…};
   inline constexpr std::array<std::string_view, 1> examples_document_vary{…};
@@ -278,7 +281,7 @@ namespace hanim::studio {
   inline constexpr std::array<std::string_view, 1> examples_document_move{…};
   inline constexpr std::array<std::string_view, 1> examples_document_edit{…};
   inline constexpr std::array<meng::agent::control::Way, 1> next_document_format{…};
-  inline constexpr std::array<meng::agent::control::CatalogEntry, 15> catalog{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 16> catalog{…};
   inline constexpr std::array<std::string_view, 3> steps_make_an_animation{…};
   inline constexpr std::array<std::string_view, 2> steps_check_and_look{…};
   inline constexpr std::array<std::string_view, 4> steps_pose_a_character{…};

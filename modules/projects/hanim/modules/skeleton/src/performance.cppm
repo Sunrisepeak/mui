@@ -15,12 +15,14 @@ import mlibs.math;
 import hanim.core;
 import :clip;
 import :going;
+import :player;
 import :reach;
 
 export namespace hanim::skeleton {
 
 struct Performance {
-    // A clip from `start` on, gone over to from what played before in `fade` seconds; before the first one's start, its first moment.
+    // A clip from `start` on, gone over to from what played before by inertia within `fade` seconds (each joint goes on as
+    // fast as it went, and comes to the new clip: no joint's speed jumps); before the first one's start, its first moment.
     // One `on` a joint plays on that joint and what hangs on it alone, over what the others make: as much of it as `mix`,
     // come to over `fade` seconds and left over as long from `until`.
     struct Play {
@@ -28,7 +30,7 @@ struct Performance {
         double        start = 0, speed = 1;
         bool          loop = true;  // else held at its end
         double        fade = 0.3;
-        Ease          ease = ease::smoothstep;
+        Ease          ease = ease::smoothstep;  // how a part's play is come to and left
         std::optional<std::uint32_t> on;
         float         mix = 1;
         double        until = std::numeric_limits<double>::infinity();
@@ -79,12 +81,27 @@ struct Performance {
         When          when;
         std::optional<Own> own;  // … instead of the place: where the reaches leave it
     };
+    // Fingers set over what plays: each joint turned to its rotation, as much as `when` says.
+    struct Grip {
+        std::vector<Posed> posed;  // (`curled`)
+        When               when;
+    };
+    // How a character stands when it does not go: it breathes (its chest) and shifts its weight (its hips, the feet
+    // staying), as much as `amount` says, at its own times (`seed`).
+    struct Still {
+        std::optional<std::uint32_t> chest, hips;
+        std::vector<Limb>            legs;  // whose ankles stay as the hips shift
+        float                        amount = 1;
+        std::uint64_t                seed = 1;
+    };
     std::vector<Play>  plays;    // by rising start
     std::vector<Turn>  turns;    // one a joint
     std::vector<Look>  looks;    // made before the limbs reach, in order
     std::vector<Reach> reaches;  // in order
     // Where it goes and on which gaits; none: it stays where it is. What plays (not `on` a joint) is how it stands.
     std::optional<Going> going;
+    std::vector<Grip>    grips;  // hands, in order
+    std::optional<Still> still;
     // How many places it is given: one past the last named.
     [[nodiscard]] std::size_t places() const noexcept;
 };
@@ -115,6 +132,10 @@ private:
     Performer(std::shared_ptr<const Rig> rig, Performance performance);
     // The reaches, in order, on a pose: each toward its place, or its own as the ones before leave it.
     void reaching(double time, std::span<const Vec3> places, std::span<Transform> pose);
+    // What standing does beyond what plays.
+    void breathe(double time, float share, std::span<Transform> pose);
+    // The plays on the whole at a time, none after the `last`-th of them.
+    void whole(double time, std::size_t last, std::span<Transform> out);
     // What a play shows at a time.
     void sample(const Performance::Play& play, double time, std::span<Transform> out) const noexcept;
 
@@ -125,6 +146,8 @@ private:
     std::optional<Way>            way_;
     std::vector<std::uint32_t>    base_, over_;  // the plays on the whole, and on a joint
     std::vector<std::vector<float>> masks_;      // by `over_`
+    std::vector<Inertia>          cuts_;        // by `base_`: going over from what played before it
+    Inertia                       going_over_;  // … the one of the pose in hand, run on to its time
     std::vector<float>            weights_;
     Pose                          pose_, other_, room_;
     std::vector<Mat4>             model_, skin_;

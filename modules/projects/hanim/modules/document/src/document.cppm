@@ -322,6 +322,20 @@ struct CharacterSpec {
         std::optional<double> start, until;  // from when, and until when (none: always)
         double fade = 0.4;                   // the seconds it is come to and left in
     };
+    // A hand's fingers curled, 0 (open) to 1 (a fist): thumb, index, middle, ring, pinky.
+    struct Hand {
+        std::string hand;
+        std::array<double, 5> curl{};
+        std::optional<double> start, until;
+        double fade = 0.3;
+    };
+    // Breathing and shifting its weight where it stands (by default when it goes; none otherwise).
+    struct Breath {
+        double amount = 1;
+        std::uint64_t seed = 1;
+    };
+    std::vector<Hand> hands;
+    std::optional<Breath> breath;
     std::vector<std::string> clips;          // other glTF files beside the document whose clips play on this skeleton
     std::vector<Play> plays;
     std::vector<std::string> gaits;          // clips that walk, jog, run (none: the clips so named)

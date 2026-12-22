@@ -80,7 +80,7 @@ std::expected<Way, Error> Way::plan(const Rig& rig, Going going) {
             for (const Vec3& place : feet[side]) low = std::min(low, place.y);
             for (const Vec3& place : toes[side]) under = std::min(under, place.y);
             const auto heel = [&](int step) { return feet[side][static_cast<std::size_t>(step % fine)].y < low + 0.035f; };
-            const auto toe = [&](int step) { return toes[side][static_cast<std::size_t>(step % fine)].y < under + 0.035f; };
+            const auto toe = [&](int step) { return toes[side][static_cast<std::size_t>(step % fine)].y < under + 0.02f; };
             const auto down = [&](int step) { return heel(step) || toe(step); };
             // The longest run round the cycle it is down for.
             int best = 0, begins = 0;
@@ -139,6 +139,7 @@ std::expected<Way, Error> Way::plan(const Rig& rig, Going going) {
     std::size_t next = 0, goal = 0;
     bool any = false;
     double rest_from = 0;  // when the last steps are done
+    float shown = 0, showing = 0;  // the gait's share, and how fast that changes
     const double dt = 1 / rate;
     for (std::size_t tick = 0;; ++tick) {
         const double time = static_cast<double>(tick) * dt;
@@ -180,17 +181,22 @@ std::expected<Way, Error> Way::plan(const Rig& rig, Going going) {
             before = fraction(static_cast<double>(now.other) + now.stance) - 1e-4;
         }
         if (walking) phase = before + static_cast<double>(speed / std::max(now.stride, 1e-3f)) * dt;
-        const float moving = eased(speed / (0.3f * slowest));
+        // How much of the gait shows, gone over to smoothly: a stop or a start turns no corner.
+        float away = shown - eased(speed / (0.3f * slowest));
+        Decay(14, dt).step(away, showing);
+        shown = eased(speed / (0.3f * slowest)) + away;
+        const float moving = std::clamp(shown, 0.0f, 1.0f);
         // The feet as the gaits have them, here.
-        std::array<Vec3, 2> feet{}, reach_toe{};
+        std::array<Vec3, 2> feet{}, reach_toe{}, thighs{};
         out.cycled(rig, phase, speed, cycle, room);
         blend(out.stood_, cycle, moving, stepped);
         for (std::size_t side = 0; side < 2; ++side) {
             const Vec3 ankle = foot_of(skeleton, stepped, out.going_.legs[side].end);
             feet[side] = at + rotate(about_up(facing), ankle);
             reach_toe[side] = foot_of(skeleton, stepped, out.toes_[side]) - ankle;
+            thighs[side] = at + rotate(about_up(facing), foot_of(skeleton, stepped, out.going_.legs[side].root));
         }
-        out.samples_.push_back({.at = at, .facing = facing, .speed = speed, .moving = moving, .phase = phase, .feet = feet});
+        out.samples_.push_back({.at = at, .facing = facing, .speed = speed, .moving = moving, .phase = phase, .feet = feet, .toes = reach_toe, .thighs = thighs});
         if (walking && speed > 0) {
             for (std::size_t side = 0; side < 2; ++side) {
                 std::vector<Stand>& stands = out.stands_[side];
@@ -243,6 +249,40 @@ std::expected<Way, Error> Way::plan(const Rig& rig, Going going) {
         if (next >= goes.size() && (there || !any) && !walking && time > rest_from + 0.5) break;
         if (time > longest) return refused(std::format("it has not come to where it goes within {} s", longest));
     }
+    // How far the hips come down at each moment, all the way planned: enough for both legs to reach a little bent, the
+    // most of it for a moment either side, then smoothed, so that they never jerk down or up.
+    std::array<float, 2> length{};
+    for (std::size_t side = 0; side < 2; ++side) {
+        const Limb& leg = out.going_.legs[side];
+        const Vec3 thigh = foot_of(skeleton, out.stood_, leg.root), knee = foot_of(skeleton, out.stood_, leg.middle), ankle = foot_of(skeleton, out.stood_, leg.end);
+        length[side] = mlibs::math::length(knee - thigh) + mlibs::math::length(ankle - knee);
+    }
+    std::vector<float> need(out.samples_.size(), 0.0f);
+    for (std::size_t tick = 0; tick < out.samples_.size(); ++tick) {
+        const Sample& now = out.samples_[tick];
+        for (std::size_t side = 0; side < 2; ++side) {
+            const Vec3 target = out.aimed(side, static_cast<double>(tick) * dt, now.feet[side], now.toes[side], now.moving).first;
+            const Vec3 way = now.thighs[side] - target;
+            const float reach = length[side] * 0.97f, aside = std::min(std::sqrt(way.x * way.x + way.z * way.z), reach * 0.98f);
+            need[tick] = std::max(need[tick], way.y - std::sqrt(reach * reach - aside * aside));
+        }
+    }
+    const auto around = static_cast<std::ptrdiff_t>(0.09 * rate), count = static_cast<std::ptrdiff_t>(need.size());
+    std::vector<float> most(need.size()), smooth(need.size());
+    for (std::ptrdiff_t tick = 0; tick < count; ++tick) {
+        float found = 0;
+        for (std::ptrdiff_t near = std::max<std::ptrdiff_t>(0, tick - around); near <= std::min(count - 1, tick + around); ++near) found = std::max(found, need[static_cast<std::size_t>(near)]);
+        most[static_cast<std::size_t>(tick)] = found;
+    }
+    for (int pass = 0; pass < 2; ++pass) {
+        for (std::ptrdiff_t tick = 0; tick < count; ++tick) {
+            float sum = 0;
+            for (std::ptrdiff_t near = tick - around / 2; near <= tick + around / 2; ++near) sum += most[static_cast<std::size_t>(std::clamp<std::ptrdiff_t>(near, 0, count - 1))];
+            smooth[static_cast<std::size_t>(tick)] = sum / static_cast<float>(2 * (around / 2) + 1);
+        }
+        most = smooth;
+    }
+    for (std::size_t tick = 0; tick < out.samples_.size(); ++tick) out.samples_[tick].drop = most[tick];
     return out;
 }
 
@@ -254,7 +294,8 @@ void Way::mix_at(float how_fast, std::span<float> weights) const noexcept {
     }
     for (std::size_t each = 0; each + 1 < speeds_.size(); ++each)
         if (how_fast < speeds_[each + 1]) {
-            const float share = (how_fast - speeds_[each]) / (speeds_[each + 1] - speeds_[each]);
+            // (Eased, so that passing a gait's own speed turns no corner.)
+            const float share = eased((how_fast - speeds_[each]) / (speeds_[each + 1] - speeds_[each]));
             weights[each] = 1 - share, weights[each + 1] = share;
             return;
         }
@@ -292,6 +333,7 @@ Way::Sample Way::sampled(double time) const noexcept {
                // (A new walk starts its cycle anew: nothing is between.)
                .phase = std::abs(other.phase - one.phase) < 0.5 ? one.phase + (other.phase - one.phase) * share : other.phase};
     for (std::size_t side = 0; side < 2; ++side) out.feet[side] = one.feet[side] + (other.feet[side] - one.feet[side]) * share;
+    out.drop = one.drop + (other.drop - one.drop) * share;
     return out;
 }
 
@@ -317,6 +359,41 @@ std::optional<Way::Down> Way::down(std::size_t foot, double time) const noexcept
     return time >= stand.touch ? Down{stand.ball, true} : Down{stand.at, false};
 }
 
+std::pair<Vec3, float> Way::aimed(std::size_t side, double time, Vec3 free, Vec3 offset, float moving) const noexcept {
+    const std::vector<Stand>& stands = stands_[side];
+    const auto next = std::ranges::upper_bound(stands, time, {}, &Stand::strike);
+    const Stand& stand = *(next == stands.begin() ? next : next - 1);
+    // Where a stand holds the ankle: where its heel struck, or as far from its toe as the foot has it, turned as set down.
+    const auto held = [&](const Stand& one) {
+        if (time < one.touch && !(one.touch <= one.strike)) return one.at;
+        return one.ball - rotate(about_up(one.facing), offset);
+    };
+    Vec3 target = free;
+    if (time <= stand.lift || next == stands.end()) {
+        const Vec3 place = held(stand);
+        target.x = place.x, target.z = place.z;
+        return {target, stand.facing};
+    }
+    const Stand& comes = *next;
+    const float share = static_cast<float>((time - stand.lift) / std::max(comes.strike - stand.lift, 1e-3)), along = eased(share);
+    const Vec3 left = stand.lifted - stand.ending, coming = comes.at - comes.begun;
+    const Vec3 off = left + (coming - left) * along;
+    target.x += off.x, target.z += off.z;
+    // Over its first and last sixth it leaves what holds it and comes to rest where the next does: no jump in either.
+    const float leaving = 1 - eased(share / 0.16f), nearing = eased((share - 0.84f) / 0.16f);
+    if (leaving > 0) {
+        const Vec3 place = held(stand);
+        target.x += (place.x - target.x) * leaving, target.z += (place.z - target.z) * leaving;
+    }
+    if (nearing > 0) {
+        const Vec3 place = comes.touch <= comes.strike ? held(comes) : comes.at;
+        target.x += (place.x - target.x) * nearing, target.z += (place.z - target.z) * nearing;
+    }
+    // A step taken while it hardly walks lifts the foot itself.
+    target.y += 0.07f * static_cast<float>(det::sin(std::numbers::pi * std::clamp(share, 0.0f, 1.0f))) * (1 - moving);
+    return {target, stand.facing + wrapped(comes.facing - stand.facing) * along};
+}
+
 void Way::plant(const Skeleton& skeleton, double time, std::span<Transform> pose) const noexcept {
     // How much the legs are put: all of it from just before the first step to just after the last.
     float weight = 0;
@@ -327,49 +404,34 @@ void Way::plant(const Skeleton& skeleton, double time, std::span<Transform> pose
     std::array<Vec3, 2> targets{};
     std::array<Quat, 2> turned{};
     for (std::size_t side = 0; side < 2; ++side) {
-        const std::vector<Stand>& stands = stands_[side];
-        const auto next = std::ranges::upper_bound(stands, time, {}, &Stand::strike);
-        const Stand& stand = *(next == stands.begin() ? next : next - 1);
-        Vec3 target = now.feet[side];
-        float facing = stand.facing;
-        if (time <= stand.lift || next == stands.end()) {
-            Vec3 held = stand.at;
-            if (time >= stand.touch) {
-                // About the toe: the ankle as far from it as the foot has it now, turned as it was set down.
-                const Vec3 offset = at(skeleton, pose, static_cast<std::int32_t>(toes_[side])).place() - at(skeleton, pose, static_cast<std::int32_t>(going_.legs[side].end)).place();
-                held = stand.ball - rotate(about_up(stand.facing), offset);
-            }
-            target.x = held.x, target.z = held.z;
-        } else {
-            const Stand& comes = *next;
-            const float share = static_cast<float>((time - stand.lift) / std::max(comes.strike - stand.lift, 1e-3)), along = eased(share);
-            const Vec3 left = stand.lifted - stand.ending, coming = comes.at - comes.begun;
-            const Vec3 off = left + (coming - left) * along;
-            target.x += off.x, target.z += off.z;
-            // A step taken while it hardly walks lifts the foot itself.
-            target.y += 0.07f * static_cast<float>(det::sin(std::numbers::pi * std::clamp(share, 0.0f, 1.0f))) * (1 - now.moving);
-            facing = stand.facing + wrapped(comes.facing - stand.facing) * along;
-        }
+        const At ankle = at(skeleton, pose, static_cast<std::int32_t>(going_.legs[side].end));
+        const Vec3 offset = at(skeleton, pose, static_cast<std::int32_t>(toes_[side])).place() - ankle.place();
+        const auto [target, facing] = aimed(side, time, now.feet[side], offset, now.moving);
         targets[side] = rotate(back, target - now.at);
-        turned[side] = mlibs::math::normalized(about_up(wrapped(facing - now.facing)) * at(skeleton, pose, static_cast<std::int32_t>(going_.legs[side].end)).turned);
+        turned[side] = mlibs::math::normalized(about_up(wrapped(facing - now.facing)) * ankle.turned);
     }
-    // The hips come down as far as both feet need.
-    float further = 0;
-    for (std::size_t side = 0; side < 2; ++side) {
-        const Limb& leg = going_.legs[side];
-        const Vec3 thigh = at(skeleton, pose, static_cast<std::int32_t>(leg.root)).place(), way = thigh - targets[side];
-        const float reach = (mlibs::math::length(at(skeleton, pose, static_cast<std::int32_t>(leg.middle)).place() - thigh) +
-                             mlibs::math::length(at(skeleton, pose, static_cast<std::int32_t>(leg.end)).place() - at(skeleton, pose, static_cast<std::int32_t>(leg.middle)).place())) * 0.999f;
-        const float aside = std::sqrt(way.x * way.x + way.z * way.z);
-        if (aside < reach && mlibs::math::length(way) > reach) further = std::max(further, way.y - std::sqrt(reach * reach - aside * aside));
-    }
-    if (further > 0) {
+    // The hips come down as planned.
+    if (now.drop > 0) {
         const At above = at(skeleton, pose, parent_of(skeleton, going_.hips));
         const Vec3 column{above.matrix.at(0, 0), above.matrix.at(0, 1), above.matrix.at(0, 2)};
         const float size = mlibs::math::length(column);
-        pose[going_.hips].translation = pose[going_.hips].translation + rotate(conjugate(above.turned), Vec3{0, -further * weight, 0}) * (size > 0 ? 1 / size : 1.0f);
+        pose[going_.hips].translation = pose[going_.hips].translation + rotate(conjugate(above.turned), Vec3{0, -now.drop * weight, 0}) * (size > 0 ? 1 / size : 1.0f);
     }
-    for (std::size_t side = 0; side < 2; ++side) static_cast<void>(reach(skeleton, pose, going_.legs[side], targets[side], weight, turned[side]));
+    for (std::size_t side = 0; side < 2; ++side) {
+        const Limb& leg = going_.legs[side];
+        // A foot in the air that the leg cannot quite reach comes short of it gently, the knee never snapping straight.
+        const Vec3 thigh = at(skeleton, pose, static_cast<std::int32_t>(leg.root)).place(), knee = at(skeleton, pose, static_cast<std::int32_t>(leg.middle)).place(),
+                   ankle = at(skeleton, pose, static_cast<std::int32_t>(leg.end)).place();
+        const float length = mlibs::math::length(knee - thigh) + mlibs::math::length(ankle - knee);
+        const Vec3 way = targets[side] - thigh;
+        const float far = mlibs::math::length(way), soft = 0.975f * length, most = 0.999f * length;
+        Vec3 target = targets[side];
+        if (far > soft) {
+            const float eased_to = soft + (most - soft) * (1 - static_cast<float>(det::exp(static_cast<double>(-(far - soft) / (most - soft)))));
+            target = thigh + way * (eased_to / far);
+        }
+        static_cast<void>(reach(skeleton, pose, leg, target, weight, turned[side]));
+    }
 }
 
 }  // namespace hanim::skeleton

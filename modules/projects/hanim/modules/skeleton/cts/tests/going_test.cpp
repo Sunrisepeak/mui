@@ -129,4 +129,73 @@ static UTest cases{"hanim.skeleton.going", [] {
         expect(mine.joints.size() == other->size() && mine.name == "wave");
         expect(unmatched.empty() || unmatched == std::vector<std::string>{"hand_r"}) << unmatched.size();
     };
+    "no joint jumps through starts, gaits and a stop: what moves it between two moments shrinks with the time between"_test = [&] {
+        Performance does{.plays = {{.clip = *rig->clip("idle")}},
+                         .going = going_of(*rig, {{.start = 0.5, .to = {0, 0, 4}}, {.start = 3, .to = {0, 0, 14}, .gait = 1}, {.start = 5, .to = {0, 0, 14}, .gait = 2}})};
+        auto performer = Performer::make(rig, does);
+        expect(fatal(performer.has_value()));
+        // The furthest any joint moves in one step, and the most its speed changes from one to the next (a foot striking the
+        // ground stops at once, as it does; a jump of place would keep its size however fine the steps).
+        const auto most = [&](double step) {
+            const std::size_t count = rig->skeleton.size();
+            std::vector<Vec3> before(count), last(count);
+            double far = 0, change = 0;
+            for (std::size_t tick = 0; tick * step <= 9.0; ++tick) {
+                const double time = static_cast<double>(tick) * step;
+                performer->pose(time);
+                for (std::uint32_t each = 0; each < count; ++each) {
+                    const Vec3 now = world_of(*performer, time, each);
+                    if (tick >= 1) far = std::max(far, static_cast<double>(math::length(now - last[each])));
+                    if (tick >= 2) change = std::max(change, static_cast<double>(math::length((now - last[each]) - (last[each] - before[each]))) / step);
+                    before[each] = last[each], last[each] = now;
+                }
+            }
+            std::println("    steps of {:.0f} a second: a joint moves {:.1f} mm in one at most, its speed changes by {:.2f} m/s", 1 / step, far * 1000, change);
+            return far;
+        };
+        const double coarse = most(1.0 / 240), fine = most(1.0 / 960);
+        expect(fine < 0.3 * coarse) << fine << " against " << coarse;
+    };
+
+    "standing, it breathes and shifts its weight, its feet where they are; fingers close toward the palm"_test = [&] {
+        Performance does{.plays = {{.clip = *rig->clip("idle")}},
+                         .still = Performance::Still{.chest = joint("chest"), .hips = joint("hips"),
+                                                     .legs = {skeleton::Limb{joint("thigh_l"), joint("shin_l"), joint("foot_l")}, skeleton::Limb{joint("thigh_r"), joint("shin_r"), joint("foot_r")}}}};
+        auto breathes = Performer::make(rig, does);
+        auto still = Performer::make(rig, {.plays = {{.clip = *rig->clip("idle")}}});
+        expect(fatal(breathes.has_value() && still.has_value()));
+        float feet = 0, hips = 0, chest = 0;
+        for (double time = 0; time < 16; time += 0.1) {
+            breathes->pose(time), still->pose(time);
+            const auto apart = [&](std::string_view name) { return math::length(world_of(*breathes, time, joint(name)) - world_of(*still, time, joint(name))); };
+            feet = std::max({feet, apart("foot_l"), apart("foot_r")}), hips = std::max(hips, apart("hips")), chest = std::max(chest, apart("head"));
+        }
+        expect(feet < 1e-4f) << feet;
+        expect(hips > 0.004f && hips < 0.04f) << hips;
+        expect(chest > 0.008f) << chest;
+        // A hand, palm down (−y), three fingers out along +x.
+        std::vector<skeleton::JointDef> defs{{.name = "hand", .parent = -1, .rest = {}}};
+        const auto finger = [&](std::string name, float aside) {
+            const auto first = static_cast<std::int32_t>(defs.size());
+            defs.push_back({.name = name + "_1", .parent = 0, .rest = {.translation = {0.08f, 0, aside}}});
+            defs.push_back({.name = name + "_2", .parent = first, .rest = {.translation = {0.04f, 0, 0}}});
+            defs.push_back({.name = name + "_3", .parent = first + 1, .rest = {.translation = {0.03f, 0, 0}}});
+        };
+        finger("index", 0.03f), finger("middle", 0.0f), finger("pinky", -0.03f);
+        defs.push_back({.name = "thumb_1", .parent = 0, .rest = {.translation = {0.03f, -0.02f, 0.04f}}});
+        defs.push_back({.name = "thumb_2", .parent = static_cast<std::int32_t>(defs.size()) - 1, .rest = {.translation = {0.03f, 0, 0.02f}}});
+        const auto hand = skeleton::Skeleton::make(defs);
+        expect(fatal(hand.has_value()));
+        const auto posed = skeleton::curled(*hand, 0, {0, 1, 1, 1, 1});
+        expect(fatal(posed.has_value()));
+        skeleton::Pose pose(hand->rest().begin(), hand->rest().end());
+        for (const skeleton::Posed& each : *posed) pose[each.joint].rotation = each.rotation;
+        std::vector<math::Mat4> model(hand->size());
+        skeleton::model(*hand, pose, model);
+        for (const std::string_view tip : {"index_3", "middle_3", "pinky_3"}) {
+            const math::Mat4& at = model[*hand->find(tip)];
+            expect(at.at(3, 1) < -0.02f && at.at(3, 0) < 0.12f) << tip << " " << at.at(3, 0) << " " << at.at(3, 1);
+        }
+        expect(skeleton::curled(*hand, *hand->find("index_3"), {1, 1, 1, 1, 1}).error().text.contains("no fingers"));
+    };
 }};

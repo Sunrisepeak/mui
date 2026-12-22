@@ -34,6 +34,7 @@ mlibs.math    = { path = "../../../base/math" }
 mlibs.geom    = { path = "../../../base/geom" }
 mlibs.image   = { path = "../../../base/image", features = ["ktx2"] }
 mlibs.utils   = { path = "../../../base/utils" }
+nlohmann.json = "3.12.0"  # src/pack.cpp: a glTF's JSON rewritten
 mcpplibs.mwrap.cgltf         = "1.15"
 mcpplibs.mwrap.meshoptimizer = "1.3.1"
 

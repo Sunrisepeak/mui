@@ -78,9 +78,10 @@ struct Memory {
 // --- the person's pointer on a desktop (closing design GP3) -------------------------------
 //
 // `bench apps` on this machine's own display uses the real pointer only where nothing else does the
-// work — a click, and the wheel over another program's list — once it has lain still, and puts it
-// back at once. A sample taken while the person had it on the window, or moved it, is left out and
-// counted.
+// work — a click, and the wheel over another program's list —, only while the person is away from
+// the machine, once it has lain still, and puts it back at once. Any input the harness did not send
+// ends a borrowing. A sample taken while the person had the pointer on the window, or moved it, is
+// left out and counted.
 
 // The pointer as it is read: where it is, the root's child under it (0: none), the buttons held
 // (bit 0: the first).
@@ -98,7 +99,35 @@ struct Hand {
     std::function<void(bool down)> button;
     std::function<std::chrono::steady_clock::time_point()> now;
     std::function<void(std::chrono::milliseconds)> pause;
+    // Since the server's last input from any device, its own XTEST events among them; none where
+    // the server cannot say (or no person is there: the harness's own server).
+    std::function<std::optional<std::chrono::milliseconds>()> idle;
+    // Since the harness last sent input; none where it never did.
+    std::function<std::optional<std::chrono::milliseconds>()> since_sent;
 };
+
+// Whether someone else has given input since the harness last did: the server's last input is
+// younger than the harness's last event, by more than a tenth of a second.
+[[nodiscard]] bool other_input(const Hand& hand);
+
+// Whether the person is away: the server has had no input for `needed`. The harness's own input
+// resets the server's counter, so once they were seen to be away, what says they are back is input
+// the harness did not send (`other_input`, or `back`: a pointer not where it was left, a button).
+class Away {
+public:
+    // Always away where `needed` is nothing (no person there); never where the server cannot say.
+    [[nodiscard]] bool look(const Hand& hand, std::chrono::milliseconds needed);
+    void back() {
+        away_ = false;
+    }
+private:
+    bool away_ = false;
+};
+
+// Waits, looking every second, until the person is away. `say` is told how long the server has had
+// no input, at the first look and every ten minutes. False at once where the server cannot say.
+[[nodiscard]] bool wait_away(const Hand& hand, Away& away, std::chrono::milliseconds needed,
+                             const std::function<void(std::chrono::milliseconds idle)>& say);
 
 // Since when the pointer has lain where it is with no button held, as far as it was looked at.
 class Stillness {
@@ -132,8 +161,8 @@ public:
     void put(std::int32_t x, std::int32_t y);
     void press();
     void release();
-    // Still where it was put, no button of the person's held and, where `window` is not 0, that
-    // window under it.
+    // Still where it was put, no button of the person's held, no other input since the harness's
+    // last and, where `window` is not 0, that window under it.
     [[nodiscard]] bool untouched(std::uint32_t window = 0) const;
     void give_back();
 private:

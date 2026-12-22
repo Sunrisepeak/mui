@@ -310,7 +310,7 @@ std::optional<std::uint32_t> SceneViewport::part_at(Point local) const {
 std::vector<std::string> SceneViewport::parts_of(const Object& object) const {
     std::vector<std::string> out;
     const geom::Shape* shape = shape_of(object);
-    const geom::Drawn* drawn = shapes_.drawn(viewport::instance_number(object.id));
+    const auto drawn = shapes_.drawn(viewport::instance_number(object.id));
     if (shape && drawn)
         for (const std::uint32_t part : geom::parts_of(drawn->mesh))
             if (std::string name = shape->part_name(part); !name.empty()) out.push_back(std::move(name));

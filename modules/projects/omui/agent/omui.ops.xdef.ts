@@ -223,8 +223,11 @@ export default defineOps({
       next: [{ why: "read what changed in the tree, without reading it all again", request: { op: "ui.changes" } }],
       examples: [{ events: [{ type: "click", at: [24, 24] }] }],
       effect: "reversible",
-      summary: "A person's input as their devices give it (pointer, keys, text), delivered a frame at a time; answers what each press hit. For a task that is about input itself — where a press lands, how a drag feels; acting on nodes (ui.act) is the default",
-      params: [{ name: "events", type: "json", doc: "a list of {type: move, click, drag, wheel, key, keys, text, wait, …}" }],
+      summary: "Input from your own virtual devices (pointer, keys, text), delivered a frame at a time: your own pointer and focus, beside the person's; answers what each press hit. For a task that is about input itself — where a press lands, how a drag feels; acting on nodes (ui.act) is the default. A control another participant is using answers conflict, with when to try again",
+      params: [
+        { name: "events", type: "json", doc: "a list of {type: move, click, drag, wheel, key, keys, text, wait, …}" },
+        { name: "device", type: "string", doc: "\"virtual\" (the default: your own pointer and focus) or \"system\" (the person's, as interface tests use; development only)", optional: true },
+      ],
       result: "json",
       cost: "heavy",
       undo: "what the input performed is the actions' own (ui.undo for reversible ones)",
@@ -435,7 +438,7 @@ export default defineOps({
     {
       name: "say-what-you-are-doing",
       summary: "Tell the person what is about to be done, and hand the task back when stopping with something left",
-      doc: "Say what is about to be done before a run of steps the person watches: `ui.intend` takes the steps or a note and the node it is about, and the person's screen shows it by the agent's presence until another is said. When stopping with something left, hand back with `hands_back`: what was done, what is left, what was unsure. If an action comes back `conflict` without `retry_after`, the person has taken over: stop, say so, and wait for them to hand back. With `retry_after`, they are operating that node: try it then, not before.",
+      doc: "Say what is about to be done before a run of steps the person watches: `ui.intend` takes the steps or a note and the node it is about, and the person's screen shows it by the agent's presence until another is said. When stopping with something left, hand back with `hands_back`: what was done, what is left, what was unsure. If an action comes back `conflict` without `retry_after`, the person has taken over: stop, say so, and wait for them to hand back. With `retry_after`, someone is using that control (`holder` says who, the person or another agent): try it then, not before. Your `ui.input` has its own pointer and focus, beside the person's; where the person takes over what you hold, what your gesture changed is put back and you are told.",
       steps: [
         { op: "ui.intend", text: "filling in the form" },
         { op: "ui.intend", text: "the form is filled in; the last field is left, as I was unsure which value it takes", hands_back: true },

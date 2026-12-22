@@ -668,7 +668,7 @@ struct Server::Impl {
         return apps.front().name;
     }
 
-    // A person's devices: the events, then two frames to let them land; "done" or why not.
+    // Input as devices give it (the agent's own virtual ones, D-419): the events, then two frames to let them land; "done" or why not.
     Value devices(const std::string& app, Value::List events) {
         events.push_back(Value{}.set("type", "wait").set("frames", 2));
         const auto count = static_cast<std::int64_t>(events.size());

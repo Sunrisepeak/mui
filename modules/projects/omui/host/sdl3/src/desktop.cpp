@@ -1548,7 +1548,7 @@ void turn(DesktopWindow::Impl& d, platform::Polled& polled, bool was_idle, const
     }
     std::array<InputAttribution, 1> attribution;
     if (given && in.events.size() > agent_begin) {
-        attribution[0] = {agent_begin, in.events.size(), given->actor, given->session};
+        attribution[0] = {agent_begin, in.events.size(), given->actor, given->session, given->from};
         in.attribution = attribution;
     }
     FrameOutput out = d.runtime->frame(in);

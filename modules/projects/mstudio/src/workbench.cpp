@@ -1,4 +1,5 @@
-// mstudio:workbench (workbench.cppm): the workbench's layout, selections, plugins and settings, changed by its catalog.
+// mstudio:workbench (workbench.cppm): the workbench's layout, plugins and settings, changed by its catalog. Where each
+// participant points and what they have selected are the kernel's (meng.agent:presence).
 module mstudio;
 
 import std;
@@ -201,7 +202,6 @@ struct Workbench::Impl {
     Layout project, layout;
     PluginHost* plugins = nullptr;
     std::vector<EditorType> builtin;
-    std::map<std::string, std::vector<std::string>> selections;  // by participant
     std::map<std::string, View> views;                          // by participant: where each looks
     Governance governance;
     std::function<std::string()> sharing;                       // how the project is shared, once told
@@ -271,6 +271,7 @@ Workbench::Workbench(Layout project, PluginHost& plugins) : impl_(std::make_uniq
     impl_->project = project;
     impl_->layout = std::move(project);
     impl_->plugins = &plugins;
+    impl_->governance.presence = std::make_shared<meng::agent::Presence>();
     impl_->sources = std::make_unique<LayoutSources>([this]() -> Layout& { return impl_->layout; }, [this] { impl_->changed("sources"); });
     impl_->open_kinds();
     // A plugin enabled while an area shows an editor that opens what it waits for: activated at once.
@@ -289,11 +290,19 @@ void Workbench::add_editor(EditorType type) {
 std::vector<EditorType> Workbench::editors() const { return impl_->editors(); }
 const Layout& Workbench::layout() const noexcept { return impl_->layout; }
 std::vector<std::string> Workbench::selection(std::string_view participant) const {
-    const auto found = impl_->selections.find(std::string(participant));
-    return found == impl_->selections.end() ? std::vector<std::string>{} : found->second;
+    std::vector<std::string> out;
+    if (const meng::agent::Participant* one = impl_->governance.presence->of(participant))
+        for (const meng::agent::Target& target : one->selection) out.push_back(target.at);
+    return out;
 }
-std::map<std::string, std::vector<std::string>> Workbench::selections() const { return impl_->selections; }
+std::map<std::string, std::vector<std::string>> Workbench::selections() const {
+    std::map<std::string, std::vector<std::string>> out;
+    for (const meng::agent::Participant& one : impl_->governance.presence->all())
+        if (!one.selection.empty()) out.emplace(one.actor, selection(one.actor));
+    return out;
+}
 void Workbench::govern(Governance governance) {
+    if (!governance.presence) governance.presence = impl_->governance.presence;
     impl_->governance = std::move(governance);
     // A plugin does no more than its author may: an agent's level bounds what the plugins it wrote run without asking
     // (observe: reading; propose and edit: reversible changes; open: everything declared); a person's, everything.
@@ -340,10 +349,6 @@ std::string_view Workbench::listing() const noexcept { return catalog::listing; 
 std::uint64_t Workbench::state_hash() const {
     mlibs::hash::Fnv1a hash;
     hash.str(write_layout(impl_->layout));
-    for (const auto& [participant, addresses] : impl_->selections) {
-        hash.str(participant);
-        for (const std::string& address : addresses) hash.str(address);
-    }
     for (const auto& [name, value] : impl_->settings) hash.str(name).str(value);
     return hash.value();
 }
@@ -801,7 +806,7 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         std::set<std::string> seen;
         if (rule.facts)
             for (const meng::agent::Fact& fact : rule.facts->read({.limit = 256})) seen.insert(openas::short_form(fact.actor));
-        for (const auto& [participant, addresses] : impl.selections) seen.insert(openas::parse(participant) ? openas::short_form(*openas::parse(participant)) : participant);
+        for (const meng::agent::Participant& one : rule.presence->all()) seen.insert(one.actor);
         for (const auto& [participant, view] : impl.views) seen.insert(openas::parse(participant) ? openas::short_form(*openas::parse(participant)) : participant);
         const double now = rule.clock ? rule.clock() : 0;
         std::string out = "{\"participants\":[";
@@ -819,10 +824,18 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             const std::size_t waiting = rule.approvals ? rule.approvals->list(who, true).size() : 0;
             const bool person = actor->kind == openas::Kind::person;
             const auto role = rule.roles ? rule.roles->of(*actor) : nullptr;
-            out += std::format(R"({}{{"actor":{},"kind":{},"role":{},"level":{},"selection":{},"claims":{},"waiting":{}}})", comma ? "," : "", json_text(who),
+            // Where they point and what they have selected (D-419): a person's is theirs (D-148), read by a person, in
+            // development, or once they agree (`presence`).
+            const bool theirs = person && who != openas::short_form(request.actor) && request.actor.kind != openas::Kind::person &&
+                                !(rule.access && rule.access->effective().development_grant);
+            std::string pointer = "null";
+            if (const meng::agent::Participant* one = rule.presence->of(who); one && one->pointer && !theirs)
+                pointer = std::format(R"({{"subject":{},"at":{},"doing":{},"age":{:.3f}}})", json_text(one->pointer->target.subject), json_text(one->pointer->target.at),
+                                      json_text(one->pointer->doing), std::max(0.0, now - one->pointed));
+            out += std::format(R"({}{{"actor":{},"kind":{},"role":{},"level":{},"selection":{},"pointer":{},"claims":{},"waiting":{}}})", comma ? "," : "", json_text(who),
                                json_text(openas::name(actor->kind)), role ? json_text(role->name) : std::string("null"),
-                               person ? std::string("null") : json_text(control::level_name(rule.levels->of(*actor))), strings_json(selection(openas::format(*actor))), held,
-                               waiting);
+                               person ? std::string("null") : json_text(control::level_name(rule.levels->of(*actor))), theirs ? std::string("[]") : strings_json(selection(who)), pointer,
+                               held, waiting);
             comma = true;
         }
         answer.data(out + "]}");
@@ -855,25 +868,6 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         answer.undo(undo);
         answer.data(std::format(R"({{"participant":{},"area":{},"x":{},"y":{},"zoom":{},"undo":{}}})", json_text(participant), json_text(view.area), view.x, view.y,
                                 view.zoom, undo));
-        answer.result();
-        return impl.changed(operation);
-    }
-    if (operation == "workbench.selection.get") {
-        const std::string whose = request["participant"].text().value_or(participant);
-        answer.data(std::format(R"({{"participant":{},"addresses":{}}})", json_text(whose), strings_json(selection(whose))));
-        return answer.result();
-    }
-    if (operation == "workbench.selection.set") {
-        std::vector<std::string> addresses;
-        for (const auto& item : request["addresses"].items()) {
-            if (!item.is_string()) return wrong("`addresses` is a list of addresses, as tree gives them");
-            addresses.push_back(*item.text());
-        }
-        const std::string undo = std::format(R"({{"op":"workbench.selection.set","addresses":{}}})", strings_json(selection(participant)));
-        impl.selections[participant] = addresses;
-        answer.changed(std::format("selection/{}", participant), {}, "set", strings_json(addresses));
-        answer.undo(undo);
-        answer.data(std::format(R"({{"participant":{},"addresses":{},"undo":{}}})", json_text(participant), strings_json(addresses), undo));
         answer.result();
         return impl.changed(operation);
     }

@@ -129,9 +129,9 @@ static UTest cases{"mstudio.editors", [] {
         expect(desk.workbench.selection("person:you") == std::vector<std::string>{"sky/sun"});
         expect(desk.studio->selection.peek() == std::vector<std::string>{"sky/sun"});
         // An agent reads the person's selection by the catalog.
-        agent::SubjectSession other({&desk.workbench}, {.actor = {openas::Kind::agent, "helper", {}}});
+        agent::SubjectSession other({&desk.workbench}, {.actor = {openas::Kind::agent, "helper", {}}, .presence = desk.workbench.governance().presence});
         std::string answered;
-        other.request(R"({"op":"workbench.selection.get","participant":"person:you"})", [&](std::string_view record) {
+        other.request(R"({"op":"presence","actor":"person:you","answer":"yes"})", [&](std::string_view record) {
             if (record.contains("\"kind\":\"data\"")) answered = record;
         });
         expect(answered.contains("sky/sun")) << answered;
@@ -412,7 +412,7 @@ static UTest cases{"mstudio.editors", [] {
         remote::RemoteSession& session = **joined;
         expect(openas::short_form(session.actor()) == "agent:ada");
         // Ada selects and edits from her machine: her place and the change are the workbench's, the fact sealed by her key.
-        expect(ask_from(session, R"({"op":"workbench.selection.set","addresses":["sky/sun"]})").contains("\"exitCode\":0"));
+        expect(ask_from(session, R"({"op":"select","subject":"poster","at":["sky/sun"]})").contains("\"exitCode\":0"));
         const std::string set = ask_from(session, R"({"op":"poster.set","at":"sky/sun","property":"x","value":40})");
         expect(set.contains("\"exitCode\":0")) << set;
         const auto present = desk.studio->ask(R"({"op":"workbench.participants"})");
@@ -466,10 +466,10 @@ static UTest cases{"mstudio.editors", [] {
         desk.workbench.govern(rule);
         desk.studio->share(rule);
         agent::SubjectSession helper({&desk.workbench, &desk.poster}, {.access = rule.access, .actor = {openas::Kind::agent, "helper", {}}, .facts = rule.facts,
-                                                                       .changes = rule.changes, .claims = rule.claims, .clock = rule.clock, .approvals = rule.approvals,
-                                                                       .levels = rule.levels});
+                                                                       .changes = rule.changes, .claims = rule.claims, .clock = rule.clock, .presence = desk.workbench.governance().presence,
+                                                                       .approvals = rule.approvals, .levels = rule.levels});
         std::string answered;
-        helper.request(R"({"op":"workbench.selection.set","addresses":["sky/sun"]})", [&](std::string_view record) { answered += record; });
+        helper.request(R"({"op":"select","subject":"poster","at":["sky/sun"]})", [&](std::string_view record) { answered += record; });
         helper.request(R"({"op":"claim","subject":"poster","at":"ground/house","property":"fill","intent":"a warmer roof"})", [&](std::string_view record) { answered += record; });
         expect(answered.find("\"exitCode\":0") != std::string::npos && !answered.contains("\"kind\":\"error\"")) << answered;
         desk.studio->refresh();
@@ -480,12 +480,12 @@ static UTest cases{"mstudio.editors", [] {
             const omui::NodeId found = desk.node(id);
             return desk.headless.runtime().valid(found) ? desk.headless.runtime().semantic_node(found).name : std::string("(none)");
         };
-        expect(said("outline.outline.sky.sun.marks") == "helper is here") << said("outline.outline.sky.sun.marks");
+        expect(said("outline.outline.sky.sun.marks") == "helper has this selected") << said("outline.outline.sky.sun.marks");
         expect(said("outline.outline.ground.house.marks") == "helper holds fill · a warmer roof") << said("outline.outline.ground.house.marks");
         expect(desk.bounds("outline.outline.sky.sun.marks").width > 0 && desk.bounds("outline.outline.ground.house.marks").width > 0) << "drawn beside their rows";
         expect(said("outline.outline.sky.marks").empty() || said("outline.outline.sky.marks") == "(none)") << "nobody at the sky itself";
         // Above the preview, everyone inside what it shows (the poster: all of it).
-        expect(said("preview.preview.marks") == "helper is here; helper holds fill · a warmer roof") << said("preview.preview.marks");
+        expect(said("preview.preview.marks") == "helper has this selected; helper holds fill · a warmer roof") << said("preview.preview.marks");
         // The person's own selection is not marked: they know where they are.
         expect(desk.press("outline.outline.ground"));
         desk.studio->refresh();

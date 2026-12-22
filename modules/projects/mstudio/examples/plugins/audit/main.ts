@@ -36,7 +36,8 @@ operation("audit.run", ({ of }: { of?: string }) => {
   return { rows: findings.map((one, index) => ({ key: String(index), ...one, shown: `${one.at.split("/").slice(2).join("/")} · ${one.why}` })), count: findings.length };
 });
 
+// The finding's node selected as the plugin's own: every editor marks it, in the plugin's colour.
 operation("audit.show", ({ at }: { at: string }) => {
-  const shown = asked({ op: "workbench.selection.set", addresses: [at] });
-  return { at, undo: shown.undo ?? null };
+  asked({ op: "select", subject: "document", at: [at] });
+  return { at };
 });

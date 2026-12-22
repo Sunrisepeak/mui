@@ -74,7 +74,10 @@ struct Studio::Impl {
         // declares, read from the plugin's operation of that name — read again when they would differ.
         omui::Signal<omui::Value> of = omui::signal<omui::Value>(omui::Value(std::string()));
         omui::Signal<omui::Value> moment = omui::signal<omui::Value>(omui::Value(0.0));
-        std::string read;  // what the rows were read for: the plugin's code, the domains' states, of, moment
+        // To a view that declares it, what the person has selected: its buttons hand it on, and its reads are asked of
+        // it — a plugin never reads a person's selection for itself (D-148).
+        omui::Signal<omui::Value> selection = omui::signal<omui::Value>(omui::Value(omui::Value::List{}));
+        std::string read;  // what the rows were read for: the plugin's code, the domains' states, of, moment, selection
     };
     // Reads a plugin view's models again when what they were read for changed (or always, `again`).
     void fill(std::string_view area, PluginShown& shown, Studio& studio, bool again);
@@ -107,16 +110,6 @@ struct Studio::Impl {
     std::map<std::string, std::shared_ptr<Looked>, std::less<>> looks;
     std::shared_ptr<void> published;  // told when anyone's change is (follow_changes)
     std::optional<Governance> governance;                  // what the person's session shares (share), kept to make it again
-    // Each other participant's colour: the order it came in (kept as others come and go).
-    std::map<std::string, std::size_t, std::less<>> hues;
-    [[nodiscard]] std::size_t hue_of(std::string_view actor) {
-        const auto found = hues.find(actor);
-        if (found != hues.end()) return found->second;
-        const std::size_t next = hues.size() + 1;  // 0 is the theme's `agent`, the first agent's in omui's presence
-        hues.emplace(std::string(actor), next);
-        return next;
-    }
-
     // The domains from their origins, as the plugins are now; the session made again before its next request when
     // they differ.
     void rebuild() {
@@ -143,6 +136,7 @@ struct Studio::Impl {
                                                                                                                  .annotations = rule.annotations,
                                                                                                                  .claims = rule.claims,
                                                                                                                  .clock = rule.clock,
+                                                                                                                 .presence = workbench->governance().presence,
                                                                                                                  .approvals = rule.approvals,
                                                                                                                  .levels = rule.levels});
         stale = false;
@@ -463,13 +457,25 @@ void Studio::Impl::fill(std::string_view area, PluginShown& shown, Studio& studi
         if (auto state = mlibs::json::Document::parse(*found_state, "state")) time = state->root()["time"].number().value_or(0);
     shown.of.set(omui::Value(of));
     shown.moment.set(omui::Value(time));
+    // What the person has selected, to a view that declares `selection`: handed on by its buttons and its reads.
+    std::string chosen;
+    const bool wants = std::ranges::any_of(shown.view->document().signals, [](const omui::viewdoc::SignalDecl& signal) { return signal.name == "selection"; });
+    if (wants) {
+        omui::Value::List addresses;
+        for (const std::string& address : workbench->selection(studio.person())) {
+            addresses.emplace_back(address);
+            chosen += std::format("{}{}", chosen.empty() ? "" : ",", mlibs::json::quote(address));
+        }
+        shown.selection.set(omui::Value(std::move(addresses)));
+    }
     const PluginEntry* entry = workbench->plugins().find(shown.plugin);
-    const std::string read = std::format("{:016x}|{:016x}|{}|{}", entry ? entry->code : 0, domains_state, of, time);
+    const std::string read = std::format("{:016x}|{:016x}|{}|{}|{}", entry ? entry->code : 0, domains_state, of, time, chosen);
     if (!again && read == shown.read) return;
     shown.read = read;
     // Each model it declares: the rows of the plugin's read of that name, asked with what the area shows.
     for (const auto& [model, type] : shown.view->document().models) {
-        const Reply rows = studio.ask(std::format(R"({{"op":{},"of":{},"time":{}}})", mlibs::json::quote(std::format("{}.{}", shown.plugin, model)), mlibs::json::quote(of), time));
+        const std::string nodes = wants ? std::format(R"(,"nodes":[{}])", chosen) : std::string();
+        const Reply rows = studio.ask(std::format(R"({{"op":{},"of":{},"time":{}{}}})", mlibs::json::quote(std::format("{}.{}", shown.plugin, model)), mlibs::json::quote(of), time, nodes));
         auto parsed = omui::parse_json(rows.data.empty() ? std::string_view("[]") : std::string_view(rows.data));
         std::vector<omui::Row> made;
         if (parsed) {
@@ -556,6 +562,7 @@ omui::Element Studio::plugin_element(const Area& area) {
                                                  .provide = [held](std::string_view name) -> std::optional<omui::Signal<omui::Value>> {
                                                      if (name == "of") return held->of;
                                                      if (name == "moment") return held->moment;
+                                                     if (name == "selection") return held->selection;
                                                      return std::nullopt;
                                                  },
                                                  // Its models the area's own: two areas of one view, each its rows.
@@ -584,8 +591,9 @@ void Studio::Impl::read_states(const std::set<std::string, std::less<>>* only) {
 void Studio::refresh(std::string_view operation) { read_again(operation, nullptr); }
 
 void Studio::read_again(std::string_view operation, const std::set<std::string, std::less<>>* only) {
-    // The domains' states are read from their sources (a domain's files): not for a change of the workbench alone.
-    const bool domains_too = !operation.starts_with("workbench.");
+    // The domains' states are read from their sources (a domain's files): not for a change of the workbench alone, or
+    // of who points at or has selected what.
+    const bool domains_too = !operation.starts_with("workbench.") && operation != "select" && operation != "point";
     const mlibs::trace::Span whole("studio.refresh", "mstudio.editors");  // where a window's reading goes
     std::optional<mlibs::trace::Span> stage(std::in_place, "studio.refresh.plugins", "mstudio.editors");
     {
@@ -652,27 +660,15 @@ void Studio::read_again(std::string_view operation, const std::set<std::string, 
             if (rule.facts) given += std::format("f{};", rule.facts->last());
             governed.set(given.empty() ? 0 : mlibs::hash::fnv1a(given));
         }
-        // Who else is where: the others' selections, then the claims held (each with what for).
+        // Who else is where: the others' selections and the claims held in the designed subject (the kernel's books).
         const mlibs::trace::Span others("studio.refresh.presence", "mstudio.editors");
-        const std::string me = openas::short_form(impl_->person);
-        const auto short_of = [](const std::string& actor) { return openas::parse(actor) ? openas::short_form(*openas::parse(actor)) : actor; };
-        std::vector<omui::PresenceMark> marks;
-        for (const auto& [participant, addresses] : impl_->workbench->selections()) {
-            const std::string who = short_of(participant);
-            if (who == me) continue;
-            for (const std::string& address : addresses)
-                marks.push_back({.actor = who, .address = address, .property = {}, .intent = {}, .holds = false, .subtree = false, .hue = impl_->hue_of(who)});
-        }
-        // A claim names its part under its subject ("poster/ground/house"); the designed domain's are its addresses.
-        const std::string within = subject ? std::format("{}/", subject->name()) : std::string();
-        if (rule.claims)
-            for (const meng::agent::Claim& claim : rule.claims->held(rule.clock ? rule.clock() : 0)) {
-                const std::string who = short_of(claim.actor);
-                if (who == me) continue;
-                const std::string address = !within.empty() && claim.part.starts_with(within) ? claim.part.substr(within.size()) : claim.part;
-                marks.push_back({.actor = who, .address = address, .property = claim.property, .intent = claim.intent, .holds = true,
-                                 .subtree = claim.subtree, .hue = impl_->hue_of(who)});
-            }
+        std::vector<omui::ParticipantMark> marks = omui::participant_marks(
+            *rule.presence, rule.claims.get(), openas::format(impl_->person), rule.clock ? rule.clock() : 0,
+            [&](const meng::agent::Target& target, const meng::agent::Place*) -> std::optional<omui::Rect> {
+                if (subject && !target.subject.empty() && target.subject != subject->name()) return std::nullopt;
+                return omui::Rect{};
+            });
+        std::erase_if(marks, [](const omui::ParticipantMark& mark) { return mark.kind != omui::MarkKind::selection && mark.kind != omui::MarkKind::claim; });
         presence.set(std::move(marks));
     });
 }
@@ -696,18 +692,18 @@ void Studio::follow_changes(omui::Services& services) {
     });
 }
 
-std::vector<omui::PresenceMark> Studio::presence_at(std::string_view address) const {
-    std::vector<omui::PresenceMark> out;
-    for (const omui::PresenceMark& mark : presence.peek()) {
+std::vector<omui::ParticipantMark> Studio::presence_at(std::string_view address) const {
+    std::vector<omui::ParticipantMark> out;
+    for (const omui::ParticipantMark& mark : presence.peek()) {
         // A claim of a part and everything inside it marks what is inside too.
         if (mark.address == address || (mark.subtree && address.starts_with(mark.address + "/"))) out.push_back(mark);
     }
     return out;
 }
 
-std::vector<omui::PresenceMark> Studio::presence_in(std::string_view of) const {
-    std::vector<omui::PresenceMark> out;
-    for (const omui::PresenceMark& mark : presence.peek())
+std::vector<omui::ParticipantMark> Studio::presence_in(std::string_view of) const {
+    std::vector<omui::ParticipantMark> out;
+    for (const omui::ParticipantMark& mark : presence.peek())
         if (of.empty() || mark.address == of || mark.address.starts_with(std::string(of) + "/")) out.push_back(mark);
     return out;
 }
@@ -736,7 +732,7 @@ Studio::Reply Studio::ask(std::string_view request) {
     Reply out = *said;
     // A change of a catalog's, or the kernel's own undo (whatever subject it takes back): read again.
     const std::string operation = meng::agent::operation_of(request);
-    if (out.done && (operation == "undo" || impl_->changes(operation))) refresh(operation);
+    if (out.done && (operation == "undo" || operation == "select" || operation == "point" || impl_->changes(operation))) refresh(operation);
     return out;
 }
 

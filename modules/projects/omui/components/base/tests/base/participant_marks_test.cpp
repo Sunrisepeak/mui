@@ -7,9 +7,11 @@ import meng.agent;
 import mrender.vector;
 import omui.ui.base;
 import omui.host.headless;
+import mlibs.testing;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
+using namespace mlibs::testing;
 using namespace omui;
 namespace kernel = meng::agent;
 
@@ -50,7 +52,7 @@ struct Drawn {
 bool near(mrender::raster::Rgba8 pixel, int r, int g, int b) { return std::abs(pixel.r - r) <= 24 && std::abs(pixel.g - g) <= 24 && std::abs(pixel.b - b) <= 24; }
 
 ParticipantMark pointer_at(float x, float y, double rested = 0) {
-    return {.kind = MarkKind::pointer, .participant = "agent:ada", .role = {}, .hue = 1, .box = {x, y, 0, 0}, .doing = {}, .rested = rested};
+    return {.kind = MarkKind::pointer, .participant = "agent:ada", .role = {}, .hue = 1, .box = {x, y, 0, 0}, .address = {}, .property = {}, .subtree = false, .doing = {}, .rested = rested};
 }
 
 }  // namespace
@@ -85,6 +87,29 @@ static UTest cases{"ui.base.participant_marks", [] {
         expect(theme.mark("pointer", "agent:ada", "reviewer").hidden);
         expect(theme.mark("pointer", "agent:bo", "reviewer").figure == theme.mark("pointer.hand").figure);
         expect(theme.mark("pointer", "agent:bo", "author") == theme.mark("pointer"));
+    };
+
+    "the default figures, light and dark, at 1x and 2x (kept as media/participant-marks.webp)"_test = [] {
+        const std::filesystem::path kept = scratch_dir("ui-participant-marks");  // (emptied once)
+        for (const float scale : {1.0f, 2.0f})
+            for (const bool dark : {false, true}) {
+                const Theme theme = dark ? Theme::dark_theme() : Theme::light();
+                Theme with_figure = theme;
+                with_figure.marks["pointer:agent:lin"] = theme.mark("pointer.hand");
+                Headless h(HeadlessOptions{.size = {200, 56}, .scale = scale, .theme = with_figure, .fonts = &fonts()});
+                auto label = std::make_shared<parts::Label>();
+                const Color ground = theme.color("surface");
+                h.mount("main", painter({.width = 200, .height = 56, .paint = [ground, label](PaintContext& ctx) {
+                                             ctx.list.fill_rect({0, 0, 200, 56}, mrender::Paint::solid(ground));
+                                             ParticipantMark arrow = pointer_at(16, 12);
+                                             ParticipantMark lin = pointer_at(112, 12);
+                                             lin.participant = "agent:lin";
+                                             paint_mark(ctx, arrow, *label);
+                                             paint_mark(ctx, lin, *label);
+                                         }}));
+                h.step();
+                expect(h.save_png(kept / std::format("{}-{}x.png", dark ? "dark" : "light", static_cast<int>(scale))).has_value());
+            }
     };
 
     "drawn: the hot spot at the place, a rested pointer a dot, a hidden one nothing"_test = [] {

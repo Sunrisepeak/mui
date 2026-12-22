@@ -431,7 +431,7 @@ static UTest cases{"mstudio.acceptance", [] {
         auto other = desk.agent_session("other");
         const std::string original = text_of(desk.project);
         // The move of the ball after it lands (the sequence's third step, its first item): `in_out_cubic`.
-        expect(desk.studio->ask(R"({"op":"workbench.selection.set","addresses":["bounce/program/2/0"]})").done);
+        expect(desk.studio->ask(R"({"op":"select","subject":"document","at":["bounce/program/2/0"]})").done);
         expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"curves","beside":"preview","side":"right","id":"ease"})").done);
         desk.headless.settle();
         const omui::NodeId editor = desk.node("curves.ease.editor");

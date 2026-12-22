@@ -270,10 +270,10 @@ UTest cases{"mstudio.project.shared", connections, [] {
         expect(remote::verify(facts.front()).has_value() && *remote::verify(facts.front()) == shared.key.public_key());
 
         // Where each is.
-        expect(owner.ask(R"({"op":"workbench.selection.set","addresses":["bounce/objects/ground"]})").done);
-        expect(ben.ask(R"({"op":"workbench.selection.set","addresses":["bounce/objects/ball"]})").done);
+        expect(owner.ask(R"({"op":"select","subject":"document","at":["bounce/objects/ground"]})").done);
+        expect(ben.ask(R"({"op":"select","subject":"document","at":["bounce/objects/ball"]})").done);
         const auto marked = [](Window& at, std::string_view who, std::string_view address) {
-            return std::ranges::any_of(at.project->studio().presence.peek(), [&](const auto& mark) { return mark.actor == who && mark.address == address; });
+            return std::ranges::any_of(at.project->studio().presence.peek(), [&](const auto& mark) { return mark.participant == who && mark.address == address; });
         };
         expect(shared.runs([&] { return marked(ben, "person:owner", "bounce/objects/ground") && marked(owner, "person:ben", "bounce/objects/ball"); }));
         // A place held there is held here: this window's write waits, saying who has it.
@@ -283,11 +283,12 @@ UTest cases{"mstudio.project.shared", connections, [] {
             return std::ranges::any_of(held, [](const auto& claim) { return claim.part == "document/bounce/objects/ground" && claim.actor == "person:owner"; });
         }));
 
-        // Each takes back its own, the latest first — what it selected, then: ben's colour, the owner's place kept.
-        expect(ben.ask(R"({"op":"undo"})").done && ben.ask(R"({"op":"undo"})").done);
+        // Each takes back its own (what it selected is no change: nothing of it is in a history): ben's colour, the
+        // owner's place kept.
+        expect(ben.ask(R"({"op":"undo"})").done);
         expect(shared.same());
         expect(owner.text().contains("#ff6600") && owner.text().contains("60, 80")) << owner.text() << ben.said();
-        expect(owner.ask(R"({"op":"undo"})").done && owner.ask(R"({"op":"undo"})").done);
+        expect(owner.ask(R"({"op":"undo"})").done);
         expect(shared.same());
         expect(ben.text() == began) << ben.text();
         expect(!shared.clear.load()) << "nothing readable went over the network";

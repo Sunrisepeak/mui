@@ -145,18 +145,6 @@ namespace omui {
   [[nodiscard]] std::vector<AgentPresenceState> agent_presence_states(const Services& services, std::string_view actors, std::size_t trail = 3, std::string_view except = {…}, std::size_t limit = 6);
   inline constexpr std::string_view agent_presence_slot = "omui.presence";
   [[nodiscard]] Color agent_ink(const Theme& theme, std::size_t hue);
-  struct PresenceMark {
-    std::string actor;
-    std::string address;
-    std::string property;
-    std::string intent;
-    bool holds = false;
-    bool subtree = false;
-    std::size_t hue = 0;
-    friend bool operator==(const PresenceMark&, const PresenceMark&) = default;
-  };
-  [[nodiscard]] std::string mark_text(const PresenceMark& mark);
-  [[nodiscard]] Element presence_marks(std::vector<PresenceMark> marks, std::string id = {…});
   enum class MarkKind : std::uint8_t { pointer, selection, claim, focus };
   struct ParticipantMark {
     MarkKind kind = MarkKind::pointer;
@@ -164,6 +152,9 @@ namespace omui {
     std::string role;
     std::size_t hue = 0;
     Rect box;
+    std::string address;
+    std::string property;
+    bool subtree = false;
     std::string doing;
     double rested = 0;
     friend bool operator==(const ParticipantMark&, const ParticipantMark&) noexcept;
@@ -171,6 +162,7 @@ namespace omui {
   [[nodiscard]] std::string mark_said(const ParticipantMark& mark);
   [[nodiscard]] std::string_view mark_part(MarkKind kind) noexcept;
   void paint_mark(PaintContext& ctx, const ParticipantMark& mark, parts::Label& label);
+  [[nodiscard]] Element presence_marks(std::vector<ParticipantMark> marks, std::string id = {…});
   using MarkPlace = std::function<std::optional<Rect>(const meng::agent::Target& target, const meng::agent::Place* place)>;
   [[nodiscard]] std::vector<ParticipantMark> participant_marks(const meng::agent::Presence& book, const meng::agent::Claims* claims, std::string_view self, double now, const MarkPlace& place);
   class AgentPresence : public AgentPresenceContract<AgentPresence> {

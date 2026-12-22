@@ -18,6 +18,7 @@ std::expected<std::unique_ptr<meng::agent::remote::Authority>, std::string> auth
     options.claims = rule.claims;
     options.approvals = rule.approvals;
     options.clock = rule.clock;
+    options.presence = rule.presence;
     auto started = meng::agent::remote::Authority::start(studio.subjects(), std::move(options));
     if (!started) return std::unexpected(std::move(started.error()));
     studio.add_subject(&(*started)->subject());

@@ -183,7 +183,8 @@ struct Project::Impl {
         std::vector<meng::agent::Subject*> held;
         if (workbench) held.push_back(workbench.get());
         if (plugins) std::ranges::copy(plugins->subjects(), std::back_inserter(held));
-        return answer_plugin(plugin, request, std::move(held), workbench ? workbench->governance().facts : nullptr);
+        return answer_plugin(plugin, request, std::move(held), workbench ? workbench->governance().facts : nullptr,
+                             workbench ? workbench->governance().presence : nullptr);
     }
 };
 

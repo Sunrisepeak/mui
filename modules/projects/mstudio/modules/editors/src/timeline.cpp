@@ -110,7 +110,7 @@ omui::Element timeline(Studio& studio, const Area& area) {
                                                .variant = held ? omui::ButtonVariant::primary : omui::ButtonVariant::secondary,
                                                .on_activated =
                                                    [&studio, address] {
-                                                       (void)studio.ask(std::format(R"({{"op":"workbench.selection.set","addresses":[{}]}})", mlibs::json::quote(address)));
+                                                       (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::json::quote(studio.domain()), mlibs::json::quote(address)));
                                                    },
                                                .width = mlibs::layout::Length::percent(std::max(share(end - start, length), 2.0f)),
                                                .label = words("timeline.span", omui::Value{}.set("address", address).set("start", std::format("{}", start)).set("end", std::format("{}", end)))})})}));

@@ -135,16 +135,16 @@ public:
     omui::Signal<std::string> followed = omui::signal<std::string>("");
     // Who else is where (the design 2026-12-20, O2): every other participant's selection and every claim held, by
     // address, each actor in the colour of the order it came in. What shows an address marks it (presence_at).
-    omui::Signal<std::vector<omui::PresenceMark>> presence = omui::signal<std::vector<omui::PresenceMark>>({});
+    omui::Signal<std::vector<omui::ParticipantMark>> presence = omui::signal<std::vector<omui::ParticipantMark>>({});
     // The book of annotations' revision (0 the workbench governs none): the annotations follow it, whoever wrote.
     omui::Signal<std::uint64_t> remarks = omui::signal<std::uint64_t>(0);
     // Who is here and what governs them, as one hash (0 none): the grants given and used, the approvals answered, and
     // the facts on record (a participant joining or leaving is one). The participants panel follows it.
     omui::Signal<std::uint64_t> governed = omui::signal<std::uint64_t>(0);
     // The marks of an address: at it, or holding a part around it (a claim of the part and everything inside).
-    [[nodiscard]] std::vector<omui::PresenceMark> presence_at(std::string_view address) const;
+    [[nodiscard]] std::vector<omui::ParticipantMark> presence_at(std::string_view address) const;
     // The marks within what an area or card shows (`of`; "" all): at it or anywhere inside it.
-    [[nodiscard]] std::vector<omui::PresenceMark> presence_in(std::string_view of) const;
+    [[nodiscard]] std::vector<omui::ParticipantMark> presence_in(std::string_view of) const;
     // Read them again: what changed elsewhere — an agent's request on another session — shows. A change the person
     // asks for here reads them at once; the application reads them a few times a second besides. A plugin's view
     // whose files changed (it was reloaded) is read again too, in place, its state kept. `operation`: what changed,

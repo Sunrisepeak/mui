@@ -173,7 +173,7 @@ UTest cases{"agent.subject", [] {
         expect(who.records[0].root()["re"].integer() == 1) << "every record echoes the request's re";
         expect(ask(session, R"({"op":"help"})").records[0].root()["data"]["subjects"][0]["name"].text() == "counter") << "what is asked first when nothing is known";
         const auto own = who.records[0].root()["data"]["session"];
-        expect(eq(own.size(), std::size_t{4}) && own[3]["request"].dump() == R"({"op":"log"})" && eq(own.size(), std::size_t{4}) && own[0]["request"].dump() == R"({"op":"describe","subject":"counter"})" && own[2]["request"]["op"].text() == "find")
+        expect(eq(own.size(), std::size_t{5}) && own[3]["request"].dump() == R"({"op":"log"})" && own[4]["request"].dump() == R"({"op":"presence"})" && own[0]["request"].dump() == R"({"op":"describe","subject":"counter"})" && own[2]["request"]["op"].text() == "find")
             << "the session's own requests: nothing but this answer is needed to go on";
 
         const auto described = ask(session, R"({"op":"describe","subject":"counter"})");

@@ -71,6 +71,7 @@ import :endpoint;
 import :envelope;
 import :facts;
 import :pace;
+import :presence;
 
 export namespace meng::agent {
 
@@ -189,6 +190,10 @@ struct SessionOptions {
     // claim over (the design 2026-12-20 §13.2).
     std::shared_ptr<Claims> claims;
     std::function<double()> clock;
+    // Where the participants are (meng.agent:presence): `presence`, `point` and `select`, and a request that names an
+    // address moves its asker's pointer there. A host gives its sessions the same book, and writes a window's pointers
+    // and focuses into it. None: the session keeps a book of its own.
+    std::shared_ptr<Presence> presence;
     // What brings a subject when an operation is asked that none here has (a plugin activated by the operations it
     // declares): the subjects it brought, among which the operation is looked for again. None: not found.
     std::function<std::vector<Subject*>(std::string_view operation)> wake;
@@ -257,6 +262,9 @@ private:
     // `changes` and `undo`, the kernel's requests on the book of changes.
     void changes_request(const Request& request, Answer& answer);
     void annotations_request(const Request& request, Answer& answer);
+    void presence_request(const Request& request, std::string_view line, Answer& answer);
+    // Moves the asker's pointer to the address a request of a subject's names, where it names one.
+    void pointed_by(Subject& subject, const Request& request);
     void undo_request(const Request& request, Answer& answer);
     // `place`: a node of a world put at a place, turn and size (the facet `world`), written by the requests its
     // placement names, as this participant's, in one transaction.

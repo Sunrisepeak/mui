@@ -17,6 +17,9 @@ namespace meng::video {
 == meng.video:description
 namespace meng::video {
   using Problem = audio::Problem;
+  [[nodiscard]] constexpr bool is_content(std::string_view source) noexcept;
+  [[nodiscard]] std::string content_snapshot(std::string_view kind, std::string_view content);
+  [[nodiscard]] std::string source_name(std::string_view kind, std::string_view source);
   struct SoundCue {
     std::string sound;
     double at = 0;

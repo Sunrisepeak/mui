@@ -1,0 +1,56 @@
+== meng.video.tool
+export import meng.agent;
+export import meng.video;
+export import :catalog;
+namespace meng::video::tool {
+  using ViewSource = std::function<std::expected<std::unique_ptr<FrameSource>, std::string>(const Description& description, const std::filesystem::path& file)>;
+  struct AnimationSource {
+    struct Extent {
+      int width = 0, height = 0;
+      double seconds = 0;
+    };
+    std::function<std::expected<Extent, std::string>(std::string_view source, const std::filesystem::path& base)> extent;
+    std::function<std::expected<std::unique_ptr<FrameSource>, std::string>(const Description& description, const std::filesystem::path& base)> frames;
+  };
+  using DataSource = std::function<std::expected<std::string, std::string>(const std::filesystem::path& file)>;
+  struct Sources {
+    ViewSource view;
+    AnimationSource animation = {…};
+    DataSource data;
+  };
+  int run(std::string_view operation, const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err, const Sources& sources = {…});
+  class Video final : public meng::agent::Subject {
+    explicit Video(Sources sources = {…}) : sources_(std::move(sources));
+    [[nodiscard]] std::string_view name() const noexcept override;
+    [[nodiscard]] std::string_view interface_name() const noexcept override;
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
+    [[nodiscard]] std::string_view listing() const noexcept override;
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+  };
+}
+== meng.video.tool:catalog
+namespace meng::video::tool {
+  inline constexpr std::array<meng::agent::control::Parameter, 14> parameters_video_render{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 8> parameters_video_still{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_video_check{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_video_probe{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_video_timing{…};
+  inline constexpr std::array<std::string_view, 1> examples_video_render{…};
+  inline constexpr std::array<std::string_view, 1> examples_video_still{…};
+  inline constexpr std::array<std::string_view, 1> examples_video_check{…};
+  inline constexpr std::array<std::string_view, 1> examples_video_probe{…};
+  inline constexpr std::array<std::string_view, 1> examples_video_timing{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 5> catalog{…};
+  inline constexpr std::array<std::string_view, 1> steps_line_up_frames_and_samples{…};
+  inline constexpr std::array<std::string_view, 1> steps_check_a_description{…};
+  inline constexpr std::array<std::string_view, 1> steps_look_at_a_moment{…};
+  inline constexpr std::array<std::string_view, 2> steps_make_the_film_and_probe_it{…};
+  inline constexpr std::array<meng::agent::control::Task, 4> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace meng::video::tool {
+  inline constexpr std::string_view listing{…};
+}
